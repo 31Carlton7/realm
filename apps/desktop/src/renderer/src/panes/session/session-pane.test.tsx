@@ -1142,8 +1142,8 @@ describe("markdown + summaries", () => {
     expect(toolSummary("mcp__realm__realm-simulator__simulator_tap", tap)).toBe("open the Wi-Fi settings");
     expect(toolSummary("simulator_tap", tap)).toBe("open the Wi-Fi settings");
     expect(toolSummary("simulator_type", { simulatorId: "01JSIMULATOR", text: "hello", intent: "search for Wallpaper" })).toBe("search for Wallpaper");
-    // The other simulator tools keep the ordinary rule.
-    expect(toolSummary("simulator_launch", { simulatorId: "01JSIMULATOR", bundleId: "com.acme" })).toBe("01JSIMULATOR");
+    // The other simulator tools name what they act with, and never the id either.
+    expect(toolSummary("simulator_launch", { simulatorId: "01JSIMULATOR", bundleId: "com.acme" })).toBe("com.acme");
   });
 });
 
