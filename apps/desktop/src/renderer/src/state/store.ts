@@ -50,7 +50,7 @@ import { CONTRAST_RANGE, DEFAULT_FONTS, DEFAULT_GROUND_ALPHA, DEFAULT_PANE_ALPHA
   type Mode, type ThemeName, type ThemeOverride, type ThemeOverrides, type ThemeSelection, setCustomThemes, type ThemeDef }  from "@realm/ui";
 import type { ThemePref } from "../theme/useTheme";
 import { emptyTranscript, lastUserMessage, prependTranscript, reduceTranscript, type Earlier, type Rating, type Transcript } from "../panes/session/transcript-model";
-import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, TAIL_EVENTS, readBack } from "./transcript-paging";
+import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, TAIL_EVENTS, readBack, whenIdle } from "./transcript-paging";
 import { TailCache } from "./tail-cache";
 import { activityOf, type SessionActivity } from "./session-activity";
 import { exportFileName, exportSessionMarkdown } from "../panes/session/export-session";
@@ -4158,6 +4158,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       loadingEarlier.set(id, load);
       return load;
     };
+    /** The rest of an open's tail, read in front of what the first paint drew once the window is idle
+     *  (`whenIdle`). A read further back made first — the reader scrolling up, an export — has read it
+     *  already, so this one then reads nothing. */
+    const fillTail = (id: string, want: number) => {
+      const from = get().transcripts[id]?.t.earlier?.from;
+      if (from === undefined) return;
+      whenIdle(() => { if (get().transcripts[id]?.t.earlier?.from === from) get().run(() => readEarlier(id, want)); });
+    };
 
     /**
      * Ephemeral `assistant_delta` text that has arrived but not yet been written to the store, per
@@ -6757,7 +6765,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           if (early || !held) fill = TAIL_EVENTS - (early ?? read).events.length;
         } finally { loading.delete(id); }
         // The rest of the tail, read in front of the end already on screen.
-        if (fill > 0) await readEarlier(id, fill);
+        if (fill > 0) fillTail(id, fill);
       },
       prefetchSession(id) {
         if (get().transcripts[id] || loading.has(id) || prefetching.has(id) || tails.has(id)) return;
