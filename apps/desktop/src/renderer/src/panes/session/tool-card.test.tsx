@@ -1006,6 +1006,8 @@ describe("a simulator call's row", () => {
       const card = document.querySelector<HTMLElement>(".tool-card")!;
       expect(card.textContent, b.name).not.toContain(PANE);
       expect(card.textContent, b.name).not.toContain("A1B2");
+      // With nothing to name, the server's name ends the row, which is what drops its dot.
+      expect(card.querySelector(".tool-server")!.matches(":last-child"), b.name).toBe(!b.input["bundleId"]);
       cleanup();
     }
   });

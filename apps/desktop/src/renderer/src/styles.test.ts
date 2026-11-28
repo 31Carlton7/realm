@@ -6321,3 +6321,12 @@ describe("the quick chat panel", () => {
     expect(sheet).toBeGreaterThan(card);
   });
 });
+
+describe("an MCP row's server name", () => {
+  it("draws its separator dot only when a summary follows it", () => {
+    // A Realm simulator or browser row whose summary is empty ends at the server's name, and a dot
+    // there separates it from nothing.
+    const dots = [...css.matchAll(/([^{}]*\.tool-server[^{}]*::after)\s*\{/g)].map((m) => m[1]!.trim());
+    expect(dots).toEqual([".tool-server:not(:last-child)::after"]);
+  });
+});
