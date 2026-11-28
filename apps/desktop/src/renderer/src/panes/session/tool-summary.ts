@@ -1,4 +1,4 @@
-import { browserToolSummary, connectorById, simulatorToolSummary } from "@realm/contracts";
+import { connectorById, realmToolSummary } from "@realm/contracts";
 import type { IconName } from "@realm/ui";
 import { isRealmServer, mcpServerMark } from "../../components/mcp-mark";
 import { fileDiffsFor, isUnifiedDiff, parseUnifiedDiff } from "./rich/diff";
@@ -10,7 +10,7 @@ const NAMING_KEYS = ["title", "name", "query", "url", "path", "file_path", "inte
  *  string field. */
 export function toolSummary(name: string, input: Record<string, unknown>): string {
   const str = (k: string) => (typeof input[k] === "string" ? (input[k] as string) : null);
-  const realm = browserToolSummary(name, input) ?? simulatorToolSummary(name, input);
+  const realm = realmToolSummary(name, input);
   if (realm !== null) return realm;
   switch (name) {
     case "Bash": return str("command") ?? "";

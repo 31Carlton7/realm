@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IdSchema, Timestamps } from "./entities";
+import { browserToolSummary } from "./browser-agent";
 import { bareToolName } from "./library";
 
 /**
@@ -317,3 +318,7 @@ export function simulatorToolSummary(name: string, input: Record<string, unknown
   const str = (k: string) => { const v = input[k]; return typeof v === "string" && v.trim() ? v : null; };
   return str("intent") ?? str("url") ?? str("bundleId") ?? str("path") ?? str("device") ?? str("name") ?? "";
 }
+
+/** The line for a Realm browser or simulator tool, which never names a pane's id; null for any other tool. */
+export const realmToolSummary = (name: string, input: Record<string, unknown>): string | null =>
+  browserToolSummary(name, input) ?? simulatorToolSummary(name, input);

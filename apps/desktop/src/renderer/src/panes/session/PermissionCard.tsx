@@ -1,4 +1,4 @@
-import { AGENT_SIGNINS_CARD, AGENT_SIGNINS_OFFER, browserToolSummary, simulatorToolSummary, type Asker } from "@realm/contracts";
+import { AGENT_SIGNINS_CARD, AGENT_SIGNINS_OFFER, realmToolSummary, type Asker } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useAppStoreMaybe, type PermissionDecision } from "../../state/store";
@@ -95,8 +95,7 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
   /* A summary the title already says is the thing asked about said twice: a password fill's title
      names its site, a launch's names its app, and either again beside the tool's name is a third
      reading of it. */
-  const realm = browserToolSummary(permission.toolName, permission.input) ?? simulatorToolSummary(permission.toolName, permission.input);
-  const saidInTitle = realm !== null && permission.title.includes(line);
+  const saidInTitle = realmToolSummary(permission.toolName, permission.input) !== null && permission.title.includes(line);
   const summary = line && !saidInTitle ? line : "";
   /* Plan 24 W1: the thing being approved, drawn. An Edit's diff, the command about to run, the host
      about to be fetched — shown OPEN, because "Allow" on a change nobody has seen is not consent.

@@ -1,5 +1,5 @@
 import {
-  appendDelta, bareToolName, browserToolSummary, goalTurnLabel, moveFailedSentence, normalizeHandle, TEAM_MESSAGE_TOOL, teammateByHandle, teammateWords, simulatorToolSummary,
+  appendDelta, bareToolName, goalTurnLabel, moveFailedSentence, normalizeHandle, realmToolSummary, TEAM_MESSAGE_TOOL, teammateByHandle, teammateWords,
   type AskCard, type AskQuestion, type MoveStep, type PendingMove, type QueuedPrompt, type SessionEvent, type SessionEventType, type StoredSessionEvent, type TabCard,
 } from "@realm/contracts";
 import { givenAttachmentName } from "@realm/contracts/src/temp-attachments";
@@ -29,7 +29,7 @@ const str = (v: unknown): string | null => (typeof v === "string" && v.trim() !=
 export function summarize(name: string, input: Record<string, unknown>): string {
   const first = (...keys: string[]) => { for (const k of keys) { const v = str(input[k]); if (v) return v; } return null; };
   const line = (s: string) => clip(s.split("\n")[0]!.trim(), 120);
-  const realm = browserToolSummary(name, input) ?? simulatorToolSummary(name, input);
+  const realm = realmToolSummary(name, input);
   if (realm !== null) return realm ? line(realm) : name;
   switch (name) {
     case "Bash": return line(first("command") ?? name);
