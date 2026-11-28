@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IdSchema, Timestamps } from "./entities";
+import { bareToolName } from "./library";
 
 /**
  * Apple Simulators, shown and driven inside a pane.
@@ -302,3 +303,17 @@ export const SimulatorActSchema = z.union([
   z.object({ kind: z.literal("camera-stop") }),
 ]);
 export type SimulatorAct = z.infer<typeof SimulatorActSchema>;
+
+/**
+ * What a Realm simulator tool's card or transcript row names beside the tool: the agent's intent for a
+ * step, the address, app or file it acts with, or the device's name, and never `simulatorId` or
+ * `udid`: one is a pane's ULID and the other a device's UDID, and neither means anything to a person.
+ * Null for any tool that is not Realm's simulator. The name arrives bare on a permission card
+ * (`simulator_launch`) and gateway-prefixed in a transcript (`mcp__realm__realm-simulator__simulator_tap`).
+ */
+export function simulatorToolSummary(name: string, input: Record<string, unknown>): string | null {
+  const tool = bareToolName(name);
+  if (!tool.startsWith("simulator_") || (tool !== name && !name.endsWith(`realm-simulator__${tool}`))) return null;
+  const str = (k: string) => { const v = input[k]; return typeof v === "string" && v.trim() ? v : null; };
+  return str("intent") ?? str("url") ?? str("bundleId") ?? str("path") ?? str("device") ?? str("name") ?? "";
+}
