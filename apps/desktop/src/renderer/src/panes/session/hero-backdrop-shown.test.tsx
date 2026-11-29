@@ -128,3 +128,20 @@ describe("a backdrop in a pane kept hidden", () => {
     expect(loops[1]!.destroyed).toBe(false);
   });
 });
+
+describe("an empty session's picture held under the chat's", () => {
+  it("reads nothing off the pane as the transcript arrives in it", async () => {
+    const store = createAppStore(fakeApi({ settings: { [BACKGROUND_SETTING]: "monet" } }));
+    await store.getState().boot();
+    const tree = (hero: boolean) => <StoreContext.Provider value={store}><div className="session-pane"><SessionBackdrop sessionId="s1" hero={hero} /></div></StoreContext.Provider>;
+    const r = render(tree(true));
+    await act(async () => {});
+    r.rerender(tree(false));
+    await act(async () => {});
+    const pane = r.container.querySelector(".session-pane")!;
+    const reads = vi.mocked(Element.prototype.getBoundingClientRect);
+    reads.mockClear();
+    await act(async () => { pane.append(document.createElement("p")); });
+    expect(reads.mock.contexts.filter((el) => el === pane)).toHaveLength(0);
+  });
+});

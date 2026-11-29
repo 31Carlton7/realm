@@ -310,6 +310,8 @@ function ColorBackdrop({ backdrop, look: lookId, held, underLoop }: { backdrop: 
     // Once a picture is up, a new size for the pane waits for it to hold still; anything else (the
     // greeting's words, the prompter moving, a new face) draws at once.
     const refresh = () => {
+      // Held, it draws nothing (`stale`), so it reads nothing either: every edit to the pane calls this.
+      if (heldRef.current) return;
       const box = pane.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       if (!drawn || (Math.round(box.width * dpr) === canvas.width && Math.round(box.height * dpr) === canvas.height)) return redraw();
