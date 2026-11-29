@@ -14,11 +14,11 @@ export const TAIL_EVENTS = 300;
 export const EARLIER_EVENTS = 1000;
 export const PAGE_BACK = 1000;
 /** What an open paints first: the last screenful or so, from a page small enough to come back in a
- *  frame or two. The rest of the tail, up to `TAIL_EVENTS`, is read in front of it once the window
- *  is idle (`whenIdle`). */
+ *  frame or two. The rest of the tail, up to `TAIL_EVENTS`, is read in front of it once that has
+ *  painted. */
 export const FIRST_EVENTS = 60;
 export const FIRST_PAGE = 150;
-/** The longest the rest of the tail waits for the window to go idle after an open (`whenIdle`). */
+/** The longest a read waits for the window to go idle (`whenIdle`). */
 export const FILL_IDLE_MS = 2000;
 /** How far an open will read back to put the "new since you were here" rule where it belongs. A
  *  reader gone for longer than this starts at the end, with no rule. */
@@ -73,10 +73,8 @@ function settledBefore(events: readonly StoredSessionEvent[], at: number): numbe
 }
 
 /**
- * Run `go` once the window has a moment to spare, or after `FILL_IDLE_MS` whatever it is doing. What
- * an open reads past its first paint waits for this: a 1000-event page is megabytes the renderer
- * parses while it lays out the end it just drew, and a read the server answers ahead of the open's
- * other requests.
+ * Run `go` once the window has a moment to spare, or after `FILL_IDLE_MS` whatever it is doing. The
+ * neighbours of the session in focus are read ahead on this (`usePrefetchNeighbours`).
  */
 export function whenIdle(go: () => void): void {
   if (typeof requestIdleCallback === "function") requestIdleCallback(() => go(), { timeout: FILL_IDLE_MS });

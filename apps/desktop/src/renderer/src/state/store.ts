@@ -51,7 +51,7 @@ import { CONTRAST_RANGE, DEFAULT_FONTS, DEFAULT_GROUND_ALPHA, DEFAULT_PANE_ALPHA
 import type { ThemePref } from "../theme/useTheme";
 import { emptyTranscript, lastUserMessage, prependTranscript, reduceAll, reduceTranscript, type Earlier, type Rating, type Transcript } from "../panes/session/transcript-model";
 import type { ToolBlock } from "../panes/session/tool-group";
-import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, TAIL_EVENTS, readBack, stretchOf, whenIdle } from "./transcript-paging";
+import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, TAIL_EVENTS, readBack, stretchOf } from "./transcript-paging";
 import { TailCache } from "./tail-cache";
 import { activityOf, type SessionActivity } from "./session-activity";
 import { exportFileName, exportSessionMarkdown } from "../panes/session/export-session";
@@ -4186,13 +4186,16 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       loadingEarlier.set(id, load);
       return load;
     };
-    /** The rest of an open's tail, read in front of what the first paint drew once the window is idle
-     *  (`whenIdle`). A read further back made first — the reader scrolling up, an export — has read it
-     *  already, so this one then reads nothing. */
+    /** The rest of an open's tail, read in front of what the first paint drew once that has painted:
+     *  the next frame, then a task after it. A 1000-event page is megabytes the renderer parses while
+     *  it lays out the end it just drew, and a read the server answers ahead of the open's other
+     *  requests; `whenIdle` counts a window waiting on those requests as idle. A read further back
+     *  made first — the reader scrolling up, an export — has read it already, so this one then reads
+     *  nothing. */
     const fillTail = (id: string, want: number) => {
       const from = get().transcripts[id]?.t.earlier?.from;
       if (from === undefined) return;
-      whenIdle(() => { if (get().transcripts[id]?.t.earlier?.from === from) get().run(() => readEarlier(id, want)); });
+      scheduleFrame(() => setTimeout(() => { if (get().transcripts[id]?.t.earlier?.from === from) get().run(() => readEarlier(id, want)); }, 0));
     };
 
     /**
