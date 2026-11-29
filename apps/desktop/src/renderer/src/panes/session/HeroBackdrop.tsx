@@ -349,6 +349,7 @@ function chatInks(pane: Element): { inks: Rgb[]; links: Rgb[] } {
  *  own, and a switch to another at the same size and face puts these back rather than hushing again. */
 const hushedPixels = new Map<string, ImageData>();
 export const HUSHED_KEPT = 4;
+const hasKept = (look: string) => [...hushedPixels.keys()].some((key) => key.startsWith(`${look}|`));
 function keepHushed(key: string, pixels: ImageData) {
   hushedPixels.delete(key);
   hushedPixels.set(key, pixels);
@@ -388,6 +389,9 @@ function ChatBackdrop({ backdrop, settle, onSettled, underLoop }: { backdrop: Ba
       if (pending) return;
       pending = true;
       await new Promise(requestAnimationFrame);
+      // A picture not hushed yet cannot reach this frame (it is decoded and hushed first), so what it
+      // is drawn from is read once the frame has painted, rather than before the frame paints.
+      if (!hasKept(backdrop.key)) await new Promise((r) => setTimeout(r, 0));
       pending = false;
       const mine = ++latest;
       const stale = () => disposed || mine !== latest;

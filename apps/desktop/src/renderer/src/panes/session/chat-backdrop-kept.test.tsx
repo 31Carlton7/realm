@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { BACKGROUND_SETTING } from "@realm/contracts";
 import { HUSHED_KEPT, SessionBackdrop } from "./HeroBackdrop";
-import { hushTrack } from "./chat-backdrop";
+import { hushTrack, printed } from "./chat-backdrop";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi } from "../../state/store.test-fakes";
 
@@ -39,6 +39,30 @@ async function open(sessionId: string) {
   view.unmount();
   vi.useRealTimers();
 }
+
+describe("the chat's picture on a first open", () => {
+  it("is read for after the frame the session opened in has painted, not before it paints", async () => {
+    const store = createAppStore(fakeApi({ settings: { [BACKGROUND_SETTING]: "monet" } }));
+    await store.getState().boot();
+    vi.mocked(printed).mockClear();
+    vi.useFakeTimers();
+    render(<StoreContext.Provider value={store}><SessionBackdrop sessionId="s1" hero={false} /></StoreContext.Provider>);
+    await act(async () => { vi.advanceTimersToNextFrame(); });
+    expect(printed).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(printed).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts a picture already hushed back in the frame the session opened in", async () => {
+    await open("s1");
+    const store = createAppStore(fakeApi({ settings: { [BACKGROUND_SETTING]: "van-gogh" } }));
+    await store.getState().boot();
+    vi.useFakeTimers();
+    const view = render(<StoreContext.Provider value={store}><SessionBackdrop sessionId="s2" hero={false} /></StoreContext.Provider>);
+    await act(async () => { vi.advanceTimersToNextFrame(); });
+    expect(view.container.querySelector("canvas[data-phase=chat]")?.hasAttribute("data-drawn")).toBe(true);
+  });
+});
 
 describe("the chat's picture on a switch to another session", () => {
   it("puts back the picture already hushed for that size and face, and hushes a new size afresh", async () => {
