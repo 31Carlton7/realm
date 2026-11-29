@@ -26,17 +26,33 @@ function seed(extra: { seenSeq?: number; log?: StoredSessionEvent[] } = {}) {
     sessions: [session("se1", "s1", { seenSeq: extra.seenSeq ?? 0 })],
     sessionEvents: { se1: extra.log ?? Array.from({ length: N }, (_, i) => ev(i + 1)) },
   });
+  const read = api.sessionEventsBefore;
+  api.sessionEventsBefore = (...args) => {
+    const page = read(...args);
+    unanswered.add(page);
+    void page.finally(() => unanswered.delete(page));
+    return page;
+  };
   return { api, store: createAppStore(api) };
 }
 const reads = (calls: string[]) => calls.filter((c) => c.startsWith("sessionEvents") || c.startsWith("sessionTail"));
 
 /** The window's frames, run by hand: what an open reads past its first paint waits for one. */
 let frames: (() => void)[] = [];
-beforeEach(() => { frames = []; vi.stubGlobal("requestAnimationFrame", (go: () => void) => frames.push(go)); });
+/** Reads further back the fake has been asked for and not yet answered. */
+let unanswered = new Set<Promise<unknown>>();
+beforeEach(() => { frames = []; unanswered = new Set(); vi.stubGlobal("requestAnimationFrame", (go: () => void) => frames.push(go)); });
 afterEach(() => { vi.unstubAllGlobals(); });
+const nextTask = () => new Promise((r) => setTimeout(r, 0));
+/** The task a frame queued, then every read it started, answered and put in front. Not a wait on the
+ *  clock: a busy runner can fire a timer set in that task after one set by the test. */
+const settle = async () => {
+  await nextTask();
+  while (unanswered.size > 0) { await Promise.all(unanswered); await nextTask(); }
+};
 const paint = async () => {
   for (const go of frames.splice(0)) go();
-  await new Promise((r) => setTimeout(r, 5));
+  await settle();
 };
 /** An open, and the rest of its tail read once its first frame has painted. */
 const opened = async (store: ReturnType<typeof createAppStore>, id = "se1") => { await store.getState().openSession(id); await paint(); };
@@ -175,7 +191,7 @@ describe("the rest of the tail", () => {
     expect(reads(api.calls)).toEqual(["sessionTail:se1"]);
     for (const go of frames.splice(0)) go();
     expect(reads(api.calls)).toEqual(["sessionTail:se1"]);
-    await new Promise((r) => setTimeout(r, 5));
+    await settle();
     expect(reads(api.calls)).toEqual(["sessionTail:se1", "sessionEventsBefore:se1:2901"]);
     expect(store.getState().transcripts.se1!.t.earlier?.from).toBe(2701);
   });
