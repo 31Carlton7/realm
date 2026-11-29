@@ -476,8 +476,8 @@ const unionRect = (rects: Rect[]): Rect | undefined => {
  * Like ShaderBackdrop's, its renderer lives only while the pane is shown; the still covers until
  * frames arrive again.
  *
- * It is sized as the stills are: at once on mount, and after a resize only once the pane has held
- * still (`onceQuiet`), stretched by CSS in between, so a dragged window edge costs a frame nothing.
+ * It is sized as the stills are: at once when it starts, and after a resize only once the pane has
+ * held still (`onceQuiet`), stretched by CSS in between, so a dragged window edge costs a frame nothing.
  */
 function LoopBackdrop({ backdrop, phase, held = false, settle = false, shown = true, onShowing }: {
   backdrop: Backdrop; phase: "hero" | "chat"; held?: boolean; settle?: boolean; shown?: boolean; onShowing: (on: boolean) => void;
@@ -496,86 +496,99 @@ function LoopBackdrop({ backdrop, phase, held = false, settle = false, shown = t
     const pane = canvas?.parentElement;
     if (!shown || !canvas || !pane || !backdrop.loop) return;
     const root = document.documentElement;
-    let r: LoopRenderer;
-    try { r = new LoopRenderer(canvas, phase); } catch { return; }
-    const profile = window.localStorage?.getItem("realm.heroBackdropProfile") === "1";
-    const drawMs: number[] = [];
-    if (profile) Object.assign(window, { __loop: { stats: loopStats, drawMs, bench: (n: number) => bench(n), dissolve: setWrapDissolve }, __loopGl: { gpuHush, hush, readableRange } });
-    let uniforms: LoopUniforms | null = null;
-    let last: { src: TexImageSource; w: number; h: number; wrap: Wrap } | null = null;
-    let source: LoopSource | null = null;
-    let unwatch = () => {};
+    // Nothing the loop draws can reach the screen before the pane has painted (watchLoop waits for its
+    // canvas to be seen), so its WebGL context and the reads it draws with wait for that paint too,
+    // rather than holding up the frame a session opens in.
+    const start = () => {
+      let r: LoopRenderer;
+      try { r = new LoopRenderer(canvas, phase); } catch { return () => {}; }
+      const profile = window.localStorage?.getItem("realm.heroBackdropProfile") === "1";
+      const drawMs: number[] = [];
+      if (profile) Object.assign(window, { __loop: { stats: loopStats, drawMs, bench: (n: number) => bench(n), dissolve: setWrapDissolve }, __loopGl: { gpuHush, hush, readableRange } });
+      let uniforms: LoopUniforms | null = null;
+      let last: { src: TexImageSource; w: number; h: number; wrap: Wrap } | null = null;
+      let source: LoopSource | null = null;
+      let unwatch = () => {};
 
-    const draw = (src: TexImageSource, w: number, h: number, wrap: Wrap) => {
-      // Drawn again on a resize, the frame keeps its share of the held one but is not a wrap again.
-      last = { src, w, h, wrap: { wrapped: false, held: wrap.held } };
-      if (!uniforms) return;
-      const t = profile ? performance.now() : 0;
-      r.draw(src, w, h, uniforms, wrap);
-      if (profile) drawMs.push(performance.now() - t);
-    };
-    const bench = (n: number) => {
-      if (!last || !uniforms) return null;
-      const t = performance.now();
-      for (let i = 0; i < n; i++) { r.draw(last.src, last.w, last.h, uniforms); r.sync(); }
-      return (performance.now() - t) / n;
-    };
-    const showing = (on: boolean) => {
-      canvas.toggleAttribute("data-drawn", on);
-      showingRef.current(on);
-    };
-    /** The canvas's size, then everything a frame is drawn with, read off the pane and the theme. */
-    const measure = (resize: boolean) => {
-      if (heldRef.current) return;
-      const box = pane.getBoundingClientRect();
-      if (!box.width || !box.height) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      if (resize) {
-        const [w, h] = phase === "hero" ? [Math.round(box.width * dpr), Math.round(box.height * dpr)] : [Math.ceil(box.width / SCALE), Math.ceil(box.height / SCALE)];
-        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-      }
-      const pal = readPalette(root);
-      const depth = backdrop.effect === "as-is" ? 0 : COLOR_LOOKS["dither-color"].depth;
-      if (phase === "hero") {
-        const runs = textRuns(pane);
-        const { inks, links } = heroInks(runs, pal.ground);
-        const range = readableRange(pal.ground, inks, links);
-        uniforms = { toward: hushToward(pal, range), range, depth, dpr, words: unionRect(runs.map((x) => x.rect)) };
-      } else {
-        const { inks, links } = chatInks(pane);
-        const blur = parseFloat(getComputedStyle(root).getPropertyValue("--fade-blur-far")) || 0;
-        const range = readableRange(pal.ground, inks, links);
-        uniforms = { toward: hushToward(pal, range), range, depth, dpr, sigma: blur / SCALE, track: trackOf(pane, box, canvas.width / box.width) };
-      }
-      const next = pal.dark ? backdrop.loop!.dark : backdrop.loop!.light;
-      if ((next && sourceKey(next)) !== (source && sourceKey(source))) {
+      const draw = (src: TexImageSource, w: number, h: number, wrap: Wrap) => {
+        // Drawn again on a resize, the frame keeps its share of the held one but is not a wrap again.
+        last = { src, w, h, wrap: { wrapped: false, held: wrap.held } };
+        if (!uniforms) return;
+        const t = profile ? performance.now() : 0;
+        r.draw(src, w, h, uniforms, wrap);
+        if (profile) drawMs.push(performance.now() - t);
+      };
+      const bench = (n: number) => {
+        if (!last || !uniforms) return null;
+        const t = performance.now();
+        for (let i = 0; i < n; i++) { r.draw(last.src, last.w, last.h, uniforms); r.sync(); }
+        return (performance.now() - t) / n;
+      };
+      const showing = (on: boolean) => {
+        canvas.toggleAttribute("data-drawn", on);
+        showingRef.current(on);
+      };
+      /** The canvas's size, then everything a frame is drawn with, read off the pane and the theme. */
+      const measure = (resize: boolean) => {
+        if (heldRef.current) return;
+        const box = pane.getBoundingClientRect();
+        if (!box.width || !box.height) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (resize) {
+          const [w, h] = phase === "hero" ? [Math.round(box.width * dpr), Math.round(box.height * dpr)] : [Math.ceil(box.width / SCALE), Math.ceil(box.height / SCALE)];
+          if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+        }
+        const pal = readPalette(root);
+        const depth = backdrop.effect === "as-is" ? 0 : COLOR_LOOKS["dither-color"].depth;
+        if (phase === "hero") {
+          const runs = textRuns(pane);
+          const { inks, links } = heroInks(runs, pal.ground);
+          const range = readableRange(pal.ground, inks, links);
+          uniforms = { toward: hushToward(pal, range), range, depth, dpr, words: unionRect(runs.map((x) => x.rect)) };
+        } else {
+          const { inks, links } = chatInks(pane);
+          const blur = parseFloat(getComputedStyle(root).getPropertyValue("--fade-blur-far")) || 0;
+          const range = readableRange(pal.ground, inks, links);
+          uniforms = { toward: hushToward(pal, range), range, depth, dpr, sigma: blur / SCALE, track: trackOf(pane, box, canvas.width / box.width) };
+        }
+        const next = pal.dark ? backdrop.loop!.dark : backdrop.loop!.light;
+        if ((next && sourceKey(next)) !== (source && sourceKey(source))) {
+          unwatch();
+          source = next;
+          unwatch = next ? watchLoop({ source: next, pane, canvas, motion: () => motionRef.current, frame: draw, showing }) : () => {};
+        }
+        if (last) draw(last.src, last.w, last.h, last.wrap);
+      };
+      // A redraw of a frame is cheap, but the canvas's size is held while the pane resizes, as the
+      // stills' are: a new drawing buffer per size passed through is what made a drag stutter.
+      const later = onceQuiet(() => measure(true));
+      let sized = false;
+      const resize = new ResizeObserver(() => { if (!sized) { sized = true; measure(true); } else later(); });
+      resize.observe(pane);
+      let pending = 0;
+      const relayout = () => { if (!pending) pending = requestAnimationFrame(() => { pending = 0; measure(false); }); };
+      const unlayout = phase === "hero" ? watchLayout(pane, relayout) : () => {};
+      const watch = new MutationObserver(relayout);
+      watch.observe(root, { attributes: true, attributeFilter: ["data-mode", "data-theme", "style"] });
+      measure(true);
+      return () => {
         unwatch();
-        source = next;
-        unwatch = next ? watchLoop({ source: next, pane, canvas, motion: () => motionRef.current, frame: draw, showing }) : () => {};
-      }
-      if (last) draw(last.src, last.w, last.h, last.wrap);
+        showingRef.current(false);
+        later.cancel();
+        cancelAnimationFrame(pending);
+        resize.disconnect();
+        unlayout();
+        watch.disconnect();
+        r.destroy();
+      };
     };
-    // A redraw of a frame is cheap, but the canvas's size is held while the pane resizes, as the
-    // stills' are: a new drawing buffer per size passed through is what made a drag stutter.
-    const later = onceQuiet(() => measure(true));
-    let sized = false;
-    const resize = new ResizeObserver(() => { if (!sized) { sized = true; measure(true); } else later(); });
-    resize.observe(pane);
-    let pending = 0;
-    const relayout = () => { if (!pending) pending = requestAnimationFrame(() => { pending = 0; measure(false); }); };
-    const unlayout = phase === "hero" ? watchLayout(pane, relayout) : () => {};
-    const watch = new MutationObserver(relayout);
-    watch.observe(root, { attributes: true, attributeFilter: ["data-mode", "data-theme", "style"] });
-    measure(true);
+    let stop = () => {};
+    let timer = 0;
+    const frame = requestAnimationFrame(() => { timer = window.setTimeout(() => { stop = start(); }); });
     return () => {
-      unwatch();
-      showingRef.current(false);
-      later.cancel();
-      cancelAnimationFrame(pending);
-      resize.disconnect();
-      unlayout();
-      watch.disconnect();
-      r.destroy();
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      stop();
     };
   // The key names the picture and its treatment; a new object for the same backdrop is not a new one.
   }, [backdrop.key, phase, shown]);

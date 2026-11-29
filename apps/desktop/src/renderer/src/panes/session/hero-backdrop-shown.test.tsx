@@ -45,6 +45,12 @@ const runFrames = (n: number) => {
   }
 };
 
+/* The frame the pane opened in, painted: a frame, then the task after it. */
+const painted = async () => {
+  runFrames(1);
+  await act(() => new Promise((r) => setTimeout(r, 0)));
+};
+
 beforeEach(() => {
   shaders.length = 0;
   loops.length = 0;
@@ -120,11 +126,30 @@ describe("a backdrop in a pane kept hidden", () => {
 
   it("lets a loop's context go while hidden and builds it again on show", async () => {
     const { show } = await mount("snow-cabin", false);
+    await painted();
     expect(loops).toHaveLength(1);
     show(false);
     expect(loops[0]!.destroyed).toBe(true);
     show(true);
+    await painted();
     expect(loops).toHaveLength(2);
     expect(loops[1]!.destroyed).toBe(false);
+  });
+
+  it("builds a loop's renderer once the frame its pane opened in has painted, not in that frame", async () => {
+    await mount("snow-cabin", false);
+    expect(loops).toHaveLength(0);
+    runFrames(1);
+    expect(loops).toHaveLength(0);
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    expect(loops).toHaveLength(1);
+  });
+
+  it("builds no loop renderer for a pane closed before it painted", async () => {
+    const { unmount } = await mount("snow-cabin", false);
+    runFrames(1);
+    unmount();
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    expect(loops).toHaveLength(0);
   });
 });
