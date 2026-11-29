@@ -591,6 +591,20 @@ describe.runIf(swiftc)("what the helper decides", () => {
       expect(unregistered.map((d) => d.swallow)).toEqual([false, false, false]);
     });
 
+    it("reads a NuPhy Air75's right Control and Command as the board sends them", () => {
+      const control = decide([config({ hold: "rightControl", chords: [KEY.l], reportHold: true }),
+        `flags 0 ${KEY.rightControl} ${0x42100}`, `down 0.1 ${KEY.l} ${0x42100}`, `up 0.2 ${KEY.l} ${0x42100}`, `flags 0.3 ${KEY.rightControl} ${0x100}`]);
+      expect(control).toEqual([
+        { swallow: false, out: [{ t: "hold", down: true }] },
+        { swallow: true, out: [{ t: "chord", code: KEY.l }] },
+        { swallow: true, out: [] },
+        { swallow: false, out: [{ t: "hold", down: false }] },
+      ]);
+      const command = decide([config({ hold: "rightCommand", chords: [KEY.l] }),
+        `flags 0 ${KEY.rightCommand} ${0x100110}`, `down 0.1 ${KEY.l} ${0x100110}`]);
+      expect(command[1]).toEqual({ swallow: true, out: [{ t: "chord", code: KEY.l }] });
+    });
+
     it("passes Right Control held with Left Control", () => {
       const all = decide([config({ hold: "rightControl", chords: [KEY.l] }),
         `flags 0 ${KEY.leftControl} ${LEFT_CONTROL}`, `flags 0.1 ${KEY.rightControl} ${LEFT_CONTROL | RIGHT_CONTROL}`, `down 0.2 ${KEY.l} ${LEFT_CONTROL | RIGHT_CONTROL}`]);
