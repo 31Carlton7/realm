@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { createAppStore } from "./store";
 import { FIRST_PAGE, PAGE_BACK } from "./transcript-paging";
@@ -30,19 +30,19 @@ function seed(extra: { seenSeq?: number; log?: StoredSessionEvent[] } = {}) {
 }
 const reads = (calls: string[]) => calls.filter((c) => c.startsWith("sessionEvents") || c.startsWith("sessionTail"));
 
-/** The window's idle moments, run by hand: what an open reads past its first paint waits for one. */
-let idle: (() => void)[] = [];
-beforeEach(() => { idle = []; globalThis.requestIdleCallback = ((go: () => void) => idle.push(go)) as typeof requestIdleCallback; });
-afterEach(() => { delete (globalThis as { requestIdleCallback?: unknown }).requestIdleCallback; });
-const goIdle = async () => {
-  for (const go of idle.splice(0)) go();
+/** The window's frames, run by hand: what an open reads past its first paint waits for one. */
+let frames: (() => void)[] = [];
+beforeEach(() => { frames = []; vi.stubGlobal("requestAnimationFrame", (go: () => void) => frames.push(go)); });
+afterEach(() => { vi.unstubAllGlobals(); });
+const paint = async () => {
+  for (const go of frames.splice(0)) go();
   await new Promise((r) => setTimeout(r, 5));
 };
-/** An open, and the rest of its tail read once the window is idle. */
-const opened = async (store: ReturnType<typeof createAppStore>, id = "se1") => { await store.getState().openSession(id); await goIdle(); };
+/** An open, and the rest of its tail read once its first frame has painted. */
+const opened = async (store: ReturnType<typeof createAppStore>, id = "se1") => { await store.getState().openSession(id); await paint(); };
 
 describe("opening a long session", () => {
-  it("draws the last turn from a small read first, then reads the rest of the tail in front of it once the window is idle", async () => {
+  it("draws the last turn from a small read first, then reads the rest of the tail in front of it once that has painted", async () => {
     const { api, store } = seed(); await store.getState().boot();
     const limits: number[] = [];
     const before = api.sessionEventsBefore, tail = api.sessionTail;
@@ -59,8 +59,8 @@ describe("opening a long session", () => {
     // First 2851..3000, kept from the last prompt with at least sixty events after it — and nothing more.
     expect(drawn).toEqual([{ from: 2901, said: 100 }]);
     expect(limits).toEqual([FIRST_PAGE]);
-    expect(idle).toHaveLength(1);
-    await goIdle();
+    expect(frames).toHaveLength(1);
+    await paint();
     stop();
     // Then 2701..2900 in front of it.
     expect(drawn).toEqual([{ from: 2901, said: 100 }, { from: 2701, said: 300 }]);
@@ -168,28 +168,40 @@ describe("reading further back", () => {
 });
 
 describe("the rest of the tail", () => {
-  it("is read by the reader scrolling up before the window is idle, and idle then reads nothing more", async () => {
+  it("is asked for after the frame the open drew has painted, not in it", async () => {
+    const { api, store } = seed(); await store.getState().boot();
+    await store.getState().openSession("se1");
+    await new Promise((r) => setTimeout(r, 5));
+    expect(reads(api.calls)).toEqual(["sessionTail:se1"]);
+    for (const go of frames.splice(0)) go();
+    expect(reads(api.calls)).toEqual(["sessionTail:se1"]);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(reads(api.calls)).toEqual(["sessionTail:se1", "sessionEventsBefore:se1:2901"]);
+    expect(store.getState().transcripts.se1!.t.earlier?.from).toBe(2701);
+  });
+
+  it("is read by the reader scrolling up before the first paint, and the paint then reads nothing more", async () => {
     const { api, store } = seed(); await store.getState().boot();
     await store.getState().openSession("se1");
     await store.getState().loadEarlierEvents("se1");
     // 1901..2900, the thousand events in front of what the open drew.
     expect(store.getState().transcripts.se1!.t.earlier?.from).toBe(1901);
     const n = reads(api.calls).length;
-    await goIdle();
+    await paint();
     expect(reads(api.calls)).toHaveLength(n);
     expect(store.getState().transcripts.se1!.t.earlier?.from).toBe(1901);
   });
 
-  it("is not read for a session closed before the window went idle", async () => {
+  it("is not read for a session closed before its first paint", async () => {
     const { api, store } = seed(); await store.getState().boot();
     await store.getState().openSession("se1");
     store.setState({ transcripts: {} });
-    await goIdle();
+    await paint();
     expect(reads(api.calls).filter((c) => c === "sessionEventsBefore:se1:2901")).toHaveLength(0);
   });
 });
 
-describe("what reads the whole session, opened and asked for before the window is idle", () => {
+describe("what reads the whole session, opened and asked for before the first paint", () => {
   it("an export waits for every event", async () => {
     const { store } = seed(); await store.getState().boot();
     await store.getState().openSession("se1");
@@ -209,7 +221,7 @@ describe("what reads the whole session, opened and asked for before the window i
     await store.getState().openSession("se1");
     await store.getState().loadEventsThrough("se1", 501);
     expect(store.getState().transcripts.se1!.t.earlier?.from ?? 0).toBeLessThanOrEqual(501);
-    await goIdle();
+    await paint();
     expect(store.getState().transcripts.se1!.t.blocks.filter((b) => b.kind === "user" && b.seq === 501)).toHaveLength(1);
   });
 });
