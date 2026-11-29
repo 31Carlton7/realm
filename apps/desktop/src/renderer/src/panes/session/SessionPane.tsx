@@ -620,7 +620,10 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
     onOpen: () => openSpacePage(space.id) } : undefined;
   // Hero vs docked (§4): the prompter centers as the hero only while there is nothing to read —
   // no transcript blocks and no visible permission cards (pending ones only show while waiting).
-  const hero = transcript.blocks.length === 0 && (status !== "waiting_permission" || transcript.pendingPermissions.length === 0);
+  // A transcript not read yet is empty too, so the row's seq says whether there is a log on its way:
+  // a session with history opens docked rather than greeting and then jumping when the page lands.
+  const unread = !entry && session.lastEventSeq > 0;
+  const hero = !unread && transcript.blocks.length === 0 && (status !== "waiting_permission" || transcript.pendingPermissions.length === 0);
   // The agent is switchable only until the session's first event (W3; the server is the authority —
   // sessions.setAgent refuses after that). Both halves matter: the row's own seq covers a session
   // whose transcript has not been fetched yet, the transcript's covers events that arrived since.
