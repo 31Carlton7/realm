@@ -1,4 +1,4 @@
-import type { SessionEvent, StoredSessionEvent } from "@realm/contracts";
+import type { EventOutline, SessionEvent, StoredSessionEvent } from "@realm/contracts";
 import type { Earlier } from "../panes/session/transcript-model";
 
 /**
@@ -29,7 +29,12 @@ export const MARK_REACH = 5000;
 export const CARRIED_TYPES: SessionEvent["type"][] = ["init", "usage", "summary", "prompt_hint"];
 export const CARRIED_LIMIT = 64;
 
-export type ReadBefore = (beforeSeq: number, limit: number) => Promise<StoredSessionEvent[]>;
+/** What a read back reads: events, or their outlines (`sessions.outline`), which say as much about
+ *  where a stretch starts. */
+export type Placed = StoredSessionEvent | EventOutline;
+export type ReadBefore<T extends Placed = StoredSessionEvent> = (beforeSeq: number, limit: number) => Promise<T[]>;
+const outlineOf = (e: Placed): EventOutline =>
+  "event" in e ? { seq: e.seq, type: e.event.type, ts: e.event.ts, ...(e.event.type === "status" ? { status: e.event.payload.status } : {}) } : e;
 
 /**
  * Events before `beforeSeq`, read a page at a time back from there, until there are at least `want`
@@ -37,8 +42,8 @@ export type ReadBefore = (beforeSeq: number, limit: number) => Promise<StoredSes
  * first must also be at or before that seq, for as long as `MARK_REACH` allows. `firstPage` sizes the
  * first read only; any read after it is a `PAGE_BACK`.
  */
-export async function readBack(read: ReadBefore, beforeSeq: number, want: number, reach: number | null = null, firstPage = PAGE_BACK): Promise<{ events: StoredSessionEvent[]; earlier: Earlier | null }> {
-  let events: StoredSessionEvent[] = [];
+export async function readBack<T extends Placed>(read: ReadBefore<T>, beforeSeq: number, want: number, reach: number | null = null, firstPage = PAGE_BACK): Promise<{ events: T[]; earlier: Earlier | null }> {
+  let events: T[] = [];
   let before = beforeSeq;
   for (let size = firstPage; ; size = PAGE_BACK) {
     const page = await read(before, size);
@@ -52,22 +57,22 @@ export async function readBack(read: ReadBefore, beforeSeq: number, want: number
 /** Where a read back stops in the `events` read so far: on a prompt at least `want` from their end
  *  (and at or before `reach`, as `readBack` has it), or at the log's start once `atStart`. Null when
  *  it has to read further back. */
-export function stretchOf(events: StoredSessionEvent[], want: number, reach: number | null, atStart: boolean): { events: StoredSessionEvent[]; earlier: Earlier | null } | null {
+export function stretchOf<T extends Placed>(events: T[], want: number, reach: number | null, atStart: boolean): { events: T[]; earlier: Earlier | null } | null {
   if (atStart) return { events, earlier: null };
   const reached = (seq: number) => reach === null || seq <= reach || events.length >= MARK_REACH;
   for (let i = events.length - want; i >= 0; i--) {
     const e = events[i]!;
-    if (e.event.type === "user_message" && reached(e.seq)) return { events: events.slice(i), earlier: { from: e.seq, settledAt: settledBefore(events, i) } };
+    if (outlineOf(e).type === "user_message" && reached(e.seq)) return { events: events.slice(i), earlier: { from: e.seq, settledAt: settledBefore(events, i) } };
   }
   return null;
 }
 
 /** When the turn before `events[at]` settled, if the events read reach back to it: the last status
  *  that settles a run, which is the time the reducer gives that turn's run line. */
-function settledBefore(events: readonly StoredSessionEvent[], at: number): number | null {
+function settledBefore(events: readonly Placed[], at: number): number | null {
   for (let i = at - 1; i >= 0; i--) {
-    const e = events[i]!.event;
-    if (e.type === "status" && e.payload.status !== "running" && e.payload.status !== "waiting_permission") return e.ts;
+    const e = outlineOf(events[i]!);
+    if (e.type === "status" && e.status !== "running" && e.status !== "waiting_permission") return e.ts;
   }
   return null;
 }

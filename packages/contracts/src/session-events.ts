@@ -581,6 +581,11 @@ export function appendDelta(text: string, delta: string, at?: number): string {
 export const StoredSessionEventSchema = z.object({ seq: z.number().int(), sessionId: z.string(), event: SessionEventSchema });
 export type StoredSessionEvent = { seq: number; sessionId: string; event: SessionEvent };
 
+/** A stored event without its payload, bar a status's status: where it sits, what kind it is and
+ *  when. What an open reads back over to find the prompt its stretch starts on (`sessions.outline`). */
+export const EventOutlineSchema = z.object({ seq: z.number().int(), type: SessionEventTypeSchema, ts: z.number(), status: P.status.shape.status.optional() });
+export type EventOutline = z.infer<typeof EventOutlineSchema>;
+
 /** A reply part-way through streaming: its text so far, and when its first delta came. */
 export const StreamedMessageSchema = z.object({ messageId: z.string(), text: z.string(), ts: z.number() });
 export type StreamedMessage = z.infer<typeof StreamedMessageSchema>;

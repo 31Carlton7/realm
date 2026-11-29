@@ -1504,7 +1504,9 @@ describe("app store", () => {
       expect(e.lastSeq).toBe(2500);
       expect(e.t.blocks).toHaveLength(2500);
       expect(e.t.earlier).toBeUndefined();
-      expect(api.calls.filter((c) => /^(sessionEventsBefore|sessionTail):se1(:[^:]*)?$/.test(c))).toEqual(["sessionTail:se1", "sessionEventsBefore:se1:2351", "sessionEventsBefore:se1:1351", "sessionEventsBefore:se1:351"]);
+      // The outline is read back to the start, then everything before the first page in one read.
+      expect(api.calls.filter((c) => /^(sessionEventsBefore|sessionOutline|sessionTail):se1(:[^:]*)?$/.test(c)))
+        .toEqual(["sessionTail:se1", "sessionOutline:se1:2351", "sessionOutline:se1:1351", "sessionOutline:se1:351", "sessionEventsBefore:se1:2351"]);
     });
 
     it("openSession lists the session's commands with its checkout, whose .claude/commands are the repo's", async () => {

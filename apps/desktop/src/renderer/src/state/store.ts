@@ -1,6 +1,6 @@
 import { CONNECTORS, connectorServerName, describeLink, expandLinkChips, keepLiveLinks, linkChipLabel, type LinkChip , type StoredTheme, type InstalledFont, type CatalogFont, MAX_SESSION_REFS, type SessionRef, type DelegationOutcome, type DelegatedChild, type ChildrenCursor, type DelegableModel, type AddTeammate } from "@realm/contracts";
 import { CARET_DEFAULT, CARET_KEY, parseCaretPrefs, type CaretPrefs, type CaretShape, type UnlockPolicy, type UnlockPolicyStatus } from "@realm/contracts";
-import { SETTING_THEME_NAME, type EditorTheme } from "@realm/contracts";
+import { SETTING_THEME_NAME, type EditorTheme, type EventOutline } from "@realm/contracts";
 import { destinationTarget } from "./page-item";
 import { MAC_SKILL_ID, MAX_TAB_REFS, keepLiveRefs, mentionRefLabel, type AppViewRef, type InstalledApp, type MentionRef, type TabCard, type TabEntry, type TabRef, type UnlabelledRef } from "@realm/contracts";
 import type { SavedTurn } from "@realm/contracts";
@@ -51,7 +51,7 @@ import { CONTRAST_RANGE, DEFAULT_FONTS, DEFAULT_GROUND_ALPHA, DEFAULT_PANE_ALPHA
 import type { ThemePref } from "../theme/useTheme";
 import { emptyTranscript, lastUserMessage, prependTranscript, reduceAll, reduceTranscript, type Earlier, type Rating, type Transcript } from "../panes/session/transcript-model";
 import type { ToolBlock } from "../panes/session/tool-group";
-import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, TAIL_EVENTS, readBack, stretchOf } from "./transcript-paging";
+import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, TAIL_EVENTS, readBack, stretchOf, type Placed } from "./transcript-paging";
 import { TailCache } from "./tail-cache";
 import { activityOf, type SessionActivity } from "./session-activity";
 import { exportFileName, exportSessionMarkdown } from "../panes/session/export-session";
@@ -494,6 +494,8 @@ export type Api = TeammatesApi & {
   sessionEventsBefore(id: string, beforeSeq: number, limit: number, types?: StoredSessionEvent["event"]["type"][]): Promise<StoredSessionEvent[]>;
   /** `sessions.tail`: the newest `limit` persisted events, and the newest `carriedLimit` of `carriedTypes`. */
   sessionTail(id: string, limit: number, carriedTypes: StoredSessionEvent["event"]["type"][], carriedLimit: number): Promise<{ events: StoredSessionEvent[]; carried: StoredSessionEvent[] }>;
+  /** `sessions.outline`: where each of the newest `limit` events before `beforeSeq` sits, ascending. */
+  sessionOutline(id: string, beforeSeq: number, limit: number): Promise<EventOutline[]>;
   /** `sessions.harnessAgents`: the harness sub-agents the session started before `beforeSeq`, with their outcomes. */
   sessionHarnessAgents(id: string, beforeSeq: number): Promise<StoredSessionEvent[]>;
   /** `sessions.streaming`: the reply streaming now, as far as it has got, and the last seq it covers. */
@@ -4110,14 +4112,19 @@ export function createAppStore(api: Api): StoreApi<AppState> {
      * event in it is a long tool result.
      */
     const readTail = async (id: string): Promise<TailRead> => {
-      let carried: StoredSessionEvent[] = [];
-      const tail = await readBack(async (before, limit) => {
-        if (before !== Number.MAX_SAFE_INTEGER) return api.sessionEventsBefore(id, before, limit);
-        const first = await api.sessionTail(id, limit, CARRIED_TYPES, CARRIED_LIMIT);
-        carried = first.carried;
-        return first.events;
-      }, Number.MAX_SAFE_INTEGER, FIRST_EVENTS, markOf(id), FIRST_PAGE);
-      return { ...tail, carried };
+      const first = await api.sessionTail(id, FIRST_PAGE, CARRIED_TYPES, CARRIED_LIMIT);
+      const reach = markOf(id);
+      const end = stretchOf(first.events, FIRST_EVENTS, reach, first.events.length < FIRST_PAGE);
+      if (end) return { ...end, carried: first.carried };
+      /* The prompt the stretch starts on is further back than the first page. It is found on the log's
+         outline, and only the events from it to the first page are read whole: a page of whole events
+         read back to find it is mostly tool results from before it, megabytes the first paint waits
+         for and then drops. */
+      const from = first.events[0]!.seq;
+      const stretch = await readBack<Placed>((before, limit) => (before === Number.MAX_SAFE_INTEGER ? Promise.resolve(first.events) : api.sessionOutline(id, before, limit)),
+        Number.MAX_SAFE_INTEGER, FIRST_EVENTS, reach, FIRST_PAGE);
+      const gap = stretch.events.filter((e) => e.seq < from).length;
+      return { events: [...await api.sessionEventsBefore(id, from, gap), ...first.events], earlier: stretch.earlier, carried: first.carried };
     };
     /** How far back an open reads to reach the reader's mark (`readBack`'s `reach`). */
     const markOf = (id: string) => {

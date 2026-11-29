@@ -1,5 +1,5 @@
 import type { Db } from "../db/database";
-import { HARNESS_AGENT_TOOLS, newId, SessionEventSchema, type AgentKind, type DispatchedBy, type DispatchKind, type Session, type SessionEvent, type SessionEventPayload, type SessionStatus, type StoredSessionEvent } from "@realm/contracts";
+import { HARNESS_AGENT_TOOLS, newId, SessionEventSchema, type AgentKind, type DispatchedBy, type DispatchKind, type EventOutline, type Session, type SessionEvent, type SessionEventPayload, type SessionStatus, type StoredSessionEvent } from "@realm/contracts";
 import { NotFoundError, RpcError, now } from "./rows";
 import { encodePayload, parsePayload, payloadSql, type StoredPayload } from "./event-payload";
 
@@ -547,6 +547,14 @@ export class SessionEventsStore {
     const after = first ? first.seq - 1 : 0;
     const page = types ? this.listOfTypes(sessionId, types, { afterSeq: after, limit }) : this.listAfter(sessionId, after, limit);
     return page.filter((e) => e.seq < beforeSeq);
+  }
+
+  /** The outline of the newest `limit` events before `beforeSeq`, oldest first (`sessions.outline`).
+   *  Only a status's payload is read, and only for its status. */
+  outlineBefore(sessionId: string, beforeSeq: number, limit: number): EventOutline[] {
+    const rows = this.db.prepare(`SELECT seq, type, ts, CASE WHEN type = 'status' THEN json_extract(${payloadSql("payload_json")}, '$.status') END AS status
+      FROM session_events WHERE session_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?`).all(sessionId, beforeSeq, limit) as { seq: number; type: EventOutline["type"]; ts: number; status: EventOutline["status"] | null }[];
+    return rows.reverse().map(({ status, ...r }) => (status ? { ...r, status } : r));
   }
 
   /**

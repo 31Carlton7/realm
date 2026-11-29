@@ -108,6 +108,24 @@ describe("opening a long session", () => {
     expect(said(t.blocks.slice(0, rule))).toHaveLength(100);
     expect(store.getState().newSinceSeq.se1).toBe(1500);
   });
+
+  it("reads in full only the events it draws, finding the prompt its stretch starts on from the log's outline", async () => {
+    const log = Array.from({ length: N }, (_, i) => ev(i + 1));
+    for (let seq = 100; seq <= N; seq += 100) log[seq - 1] = { seq, sessionId: "se1", event: sessionEvent("status", { status: "idle" }, seq) };
+    // A run that never settled before the prompt the stretch starts on: the turn before settled at 1399.
+    log[1398] = { seq: 1399, sessionId: "se1", event: sessionEvent("status", { status: "idle" }, 1399) };
+    log[1399] = { seq: 1400, sessionId: "se1", event: sessionEvent("status", { status: "running" }, 1400) };
+    const { api, store } = seed({ seenSeq: 1500, log }); await store.getState().boot();
+    let read = 0;
+    const before = api.sessionEventsBefore, tail = api.sessionTail;
+    api.sessionEventsBefore = async (...a) => { const page = await before(...a); read += page.length; return page; };
+    api.sessionTail = async (...a) => { const first = await tail(...a); read += first.events.length; return first; };
+    await store.getState().openSession("se1");
+    // THE MUTANT: read back a PAGE_BACK of whole events at a time, megabytes of tool results from
+    // before the prompt, only to find where that prompt is. 1401..3000 is what the first paint draws.
+    expect(read).toBe(1600);
+    expect(store.getState().transcripts.se1!.t.earlier).toEqual({ from: 1401, settledAt: 1399 });
+  });
 });
 
 describe("reading further back", () => {

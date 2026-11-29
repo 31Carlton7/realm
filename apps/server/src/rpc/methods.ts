@@ -1364,6 +1364,7 @@ export function registerMethods(d: Deps): void {
   reg("sessions.streaming", (p) => d.sessions.streaming(p.id));
   reg("sessions.events", (p) => d.sessions.events(p.id, p.afterSeq, p.limit, { beforeSeq: p.beforeSeq, types: p.types }));
   reg("sessions.tail", (p) => d.sessions.tail(p.id, p.limit, p.carriedTypes, p.carriedLimit));
+  reg("sessions.outline", (p) => d.sessions.outline(p.id, p.beforeSeq, p.limit));
   reg("sessions.harnessAgents", (p) => d.sessions.harnessAgents(p.id, p.beforeSeq));
   reg("sessions.openTerminal", (p) => d.sessions.openTerminal(p.id));
   // "Fork from here" (Plan 16 W3): new worktree at the checkpoint's tree + new session carrying the

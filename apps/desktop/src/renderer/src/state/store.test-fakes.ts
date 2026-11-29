@@ -1724,6 +1724,12 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const kept = (data.sessionEvents[id] ?? []).filter((e) => e.seq < beforeSeq && (!types || types.includes(e.event.type)));
       return kept.slice(Math.max(0, kept.length - limit));
     },
+    sessionOutline: async (id, beforeSeq, limit) => {
+      calls.push(`sessionOutline:${id}:${beforeSeq}`);
+      await wait(`sessionEvents:${id}`);
+      const kept = (data.sessionEvents[id] ?? []).filter((e) => e.seq < beforeSeq);
+      return kept.slice(Math.max(0, kept.length - limit)).map(({ seq, event: e }) => ({ seq, type: e.type, ts: e.ts, ...(e.type === "status" ? { status: e.payload.status } : {}) }));
+    },
     sessionTail: async (id, limit, carriedTypes, carriedLimit) => {
       calls.push(`sessionTail:${id}`);
       await wait(`sessionEvents:${id}`);

@@ -66,3 +66,18 @@ describe("sessions.tail", () => {
     expect(tail.carried.map((e) => e.event.type === "user_message" && e.event.payload.text)).toEqual(["q4", "q5"]);
   });
 });
+
+describe("sessions.outline", () => {
+  it("answers where each event before the seq sits, its kind and time, and a status's status, oldest first", async () => {
+    const { call, id } = await boot();
+    for (let i = 0; i < 3; i++) {
+      app.sessions.emitExternal(id, sessionEvent("user_message", { text: `q${i}`, attachments: [] }));
+      app.sessions.emitExternal(id, sessionEvent("tool_result", { toolUseId: `t${i}`, content: "x".repeat(4000), isError: false }));
+      app.sessions.emitExternal(id, sessionEvent("status", { status: "idle" }));
+    }
+    const all = await call<StoredSessionEvent[]>("sessions.events", { id, afterSeq: 0, limit: 100 });
+    const outline = await call<unknown[]>("sessions.outline", { id, beforeSeq: all.at(-1)!.seq, limit: 4 });
+    expect(outline).toEqual(all.slice(-5, -1).map(({ seq, event: e }) => ({ seq, type: e.type, ts: e.ts, ...(e.type === "status" ? { status: e.payload.status } : {}) })));
+    expect(outline.map((e) => (e as { type: string }).type)).toEqual(["tool_result", "status", "user_message", "tool_result"]);
+  });
+});

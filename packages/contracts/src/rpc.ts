@@ -8,7 +8,7 @@ import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, 
 import { ElementChipSchema, MAX_ELEMENT_CHIPS } from "./chips";
 import { LayoutSchema } from "./layout";
 import { SpaceGroupsSchema } from "./groups";
-import { SessionEventTypeSchema, StoredSessionEventSchema, StreamedMessageSchema } from "./session-events";
+import { EventOutlineSchema, SessionEventTypeSchema, StoredSessionEventSchema, StreamedMessageSchema } from "./session-events";
 import { SAVED_TURNS_MAX, SavedTurnSchema } from "./saved-turns";
 import { LibraryAddResultSchema, LibraryAddSchema, LibraryEntrySchema, LibraryQuerySchema, LibraryRemoveResultSchema, LibraryRemoveSchema, LibraryRestoreResultSchema, LibraryRestoreSchema } from "./library";
 import { SkillSchema, SkillDetailSchema, SkillIdSchema, SkillSourceSchema } from "./skills";
@@ -2378,6 +2378,9 @@ export const Methods = {
    *  last word on them, which the end may not reach). */
   "sessions.tail": { params: z.object({ id: IdSchema, limit: z.number().int(), carriedTypes: z.array(SessionEventTypeSchema), carriedLimit: z.number().int() }),
     result: z.object({ events: z.array(StoredSessionEventSchema), carried: z.array(StoredSessionEventSchema) }) },
+  /** The outline of a session's newest `limit` events before `beforeSeq`, oldest first: a few bytes
+   *  an event where `sessions.events` sends every tool result whole. */
+  "sessions.outline": { params: z.object({ id: IdSchema, beforeSeq: z.number().int(), limit: z.number().int() }), result: z.array(EventOutlineSchema) },
   /** The harness sub-agents a session started before `beforeSeq` — its own `HARNESS_AGENT_TOOLS` calls,
    *  not one a sub-agent made inside itself — each with its result and the `background_task` events
    *  naming it, wherever in the log those landed. Oldest first. What lists the agents of the stretch a
