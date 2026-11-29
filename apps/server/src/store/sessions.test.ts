@@ -163,6 +163,64 @@ describe("reading a transcript from its end (listBefore)", () => {
   });
 });
 
+describe("a session's harness sub-agents (harnessLaunches)", () => {
+  // Past `COMPRESS_MIN_BYTES`, so these rows are stored compressed and a call's name is read from
+  // `event_tool_names`.
+  const long = "x".repeat(600);
+  function lead() {
+    const { db, space, env } = fresh(); const sessions = new SessionsStore(db); const ev = new SessionEventsStore(db);
+    const sess = sessions.create(input(space.id, env.id));
+    const other = sessions.create(input(space.id, env.id));
+    const add = (e: Parameters<SessionEventsStore["append"]>[1], id = sess.id) => ev.append(id, e).seq;
+    const call = (toolUseId: string, name: string, extra: { parentToolUseId?: string; prompt?: string } = {}) =>
+      add(sessionEvent("tool_call", { toolUseId, name, input: { description: toolUseId, prompt: extra.prompt ?? "go" }, parentToolUseId: extra.parentToolUseId ?? null }));
+    const result = (toolUseId: string, content = "done") => add(sessionEvent("tool_result", { toolUseId, content, isError: false }));
+    const background = (toolUseId: string, status: "running" | "stopped") => add(sessionEvent("background_task", { toolUseId, status }));
+    const seqs = {
+      blocking: call("blocking", "Task", { prompt: long }),
+      read: call("read", "Read"),
+      nested: call("nested", "Agent", { parentToolUseId: "blocking" }),
+      nestedResult: result("nested"),
+      readResult: result("read"),
+      blockingResult: result("blocking", long),
+      bg: call("bg", "Agent"),
+      bgLaunched: result("bg", "Async agent launched successfully"),
+      bgRunning: background("bg", "running"),
+      flow: call("flow", "Workflow"),
+      prompt: add(sessionEvent("user_message", { text: "the held tail starts here", attachments: [] })),
+      flowResult: result("flow"),
+      bgStopped: background("bg", "stopped"),
+      late: call("late", "Agent"),
+      lateResult: result("late"),
+    };
+    // Another session's launch, between this one's rows' seqs.
+    add(sessionEvent("tool_call", { toolUseId: "elsewhere", name: "Agent", input: {}, parentToolUseId: null }), other.id);
+    return { db, ev, id: sess.id, seqs };
+  }
+
+  it("is the session's own launches before the seq, with their results and background events wherever they landed", () => {
+    const { ev, id, seqs } = lead();
+    expect(ev.harnessLaunches(id, seqs.prompt).map((e) => e.seq)).toEqual([
+      seqs.blocking, seqs.blockingResult, seqs.bg, seqs.bgLaunched, seqs.bgRunning, seqs.flow, seqs.flowResult, seqs.bgStopped]);
+    expect(ev.harnessLaunches(id, Number.MAX_SAFE_INTEGER).map((e) => e.seq)).toContain(seqs.lateResult);
+    expect(ev.harnessLaunches(id, seqs.blocking)).toEqual([]);
+  });
+
+  it("reads each kind off the type index", () => {
+    const { db, ev, id, seqs } = lead();
+    const prepared: string[] = [];
+    const spy = new Proxy(db, { get: (t, k) => (k === "prepare" ? (sql: string) => { prepared.push(sql); return t.prepare(sql); } : Reflect.get(t, k)) });
+    new SessionEventsStore(spy).harnessLaunches(id, seqs.prompt);
+    expect(prepared).toHaveLength(3);
+    for (const sql of prepared) {
+      const plan = (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...sql.split("?").slice(1).map(() => "[]")) as { detail: string }[]).map((r) => r.detail).join(" | ");
+      expect(plan).toMatch(/session_events_type \(session_id=\? AND type=\? AND seq[<>]\?\)/);
+      expect(plan).not.toMatch(/SCAN (ev|session_events)\b/);
+    }
+    expect(ev.harnessLaunches(id, seqs.prompt)).toHaveLength(8);
+  });
+});
+
 describe("where each session left off", () => {
   it("is the first line of each session's NEWEST reply, in this space only, and null before any", () => {
     // Mutants: the oldest reply (ORDER BY seq ASC), or every space's sessions.

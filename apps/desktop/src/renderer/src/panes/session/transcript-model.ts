@@ -167,6 +167,7 @@ export type Usage = { costUsd: number; inputTokens: number; outputTokens: number
  *  and `settledAt`, when the turn before that one settled — what the first turn's edit card measures
  *  its checkpoint against (turn-edits.ts) — or null when the read did not reach it. */
 export type Earlier = { from: number; settledAt: number | null };
+type ToolBlock = Extract<Block, { kind: "tool" }>;
 
 export type Transcript = {
   blocks: Block[];
@@ -209,6 +210,11 @@ export type Transcript = {
    *  reads further back as the reader goes there (`prependTranscript`). Absent once — or because — it
    *  holds everything. */
   earlier?: Earlier;
+  /** The harness sub-agents the session started before `earlier`, each as its launching call's block
+   *  with every outcome since folded on (`sessions.harnessAgents`). Read only for the surfaces that
+   *  list a session's agents, so they are not missing the ones started before the turns held. Not
+   *  drawn: they are not part of the stretch on screen. Absent until read. */
+  earlierAgents?: ToolBlock[];
   /** Where `blocks[0]` sits in the transcript's own numbering: 0 for one built from the start, below
    *  zero once earlier blocks have been put in front. A block's position-based key is its index plus
    *  this (`blockKey`), so loading earlier turns never renames, remounts or replays the ones on screen. */
@@ -389,11 +395,13 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
       return ahead ? { ...t, blocks, allowedAhead: t.allowedAhead!.filter((id) => id !== e.payload.toolUseId) } : { ...t, blocks };
     }
     case "tool_result": {
+      const settle = (b: ToolBlock): ToolBlock => ({ ...b, result: { content: e.payload.content, isError: e.payload.isError }, ...(e.payload.view ? { view: e.payload.view } : {}),
+        // Never over a background agent's stop, which can land first: that is when it really ended.
+        ...(b.endedAt === undefined ? { endedAt: e.ts } : {}) });
       const i = findLast(blocks, (b) => b.kind === "tool" && b.toolUseId === e.payload.toolUseId);
       const b = i >= 0 ? blocks[i] : undefined;
-      if (b && b.kind === "tool") blocks[i] = { ...b, result: { content: e.payload.content, isError: e.payload.isError }, ...(e.payload.view ? { view: e.payload.view } : {}),
-        // Never over a background agent's stop, which can land first: that is when it really ended.
-        ...(b.endedAt === undefined ? { endedAt: e.ts } : {}) };
+      if (b && b.kind === "tool") blocks[i] = settle(b);
+      else return settleEarlierAgent({ ...t, blocks }, e.payload.toolUseId, settle);
       return { ...t, blocks };
     }
     /* A background sub-agent started or stopped. Folded onto the LAUNCHING call's block, which is
@@ -403,15 +411,18 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
        nothing to open, and inventing one out of an unattributable message is how a stray `<task-
        notification>` in some quoted text becomes a phantom agent. */
     case "background_task": {
-      const i = findLast(blocks, (b) => b.kind === "tool" && b.toolUseId === e.payload.toolUseId);
-      const b = i >= 0 ? blocks[i] : undefined;
-      if (!b || b.kind !== "tool") return t;
       // A stop only ever settles a call this transcript watched START. The harness notifies about
       // every task it finishes, including the shell commands a sub-agent runs inside itself, and
       // those arrive naming a real `tool_use_id` — the Bash call's. Marking that block `stopped`
       // would be recording an agent's end on a call that never had an agent behind it.
-      if (e.payload.status === "stopped" && b.background !== "running") return t;
-      blocks[i] = { ...b, background: e.payload.status, ...(e.payload.status === "stopped" ? { endedAt: e.ts } : {}) };
+      const settle = (b: ToolBlock): ToolBlock => e.payload.status === "stopped" && b.background !== "running" ? b
+        : { ...b, background: e.payload.status, ...(e.payload.status === "stopped" ? { endedAt: e.ts } : {}) };
+      const i = findLast(blocks, (b) => b.kind === "tool" && b.toolUseId === e.payload.toolUseId);
+      const b = i >= 0 ? blocks[i] : undefined;
+      if (!b || b.kind !== "tool") return settleEarlierAgent(t, e.payload.toolUseId, settle);
+      const settled = settle(b);
+      if (settled === b) return t;
+      blocks[i] = settled;
       return { ...t, blocks };
     }
     case "permission_request": {
@@ -620,8 +631,13 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
  */
 export function prependTranscript(older: Transcript, newer: Transcript, earlier: Earlier | undefined): Transcript {
   const open = older.run ? null : unsettledTurn(older.blocks);
-  const front = open ? [...older.blocks, derivedRun(open, open.lastTs)] : older.blocks;
-  const { earlier: _loaded, ...rest } = newer;
+  // A harness agent read ahead (`earlierAgents`) now has its call in the stretch drawn. Its read-ahead
+  // block is the one that knows how it ended: its result or stop may lie on the newer side of the seam.
+  const ahead = new Map(newer.earlierAgents?.map((b) => [b.toolUseId, b]));
+  const olderBlocks = ahead.size === 0 ? older.blocks : older.blocks.map((b) => (b.kind === "tool" && ahead.get(b.toolUseId)) || b);
+  const front = open ? [...olderBlocks, derivedRun(open, open.lastTs)] : olderBlocks;
+  const held = new Set(olderBlocks.map((b) => b.kind === "tool" ? b.toolUseId : null));
+  const { earlier: _loaded, earlierAgents, ...rest } = newer;
   const changes = older.changes || newer.changes ? { changes: { ...older.changes, ...newer.changes } } : {};
   const made = older.made || newer.made ? { made: { ...older.made, ...newer.made } } : {};
   return {
@@ -630,7 +646,15 @@ export function prependTranscript(older: Transcript, newer: Transcript, earlier:
     base: (newer.base ?? 0) - front.length,
     feedback: { ...older.feedback, ...newer.feedback },
     ...(earlier === undefined ? {} : { earlier }),
+    ...(earlierAgents ? { earlierAgents: earlierAgents.filter((b) => !held.has(b.toolUseId)) } : {}),
   };
+}
+
+/** Settle a call the transcript's blocks do not hold when it is one of its `earlierAgents`. */
+function settleEarlierAgent(t: Transcript, toolUseId: string, settle: (b: ToolBlock) => ToolBlock): Transcript {
+  const at = t.earlierAgents?.findIndex((b) => b.toolUseId === toolUseId) ?? -1;
+  if (at < 0) return t;
+  return { ...t, earlierAgents: t.earlierAgents!.map((b, i) => (i === at ? settle(b) : b)) };
 }
 
 // Wrapped rather than passed directly: `reduce` hands its callback an index as the third argument,

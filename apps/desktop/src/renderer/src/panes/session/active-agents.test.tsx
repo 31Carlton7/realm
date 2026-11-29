@@ -38,22 +38,25 @@ const gi = (branch: string): GitInfo => ({ branch, additions: 0, deletions: 0, d
 const ONE_CHANGE: DiffSummary = { root: "/tmp", branch: "feat/x", totalFiles: 1, truncated: false,
   files: [{ path: "src/app.ts", oldPath: null, status: "modified", staged: false, unstaged: true, binary: false, additions: 1, deletions: 0 }] };
 
-async function mount(over: { lead?: Session; children?: DelegatedChild[]; events?: SessionEvent[]; git?: GitInfo | null; diff?: DiffSummary | null; dismissed?: string[] } = {}) {
+async function mount(over: { lead?: Session; children?: DelegatedChild[]; events?: SessionEvent[]; git?: GitInfo | null; diff?: DiffSummary | null; dismissed?: string[];
+  log?: SessionEvent[]; heldFrom?: number; visible?: boolean } = {}) {
   const lead = over.lead ?? LEAD;
   const children = over.children ?? [];
   const api = fakeApi({ sessions: [lead, ...children.map((c) => c.session)], delegatedChildren: { se1: children },
     gitInfo: { "/tmp": over.git ?? null }, diffs: { "/tmp": over.diff ?? null }, agentProbe: PROBE,
     dismissedSubagents: { se1: over.dismissed ?? [] },
+    sessionEvents: over.log ? { se1: over.log.map((event, i) => ({ seq: i + 1, sessionId: "se1", event })) } : undefined,
     delegatedRuns: { se1: children.filter((c) => c.outcome === null).map((c) => ({ sessionId: c.session.id, startedAt: c.startedAt, detached: true, owned: true })) } });
   const store = createAppStore(api); await store.getState().boot();
   const events = over.events ?? [];
   store.setState({
     sessionStatus: Object.fromEntries([lead, ...children.map((c) => c.session)].map((s) => [s.id, s.status])),
-    transcripts: { se1: { lastSeq: events.length, t: reduceAll(events) } },
+    // `heldFrom`: the transcript holds only the log's turns from that seq on, as a long session's opens.
+    transcripts: { se1: { lastSeq: over.log?.length ?? events.length, t: over.heldFrom === undefined ? reduceAll(events) : { ...reduceAll(events), earlier: { from: over.heldFrom, settledAt: null } } } },
     gitInfo: { "/tmp": over.git === undefined ? null : over.git }, diffs: { "/tmp": over.diff ?? null },
     agentProbe: PROBE,
   });
-  const r = render(<StoreContext.Provider value={store}><SessionPane item={item("i9", "s1", { kind: "session", refId: lead.id, title: "Parent" })} visible /></StoreContext.Provider>);
+  const r = render(<StoreContext.Provider value={store}><SessionPane item={item("i9", "s1", { kind: "session", refId: lead.id, title: "Parent" })} visible={over.visible ?? true} /></StoreContext.Provider>);
   return { api, store, ...r };
 }
 
@@ -201,6 +204,24 @@ describe("the row of who is working", () => {
     expect(chips(g).map((c) => c.getAttribute("aria-label")!.split(".")[0])).toEqual([
       "Teams rule engine, Done", "Policies page, Failed", "Dig, Stopped"]);
     for (const c of chips(g)) expect(c.querySelector(".active-agent-badge .status-dot")).toBeNull();
+  });
+
+  it("keeps one still working that a long session started before the turns its transcript holds", async () => {
+    const launch: SessionEvent[] = [
+      sessionEvent("tool_call", { toolUseId: "a1", name: "Agent", input: { description: "Teams rule engine", run_in_background: true }, parentToolUseId: null }, NOW - 90_000),
+      sessionEvent("tool_result", { toolUseId: "a1", content: "Async agent launched successfully.", isError: false }, NOW - 89_500),
+      sessionEvent("background_task", { toolUseId: "a1", status: "running" }, NOW - 89_400),
+    ];
+    const held = [sessionEvent("user_message", { text: "And the docs", attachments: [] }, NOW - 5_000), sessionEvent("assistant_text", { messageId: "m1", text: "On it." }, NOW - 4_000)];
+    const { api } = await mount({ events: held, log: [...launch, ...held], heldFrom: 4 });
+    // Mutant: the row from the held turns alone — an agent still out is missing from it.
+    expect(chips(await row()).map((c) => `${c.textContent} (${c.dataset.state})`)).toEqual(["Teams rule engine (working)"]);
+    expect(api.calls).toContain("sessionHarnessAgents:se1:4");
+    cleanup();
+    // Mutant: read for a pane that is not on screen.
+    const hidden = await mount({ events: held, log: [...launch, ...held], heldFrom: 4, visible: false });
+    await waitFor(() => expect(hidden.api.calls).toContain("listDelegatedRuns:se1"));
+    expect(hidden.api.calls.filter((c) => c.startsWith("sessionHarnessAgents:"))).toEqual([]);
   });
 
   it("leaves out what the person dismissed", async () => {

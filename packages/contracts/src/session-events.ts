@@ -496,6 +496,15 @@ const P = {
 
 export type SessionEventType = keyof typeof P;
 
+/**
+ * Tool names that spawn sub-agents INSIDE the harness.
+ *
+ * `Workflow` is here because it is what a real run turned out to use — a request for ten research
+ * agents produced one `Workflow` call, not ten `Task` ones, so a list that knew only about `Task`
+ * showed nothing for exactly the case that prompted asking for this card.
+ */
+export const HARNESS_AGENT_TOOLS = ["Task", "Agent", "Workflow"] as const;
+
 const variant = <T extends SessionEventType>(t: T) => z.object({ type: z.literal(t), ts: z.number(), payload: P[t] });
 
 export const SessionEventSchema = z.discriminatedUnion("type", [

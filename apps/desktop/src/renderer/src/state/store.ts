@@ -49,7 +49,8 @@ import { CONTRAST_RANGE, DEFAULT_FONTS, DEFAULT_GROUND_ALPHA, DEFAULT_PANE_ALPHA
   isThemeName, overrideKey, parseThemeOverrides, themeModes,
   type Mode, type ThemeName, type ThemeOverride, type ThemeOverrides, type ThemeSelection, setCustomThemes, type ThemeDef }  from "@realm/ui";
 import type { ThemePref } from "../theme/useTheme";
-import { emptyTranscript, lastUserMessage, prependTranscript, reduceTranscript, type Earlier, type Rating, type Transcript } from "../panes/session/transcript-model";
+import { emptyTranscript, lastUserMessage, prependTranscript, reduceAll, reduceTranscript, type Earlier, type Rating, type Transcript } from "../panes/session/transcript-model";
+import type { ToolBlock } from "../panes/session/tool-group";
 import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, TAIL_EVENTS, readBack, stretchOf, whenIdle } from "./transcript-paging";
 import { TailCache } from "./tail-cache";
 import { activityOf, type SessionActivity } from "./session-activity";
@@ -493,6 +494,8 @@ export type Api = TeammatesApi & {
   sessionEventsBefore(id: string, beforeSeq: number, limit: number, types?: StoredSessionEvent["event"]["type"][]): Promise<StoredSessionEvent[]>;
   /** `sessions.tail`: the newest `limit` persisted events, and the newest `carriedLimit` of `carriedTypes`. */
   sessionTail(id: string, limit: number, carriedTypes: StoredSessionEvent["event"]["type"][], carriedLimit: number): Promise<{ events: StoredSessionEvent[]; carried: StoredSessionEvent[] }>;
+  /** `sessions.harnessAgents`: the harness sub-agents the session started before `beforeSeq`, with their outcomes. */
+  sessionHarnessAgents(id: string, beforeSeq: number): Promise<StoredSessionEvent[]>;
   /** `sessions.streaming`: the reply streaming now, as far as it has got, and the last seq it covers. */
   sessionStreaming(id: string): Promise<{ seq: number; message: StreamedMessage | null }>;
   /** `sessions.openTerminal` — get-or-create the session's terminal side panel. The FIRST call is what
@@ -2331,6 +2334,9 @@ export type AppState = TeammatesSlice & {
   loadEarlierEvents(id: string): Promise<void>;
   /** Read back until the transcript holds `seq` — 0 for the whole log. */
   loadEventsThrough(id: string, seq: number): Promise<void>;
+  /** Read the harness sub-agents a transcript's session started before the stretch it holds, into
+   *  `earlierAgents`, without reading that stretch. Nothing when it holds the whole log or has read them. */
+  loadEarlierAgents(id: string): Promise<void>;
   /** Persisted events apply at once; ephemeral `assistant_delta`s are buffered and land on the next
    *  painted frame — see `pendingDeltas` for why that is where the app's power goes. */
   applySessionEvent(ev: LiveSessionEvent): void;
@@ -4023,6 +4029,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     const loading = new Map<string, StoredSessionEvent[]>();
     /** The earlier-stretch read in flight per session, so a second ask joins it rather than reading twice. */
     const loadingEarlier = new Map<string, Promise<void>>();
+    /** The same for `loadEarlierAgents`, by session and the `earlier.from` it reads before. */
+    const loadingEarlierAgents = new Map<string, Promise<void>>();
     /** Log ends read ahead of an open (`prefetchSession`), and the reads still in flight, which an open
      *  waits for rather than reading the same end twice. */
     const tails = new TailCache<TailRead>(TAIL_CACHE_SIZE, TAIL_CACHE_EVENTS);
@@ -6805,6 +6813,28 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           // A read that changed nothing (the transcript was dropped or replaced) must not spin.
           if (get().transcripts[id]?.t.earlier?.from === from) return;
         }
+      },
+      loadEarlierAgents(id) {
+        const t = get().transcripts[id]?.t;
+        if (!t?.earlier || t.earlierAgents) return Promise.resolve();
+        const from = t.earlier.from;
+        // An open moves `from` back as it reads the rest of the tail in front of its first page; a read
+        // before the old one answers for a stretch the transcript now holds, and is not joined.
+        const key = `${id}:${from}`;
+        const inFlight = loadingEarlierAgents.get(key);
+        if (inFlight) return inFlight;
+        const load = (async () => {
+          try {
+            const events = await api.sessionHarnessAgents(id, from);
+            const cur = get().transcripts[id];
+            // Closed, reopened or read further back meanwhile: what was read is not what lies before it.
+            if (!cur || cur.t.earlier?.from !== from || cur.t.earlierAgents) return;
+            const read = reduceAll(events.map((e) => e.event));
+            setTranscript(id, { ...cur, t: { ...cur.t, earlierAgents: read.blocks.filter((b): b is ToolBlock => b.kind === "tool") } });
+          } finally { loadingEarlierAgents.delete(key); }
+        })();
+        loadingEarlierAgents.set(key, load);
+        return load;
       },
       applySessionEvent(ev) {
         /* The activity line, derived before every early return below — it is the one thing here that
