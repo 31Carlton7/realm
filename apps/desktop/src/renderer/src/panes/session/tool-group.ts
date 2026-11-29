@@ -1,4 +1,4 @@
-import { TEAM_MESSAGE_TOOL, bareToolName, normalizeHandle } from "@realm/contracts";
+import { HARNESS_AGENT_TOOLS, TEAM_MESSAGE_TOOL, bareToolName, normalizeHandle } from "@realm/contracts";
 import { blockKey, type Block } from "./transcript-model";
 import { clip, editStat, editTarget, readTarget, resultEditStat, toolSummary, toolVerb, type EditStat } from "./tool-summary";
 
@@ -27,14 +27,8 @@ export function newestTeammateCalls(blocks: readonly Block[]): string[] {
   return [...newest.values()];
 }
 
-/**
- * Tool names that spawn sub-agents INSIDE the harness.
- *
- * `Workflow` is here because it is what a real run turned out to use — a request for ten research
- * agents produced one `Workflow` call, not ten `Task` ones, so a list that knew only about `Task`
- * showed nothing for exactly the case that prompted asking for this card.
- */
-export const SUBAGENT_TOOLS = new Set(["Task", "Agent", "Workflow"]);
+/** Tool names that spawn sub-agents inside the harness (`HARNESS_AGENT_TOOLS`). */
+export const SUBAGENT_TOOLS: ReadonlySet<string> = new Set(HARNESS_AGENT_TOOLS);
 /** A call that started one of the session's OWN in-harness sub-agents, drawn as that sub-agent's
  *  line (AgentLaunchLine). One a sub-agent made inside itself is its business, and stays a card. */
 export const isHarnessLaunch = (b: ToolBlock): boolean => SUBAGENT_TOOLS.has(b.name) && b.parentToolUseId === undefined;

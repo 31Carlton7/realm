@@ -26,7 +26,7 @@ import { SessionSummaryHost, useSummaryLive } from "./SessionSummary";
 import { SessionFilesHost } from "./SessionFiles";
 import { GoalStrip } from "./GoalStrip";
 import { SessionBackdrop } from "./HeroBackdrop";
-import { useSessionSubagents } from "./session-subagents";
+import { useEarlierAgents, useSessionSubagents } from "./session-subagents";
 import { orchestratorOrder } from "../agents-tab/subagent-state";
 import { useAsSubagent } from "../agents-tab/SubagentViewer";
 import { useSelectInRealm } from "../../app-pick/start";
@@ -591,6 +591,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const cwd = session?.cwd ?? "";
   // Its own sub-agents that are sessions: `@Write the tests` passes the message to that one too.
   const subagents = useSessionSubagents(id);
+  // The prompter's row of agents still going, which a long session's earliest may be among.
+  useEarlierAgents(id, visible);
   const children = useApp((st) => st.subagents[id]);
   const mentionAgents = useMemo(() => orchestratorOrder(subagents.filter((a) => a.source === "delegated"), (a) => a.state)
     .map((a) => ({ id: a.id, title: a.title, state: a.state, agentKind: children?.find((c) => c.session.id === a.id)?.session.agentKind ?? null })), [subagents, children]);

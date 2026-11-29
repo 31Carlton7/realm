@@ -213,3 +213,28 @@ describe("what reads the whole session, opened and asked for before the window i
     expect(store.getState().transcripts.se1!.t.blocks.filter((b) => b.kind === "user" && b.seq === 501)).toHaveLength(1);
   });
 });
+
+describe("the harness agents started before the stretch held", () => {
+  // A background agent launched in the turn at 1701, which stopped in the held tail (from 2701).
+  const at = (seq: number, event: StoredSessionEvent["event"]): StoredSessionEvent => ({ seq, sessionId: "se1", event });
+  const log = Array.from({ length: N }, (_, i) => ev(i + 1));
+  log[1701] = at(1702, sessionEvent("tool_call", { toolUseId: "a1", name: "Agent", input: { description: "Teams rule engine" }, parentToolUseId: null }, 1702));
+  log[1702] = at(1703, sessionEvent("tool_result", { toolUseId: "a1", content: "Async agent launched successfully.", isError: false }, 1703));
+  log[1703] = at(1704, sessionEvent("background_task", { toolUseId: "a1", status: "running" }, 1704));
+  log[2949] = at(2950, sessionEvent("background_task", { toolUseId: "a1", status: "stopped" }, 2950));
+  const agentBlocks = (blocks: readonly Block[]) => blocks.filter((b) => b.kind === "tool");
+
+  it("are read on their own, and give way to the stretch that holds their call once it is read", async () => {
+    const { api, store } = seed({ log }); await store.getState().boot();
+    await store.getState().openSession("se1");
+    await Promise.all([store.getState().loadEarlierAgents("se1"), store.getState().loadEarlierAgents("se1")]);
+    expect(api.calls.filter((c) => c.startsWith("sessionHarnessAgents:"))).toEqual(["sessionHarnessAgents:se1:2701"]);
+    expect(store.getState().transcripts.se1!.t.earlierAgents).toMatchObject([{ toolUseId: "a1", background: "stopped", endedAt: 2950 }]);
+    await store.getState().loadEarlierEvents("se1");
+    const { t } = store.getState().transcripts.se1!;
+    // Mutant: keep the read-ahead block too — the agent is listed twice.
+    expect(t.earlierAgents).toEqual([]);
+    // Mutant: keep the stretch's own block — its stop is on the newer side of the seam, so it works forever.
+    expect(agentBlocks(t.blocks)).toMatchObject([{ toolUseId: "a1", background: "stopped", endedAt: 2950 }]);
+  });
+});

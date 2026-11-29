@@ -198,6 +198,7 @@ export const liveApi = (): Api => ({
   sessionEvents: (id, afterSeq, limit) => rpc().call("sessions.events", { id, afterSeq, limit }),
   sessionEventsBefore: (id, beforeSeq, limit, types) => rpc().call("sessions.events", { id, beforeSeq, limit, ...(types ? { types } : {}) }),
   sessionTail: (id, limit, carriedTypes, carriedLimit) => rpc().call("sessions.tail", { id, limit, carriedTypes, carriedLimit }),
+  sessionHarnessAgents: (id, beforeSeq) => rpc().call("sessions.harnessAgents", { id, beforeSeq }),
   sessionStreaming: (id) => rpc().call("sessions.streaming", { id }),
   openSessionTerminal: (id) => rpc().call("sessions.openTerminal", { id }),
   prefillTerminal: async (terminalId, command) => { await rpc().call("terminals.prefill", { terminalId, command }); },

@@ -1,7 +1,7 @@
 import type { Db } from "../db/database";
-import { newId, SessionEventSchema, type AgentKind, type DispatchedBy, type DispatchKind, type Session, type SessionEvent, type SessionEventPayload, type SessionStatus, type StoredSessionEvent } from "@realm/contracts";
+import { HARNESS_AGENT_TOOLS, newId, SessionEventSchema, type AgentKind, type DispatchedBy, type DispatchKind, type Session, type SessionEvent, type SessionEventPayload, type SessionStatus, type StoredSessionEvent } from "@realm/contracts";
 import { NotFoundError, RpcError, now } from "./rows";
-import { encodePayload, parsePayload, type StoredPayload } from "./event-payload";
+import { encodePayload, parsePayload, payloadSql, type StoredPayload } from "./event-payload";
 
 type Row = { id: string; space_id: string; project_id: string | null; agent_kind: AgentKind; model: string | null; effort: string | null; fast_mode: number;
   permission_mode: string; environment_id: string; cwd: string; status: SessionStatus; provider_session_id: string | null; title: string; last_event_seq: number; seen_seq: number;
@@ -548,4 +548,44 @@ export class SessionEventsStore {
     const page = types ? this.listOfTypes(sessionId, types, { afterSeq: after, limit }) : this.listAfter(sessionId, after, limit);
     return page.filter((e) => e.seq < beforeSeq);
   }
+
+  /**
+   * The harness sub-agents the session started before `beforeSeq`, with what became of each, oldest
+   * first (`sessions.harnessAgents`): its top-level `HARNESS_AGENT_TOOLS` calls, each one's result and
+   * the `background_task` events naming it. Those are all the transcript reads an agent's row from.
+   *
+   * Each kind is read off its own range of `session_events_type`. A call's name is its
+   * `event_tool_names` row when the payload is compressed, so only the few calls that match are
+   * inflated. A result is found by seeking forward from its call to the first that names it: reading
+   * every result after the first call to match them in one statement inflates the whole log's
+   * results, about 100 ms on a 33,000-event lead against under a millisecond this way.
+   */
+  harnessLaunches(sessionId: string, beforeSeq: number): StoredSessionEvent[] {
+    const calls = decoded(sessionId, this.db.prepare(`SELECT ev.* FROM session_events ev LEFT JOIN event_tool_names tn ON tn.seq = ev.seq
+      WHERE ev.session_id = ? AND ev.type = 'tool_call' AND ev.seq < ?
+        AND COALESCE(tn.tool, json_extract(${payloadSql("ev.payload_json")}, '$.name')) IN (SELECT value FROM json_each(?))
+      ORDER BY ev.seq`).all(sessionId, beforeSeq, JSON.stringify(HARNESS_AGENT_TOOLS)) as EventRow[])
+      // One a sub-agent made inside itself is that sub-agent's, not the session's.
+      .filter((e) => e.event.type === "tool_call" && !e.event.payload.parentToolUseId);
+    if (calls.length === 0) return [];
+    const idOf = (e: StoredSessionEvent) => (e.event.payload as { toolUseId: string }).toolUseId;
+    const result = this.db.prepare(`SELECT * FROM session_events WHERE session_id = ? AND type = 'tool_result' AND seq > ?
+      AND json_extract(${payloadSql("payload_json")}, '$.toolUseId') = ? ORDER BY seq LIMIT 1`);
+    const results = calls.flatMap((c) => decoded(sessionId, result.all(sessionId, c.seq, idOf(c)) as EventRow[]));
+    const background = decoded(sessionId, this.db.prepare(`SELECT * FROM session_events WHERE session_id = ? AND type = 'background_task' AND seq > ?
+      AND json_extract(${payloadSql("payload_json")}, '$.toolUseId') IN (SELECT value FROM json_each(?)) ORDER BY seq`)
+      .all(sessionId, calls[0]!.seq, JSON.stringify(calls.map(idOf))) as EventRow[]);
+    return [...calls, ...results, ...background].sort((a, b) => a.seq - b.seq);
+  }
+}
+
+/** Rows as events, the ones that fail schema validation (e.g. from an older build) skipped. */
+function decoded(sessionId: string, rows: readonly EventRow[]): StoredSessionEvent[] {
+  const out: StoredSessionEvent[] = [];
+  for (const r of rows) {
+    const payload = parsePayload(r.payload_json); if (payload === undefined) continue;
+    const p = SessionEventSchema.safeParse({ type: r.type, ts: r.ts, payload });
+    if (p.success) out.push({ seq: r.seq, sessionId, event: p.data });
+  }
+  return out;
 }
