@@ -33,12 +33,13 @@ const CATALOG: DelegableModels = { own: { kind: "claude", label: "Claude Opus 5.
 ] };
 
 async function mount(over: { lead?: typeof LEAD; children?: DelegatedChild[]; status?: Record<string, "idle" | "running" | "waiting_permission">; idle?: boolean;
-  runs?: string[]; transcripts?: Record<string, SessionEvent[]>; catalog?: DelegableModels; log?: SessionEvent[]; heldFrom?: number; visible?: boolean } = {}) {
+  runs?: string[]; transcripts?: Record<string, SessionEvent[]>; catalog?: DelegableModels; log?: SessionEvent[]; heldFrom?: number; visible?: boolean; delays?: Record<string, number> } = {}) {
   const lead = over.lead ?? LEAD;
   const api = fakeApi({ items: ITEMS, sessions: [lead, LUNA, FABLE, ...(over.children ?? []).map((c) => c.session).filter((x) => ![lead.id, "se2", "se3"].includes(x.id))],
     delegatedChildren: { se1: over.children ?? CHILDREN }, delegableModels: over.catalog ?? CATALOG,
     sessionEvents: over.log ? { se1: over.log.map((event, i) => ({ seq: i + 1, sessionId: "se1", event })) } : undefined,
     delegatedRuns: over.idle ? {} : { se1: (over.runs ?? ["se2"]).map((id) => ({ sessionId: id, startedAt: 0, detached: true, owned: true })) } });
+  Object.assign(api.delays, over.delays);
   const store = createAppStore(api); await store.getState().boot();
   store.setState({
     // `heldFrom`: the lead's transcript holds only its turns from that seq on, as a long lead's opens.
@@ -263,6 +264,18 @@ describe("the lead's own harness sub-agents", () => {
       expect(api.calls).toContain("sessionHarnessAgents:se1:4");
       // Mutant: read the whole log back instead — what a long lead's tab must not cost.
       expect(api.calls.filter((c) => c.startsWith("sessionEventsBefore:se1:4"))).toEqual([]);
+    });
+
+    it("are asked for again when the held turns move back before the first read answers", async () => {
+      const longer = [...background("a1", "Teams rule engine", NOW - 90_000), ...replies, ...replies];
+      const { api, store } = await mount({ ...longLead, log: longer, heldFrom: 7, delays: { "sessionHarnessAgents:se1": 30 } });
+      await waitFor(() => expect(api.calls).toContain("sessionHarnessAgents:se1:7"));
+      // What an open does once its first page is drawn: reads the rest of the tail in front of it.
+      const cur = store.getState().transcripts.se1!;
+      store.setState({ transcripts: { ...store.getState().transcripts, se1: { ...cur, t: { ...cur.t, earlier: { from: 4, settledAt: null } } } } });
+      // Mutant: ask once per session — the first answer is for a stretch now held, dropped, never asked again.
+      expect(await card(/^Teams rule engine, inside/)).toBeInTheDocument();
+      expect(api.calls).toContain("sessionHarnessAgents:se1:4");
     });
 
     it("are not read while the tab is hidden", async () => {

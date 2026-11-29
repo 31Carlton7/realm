@@ -215,12 +215,12 @@ describe("what reads the whole session, opened and asked for before the window i
 });
 
 describe("the harness agents started before the stretch held", () => {
-  // A background agent launched in the turn at 1701, which stopped in the held tail (from 2701).
+  // A background agent launched in the turn at 1901, which stopped in the held tail (from 2901).
   const at = (seq: number, event: StoredSessionEvent["event"]): StoredSessionEvent => ({ seq, sessionId: "se1", event });
   const log = Array.from({ length: N }, (_, i) => ev(i + 1));
-  log[1701] = at(1702, sessionEvent("tool_call", { toolUseId: "a1", name: "Agent", input: { description: "Teams rule engine" }, parentToolUseId: null }, 1702));
-  log[1702] = at(1703, sessionEvent("tool_result", { toolUseId: "a1", content: "Async agent launched successfully.", isError: false }, 1703));
-  log[1703] = at(1704, sessionEvent("background_task", { toolUseId: "a1", status: "running" }, 1704));
+  log[1901] = at(1902, sessionEvent("tool_call", { toolUseId: "a1", name: "Agent", input: { description: "Teams rule engine" }, parentToolUseId: null }, 1902));
+  log[1902] = at(1903, sessionEvent("tool_result", { toolUseId: "a1", content: "Async agent launched successfully.", isError: false }, 1903));
+  log[1903] = at(1904, sessionEvent("background_task", { toolUseId: "a1", status: "running" }, 1904));
   log[2949] = at(2950, sessionEvent("background_task", { toolUseId: "a1", status: "stopped" }, 2950));
   const agentBlocks = (blocks: readonly Block[]) => blocks.filter((b) => b.kind === "tool");
 
@@ -228,7 +228,7 @@ describe("the harness agents started before the stretch held", () => {
     const { api, store } = seed({ log }); await store.getState().boot();
     await store.getState().openSession("se1");
     await Promise.all([store.getState().loadEarlierAgents("se1"), store.getState().loadEarlierAgents("se1")]);
-    expect(api.calls.filter((c) => c.startsWith("sessionHarnessAgents:"))).toEqual(["sessionHarnessAgents:se1:2701"]);
+    expect(api.calls.filter((c) => c.startsWith("sessionHarnessAgents:"))).toEqual(["sessionHarnessAgents:se1:2901"]);
     expect(store.getState().transcripts.se1!.t.earlierAgents).toMatchObject([{ toolUseId: "a1", background: "stopped", endedAt: 2950 }]);
     await store.getState().loadEarlierEvents("se1");
     const { t } = store.getState().transcripts.se1!;
@@ -236,5 +236,19 @@ describe("the harness agents started before the stretch held", () => {
     expect(t.earlierAgents).toEqual([]);
     // Mutant: keep the stretch's own block — its stop is on the newer side of the seam, so it works forever.
     expect(agentBlocks(t.blocks)).toMatchObject([{ toolUseId: "a1", background: "stopped", endedAt: 2950 }]);
+  });
+
+  it("are read again when the held turns moved back while they were read, not joined to the stale read", async () => {
+    const early = Array.from({ length: N }, (_, i) => ev(i + 1));
+    early[1001] = at(1002, sessionEvent("tool_call", { toolUseId: "a0", name: "Agent", input: { description: "Dig" }, parentToolUseId: null }, 1002));
+    const { api, store } = seed({ log: early }); await store.getState().boot();
+    await store.getState().openSession("se1");
+    api.delays["sessionHarnessAgents:se1"] = 20;
+    const stale = store.getState().loadEarlierAgents("se1");
+    await store.getState().loadEarlierEvents("se1");
+    // Mutant: join any read in flight for the session — this one answers for 2901 and is dropped.
+    await Promise.all([stale, store.getState().loadEarlierAgents("se1")]);
+    expect(api.calls.filter((c) => c.startsWith("sessionHarnessAgents:"))).toEqual(["sessionHarnessAgents:se1:2901", "sessionHarnessAgents:se1:1901"]);
+    expect(store.getState().transcripts.se1!.t.earlierAgents).toMatchObject([{ toolUseId: "a0" }]);
   });
 });

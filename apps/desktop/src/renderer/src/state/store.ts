@@ -4029,7 +4029,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     const loading = new Map<string, StoredSessionEvent[]>();
     /** The earlier-stretch read in flight per session, so a second ask joins it rather than reading twice. */
     const loadingEarlier = new Map<string, Promise<void>>();
-    /** The same for `loadEarlierAgents`. */
+    /** The same for `loadEarlierAgents`, by session and the `earlier.from` it reads before. */
     const loadingEarlierAgents = new Map<string, Promise<void>>();
     /** Log ends read ahead of an open (`prefetchSession`), and the reads still in flight, which an open
      *  waits for rather than reading the same end twice. */
@@ -6817,9 +6817,12 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       loadEarlierAgents(id) {
         const t = get().transcripts[id]?.t;
         if (!t?.earlier || t.earlierAgents) return Promise.resolve();
-        const inFlight = loadingEarlierAgents.get(id);
-        if (inFlight) return inFlight;
         const from = t.earlier.from;
+        // An open moves `from` back as it reads the rest of the tail in front of its first page; a read
+        // before the old one answers for a stretch the transcript now holds, and is not joined.
+        const key = `${id}:${from}`;
+        const inFlight = loadingEarlierAgents.get(key);
+        if (inFlight) return inFlight;
         const load = (async () => {
           try {
             const events = await api.sessionHarnessAgents(id, from);
@@ -6828,9 +6831,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
             if (!cur || cur.t.earlier?.from !== from || cur.t.earlierAgents) return;
             const read = reduceAll(events.map((e) => e.event));
             setTranscript(id, { ...cur, t: { ...cur.t, earlierAgents: read.blocks.filter((b): b is ToolBlock => b.kind === "tool") } });
-          } finally { loadingEarlierAgents.delete(id); }
+          } finally { loadingEarlierAgents.delete(key); }
         })();
-        loadingEarlierAgents.set(id, load);
+        loadingEarlierAgents.set(key, load);
         return load;
       },
       applySessionEvent(ev) {

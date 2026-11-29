@@ -35,10 +35,11 @@ export function useHarnessAgents(sessionId: string, live: boolean): HarnessAgent
 /** Read the harness sub-agents a long session started before the turns its transcript holds, while
  *  `shown`: a surface that lists its agents is on screen. */
 export function useEarlierAgents(sessionId: string, shown: boolean): void {
-  const owed = useApp((s) => { const t = s.transcripts[sessionId]?.t; return t?.earlier !== undefined && t.earlierAgents === undefined; });
+  // By where the held turns start: a read answered after they moved back is dropped, and asked again.
+  const owedBefore = useApp((s) => { const t = s.transcripts[sessionId]?.t; return t?.earlierAgents === undefined ? t?.earlier?.from : undefined; });
   const loadEarlierAgents = useApp((s) => s.loadEarlierAgents);
   const run = useApp((s) => s.run);
-  useEffect(() => { if (shown && owed) run(() => loadEarlierAgents(sessionId)); }, [shown, owed, sessionId, loadEarlierAgents, run]);
+  useEffect(() => { if (shown && owedBefore !== undefined) run(() => loadEarlierAgents(sessionId)); }, [shown, owedBefore, sessionId, loadEarlierAgents, run]);
 }
 
 /**
