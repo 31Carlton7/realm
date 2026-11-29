@@ -1,5 +1,5 @@
 import { Icon, type IconName } from "@realm/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { AGENT_META, AGENT_SKILL_SUPPORT, MAC_SKILL_ID, PLAN_PERMISSION_MODE, basenameOf, defaultAccountId, defaultModelKey, hasAccounts, offeredModes, sessionModeOf, type Item, type LinkChip, type MentionRef, type UnlabelledRef, type SessionMode, type TabEntry, type Skill, runnableCommands, type UserCommand, type TurnChanges } from "@realm/contracts";
 
 /** A stable empty list for the commands selector. A fresh `[]` in the selector is a new reference on
@@ -504,7 +504,9 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
      pointer is actually over it, so a drop is only ever handled once. */
   const fileDrop = useFileDrop((files) => run(() => attachFiles(id, files)));
 
-  useEffect(() => { run(() => openSession(id)); }, [id, openSession, run]);
+  // A layout effect, so the log's end is asked for ahead of what the prompter and its strips read in
+  // their own effects (the sub-agents, the queue, the checkpoints), which run after every layout one.
+  useLayoutEffect(() => { run(() => openSession(id)); }, [id, openSession, run]);
   // Cheap by construction: the store dedups concurrent calls and the server holds a TTL cache, so a
   // four-pane split (or a tab-back) costs one round trip, not a process spawn per agent.
   useEffect(() => { run(() => probeAgents()); }, [id, probeAgents, run]);

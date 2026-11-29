@@ -1724,6 +1724,13 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const kept = (data.sessionEvents[id] ?? []).filter((e) => e.seq < beforeSeq && (!types || types.includes(e.event.type)));
       return kept.slice(Math.max(0, kept.length - limit));
     },
+    sessionTail: async (id, limit, carriedTypes, carriedLimit) => {
+      calls.push(`sessionTail:${id}`);
+      await wait(`sessionEvents:${id}`);
+      const log = data.sessionEvents[id] ?? [];
+      const carried = log.filter((e) => carriedTypes.includes(e.event.type));
+      return { events: log.slice(Math.max(0, log.length - limit)), carried: carried.slice(Math.max(0, carried.length - carriedLimit)) };
+    },
     // Mirrors the server: get-or-create, so a second call for the same session returns the same trio —
     // and the hidden item never joins `data.items` (it is not a sidebar item).
     openSessionTerminal: async (id) => {

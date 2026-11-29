@@ -50,7 +50,7 @@ import { CONTRAST_RANGE, DEFAULT_FONTS, DEFAULT_GROUND_ALPHA, DEFAULT_PANE_ALPHA
   type Mode, type ThemeName, type ThemeOverride, type ThemeOverrides, type ThemeSelection, setCustomThemes, type ThemeDef }  from "@realm/ui";
 import type { ThemePref } from "../theme/useTheme";
 import { emptyTranscript, lastUserMessage, prependTranscript, reduceTranscript, type Earlier, type Rating, type Transcript } from "../panes/session/transcript-model";
-import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, TAIL_EVENTS, readBack, whenIdle } from "./transcript-paging";
+import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, TAIL_EVENTS, readBack, stretchOf, whenIdle } from "./transcript-paging";
 import { TailCache } from "./tail-cache";
 import { activityOf, type SessionActivity } from "./session-activity";
 import { exportFileName, exportSessionMarkdown } from "../panes/session/export-session";
@@ -491,6 +491,8 @@ export type Api = TeammatesApi & {
   sessionEvents(id: string, afterSeq: number, limit: number): Promise<StoredSessionEvent[]>;
   /** The newest `limit` persisted events before `beforeSeq`, ascending — of `types` only, when given. */
   sessionEventsBefore(id: string, beforeSeq: number, limit: number, types?: StoredSessionEvent["event"]["type"][]): Promise<StoredSessionEvent[]>;
+  /** `sessions.tail`: the newest `limit` persisted events, and the newest `carriedLimit` of `carriedTypes`. */
+  sessionTail(id: string, limit: number, carriedTypes: StoredSessionEvent["event"]["type"][], carriedLimit: number): Promise<{ events: StoredSessionEvent[]; carried: StoredSessionEvent[] }>;
   /** `sessions.streaming`: the reply streaming now, as far as it has got, and the last seq it covers. */
   sessionStreaming(id: string): Promise<{ seq: number; message: StreamedMessage | null }>;
   /** `sessions.openTerminal` — get-or-create the session's terminal side panel. The FIRST call is what
@@ -4100,12 +4102,26 @@ export function createAppStore(api: Api): StoreApi<AppState> {
      * event in it is a long tool result.
      */
     const readTail = async (id: string): Promise<TailRead> => {
+      let carried: StoredSessionEvent[] = [];
+      const tail = await readBack(async (before, limit) => {
+        if (before !== Number.MAX_SAFE_INTEGER) return api.sessionEventsBefore(id, before, limit);
+        const first = await api.sessionTail(id, limit, CARRIED_TYPES, CARRIED_LIMIT);
+        carried = first.carried;
+        return first.events;
+      }, Number.MAX_SAFE_INTEGER, FIRST_EVENTS, markOf(id), FIRST_PAGE);
+      return { ...tail, carried };
+    };
+    /** How far back an open reads to reach the reader's mark (`readBack`'s `reach`). */
+    const markOf = (id: string) => {
       const markAt = (get().sessions[id] ?? get().allSessions[id])?.seenSeq ?? 0;
-      const [tail, carried] = await Promise.all([
-        readBack((before, limit) => api.sessionEventsBefore(id, before, limit), Number.MAX_SAFE_INTEGER, FIRST_EVENTS, markAt > 0 ? markAt : null, FIRST_PAGE),
-        api.sessionEventsBefore(id, Number.MAX_SAFE_INTEGER, CARRIED_LIMIT, CARRIED_TYPES),
-      ]);
-      return { events: tail.events, earlier: tail.earlier, carried };
+      return markAt > 0 ? markAt : null;
+    };
+    /** A log end read ahead of the click: the first page an open reads, and only that. One that does
+     *  not reach a prompt there is not kept, and the open reads it as it would have. */
+    const readTailAhead = async (id: string): Promise<TailRead | null> => {
+      const first = await api.sessionTail(id, FIRST_PAGE, CARRIED_TYPES, CARRIED_LIMIT);
+      const tail = stretchOf(first.events, FIRST_EVENTS, markOf(id), first.events.length < FIRST_PAGE);
+      return tail && { ...tail, carried: first.carried };
     };
     /**
      * Reduce a read onto the session's transcript and draw it. `markFrom` is where the stretch drawn
@@ -6775,8 +6791,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // A running log outgrows its read before the click: there is nothing to gain from one.
         const status = get().sessionStatus[id] ?? get().sessions[id]?.status;
         if (status === "running" || status === "waiting_permission") return;
-        const read = readTail(id)
-          .then((tail) => { if (!get().transcripts[id] && !loading.has(id)) tails.put(id, tail); }, () => {})
+        const read = readTailAhead(id)
+          .then((tail) => { if (tail && !get().transcripts[id] && !loading.has(id)) tails.put(id, tail); }, () => {})
           .finally(() => prefetching.delete(id));
         prefetching.set(id, read);
       },

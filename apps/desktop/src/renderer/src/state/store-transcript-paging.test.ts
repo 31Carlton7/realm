@@ -28,7 +28,7 @@ function seed(extra: { seenSeq?: number; log?: StoredSessionEvent[] } = {}) {
   });
   return { api, store: createAppStore(api) };
 }
-const reads = (calls: string[]) => calls.filter((c) => c.startsWith("sessionEvents"));
+const reads = (calls: string[]) => calls.filter((c) => c.startsWith("sessionEvents") || c.startsWith("sessionTail"));
 
 /** The window's idle moments, run by hand: what an open reads past its first paint waits for one. */
 let idle: (() => void)[] = [];
@@ -45,8 +45,9 @@ describe("opening a long session", () => {
   it("draws the last turn from a small read first, then reads the rest of the tail in front of it once the window is idle", async () => {
     const { api, store } = seed(); await store.getState().boot();
     const limits: number[] = [];
-    const before = api.sessionEventsBefore;
+    const before = api.sessionEventsBefore, tail = api.sessionTail;
     api.sessionEventsBefore = (id, seq, limit, types) => { if (!types) limits.push(limit); return before(id, seq, limit, types); };
+    api.sessionTail = (id, limit, types, carriedLimit) => { limits.push(limit); return tail(id, limit, types, carriedLimit); };
     const drawn: { from: number | undefined; said: number }[] = [];
     const stop = store.subscribe((s, p) => {
       const t = s.transcripts.se1?.t;
@@ -68,7 +69,8 @@ describe("opening a long session", () => {
     expect(lastSeq).toBe(N);
     // 2701..3000: three hundred events, the first of them a prompt.
     expect(t.blocks[0]).toMatchObject({ kind: "user", text: "q2701", seq: 2701 });
-    expect(reads(api.calls)).toEqual(["sessionEventsBefore:se1:end", "sessionEventsBefore:se1:end:init,usage,summary,prompt_hint", "sessionEventsBefore:se1:2901"]);
+    // THE MUTANT for one round trip: the end and what the prompter carries read as two requests.
+    expect(reads(api.calls)).toEqual(["sessionTail:se1", "sessionEventsBefore:se1:2901"]);
   });
 
   it("still knows what the log last said about the model and the meter, wherever it said it", async () => {

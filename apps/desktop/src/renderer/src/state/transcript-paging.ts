@@ -43,14 +43,23 @@ export async function readBack(read: ReadBefore, beforeSeq: number, want: number
   for (let size = firstPage; ; size = PAGE_BACK) {
     const page = await read(before, size);
     events = [...page, ...events];
-    if (page.length < size) return { events, earlier: null };
+    const done = stretchOf(events, want, reach, page.length < size);
+    if (done) return done;
     before = page[0]!.seq;
-    const reached = (seq: number) => reach === null || seq <= reach || events.length >= MARK_REACH;
-    for (let i = events.length - want; i >= 0; i--) {
-      const e = events[i]!;
-      if (e.event.type === "user_message" && reached(e.seq)) return { events: events.slice(i), earlier: { from: e.seq, settledAt: settledBefore(events, i) } };
-    }
   }
+}
+
+/** Where a read back stops in the `events` read so far: on a prompt at least `want` from their end
+ *  (and at or before `reach`, as `readBack` has it), or at the log's start once `atStart`. Null when
+ *  it has to read further back. */
+export function stretchOf(events: StoredSessionEvent[], want: number, reach: number | null, atStart: boolean): { events: StoredSessionEvent[]; earlier: Earlier | null } | null {
+  if (atStart) return { events, earlier: null };
+  const reached = (seq: number) => reach === null || seq <= reach || events.length >= MARK_REACH;
+  for (let i = events.length - want; i >= 0; i--) {
+    const e = events[i]!;
+    if (e.event.type === "user_message" && reached(e.seq)) return { events: events.slice(i), earlier: { from: e.seq, settledAt: settledBefore(events, i) } };
+  }
+  return null;
 }
 
 /** When the turn before `events[at]` settled, if the events read reach back to it: the last status
