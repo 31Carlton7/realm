@@ -23,15 +23,15 @@ export const isCommandSide = (x: unknown): x is CommandSide => COMMAND_SIDES.inc
 export const COMMAND_SIDE_LABEL: Record<CommandSide, string> = { left: "Left Command", right: "Right Command", either: "Either" };
 
 /**
- * The modifier held for assistant chords. Fn unless changed. The other two exist because some
- * keyboards handle Fn inside the keyboard and never send it to the Mac.
+ * The modifier held for assistant chords. Fn unless changed. The others exist because some
+ * keyboards handle Fn inside the keyboard and never send it to the Mac, and some have no Right Option.
  */
 export const KEYS_HOLD_KEY = "keys.assistantHold";
-export const HOLD_KEYS = ["fn", "rightOption", "rightCommand"] as const;
+export const HOLD_KEYS = ["fn", "rightOption", "rightCommand", "rightControl"] as const;
 export type HoldKey = (typeof HOLD_KEYS)[number];
 export const HOLD_KEY_DEFAULT: HoldKey = "fn";
 export const isHoldKey = (x: unknown): x is HoldKey => HOLD_KEYS.includes(x as HoldKey);
-export const HOLD_KEY_LABEL: Record<HoldKey, string> = { fn: "Fn", rightOption: "Right Option", rightCommand: "Right Command" };
+export const HOLD_KEY_LABEL: Record<HoldKey, string> = { fn: "Fn", rightOption: "Right Option", rightCommand: "Right Command", rightControl: "Right Control" };
 
 /**
  * What the helper is doing.

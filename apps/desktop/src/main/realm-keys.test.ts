@@ -346,8 +346,10 @@ const RIGHT_COMMAND = 0x100010;
 const SHIFT = 0x20002;
 const LEFT_OPTION = 0x80020;
 const RIGHT_OPTION = 0x80040;
+const LEFT_CONTROL = 0x40001;
+const RIGHT_CONTROL = 0x42000;
 const FN = 0x800000;
-const KEY = { leftCommand: 55, rightCommand: 54, shift: 56, leftOption: 58, rightOption: 61, fn: 63, c: 8, tab: 48, l: 37, j: 38, rightArrow: 124 };
+const KEY = { leftCommand: 55, rightCommand: 54, shift: 56, leftOption: 58, rightOption: 61, leftControl: 59, rightControl: 62, fn: 63, c: 8, tab: 48, l: 37, j: 38, rightArrow: 124 };
 
 const swiftc = process.platform === "darwin" && spawnSync("xcrun", ["-f", "swiftc"]).status === 0;
 
@@ -566,6 +568,45 @@ describe.runIf(swiftc)("what the helper decides", () => {
         `flags 0 ${KEY.rightCommand} ${RIGHT_COMMAND}`, `down 0.1 ${KEY.l} ${RIGHT_COMMAND}`, `up 0.2 ${KEY.l} ${RIGHT_COMMAND}`, `flags 0.3 ${KEY.rightCommand} ${NONE}`,
         `flags 1 ${KEY.leftCommand} ${LEFT_COMMAND}`, `down 1.1 ${KEY.l} ${LEFT_COMMAND}`]);
       expect(rightCommand.map((d) => d.swallow)).toEqual([false, true, true, false, false, false]);
+    });
+
+    it("uses Right Control when chosen, and never the left one", () => {
+      const all = decide([config({ hold: "rightControl", chords: [KEY.l] }),
+        `flags 0 ${KEY.rightControl} ${RIGHT_CONTROL}`, `down 0.1 ${KEY.l} ${RIGHT_CONTROL}`, `up 0.2 ${KEY.l} ${RIGHT_CONTROL}`, `flags 0.3 ${KEY.rightControl} ${NONE}`,
+        `down 0.4 ${KEY.l} ${NONE}`,
+        `flags 1 ${KEY.leftControl} ${LEFT_CONTROL}`, `down 1.1 ${KEY.l} ${LEFT_CONTROL}`]);
+      expect(all.map((d) => d.swallow)).toEqual([false, true, true, false, false, false, false]);
+      expect(all[1]!.out).toEqual([{ t: "chord", code: KEY.l }]);
+    });
+
+    it("passes a Right Control chord with another modifier or key in it", () => {
+      const withShift = decide([config({ hold: "rightControl", chords: [KEY.l] }),
+        `flags 0 ${KEY.rightControl} ${RIGHT_CONTROL}`, `flags 0.1 ${KEY.shift} ${RIGHT_CONTROL | SHIFT}`, `down 0.2 ${KEY.l} ${RIGHT_CONTROL | SHIFT}`]);
+      expect(withShift[2]).toEqual({ swallow: false, out: [] });
+      const withOption = decide([config({ hold: "rightControl", chords: [KEY.l] }),
+        `flags 0 ${KEY.rightControl} ${RIGHT_CONTROL}`, `flags 0.1 ${KEY.rightOption} ${RIGHT_CONTROL | RIGHT_OPTION}`, `down 0.2 ${KEY.l} ${RIGHT_CONTROL | RIGHT_OPTION}`]);
+      expect(withOption[2]).toEqual({ swallow: false, out: [] });
+      const unregistered = decide([config({ hold: "rightControl", chords: [KEY.l] }),
+        `flags 0 ${KEY.rightControl} ${RIGHT_CONTROL}`, `down 0.1 ${KEY.c} ${RIGHT_CONTROL}`, `up 0.2 ${KEY.c} ${RIGHT_CONTROL}`]);
+      expect(unregistered.map((d) => d.swallow)).toEqual([false, false, false]);
+    });
+
+    it("passes Right Control held with Left Control", () => {
+      const all = decide([config({ hold: "rightControl", chords: [KEY.l] }),
+        `flags 0 ${KEY.leftControl} ${LEFT_CONTROL}`, `flags 0.1 ${KEY.rightControl} ${LEFT_CONTROL | RIGHT_CONTROL}`, `down 0.2 ${KEY.l} ${LEFT_CONTROL | RIGHT_CONTROL}`]);
+      expect(all[2]).toEqual({ swallow: false, out: [] });
+    });
+
+    it("says when Right Control goes down and up, and not when Left Control does", () => {
+      const all = decide([config({ hold: "rightControl", reportHold: true }),
+        `flags 0 ${KEY.rightControl} ${RIGHT_CONTROL}`, `flags 0.2 ${KEY.rightControl} ${NONE}`,
+        `flags 0.3 ${KEY.leftControl} ${LEFT_CONTROL}`, `flags 0.4 ${KEY.leftControl} ${NONE}`]);
+      expect(all).toEqual([
+        { swallow: false, out: [{ t: "hold", down: true }] },
+        { swallow: false, out: [{ t: "hold", down: false }] },
+        { swallow: false, out: [] },
+        { swallow: false, out: [] },
+      ]);
     });
 
     it("passes the right key held with its left twin", () => {
