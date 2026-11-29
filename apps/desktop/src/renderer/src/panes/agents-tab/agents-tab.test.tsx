@@ -33,19 +33,21 @@ const CATALOG: DelegableModels = { own: { kind: "claude", label: "Claude Opus 5.
 ] };
 
 async function mount(over: { lead?: typeof LEAD; children?: DelegatedChild[]; status?: Record<string, "idle" | "running" | "waiting_permission">; idle?: boolean;
-  runs?: string[]; transcripts?: Record<string, SessionEvent[]>; catalog?: DelegableModels } = {}) {
+  runs?: string[]; transcripts?: Record<string, SessionEvent[]>; catalog?: DelegableModels; log?: SessionEvent[]; heldFrom?: number; visible?: boolean } = {}) {
   const lead = over.lead ?? LEAD;
   const api = fakeApi({ items: ITEMS, sessions: [lead, LUNA, FABLE, ...(over.children ?? []).map((c) => c.session).filter((x) => ![lead.id, "se2", "se3"].includes(x.id))],
     delegatedChildren: { se1: over.children ?? CHILDREN }, delegableModels: over.catalog ?? CATALOG,
+    sessionEvents: over.log ? { se1: over.log.map((event, i) => ({ seq: i + 1, sessionId: "se1", event })) } : undefined,
     delegatedRuns: over.idle ? {} : { se1: (over.runs ?? ["se2"]).map((id) => ({ sessionId: id, startedAt: 0, detached: true, owned: true })) } });
   const store = createAppStore(api); await store.getState().boot();
   store.setState({
-    transcripts: Object.fromEntries(Object.entries(over.transcripts ?? {}).map(([id, evs]) => [id, { lastSeq: evs.length, t: reduceAll(evs) }])),
+    transcripts: Object.fromEntries(Object.entries(over.transcripts ?? {}).map(([id, evs]) => [id,
+      { lastSeq: evs.length, t: over.heldFrom === undefined || id !== "se1" ? reduceAll(evs) : { ...reduceAll(evs), earlier: { from: over.heldFrom, settledAt: null } } }])),
     sessionStatus: { se2: "running", se3: "idle", ...over.status },
     agentProbe: [{ kind: "codex", available: true, version: "x", loggedIn: true, reason: null, models: [{ id: "gpt-6-luna", label: "GPT-6 Luna" }] }],
   });
   await store.getState().openItem("i9");
-  const r = render(<StoreContext.Provider value={store}><AgentsTab item={TAB} visible /></StoreContext.Provider>);
+  const r = render(<StoreContext.Provider value={store}><AgentsTab item={TAB} visible={over.visible ?? true} /></StoreContext.Provider>);
   return { api, store, ...r };
 }
 
@@ -245,6 +247,24 @@ describe("the lead's own harness sub-agents", () => {
     // No session behind it: nothing to message, stop alone, or open as a session — so none is drawn.
     expect(screen.queryByRole("button", { name: "Open as session" })).toBeNull();
     expect(screen.queryByRole("textbox", { name: /^Message/ })).toBeNull();
+  });
+
+  // A long lead opens holding only its newest turns; an agent it started before them is in the rest.
+  const replies = Array.from({ length: 3 }, (_, i) => sessionEvent("user_message", { text: `later ${i}`, attachments: [] }, NOW - 5_000 + i));
+  const log = [...background("a1", "Teams rule engine", NOW - 90_000), ...replies];
+
+  it("include one started before the turns the lead's transcript holds, once the tab shows", async () => {
+    const { api } = await mount({ children: [], idle: true, log, transcripts: { se1: replies }, heldFrom: 4, status: { se1: "idle" } });
+    // Mutant: list from the held tail alone — the agent the lead started first is missing from its tab.
+    expect(await card(/^Teams rule engine, inside/)).toBeInTheDocument();
+    expect(api.calls).toContain("sessionEventsBefore:se1:4");
+  });
+
+  it("leave the lead's earlier turns unread while the tab is hidden", async () => {
+    const { api } = await mount({ children: [], idle: true, log, transcripts: { se1: replies }, heldFrom: 4, status: { se1: "idle" }, visible: false });
+    await screen.findByRole("heading", { name: "Hand work to sub-agents" });
+    // Mutant: read the whole log on mount — a tab restored behind another reads a long lead in full.
+    expect(api.calls.filter((c) => c.startsWith("sessionEventsBefore:se1"))).toEqual([]);
   });
 });
 
