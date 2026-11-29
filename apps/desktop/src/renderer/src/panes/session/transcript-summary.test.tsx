@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
+import { Transcript } from "./Transcript";
 import { TranscriptSummary, recapSession, summaryLine, summaryText } from "./TranscriptSummary";
-import type { Block } from "./transcript-model";
+import type { Block, Transcript as TranscriptModel } from "./transcript-model";
 
 afterEach(() => cleanup());
 
@@ -151,4 +152,26 @@ describe("the closing line", () => {
     expect(screen.queryByRole("note")).toBeNull();
   });
 
+});
+
+describe("the closing line of a transcript read from its end", () => {
+  const blocks: Block[] = [{ kind: "user", text: "the third ask", attachments: [], ts: 1, seq: 201 }, wrote("/a/one.md", 2)];
+  const model = (over: Partial<TranscriptModel> = {}): TranscriptModel =>
+    ({ blocks, run: null, pendingPermissions: [], usage: { costUsd: 0, inputTokens: 0, outputTokens: 0, numTurns: 0 }, init: null, feedback: {}, summary: null, promptHint: null, ...over });
+
+  it("waits for the start of the session before it counts", () => {
+    // THE MUTANT: count the stretch held. An open draws the last turn or two first and reads the
+    // rest when the window is idle, and a line counting what is there would quote a later prompt as
+    // the ask and two turns as all of them.
+    const { unmount } = render(<Transcript transcript={model({ earlier: { from: 201, settledAt: null } })} sessionStatus="idle" onDecide={() => {}} />);
+    expect(document.querySelector(".msg-transcript-summary")).toBeNull();
+    unmount();
+    render(<Transcript transcript={model()} sessionStatus="idle" onDecide={() => {}} />);
+    expect(document.querySelector(".msg-transcript-summary")).toHaveTextContent("You asked: “the third ask”.");
+  });
+
+  it("still shows the account the model wrote, which is of the whole session", () => {
+    render(<Transcript transcript={model({ earlier: { from: 201, settledAt: null }, summary: { text: "Fixed the redirect.", throughSeq: 300 } })} sessionStatus="idle" onDecide={() => {}} />);
+    expect(document.querySelector(".msg-transcript-summary")).toHaveTextContent("Fixed the redirect.");
+  });
 });
