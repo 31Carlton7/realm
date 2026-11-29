@@ -3,7 +3,7 @@ import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./re
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { DICTATION_MAX } from "./voice";
-import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, IdSchema, HexColorSchema, SessionSchema, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
+import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, IdSchema, HexColorSchema, SessionSchema, SessionListRowSchema, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
 
 import { ElementChipSchema, MAX_ELEMENT_CHIPS } from "./chips";
 import { LayoutSchema } from "./layout";
@@ -883,9 +883,10 @@ export const Methods = {
    * Whose browser this is: the profile of the space the pane is in, and that profile's partition
    * (`Profile.browserPartition`). Electron main asks before it gives a pane a view, so a pane's
    * cookie jar is decided by the server's space→profile join rather than by anything a window
-   * remembers — a space moved to another profile takes its panes to that profile's jar.
+   * remembers — a space moved to another profile takes its panes to that profile's jar. The space is
+   * where its view is made: in that space's own window, when it has one.
    */
-  "browsers.profile": { params: z.object({ browserId: IdSchema }), result: z.object({ profileId: IdSchema, partition: z.string() }) },
+  "browsers.profile": { params: z.object({ browserId: IdSchema }), result: z.object({ profileId: IdSchema, partition: z.string(), spaceId: IdSchema }) },
   /** Last committed navigation state, written back by the renderer (debounced). A `title` also renames
    *  the browser's item — the pane header and sidebar track the page, as in any browser's tab strip —
    *  and a `favicon` becomes the item's mark. Any string is accepted and one that is not
@@ -2170,8 +2171,14 @@ export const Methods = {
   /** Every session Realm holds, or every session in ONE profile — the client's sessionId→spaceId map
    *  for cross-space badges. Scoped by the server's space→profile join when `profileId` is given — the
    *  same rule `search.query` states, for the same reason: a client-side filter is not trusted to keep
-   *  one profile's work out of another's surfaces. */
-  "sessions.listAll": { params: z.object({ profileId: IdSchema.nullable().default(null) }), result: z.array(SessionSchema) },
+   *  one profile's work out of another's surfaces.
+   *
+   *  As list rows (`SessionListRowSchema`): a window reads this at boot and on every reconnect, for
+   *  every session in the home, and draws a session's options only once it opens it (`sessions.get`). */
+  "sessions.listAll": { params: z.object({ profileId: IdSchema.nullable().default(null) }), result: z.array(SessionListRowSchema) },
+  /** `sessions.listAll` with every session whole — for a reader that names each one's model, mode or
+   *  checkout without opening it: the phone's lists, and the live scripts. */
+  "sessions.listAllFull": { params: z.object({ profileId: IdSchema.nullable().default(null) }), result: z.array(SessionSchema) },
   /**
    * Record how far this user has read a session's transcript.
    *

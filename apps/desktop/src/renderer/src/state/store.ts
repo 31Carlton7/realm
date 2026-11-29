@@ -28,7 +28,7 @@ import {
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
-  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryEntry, type LibraryQuery, type FailoverPolicy, type LayaMode, type LayaStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction,
+  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryEntry, type LibraryQuery, type FailoverPolicy, type LayaMode, type LayaStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import { SHEET_MIN_WIDTH, complementOf, snapBrowserLeaves, type Rect } from "./no-overlay";
@@ -322,7 +322,7 @@ export type Api = TeammatesApi & {
   /** Every session across every space (sessionId→spaceId map for cross-space badges). `null` = every
    *  profile. The chat feed passes the active one; callers resolving a session by id pass null. Scoped
    *  by the server's space→profile join, never by a filter here. */
-  listAllSessions(profileId?: string | null): Promise<Session[]>;
+  listAllSessions(profileId?: string | null): Promise<SessionListRow[]>;
   /** Each of a space's sessions' newest reply, as one line — null where it has not replied. */
   sessionsDigest(spaceId: string): Promise<{ sessionId: string; lastReply: string | null }[]>;
   getSession(id: string): Promise<Session>;
@@ -1466,7 +1466,7 @@ export type AppState = TeammatesSlice & {
    * every space: a persisted `session.event` moves `lastEventSeq` on (`applySessionEvent`), and every
    * row the server answers a write with lands here too (`mergeSession`).
    */
-  allSessions: Record<string, Session>;
+  allSessions: Record<string, SessionListRow>;
   /** Transcripts by session id, kept across space switches (cheap, and a session pane may be revisited). */
   transcripts: Record<string, TranscriptEntry>;
   /** The fetched slice of the GLOBAL notifications feed (W5), newest first — what a clicked toast is
@@ -2298,10 +2298,14 @@ export type AppState = TeammatesSlice & {
   refreshSessions(spaceId?: string | null): Promise<void>;
   /** Seed sessionSpace + statuses for every space (boot, reconnect, unknown-session broadcasts). */
   refreshAllSessions(): Promise<void>;
+  /** A session's full row, read from the server when this window holds only its list row
+   *  (`allSessions` has what `sessions.listAll` lists, not a session's options or checkout). Lands in
+   *  `sessions`, like an opened session's. Null when the session is gone. */
+  loadSession(id: string): Promise<Session | null>;
   /** Every session in the profile, as rows — what the MCP activity list names its calls from.
    *  Fetched on demand rather than held in state: the store keeps rows for the spaces that are open,
    *  and a list that wants all of them asks the server, which already has them in one query. */
-  listAllSessions(profileId?: string | null): Promise<Session[]>;
+  listAllSessions(profileId?: string | null): Promise<SessionListRow[]>;
   /** Put a waiting_permission session's pane in front of the user — switching space if needed — which
    *  is what surfaces its card, since Transcript autofocuses the first pending permission of a focused
    *  pane. With no argument it chooses one (the active space first); a permission notification passes
@@ -3991,10 +3995,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     };
     /** Recorded on SEND, never on pick: a model picked and abandoned is not the one the user used. */
     const rememberSentOn = (sessionId: string) => {
-      const row = get().sessions[sessionId] ?? get().allSessions[sessionId];
-      if (!row) return;
-      rememberModel(row.agentKind, row.model);
-      rememberAgent(row.agentKind);
+      const remember = (row: Session) => { rememberModel(row.agentKind, row.model); rememberAgent(row.agentKind); };
+      const row = get().sessions[sessionId];
+      if (row) remember(row);
+      else get().run(async () => { const full = await get().loadSession(sessionId); if (full) remember(full); });
     };
     /** `newSession`, answering with the session it made — null when there was no space to make it in. */
     const makeSession = async (input: Parameters<AppState["newSession"]>[0], targetLeafId: string | null, edge: DropEdge | undefined): Promise<string | null> => {
@@ -5265,55 +5269,47 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // at boot at all because the first broadcast can arrive long before anyone opens Settings.
         // A failed read keeps the default-on answer: a preference nobody could read is not a
         // preference to switch the feature off.
-        const [desktop, sound, volume, imessage, slackWebhook, iphone, midTurn] = await Promise.all([
-          api.getSetting(NOTIFICATIONS_DESKTOP_KEY).catch(() => null),
-          api.getSetting(NOTIFICATIONS_SOUND_KEY).catch(() => null),
-          api.getSetting(NOTIFICATIONS_SOUND_VOLUME_KEY).catch(() => null),
-          api.getSetting(NOTIFICATIONS_IMESSAGE_KEY).catch(() => null),
-          api.getSetting(NOTIFICATIONS_SLACK_WEBHOOK_KEY).catch(() => null),
-          api.getSetting(NOTIFICATIONS_IPHONE_KEY).catch(() => null),
-          api.getSetting(MID_TURN_MODE_KEY).catch(() => null),
+        // The rest are read alongside it: none of them is first paint's, and one at a time they were
+        // fifteen round trips in a row ahead of it.
+        const read = (key: string) => api.getSetting(key).catch(() => null);
+        const [desktop, sound, volume, imessage, slackWebhook, iphone, midTurn, terminalHistory, retention, cursorBlink,
+          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors] = await Promise.all([
+          read(NOTIFICATIONS_DESKTOP_KEY), read(NOTIFICATIONS_SOUND_KEY), read(NOTIFICATIONS_SOUND_VOLUME_KEY),
+          read(NOTIFICATIONS_IMESSAGE_KEY), read(NOTIFICATIONS_SLACK_WEBHOOK_KEY), read(NOTIFICATIONS_IPHONE_KEY),
+          read(MID_TURN_MODE_KEY), read(TERMINALS_HISTORY_KEY), read(EVENT_RETENTION_DAYS_KEY),
+          read(TERMINALS_CURSOR_BLINK_KEY), read(TERMINALS_CURSOR_STYLE_KEY), read(CARET_KEY), read(TERMINALS_COLORS_KEY),
+          read(TERMINALS_DOCK_KEY), read(POWER_PREVENT_SLEEP_KEY), read(MEETINGS_OPEN_KEY), read(MEETING_AUTO_START_KEY),
+          read(LINKS_OPEN_IN_KEY), read(FILES_OPEN_IN_KEY), api.listEditors().catch(() => []),
         ]);
-        // Read separately and defaulted the OTHER way: a preference nobody could read must not switch
-        // scrollback ON, because what it keeps is whatever a shell printed.
-        const terminalHistory = await api.getSetting(TERMINALS_HISTORY_KEY).catch(() => null);
+        // Defaulted the OTHER way: a preference nobody could read must not switch scrollback ON,
+        // because what it keeps is whatever a shell printed.
         set({ terminalHistory: terminalHistory === true });
         // Read as the server reads it, so the control shows the window that is applied. A failed read is off.
-        const retention = await api.getSetting(EVENT_RETENTION_DAYS_KEY).catch(() => null);
         set({ eventRetentionDays: parseRetentionDays(retention) });
         // Defaulted ON, so only an explicit `false` turns it off — an unset key and a failed read
         // both mean "nobody has said", which is the blinking cursor every other terminal draws.
-        const cursorBlink = await api.getSetting(TERMINALS_CURSOR_BLINK_KEY).catch(() => null);
         set({ terminalCursorBlink: cursorBlink !== false });
         // The style is a word, so an unrecognised one is the default rather than a shape nothing draws.
-        const cursorStyle = await api.getSetting(TERMINALS_CURSOR_STYLE_KEY).catch(() => null);
         set({ terminalCursorStyle: terminalCaretShape(cursorStyle) });
         // The caret, field by field. The code editor's old blink switch is asked only while the caret
         // has never been stored, because it is the one thing a home that predates this said about it.
-        const caret = await api.getSetting(CARET_KEY).catch(() => null);
-        const editorBlink = caret === null ? await api.getSetting(EDITOR_CURSOR_BLINK_KEY).catch(() => null) : null;
+        const editorBlink = caret === null ? await read(EDITOR_CURSOR_BLINK_KEY) : null;
         set({ caret: parseCaretPrefs(caret, { editorBlink }) });
-        const colorScheme = await api.getSetting(TERMINALS_COLORS_KEY).catch(() => null);
         set({ terminalColors: isTerminalColorScheme(colorScheme) ? colorScheme : TERMINALS_COLORS_DEFAULT });
-        const dockEdge = await api.getSetting(TERMINALS_DOCK_KEY).catch(() => null);
         set({ terminalDock: isTerminalDockEdge(dockEdge) ? dockEdge : TERMINALS_DOCK_DEFAULT });
         // Only an explicit `true` keeps a Mac awake: an unset key and a failed read both mean nobody
         // asked, and the battery is not ours to spend on a guess.
-        const awake = await api.getSetting(POWER_PREVENT_SLEEP_KEY).catch(() => null);
         set({ preventSleep: awake === true });
         void api.setPreventSleep(awake === true).catch(() => {});
         // On unless turned off: only an explicit `false` stops Realm opening meetings.
-        const opensMeetings = (await api.getSetting(MEETINGS_OPEN_KEY).catch(() => null)) !== false;
+        const opensMeetings = opensMeetingsPref !== false;
         set({ opensMeetings });
         void api.setOpensMeetings(opensMeetings).catch(() => {});
-        const startsAssistant = await api.getSetting(MEETING_AUTO_START_KEY).catch(() => null);
         set({ startsAssistant: typeof startsAssistant === "boolean" ? startsAssistant : MEETING_AUTO_START_DEFAULT });
-        const linksIn = await api.getSetting(LINKS_OPEN_IN_KEY).catch(() => null);
         const linksOpenIn = isLinksOpenIn(linksIn) ? linksIn : LINKS_OPEN_IN_DEFAULT;
         set({ linksOpenIn });
         api.setLinksOpenIn(linksOpenIn);
-        const openIn = await api.getSetting(FILES_OPEN_IN_KEY).catch(() => null);
-        set({ openFilesIn: isOpenFilesIn(openIn) ? openIn : null, editors: await api.listEditors().catch(() => []) });
+        set({ openFilesIn: isOpenFilesIn(openIn) ? openIn : null, editors });
         const str = (v: unknown) => (typeof v === "string" ? v : "");
         set({ desktopNotifications: desktop !== false, soundCues: sound !== false, soundVolume: cueVolume(volume),
           notificationRelay: { imessage: str(imessage), slackWebhook: str(slackWebhook) }, iphoneNotifications: iphone !== false,
@@ -6683,13 +6679,20 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // The list is the truth for existence and mapping; server-persisted statuses are fresh (they
         // are written before each session.status broadcast), so they simply overwrite.
         const sessionSpace: Record<string, string> = {}; const sessionStatus: Record<string, SessionStatus> = {};
-        const sessionUpdatedAt: Record<string, number> = {}; const allSessions: Record<string, Session> = {};
+        const sessionUpdatedAt: Record<string, number> = {}; const allSessions: Record<string, SessionListRow> = {};
         const sessionActivityAt: Record<string, number> = {};
         for (const s of all) {
           sessionSpace[s.id] = s.spaceId; sessionStatus[s.id] = s.status; sessionUpdatedAt[s.id] = s.updatedAt; allSessions[s.id] = s;
           sessionActivityAt[s.id] = Math.max(get().sessionActivityAt[s.id] ?? 0, s.activityAt);
         }
         set({ sessionSpace, sessionStatus, sessionUpdatedAt, sessionActivityAt, allSessions });
+      },
+      async loadSession(id) {
+        const held = get().sessions[id];
+        if (held) return held;
+        const row = await api.getSession(id).catch(() => null);
+        if (row && !get().sessions[id]) mergeSession(row);
+        return get().sessions[id] ?? row;
       },
       async jumpToPermission(sessionId = null) {
         const spaceOf = (id: string) => get().sessionSpace[id] ?? get().sessions[id]?.spaceId ?? null;
@@ -7166,7 +7169,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
        * needed until someone shares.
        */
       async gatherShare(id) {
-        const session = get().sessions[id] ?? get().allSessions[id];
+        const session = await get().loadSession(id);
         if (!session) return null;
         const { gatherShare } = await import("../panes/session/share/gather");
         const readLog = async (sessionId: string) => {
