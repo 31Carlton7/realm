@@ -51,7 +51,7 @@ import { CONTRAST_RANGE, DEFAULT_FONTS, DEFAULT_GROUND_ALPHA, DEFAULT_PANE_ALPHA
 import type { ThemePref } from "../theme/useTheme";
 import { emptyTranscript, lastUserMessage, prependTranscript, reduceAll, reduceTranscript, type Earlier, type Rating, type Transcript } from "../panes/session/transcript-model";
 import type { ToolBlock } from "../panes/session/tool-group";
-import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, TAIL_EVENTS, readBack, stretchOf, type Placed } from "./transcript-paging";
+import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, PAGE_BACK, TAIL_EVENTS, readBack, stretchOf, type Placed } from "./transcript-paging";
 import { TailCache } from "./tail-cache";
 import { activityOf, type SessionActivity } from "./session-activity";
 import { exportFileName, exportSessionMarkdown } from "../panes/session/export-session";
@@ -4112,17 +4112,21 @@ export function createAppStore(api: Api): StoreApi<AppState> {
      * event in it is a long tool result.
      */
     const readTail = async (id: string): Promise<TailRead> => {
-      const first = await api.sessionTail(id, FIRST_PAGE, CARRIED_TYPES, CARRIED_LIMIT);
       const reach = markOf(id);
+      const lastSeq = (get().sessions[id] ?? get().allSessions[id])?.lastEventSeq ?? 0;
+      // A reader who has not seen the end is read back to their mark, usually past the first page.
+      const ahead = reach !== null && reach < lastSeq ? api.sessionOutline(id, Number.MAX_SAFE_INTEGER, FIRST_PAGE + PAGE_BACK).catch(() => null) : null;
+      const first = await api.sessionTail(id, FIRST_PAGE, CARRIED_TYPES, CARRIED_LIMIT);
       const end = stretchOf(first.events, FIRST_EVENTS, reach, first.events.length < FIRST_PAGE);
       if (end) return { ...end, carried: first.carried };
+      const outline = await ahead;
       /* The prompt the stretch starts on is further back than the first page. It is found on the log's
          outline, and only the events from it to the first page are read whole: a page of whole events
          read back to find it is mostly tool results from before it, megabytes the first paint waits
          for and then drops. */
       const from = first.events[0]!.seq;
-      const stretch = await readBack<Placed>((before, limit) => (before === Number.MAX_SAFE_INTEGER ? Promise.resolve(first.events) : api.sessionOutline(id, before, limit)),
-        Number.MAX_SAFE_INTEGER, FIRST_EVENTS, reach, FIRST_PAGE);
+      const stretch = await readBack<Placed>((before, limit) => (before === Number.MAX_SAFE_INTEGER ? Promise.resolve(outline ?? first.events) : api.sessionOutline(id, before, limit)),
+        Number.MAX_SAFE_INTEGER, FIRST_EVENTS, reach, outline ? FIRST_PAGE + PAGE_BACK : FIRST_PAGE);
       const gap = stretch.events.filter((e) => e.seq < from).length;
       return { events: [...await api.sessionEventsBefore(id, from, gap), ...first.events], earlier: stretch.earlier, carried: first.carried };
     };
