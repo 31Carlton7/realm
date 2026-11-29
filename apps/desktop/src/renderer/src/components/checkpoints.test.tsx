@@ -251,7 +251,7 @@ describe("a rewound restore repairs the transcript this window is holding", () =
     /* THE MUTANT: reopen without clearing. `sessionEvents` would be asked for everything after seq
        99 — nothing — and the stale tail would survive the restore that was supposed to undo it.
        Cleared, the reopen is a first open again, which reads from the end. */
-    expect(api.calls).toContain("sessionEventsBefore:se1:end");
+    expect(api.calls).toContain("sessionTail:se1");
     expect(api.calls).not.toContain("sessionEvents:se1:99");
   });
 
@@ -263,7 +263,7 @@ describe("a rewound restore repairs the transcript this window is holding", () =
     holdTranscript(store);
     await store.getState().askRestoreCheckpoint("cp1");
     await store.getState().confirmRestoreCheckpoint("cp1");
-    expect(api.calls).toContain("sessionEventsBefore:se1:end");
+    expect(api.calls).toContain("sessionTail:se1");
   });
 
   it("leaves the transcript alone when only the files were restored", async () => {

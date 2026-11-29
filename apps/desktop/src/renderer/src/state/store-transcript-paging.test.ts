@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { sessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { createAppStore } from "./store";
 import { FIRST_PAGE, PAGE_BACK } from "./transcript-paging";
@@ -28,30 +28,49 @@ function seed(extra: { seenSeq?: number; log?: StoredSessionEvent[] } = {}) {
   });
   return { api, store: createAppStore(api) };
 }
-const reads = (calls: string[]) => calls.filter((c) => c.startsWith("sessionEvents"));
+const reads = (calls: string[]) => calls.filter((c) => c.startsWith("sessionEvents") || c.startsWith("sessionTail"));
+
+/** The window's idle moments, run by hand: what an open reads past its first paint waits for one. */
+let idle: (() => void)[] = [];
+beforeEach(() => { idle = []; globalThis.requestIdleCallback = ((go: () => void) => idle.push(go)) as typeof requestIdleCallback; });
+afterEach(() => { delete (globalThis as { requestIdleCallback?: unknown }).requestIdleCallback; });
+const goIdle = async () => {
+  for (const go of idle.splice(0)) go();
+  await new Promise((r) => setTimeout(r, 5));
+};
+/** An open, and the rest of its tail read once the window is idle. */
+const opened = async (store: ReturnType<typeof createAppStore>, id = "se1") => { await store.getState().openSession(id); await goIdle(); };
 
 describe("opening a long session", () => {
-  it("draws the last turn from a small read first, then reads the rest of the tail in front of it", async () => {
+  it("draws the last turn from a small read first, then reads the rest of the tail in front of it once the window is idle", async () => {
     const { api, store } = seed(); await store.getState().boot();
     const limits: number[] = [];
-    const before = api.sessionEventsBefore;
+    const before = api.sessionEventsBefore, tail = api.sessionTail;
     api.sessionEventsBefore = (id, seq, limit, types) => { if (!types) limits.push(limit); return before(id, seq, limit, types); };
+    api.sessionTail = (id, limit, types, carriedLimit) => { limits.push(limit); return tail(id, limit, types, carriedLimit); };
     const drawn: { from: number | undefined; said: number }[] = [];
     const stop = store.subscribe((s, p) => {
       const t = s.transcripts.se1?.t;
       if (t && t !== p.transcripts.se1?.t) drawn.push({ from: t.earlier?.from, said: said(t.blocks).length });
     });
     await store.getState().openSession("se1");
+    // THE MUTANT: read the rest of the tail straight after the first fold. That is a 1000-event page,
+    // megabytes, asked for while the open's other requests are queued and the end is being laid out.
+    // First 2851..3000, kept from the last prompt with at least sixty events after it — and nothing more.
+    expect(drawn).toEqual([{ from: 2901, said: 100 }]);
+    expect(limits).toEqual([FIRST_PAGE]);
+    expect(idle).toHaveLength(1);
+    await goIdle();
     stop();
-    // First 2851..3000, kept from the last prompt with at least sixty events after it; then 2701..2900
-    // in front of it.
+    // Then 2701..2900 in front of it.
     expect(drawn).toEqual([{ from: 2901, said: 100 }, { from: 2701, said: 300 }]);
     expect(limits).toEqual([FIRST_PAGE, PAGE_BACK]);
     const { t, lastSeq } = store.getState().transcripts.se1!;
     expect(lastSeq).toBe(N);
     // 2701..3000: three hundred events, the first of them a prompt.
     expect(t.blocks[0]).toMatchObject({ kind: "user", text: "q2701", seq: 2701 });
-    expect(reads(api.calls)).toEqual(["sessionEventsBefore:se1:end", "sessionEventsBefore:se1:end:init,usage,summary,prompt_hint", "sessionEventsBefore:se1:2901"]);
+    // THE MUTANT for one round trip: the end and what the prompter carries read as two requests.
+    expect(reads(api.calls)).toEqual(["sessionTail:se1", "sessionEventsBefore:se1:2901"]);
   });
 
   it("still knows what the log last said about the model and the meter, wherever it said it", async () => {
@@ -60,7 +79,7 @@ describe("opening a long session", () => {
     log[59] = { seq: 60, sessionId: "se1", event: sessionEvent("usage", { costUsd: 4.2, inputTokens: 10, outputTokens: 20, numTurns: 7 }, 60) };
     log[69] = { seq: 70, sessionId: "se1", event: sessionEvent("summary", { text: "Built the thing.", throughSeq: 69 }, 70) };
     const { store } = seed({ log }); await store.getState().boot();
-    await store.getState().openSession("se1");
+    await opened(store);
     const { t } = store.getState().transcripts.se1!;
     expect(t.init?.model).toBe("opus");
     expect(t.usage.costUsd).toBe(4.2);
@@ -73,13 +92,13 @@ describe("opening a long session", () => {
     const log = Array.from({ length: N }, (_, i) => ev(i + 1));
     for (let seq = 100; seq <= N; seq += 100) log[seq - 1] = { seq, sessionId: "se1", event: sessionEvent("status", { status: "idle" }, seq) };
     const { store } = seed({ log }); await store.getState().boot();
-    await store.getState().openSession("se1");
+    await opened(store);
     expect(store.getState().transcripts.se1!.t.earlier).toEqual({ from: 2701, settledAt: 2700 });
   });
 
   it("reads back to the reader's mark, so the rule lands where they stopped", async () => {
     const { store } = seed({ seenSeq: 1500 }); await store.getState().boot();
-    await store.getState().openSession("se1");
+    await opened(store);
     const { t } = store.getState().transcripts.se1!;
     expect(t.earlier?.from).toBe(1401);
     const rule = t.blocks.findIndex((b) => b.kind === "unseen-mark");
@@ -94,7 +113,7 @@ describe("opening a long session", () => {
 describe("reading further back", () => {
   it("puts the earlier stretch in front, numbered so the blocks on screen keep their keys", async () => {
     const { store } = seed(); await store.getState().boot();
-    await store.getState().openSession("se1");
+    await opened(store);
     const before = store.getState().transcripts.se1!.t;
     await store.getState().loadEarlierEvents("se1");
     const { t } = store.getState().transcripts.se1!;
@@ -111,7 +130,7 @@ describe("reading further back", () => {
 
   it("through the start, is the transcript a single read would have built", async () => {
     const { store } = seed(); await store.getState().boot();
-    await store.getState().openSession("se1");
+    await opened(store);
     await store.getState().loadEventsThrough("se1", 0);
     const { t } = store.getState().transcripts.se1!;
     expect(t.earlier).toBeUndefined();
@@ -121,7 +140,7 @@ describe("reading further back", () => {
 
   it("keeps what arrived live while it read", async () => {
     const { api, store } = seed(); await store.getState().boot();
-    await store.getState().openSession("se1");
+    await opened(store);
     const read = store.getState().loadEarlierEvents("se1");
     store.getState().applySessionEvent({ seq: N + 1, sessionId: "se1", ephemeral: false, event: sessionEvent("assistant_text", { messageId: "live", text: "live" }) });
     await read;
@@ -134,7 +153,7 @@ describe("reading further back", () => {
 
   it("is one read however many ask at once", async () => {
     const { api, store } = seed(); await store.getState().boot();
-    await store.getState().openSession("se1");
+    await opened(store);
     await Promise.all([store.getState().loadEarlierEvents("se1"), store.getState().loadEarlierEvents("se1")]);
     expect(reads(api.calls).filter((c) => c === "sessionEventsBefore:se1:2701")).toHaveLength(1);
     expect(store.getState().transcripts.se1!.t.earlier?.from).toBe(1701);
@@ -142,8 +161,55 @@ describe("reading further back", () => {
 
   it("exports the whole conversation, not the stretch on screen", async () => {
     const { store } = seed(); await store.getState().boot();
-    await store.getState().openSession("se1");
+    await opened(store);
     await store.getState().exportSession("se1");
     expect(store.getState().transcripts.se1!.t.earlier).toBeUndefined();
+  });
+});
+
+describe("the rest of the tail", () => {
+  it("is read by the reader scrolling up before the window is idle, and idle then reads nothing more", async () => {
+    const { api, store } = seed(); await store.getState().boot();
+    await store.getState().openSession("se1");
+    await store.getState().loadEarlierEvents("se1");
+    // 1901..2900, the thousand events in front of what the open drew.
+    expect(store.getState().transcripts.se1!.t.earlier?.from).toBe(1901);
+    const n = reads(api.calls).length;
+    await goIdle();
+    expect(reads(api.calls)).toHaveLength(n);
+    expect(store.getState().transcripts.se1!.t.earlier?.from).toBe(1901);
+  });
+
+  it("is not read for a session closed before the window went idle", async () => {
+    const { api, store } = seed(); await store.getState().boot();
+    await store.getState().openSession("se1");
+    store.setState({ transcripts: {} });
+    await goIdle();
+    expect(reads(api.calls).filter((c) => c === "sessionEventsBefore:se1:2901")).toHaveLength(0);
+  });
+});
+
+describe("what reads the whole session, opened and asked for before the window is idle", () => {
+  it("an export waits for every event", async () => {
+    const { store } = seed(); await store.getState().boot();
+    await store.getState().openSession("se1");
+    const saved: string[] = [];
+    (window as { realm?: unknown }).realm = { saveText: async ({ text }: { text: string }) => { saved.push(text); return "/x.md"; } };
+    try {
+      // THE MUTANT: export the store's transcript as it stands — the last hundred events here.
+      await store.getState().exportSession("se1");
+    } finally { delete (window as { realm?: unknown }).realm; }
+    expect(saved[0]).toContain("q1");
+    expect(saved[0]).toContain("q2901");
+    expect(store.getState().transcripts.se1!.t.earlier).toBeUndefined();
+  });
+
+  it("a saved turn further back than the open read is read back to", async () => {
+    const { store } = seed(); await store.getState().boot();
+    await store.getState().openSession("se1");
+    await store.getState().loadEventsThrough("se1", 501);
+    expect(store.getState().transcripts.se1!.t.earlier?.from ?? 0).toBeLessThanOrEqual(501);
+    await goIdle();
+    expect(store.getState().transcripts.se1!.t.blocks.filter((b) => b.kind === "user" && b.seq === 501)).toHaveLength(1);
   });
 });

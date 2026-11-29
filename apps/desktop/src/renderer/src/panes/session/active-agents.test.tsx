@@ -58,6 +58,19 @@ async function mount(over: { lead?: Session; children?: DelegatedChild[]; events
 }
 
 const row = () => screen.findByRole("group", { name: "Agents in this session" });
+
+describe("a cold open of a lead", () => {
+  it("asks for the end of its log before its sub-agents", async () => {
+    const api = fakeApi({ sessions: [LEAD, DONE.session], delegatedChildren: { se1: [DONE] }, agentProbe: PROBE,
+      sessionEvents: { se1: [{ seq: 1, sessionId: "se1", event: sessionEvent("user_message", { text: "hi", attachments: [] }, 1) }] } });
+    const store = createAppStore(api); await store.getState().boot();
+    render(<StoreContext.Provider value={store}><SessionPane item={item("i9", "s1", { kind: "session", refId: "se1", title: "Parent" })} visible /></StoreContext.Provider>);
+    await waitFor(() => expect(api.calls).toContain("listDelegatedChildren:se1"));
+    // THE MUTANT: open the session in a passive effect, after the prompter's strip has asked for the
+    // sub-agents — a page of rows the server answers ahead of the transcript the pane is waiting on.
+    expect(api.calls.filter((c) => c === "sessionTail:se1" || c === "listDelegatedChildren:se1")).toEqual(["sessionTail:se1", "listDelegatedChildren:se1"]);
+  });
+});
 const chips = (g: HTMLElement) => [...g.querySelectorAll<HTMLElement>(".active-agent")];
 const openPlus = () => fireEvent.click(screen.getByRole("button", { name: "Add" }));
 

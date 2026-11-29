@@ -124,7 +124,7 @@ export function summaryText(blocks: readonly Block[], brief: string | null = nul
  *     it is not a summary of anything. It appears the moment the turn ends.
  *   - **Something to say.** See `summaryText`.
  */
-export function TranscriptSummary({ blocks, status, written = null, brief = null }: {
+export function TranscriptSummary({ blocks, status, written = null, brief = null, whole = true }: {
   blocks: readonly Block[];
   status: SessionStatus;
   /** The model's account of this session, when one has been written (`transcript.summary`). It wins
@@ -135,9 +135,13 @@ export function TranscriptSummary({ blocks, status, written = null, brief = null
   written?: string | null;
   /** The message drawn as a sub-agent's brief (`Transcript`'s `brief`), never quoted as the ask. */
   brief?: string | null;
+  /** The blocks are the whole session. A long one opens on its end and reads the rest as the reader
+   *  goes back, and a count of the stretch held would name a later prompt as the ask and a few turns
+   *  as all of them — so the derived line waits for the start. */
+  whole?: boolean;
 }) {
   if (status === "running" || status === "waiting_permission") return null;
-  const what = written?.trim() || summaryText(blocks, brief);
+  const what = written?.trim() || (whole ? summaryText(blocks, brief) : null);
   if (!what) return null;
   return (
     // Keyed on the text so the entrance REPLAYS when the summary changes. A CSS animation fires when

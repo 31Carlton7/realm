@@ -522,6 +522,11 @@ export class SessionService {
     return opts.types ? this.d.events.listOfTypes(id, opts.types, { afterSeq, limit }) : this.d.events.listAfter(id, afterSeq, limit);
   }
 
+  tail(id: string, limit: number, carriedTypes: SessionEvent["type"][], carriedLimit: number): { events: StoredSessionEvent[]; carried: StoredSessionEvent[] } {
+    this.get(id);
+    return { events: this.d.events.listBefore(id, Number.MAX_SAFE_INTEGER, limit), carried: this.d.events.listBefore(id, Number.MAX_SAFE_INTEGER, carriedLimit, carriedTypes) };
+  }
+
   /* Two signatures for one function, because `unlisted` is the only thing that makes `itemId` null
      and every other caller may go on relying on it. An overload says that in the type instead of
      asking four call sites to assert it. */

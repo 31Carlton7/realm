@@ -14,9 +14,12 @@ export const TAIL_EVENTS = 300;
 export const EARLIER_EVENTS = 1000;
 export const PAGE_BACK = 1000;
 /** What an open paints first: the last screenful or so, from a page small enough to come back in a
- *  frame or two. The rest of the tail, up to `TAIL_EVENTS`, is read in front of it straight after. */
+ *  frame or two. The rest of the tail, up to `TAIL_EVENTS`, is read in front of it once the window
+ *  is idle (`whenIdle`). */
 export const FIRST_EVENTS = 60;
 export const FIRST_PAGE = 150;
+/** The longest the rest of the tail waits for the window to go idle after an open (`whenIdle`). */
+export const FILL_IDLE_MS = 2000;
 /** How far an open will read back to put the "new since you were here" rule where it belongs. A
  *  reader gone for longer than this starts at the end, with no rule. */
 export const MARK_REACH = 5000;
@@ -40,14 +43,23 @@ export async function readBack(read: ReadBefore, beforeSeq: number, want: number
   for (let size = firstPage; ; size = PAGE_BACK) {
     const page = await read(before, size);
     events = [...page, ...events];
-    if (page.length < size) return { events, earlier: null };
+    const done = stretchOf(events, want, reach, page.length < size);
+    if (done) return done;
     before = page[0]!.seq;
-    const reached = (seq: number) => reach === null || seq <= reach || events.length >= MARK_REACH;
-    for (let i = events.length - want; i >= 0; i--) {
-      const e = events[i]!;
-      if (e.event.type === "user_message" && reached(e.seq)) return { events: events.slice(i), earlier: { from: e.seq, settledAt: settledBefore(events, i) } };
-    }
   }
+}
+
+/** Where a read back stops in the `events` read so far: on a prompt at least `want` from their end
+ *  (and at or before `reach`, as `readBack` has it), or at the log's start once `atStart`. Null when
+ *  it has to read further back. */
+export function stretchOf(events: StoredSessionEvent[], want: number, reach: number | null, atStart: boolean): { events: StoredSessionEvent[]; earlier: Earlier | null } | null {
+  if (atStart) return { events, earlier: null };
+  const reached = (seq: number) => reach === null || seq <= reach || events.length >= MARK_REACH;
+  for (let i = events.length - want; i >= 0; i--) {
+    const e = events[i]!;
+    if (e.event.type === "user_message" && reached(e.seq)) return { events: events.slice(i), earlier: { from: e.seq, settledAt: settledBefore(events, i) } };
+  }
+  return null;
 }
 
 /** When the turn before `events[at]` settled, if the events read reach back to it: the last status
@@ -58,4 +70,15 @@ function settledBefore(events: readonly StoredSessionEvent[], at: number): numbe
     if (e.type === "status" && e.payload.status !== "running" && e.payload.status !== "waiting_permission") return e.ts;
   }
   return null;
+}
+
+/**
+ * Run `go` once the window has a moment to spare, or after `FILL_IDLE_MS` whatever it is doing. What
+ * an open reads past its first paint waits for this: a 1000-event page is megabytes the renderer
+ * parses while it lays out the end it just drew, and a read the server answers ahead of the open's
+ * other requests.
+ */
+export function whenIdle(go: () => void): void {
+  if (typeof requestIdleCallback === "function") requestIdleCallback(() => go(), { timeout: FILL_IDLE_MS });
+  else setTimeout(go, 1);
 }
