@@ -65,11 +65,6 @@ export function AgentsTab({ item, visible }: PaneProps) {
   // that is about to start from one whose run is gone. Every later change arrives as a broadcast.
   useEffect(() => { run(() => loadSubagents(leadId)); run(() => refreshDelegatedRuns(leadId)); }, [leadId, loadSubagents, refreshDelegatedRuns, run]);
   useEffect(() => { run(() => hydrateAgentsShown()); }, [hydrateAgentsShown, run]);
-  /* The lead's own harness agents are read off its transcript, and a long lead opens holding only its
-     newest turns: an agent it started before them would be missing. Read the rest while the tab shows. */
-  const leadHasEarlier = useApp((s) => s.transcripts[leadId]?.t.earlier !== undefined);
-  const loadEventsThrough = useApp((s) => s.loadEventsThrough);
-  useEffect(() => { if (visible && leadHasEarlier) run(() => loadEventsThrough(leadId, 0)); }, [visible, leadHasEarlier, leadId, loadEventsThrough, run]);
   const known = lead !== undefined;
   useEffect(() => { if (known && !full) run(() => loadSession(leadId)); }, [known, full, leadId, loadSession, run]);
   // And again whenever a child changes state: a wait starting or ending is what moves its spent
