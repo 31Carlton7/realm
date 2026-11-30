@@ -252,6 +252,20 @@ describe("Laya", () => {
   });
 });
 
+/** A measurement held open while one backup is deleted under it. */
+async function cleanedWhileMeasuring() {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  const base = allocationMeasurer();
+  const { home, service } = setup({ measurer: { method: base.method, measure: async (q) => { await gate; return base.measure(q); } } });
+  mkdirSync(join(home, "backups"), { recursive: true });
+  writeFileSync(join(home, "backups", "b.db"), "x");
+  const before = service.report({ fresh: true });
+  await new Promise((r) => setTimeout(r, 0));
+  await service.clean("backups", [join(home, "backups", "b.db")]);
+  return { service, release, before };
+}
+
 describe("the report", () => {
   it("is kept for a minute however often it is asked, and measured again when asked fresh", async () => {
     const { service, queries } = setup();
@@ -274,15 +288,7 @@ describe("the report", () => {
   });
 
   it("does not hand a measurement still out at a cleanup to a request made after it", async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((r) => { release = r; });
-    const base = allocationMeasurer();
-    const { home, service } = setup({ measurer: { method: base.method, measure: async (q) => { await gate; return base.measure(q); } } });
-    mkdirSync(join(home, "backups"), { recursive: true });
-    writeFileSync(join(home, "backups", "b.db"), "x");
-    const before = service.report({ fresh: true });
-    await new Promise((r) => setTimeout(r, 0));
-    await service.clean("backups", [join(home, "backups", "b.db")]);
+    const { service, release, before } = await cleanedWhileMeasuring();
     const after = service.report({ fresh: true });
     release();
     expect((await before).items.find((i) => i.kind === "backups")!.entries).toHaveLength(1);
@@ -290,15 +296,7 @@ describe("the report", () => {
   });
 
   it("does not keep a measurement that a cleanup overtook", async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((r) => { release = r; });
-    const base = allocationMeasurer();
-    const { home, service } = setup({ measurer: { method: base.method, measure: async (q) => { await gate; return base.measure(q); } } });
-    mkdirSync(join(home, "backups"), { recursive: true });
-    writeFileSync(join(home, "backups", "b.db"), "x");
-    const before = service.report({ fresh: true });
-    await new Promise((r) => setTimeout(r, 0));
-    await service.clean("backups", [join(home, "backups", "b.db")]);
+    const { service, release, before } = await cleanedWhileMeasuring();
     release();
     await before;
     expect((await service.report()).items.find((i) => i.kind === "backups")!.entries).toEqual([]);

@@ -1,5 +1,5 @@
 import { Icon } from "@realm/ui";
-import { STORAGE_COPY, type StorageCleanResult, type StorageEntry, type StorageItem, type StorageKind, type StorageReport } from "@realm/contracts";
+import { STORAGE_COPY, STORAGE_KINDS, type StorageCleanResult, type StorageEntry, type StorageItem, type StorageKind, type StorageReport } from "@realm/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { Sheet } from "../../components/Sheet";
 import { Spinner } from "../../components/Spinner";
@@ -19,8 +19,6 @@ import { bytesLabel } from "./RamPanel";
  * a clone, so du's count of it is several times what deleting it gives back. What a cleanup frees
  * leaves out blocks something kept still uses.
  */
-
-const ORDER: StorageKind[] = ["database", "worktrees", "browser", "laya", "backups", "transcripts"];
 
 /** Cleanups of one thing rather than of a list: their row and button name it, not a count. */
 const WHOLE = new Set<StorageKind>(["database", "laya"]);
@@ -44,7 +42,7 @@ export function StoragePanel() {
   useEffect(() => { void run(() => load(false)); }, [run, load]);
 
   if (!report) return <p className="env-empty">Measuring…</p>;
-  const items = ORDER.map((k) => report.items.find((i) => i.kind === k)).filter((i): i is StorageItem => i !== undefined);
+  const items = STORAGE_KINDS.map((k) => report.items.find((i) => i.kind === k)).filter((i): i is StorageItem => i !== undefined);
   const total = items.reduce((n, i) => n + i.bytes, 0);
   const back = items.reduce((n, i) => n + i.freedBytes, 0);
   const item = asking ? items.find((i) => i.kind === asking) ?? null : null;

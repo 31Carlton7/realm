@@ -157,7 +157,6 @@ export class StorageService {
       whole: { targets: [root], keep: [] },
       entries,
       total: taken.length > 0 ? { targets: taken, keep: [...all.filter((p) => !taken.includes(p)), ...shared] } : null,
-      knownTotal: taken.length > 0 ? undefined : 0,
     };
   }
 
@@ -194,7 +193,6 @@ export class StorageService {
       whole: { targets: [root], keep: [] },
       entries,
       total: taken.length > 0 ? { targets: taken, keep: [] } : null,
-      knownTotal: taken.length > 0 ? undefined : 0,
     };
   }
 
@@ -208,7 +206,6 @@ export class StorageService {
       whole: { targets: [dir], keep: [] },
       entries: plan.paths.map((p) => ({ id: p, label: p.split(sep).pop()!, path: p, detail: null, keptBecause: plan.refused, keep: [], query: { targets: [p], keep: [] } })),
       total: plan.paths.length > 0 && plan.refused === null ? { targets: plan.paths, keep: [] } : null,
-      knownTotal: plan.paths.length > 0 && plan.refused === null ? undefined : 0,
     };
   }
 
@@ -226,7 +223,6 @@ export class StorageService {
         return { id: p, label: p.split(sep).pop()!, path: p, detail: null, keptBecause: null, keep, query: { targets: [p], keep } };
       }),
       total: all.length > 0 ? { targets: all, keep: home } : null,
-      knownTotal: all.length > 0 ? undefined : 0,
     };
   }
 
@@ -241,7 +237,6 @@ export class StorageService {
       whole: { targets: [root], keep: [] },
       entries: gone.map(({ folder, cwd }) => ({ id: folder, label: cwd.split(sep).pop()!, path: folder, detail: cwd, keptBecause: null, keep: [], query: { targets: [folder], keep: [] } })),
       total: gone.length > 0 ? { targets: gone.map((g) => g.folder), keep: [] } : null,
-      knownTotal: gone.length > 0 ? undefined : 0,
     };
   }
 
