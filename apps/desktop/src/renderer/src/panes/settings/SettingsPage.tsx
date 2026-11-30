@@ -32,6 +32,7 @@ import { ImportPanel } from "../../components/settings/ImportPanel";
 import { EngineAccounts } from "./EngineAccounts";
 import { UsagePanel } from "./usage/UsagePanel";
 import { RamPanel } from "./RamPanel";
+import { StoragePanel } from "./StoragePanel";
 import { FailoverPanel } from "./FailoverPanel";
 import { LayaSection } from "./LayaSection";
 import { DevicesPanel } from "./DevicesPanel";
@@ -163,6 +164,7 @@ export function SettingsPage(_props: PaneProps) {
               {tab === "computer-use" && <ComputerUseTab />}
               {tab === "import" && <ImportPanel />}
               {tab === "archived" && <ArchivedTab />}
+              {tab === "storage" && <StoragePanel />}
             </>
           )}
         </PageScroll>

@@ -16,6 +16,8 @@ import { SettingsStore } from "./store/settings";
 import { ArtifactsStore } from "./store/artifacts";
 import { PayloadCompactor } from "./store/payload-compaction";
 import { EventRetention, agentsNeedTheServer } from "./store/event-retention";
+import { StorageService } from "./storage/service";
+import { allocationMeasurer, extentMeasurer } from "./storage/measure";
 import { maintenanceWindow } from "./daemon/state";
 import { TerminalHistoryStore, TerminalsStore } from "./store/terminals";
 import { Drain } from "./daemon/drain";
@@ -898,6 +900,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /** A second listener, for clients on other machines (`realm serve --listen`). Absent, the server
    *  listens on loopback only, as it always has. */
   access?: AccessOptions;
+  /** What Settings ▸ Storage reads beyond the home: the `diskusage` helper (null measures allocation
+   *  instead), and Chromium's user data folder, whose partitions are the browser row. Only `main.ts`
+   *  passes them, from what the app handed over. */
+  storage?: { diskUsageBin?: string | null; browserDataDir?: string | null };
   /** How the resource report reads this machine. Only `main.ts` passes the real one
    *  (`realMachineProbe`); left out, the machine reads as empty and says nothing about its memory, so a
    *  suite never measures the Mac it runs on. A test that needs a machine hands in a fake table. */
@@ -1945,6 +1951,32 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     browsers: () => (browserBridge.connected ? { call: (op, params) => browserBridge.call(op, params) } : null),
     browserPolicyChanged: () => { void resourcePolicies.tick(); },
   });
+  /* Settings ▸ Storage. The VACUUM is retention's (below), asked for at any size. */
+  const storage = new StorageService({
+    home: opts.home, dbPath: dbPath(opts.home),
+    dbPages: () => ({
+      free: (db.prepare("PRAGMA freelist_count").get() as { freelist_count: number }).freelist_count,
+      pageSize: (db.prepare("PRAGMA page_size").get() as { page_size: number }).page_size,
+    }),
+    compact: () => eventRetention.reclaim(1),
+    busy: () => agentsNeedTheServer(sessions.statusCounts()),
+    worktrees: {
+      list: () => spaces.listAll().flatMap((sp) => environments.list(sp.id).filter((e) => e.kind === "worktree").map((e) => ({ id: e.id, spaceId: sp.id, path: e.path, branch: e.branch }))),
+      primaryOf: (spaceId) => environments.list(spaceId).find((e) => e.kind === "primary")?.path ?? null,
+      status: (id) => envService.worktreeStatus(id),
+      unpushed: async (path) => {
+        const r = await gitCapture(path, ["rev-list", "--count", "HEAD", "--not", "--remotes"]).catch(() => null);
+        return r?.code === 0 ? Number(r.stdout.trim()) || 0 : null;
+      },
+      remove: (id) => envService.removeWorktree(id, null),
+    },
+    browserDataDir: opts.storage?.browserDataDir ?? null,
+    partitions: () => profiles.list().map((p) => ({ name: p.name, browserPartition: p.browserPartition })),
+    laya,
+    claudeDir: claudeConfigDir,
+    pnpmStore: opts.userHome ? join(opts.userHome, "Library", "pnpm", "store") : null,
+    measurer: opts.storage?.diskUsageBin ? extentMeasurer(opts.storage.diskUsageBin) : allocationMeasurer(),
+  });
   /* Memory just got short: every idle window shrinks now, and what is already past the shorter one goes
      at once rather than on each policy's next tick. */
   resources.onPressure((pressure) => {
@@ -1970,7 +2002,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user,
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates,
-    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, resources: resourceControls, agentSignIn, accounts,
+    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, resources: resourceControls, storage, agentSignIn, accounts,
     libraryFiles, remote, presence,
     access: () => (access ? { url: access.url } : null),
     owner,

@@ -223,6 +223,8 @@ export const liveApi = (): Api => ({
   resourcesPolicies: () => rpc().call("resources.policies", {}),
   resourcesSetPolicy: (key, value) => rpc().call("resources.setPolicy", { key, value }),
   resourcesFree: (action) => rpc().call("resources.free", { action }),
+  storageReport: (fresh) => rpc().call("storage.report", { fresh }),
+  storageClean: (kind, ids) => rpc().call("storage.clean", { kind, ids }),
   setUsageBudget: (budget) => rpc().call("usage.setBudget", budget),
   usageRecords: () => rpc().call("usage.records", {}),
   getAvatar: async () => (await rpc().call("avatar.get", {})).path,

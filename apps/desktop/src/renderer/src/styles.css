@@ -4664,8 +4664,7 @@ button.md-path { font: 12px var(--font-mono); padding: 1px 4px; border-radius: v
   background: var(--rl-card); box-shadow: var(--card-lift); }
 .subagent-view-brief > .subagent-view-section { margin-bottom: 14px; font-size: 13px; line-height: 18px; color: var(--ink); }
 .subagent-brief-part { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.subagent-brief-part > :not(.subagent-brief-head) { margin-left: 20px; }
-.subagent-brief-part:not(:has(> .subagent-brief-head)) > * { margin-left: 0; }
+.subagent-brief-part > .subagent-brief-head ~ * { margin-left: 20px; }
 .subagent-brief-head { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; line-height: 18px; font-weight: var(--fw-title); color: var(--ink); }
 .subagent-brief-head > svg { flex: none; color: var(--ink-3); }
 .subagent-brief-prose { font-size: 14px; color: var(--ink-2); }
@@ -8427,6 +8426,11 @@ select { appearance: none; padding-right: 22px;
 .ram-part + .ram-part { border-top: var(--hairline-w) solid var(--rl-line); }
 .ram-part-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ram-part-name { font-size: 14px; line-height: 20px; color: var(--rl-text-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Settings ▸ Storage's confirm lists what it takes as the page lists a row's parts, flush with its sentence. */
+.storage-confirm .ram-parts { padding: 0; }
+/* A long path gives up its start, so the end that names the thing stays. */
+.storage-confirm .wt-path { font-size: 12px; line-height: 16px; color: var(--rl-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.storage-confirm-total { margin: 0; font-variant-numeric: tabular-nums; }
 .memory-path-row .env-path { word-break: normal; overflow-wrap: anywhere; }
 /* The memory repo's rows. Its state is words, toned only where a save would be refused. */
 .memory-repo-actions { flex: none; display: flex; align-items: center; gap: 8px; }

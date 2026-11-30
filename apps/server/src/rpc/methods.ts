@@ -96,6 +96,7 @@ import type { PortAllocator } from "../workspace/ports";
 import type { ExecutionSandboxService } from "../sandbox/service";
 import type { LayaService } from "../laya/service";
 import type { ResourceControls } from "../resources/controls";
+import type { StorageService } from "../storage/service";
 import type { AppViewService } from "../apps/service";
 import type { RemoteService } from "../remote/service";
 import type { Presence } from "../remote/presence";
@@ -124,6 +125,8 @@ export type Deps = {
   laya: LayaService;
   /** What Realm costs this Mac in memory, and the Memory page's controls (`resources/controls.ts`). */
   resources: ResourceControls;
+  /** Settings ▸ Storage: what Realm keeps on disk and its cleanups (`storage/service.ts`). */
+  storage: StorageService;
   agentSignIn: AgentSignInService;
   accounts: AccountsService;
   /** The views MCP servers draw for tool calls (MCP Apps). */
@@ -1351,6 +1354,8 @@ export function registerMethods(d: Deps): void {
   reg("resources.policies", () => d.resources.policies());
   reg("resources.setPolicy", (p) => d.resources.setPolicy(p.key, p.value));
   reg("resources.free", (p) => d.resources.free(p.action));
+  reg("storage.report", (p) => d.storage.report({ fresh: p.fresh }));
+  reg("storage.clean", (p) => d.storage.clean(p.kind, p.ids));
 
   reg("failover.get", (p) => {
     if (!d.spaces.get(p.spaceId)) throw new NotFoundError("space", p.spaceId);
