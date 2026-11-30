@@ -2669,9 +2669,11 @@ button.panel-title:hover { background: var(--rl-hover); }
 /* The foot: the capsule, or once there is an answer the toolbar at its right end. */
 :root[data-surface="quick-chat"] .quick-chat-foot { flex: none; display: flex; align-items: flex-end; justify-content: flex-end; min-width: 0; }
 :root[data-surface="quick-chat"] .quick-chat .composer-dock { flex: 1; min-width: 0; }
-.quick-chat-tools { display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 4px; border-radius: var(--r-pill);
+/* Three 40px cells, as ChatGPT's toolbar is (120pt measured), so a lit end cell is concentric with the
+   pill's end. */
+.quick-chat-tools { display: flex; align-items: center; height: 40px; border-radius: var(--r-pill);
   background: var(--panel-ground); box-shadow: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--panel-shine), var(--prompter-lift); }
-.quick-chat-tools > .icon-btn { width: 32px; height: 32px; border-radius: 50%; corner-shape: round; }
+.quick-chat-tools > .icon-btn { width: 40px; height: 40px; border-radius: 50%; corner-shape: round; }
 .quick-chat-tools .quick-chat-closing,
 .quick-chat-tools > .quick-chat-confirm { padding: 0 6px; }
 /* The capsule: + on the left, the words, then the model's mark, the assistant and send on the right,
@@ -2701,9 +2703,13 @@ button.panel-title:hover { background: var(--rl-hover); }
 :root[data-surface="quick-chat"] .quick-chat .model-chip { width: 28px; height: 28px; padding: 0; justify-content: center; border-radius: 50%; corner-shape: round; }
 /* Its controls are drawn in the words' ink, as ChatGPT's are: on the frost the quiet ink read as a
    control that was off. */
-:root[data-surface="quick-chat"] .quick-chat .composer-attach { border-radius: 50%; corner-shape: round; background: var(--rl-hover); color: var(--rl-text-bright); }
+/* The + and send are 24px discs 8px in from the capsule's ends, as ChatGPT's are; each keeps its
+   28px place and presses past its disc. */
+:root[data-surface="quick-chat"] .quick-chat .composer-attach { width: 24px; height: 24px; margin: 2px; border-radius: 50%; corner-shape: round;
+  background: var(--rl-hover); color: var(--rl-text-bright); }
 :root[data-surface="quick-chat"] :is(.quick-chat-tools > .icon-btn, .quick-chat-mic:not([aria-pressed="true"])) { color: var(--rl-text-bright); }
-:root[data-surface="quick-chat"] .quick-chat .composer-send { width: 28px; height: 28px; }
+:root[data-surface="quick-chat"] .quick-chat .composer-send { width: 24px; height: 24px; margin: 2px; }
+:root[data-surface="quick-chat"] .quick-chat .composer-send::after { content: ""; position: absolute; inset: -6px; }
 :root[data-surface="quick-chat"] .quick-chat .composer-send:disabled { background: var(--rl-accent-fill); color: var(--rl-accent-contrast); opacity: 0.45; }
 /* The meeting assistant, in the capsule or the toolbar: one round control, red-dotted while it
    listens. */
