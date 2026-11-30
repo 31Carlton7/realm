@@ -187,6 +187,22 @@ describe("the prompter's squircle edge", () => {
   });
 });
 
+/* Chromium cannot scope the invalidation of a `:not(:has())` that sits before a combinator: every
+   element added or removed anywhere restyles the whole document, ~12 ms beside a long transcript.
+   A `:not(:has())` on the selector's subject is scoped, so it is allowed. */
+it("styles nothing under or beside a :not(:has()) match", () => {
+  const notHasBeforeCombinator = (sel: string): boolean => {
+    for (let at = sel.indexOf(":not(:has("); at >= 0; at = sel.indexOf(":not(:has(", at + 1)) {
+      let i = at + ":not(".length, depth = 1;
+      for (; i < sel.length && depth > 0; i++) depth += sel[i] === "(" ? 1 : sel[i] === ")" ? -1 : 0;
+      while (i < sel.length && !/[\s>+~]/.test(sel[i]!)) i++;
+      if (sel.slice(i).trim()) return true;
+    }
+    return false;
+  };
+  expect(RULES.flatMap(partsOf).filter(notHasBeforeCombinator)).toEqual([]);
+});
+
 it("keeps expanded images at full opacity when their expansion button is disabled", () => {
   expect(bodiesFor(".media-image:disabled").join(" ")).toMatch(/opacity:\s*1\s*;/);
 });
