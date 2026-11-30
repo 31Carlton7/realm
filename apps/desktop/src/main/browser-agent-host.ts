@@ -5,7 +5,7 @@
  * (filled from CDP events from the moment of first attach), the download-block notes, and the
  * previous snapshot's fingerprint index that `*[new]` markers diff against.
  */
-import { DOWNLOAD_GRANT_TTL_MS, GENERATED_PASSWORD_LENGTH, MAX_ELEMENT_CHIPS, UPLOAD_ARM_WINDOW_MS, normalizeOrigin, paneNotOpenError, paneNotPaintingError, BrowserActorSchema, type BrowserAction, type BrowserActor, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type BrowserFillCredentialResult, type BrowserPageActivity, type BrowserSnapshotResult, type BrowserReadResult, type BrowserScreenshotResult, type BrowserDescribeResult, type BrowserDismissDialogResult, type BrowserDownloadResult, type BrowserUploadFile, type BrowserUploadResult, PICK_DEVICE_ID_MAX, PICK_NAME_MAX, PICK_TEXT_MAX, PICK_TITLE_MAX, PICK_URL_MAX, type BrowserPickedElement, type BrowserReadKind, type PaneHealth, type SiteCredential, type AgentFillKind } from "@realm/contracts";
+import { ActTurns, DOWNLOAD_GRANT_TTL_MS, GENERATED_PASSWORD_LENGTH, MAX_ELEMENT_CHIPS, UPLOAD_ARM_WINDOW_MS, normalizeOrigin, paneNotOpenError, paneNotPaintingError, BrowserActorSchema, type BrowserAction, type BrowserActor, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type BrowserFillCredentialResult, type BrowserPageActivity, type BrowserSnapshotResult, type BrowserReadResult, type BrowserScreenshotResult, type BrowserDescribeResult, type BrowserDismissDialogResult, type BrowserDownloadResult, type BrowserUploadFile, type BrowserUploadResult, PICK_DEVICE_ID_MAX, PICK_NAME_MAX, PICK_TEXT_MAX, PICK_TITLE_MAX, PICK_URL_MAX, type BrowserPickedElement, type BrowserReadKind, type PaneHealth, type SiteCredential, type AgentFillKind, untilDeadline } from "@realm/contracts";
 import { isAbsolute } from "node:path";
 import { missedCodeError, type CodeWait } from "./security-codes";
 import { ANNOTATE_BINDING, CODE_FIELD_JS, DEFAULT_AGENT_ACCENT, PICK_BINDING, REMOVE_REF_BOXES_JS, armAnnotate, armElementPick, buildSnapshot, cancelFileChooser, captureAnnotated, describeElement, describePick, disarmAnnotate, disarmElementPick, hideCodes, markAct, performAct, performCodeFill, performFillCredential, performUpload, readPageFields, readPageText, refBoxes, refBoxesScript, refLegend, resolveAnnotatedNode, resolvePickedNode, setFileChooserInterception, type CdpSend, type InterceptedChooser, type SnapshotIndex, type CredentialFill } from "./browser-agent";
@@ -344,7 +344,7 @@ export class BrowserAgentHost {
    * the dialog is answered, so without the bound every act queued behind it would wait out the
    * server and then all fire together when the dialog closed, each one reported as failed.
    */
-  private readonly actLeases = new Map<string, Promise<void>>();
+  private readonly actTurns = new ActTurns(ACT_QUEUE_EXPIRED);
 
   constructor(private readonly d: BrowserAgentHostDeps) {}
 
@@ -358,23 +358,15 @@ export class BrowserAgentHost {
   }
 
   /**
-   * Run `fn` once every act queued before it on this view has finished or outlived its deadline.
-   * An act still queued at its own deadline is refused and never runs, and `fn` is handed a `send`
-   * that refuses past it too, so an act that stalls part-way sends nothing more once the server has
-   * stopped waiting. The turn is handed on when `fn` settles or its deadline passes, whichever is first.
+   * Run `fn` in this view's next turn (`ActTurns`). `fn` is handed a `send` that refuses past the
+   * deadline, so an act that stalls part-way sends nothing more once the server has stopped waiting.
    * The pane is looked up when the turn comes, so a pane closed while an act waited refuses it.
    */
-  private async withActLease<T>(browserId: string, deadline: number | undefined, fn: (entry: Attached, send: CdpSend) => Promise<T>): Promise<T> {
-    const before = this.actLeases.get(browserId) ?? Promise.resolve();
-    const run = (async () => {
-      if (!(await byDeadline(before.then(() => true), deadline)) || isPast(deadline)) throw new Error(ACT_QUEUE_EXPIRED);
+  private withActLease<T>(browserId: string, deadline: number | undefined, fn: (entry: Attached, send: CdpSend) => Promise<T>): Promise<T> {
+    return this.actTurns.take(browserId, deadline, async () => {
       const entry = this.ensure(browserId);
-      const send = entry.binding.send;
-      return fn(entry, (method, params) => (isPast(deadline) ? Promise.reject(new Error(ACT_SEND_EXPIRED)) : send(method, params)));
-    })();
-    const after = before.then(() => byDeadline(run.then(() => true, () => true), deadline)).then(() => {});
-    this.actLeases.set(browserId, after);
-    try { return await run; } finally { if (this.actLeases.get(browserId) === after) this.actLeases.delete(browserId); }
+      return fn(entry, untilDeadline(entry.binding.send, deadline));
+    });
   }
 
   /** The renderer's theme changed. Fire-and-forget from the renderer's side: nothing waits on the
@@ -1353,17 +1345,6 @@ export class BrowserAgentHost {
 }
 
 const ACT_QUEUE_EXPIRED = "another act on this page has not finished (a dialog the page opened can hold one), and this act's time ran out while it waited its turn, so nothing was done";
-const ACT_SEND_EXPIRED = "this act's time ran out part-way, so the rest of it was not sent";
-
-const isPast = (deadline: number | undefined): boolean => deadline !== undefined && Date.now() > deadline;
-
-/** `p`'s value, or false once `deadline` passes first. No deadline waits for `p`. */
-async function byDeadline(p: Promise<boolean>, deadline: number | undefined): Promise<boolean> {
-  if (deadline === undefined) return p;
-  let timer: NodeJS.Timeout | undefined;
-  const expired = new Promise<false>((resolve) => { timer = setTimeout(() => resolve(false), Math.max(0, deadline - Date.now())); });
-  try { return await Promise.race([p, expired]); } finally { clearTimeout(timer); }
-}
 
 function pushRing(list: string[], line: string, max: number): void {
   list.push(line);
