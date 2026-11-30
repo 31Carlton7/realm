@@ -1,3 +1,5 @@
+import { canonicalModelKey, claudeModelName } from "./models";
+
 export const SPACE_COLORS = ["#7c6cff", "#3ddc97", "#ffb454", "#ff6b8b", "#4cc9f0", "#f4a261", "#a3e635", "#c084fc", "#38bdf8", "#fb7185"] as const;
 /**
  * Every glyph a space's icon picker offers under its "Default" section. Curated one-clean-variant-
@@ -687,6 +689,21 @@ function pickConfigOption(cfg: readonly AcpConfigOption[], axis: "mode" | "model
 }
 
 /**
+ * What a model an agent reported is called. Hermes names its rows `Provider · id` ("Anthropic ·
+ * claude-haiku-5-5") and some agents give no name at all (the label is then the id), so a name that
+ * is only an id is named as Realm names that id: a curated list's name, else the Claude CLI's rule. A
+ * real name the agent gave is kept, and an id nobody knows keeps the agent's own words.
+ */
+export function reportedModelName(label: string): string {
+  const named = label.split(" · ").pop()!;
+  if (!/^[a-z0-9][a-z0-9._:/-]*$/.test(named)) return label;
+  const bare = named.slice(named.lastIndexOf("/") + 1).replace(/^[a-z0-9_-]+:/, "");
+  const key = canonicalModelKey(bare);
+  const curated = SELECTABLE_AGENT_KINDS.flatMap((k): readonly AgentModel[] => AGENT_MODELS[k]).find((m) => canonicalModelKey(m.id) === key);
+  return curated?.label ?? claudeModelName(bare) ?? label;
+}
+
+/**
  * Normalizes a `session/new` answer into the one shape the adapter uses, preferring `configOptions`
  * over `modes`/`models` per the spec.
  *
@@ -713,7 +730,7 @@ export function acpSessionConfig(session: unknown): AcpSessionConfig {
   for (const raw of Array.isArray(legacyModels.availableModels) ? legacyModels.availableModels : []) {
     const m = asObj(raw);
     const id = asStr(m.modelId);
-    if (id) legacyModelRows.push({ id, label: asStr(m.name) ?? id });
+    if (id) legacyModelRows.push({ id, label: reportedModelName(asStr(m.name) ?? id) });
   }
 
   return {
@@ -722,7 +739,7 @@ export function acpSessionConfig(session: unknown): AcpSessionConfig {
       : legacyModeRows,
     currentModeId: modeOpt ? modeOpt.currentValue : asStr(legacyModes.currentModeId),
     modeConfigId: modeOpt ? modeOpt.id : null,
-    models: modelOpt ? modelOpt.options.map((o) => ({ id: o.value, label: o.name ?? o.value })) : legacyModelRows,
+    models: modelOpt ? modelOpt.options.map((o) => ({ id: o.value, label: reportedModelName(o.name ?? o.value) })) : legacyModelRows,
     currentModelId: modelOpt ? modelOpt.currentValue : asStr(legacyModels.currentModelId),
     modelConfigId: modelOpt ? modelOpt.id : null,
     efforts: effortOpt ? effortOpt.options.map((o) => ({ id: o.value, label: o.name ?? o.value })) : [],

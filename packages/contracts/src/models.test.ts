@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MODEL_ALIASES, canonicalModelKey, fastSupportKey, readEffortSupport, readFastSupport } from "./models";
+import { MODEL_ALIASES, canonicalModelKey, claudeModelName, fastSupportKey, readEffortSupport, readFastSupport } from "./models";
+import { reportedModelName } from "./presets";
 
 describe("the remembered fast-mode answers", () => {
   it("files the harness default under its own entry, apart from any named model", () => {
@@ -86,5 +87,57 @@ describe("canonicalModelKey", () => {
       expect(from).not.toBe(to);              // a self-alias is a typo, not a fold
       expect(MODEL_ALIASES[to]).toBeUndefined(); // no chains: one hop is all the lookup does
     }
+  });
+});
+
+describe("claudeModelName", () => {
+  it("names a Claude id by its family and version, with the release date off", () => {
+    expect(claudeModelName("claude-haiku-5-5")).toBe("Claude Haiku 5.5");
+    expect(claudeModelName("claude-fable-5.1")).toBe("Claude Fable 5.1");
+    expect(claudeModelName("claude-opus-5")).toBe("Claude Opus 5");
+    expect(claudeModelName("claude-haiku-4-5-20251001")).toBe("Claude Haiku 4.5");
+  });
+
+  it("names nothing that is not Claude-shaped", () => {
+    for (const id of ["gpt-5.6-sol", "claude", "claude-3-5-sonnet", "my-claude-haiku-5-5", "claude-haiku"]) expect(claudeModelName(id)).toBeNull();
+  });
+});
+
+describe("reportedModelName", () => {
+  it("names a model Hermes reports as `Provider · id`, from Realm's own names", () => {
+    // Hermes 0.x over ACP, measured 2026-11-30: `{ modelId: "anthropic:claude-haiku-5-5", name: "Anthropic · claude-haiku-5-5" }`.
+    expect(reportedModelName("Anthropic · claude-haiku-5-5")).toBe("Claude Haiku 5.5");
+    expect(reportedModelName("Anthropic · claude-fable-5.1")).toBe("Claude Fable 5.1");
+    expect(reportedModelName("Auto · anthropic/claude-opus-4.6")).toBe("Claude Opus 4.6");
+  });
+
+  it("names a provider-prefixed id an agent gave no name for", () => {
+    expect(reportedModelName("anthropic/claude-opus-5")).toBe("Claude Opus 5");
+    expect(reportedModelName("anthropic:claude-haiku-5-5")).toBe("Claude Haiku 5.5");
+    expect(reportedModelName("claude-fable-5-1")).toBe("Claude Fable 5.1");
+  });
+
+  it("takes a known id's name from the curated lists, not only from the Claude rule", () => {
+    expect(reportedModelName("DeepSeek · deepseek-v4-pro")).toBe("DeepSeek V4 Pro");
+  });
+
+  it("keeps a real name the agent gave, even for an id Realm knows", () => {
+    expect(reportedModelName("Claude Opus 5 (Bedrock)")).toBe("Claude Opus 5 (Bedrock)");
+    // Folds to a curated id's key, and is still the agent's own spelling of it.
+    expect(reportedModelName("DeepSeek-V4-Pro")).toBe("DeepSeek-V4-Pro");
+    expect(reportedModelName("Nous · Hermes 4 70B")).toBe("Nous · Hermes 4 70B");
+    expect(reportedModelName("Auto")).toBe("Auto");
+  });
+
+  it("invents nothing for an id nobody knows: the agent's own words, else the id", () => {
+    expect(reportedModelName("OpenAI Codex · gpt-5.6-sol")).toBe("OpenAI Codex · gpt-5.6-sol");
+    expect(reportedModelName("opencode/big-pickle")).toBe("opencode/big-pickle");
+    expect(reportedModelName("custom:ollama:llama3:8b")).toBe("custom:ollama:llama3:8b");
+    // A parameterised Cursor id is a setting of the model, and is left as Cursor names it.
+    expect(reportedModelName("gpt-5.3-codex[reasoning=medium]")).toBe("gpt-5.3-codex[reasoning=medium]");
+  });
+
+  it("never takes the scripted agent's name for a real model", () => {
+    expect(reportedModelName("Acme · fake")).toBe("Acme · fake");
   });
 });
