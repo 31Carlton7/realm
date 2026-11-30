@@ -2934,7 +2934,7 @@ app.whenReady().then(async () => {
         // there is nobody to ask for one, and a toast is the whole of how anything reaches you.
         if (event === "notifications.changed") void residentToast(payload);
       },
-      handleOp: (op, params) => {
+      handleOp: (op, params, deadline) => {
         // Answered here rather than in the executor: it needs no window and no CDP, and realm-server
         // asks for it the instant it registers. `exportOauthKey` is the ONE key that leaves main;
         // there is deliberately no sibling op for the credential key.
@@ -2973,7 +2973,7 @@ app.whenReady().then(async () => {
           const pane = [...windowPanes.values()].find((w) => w.pane.phoneViews().includes(browserId))?.pane;
           return pane ? pane.phoneFrame(browserId, { maxSide, quality }) : Promise.resolve({ data: null, width: 0, height: 0 });
         }
-        return agentHost.handleOp(op, params);
+        return agentHost.handleOp(op, params, deadline);
       },
       onLog: (line) => console.error(line),
     });

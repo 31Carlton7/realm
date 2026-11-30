@@ -1677,8 +1677,9 @@ describe("readPageText", () => {
 describe("two sessions' cursors on one page, run as the page runs them", () => {
   const QUAD = { 42: [[10, 20, 110, 20, 110, 50, 10, 50]] };
   const click: BrowserAction = { kind: "click", ref: 42, button: "left", clickCount: 1, modifiers: [] };
-  const claude = cursorIdentity({ sessionId: "s-claude", agentKind: "claude", label: "Claude · checkout" }, 0, DEFAULT_AGENT_ACCENT);
-  const codex = cursorIdentity({ sessionId: "s-codex", agentKind: "codex", label: "Codex · docs" }, 1, DEFAULT_AGENT_ACCENT);
+  const claude = cursorIdentity({ sessionId: "c0", agentKind: "claude" }, { slot: 0, nth: 1 }, DEFAULT_AGENT_ACCENT);
+  const codex = cursorIdentity({ sessionId: "c1", agentKind: "codex" }, { slot: 1, nth: 1 }, DEFAULT_AGENT_ACCENT);
+  const claude2 = cursorIdentity({ sessionId: "s-claude-2", agentKind: "claude" }, { slot: 2, nth: 2 }, DEFAULT_AGENT_ACCENT);
 
   /** Mark one act for `who` and run the script it sends in this jsdom page. */
   async function actAs(who: ReturnType<typeof cursorIdentity>): Promise<void> {
@@ -1702,16 +1703,25 @@ describe("two sessions' cursors on one page, run as the page runs them", () => {
     await actAs(claude);
     await actAs(codex);
     await actAs(claude); // a second act moves Claude's cursor rather than drawing another
-    expect(cursors()).toEqual(["s-claude", "s-codex"]);
+    expect(cursors()).toEqual(["c0", "c1"]);
     const stroke = (k: string) => document.querySelector(`[data-actor="${k}"] svg`)!.getAttribute("stroke");
-    expect(stroke("s-claude")).toBe(claude.colour);
-    expect(stroke("s-codex")).toBe(codex.colour);
-    expect(stroke("s-codex")).not.toBe(stroke("s-claude"));
+    expect(stroke("c0")).toBe(claude.colour);
+    expect(stroke("c1")).toBe(codex.colour);
+    expect(stroke("c1")).not.toBe(stroke("c0"));
     const pill = (k: string) => document.querySelector(`[data-actor="${k}"] [${HIGHLIGHT_ATTR}="${MARK_CURSOR}-name"]`)?.textContent;
-    expect(pill("s-claude")).toBe("Claude · checkout");
-    expect(pill("s-codex")).toBe("Codex · docs");
-    expect(document.querySelector(`[data-actor="s-codex"] [${HIGHLIGHT_ATTR}="${MARK_CURSOR}-mark"] path`)).not.toBeNull();
+    expect(pill("c0")).toBe("Claude");
+    expect(pill("c1")).toBe("Codex");
+    expect(document.querySelector(`[data-actor="c1"] [${HIGHLIGHT_ATTR}="${MARK_CURSOR}-mark"] path`)).not.toBeNull();
     expect(frameLine()).toBe("Claude and Codex are using this page");
+  });
+
+  it("numbers a second session of the same agent, and the frame counts them the same way", async () => {
+    await actAs(claude);
+    await actAs(claude2);
+    await actAs(codex);
+    const pill = (k: string) => document.querySelector(`[data-actor="${k}"] [${HIGHLIGHT_ATTR}="${MARK_CURSOR}-name"]`)?.textContent;
+    expect([pill("c0"), pill("c2"), pill("c1")]).toEqual(["Claude", "Claude 2", "Codex"]);
+    expect(frameLine()).toBe("2 Claude sessions and Codex are using this page");
   });
 
   it("idles one session's cursor out on its own clock while the other stays, and the frame goes with the last", async () => {
@@ -1720,7 +1730,7 @@ describe("two sessions' cursors on one page, run as the page runs them", () => {
     await actAs(codex);
     // Claude's deadline passes; Codex acted later and is still within its own.
     vi.advanceTimersByTime(AGENT_CURSOR.idleMs / 2 + AGENT_MOTION.fastMs + 1);
-    expect(cursors()).toEqual(["s-codex"]);
+    expect(cursors()).toEqual(["c1"]);
     expect(frameUp()).toBe(true);
     expect(frameLine()).toBe("Codex is using this page");
     vi.advanceTimersByTime(AGENT_CURSOR.idleMs);
@@ -1733,7 +1743,7 @@ describe("two sessions' cursors on one page, run as the page runs them", () => {
     vi.advanceTimersByTime(AGENT_CURSOR.idleMs / 2);
     await actAs(claude);
     vi.advanceTimersByTime(AGENT_CURSOR.idleMs / 2 + AGENT_MOTION.fastMs + 1);
-    expect(cursors()).toEqual(["s-claude"]);
+    expect(cursors()).toEqual(["c0"]);
     expect(frameLine()).toBe("Claude is using this page");
   });
 
@@ -1750,7 +1760,7 @@ describe("two sessions' cursors on one page, run as the page runs them", () => {
     vi.advanceTimersByTime(AGENT_CURSOR.idleMs + 1); // fading, not yet removed
     await actAs(claude);
     vi.advanceTimersByTime(AGENT_MOTION.fastMs);
-    expect(cursors()).toEqual(["s-claude"]);
+    expect(cursors()).toEqual(["c0"]);
     expect(frameUp()).toBe(true);
   });
 });

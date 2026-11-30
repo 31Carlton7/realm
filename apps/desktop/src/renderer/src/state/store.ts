@@ -49,8 +49,9 @@ import { CONTRAST_RANGE, DEFAULT_FONTS, DEFAULT_GROUND_ALPHA, DEFAULT_PANE_ALPHA
   isThemeName, overrideKey, parseThemeOverrides, themeModes,
   type Mode, type ThemeName, type ThemeOverride, type ThemeOverrides, type ThemeSelection, setCustomThemes, type ThemeDef }  from "@realm/ui";
 import type { ThemePref } from "../theme/useTheme";
-import { emptyTranscript, lastUserMessage, prependTranscript, reduceTranscript, type Earlier, type Rating, type Transcript } from "../panes/session/transcript-model";
-import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, TAIL_EVENTS, readBack } from "./transcript-paging";
+import { emptyTranscript, lastUserMessage, prependTranscript, reduceAll, reduceTranscript, type Earlier, type Rating, type Transcript } from "../panes/session/transcript-model";
+import type { ToolBlock } from "../panes/session/tool-group";
+import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, TAIL_EVENTS, readBack, stretchOf } from "./transcript-paging";
 import { TailCache } from "./tail-cache";
 import { activityOf, type SessionActivity } from "./session-activity";
 import { exportFileName, exportSessionMarkdown } from "../panes/session/export-session";
@@ -491,6 +492,10 @@ export type Api = TeammatesApi & {
   sessionEvents(id: string, afterSeq: number, limit: number): Promise<StoredSessionEvent[]>;
   /** The newest `limit` persisted events before `beforeSeq`, ascending — of `types` only, when given. */
   sessionEventsBefore(id: string, beforeSeq: number, limit: number, types?: StoredSessionEvent["event"]["type"][]): Promise<StoredSessionEvent[]>;
+  /** `sessions.tail`: the newest `limit` persisted events, and the newest `carriedLimit` of `carriedTypes`. */
+  sessionTail(id: string, limit: number, carriedTypes: StoredSessionEvent["event"]["type"][], carriedLimit: number): Promise<{ events: StoredSessionEvent[]; carried: StoredSessionEvent[] }>;
+  /** `sessions.harnessAgents`: the harness sub-agents the session started before `beforeSeq`, with their outcomes. */
+  sessionHarnessAgents(id: string, beforeSeq: number): Promise<StoredSessionEvent[]>;
   /** `sessions.streaming`: the reply streaming now, as far as it has got, and the last seq it covers. */
   sessionStreaming(id: string): Promise<{ seq: number; message: StreamedMessage | null }>;
   /** `sessions.openTerminal` — get-or-create the session's terminal side panel. The FIRST call is what
@@ -2329,6 +2334,9 @@ export type AppState = TeammatesSlice & {
   loadEarlierEvents(id: string): Promise<void>;
   /** Read back until the transcript holds `seq` — 0 for the whole log. */
   loadEventsThrough(id: string, seq: number): Promise<void>;
+  /** Read the harness sub-agents a transcript's session started before the stretch it holds, into
+   *  `earlierAgents`, without reading that stretch. Nothing when it holds the whole log or has read them. */
+  loadEarlierAgents(id: string): Promise<void>;
   /** Persisted events apply at once; ephemeral `assistant_delta`s are buffered and land on the next
    *  painted frame — see `pendingDeltas` for why that is where the app's power goes. */
   applySessionEvent(ev: LiveSessionEvent): void;
@@ -4021,6 +4029,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     const loading = new Map<string, StoredSessionEvent[]>();
     /** The earlier-stretch read in flight per session, so a second ask joins it rather than reading twice. */
     const loadingEarlier = new Map<string, Promise<void>>();
+    /** The same for `loadEarlierAgents`, by session and the `earlier.from` it reads before. */
+    const loadingEarlierAgents = new Map<string, Promise<void>>();
     /** Log ends read ahead of an open (`prefetchSession`), and the reads still in flight, which an open
      *  waits for rather than reading the same end twice. */
     const tails = new TailCache<TailRead>(TAIL_CACHE_SIZE, TAIL_CACHE_EVENTS);
@@ -4100,12 +4110,26 @@ export function createAppStore(api: Api): StoreApi<AppState> {
      * event in it is a long tool result.
      */
     const readTail = async (id: string): Promise<TailRead> => {
+      let carried: StoredSessionEvent[] = [];
+      const tail = await readBack(async (before, limit) => {
+        if (before !== Number.MAX_SAFE_INTEGER) return api.sessionEventsBefore(id, before, limit);
+        const first = await api.sessionTail(id, limit, CARRIED_TYPES, CARRIED_LIMIT);
+        carried = first.carried;
+        return first.events;
+      }, Number.MAX_SAFE_INTEGER, FIRST_EVENTS, markOf(id), FIRST_PAGE);
+      return { ...tail, carried };
+    };
+    /** How far back an open reads to reach the reader's mark (`readBack`'s `reach`). */
+    const markOf = (id: string) => {
       const markAt = (get().sessions[id] ?? get().allSessions[id])?.seenSeq ?? 0;
-      const [tail, carried] = await Promise.all([
-        readBack((before, limit) => api.sessionEventsBefore(id, before, limit), Number.MAX_SAFE_INTEGER, FIRST_EVENTS, markAt > 0 ? markAt : null, FIRST_PAGE),
-        api.sessionEventsBefore(id, Number.MAX_SAFE_INTEGER, CARRIED_LIMIT, CARRIED_TYPES),
-      ]);
-      return { events: tail.events, earlier: tail.earlier, carried };
+      return markAt > 0 ? markAt : null;
+    };
+    /** A log end read ahead of the click: the first page an open reads, and only that. One that does
+     *  not reach a prompt there is not kept, and the open reads it as it would have. */
+    const readTailAhead = async (id: string): Promise<TailRead | null> => {
+      const first = await api.sessionTail(id, FIRST_PAGE, CARRIED_TYPES, CARRIED_LIMIT);
+      const tail = stretchOf(first.events, FIRST_EVENTS, markOf(id), first.events.length < FIRST_PAGE);
+      return tail && { ...tail, carried: first.carried };
     };
     /**
      * Reduce a read onto the session's transcript and draw it. `markFrom` is where the stretch drawn
@@ -4161,6 +4185,17 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       })();
       loadingEarlier.set(id, load);
       return load;
+    };
+    /** The rest of an open's tail, read in front of what the first paint drew once that has painted:
+     *  the next frame, then a task after it. A 1000-event page is megabytes the renderer parses while
+     *  it lays out the end it just drew, and a read the server answers ahead of the open's other
+     *  requests; `whenIdle` counts a window waiting on those requests as idle. A read further back
+     *  made first — the reader scrolling up, an export — has read it already, so this one then reads
+     *  nothing. */
+    const fillTail = (id: string, want: number) => {
+      const from = get().transcripts[id]?.t.earlier?.from;
+      if (from === undefined) return;
+      scheduleFrame(() => setTimeout(() => { if (get().transcripts[id]?.t.earlier?.from === from) get().run(() => readEarlier(id, want)); }, 0));
     };
 
     /**
@@ -6760,15 +6795,15 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           if (early || !held) fill = TAIL_EVENTS - (early ?? read).events.length;
         } finally { loading.delete(id); }
         // The rest of the tail, read in front of the end already on screen.
-        if (fill > 0) await readEarlier(id, fill);
+        if (fill > 0) fillTail(id, fill);
       },
       prefetchSession(id) {
         if (get().transcripts[id] || loading.has(id) || prefetching.has(id) || tails.has(id)) return;
         // A running log outgrows its read before the click: there is nothing to gain from one.
         const status = get().sessionStatus[id] ?? get().sessions[id]?.status;
         if (status === "running" || status === "waiting_permission") return;
-        const read = readTail(id)
-          .then((tail) => { if (!get().transcripts[id] && !loading.has(id)) tails.put(id, tail); }, () => {})
+        const read = readTailAhead(id)
+          .then((tail) => { if (tail && !get().transcripts[id] && !loading.has(id)) tails.put(id, tail); }, () => {})
           .finally(() => prefetching.delete(id));
         prefetching.set(id, read);
       },
@@ -6781,6 +6816,28 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           // A read that changed nothing (the transcript was dropped or replaced) must not spin.
           if (get().transcripts[id]?.t.earlier?.from === from) return;
         }
+      },
+      loadEarlierAgents(id) {
+        const t = get().transcripts[id]?.t;
+        if (!t?.earlier || t.earlierAgents) return Promise.resolve();
+        const from = t.earlier.from;
+        // An open moves `from` back as it reads the rest of the tail in front of its first page; a read
+        // before the old one answers for a stretch the transcript now holds, and is not joined.
+        const key = `${id}:${from}`;
+        const inFlight = loadingEarlierAgents.get(key);
+        if (inFlight) return inFlight;
+        const load = (async () => {
+          try {
+            const events = await api.sessionHarnessAgents(id, from);
+            const cur = get().transcripts[id];
+            // Closed, reopened or read further back meanwhile: what was read is not what lies before it.
+            if (!cur || cur.t.earlier?.from !== from || cur.t.earlierAgents) return;
+            const read = reduceAll(events.map((e) => e.event));
+            setTranscript(id, { ...cur, t: { ...cur.t, earlierAgents: read.blocks.filter((b): b is ToolBlock => b.kind === "tool") } });
+          } finally { loadingEarlierAgents.delete(key); }
+        })();
+        loadingEarlierAgents.set(key, load);
+        return load;
       },
       applySessionEvent(ev) {
         /* The activity line, derived before every early return below — it is the one thing here that

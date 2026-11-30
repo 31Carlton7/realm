@@ -51,7 +51,7 @@ import { homedir } from "node:os";
 import { MachinesStore } from "./store/machines";
 import { SimulatorsStore } from "./store/simulators";
 import { ImageStore } from "./machines/images";
-import { AGENT_LOGIN_HINTS, browserActorLabel, type BrowserActor, DEFAULT_PERMISSION_MODE_KEY, EVENT_RETENTION_EVERY_HOURS, GOAL_PROVIDER_NAME, GuestSpecSchema, POWER_PREVENT_SLEEP_KEY, goalToolWireName, type GuestSpec } from "@realm/contracts";
+import { AGENT_LOGIN_HINTS, type BrowserActor, DEFAULT_PERMISSION_MODE_KEY, EVENT_RETENTION_EVERY_HOURS, GOAL_PROVIDER_NAME, GuestSpecSchema, POWER_PREVENT_SLEEP_KEY, goalToolWireName, type GuestSpec } from "@realm/contracts";
 import { QemuManager } from "./machines/qemu-manager";
 import { createDocsAgentProvider } from "./documents/agent-tools";
 import { TextExtractor } from "./documents/text-extract";
@@ -1599,7 +1599,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /** Who a session is, for the cursor its acts are drawn as on a page, a machine or Realm's own window. */
   const actorOf = (sessionId: string): BrowserActor | null => {
     const s = sessionsStore.get(sessionId);
-    return s ? { sessionId, agentKind: s.agentKind, label: browserActorLabel(s.agentKind, s.title) } : null;
+    return s ? { sessionId, agentKind: s.agentKind } : null;
   };
   mcpGateway.registerProvider(createBrowserAgentProvider({
     browsers: browsersStore, projects, spaces, browserService: browsers, mcp, bridge: browserBridge, broker: browserBroker, rpc,

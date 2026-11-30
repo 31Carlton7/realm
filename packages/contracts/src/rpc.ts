@@ -2374,6 +2374,16 @@ export const Methods = {
    *  reader scrolls up. `types` keeps only those kinds. */
   "sessions.events":  { params: z.object({ id: IdSchema, afterSeq: z.number().int().default(0), limit: z.number().int().default(2000),
     beforeSeq: z.number().int().optional(), types: z.array(SessionEventTypeSchema).optional() }), result: z.array(StoredSessionEventSchema) },
+  /** How a transcript opens, in one round trip: the newest `limit` events, and the newest `carriedLimit`
+   *  of the `carriedTypes` from anywhere in the log (what the prompter and the meter read off the log's
+   *  last word on them, which the end may not reach). */
+  "sessions.tail": { params: z.object({ id: IdSchema, limit: z.number().int(), carriedTypes: z.array(SessionEventTypeSchema), carriedLimit: z.number().int() }),
+    result: z.object({ events: z.array(StoredSessionEventSchema), carried: z.array(StoredSessionEventSchema) }) },
+  /** The harness sub-agents a session started before `beforeSeq` — its own `HARNESS_AGENT_TOOLS` calls,
+   *  not one a sub-agent made inside itself — each with its result and the `background_task` events
+   *  naming it, wherever in the log those landed. Oldest first. What lists the agents of the stretch a
+   *  long session's transcript has not read, without reading that stretch. */
+  "sessions.harnessAgents": { params: z.object({ id: IdSchema, beforeSeq: z.number().int() }), result: z.array(StoredSessionEventSchema) },
   /** Get-or-create the session's terminal side panel (W4), at the session's cwd. Idempotent: the pty is
    *  spawned on the FIRST call and only then — a session whose panel is never opened never has one. */
   "sessions.openTerminal": { params: z.object({ id: IdSchema }), result: z.object({ terminalId: IdSchema, itemId: IdSchema }) },

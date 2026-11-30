@@ -246,7 +246,7 @@ describe("the ops main hands this host", () => {
   const bridge = readFileSync(join(__dirname, "../../../server/src/browsers/host-bridge.ts"), "utf8");
   const ops = [...bridge.slice(bridge.indexOf("export const COMPUTER_HOST_OPS")).split("] as const")[0]!.matchAll(/^\s+"(\w+)",/gm)].map((m) => m[1]!);
   const main = readFileSync(join(__dirname, "index.ts"), "utf8");
-  const routing = main.slice(main.indexOf("handleOp: (op, params) => {"), main.indexOf("return agentHost.handleOp(op, params);"))
+  const routing = main.slice(main.indexOf("handleOp: (op, params, deadline) => {"), main.indexOf("return agentHost.handleOp(op, params, deadline);"))
     .split("\n").filter((line) => !line.trim().startsWith("//")).join("\n");
 
   it("are the computer-use ops by their name, before the window check, as in 2.6.0: a mac machine's frame is held back", () => {

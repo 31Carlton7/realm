@@ -98,7 +98,7 @@ export type BrowserAgentToolsDeps = {
    */
   constraints?: { checkMutation(sessionId: string, tool: string, url?: string): string | null };
   /**
-   * Who a session is, for the cursor main draws for its acts: its agent and the words on its pill.
+   * Who a session is, for the cursor main draws for its acts: its id and its agent.
    * Absent, or null for a session the store no longer has, and the act goes unnamed, which main
    * draws as one cursor with no pill.
    */

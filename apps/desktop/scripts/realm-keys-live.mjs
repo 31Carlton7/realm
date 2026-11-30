@@ -5,6 +5,7 @@
  *   node apps/desktop/scripts/realm-keys-live.mjs app        the built app: a double-tap opens the quick chat panel
  *   node apps/desktop/scripts/realm-keys-live.mjs settings   captures of Settings ▸ Keys ▸ From anywhere
  *   node apps/desktop/scripts/realm-keys-live.mjs sides      the built app: which Command key opens the quick chat
+ *   node apps/desktop/scripts/realm-keys-live.mjs hold       the built app: Try it sees Right Control once it is chosen
  *
  * Whether a session tap delivers an event, whether returning nil keeps it from the next tap, and
  * whether main hears the helper are none of them things the suite can see: `realmkeys decide` and
@@ -17,7 +18,7 @@
  * themselves at 18 s and are killed from here at 20. Neither asks for a permission: without
  * Accessibility for whatever started this script, they say so and nothing is posted.
  * `settings` starts no tap at all: the app is given a stand-in helper that only prints.
- * `sides` starts no tap and posts nothing either: its stand-in runs the helper's own decider
+ * `sides` and `hold` start no tap and post nothing either: their stand-in runs the helper's own decider
  * (`realmkeys decide`) on events this script writes, with the config main sent.
  * `app` and `settings` give the app a stand-in calendar helper too, so neither reads a real calendar.
  *
@@ -495,11 +496,12 @@ function pair(first, second = first) {
   }
   fs.appendFileSync(path.join(tools, "say"), `${lines.join("\n")}\nend\n`);
 }
-const lastCommand = () => {
+const lastConfig = () => {
   const file = path.join(tools, "configs");
   const lines = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
-  return lines.length ? JSON.parse(lines.at(-1)).command ?? null : null;
+  return lines.length ? JSON.parse(lines.at(-1)) : null;
 };
+const lastCommand = () => lastConfig()?.command ?? null;
 
 /** A pair, and whether it opened the panel. One that did is put away again by the same pair. */
 async function opens(app, first, second = first) {
@@ -628,13 +630,119 @@ async function sidesAfterMigration(home, env) {
   }
 }
 
-const parts = { taps, app: appPart, settings: settingsPart, sides: sidesPart };
+/* ── hold: Try it with Right Control as the held key ──────────────────────────────────────── */
+
+const CONTROL_FLAGS = { left: 0x40001, right: 0x42000 };
+const CONTROL_KEYCODE = { left: 59, right: 62 };
+/**
+ * A Control key pressed, and the function that lets it go. Each batch goes to a fresh decider, which
+ * did not see the press, so the release batch carries the press again before it.
+ */
+function controlPress(side) {
+  clock += 10;
+  const down = `flags ${clock} ${CONTROL_KEYCODE[side]} ${CONTROL_FLAGS[side]}`;
+  fs.appendFileSync(path.join(tools, "say"), `${down}\nend\n`);
+  return () => fs.appendFileSync(path.join(tools, "say"), `${down}\nflags ${clock + 0.5} ${CONTROL_KEYCODE[side]} ${NO_FLAGS}\nend\n`);
+}
+const holdTry = (app) => app.page.eval(`document.querySelectorAll('[data-setting="keys-try"] .keys-try-key')[1]?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
+
+/** Dark or light through Settings ▸ Appearance, as someone would pick it. */
+async function setMode(app, mode) {
+  await app.page.eval(`document.querySelector('input[name="settings-page-tab"][value="appearance"]').click(); true`);
+  await until(() => app.page.eval(`!!document.querySelector('input[name="settings-theme"][value="${mode}"]')`), 10_000, "Settings ▸ Appearance");
+  await app.page.eval(`document.querySelector('input[name="settings-theme"][value="${mode}"]').click(); true`);
+  await until(() => app.page.eval(`document.documentElement.dataset.mode === "${mode}"`), 10_000, mode);
+  await sleep(900);
+}
+
+/**
+ * The rows from the held key down to Try it, drawn over the theme's page colour: the panes are
+ * see-through, and a capture that keeps their alpha reads as whatever a viewer puts behind it.
+ */
+async function shootHoldRows(app, file) {
+  const clip = await app.page.eval(`(() => {
+    document.querySelector('[data-setting="keys-try"]').scrollIntoView({ block: 'end' });
+    const top = document.querySelector('[data-setting="assistant-hold-key"]').getBoundingClientRect();
+    const bottom = document.querySelector('[data-setting="keys-try"]').getBoundingClientRect();
+    return { x: Math.round(top.left) - 24, y: Math.round(top.top) - 24, width: Math.round(top.width) + 48, height: Math.round(bottom.bottom - top.top) + 48 };
+  })()`);
+  await app.page.eval(`document.activeElement?.blur(); true`);
+  await app.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+  await sleep(400);
+  const { data } = await app.page.send("Page.captureScreenshot", { format: "png", clip: { scale: 1, ...clip } });
+  const flat = await app.page.eval(`(async () => {
+    const img = new Image();
+    img.src = "data:image/png;base64,${data}";
+    await img.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--page');
+    ctx.fillRect(0, 0, img.width, img.height);
+    ctx.drawImage(img, 0, 0);
+    return canvas.toDataURL('image/png').split(',')[1];
+  })()`);
+  fs.writeFileSync(file, Buffer.from(flat, "base64"));
+  return file;
+}
+
+async function holdPart() {
+  const scratchHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-keys-hold-home-"));
+  const env = {
+    HOME: scratchHome, REALM_LAYA_VENV: path.join(scratchHome, "laya-venv"), REALM_LAYA_HF_HOME: path.join(scratchHome, "laya-hf"),
+    REALM_KEYS_BIN: path.join(tools, "realmkeys-decider.cjs"), REALM_MEETINGWATCH_BIN: calendarStandIn(),
+  };
+  execFileSync("swiftc", ["-O", "-o", helper, path.join(desktopRoot, "native/RealmKeys.swift")], { stdio: "inherit" });
+  fs.writeFileSync(env.REALM_KEYS_BIN, DECIDER(helper), { mode: 0o755 });
+  const app = await launchLiveApp({ name: "realm-keys-hold", inspect: true, env });
+  try {
+    await throughOnboarding(app.page);
+    await app.page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
+    await openKeysSettings(app);
+    const choices = await app.page.eval(`[...document.querySelectorAll('input[name="settings-assistant-hold-key"]')].map((i) => i.closest('label').innerText.trim())`);
+    check("Settings offers four keys to hold", JSON.stringify(choices) === JSON.stringify(["Fn", "Right Option", "Right Command", "Right Control"]), choices);
+
+    await app.page.eval(`document.querySelector('input[name="settings-assistant-hold-key"][value="rightControl"]').click(); true`);
+    await until(async () => lastConfig()?.hold === "rightControl" && lastConfig()?.reportHold === true, 5000, "main to send rightControl");
+    check("main asks the helper for Right Control while the page watches", true, lastConfig());
+    check("Try it names Right Control", (await holdTry(app)) === "Right Control Not seen yet", await holdTry(app));
+
+    const leftUp = controlPress("left");
+    await sleep(800);
+    check("Left Control is not seen", (await holdTry(app)) === "Right Control Not seen yet", await holdTry(app));
+    leftUp();
+    const rightUp = controlPress("right");
+    await until(async () => (await holdTry(app)) === "Right Control Held", 5000, "Try it to show Right Control held").catch(() => {});
+    check("Right Control held reads Held", (await holdTry(app)) === "Right Control Held", await holdTry(app));
+    rightUp();
+    await until(async () => (await holdTry(app)) === "Right Control Seen", 5000, "Try it to show Right Control seen").catch(() => {});
+    check("Right Control let go reads Seen", (await holdTry(app)) === "Right Control Seen", await holdTry(app));
+
+    // Leaving the page ends its watch, so each capture comes back to Keys and holds Right Control again.
+    for (const mode of ["dark", "light"]) {
+      await setMode(app, mode);
+      await until(async () => lastConfig()?.reportHold === false, 5000, "the watch to end");
+      await openKeysSettings(app);
+      await until(async () => lastConfig()?.reportHold === true, 5000, "the watch to start again");
+      const up = controlPress("right");
+      await until(async () => (await holdTry(app)) === "Right Control Held", 5000, `Try it held, ${mode}`).catch(() => {});
+      check(`Right Control held reads Held, ${mode}`, (await holdTry(app)) === "Right Control Held", await holdTry(app));
+      console.log(`SHOT ${await shootHoldRows(app, path.join(out, `hold-right-control-held-${mode}.png`))}`);
+      up();
+      await sleep(300);
+    }
+  } finally {
+    await app.stop();
+    fs.rmSync(scratchHome, { recursive: true, force: true });
+  }
+}
+
+const parts = { taps, app: appPart, settings: settingsPart, sides: sidesPart, hold: holdPart };
 if (!parts[part]) {
-  console.error("usage: node apps/desktop/scripts/realm-keys-live.mjs taps|app|settings|sides");
+  console.error("usage: node apps/desktop/scripts/realm-keys-live.mjs taps|app|settings|sides|hold");
   process.exit(64);
 }
 // Behind the lock screen a posted event reaches no tap, so the proof tool's first answer never comes.
-if (part !== "settings" && part !== "sides") {
+if (part === "taps" || part === "app") {
   const front = execFileSync("lsappinfo", ["front"], { encoding: "utf8" }).trim();
   if (execFileSync("lsappinfo", ["info", "-only", "bundleid", front], { encoding: "utf8" }).includes("com.apple.loginwindow")) {
     console.error("the screen is locked: unlock the Mac and run this again");

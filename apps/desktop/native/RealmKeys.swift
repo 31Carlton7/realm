@@ -36,7 +36,7 @@
 // From main on stdin, one JSON object per line, each replacing the last:
 //   {"doubleTap":true,"command":"left","maxHold":0.25,"maxGap":0.3,"hold":"fn","chords":[49,37],"reportHold":false}
 // `command` is left, right or either: the Command key the double-tap is read on, left when absent.
-// `hold` is fn, rightOption or rightCommand. Until the first line arrives nothing is reported.
+// `hold` is fn, rightOption, rightCommand or rightControl. Until the first line arrives nothing is reported.
 //
 //   realmkeys            the tap. Exits when stdin closes (parent gone).
 //   realmkeys --swallow  the tap, able to swallow a registered chord.
@@ -63,10 +63,12 @@ let modifierBits: CGEventFlags = [.maskCommand, .maskShift, .maskControl, .maskA
 
 // Which side a modifier is on (IOKit's NX_DEVICE*KEYMASK): the event's flags carry these beside the
 // side-less masks.
+let leftControlBit: UInt64 = 0x01
 let leftCommandBit: UInt64 = 0x08
 let rightCommandBit: UInt64 = 0x10
 let leftOptionBit: UInt64 = 0x20
 let rightOptionBit: UInt64 = 0x40
+let rightControlBit: UInt64 = 0x2000
 
 enum CommandSide: String {
   case left, right, either
@@ -120,10 +122,10 @@ struct DoubleTap {
 }
 
 enum HoldKey: String {
-  case fn, rightOption, rightCommand
+  case fn, rightOption, rightCommand, rightControl
 
   var keycode: Int64 {
-    switch self { case .fn: return 63; case .rightOption: return 61; case .rightCommand: return 54 }
+    switch self { case .fn: return 63; case .rightOption: return 61; case .rightCommand: return 54; case .rightControl: return 62 }
   }
 
   /// After a flagsChanged of this key: whether it is now down.
@@ -132,6 +134,7 @@ enum HoldKey: String {
     case .fn: return flags.contains(.maskSecondaryFn)
     case .rightOption: return flags.rawValue & rightOptionBit != 0
     case .rightCommand: return flags.rawValue & rightCommandBit != 0
+    case .rightControl: return flags.rawValue & rightControlBit != 0
     }
   }
 
@@ -142,6 +145,7 @@ enum HoldKey: String {
     case .fn: return flags.contains(.maskSecondaryFn) && held.isEmpty
     case .rightOption: return held == .maskAlternate && flags.rawValue & leftOptionBit == 0
     case .rightCommand: return held == .maskCommand && flags.rawValue & leftCommandBit == 0
+    case .rightControl: return held == .maskControl && flags.rawValue & leftControlBit == 0
     }
   }
 }

@@ -6,7 +6,8 @@
  * in main instead of the renderer.
  */
 
-export type HandleOp = (op: string, params: Record<string, unknown>) => Promise<unknown>;
+/** `deadline` is when the server stops waiting for the answer (epoch ms), if it said. */
+export type HandleOp = (op: string, params: Record<string, unknown>, deadline?: number) => Promise<unknown>;
 
 /**
  * The protocol core, pure over strings so it is testable without a socket.
@@ -69,7 +70,7 @@ export function createBridgeCore(handleOp: HandleOp, sendRaw: (json: string) => 
         return;
       }
       try {
-        const result = await handleOp(String(op ?? ""), params ?? {});
+        const result = await handleOp(String(op ?? ""), params ?? {}, typeof deadline === "number" ? deadline : undefined);
         notify("browserHost.result", { callId, ok: true, result });
       } catch (e) {
         notify("browserHost.result", { callId, ok: false, error: e instanceof Error ? e.message : String(e) });

@@ -521,6 +521,16 @@ export class SessionService {
     if (opts.beforeSeq !== undefined) return this.d.events.listBefore(id, opts.beforeSeq, limit, opts.types);
     return opts.types ? this.d.events.listOfTypes(id, opts.types, { afterSeq, limit }) : this.d.events.listAfter(id, afterSeq, limit);
   }
+  /** See `sessions.harnessAgents`. */
+  harnessAgents(id: string, beforeSeq: number): StoredSessionEvent[] {
+    this.get(id);
+    return this.d.events.harnessLaunches(id, beforeSeq);
+  }
+
+  tail(id: string, limit: number, carriedTypes: SessionEvent["type"][], carriedLimit: number): { events: StoredSessionEvent[]; carried: StoredSessionEvent[] } {
+    this.get(id);
+    return { events: this.d.events.listBefore(id, Number.MAX_SAFE_INTEGER, limit), carried: this.d.events.listBefore(id, Number.MAX_SAFE_INTEGER, carriedLimit, carriedTypes) };
+  }
 
   /* Two signatures for one function, because `unlisted` is the only thing that makes `itemId` null
      and every other caller may go on relying on it. An overload says that in the type instead of

@@ -289,17 +289,20 @@ type Attached = {
  *     that node; `browser_upload` fills it and `browser_dismiss_dialog` cancels it. Interception
  *     stays armed while one is pending, because disarming would not un-intercept it and the next
  *     click would open a native panel on top of a page already waiting for files.
- *   - `waiter` — a `browser_upload` blocked on the next `Page.fileChooserOpened`.
+ *   - `waiters` — everyone waiting on the next `Page.fileChooserOpened`: a `browser_upload` that
+ *     clicked, and every act checking whether its click opened one. Several agents can act on one
+ *     pane at once, so each wait has its own entry; with one slot, a second wait replaced the first
+ *     and the first never settled (#740). Called with `false` when the view is gone.
  */
 type FileChooserState = {
   armed: boolean;
   disarmAt: number;
   timer: ReturnType<typeof setTimeout> | null;
   pending: InterceptedChooser | null;
-  waiter: ((c: InterceptedChooser | null) => void) | null;
+  waiters: Set<(opened: boolean) => void>;
 };
 
-const newChooserState = (): FileChooserState => ({ armed: false, disarmAt: 0, timer: null, pending: null, waiter: null });
+const newChooserState = (): FileChooserState => ({ armed: false, disarmAt: 0, timer: null, pending: null, waiters: new Set() });
 
 export class BrowserAgentHost {
   private readonly attached = new Map<string, Attached>();
@@ -335,6 +338,11 @@ export class BrowserAgentHost {
    * between another's geometry read and its click would send that click somewhere else. What runs
    * at once is what the page animates on its own clock after the lease is handed on: each cursor's
    * glide, its press, its pill and its idle-out.
+   *
+   * A turn is bounded by its op's deadline, the moment the server stops waiting and tells the agent
+   * the act failed. A click that opens `alert()` is the case: Chromium holds the input event until
+   * the dialog is answered, so without the bound every act queued behind it would wait out the
+   * server and then all fire together when the dialog closed, each one reported as failed.
    */
   private readonly actLeases = new Map<string, Promise<void>>();
 
@@ -346,14 +354,25 @@ export class BrowserAgentHost {
     const actor: BrowserActor | null = parsed.success ? parsed.data : null;
     let slots = this.cursorSlots.get(browserId);
     if (!slots) { slots = new CursorSlots(this.d.now); this.cursorSlots.set(browserId, slots); }
-    return cursorIdentity(actor, slots.take(actor?.sessionId ?? ""), this.accent);
+    return cursorIdentity(actor, slots.take(actor?.sessionId ?? "", actor?.agentKind), this.accent);
   }
 
-  /** Run `fn` once every act queued before it on this view has finished. */
-  private async withActLease<T>(browserId: string, fn: () => Promise<T>): Promise<T> {
+  /**
+   * Run `fn` once every act queued before it on this view has finished or outlived its deadline.
+   * An act still queued at its own deadline is refused and never runs, and `fn` is handed a `send`
+   * that refuses past it too, so an act that stalls part-way sends nothing more once the server has
+   * stopped waiting. The turn is handed on when `fn` settles or its deadline passes, whichever is first.
+   * The pane is looked up when the turn comes, so a pane closed while an act waited refuses it.
+   */
+  private async withActLease<T>(browserId: string, deadline: number | undefined, fn: (entry: Attached, send: CdpSend) => Promise<T>): Promise<T> {
     const before = this.actLeases.get(browserId) ?? Promise.resolve();
-    const run = before.then(fn);
-    const after = run.then(() => {}, () => {});
+    const run = (async () => {
+      if (!(await byDeadline(before.then(() => true), deadline)) || isPast(deadline)) throw new Error(ACT_QUEUE_EXPIRED);
+      const entry = this.ensure(browserId);
+      const send = entry.binding.send;
+      return fn(entry, (method, params) => (isPast(deadline) ? Promise.reject(new Error(ACT_SEND_EXPIRED)) : send(method, params)));
+    })();
+    const after = before.then(() => byDeadline(run.then(() => true, () => true), deadline)).then(() => {});
     this.actLeases.set(browserId, after);
     try { return await run; } finally { if (this.actLeases.get(browserId) === after) this.actLeases.delete(browserId); }
   }
@@ -404,14 +423,12 @@ export class BrowserAgentHost {
     const entry = this.attached.get(browserId);
     entry?.pick?.(null);
     if (entry?.annotate) this.finishAnnotate(entry, { outcome: "closed" });
-    // A chooser waiter on a dead view resolves empty rather than hanging out its timeout, and the
+    // Chooser waits on a dead view resolve empty rather than hanging out their timeouts, and the
     // disarm timer is cleared — it would otherwise fire against a binding whose view is gone.
     if (entry) {
       this.clearChooserTimer(entry);
-      const waiter = entry.chooser.waiter;
-      entry.chooser.waiter = null;
       entry.chooser.pending = null;
-      waiter?.(null);
+      for (const wake of [...entry.chooser.waiters]) wake(false);
     }
     this.attached.delete(browserId);
     this.cursorSlots.delete(browserId);
@@ -598,7 +615,7 @@ export class BrowserAgentHost {
   }
 
   /** One bridge op. Throws with an agent-readable message on failure; the bridge relays it. */
-  async handleOp(op: string, params: Record<string, unknown>): Promise<unknown> {
+  async handleOp(op: string, params: Record<string, unknown>, deadline?: number): Promise<unknown> {
     const browserId = String(params.browserId ?? "");
     // A page given up for memory comes back on `about:blank` first; a step that read it then would
     // tell the agent the page is empty. `describe` answers from what was kept, and `navigate` loads a
@@ -664,16 +681,16 @@ export class BrowserAgentHost {
       case "read":
         return this.hideFilledCodes(browserId, await this.read(browserId, params));
       case "act": {
-        const entry = this.ensure(browserId);
+        this.ensure(browserId);
         // The action was schema-validated server-side; this cast is the two processes' contract.
         const action = params.action as BrowserAction;
         const who = this.cursorFor(browserId, params.actor);
-        const acted = await this.withActLease(browserId, async () => {
+        const acted = await this.withActLease(browserId, deadline, async (entry, send) => {
           // Mark the act inside the page before performing it — the ring, the session's cursor and the
           // controlled-screen frame, in one evaluate. Only acts already PERMITTED reach this op (the
           // gate is server-side), so a mark never points at something that was refused; and `markAct`
           // swallows every failure — a page where it cannot draw acts anyway.
-          await markAct(entry.binding.send, action, this.accent, who);
+          await markAct(send, action, this.accent, who);
           /*
            * Arm file-chooser interception BEFORE a click or a key, and hold it for a short window
            * afterwards.
@@ -693,7 +710,7 @@ export class BrowserAgentHost {
            * awaited and the act is not: the ordering is what the property depends on.
            */
           if (action.kind === "click" || action.kind === "key") await this.armChooser(entry);
-          const result = await performAct(entry.binding.send, action);
+          const result = await performAct(send, action);
           // Whatever the method: inserted text sends no key event for the keyboard's own record to hear.
           if (result.ok && (action.kind === "type" || action.kind === "key")) this.d.typed?.(browserId);
           return this.withChooserNote(entry, result);
@@ -710,32 +727,17 @@ export class BrowserAgentHost {
        * only this class can supply — the chooser's event plumbing and the disk.
        */
       case "upload": {
-        const entry = this.ensure(browserId);
+        this.ensure(browserId);
         const ref = Number(params.ref);
         const files = (params.files ?? []) as BrowserUploadFile[];
         if (!Array.isArray(files) || files.length === 0) {
           return { ok: false, error: "no files were given to attach" } satisfies BrowserUploadResult;
         }
-        const read = this.d.readFile;
-        try {
-          return await performUpload(entry.binding.send, ref, files, {
-            pending: () => this.takePendingChooser(entry),
-            arm: () => this.armChooser(entry, { hold: true }),
-            disarm: () => this.disarmChooser(entry),
-            awaitChooser: (timeoutMs) => this.awaitChooser(entry, timeoutMs),
-            retain: (chooser) => { entry.chooser.pending = chooser; },
-            readFile: read
-              ? (path) => read(path)
-              : () => Promise.reject(new Error("this build cannot read files for a synthesized drop")),
-          });
-        } finally {
-          // `arm` above holds interception open for as long as the upload needs, with no timer behind
-          // it, so the disarm has to happen HERE — a pane left armed is one where the USER's own
-          // "Choose files" button silently does nothing. `disarmChooser` declines when a chooser is
-          // still pending (a refused `accept=`, handed back by `retain`), which is the one case where
-          // staying armed is right.
-          await this.disarmChooser(entry);
-        }
+        // An upload takes a turn like an act. Its click scrolls the target into view, which would
+        // move another session's click; and while it waits for the chooser that click opens,
+        // interception is held on, so another session's click on a file control would open a
+        // chooser this upload took for its own.
+        return this.withActLease(browserId, deadline, (entry, send) => this.upload(entry, send, ref, files));
       }
       /**
        * Cancel an intercepted file chooser — the recovery valve for a click that turned out to open
@@ -980,7 +982,7 @@ export class BrowserAgentHost {
         if (!origin) {
           return { ok: false, refused: "origin_mismatch", error: "the pane has no ordinary web page open, so there is nothing to download from" } satisfies BrowserDownloadResult;
         }
-        const entry = this.ensure(browserId);
+        this.ensure(browserId);
         const ref = Number(params.ref);
         const who = this.cursorFor(browserId, params.actor);
         return governor.run(
@@ -990,9 +992,9 @@ export class BrowserAgentHost {
           // same highlight. A download is a click that happens to produce a file.
           async () => {
             const click: BrowserAction = { kind: "click", ref, button: "left", clickCount: 1, modifiers: [] };
-            const result = await this.withActLease(browserId, async () => {
-              await markAct(entry.binding.send, click, this.accent, who);
-              return performAct(entry.binding.send, click);
+            const result = await this.withActLease(browserId, deadline, async (_entry, send) => {
+              await markAct(send, click, this.accent, who);
+              return performAct(send, click);
             });
             return result.ok ? { ok: true } : { ok: false, error: result.error };
           },
@@ -1124,20 +1126,26 @@ export class BrowserAgentHost {
     return pending;
   }
 
-  /** The next intercepted chooser, or null after `timeoutMs`. One already pending satisfies it
-   *  immediately — the event can land between the click returning and this being called. */
-  private awaitChooser(entry: Attached, timeoutMs: number): Promise<InterceptedChooser | null> {
-    const already = this.takePendingChooser(entry);
-    if (already) return Promise.resolve(already);
-    return new Promise<InterceptedChooser | null>((resolve) => {
-      const timer = setTimeout(() => {
-        if (entry.chooser.waiter !== settle) return;
-        entry.chooser.waiter = null;
-        resolve(null);
-      }, timeoutMs);
+  /** The next intercepted chooser, taken, or null after `timeoutMs`. One already pending satisfies
+   *  it immediately — the event can land between the click returning and this being called. One
+   *  another upload took first is not this one's, so the wait goes on to the deadline. */
+  private async awaitChooser(entry: Attached, timeoutMs: number): Promise<InterceptedChooser | null> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const chooser = this.takePendingChooser(entry);
+      if (chooser) return chooser;
+      const left = deadline - Date.now();
+      if (left <= 0 || !(await this.chooserOpened(entry, left))) return null;
+    }
+  }
+
+  /** Resolves true when the page next opens a chooser, false after `timeoutMs` or if the view goes. */
+  private chooserOpened(entry: Attached, timeoutMs: number): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      const wake = (opened: boolean) => { clearTimeout(timer); entry.chooser.waiters.delete(wake); resolve(opened); };
+      const timer = setTimeout(() => wake(false), timeoutMs);
       timer.unref?.();
-      const settle = (c: InterceptedChooser | null) => { clearTimeout(timer); entry.chooser.waiter = null; resolve(c); };
-      entry.chooser.waiter = settle;
+      entry.chooser.waiters.add(wake);
     });
   }
 
@@ -1153,7 +1161,7 @@ export class BrowserAgentHost {
    */
   private async withChooserNote(entry: Attached, result: BrowserActResult): Promise<BrowserActResult> {
     if (!result.ok || !entry.chooser.armed) return result;
-    if (!entry.chooser.pending) await this.awaitChooser(entry, CHOOSER_SETTLE_MS).then((c) => { if (c) entry.chooser.pending = c; });
+    if (!entry.chooser.pending) await this.chooserOpened(entry, CHOOSER_SETTLE_MS);
     if (!entry.chooser.pending) return result;
     return {
       ok: true,
@@ -1180,6 +1188,29 @@ export class BrowserAgentHost {
 
   /** Get-or-create the attachment. A cached binding whose view died is dropped and re-attached —
    *  and if no view exists, the op fails with the one message that tells the agent what to do. */
+  private async upload(entry: Attached, send: CdpSend, ref: number, files: BrowserUploadFile[]): Promise<BrowserUploadResult> {
+    const read = this.d.readFile;
+    try {
+      return await performUpload(send, ref, files, {
+        pending: () => this.takePendingChooser(entry),
+        arm: () => this.armChooser(entry, { hold: true }),
+        disarm: () => this.disarmChooser(entry),
+        awaitChooser: (timeoutMs) => this.awaitChooser(entry, timeoutMs),
+        retain: (chooser) => { entry.chooser.pending = chooser; },
+        readFile: read
+          ? (path) => read(path)
+          : () => Promise.reject(new Error("this build cannot read files for a synthesized drop")),
+      });
+    } finally {
+      // `arm` above holds interception open for as long as the upload needs, with no timer behind
+      // it, so the disarm has to happen HERE — a pane left armed is one where the USER's own
+      // "Choose files" button silently does nothing. `disarmChooser` declines when a chooser is
+      // still pending (a refused `accept=`, handed back by `retain`), which is the one case where
+      // staying armed is right.
+      await this.disarmChooser(entry);
+    }
+  }
+
   private ensure(browserId: string): Attached {
     if (!this.d.hasView(browserId)) {
       this.attached.delete(browserId); // a cached binding whose view died
@@ -1264,10 +1295,8 @@ export class BrowserAgentHost {
          `mode` is the page's own statement of how many files that input takes. */
       const backendNodeId = Number(p.backendNodeId ?? 0);
       if (backendNodeId > 0) {
-        const chooser: InterceptedChooser = { backendNodeId, multiple: p.mode === "selectMultiple" };
-        const waiter = entry.chooser.waiter;
-        if (waiter) waiter(chooser);
-        else entry.chooser.pending = chooser;
+        entry.chooser.pending = { backendNodeId, multiple: p.mode === "selectMultiple" };
+        for (const wake of [...entry.chooser.waiters]) wake(true);
         pushRing(entry.consoleLines, "[realm] a file chooser was intercepted (no macOS panel was shown) — browser_upload attaches files to it, browser_dismiss_dialog cancels it", CONSOLE_MAX);
       }
     } else if (method === "Page.frameNavigated" && (p.frame as { parentId?: string } | undefined)?.parentId === undefined) {
@@ -1321,6 +1350,19 @@ export class BrowserAgentHost {
       .map((r) => (r.failed ? `FAIL ${r.method} ${r.url} — ${r.failed}` : `${r.status ?? "…"} ${r.method} ${r.url}${r.mimeType ? ` (${r.mimeType})` : ""}`))
       .join("\n");
   }
+}
+
+const ACT_QUEUE_EXPIRED = "another act on this page has not finished (a dialog the page opened can hold one), and this act's time ran out while it waited its turn, so nothing was done";
+const ACT_SEND_EXPIRED = "this act's time ran out part-way, so the rest of it was not sent";
+
+const isPast = (deadline: number | undefined): boolean => deadline !== undefined && Date.now() > deadline;
+
+/** `p`'s value, or false once `deadline` passes first. No deadline waits for `p`. */
+async function byDeadline(p: Promise<boolean>, deadline: number | undefined): Promise<boolean> {
+  if (deadline === undefined) return p;
+  let timer: NodeJS.Timeout | undefined;
+  const expired = new Promise<false>((resolve) => { timer = setTimeout(() => resolve(false), Math.max(0, deadline - Date.now())); });
+  try { return await Promise.race([p, expired]); } finally { clearTimeout(timer); }
 }
 
 function pushRing(list: string[], line: string, max: number): void {

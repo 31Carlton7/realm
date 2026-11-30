@@ -2276,7 +2276,7 @@ describe("what a browser card names beside the tool", () => {
 });
 
 describe("every act names the session it is for, so main draws that session's own cursor", () => {
-  const actor = { sessionId: "sess1", agentKind: "claude" as const, label: "Claude · checkout" };
+  const actor = { sessionId: "sess1", agentKind: "claude" as const };
   const actorOf = (id: string) => (id === "sess1" ? actor : null);
 
   /* The mutant is any one route that forgets the actor: its clicks would land under a cursor with no
