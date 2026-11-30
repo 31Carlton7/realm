@@ -254,7 +254,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
 
   // Archived
   { id: "archived", tab: "archived", label: "Archived sessions", terms: "archive restore unarchive delete shelf old", page: true },
-  { id: "storage", tab: "storage", label: "What Realm keeps on disk", terms: "disk space storage size free clean cleanup delete database vacuum compact worktrees node_modules browser service worker cache laya backups transcripts claude", page: true },
+  { id: "storage", tab: "storage", label: "What Realm keeps on disk", terms: "disk space storage size free clean cleanup delete database vacuum compact worktrees node_modules browser service worker cache uninstall backups transcripts claude", page: true },
 ];
 
 /** Words, lower-cased and split on everything that is not a letter or a digit — so "sign in" finds
