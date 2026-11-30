@@ -22,6 +22,8 @@
  * live behind `index.ts` exactly as tcc.ts's probe legs do.
  */
 
+import { toolWords } from "@realm/contracts";
+
 /** `mac doctor`'s capability ids, verbatim — this table IS the closed set the IPC gate validates. */
 export type MacCapabilityId =
   | "calendar" | "reminders" | "contacts"
@@ -207,6 +209,22 @@ function fullDiskDetail(hostName: string | undefined): string {
   return `macOS has no dialog for this one: switch ${who} on in System Settings → Privacy & Security → Full Disk Access, dragging the app in if it isn't listed. Needed to read iMessage history.`;
 }
 
+/** Names for capabilities `mac doctor` reports that this build has no command for. */
+const OTHER_LABELS = new Map<string, string>([
+  ["mailEnvelopeIndex", "Mail's message index"],
+]);
+
+/** A row's name for a capability outside the table: its own label where Realm has one, else the id
+ *  as words ("fooBarIndex" reads "Foo bar index"), never the raw key. */
+function otherCapabilityLabel(id: string): string {
+  const known = OTHER_LABELS.get(id);
+  if (known) return known;
+  const app = /^automation:(.+)$/.exec(id)?.[1];
+  if (app) return app;
+  const words = toolWords(id).join(" ");
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : id;
+}
+
 /**
  * The Permissions tab's `mac` rows: every capability this build knows, in table order, then anything
  * doctor reported that it doesn't (rendered read-only rather than dropped). `entries: null` means
@@ -236,7 +254,7 @@ export function macAccessRows(entries: MacDoctorEntry[] | null, opts: { hostName
   for (const [id, entry] of byId) {
     const state = normalizeState(entry.status);
     rows.push({
-      id, label: id, group: "other", state,
+      id, label: otherCapabilityLabel(id), group: "other", state,
       detail: entry.fix ?? "Reported by mac doctor; this build of Realm has no command for it.",
       grantCommand: null, canPrompt: false, needsSettings: state !== "granted", launchesApp: false,
     });
