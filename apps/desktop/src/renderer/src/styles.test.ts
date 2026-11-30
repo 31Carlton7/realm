@@ -1088,6 +1088,17 @@ describe("Ara refresh §3/§4 geometry", () => {
     expect(surface).not.toMatch(/overflow-y: auto/);
   });
 
+  it("the Agents tab's Show older reads as a link: the quiet ink, and a list's band rather than the transcript's", () => {
+    // It sits last in the sub-agent list, under the end band whenever the list stops short of its end.
+    const scroll = bodiesFor(".subagents-scroll").join(" ");
+    const depth = /--fade-h: (\d+)px/.exec(scroll)?.[1];
+    expect(Number(depth)).toBeLessThanOrEqual(28);
+    expect(scroll).toContain(`--fade-top-h: ${depth}px`);
+    expect(scroll).toContain(`scroll-padding-block: ${depth}px`);
+    // The sidebar's Show all wears the same class; its ink is the readable quiet one, never --ink-3.
+    expect(bodiesFor(".agents-more").join(" ")).toContain("color: var(--rl-text-dim)");
+  });
+
   it("the `/` picker is the `@` picker's surface at the `@` picker's width", () => {
     // At 320px against the mention picker's 420, five of the nine command hints ended in "…".
     expect(RULES.filter((r) => r.selectors.some((s) => s.includes(".slash-picker")) && /(^|[;\s])width:/.test(r.body))).toEqual([]);
