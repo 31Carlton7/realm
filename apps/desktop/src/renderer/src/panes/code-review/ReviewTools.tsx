@@ -15,7 +15,7 @@ import {
   type ReviewDraft,
 } from "./code-review-model";
 import { codeReview } from "./code-review-api";
-import { heldReviewer, useHeldReviewer } from "./held";
+import { heldReviewer, holdInstructionsEdit, useHeldReviewer } from "./held";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -174,6 +174,8 @@ function InstructionsPopover({ anchorRef, profileId, pick, ran, rows, effort, fa
     codeReview.instructions(profileId).then((i) => { if (live) { setText(i.text); setSaved(i.text); } }, (e: unknown) => run(() => Promise.reject(e)));
     return () => { live = false; };
   }, [profileId, run]);
+  const unsaved = text !== saved;
+  useEffect(() => (unsaved ? holdInstructionsEdit(profileId) : undefined), [unsaved, profileId]);
   useEffect(() => { if (pos && text !== null) field.current?.focus(); }, [pos !== null, text !== null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const over = (text?.length ?? 0) > REVIEW_INSTRUCTIONS_MAX;

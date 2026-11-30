@@ -1,6 +1,7 @@
 /**
- * The memory documents on screen (MemoryDoc.tsx) holding typing the server does not have yet, by
- * editor. Apart from the editor so the unload guard reads it without loading Settings.
+ * The memory documents on screen (MemoryDoc.tsx, and the Library's memory editor) holding typing the
+ * server does not have yet, by editor. Apart from the editors so the unload guard reads it without
+ * loading Settings or the Library.
  */
 const edited = new Set<string>();
 
