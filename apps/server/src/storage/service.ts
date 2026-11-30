@@ -70,16 +70,25 @@ type Plan = {
  */
 export class StorageService {
   private last: StorageReport | null = null;
-  private measuring: Promise<StorageReport> | null = null;
+  private measuring: { at: number; report: Promise<StorageReport> } | null = null;
+  /** Counts cleanups. A measurement started before the latest one describes a disk that is gone. */
+  private generation = 0;
   constructor(private readonly d: Deps) {}
 
   private get now() { return (this.d.now ?? Date.now)(); }
 
   report(o: { fresh?: boolean } = {}): Promise<StorageReport> {
-    if (this.measuring) return this.measuring;
-    if (!o.fresh && this.last && this.now - this.last.measuredAt < STORAGE_REPORT_TTL_MS) return Promise.resolve(this.last);
-    this.measuring = this.measure().then((r) => { this.last = r; return r; }).finally(() => { this.measuring = null; });
-    return this.measuring;
+    const running = this.measuring;
+    if (running && running.at === this.generation) return running.report;
+    if (!running && !o.fresh && this.last && this.now - this.last.measuredAt < STORAGE_REPORT_TTL_MS) return Promise.resolve(this.last);
+    // One started before a cleanup is let finish, and measured again after it.
+    const at = this.generation;
+    const report = (running ? running.report.catch(() => null) : Promise.resolve(null))
+      .then(() => this.measure())
+      .then((r) => { if (at === this.generation) this.last = r; return r; })
+      .finally(() => { if (this.measuring?.report === report) this.measuring = null; });
+    this.measuring = { at, report };
+    return report;
   }
 
   private async measure(): Promise<StorageReport> {
@@ -101,6 +110,7 @@ export class StorageService {
       });
       return {
         kind: p.kind, path: p.path, note: p.note, entries,
+        keep: p.total?.keep ?? [],
         bytes: results[a.whole]!.physical,
         freedBytes: p.knownTotal ?? (a.total >= 0 ? results[a.total]!.freed : 0),
       };
@@ -290,6 +300,7 @@ export class StorageService {
       throw e instanceof RpcError ? e : new RpcError("STORAGE_CLEAN_FAILED", e instanceof Error ? e.message : String(e));
     } finally {
       this.last = null;
+      this.generation++;
     }
   }
 }

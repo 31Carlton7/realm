@@ -74,8 +74,9 @@ export const StorageItemSchema = z.object({
   /** The folder or file the row is about; null when there is none on this machine. */
   path: z.string().nullable(),
   bytes: z.number().nonnegative(),
-  /** What the cleanup frees, every entry it takes deleted at once. */
+  /** What the cleanup frees, every entry it takes deleted at once, with `keep`'s blocks counted as kept. */
   freedBytes: z.number().nonnegative(),
+  keep: z.array(z.string()),
   entries: z.array(StorageEntrySchema),
   /** A sentence the row says under its size, when the size needs one. */
   note: z.string().nullable(),

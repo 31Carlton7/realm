@@ -20,14 +20,14 @@ const entry = (o: Partial<StorageEntry> & { id: string }): StorageEntry =>
 const REPORT: StorageReport = {
   measuredAt: 1, method: "extents",
   items: [
-    { kind: "database", path: "/home/realm.db", bytes: 955 * MB, freedBytes: 120 * MB, note: null, entries: [entry({ id: "free-pages", label: "Unused pages", bytes: 120 * MB, freedBytes: 120 * MB })] },
-    { kind: "worktrees", path: "/home/worktrees", bytes: Math.round(5.3 * GB), freedBytes: 250 * MB, note: null, entries: [
+    { kind: "database", path: "/home/realm.db", bytes: 955 * MB, freedBytes: 120 * MB, note: null, keep: [], entries: [entry({ id: "free-pages", label: "Unused pages", bytes: 120 * MB, freedBytes: 120 * MB })] },
+    { kind: "worktrees", path: "/home/worktrees", bytes: Math.round(5.3 * GB), freedBytes: 250 * MB, note: null, keep: [], entries: [
       entry({ id: "env-a", label: "realm/fix-a", bytes: 900 * MB, freedBytes: 200 * MB }),
       entry({ id: "env-b", label: "realm/fix-b", bytes: 800 * MB, freedBytes: 60 * MB }),
       entry({ id: "env-c", label: "realm/wip", bytes: GB, freedBytes: 300 * MB, keptBecause: "Has 2 uncommitted files" }),
     ] },
-    { kind: "browser", path: "/ud/Partitions", bytes: Math.round(2.7 * GB), freedBytes: 728 * MB, note: null, entries: [entry({ id: "browser", label: "Work", detail: "persist:browser", bytes: 728 * MB, freedBytes: 728 * MB })] },
-    { kind: "backups", path: "/home/backups", bytes: 0, freedBytes: 0, note: null, entries: [] },
+    { kind: "browser", path: "/ud/Partitions", bytes: Math.round(2.7 * GB), freedBytes: 728 * MB, note: null, keep: [], entries: [entry({ id: "browser", label: "Work", detail: "persist:browser", bytes: 728 * MB, freedBytes: 728 * MB })] },
+    { kind: "backups", path: "/home/backups", bytes: 0, freedBytes: 0, note: null, keep: [], entries: [] },
   ],
 };
 

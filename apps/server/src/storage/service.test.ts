@@ -213,6 +213,17 @@ describe("the report", () => {
     expect(queries).toHaveLength(2);
   });
 
+  it("never answers a request made after a cleanup with a measurement that started before it", async () => {
+    const { home, service } = setup();
+    mkdirSync(join(home, "backups"), { recursive: true });
+    writeFileSync(join(home, "backups", "b.db"), "x");
+    const before = service.report({ fresh: true });
+    await service.clean("backups", [join(home, "backups", "b.db")]);
+    const after = await service.report({ fresh: true });
+    await before;
+    expect(after.items.find((i) => i.kind === "backups")!.entries).toEqual([]);
+  });
+
   it("measures again after a cleanup", async () => {
     const { home, service, queries } = setup();
     mkdirSync(join(home, "backups"), { recursive: true });

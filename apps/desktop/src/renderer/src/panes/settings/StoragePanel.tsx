@@ -90,7 +90,8 @@ export function StoragePanel() {
                   {result ? resultLine(i.kind, result) : go.length === 0 ? copy.none : WHOLE.has(i.kind) ? bytesLabel(i.freedBytes) : `${count(go.length, copy.noun)}, ${bytesLabel(i.freedBytes)}`}
                 </span>
               </div>
-              <button type="button" className="btn" disabled={go.length === 0} title={go.length === 0 ? copy.none : undefined}
+              {/* Held while a measurement is out: a list read before the last cleanup is not the disk's. */}
+              <button type="button" className="btn" disabled={go.length === 0 || measuring} title={go.length === 0 ? copy.none : undefined}
                 onClick={() => { setDone(null); setAsking(i.kind); }}>{`${copy.verb}…`}</button>
             </li>
           );
@@ -162,7 +163,7 @@ function ConfirmClean({ item, onClose, onConfirm }: { item: StorageItem; onClose
             <li key={e.id} className="ram-part" data-entry={e.id}>
               <span className="ram-part-main">
                 <span className="ram-part-name">{e.label}</span>
-                <code className="wt-path">{e.path}</code>
+                <code className="wt-path"><bdi>{e.path}</bdi></code>
               </span>
               <span className="ram-size">{bytesLabel(e.freedBytes)}</span>
             </li>
