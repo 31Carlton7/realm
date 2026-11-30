@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { KEY_MODIFIERS } from "./key-chord";
 import { bareToolName } from "./library";
+import { AgentKindSchema } from "./entities";
 import type { BrowserLoadError } from "./browser-load-error";
 import type { PageField } from "./tab-context";
 
@@ -73,6 +74,15 @@ export const BrowserActionSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 export type BrowserAction = z.infer<typeof BrowserActionSchema>;
+
+/**
+ * Who an `act` (or the click a `download` makes) is for. Main draws one cursor per session in the
+ * page, wearing the agent's mark and name, so two sessions on one pane are two pointers rather than
+ * one pointer that jumps between them. There is deliberately no title here: the pill is drawn inside
+ * someone else's page, where its scripts can read it, and a session's title is the user's own text.
+ */
+export const BrowserActorSchema = z.object({ sessionId: z.string(), agentKind: AgentKindSchema });
+export type BrowserActor = z.infer<typeof BrowserActorSchema>;
 
 /** What `browser_read` can read. `text` is the page's article-first inner text; `console` and
  *  `network` are the host's ring buffers since the pane opened (or the buffers' capacity). */
