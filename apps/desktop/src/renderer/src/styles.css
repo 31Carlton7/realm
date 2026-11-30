@@ -4404,7 +4404,10 @@ button.md-path { font: 12px var(--font-mono); padding: 1px 4px; border-radius: v
 /* `flex: 1` because the pane slot is a flex ROW: without it the tab is as wide as its content, which
    at a wide pane left the composer and the empty state in a column short of the pane's right edge. */
 .subagents { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.subagents-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px 16px 8px; display: flex; flex-direction: column; }
+/* A list's band, not the transcript's 68px: Show older is the list's last line, and that depth drew it
+   as disabled text. The scroll padding brings it into view at the end, where no band is drawn. */
+.subagents-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px 16px 8px; display: flex; flex-direction: column;
+  --fade-h: 24px; --fade-top-h: 24px; scroll-padding-block: 24px; }
 .subagents-section { display: flex; flex-direction: column; gap: 10px; }
 .subagents-head { margin: 0; display: flex; align-items: baseline; gap: 8px; font-size: 12px; font-weight: var(--fw-title); color: var(--ink-2); }
 .subagents-count { font-weight: var(--fw-medium); color: var(--ink-3); font-variant-numeric: tabular-nums; }

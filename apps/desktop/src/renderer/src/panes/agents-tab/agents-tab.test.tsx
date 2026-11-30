@@ -581,6 +581,8 @@ describe("a lead with more sub-agents than a page", () => {
     // Mutant: read every one at the open, as the store did before paging.
     expect(taskCards()).toEqual(Array.from({ length: 20 }, (_, i) => `Task ${pad(i + 6)}`));
     expect(api.calls.filter((c) => c.startsWith("listDelegatedChildren:se1"))).toEqual(["listDelegatedChildren:se1"]);
+    // The sidebar's Show all, whose ink styles.test.ts holds; never the chips' faint More models.
+    expect(screen.getByRole("button", { name: "Show older" }).className).toBe("agents-more");
 
     fireEvent.click(screen.getByRole("button", { name: "Show older" }));
     await card(/^Task 01\./);
