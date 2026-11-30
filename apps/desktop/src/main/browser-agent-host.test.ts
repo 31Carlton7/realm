@@ -498,6 +498,16 @@ describe("createBridgeCore", () => {
     expect(sent.map((m) => m.params)).toMatchObject([{ callId: "late", ok: false }, { callId: "due", ok: true }]);
   });
 
+  // Mutant: the bridge keeps the deadline to itself. The act lease needs it to hand a stuck turn on.
+  it("hands the op's deadline on to the host", async () => {
+    const seen: (number | undefined)[] = [];
+    const core = createBridgeCore(async (_op, _params, deadline) => { seen.push(deadline); return {}; }, () => {});
+    const deadline = Date.now() + 60_000;
+    await core.onMessage(JSON.stringify({ event: "browserHost.op", payload: { callId: "c1", op: "act", params: {}, deadline } }));
+    await core.onMessage(JSON.stringify({ event: "browserHost.op", payload: { callId: "c2", op: "act", params: {} } }));
+    expect(seen).toEqual([deadline, undefined]);
+  });
+
   it("ignores RPC responses, other events, and garbage without replying", async () => {
     const sent: string[] = [];
     const core = createBridgeCore(async () => ({}), (json) => sent.push(json));
@@ -1279,7 +1289,8 @@ describe("file-chooser interception", () => {
 
     it("a pane closed while acts wait on a chooser lets every one of them go", async () => {
       const { host, liveViews } = setup();
-      const acts = [5, 6].map((ref) => within(host.handleOp("act", { browserId: "b1", action: { kind: "click", ref } }), 100));
+      // Acts take turns, so the second is still queued when the pane closes, and is refused rather than run.
+      const acts = [5, 6].map((ref) => within(host.handleOp("act", { browserId: "b1", action: { kind: "click", ref } }).catch((e: Error) => e), 100));
       await new Promise((resolve) => setTimeout(resolve, 10));
       liveViews.delete("b1");
       host.release("b1");
@@ -1808,8 +1819,10 @@ describe("BrowserAgentHost — fillCode", () => {
 
 describe("acts from two sessions on one pane take turns", () => {
   const click = { kind: "click", ref: 42, button: "left", clickCount: 1, modifiers: [] };
-  const claude = { sessionId: "s-claude", agentKind: "claude", label: "Claude · checkout" };
-  const codex = { sessionId: "s-codex", agentKind: "codex", label: "Codex · docs" };
+  const claude = { sessionId: "s-claude", agentKind: "claude" };
+  const codex = { sessionId: "s-codex", agentKind: "codex" };
+  const isMark = (c: { method: string; params?: Record<string, unknown> }) => c.method === "Runtime.evaluate" && String(c.params?.expression).includes('"data-actor"');
+  const never = new Promise<never>(() => {});
 
   /* The mutant is a lease that lets the second act in early: its mark scrolls the page between the
      first act's geometry read and its click, and that click lands on whatever moved under it. */
@@ -1821,7 +1834,7 @@ describe("acts from two sessions on one pane take turns", () => {
     const { host } = setup({
       respond: (method, params) => {
         if (method === "Runtime.evaluate" && String(params?.expression).includes('"data-actor"')) {
-          log.push(String(params?.expression).includes('"s-codex"') ? "mark codex" : "mark claude");
+          log.push(String(params?.expression).includes('var KEY = "c1"') ? "mark codex" : "mark claude");
         }
         if (method === "Input.dispatchMouseEvent" && params?.type === "mousePressed") {
           log.push("press");
@@ -1840,6 +1853,34 @@ describe("acts from two sessions on one pane take turns", () => {
     expect(log).toEqual(["mark claude", "press", "mark codex", "press"]);
   });
 
+  /* A page with two buttons a screen apart, where scrolling one into view moves the other. Every
+     command takes a moment, so two acts let in together interleave the way two sessions would. */
+  it("two sessions clicking two targets on one page each land on their own", async () => {
+    const top: Record<number, number> = { 1: 100, 2: 2000 };
+    let scrollY = 0;
+    const hits: number[] = [];
+    const { host } = setup({
+      respond: async (method, params) => {
+        await new Promise((r) => setTimeout(r, 1));
+        const ref = Number(params?.backendNodeId);
+        if (method === "DOM.scrollIntoViewIfNeeded") { const y = top[ref]! - scrollY; if (y < 0 || y > 770) scrollY = top[ref]! - 300; return {}; }
+        if (method === "DOM.getContentQuads") { const y = top[ref]! - scrollY; return { quads: [[10, y, 110, y, 110, y + 30, 10, y + 30]] }; }
+        if (method === "Input.dispatchMouseEvent" && params?.type === "mousePressed") {
+          const y = Number(params.y);
+          hits.push(Number(Object.keys(top).find((r) => y >= top[Number(r)]! - scrollY && y <= top[Number(r)]! - scrollY + 30) ?? 0));
+          return {};
+        }
+        return undefined;
+      },
+    });
+    await Promise.all([
+      host.handleOp("act", { browserId: "b1", action: { ...click, ref: 1 }, actor: claude }),
+      host.handleOp("act", { browserId: "b1", action: { ...click, ref: 2 }, actor: codex }),
+      host.handleOp("act", { browserId: "b1", action: { ...click, ref: 1 }, actor: codex }),
+    ]);
+    expect(hits).toEqual([1, 2, 1]);
+  });
+
   it("an act that throws hands the turn on rather than wedging the pane", async () => {
     let thrown = false;
     const typing = { kind: "key", key: "Tab" };
@@ -1851,23 +1892,122 @@ describe("acts from two sessions on one pane take turns", () => {
     await expect(second).resolves.toMatchObject({ ok: true });
   });
 
+  /* A click that opens alert(): Chromium holds the input event until the dialog is answered, so the
+     act never settles. The mutant is a lease held until the act settles rather than its deadline. */
+  it("an act that never settles hands the turn on at its deadline", async () => {
+    let presses = 0;
+    const { host } = setup({
+      respond: (method, params) => (method === "Input.dispatchMouseEvent" && params?.type === "mousePressed" && ++presses === 1 ? never : undefined),
+    });
+    void host.handleOp("act", { browserId: "b1", action: click, actor: claude }, Date.now() + 50);
+    const second = host.handleOp("act", { browserId: "b1", action: click, actor: codex }, Date.now() + 5_000);
+    await expect(second).resolves.toMatchObject({ ok: true });
+    expect(presses).toBe(2);
+  });
+
+  /* The mutant is a queued act that runs whenever its turn comes: when the dialog closed, every act
+     queued behind it would fire at once, each one already reported to its agent as failed. */
+  it("an act whose deadline passes while it waits its turn is refused and never runs", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    let gated = false;
+    const { host, calls } = setup({
+      respond: (method, params) => {
+        if (method === "Input.dispatchMouseEvent" && params?.type === "mousePressed" && !gated) { gated = true; return held.then(() => ({})); }
+        return undefined;
+      },
+    });
+    const first = host.handleOp("act", { browserId: "b1", action: click, actor: claude }, Date.now() + 5_000);
+    await vi.waitFor(() => expect(gated).toBe(true));
+    const late = host.handleOp("act", { browserId: "b1", action: { ...click, ref: 7 }, actor: codex }, Date.now() + 30);
+    await expect(late).rejects.toThrow("time ran out while it waited its turn");
+    release();
+    await first;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls.filter(isMark)).toHaveLength(1);
+    expect(calls.some((c) => c.params?.backendNodeId === 7)).toBe(false);
+  });
+
+  /* An act that stalls part-way, as one whose mark is stuck behind the same dialog: when the dialog
+     closes it must not go on to click. The mutant hands the act an unguarded send. */
+  it("an act that stalls past its deadline sends nothing more when it wakes", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    const { host, calls } = setup({ respond: (method, params) => (isMark({ method, params }) ? held.then(() => ({ result: {} })) : undefined) });
+    const act = host.handleOp("act", { browserId: "b1", action: click, actor: claude }, Date.now() + 30);
+    await new Promise((r) => setTimeout(r, 60));
+    release();
+    await expect(act).resolves.toMatchObject({ ok: false });
+    expect(calls.some((c) => c.method === "Input.dispatchMouseEvent")).toBe(false);
+  });
+
+  it("an upload takes a turn: its click waits for the act ahead of it", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    let gated = false;
+    const log: string[] = [];
+    const { host, emitEvent } = setup({
+      respond: (method, params) => {
+        if (method === "DOM.scrollIntoViewIfNeeded") log.push(`scroll ${String(params?.backendNodeId)}`);
+        if (method === "Input.dispatchMouseEvent" && params?.type === "mousePressed" && !gated) { gated = true; return held.then(() => ({})); }
+        return undefined;
+      },
+    });
+    const first = host.handleOp("act", { browserId: "b1", action: click, actor: claude });
+    await vi.waitFor(() => expect(gated).toBe(true));
+    const upload = host.handleOp("upload", { browserId: "b1", ref: 9, files: [{ path: "/tmp/a.txt", name: "a.txt" }] });
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(log).not.toContain("scroll 9");
+    release();
+    await first;
+    await vi.waitFor(() => expect(log).toContain("scroll 9"));
+    emitEvent("Page.fileChooserOpened", { backendNodeId: 31, mode: "selectSingle" });
+    await upload;
+  });
+
   it("a download's click is drawn as the session that asked for it", async () => {
     const { host, calls } = setup({ downloads: true });
     await host.handleOp("act", { browserId: "b1", action: click, actor: claude });
     await host.handleOp("download", { browserId: "b1", ref: 42, dir: "/tmp/downloads", actor: codex });
-    const marks = calls.filter((c) => c.method === "Runtime.evaluate" && String(c.params?.expression).includes('"data-actor"')).map((c) => String(c.params?.expression));
-    expect(marks[1]).toContain('var KEY = "s-codex"');
-    expect(marks[1]).toContain('"Codex · docs"');
+    const marks = calls.filter(isMark).map((c) => String(c.params?.expression));
+    expect(marks[1]).toContain('var KEY = "c1"');
+    expect(marks[1]).toContain('"Codex"');
   });
 
   it("the first session keeps the accent and the second gets its own colour", async () => {
     const { host, calls } = setup();
     await host.handleOp("act", { browserId: "b1", action: click, actor: claude });
     await host.handleOp("act", { browserId: "b1", action: click, actor: codex });
-    const marks = calls.filter((c) => c.method === "Runtime.evaluate" && String(c.params?.expression).includes('"data-actor"')).map((c) => String(c.params?.expression));
-    expect(marks[0]).toContain('var KEY = "s-claude"');
+    const marks = calls.filter(isMark).map((c) => String(c.params?.expression));
+    expect(marks[0]).toContain('var KEY = "c0"');
     expect(marks[0]).toContain('"stroke", "rgb(76, 141, 255)"');
-    expect(marks[1]).toContain('var KEY = "s-codex"');
+    expect(marks[1]).toContain('var KEY = "c1"');
     expect(marks[1]).not.toContain('"stroke", "rgb(76, 141, 255)"');
+  });
+
+  it("numbers a second session of the same agent on the pill: Claude, Claude 2, Codex", async () => {
+    const { host, calls } = setup();
+    await host.handleOp("act", { browserId: "b1", action: click, actor: claude });
+    await host.handleOp("act", { browserId: "b1", action: click, actor: { sessionId: "s-claude-2", agentKind: "claude" } });
+    await host.handleOp("act", { browserId: "b1", action: click, actor: codex });
+    const pills = calls.filter(isMark).map((c) => /var LABEL = ("[^"]*")/.exec(String(c.params?.expression))?.[1]);
+    expect(pills).toEqual(['"Claude"', '"Claude 2"', '"Codex"']);
+  });
+
+  /* The page's scripts, and any session-replay tool on it, can read every node and global Realm
+     writes there. The mutant is any route that carries the session's own words or id into it, even
+     from a server that still sends a title. Everything sent to the page is searched. */
+  it("writes no session title or session id into the page", async () => {
+    const TITLE = "Quarterly board deck for Dana";
+    const actor = { sessionId: "sess-7f3a", agentKind: "claude", title: TITLE, label: `Claude · ${TITLE}` };
+    const { host, calls } = setup({ downloads: true });
+    await host.handleOp("act", { browserId: "b1", action: click, actor });
+    await host.handleOp("act", { browserId: "b1", action: { kind: "type", ref: 3, text: "x" }, actor });
+    await host.handleOp("download", { browserId: "b1", ref: 42, dir: "/tmp/downloads", actor });
+    const sent = calls.map((c) => JSON.stringify(c.params ?? {})).join("\n");
+    expect(calls.some(isMark)).toBe(true);
+    expect(sent).toContain("Claude");
+    expect(sent).not.toContain(TITLE);
+    expect(sent).not.toContain("sess-7f3a");
   });
 });
