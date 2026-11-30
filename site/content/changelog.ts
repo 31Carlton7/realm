@@ -21,6 +21,38 @@ import splits from "@/public/product/splits-4320.webp"
  */
 export const entries: Entry[] = [
   {
+    slug: "v2-25-0",
+    title: "Realm v2.25.0",
+    date: "2026-11-30",
+    version: "v2.25.0",
+    area: "Release",
+    summary:
+      "Each agent session now draws its own cursor, Realm can run the Electron app you're building hidden and show it in a pane you can use, and Settings ▸ Storage shows what Realm keeps on disk with a cleanup for each part.",
+    short: "A cursor for each agent",
+    body: [
+      { kind: "p", text: "Each agent session now draws its own cursor, Realm can run the Electron app you're building hidden and show it in a pane you can use, and Settings ▸ Storage shows what Realm keeps on disk with a cleanup for each part." },
+      { kind: "h", text: "New" },
+      { kind: "ul", items: [
+        "**A cursor for each agent session.** Each session that drives a browser pane now has its own cursor in the page, with a pill naming its agent: \"Claude\", \"Codex\", and \"Claude 2\" for a second Claude session. The first session keeps your accent colour and later ones each take their own colour. The frame line names everyone on the page, like \"2 Claude sessions and Codex are using this page\", and is rewritten when one leaves. Sessions take turns acting on a page, so one session's scroll can't move a target out from under another's click. A turn is bounded by its act's deadline, so an act that never returns no longer holds up the rest, and a queued act whose deadline passes is refused and never runs. The pill shows only the agent's name: no session title or session id is written into the page. A machine's screen, which drew nothing when an agent acted on it, now shows the same cursors, and two sessions driving Realm's own window are two cursors there too. Acts on one machine and on Realm's window take turns the same way. (#739, #743)",
+        "**The App pane.** Realm can run an Electron app hidden, with no visible window, no Dock icon and no focus taken, and show it live in an App tab in the side panel, where you can click and type into it. The app runs on the Electron in its own node_modules, with its own DevTools port and user-data folder. The picture follows the pane's size, and the tab says when the app has quit. App is in the side panel's \"+\" and on the new-tab page. (#769)",
+        "**Settings ▸ Storage.** A new page shows what Realm keeps on disk: realm.db and its unused pages, worktrees, the browser's Service Worker storage, Laya, ~/Realm/backups, and Claude transcripts of worktrees Realm has removed. Sizes are the blocks each thing really holds, so a block shared by APFS clones counts once, and what a cleanup frees leaves out blocks that something staying still uses. Each part has one cleanup button. It opens a confirm that lists every entry it would take, what each frees, and every entry that stays and why, and nothing happens until you confirm. A worktree with uncommitted files, unpushed commits or a session in it is never removed, and each one is checked again just before removal. realm.db is compacted, never deleted, and never while an agent works. Clearing Service Worker storage keeps cookies and sign-ins. Uninstalling Laya switches it off and deletes only its environment, model cache and marker; its log, recordings and checkpoints stay. (#768)",
+      ] },
+      { kind: "h", text: "Improved" },
+      { kind: "ul", items: [
+        "On the Memory page, a Realm repo index that runs past the memory budget now says how many of its entries new sessions are not handed, like \"11 entries not loaded\" or \"1 entry not loaded\". An index that fits says nothing. The count comes from the same cut the sessions get, and its tooltip says the rest reach an agent only through memory_read or memory_search. (#760)",
+        "A warm switch to a session or teammate is faster. One stylesheet rule made every element added or removed anywhere in the window restyle the whole window, about 12 ms each beside a long transcript, and a switch did that twice. With the rule rewritten, median warm switches on a copy of a real home went from 95 to 65 ms for a long session, 112 to 74 ms for a long teammate, 90 to 61 ms for a short session and 109 to 73 ms for a short teammate, over six interleaved runs on one Mac. (#766)",
+        "The Hermes warning in the model picker is now plain words, and the command to install its ACP add-on is a chip you can copy. (#773)",
+      ] },
+      { kind: "h", text: "Fixed" },
+      { kind: "ul", items: [
+        "Models an agent reports by id alone are now named the way Realm names them. Hermes listed \"Anthropic · claude-haiku-5-5\" where Realm says \"Claude Haiku 5.5\", in the model picker, the model list agents get and the phone. A real name the agent gives is kept, and an id Realm doesn't know keeps the agent's own words. With Realm's names, a Hermes session's rows fold into the Claude rows, so each model is listed once. Highlight a row to see its routes, and pick the other mark to run the model through that agent instead. (#770, fixes #764)",
+        "A folded model row's mark now follows the route that is lit. After picking a model through its Claude mark on a Hermes session, the row kept Hermes's mark. (#773)",
+        "Settings ▸ Permissions no longer shows a raw key like `mailEnvelopeIndex` under \"Also reported by mac doctor\". That one now reads \"Mail's message index\", and any other key is written out in words. (#771, fixes #765)",
+        "On a new session, the greeting no longer draws through the model picker when the picker opens above its chip. It steps aside while the picker is open and comes back when it closes. (#772)",
+      ] },
+    ],
+  },
+  {
     slug: "v2-24-0",
     title: "Realm v2.24.0",
     date: "2026-11-29",
