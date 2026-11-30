@@ -10,6 +10,10 @@ import { memoryDocEdited } from "./components/settings/memory-doc-edits";
  * documents pane has not got onto disk (in conflict with an agent's write, or on a file deleted under
  * it), and whatever a sheet or a dialog is in the middle of asking. While any of these is there the
  * page answers "unsaved" and stays; the next sweep asks again.
+ *
+ * Only a dialog that asks counts: a sheet (`aria-modal`), an alert dialog or an open `<dialog>`. A page
+ * over the panes (PageOverlay) and a pinned dock are `role="dialog"` too but hold nothing; counting them
+ * would keep a window left on Overview or Settings loaded forever.
  */
 export type UnsavedState = {
   drafts: Record<string, string>;
@@ -28,6 +32,6 @@ export function unloadRefusal(state: UnsavedState, doc: Document): "unsaved" | n
   const picked = (lists: Record<string, readonly unknown[]>) => Object.values(lists).some((list) => list.length > 0);
   if ([state.pendingAttachments, state.draftTabs, state.draftElements, state.draftLinks, state.draftSessionRefs, state.draftRefs].some(picked)) return "unsaved";
   if (reviewDraftHeld() || unsavedTyping() || memoryDocEdited()) return "unsaved";
-  if (doc.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return "unsaved";
+  if (doc.querySelector('[aria-modal="true"], [role="alertdialog"], dialog[open]')) return "unsaved";
   return null;
 }
