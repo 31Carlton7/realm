@@ -241,10 +241,13 @@ describe("browser data", () => {
 
 describe("Laya", () => {
   it("offers nothing while Laya refuses, and lists what it would take", async () => {
-    const { home, service } = setup({ laya: { uninstallPlan: () => ({ paths: ["/l/venv"], refused: "Laya is training" }), uninstall: async () => [] } });
+    const venv = join(tempDir("realm-storage-laya-"), "venv");
+    mkdirSync(venv);
+    writeFileSync(join(venv, "python"), "x".repeat(10_000));
+    const { home, service } = setup({ laya: { uninstallPlan: () => ({ paths: [venv], refused: "Laya is training" }), uninstall: async () => [] } });
     mkdirSync(join(home, "laya"), { recursive: true });
     const row = (await service.report()).items.find((i) => i.kind === "laya")!;
-    expect(row.entries).toMatchObject([{ id: "/l/venv", keptBecause: "Laya is training" }]);
+    expect(row.entries).toMatchObject([{ id: venv, keptBecause: "Laya is training" }]);
     expect(row.freedBytes).toBe(0);
   });
 });
