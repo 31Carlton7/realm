@@ -1,12 +1,17 @@
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { unloadRefusal } from "./unload-guard";
 import { holdOpenBuffers, keepTyping, forgetAllKeptTyping } from "./panes/documents/kept-typing";
 import { opened, edited } from "./panes/documents/buffers";
 import { forgetHeld, useReviewDraft } from "./panes/code-review/held";
 import { EMPTY_DRAFT } from "./panes/code-review/code-review-model";
 import { MemoryDoc } from "./components/settings/MemoryDoc";
+import "./panes";
+import { PageOverlay } from "./components/PageOverlay";
+import { Sheet } from "./components/Sheet";
+import { StoreContext, createAppStore } from "./state/store";
+import { fakeApi } from "./state/store.test-fakes";
 
 /**
  * A window main unloads gives up its renderer, and with it everything held only there. What must die:
@@ -98,5 +103,55 @@ describe("a window holding work kept nowhere else", () => {
     expect(unloadRefusal(nothing, document)).toBe("unsaved");
     document.body.innerHTML = `<dialog>closed</dialog>`;
     expect(unloadRefusal(nothing, document)).toBeNull();
+  });
+});
+
+describe("a window left on a page or beside a dock", () => {
+  afterEach(() => { cleanup(); document.body.innerHTML = ""; });
+
+  async function mountPages() {
+    const store = createAppStore(fakeApi());
+    await store.getState().boot();
+    render(createElement(StoreContext.Provider, { value: store }, createElement(PageOverlay)));
+    return store;
+  }
+
+  it("unloads on a space's Overview", async () => {
+    // THE MUTANT: any role="dialog" counted, so every window left on its Overview stayed loaded.
+    const store = await mountPages();
+    act(() => store.getState().openSpacePage("s1"));
+    expect(screen.getByRole("dialog", { name: "Versed" })).toBeInTheDocument();
+    expect(unloadRefusal(nothing, document)).toBeNull();
+  });
+
+  it("unloads on Settings", async () => {
+    const store = await mountPages();
+    act(() => store.getState().openDestinationPage("settings-page"));
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeInTheDocument();
+    expect(unloadRefusal(nothing, document)).toBeNull();
+  });
+
+  it("unloads with a dock pinned beside the session", () => {
+    document.body.innerHTML = `
+      <div class="terminal-dock pane-dock" role="dialog" aria-label="Terminal for Chat" data-pinned="true"></div>
+      <div class="session-summary pane-dock" role="dialog" aria-label="Session summary" data-pinned="true"></div>
+      <div class="session-files pane-dock" role="dialog" aria-label="Files for Chat" data-pinned="true"></div>`;
+    expect(unloadRefusal(nothing, document)).toBeNull();
+  });
+
+  it("stays with a confirm sheet open over the page", async () => {
+    // THE MUTANT: the sheet's aria-modal dropped from the check along with the page's role.
+    const store = await mountPages();
+    act(() => store.getState().openSpacePage("s1"));
+    render(createElement(StoreContext.Provider, { value: store },
+      createElement(Sheet, { title: "Delete Versed?", onClose: () => {}, children: "Its sessions go with it." })));
+    expect(screen.getByRole("dialog", { name: "Delete Versed?" })).toBeInTheDocument();
+    expect(unloadRefusal(nothing, document)).toBe("unsaved");
+  });
+
+  it("stays with a prompt typed, on a page", async () => {
+    const store = await mountPages();
+    act(() => store.getState().openSpacePage("s1"));
+    expect(unloadRefusal({ ...nothing, drafts: { s1: "draft the release notes" } }, document)).toBe("unsaved");
   });
 });
