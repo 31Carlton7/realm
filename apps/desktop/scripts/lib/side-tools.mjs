@@ -6,7 +6,7 @@
  *
  * `c` is a CDP client (`send`); `title` names the session's pane, or null for the first session on
  * screen; `tool` is a row's label —
- * "Documents", "Terminal", "Agents", "Simulator", "Machine" — or "New tab" for a page. The terminal
+ * "Documents", "Terminal", "Agents", "Simulator", "Machine", "App" — or "New tab" for a page. The terminal
  * a new tab's page makes is a fresh shell, where the "+" goes to the session's own (⌘J): a check
  * about that difference presses ⌘J itself.
  *

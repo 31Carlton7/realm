@@ -52,6 +52,7 @@ const NOT_A_CONTROL: Record<string, string> = {
   "selection-bar": "a toolbar whose press only keeps the text selection it acts on; its buttons point",
   "mp-switch-actions": "the switch question's button row, whose press only keeps the keyboard in the picker's search; its buttons point",
   "sim-screen": "a device's own screen, where the pointer stands in for a finger",
+  "viewer-screen": "a hidden app's picture, where the pointer is the app's own and its page sets its cursor",
   "browser-runner-canvas": "the runner game's field on the can't-be-reached page, where a press is a jump, not a click on a control; its Play button points",
   "media-el": "a video's picture, which its play control sits over",
   "media-viewer-stage": "the viewer's ground round a file: a press there puts the viewer away, as a scrim's does",

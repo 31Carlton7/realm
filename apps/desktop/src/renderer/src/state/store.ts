@@ -1,6 +1,6 @@
 import { CONNECTORS, connectorServerName, describeLink, expandLinkChips, keepLiveLinks, linkChipLabel, type LinkChip , type StoredTheme, type InstalledFont, type CatalogFont, MAX_SESSION_REFS, type SessionRef, type DelegationOutcome, type DelegatedChild, type ChildrenCursor, type DelegableModel, type AddTeammate } from "@realm/contracts";
 import { CARET_DEFAULT, CARET_KEY, parseCaretPrefs, type CaretPrefs, type CaretShape, type UnlockPolicy, type UnlockPolicyStatus } from "@realm/contracts";
-import { SETTING_THEME_NAME, type EditorTheme } from "@realm/contracts";
+import { SETTING_THEME_NAME, newId, type EditorTheme } from "@realm/contracts";
 import { destinationTarget } from "./page-item";
 import { MAC_SKILL_ID, MAX_TAB_REFS, keepLiveRefs, mentionRefLabel, type AppViewRef, type InstalledApp, type MentionRef, type TabCard, type TabEntry, type TabRef, type UnlabelledRef } from "@realm/contracts";
 import type { SavedTurn } from "@realm/contracts";
@@ -922,7 +922,7 @@ export type Beside = boolean | { sessionId: string };
  *  contents. Finding a file by its NAME is the documents pane's own search (⌘P, `findInDocuments`). */
 export type PaletteMode = "all" | "grep";
 /** What a blank browser tab's new-tab page offers: the panes a session opens beside itself. */
-export type NewTabTool = "terminal" | "documents" | "agents" | "simulator" | "machine";
+export type NewTabTool = "terminal" | "documents" | "agents" | "simulator" | "machine" | "viewer";
 /** What a documents pane is asked from outside it: put the keyboard in its search, or show one of its
  *  files at a line. `path` is the tab's own name for the file (`documents.openPath` answers it). */
 export type DocumentsAsk = { documentsId: string; seq: number } & ({ search: true } | { path: string; line: number });
@@ -2135,6 +2135,8 @@ export type AppState = TeammatesSlice & {
   newMachine(targetLeafId?: string | null, beside?: Beside, spaceId?: string | null): Promise<void>;
   /** A simulator pane, opened beside. Which device it shows is chosen inside the pane. */
   newSimulator(targetLeafId?: string | null, beside?: Beside, spaceId?: string | null): Promise<void>;
+  /** An App pane, opened beside. Which hidden app it shows is chosen inside the pane. */
+  newViewer(targetLeafId?: string | null, beside?: Beside, spaceId?: string | null): Promise<void>;
   updateItem(input: UpdateItemInput): Promise<void>;
   /** Shelve (or restore) a row. Archiving closes the pane first — a hidden row whose pane is still on
    *  screen is the one state the sidebar could not explain — so this is `updateItem` plus that close,
@@ -5967,6 +5969,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const { itemId } = await api.createSimulator(sid, "Simulator");
         await adoptItem(sid, itemId, targetLeafId, beside);
       },
+      async newViewer(targetLeafId = null, beside = false, spaceId = null) {
+        const sid = spaceFor(spaceId ?? besideSpace(beside)); if (!sid) return;
+        const { id } = await api.createItem(sid, "viewer", "App", newId());
+        await adoptItem(sid, id, targetLeafId, beside);
+      },
       async updateItem(input) {
         const it = await api.updateItem(input);
         if (get().items.some((x) => x.id === it.id)) set({ items: get().items.map((x) => (x.id === it.id ? it : x)) });
@@ -6560,6 +6567,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           : tool === "terminal" ? await api.createTerminal(sid, session?.cwd)
           : tool === "documents" ? await api.createDocuments(sid, session?.environmentId)
           : tool === "simulator" ? await api.createSimulator(sid, "Simulator")
+          : tool === "viewer" ? { itemId: (await api.createItem(sid, "viewer", "App", newId())).id }
           : await api.createMachine(sid, "New machine");
         await replaceNewTab(sid, itemId, made.itemId);
       },

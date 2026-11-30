@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { APP_TOKEN_STDIN_ENV } from "@realm/contracts";
 import { phoneScreenEnv } from "./phone-screen";
+import { quietAppEnv } from "./quiet-app-env";
 import { storageEnv } from "./storage-env";
 
 export type ServerInfo = { port: number; home: string };
@@ -89,7 +90,7 @@ function handOver(child: ChildProcess, appToken: string): void {
  */
 export function spawnDaemon(d: { home: string; logFd: number; appToken: string }): ChildProcess {
   const entry = serverEntry();
-  const env = { ...process.env, ...phoneScreenEnv(), ...storageEnv(), REALM_HOME: d.home, [APP_TOKEN_STDIN_ENV]: "1" };
+  const env = { ...process.env, ...phoneScreenEnv(), ...quietAppEnv(), ...storageEnv(), REALM_HOME: d.home, [APP_TOKEN_STDIN_ENV]: "1" };
   const stdio: ["pipe", number, number] = ["pipe", d.logFd, d.logFd];
   const nodeBin = process.env.REALM_NODE;
   const child = nodeBin
@@ -110,7 +111,7 @@ export function startServer(opts: { home?: string; appToken: string }): { child:
   // agent CLIs spawned downstream never inherit it. REALM_NODE stays as an escape hatch: point it at
   // a specific node binary and the old spawn shape is used unchanged.
   const nodeBin = process.env.REALM_NODE;
-  const env = { ...process.env, ...phoneScreenEnv(), ...storageEnv(), ...(opts.home ? { REALM_HOME: opts.home } : {}), [APP_TOKEN_STDIN_ENV]: "1" };
+  const env = { ...process.env, ...phoneScreenEnv(), ...quietAppEnv(), ...storageEnv(), ...(opts.home ? { REALM_HOME: opts.home } : {}), [APP_TOKEN_STDIN_ENV]: "1" };
   const child = nodeBin
     ? spawn(nodeBin, [entry], { env, stdio: ["pipe", "pipe", "inherit"], windowsHide: true })
     : spawn(process.execPath, [entry], { env: { ...env, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["pipe", "pipe", "inherit"], windowsHide: true });

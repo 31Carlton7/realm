@@ -50,6 +50,30 @@ export const ViewerOpenSchema = z.object({
 });
 export type ViewerOpen = z.input<typeof ViewerOpenSchema>;
 
+/** A quiet app Realm launched, as a pane is told of it: never its DevTools port. */
+export const HiddenAppInfoSchema = z.object({
+  id: IdSchema,
+  title: z.string(),
+  pid: z.number().int().nullable(),
+});
+export type HiddenAppInfo = z.infer<typeof HiddenAppInfoSchema>;
+
+export const HiddenAppLaunchSchema = z.object({
+  /** An Electron app's folder (the one its `package.json` is in) or its main script. It runs on the
+   *  Electron its own `node_modules` holds. */
+  path: z.string().min(1).max(4096),
+  title: z.string().max(200).optional(),
+});
+export type HiddenAppLaunch = z.infer<typeof HiddenAppLaunchSchema>;
+
+/** A pane's new size in device pixels, for the screencast to be scaled down to. */
+export const ViewerResizeSchema = z.object({
+  viewerId: IdSchema,
+  maxWidth: z.number().int().positive(),
+  maxHeight: z.number().int().positive(),
+});
+export type ViewerResize = z.infer<typeof ViewerResizeSchema>;
+
 /** CDP's modifier bits: Alt 1, Ctrl 2, Meta 4, Shift 8. */
 const Modifiers = z.number().int().min(0).max(15).default(0);
 

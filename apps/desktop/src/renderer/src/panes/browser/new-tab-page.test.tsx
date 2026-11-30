@@ -54,7 +54,7 @@ describe("a blank tab's new-tab page", () => {
     const tools = within((await page()).getByRole("region", { name: "Tools" }));
     const rows = tools.getAllByRole("button");
     const named = rows.map((r) => [r.querySelector(".new-tab-row-label")!.textContent, r.querySelector("kbd")?.textContent ?? null]);
-    expect(named).toEqual([["Documents", "⌘O"], ["Terminal", "⌘⌥T"], ["Agents", null], ["Simulator", null], ["Machine", null]]);
+    expect(named).toEqual([["Documents", "⌘O"], ["Terminal", "⌘⌥T"], ["Agents", null], ["Simulator", null], ["Machine", null], ["App", null]]);
   });
 
   it("opens the session's Agents in the tab's place — the page is how a session with no side pane reaches them", async () => {
