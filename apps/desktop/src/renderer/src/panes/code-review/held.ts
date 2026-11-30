@@ -69,9 +69,19 @@ export const pageHeld = {
   view: { split: true, tree: true },
 };
 
+/** The profiles whose review instructions are typed into and not saved. The popover holds the typing
+ *  in its own state; this is only so the unload guard knows it is there. */
+const instructionsTyped = new Set<string>();
+export function holdInstructionsEdit(profileId: string): () => void {
+  instructionsTyped.add(profileId);
+  return () => { instructionsTyped.delete(profileId); };
+}
+export const reviewInstructionsEdited = (): boolean => instructionsTyped.size > 0;
+
 /** Everything above, forgotten — what a new window starts from, and what each test does. */
 export function forgetHeld(): void {
   drafts.clear();
+  instructionsTyped.clear();
   for (const m of [heldDetails, heldFiles, heldPatches, heldLines, reviewers]) m.clear();
   Object.assign(pageHeld, { status: null, pins: {}, selection: null, lists: {}, teamOpen: false, tabs: new Map(), view: { split: true, tree: true } });
   for (const fn of listeners) fn();

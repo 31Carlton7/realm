@@ -11,6 +11,7 @@ import { useDissolve } from "../../components/ScrollFades";
 import { SpaceIcon } from "../../components/SpaceIcon";
 import { age, ago } from "../code-review/code-review-model";
 import { stampTitle, useNow } from "../session/timestamps";
+import { holdMemoryEdit } from "../../components/settings/memory-doc-edits";
 
 /* The documents pane's own editors — Markdown rendered for reading, source for writing — split out the
    way the pane splits them, so a page that is never opened never pays for either. */
@@ -405,6 +406,7 @@ function MemoryEditor({ file, source, profileId, draft, onDraft, onDone }: {
   const run = useApp((s) => s.run);
   const [state, setState] = useState<"idle" | "asking" | "saving">("idle");
   const dirty = draft !== file.text;
+  useEffect(() => (dirty ? holdMemoryEdit(`library:${file.id}`) : undefined), [dirty, file.id]);
   const owner = source && source.group !== "realm" ? MEMORY_LIBRARY_GROUP_LABEL[source.group] : null;
   const save = (confirmExternal: boolean) => {
     if (!dirty) { onDone(null); return; }

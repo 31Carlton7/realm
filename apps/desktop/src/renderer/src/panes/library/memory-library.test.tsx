@@ -6,6 +6,7 @@ import { LibraryPage } from "./LibraryPage";
 import { linkWikiLinks, withoutTitle } from "./MemoryLibrary";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, type FakeData } from "../../state/store.test-fakes";
+import { unloadRefusal } from "../../unload-guard";
 
 /* The reader and the editor are the documents pane's, split out of the page's chunk; their first
    import is a transform of ProseMirror and CodeMirror. Taken once, so each test times the page. */
@@ -143,6 +144,32 @@ describe("the Library's Memory section", () => {
     await waitFor(() => expect(api.calls).toContain(`memoryLibraryWrite:${REPO}:creators.md:false`));
     expect(api.data.memoryFiles.find((f) => f.rel === "creators.md")!.text).toContain("Logins are in 1Password.");
     await waitFor(() => expect(within(reader()).getByRole("button", { name: "Edit" })).toBeInTheDocument());
+  });
+
+  it("keeps the window loaded while an edit is not saved, and lets it go on Save and on Cancel", async () => {
+    // THE MUTANT: the edit held only in the page's state, so a window unloaded for going unlooked-at
+    // takes the typing with it.
+    const nothing = { drafts: {}, pendingAttachments: {}, commitMessages: {}, draftTabs: {}, draftElements: {}, draftLinks: {}, draftSessionRefs: {}, draftRefs: {} };
+    await mount();
+    const edit = async () => {
+      fireEvent.click(within(reader()).getByRole("button", { name: "Edit" }));
+      const view = await waitFor(() => {
+        const v = EditorView.findFromDOM(reader().querySelector<HTMLElement>(".cm-editor")!);
+        if (!v) throw new Error("no editor yet");
+        return v;
+      });
+      expect(unloadRefusal(nothing, document)).toBeNull();
+      act(() => { view.dispatch({ changes: { from: view.state.doc.length, insert: "Logins are in 1Password.\n" } }); });
+      expect(unloadRefusal(nothing, document)).toBe("unsaved");
+    };
+    await edit();
+    fireEvent.click(within(reader()).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(within(reader()).getByRole("button", { name: "Edit" })).toBeInTheDocument());
+    expect(unloadRefusal(nothing, document)).toBeNull();
+    await edit();
+    fireEvent.click(within(reader()).getByRole("button", { name: "Cancel" }));
+    expect(within(reader()).getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(unloadRefusal(nothing, document)).toBeNull();
   });
 
   it("asks before writing a file outside Realm, once, and names whose it is", async () => {

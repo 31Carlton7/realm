@@ -1,4 +1,4 @@
-import { reviewDraftHeld } from "./panes/code-review/held";
+import { reviewDraftHeld, reviewInstructionsEdited } from "./panes/code-review/held";
 import { unsavedTyping } from "./panes/documents/kept-typing";
 import { memoryDocEdited } from "./components/settings/memory-doc-edits";
 
@@ -6,10 +6,11 @@ import { memoryDocEdited } from "./components/settings/memory-doc-edits";
  * Whether this window's page may be unloaded for having gone unlooked-at (main's window-idle.ts).
  * Unloading ends the renderer, and with it everything held only here: a prompt typed and not sent and
  * the files, tabs, chips and sessions picked for it (beside an empty box too), a commit message not
- * committed, a code review being written, a memory document typed into and not yet saved, typing a
- * documents pane has not got onto disk (in conflict with an agent's write, or on a file deleted under
- * it), and whatever a sheet or a dialog is in the middle of asking. While any of these is there the
- * page answers "unsaved" and stays; the next sweep asks again.
+ * committed, a code review being written or its instructions typed and not saved, a memory document
+ * (in Settings or the Library) typed into and not yet saved, typing a documents pane has not got onto
+ * disk (in conflict with an agent's write, or on a file deleted under it), and whatever a sheet or a
+ * dialog is in the middle of asking. While any of these is there the page answers "unsaved" and stays;
+ * the next sweep asks again.
  *
  * Only a dialog that asks counts: a sheet (`aria-modal`), an alert dialog or an open `<dialog>`. A page
  * over the panes (PageOverlay) and a pinned dock are `role="dialog"` too but hold nothing; counting them
@@ -31,7 +32,7 @@ export function unloadRefusal(state: UnsavedState, doc: Document): "unsaved" | n
   if (typed(state.drafts) || typed(state.commitMessages)) return "unsaved";
   const picked = (lists: Record<string, readonly unknown[]>) => Object.values(lists).some((list) => list.length > 0);
   if ([state.pendingAttachments, state.draftTabs, state.draftElements, state.draftLinks, state.draftSessionRefs, state.draftRefs].some(picked)) return "unsaved";
-  if (reviewDraftHeld() || unsavedTyping() || memoryDocEdited()) return "unsaved";
+  if (reviewDraftHeld() || reviewInstructionsEdited() || unsavedTyping() || memoryDocEdited()) return "unsaved";
   if (doc.querySelector('[aria-modal="true"], [role="alertdialog"], dialog[open]')) return "unsaved";
   return null;
 }
