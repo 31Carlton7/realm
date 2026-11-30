@@ -176,10 +176,10 @@ describe("a session with history opens docked, before its events arrive", () => 
      sit once the transcript draws. THE MUTANTS: decide from the transcript alone (the greeting shows
      while the page is held), or from the row alone (a log read back with nothing to draw never gets
      its greeting). */
-  async function mountHeld(lastEventSeq: number, event: SessionEvent = sessionEvent("user_message", { text: "hello there", attachments: [] })) {
+  async function mountHeld(lastEventSeq: number, log: SessionEvent[] = [sessionEvent("user_message", { text: "hello there", attachments: [] })]) {
     const id = "se1";
     const it0 = item("i9", "s1", { kind: "session", refId: id, title: "s" });
-    const events = lastEventSeq > 0 ? [{ seq: lastEventSeq, sessionId: id, event }] : [];
+    const events = lastEventSeq > 0 ? log.map((event, i) => ({ seq: lastEventSeq - log.length + 1 + i, sessionId: id, event })) : [];
     const api = fakeApi({ sessions: [session(id, "s1", { status: "idle", agentKind: "fake", lastEventSeq })], items: { s1: [it0] }, sessionEvents: { [id]: events } });
     let release = () => {};
     const tail = api.sessionTail;
@@ -192,7 +192,7 @@ describe("a session with history opens docked, before its events arrive", () => 
   }
 
   it("shows no greeting or hero picture while the first page is held, and stays docked when it lands", async () => {
-    const { pane, release } = await mountHeld(7);
+    const { pane, release } = await mountHeld(1);
     expect(pane).toHaveAttribute("data-composer", "docked");
     expect(pane.querySelector(".hero-greeting")).toBeNull();
     expect(pane.querySelector(".hero-backdrop:not([data-phase=chat])")).toBeNull();
@@ -208,7 +208,12 @@ describe("a session with history opens docked, before its events arrive", () => 
   });
 
   it("lets the transcript decide once it is read: a log with nothing to draw still greets", async () => {
-    const { pane, release } = await mountHeld(3, sessionEvent("status", { status: "idle" }));
+    // The handshake, the adapter's idle on boot and its ended on close: none of them draws a block.
+    const { pane, release } = await mountHeld(3, [
+      sessionEvent("init", { providerSessionId: "p1", model: "m", tools: [], cwd: "/w" }),
+      sessionEvent("status", { status: "idle" }),
+      sessionEvent("status", { status: "ended" }),
+    ]);
     expect(pane).toHaveAttribute("data-composer", "docked");
     await release();
     await waitFor(() => expect(pane).toHaveAttribute("data-composer", "hero"));
