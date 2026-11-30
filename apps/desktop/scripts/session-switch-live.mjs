@@ -27,10 +27,9 @@
  * pointer), so the cold table counts those apart from the ones read on the click; `SWITCH_HOVER_MS`
  * puts the pointer on each cold row that long before clicking it.
  *
- * The budgets read "presented", the Element Timing render time of the first transcript block on
- * screen: when the compositor put it there, not the rAF after the commit. The check fails when a
- * warm switch's median presented time is over `SWITCH_BUDGET_MS` (100), or when the p95 of every
- * cold switch's presented time is over `SWITCH_COLD_BUDGET_MS` (650: a launch's first
+ * The check fails when a warm switch's median rAF first paint is over `SWITCH_BUDGET_MS` (100), or
+ * when the p95 of every cold switch's "presented" time (the Element Timing render time of the first
+ * transcript block on screen) is over `SWITCH_COLD_BUDGET_MS` (650: a launch's first
  * switch pays the app's warm-up, ~400 ms, and a log read on the click under load runs to ~600). Set
  * `SWITCH_ASSERT=0` to only measure, `SWITCH_LAUNCHES` (5) and `SWITCH_ROUNDS` (2) for the sample,
  * `SWITCH_OUT` for a JSON of every run, and `SWITCH_FRAMES=<dir>` to also screencast one cold and one
@@ -502,9 +501,11 @@ const notLanded = Object.entries(summary).filter(([, v]) => !v.landed).map(([k])
 if (notLanded.length) { console.error(`FAIL: a click did not land on its row: ${notLanded.join(", ")}`); process.exit(1); }
 if (ASSERT) {
   const ms = (s, k) => (s?.[k] == null ? "-" : `${s[k].toFixed(0)} ms`);
-  const over = Object.entries(summary).filter(([k, v]) => k.startsWith("warm") && (v.presented?.median ?? Infinity) > BUDGET_MS);
-  if (over.length) { console.error(`FAIL: warm switch presented over ${BUDGET_MS} ms (median): ${over.map(([k, v]) => `${k} presented ${ms(v.presented, "median")}, rAF ${ms(v.firstPaint, "median")}`).join("; ")}`); process.exit(1); }
-  console.log(`ok: every warm switch is presented within ${BUDGET_MS} ms (median; the budget reads presented, not rAF first paint)`);
+  // Warm reads rAF: Element Timing reports an element only on its first paint, so unhiding a pane
+  // that is already mounted reports nothing, and "presented" lands on whatever mounts after it.
+  const over = Object.entries(summary).filter(([k, v]) => k.startsWith("warm") && (v.firstPaint?.median ?? Infinity) > BUDGET_MS);
+  if (over.length) { console.error(`FAIL: warm switch rAF first paint over ${BUDGET_MS} ms (median): ${over.map(([k, v]) => `${k} rAF ${ms(v.firstPaint, "median")}, presented ${ms(v.presented, "median")}`).join("; ")}`); process.exit(1); }
+  console.log(`ok: every warm switch paints within ${BUDGET_MS} ms (median; the budget reads rAF first paint)`);
   const coldP95 = cold.all?.presented?.p95 ?? Infinity;
   if (coldP95 > COLD_BUDGET_MS) { console.error(`FAIL: cold switch presented p95 ${ms(cold.all?.presented, "p95")}, over ${COLD_BUDGET_MS} ms (rAF first paint p95 ${ms(cold.all?.firstPaint, "p95")})`); process.exit(1); }
   console.log(`ok: cold switches are presented within ${COLD_BUDGET_MS} ms (p95 of ${cold.all.n}; the budget reads presented, rAF first paint p95 ${ms(cold.all.firstPaint, "p95")})`);
