@@ -222,32 +222,38 @@ export function cursorColour(slot: number, accent: string): string {
   return css(bodyOklch(AGENT_CURSOR_PALETTE[(slot - 1) % AGENT_CURSOR_PALETTE.length]!, "light"));
 }
 
+/** Where one session's cursor sits among the others on a page: its colour's slot, and which of that
+ *  agent's sessions it is, counted from 1 ("Claude", "Claude 2"). */
+export type CursorSeat = { slot: number; nth: number };
+
 /**
  * Which slot each session's cursor holds on one page. A session keeps its slot while its cursor is
  * up and gives it back once the cursor has idled out, and a new session takes the lowest slot free,
  * so the accent goes to whoever is first on the page now rather than to whoever was first an hour ago.
+ * The count per agent is kept the same way: a second Claude session is "Claude 2" for as long as its
+ * cursor is up, and the next one to arrive takes the lowest number free.
  */
 export class CursorSlots {
-  private readonly held = new Map<string, { slot: number; until: number }>();
+  private readonly held = new Map<string, CursorSeat & { agent: string; until: number }>();
   constructor(private readonly now: () => number = Date.now) {}
 
-  take(key: string): number {
+  take(key: string, agent = ""): CursorSeat {
     const now = this.now();
     for (const [k, h] of this.held) if (h.until <= now) this.held.delete(k);
-    let slot = this.held.get(key)?.slot;
-    if (slot === undefined) {
-      const used = new Set([...this.held.values()].map((h) => h.slot));
-      slot = 0;
-      while (used.has(slot)) slot += 1;
-    }
+    const held = [...this.held.values()];
+    const lowestFree = (used: number[], from: number) => { let n = from; while (used.includes(n)) n += 1; return n; };
+    const { slot, nth } = this.held.get(key) ?? {
+      slot: lowestFree(held.map((h) => h.slot), 0),
+      nth: lowestFree(held.filter((h) => h.agent === agent).map((h) => h.nth), 1),
+    };
     // Held a fade longer than the page shows it, so a slot is never handed on under a cursor still fading.
-    this.held.set(key, { slot, until: now + AGENT_CURSOR.idleMs + AGENT_MOTION.fastMs });
-    return slot;
+    this.held.set(key, { slot, nth, agent, until: now + AGENT_CURSOR.idleMs + AGENT_MOTION.fastMs });
+    return { slot, nth };
   }
 }
 
 /**
- * The name pill that rides beside each cursor: the agent's mark and "Claude · checkout".
+ * The name pill that rides beside each cursor: the agent's mark and its name, "Claude" or "Claude 2".
  *
  * On the chip rung (6px corner), in the caption type at the routine weight, with the mark at the
  * caption's own size. It hangs off the glyph's bottom-right corner, clear of the hotspot, so it never
@@ -260,7 +266,7 @@ export const AGENT_CURSOR_PILL = {
   gap: 4,
   markSize: 12,
   font: "500 12px/16px ui-sans-serif,system-ui,sans-serif",
-  /** Past this the title gives way to an ellipsis; the agent's name comes first, so it stays. */
+  /** Past this the name gives way to an ellipsis. */
   maxWidth: 180,
   /** The pill's top-left, measured from the glyph's box: its right edge, and a little above its foot. */
   rise: 4,
@@ -283,7 +289,11 @@ function markOf(agentKind: BrowserActor["agentKind"]): CursorMark | null {
   return { viewBox: mark.viewBox ?? "0 0 24 24", paths: ds.map((d) => (mark.evenOdd ? { d, evenOdd: true as const } : { d })) };
 }
 
-/** Everything one session's cursor is drawn with. `key` names its node in the page. */
+/**
+ * Everything one session's cursor is drawn with. All of it is written into the page, where the page's
+ * own scripts can read it, so none of it is the user's: `key` is the cursor's slot rather than the
+ * session's id, and the pill names the agent rather than the session's title.
+ */
 export type CursorIdentity = {
   key: string;
   colour: string;
@@ -294,10 +304,11 @@ export type CursorIdentity = {
   mark: CursorMark | null;
 };
 
-export function cursorIdentity(actor: BrowserActor | null, slot: number, accent: string): CursorIdentity {
-  const colour = cursorColour(slot, accent);
+export function cursorIdentity(actor: BrowserActor | null, seat: CursorSeat, accent: string): CursorIdentity {
+  const colour = cursorColour(seat.slot, accent);
   if (!actor) return { key: "", colour, label: null, agent: null, mark: null };
-  return { key: actor.sessionId, colour, label: actor.label, agent: AGENT_META[actor.agentKind].label, mark: markOf(actor.agentKind) };
+  const agent = AGENT_META[actor.agentKind].label;
+  return { key: `c${seat.slot}`, colour, label: seat.nth > 1 ? `${agent} ${seat.nth}` : agent, agent, mark: markOf(actor.agentKind) };
 }
 
 /**

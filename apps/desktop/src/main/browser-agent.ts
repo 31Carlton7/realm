@@ -1946,7 +1946,7 @@ function formNode(name: CursorFormName): {
  *   - EVERY failure path is swallowed. A failed mark must never fail — or even delay-fail — the act
  *     it decorates.
  */
-export async function markAct(send: CdpSend, action: BrowserAction, accent = DEFAULT_AGENT_ACCENT, who: CursorIdentity = cursorIdentity(null, 0, accent)): Promise<void> {
+export async function markAct(send: CdpSend, action: BrowserAction, accent = DEFAULT_AGENT_ACCENT, who: CursorIdentity = cursorIdentity(null, { slot: 0, nth: 1 }, accent)): Promise<void> {
   try {
     const ringRef = highlightTargetRef(action);
     const cursor = cursorTargetFor(action);

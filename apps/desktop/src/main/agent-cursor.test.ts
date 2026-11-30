@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { browserActorLabel } from "@realm/contracts";
 import { AGENT_CURSOR, AGENT_CURSOR_FORMS, AGENT_CURSOR_PALETTE, AGENT_MOTION, CURSOR_FORM_FOR_CSS, CursorSlots, cursorColour, cursorIdentity, frameLabel, type CursorFormName } from "./agent-cursor";
 import { LINGER_MS } from "./computer-driving";
 
@@ -190,11 +189,11 @@ describe("one cursor per session: colours, slots and the frame's line", () => {
   it("hands each session its own slot and keeps it for as long as its cursor is up", () => {
     let t = 0;
     const slots = new CursorSlots(() => t);
-    expect(slots.take("a")).toBe(0);
-    expect(slots.take("b")).toBe(1);
+    expect(slots.take("a").slot).toBe(0);
+    expect(slots.take("b").slot).toBe(1);
     t += AGENT_CURSOR.idleMs - 1;
-    expect(slots.take("a")).toBe(0);
-    expect(slots.take("c")).toBe(2);
+    expect(slots.take("a").slot).toBe(0);
+    expect(slots.take("c").slot).toBe(2);
   });
 
   it("gives a slot back once its cursor has idled out and faded, and not a moment before", () => {
@@ -205,10 +204,26 @@ describe("one cursor per session: colours, slots and the frame's line", () => {
     // Still fading on the page: a newcomer must not take the accent from under it.
     t = AGENT_CURSOR.idleMs + AGENT_MOTION.fastMs - 1;
     slots.take("b");
-    expect(slots.take("c")).toBe(2);
+    expect(slots.take("c").slot).toBe(2);
     // Gone now: the lowest free slot, the accent, goes to whoever arrives next.
     t += 2;
-    expect(slots.take("d")).toBe(0);
+    expect(slots.take("d").slot).toBe(0);
+  });
+
+  it("counts each agent's sessions on a page, and a number comes free when its cursor idles out", () => {
+    let t = 0;
+    const slots = new CursorSlots(() => t);
+    expect(slots.take("a", "claude").nth).toBe(1);
+    expect(slots.take("b", "codex").nth).toBe(1);
+    expect(slots.take("c", "claude").nth).toBe(2);
+    // A session keeps its number for as long as its cursor is up.
+    expect(slots.take("c", "claude").nth).toBe(2);
+    t = AGENT_CURSOR.idleMs - 1;
+    slots.take("c", "claude");
+    t = AGENT_CURSOR.idleMs + AGENT_MOTION.fastMs + 1;
+    // "a" has gone, so the next Claude session is the first again while "c" stays the second.
+    expect(slots.take("d", "claude").nth).toBe(1);
+    expect(slots.take("c", "claude").nth).toBe(2);
   });
 
   it("names who is driving, in the order they arrived", () => {
@@ -220,13 +235,14 @@ describe("one cursor per session: colours, slots and the frame's line", () => {
     expect(frameLabel([])).toBe("An agent is using this page");
   });
 
-  it("wears the agent's mark and its pill words, and an act nobody named draws the cursor alone", () => {
-    const claude = cursorIdentity({ sessionId: "s1", agentKind: "claude", label: browserActorLabel("claude", " checkout ") }, 1, ACCENT);
-    expect(claude).toMatchObject({ key: "s1", label: "Claude · checkout", agent: "Claude", colour: cursorColour(1, ACCENT) });
+  it("wears the agent's mark and its name, numbered past the first, and an act nobody named draws the cursor alone", () => {
+    const claude = cursorIdentity({ sessionId: "s1", agentKind: "claude" }, { slot: 1, nth: 1 }, ACCENT);
+    expect(claude).toMatchObject({ key: "c1", label: "Claude", agent: "Claude", colour: cursorColour(1, ACCENT) });
     expect(claude.mark?.paths.length).toBeGreaterThan(0);
+    expect(cursorIdentity({ sessionId: "s3", agentKind: "claude" }, { slot: 2, nth: 2 }, ACCENT)).toMatchObject({ label: "Claude 2", agent: "Claude" });
     // The fake agent has only a stroke glyph, so its pill carries words and no mark.
-    expect(cursorIdentity({ sessionId: "s2", agentKind: "fake", label: browserActorLabel("fake", "") }, 2, ACCENT))
+    expect(cursorIdentity({ sessionId: "s2", agentKind: "fake" }, { slot: 2, nth: 1 }, ACCENT))
       .toMatchObject({ label: "Fake agent", mark: null });
-    expect(cursorIdentity(null, 0, ACCENT)).toEqual({ key: "", colour: ACCENT, label: null, agent: null, mark: null });
+    expect(cursorIdentity(null, { slot: 0, nth: 1 }, ACCENT)).toEqual({ key: "", colour: ACCENT, label: null, agent: null, mark: null });
   });
 });

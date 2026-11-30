@@ -51,7 +51,7 @@ import { homedir } from "node:os";
 import { MachinesStore } from "./store/machines";
 import { SimulatorsStore } from "./store/simulators";
 import { ImageStore } from "./machines/images";
-import { AGENT_LOGIN_HINTS, browserActorLabel, DEFAULT_PERMISSION_MODE_KEY, EVENT_RETENTION_EVERY_HOURS, GOAL_PROVIDER_NAME, GuestSpecSchema, POWER_PREVENT_SLEEP_KEY, goalToolWireName, type GuestSpec } from "@realm/contracts";
+import { AGENT_LOGIN_HINTS, DEFAULT_PERMISSION_MODE_KEY, EVENT_RETENTION_EVERY_HOURS, GOAL_PROVIDER_NAME, GuestSpecSchema, POWER_PREVENT_SLEEP_KEY, goalToolWireName, type GuestSpec } from "@realm/contracts";
 import { QemuManager } from "./machines/qemu-manager";
 import { createDocsAgentProvider } from "./documents/agent-tools";
 import { TextExtractor } from "./documents/text-extract";
@@ -1610,7 +1610,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     transcript: { note: (sessionId, ev) => sessionService?.publishServerEvent(sessionId, ev) },
     actorOf: (sessionId) => {
       const s = sessionsStore.get(sessionId);
-      return s ? { sessionId, agentKind: s.agentKind, label: browserActorLabel(s.agentKind, s.title) } : null;
+      return s ? { sessionId, agentKind: s.agentKind } : null;
     },
   }));
   // Plan 20's interjection. `delegated` fans across all THREE registries: a delegated child of any
