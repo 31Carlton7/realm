@@ -190,6 +190,20 @@ export class ElectronRelay {
     }).catch(() => {});
   }
 
+  /** A new largest size for the picture, as the pane showing it was resized. Each screencast running
+   *  is stopped and started again: a start is what makes Chromium send the page as it stands, so a
+   *  still page comes at the new size at once rather than at its next paint. One that is not running
+   *  takes the size when it next starts. */
+  resize(size: { maxWidth: number; maxHeight: number }): void {
+    if (size.maxWidth === this.opts.maxWidth && size.maxHeight === this.opts.maxHeight) return;
+    this.opts.maxWidth = size.maxWidth;
+    this.opts.maxHeight = size.maxHeight;
+    if (this.ended) return;
+    const restart = (page: CdpPage) => { void page.send("Page.stopScreencast").catch(() => {}); this.startScreencast(page); };
+    if (this.windowCasting) restart(this.cdp);
+    for (const child of this.children.values()) if (child.casting) restart(child.cdp);
+  }
+
   /** Each screencast runs only while someone can see it, as a screencast with no client still costs
    *  the app most of a core on moving content: the window's while any client is connected, a child's
    *  while a layers client is (the MJPEG picture has no children in it). */

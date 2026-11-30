@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { WebSocketServer, type WebSocket } from "ws";
-import { newId, ViewerOpenSchema, type Viewer, type ViewerOpen } from "@realm/contracts";
+import { newId, ViewerOpenSchema, ViewerResizeSchema, type Viewer, type ViewerOpen, type ViewerResize } from "@realm/contracts";
 import { NotFoundError, RpcError } from "../store/rows";
 import { originAllowed } from "../rpc/server";
 import { CDP_TIMEOUT_MS, ElectronRelay } from "./electron-relay";
@@ -123,6 +123,13 @@ export class ViewerService {
     }
     viewer.status = "live";
     return { ...viewer };
+  }
+
+  resize(input: ViewerResize): void {
+    const { viewerId, maxWidth, maxHeight } = ViewerResizeSchema.parse(input);
+    const entry = this.viewers.get(viewerId);
+    if (!entry) throw new NotFoundError("viewer", viewerId);
+    entry.relay.resize({ maxWidth, maxHeight });
   }
 
   list(): Viewer[] {

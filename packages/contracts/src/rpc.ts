@@ -46,7 +46,7 @@ import { MAX_SESSION_REFS, SessionRefSchema } from "./session-refs";
 import { MAX_MENTION_REFS, MENTION_FILES_LIMIT, MentionRefSchema } from "./mention-refs";
 import { SIMULATOR_CA_DEBUG, SimulatorActSchema, SimulatorAppSchema, SimulatorAxTreeSchema, SimulatorDeviceSchema, SimulatorEventSchema, SimulatorSchema, SimulatorStateSchema, SimulatorPlatformSchema, SimulatorUiStateSchema } from "./simulator";
 import { GoalSchema, GoalStatusSchema } from "./goal";
-import { ViewerOpenSchema, ViewerSchema } from "./viewer";
+import { HiddenAppInfoSchema, HiddenAppLaunchSchema, ViewerOpenSchema, ViewerResizeSchema, ViewerSchema } from "./viewer";
 import { UnlockedEggPackSchema } from "./egg-pack";
 import { FailoverPolicySchema } from "./failover";
 import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema } from "./session-move";
@@ -806,6 +806,12 @@ export const Methods = {
   "viewers.open": { params: ViewerOpenSchema, result: z.object({ viewer: ViewerSchema }) },
   "viewers.list": { params: z.object({}), result: z.object({ viewers: z.array(ViewerSchema) }) },
   "viewers.close": { params: z.object({ viewerId: IdSchema }), result: z.object({ ok: z.literal(true) }) },
+  /** The screencast scaled to a pane's new size; the pane sends it whenever it resizes. */
+  "viewers.resize": { params: ViewerResizeSchema, result: z.object({ ok: z.literal(true) }) },
+  /** The quiet apps Realm launched and that are still running, for a pane to choose from. */
+  "viewers.apps": { params: z.object({}), result: z.object({ apps: z.array(HiddenAppInfoSchema) }) },
+  /** Runs an Electron app quietly (no window, no Dock icon, no focus), for a viewer to show. */
+  "viewers.launch": { params: HiddenAppLaunchSchema, result: z.object({ app: HiddenAppInfoSchema }) },
   /** The device's own settings, read fresh: appearance, text size, the accessibility switches. */
   "simulators.ui": { params: z.object({ simulatorId: IdSchema }), result: z.object({ ui: SimulatorUiStateSchema }) },
   /** Set one, and answer with what the device reports afterwards — never with the value that was

@@ -168,6 +168,32 @@ describe("ViewerService (electron)", () => {
     expect(viewers.list()).toEqual([viewer]);
   });
 
+  it("starts the screencast again at a pane's new size, and only when the size changed", async () => {
+    const { cdp, viewer, viewers } = await setup();
+    await watching(viewer.streamUrl);
+    await cdp.waitFor("Page.startScreencast");
+    viewers.resize({ viewerId: viewer.id, maxWidth: 1280, maxHeight: 720 });
+    viewers.resize({ viewerId: viewer.id, maxWidth: 640, maxHeight: 900 });
+    const starts = await cdp.waitFor("Page.startScreencast", 2);
+    expect(starts[1]!.params).toMatchObject({ maxWidth: 640, maxHeight: 900 });
+    // Stopped first: a start is what sends a still page's frame at the new size.
+    const order = cdp.calls.map((c) => c.method).filter((m) => m.endsWith("Screencast"));
+    expect(order).toEqual(["Page.startScreencast", "Page.stopScreencast", "Page.startScreencast"]);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(cdp.calls.filter((c) => c.method === "Page.startScreencast")).toHaveLength(2);
+    expect(() => viewers.resize({ viewerId: "01JNOSUCHVIEWERAAAAAAAAAAA", maxWidth: 1, maxHeight: 1 })).toThrow(/viewer/);
+  });
+
+  it("holds a size sent while nobody watches for the screencast's next start", async () => {
+    const { cdp, viewer, viewers } = await setup();
+    viewers.resize({ viewerId: viewer.id, maxWidth: 500, maxHeight: 400 });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(cdp.calls.filter((c) => c.method === "Page.startScreencast")).toHaveLength(0);
+    await watching(viewer.streamUrl);
+    const [start] = await cdp.waitFor("Page.startScreencast");
+    expect(start!.params).toMatchObject({ maxWidth: 500, maxHeight: 400 });
+  });
+
   it("attaches to the page target named by id, or else the first page, at the frame rate asked for", async () => {
     const { cdp, apps, app } = await setup();
     const viewers = new ViewerService({ apps });

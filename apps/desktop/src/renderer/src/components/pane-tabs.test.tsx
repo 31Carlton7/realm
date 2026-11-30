@@ -322,7 +322,7 @@ describe("the strip's +", () => {
     fireEvent.click(screen.getByRole("button", { name: "New tab" }));
     const rows = within(await screen.findByRole("menu", { name: "New tab" })).getAllByRole("menuitem");
     const named = rows.map((r) => [r.querySelector(".menu-label")!.textContent, r.querySelector(".menu-kbd")?.textContent ?? null]);
-    expect(named.slice(2)).toEqual([["Documents", "⌘P"], ["Terminal", "⌘⌥T"], ["Agents", null], ["Simulator", null], ["Machine", null]]);
+    expect(named.slice(2)).toEqual([["Documents", "⌘P"], ["Terminal", "⌘⌥T"], ["Agents", null], ["Simulator", null], ["Machine", null], ["App", null]]);
   });
 
   it.each([
@@ -342,6 +342,16 @@ describe("the strip's +", () => {
     fireEvent.click(within(await screen.findByRole("menu", { name: "New tab" })).getByRole("menuitem", { name: new RegExp(`^${row}`) }));
     await waitFor(() => expect(api.calls).toContain(call));
     await waitFor(() => expect(store.getState().items.find((i) => i.id === side(store).itemId)?.kind).toBe(kind));
+    expect(store.getState().focusedLeafId).toBe(side(store).id);
+  });
+
+  it("opens App as a tab of THIS strip, with the keyboard, on a pane of its own", async () => {
+    const { api, store } = await mount();
+    store.getState().focusLeaf(findLeafOfItem(store.getState().layout!, "i-lead")!.id);
+    fireEvent.click(screen.getByRole("button", { name: "New tab" }));
+    fireEvent.click(within(await screen.findByRole("menu", { name: "New tab" })).getByRole("menuitem", { name: /^App/ }));
+    await waitFor(() => expect(api.calls.some((c) => c.startsWith("createItem:s1|viewer|"))).toBe(true));
+    await waitFor(() => expect(store.getState().items.find((i) => i.id === side(store).itemId)?.kind).toBe("viewer"));
     expect(store.getState().focusedLeafId).toBe(side(store).id);
   });
 
