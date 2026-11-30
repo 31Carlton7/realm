@@ -1,4 +1,4 @@
-import { BrowserActorSchema, NO_AGENT_ATTR, type BrowserAction, type BrowserActResult, type BrowserSnapshotResult, type BrowserSnapshotScope } from "@realm/contracts";
+import { ActTurns, BrowserActorSchema, NO_AGENT_ATTR, untilDeadline, type BrowserAction, type BrowserActResult, type BrowserSnapshotResult, type BrowserSnapshotScope } from "@realm/contracts";
 import { CursorSlots, cursorIdentity } from "./agent-cursor";
 import { DEFAULT_AGENT_ACCENT, buildSnapshot, markAct, performAct, type CdpSend, type SnapshotIndex } from "./browser-agent";
 
@@ -55,6 +55,10 @@ export type AppDriveDeps = {
  *  it is over in a moment, and trying again afterwards is exactly right. */
 export const PICKING_REFUSAL = "the user is pointing at a part of Realm's window for their prompt, and nothing in it can be pressed until they have — try again in a moment.";
 
+/** One window, so one queue of turns. */
+const WINDOW = "window";
+const TURN_EXPIRED = "another act on Realm's window has not finished, and this act's time ran out while it waited its turn, so nothing was done";
+
 export class AppDriveHost {
   /** The previous snapshot's fingerprints, so `*[new]` markers mean the same thing here as in a
    *  page. One window, so one index — unlike the browser host, which keys them per view. */
@@ -62,6 +66,9 @@ export class AppDriveHost {
   private accent = DEFAULT_AGENT_ACCENT;
   /** Which colour each session's cursor holds in this window, as the browser host keeps per page. */
   private readonly cursorSlots = new CursorSlots();
+  /** Acts on the window take turns, as acts on a page do: a second session's scroll landing between
+   *  another's geometry read and its click would send that click somewhere else. */
+  private readonly turns = new ActTurns(TURN_EXPIRED);
 
   constructor(private readonly d: AppDriveDeps) {}
 
@@ -77,29 +84,32 @@ export class AppDriveHost {
    *  blue, which is what `DEFAULT_AGENT_ACCENT` is for. */
   setAccent(accent: string): void { this.accent = accent; }
 
-  /** `actor` is the session acting, as the server sent it; one it could not name is drawn unnamed. */
-  async act(action: BrowserAction, actor?: unknown): Promise<BrowserActResult> {
-    if (this.d.picking?.()) return { ok: false, error: PICKING_REFUSAL };
-    const cdp = this.require();
-    const ref = refOf(action);
-    // A key with no ref lands on whatever has focus — so Tab, Tab, Return would press a protected
-    // button without ever naming it. Asked of the focused element instead.
-    const forbidden = ref !== null ? await forbiddenAncestor(cdp.send, ref) : action.kind === "key" ? await forbiddenFocus(cdp.send) : null;
-    if (forbidden) {
-      return {
-        ok: false,
-        refused: "realm_protected",
-        error:
-          `that element is inside Realm's ${forbidden}, which no agent may act in. `
-          + "Realm never lets an agent answer its own permission request. Say what you need in your reply and let the user click it.",
-      };
-    }
-    // The mark first, then the act, exactly as the browser path orders them: the press flash is what
-    // marks the moment, so drawing after would depict the act late.
+  /** `actor` is the session acting, as the server sent it; one it could not name is drawn unnamed.
+   *  `deadline` is when the server stops waiting, which bounds this act's turn and every send in it. */
+  async act(action: BrowserAction, actor?: unknown, deadline?: number): Promise<BrowserActResult> {
     const parsed = BrowserActorSchema.safeParse(actor);
     const who = parsed.success ? parsed.data : null;
-    await markAct(cdp.send, action, this.accent, cursorIdentity(who, this.cursorSlots.take(who?.sessionId ?? ""), this.accent));
-    return performAct(cdp.send, action);
+    return this.turns.take(WINDOW, deadline, async () => {
+      if (this.d.picking?.()) return { ok: false, error: PICKING_REFUSAL };
+      const send = untilDeadline(this.require().send, deadline);
+      const ref = refOf(action);
+      // A key with no ref lands on whatever has focus — so Tab, Tab, Return would press a protected
+      // button without ever naming it. Asked of the focused element instead.
+      const forbidden = ref !== null ? await forbiddenAncestor(send, ref) : action.kind === "key" ? await forbiddenFocus(send) : null;
+      if (forbidden) {
+        return {
+          ok: false,
+          refused: "realm_protected",
+          error:
+            `that element is inside Realm's ${forbidden}, which no agent may act in. `
+            + "Realm never lets an agent answer its own permission request. Say what you need in your reply and let the user click it.",
+        };
+      }
+      // The mark first, then the act, exactly as the browser path orders them: the press flash is what
+      // marks the moment, so drawing after would depict the act late.
+      await markAct(send, action, this.accent, cursorIdentity(who, this.cursorSlots.take(who?.sessionId ?? "", who?.agentKind), this.accent));
+      return performAct(send, action);
+    });
   }
 
   /** The window went away (closed, or never opened). The next snapshot starts fresh. */

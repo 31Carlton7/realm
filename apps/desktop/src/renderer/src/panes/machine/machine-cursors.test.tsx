@@ -15,8 +15,8 @@ vi.mock("../../rpc/client", () => ({
 
 import { MachineCursors } from "./MachineCursors";
 
-const CLAUDE = { sessionId: "s-claude", agentKind: "claude", label: "Claude · checkout" } as const;
-const CODEX = { sessionId: "s-codex", agentKind: "codex", label: "Codex · docs" } as const;
+const CLAUDE = { sessionId: "s-claude", agentKind: "claude" } as const;
+const CODEX = { sessionId: "s-codex", agentKind: "codex" } as const;
 
 const drive = (p: Partial<EventPayload<"machine.driving">>) =>
   act(() => { for (const l of listeners) l({ spaceId: "sp", machineId: "m1", driving: true, ...p }); });
@@ -35,16 +35,16 @@ describe("each session's cursor on a machine's screen", () => {
     const { container } = mount();
     drive({ actor: CLAUDE, point: { x: 200, y: 100, kind: "click" } });
     drive({ actor: CODEX, point: { x: 1000, y: 800, kind: "click" } });
-    expect(keys(container)).toEqual(["s-claude", "s-codex"]);
-    expect(cursor(container, "s-claude")!.style.translate).toBe("100px 50px");
-    expect(cursor(container, "s-codex")!.style.translate).toBe("500px 400px");
+    expect(keys(container)).toEqual(["c0", "c1"]);
+    expect(cursor(container, "c0")!.style.translate).toBe("100px 50px");
+    expect(cursor(container, "c1")!.style.translate).toBe("500px 400px");
   });
 
   it("places the arrow by its hotspot, so its tip is the pixel the input went to", () => {
     const { container } = mount();
     drive({ actor: CLAUDE, point: { x: 2, y: 2, kind: "click" } });
     const [hx, hy] = AGENT_CURSOR_FORMS.default.hot;
-    expect(cursor(container, "s-claude")!.style.margin).toBe(`${-hy}px 0px 0px ${-hx}px`);
+    expect(cursor(container, "c0")!.style.margin).toBe(`${-hy}px 0px 0px ${-hx}px`);
   });
 
   it("keeps the accent for the first session and gives the next the palette's first colour", () => {
@@ -52,18 +52,28 @@ describe("each session's cursor on a machine's screen", () => {
     const { container } = mount();
     drive({ actor: CLAUDE, point: { x: 1, y: 1, kind: "click" } });
     drive({ actor: CODEX, point: { x: 1, y: 1, kind: "click" } });
-    expect(cursor(container, "s-claude")!.dataset.hue).toBeUndefined();
-    expect(cursor(container, "s-codex")!.dataset.hue).toBe("violet");
+    expect(cursor(container, "c0")!.dataset.hue).toBeUndefined();
+    expect(cursor(container, "c1")!.dataset.hue).toBe("violet");
   });
 
   it("wears the agent's mark and its pill words beside the glyph, clear of the hotspot", () => {
     const { container } = mount();
     drive({ actor: CODEX, point: { x: 1, y: 1, kind: "click" } });
-    const pill = cursor(container, "s-codex")!.querySelector<HTMLElement>(".machine-cursor-pill")!;
-    expect(pill.textContent).toBe("Codex · docs");
+    const pill = cursor(container, "c0")!.querySelector<HTMLElement>(".machine-cursor-pill")!;
+    expect(pill.textContent).toBe("Codex");
     expect(pill.querySelector(".machine-cursor-mark path")).not.toBeNull();
     const [left, top] = pillOffset(AGENT_CURSOR_FORMS.default);
     expect([pill.style.left, pill.style.top]).toEqual([`${left}px`, `${top}px`]);
+  });
+
+  it("draws no session id or title, and numbers a second session of one agent", () => {
+    // THE MUTANT: mark the node with the session's id, or take a seat with no agent. The id is then in
+    // the window's DOM, or two Claude sessions on one screen both read "Claude".
+    const { container } = mount();
+    drive({ actor: { ...CLAUDE, label: "Claude · secret plans" } as never, point: { x: 1, y: 1, kind: "click" } });
+    drive({ actor: { sessionId: "s-claude-2", agentKind: "claude" }, point: { x: 9, y: 9, kind: "click" } });
+    expect([...container.querySelectorAll(".machine-cursor-name")].map((n) => n.textContent)).toEqual(["Claude", "Claude 2"]);
+    expect(container.innerHTML).not.toMatch(/s-claude|secret plans/);
   });
 
   it("draws an act nobody named as a cursor with no pill", () => {
@@ -81,10 +91,10 @@ describe("each session's cursor on a machine's screen", () => {
     act(() => { vi.advanceTimersByTime(1000); });
     drive({ actor: CODEX, point: { x: 9, y: 9, kind: "click" } });
     act(() => { vi.advanceTimersByTime(AGENT_CURSOR.idleMs - 1000); });
-    expect(cursor(container, "s-claude")!.dataset.leaving).toBe("true");
-    expect(cursor(container, "s-codex")!.dataset.leaving).toBeUndefined();
+    expect(cursor(container, "c0")!.dataset.leaving).toBe("true");
+    expect(cursor(container, "c1")!.dataset.leaving).toBeUndefined();
     act(() => { vi.advanceTimersByTime(AGENT_MOTION.fastMs); });
-    expect(keys(container)).toEqual(["s-codex"]);
+    expect(keys(container)).toEqual(["c1"]);
     act(() => { vi.advanceTimersByTime(1000); });
     expect(keys(container)).toEqual([]);
   });
@@ -96,7 +106,7 @@ describe("each session's cursor on a machine's screen", () => {
     act(() => { vi.advanceTimersByTime(AGENT_CURSOR.idleMs - 100); });
     drive({ actor: CLAUDE, point: { x: 5, y: 5, kind: "click" } });
     act(() => { vi.advanceTimersByTime(100 + AGENT_MOTION.fastMs); });
-    expect(keys(container)).toEqual(["s-claude"]);
+    expect(keys(container)).toEqual(["c0"]);
   });
 
   it("a key keeps a cursor already up, at its point, and draws none where there was none", () => {
@@ -107,16 +117,16 @@ describe("each session's cursor on a machine's screen", () => {
     act(() => { vi.advanceTimersByTime(AGENT_CURSOR.idleMs - 100); });
     drive({ actor: CLAUDE });
     act(() => { vi.advanceTimersByTime(200); });
-    expect(cursor(container, "s-claude")!.style.translate).toBe("100px 50px");
-    expect(cursor(container, "s-claude")!.dataset.leaving).toBeUndefined();
+    expect(cursor(container, "c0")!.style.translate).toBe("100px 50px");
+    expect(cursor(container, "c0")!.dataset.leaving).toBeUndefined();
   });
 
   it("presses on a click and not on a scroll", () => {
     const { container } = mount();
     drive({ actor: CLAUDE, point: { x: 1, y: 1, kind: "scroll" } });
-    expect(cursor(container, "s-claude")!.querySelector("svg")!.dataset.press).toBeUndefined();
+    expect(cursor(container, "c0")!.querySelector("svg")!.dataset.press).toBeUndefined();
     drive({ actor: CLAUDE, point: { x: 1, y: 1, kind: "click" } });
-    expect(cursor(container, "s-claude")!.querySelector("svg")!.dataset.press).toBe("true");
+    expect(cursor(container, "c0")!.querySelector("svg")!.dataset.press).toBe("true");
   });
 
   it("ignores another machine's acts and an act settling", () => {

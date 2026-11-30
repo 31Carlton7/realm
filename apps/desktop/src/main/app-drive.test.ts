@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BrowserAction } from "@realm/contracts";
 import { AppDriveHost, PICKING_REFUSAL } from "./app-drive";
 import { cursorColour } from "./agent-cursor";
@@ -86,8 +86,9 @@ describe("AppDriveHost draws each session's own cursor", () => {
     });
     return { drive, scripts };
   };
-  const claude = { sessionId: "s-claude", agentKind: "claude", label: "Claude · settings" };
-  const codex = { sessionId: "s-codex", agentKind: "codex", label: "Codex · themes" };
+  const claude = { sessionId: "s-claude", agentKind: "claude" };
+  const claude2 = { sessionId: "s-claude-2", agentKind: "claude" };
+  const codex = { sessionId: "s-codex", agentKind: "codex" };
 
   it("names the session's cursor and pill, and gives a second session a palette colour", async () => {
     // THE MUTANT: drop the actor on the way to `markAct`. Every app_act is then one unnamed cursor in
@@ -97,11 +98,22 @@ describe("AppDriveHost draws each session's own cursor", () => {
     await drive.act(SCROLL, claude);
     await drive.act(SCROLL, codex);
     expect(scripts).toHaveLength(2);
-    expect(scripts[0]).toContain('"s-claude"');
-    expect(scripts[0]).toContain('"Claude · settings"');
+    expect(scripts[0]).toContain('var KEY = "c0";');
+    expect(scripts[0]).toContain('"Claude"');
     expect(scripts[0]).toContain('stroke", "rgb(1, 2, 3)"');
-    expect(scripts[1]).toContain('"Codex · themes"');
+    expect(scripts[1]).toContain('var KEY = "c1";');
+    expect(scripts[1]).toContain('"Codex"');
     expect(scripts[1]).toContain(`stroke", "${cursorColour(1, "rgb(1, 2, 3)")}"`);
+  });
+
+  it("writes no session id or title into the window, and numbers a second session of one agent", async () => {
+    // THE MUTANT: key the cursor by the session's id, or count nothing. The window's DOM then carries
+    // the id, or two Claude sessions wear the same pill.
+    const { drive, scripts } = host();
+    await drive.act(SCROLL, { ...claude, label: "Claude · secret plans" });
+    await drive.act(SCROLL, claude2);
+    for (const script of scripts) expect(script).not.toMatch(/s-claude|secret plans/);
+    expect(scripts[1]).toContain('"Claude 2"');
   });
 
   it("keeps a session's colour across its acts", async () => {
@@ -118,5 +130,90 @@ describe("AppDriveHost draws each session's own cursor", () => {
     await drive.act(SCROLL, { sessionId: 4 });
     expect(scripts[0]).toContain('var KEY = "";');
     expect(scripts[0]).toContain("var LABEL = null");
+  });
+});
+
+/** Acts on the window take turns as acts on a page do, each bounded by the op's deadline. */
+describe("AppDriveHost turns", () => {
+  afterEach(() => { vi.useRealTimers(); });
+  /** A window whose first `Input.dispatch*` (the act itself) waits for the test to let it go. */
+  const host = () => {
+    const sent: { method: string; at: number }[] = [];
+    let release: (() => void) | null = null;
+    let held = false;
+    const drive = new AppDriveHost({
+      attach: () => ({ send: async (method: string) => {
+        sent.push({ method, at: Date.now() });
+        if (method.startsWith("Input.") && !held) { held = true; await new Promise<void>((r) => { release = r; }); }
+        return method === "Page.getLayoutMetrics" ? { cssVisualViewport: { clientWidth: 800, clientHeight: 600, pageX: 0, pageY: 0 } } : {};
+      } }),
+    });
+    return { drive, sent, release: () => release?.() };
+  };
+  const inputs = (sent: { method: string }[]) => sent.filter((s) => s.method.startsWith("Input.")).length;
+
+  it("starts a second session's act only once the first has finished", async () => {
+    // THE MUTANT: no turn. The second session's scroll lands between the first's geometry read and
+    // its click, and the click goes somewhere else.
+    vi.useFakeTimers();
+    const { drive, sent, release } = host();
+    const first = drive.act(SCROLL, undefined, Date.now() + 60_000);
+    await vi.advanceTimersByTimeAsync(0);
+    const before = sent.length;
+    const second = drive.act(SCROLL, undefined, Date.now() + 60_000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent.length).toBe(before);
+    release();
+    await first;
+    await second;
+    expect(inputs(sent)).toBe(2);
+  });
+
+  it("refuses an act still queued at its own deadline, and it never reaches the window", async () => {
+    // THE MUTANT: wait for the turn with no bound. A click that opens a modal in the window holds the
+    // next act until the server has already told its agent it failed, and then it fires anyway.
+    vi.useFakeTimers();
+    const { drive, sent } = host();
+    void drive.act(SCROLL, undefined, Date.now() + 60_000);
+    await vi.advanceTimersByTimeAsync(0);
+    const before = sent.length;
+    const late = drive.act(SCROLL, undefined, Date.now() + 1000);
+    const settled = expect(late).rejects.toThrow("time ran out while it waited its turn");
+    await vi.advanceTimersByTimeAsync(1001);
+    await settled;
+    expect(sent.length).toBe(before);
+  });
+
+  it("hands the window on at the holder's deadline", async () => {
+    // THE MUTANT: hand the turn on only when the act settles. An act that never settles then holds
+    // the window for good.
+    vi.useFakeTimers();
+    const { drive, sent } = host();
+    void drive.act(SCROLL, undefined, Date.now() + 1000);
+    await vi.advanceTimersByTimeAsync(0);
+    const next = drive.act(SCROLL, undefined, Date.now() + 60_000);
+    await vi.advanceTimersByTimeAsync(1001);
+    expect((await next).ok).toBe(true);
+    expect(inputs(sent)).toBe(2);
+  });
+
+  it("sends nothing more once an act's time has run out part-way", async () => {
+    // THE MUTANT: hand `markAct` and `performAct` the raw send. An act stalled past its deadline then
+    // carries on into the window after its agent was told it failed.
+    vi.useFakeTimers();
+    let stall: (() => void) | null = null;
+    const sent: string[] = [];
+    const drive = new AppDriveHost({
+      attach: () => ({ send: async (method: string) => {
+        sent.push(method);
+        if (sent.length === 1) await new Promise<void>((r) => { stall = r; });
+        return method === "Page.getLayoutMetrics" ? { cssVisualViewport: { clientWidth: 800, clientHeight: 600, pageX: 0, pageY: 0 } } : {};
+      } }),
+    });
+    const act = drive.act(SCROLL, undefined, Date.now() + 1000);
+    await vi.advanceTimersByTimeAsync(1001);
+    stall!();
+    await act.catch(() => {});
+    expect(sent).toHaveLength(1);
   });
 });

@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MACHINE_PROVIDER_NAME, type BrowserActor, type Machine, type MachineState, type VmAction } from "@realm/contracts";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { createMachineAgentProvider, describeAct } from "./agent-tools";
+import { ACT_TURN_MS, createMachineAgentProvider, describeAct } from "./agent-tools";
 import type { MachineDriver, DriverFrame } from "./driver";
 
 /**
@@ -308,7 +308,7 @@ describe("what the card says", () => {
 });
 
 describe("every act names the session it is for, so the pane draws that session's own cursor", () => {
-  const actor: BrowserActor = { sessionId: "sess1", agentKind: "claude", label: "Claude · checkout" };
+  const actor: BrowserActor = { sessionId: "sess1", agentKind: "claude" };
   const actorOf = (id: string) => (id === "sess1" ? actor : null);
   const lit = (h: ReturnType<typeof harness>) => h.events.find((e) => e.name === "machine.driving")!.payload as Record<string, unknown>;
 
@@ -332,5 +332,83 @@ describe("every act names the session it is for, so the pane draws that session'
     const h = harness({ actorOf: () => null });
     await h.call("vm_act", { machineId: "m1", action: { kind: "click", x: 1, y: 1 } });
     expect(lit(h).actor).toBeUndefined();
+  });
+});
+
+/** A driver whose acts each wait for the test to let them finish, so a turn can be held open. */
+function heldDriver() {
+  const started: string[] = [];
+  const release: (() => void)[] = [];
+  const driver: MachineDriver = {
+    screenshot: async () => ({ data: PNG, width: 1440, height: 900, imageWidth: 1440, imageHeight: 900 }),
+    act: (a) => new Promise((resolve) => { started.push(a.kind === "type" ? a.text : a.kind); release.push(() => resolve("done")); }),
+    close: () => {},
+  };
+  return { driver, started, release };
+}
+
+describe("acts on one machine take turns, each bounded by its deadline", () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const flush = () => vi.advanceTimersByTimeAsync(0);
+
+  it("starts a second session's act only once the first has finished", async () => {
+    // THE MUTANT: no turn. Two sessions typing at once interleave their keystrokes in the guest.
+    vi.useFakeTimers();
+    const held = heldDriver();
+    const h = harness({ driver: held.driver });
+    const first = h.call("vm_act", { machineId: "m1", action: { kind: "type", text: "abc" } });
+    const second = h.call("vm_act", { machineId: "m1", action: { kind: "type", text: "xyz" } });
+    await flush();
+    expect(held.started).toEqual(["abc"]);
+    held.release[0]!();
+    await first;
+    await flush();
+    expect(held.started).toEqual(["abc", "xyz"]);
+    held.release[1]!();
+    expect((await second).isError).toBeFalsy();
+  });
+
+  it("hands the turn on at the deadline, so an act that never settles holds the next one only that long", async () => {
+    // THE MUTANT: an unbounded turn. A guest that stops answering holds every later act until it
+    // wakes, and then they all land at once, each already reported to its agent as failed.
+    vi.useFakeTimers();
+    const held = heldDriver();
+    const h = harness({ driver: held.driver });
+    void h.call("vm_act", { machineId: "m1", action: { kind: "type", text: "abc" } });
+    await vi.advanceTimersByTimeAsync(ACT_TURN_MS - 1000);
+    const third = h.call("vm_act", { machineId: "m1", action: { kind: "type", text: "xyz" } });
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(held.started).toEqual(["abc", "xyz"]);
+    held.release[1]!();
+    expect((await third).isError).toBeFalsy();
+  });
+
+  it("moves a session's cursor when its turn comes, not when it joins the queue", async () => {
+    vi.useFakeTimers();
+    const held = heldDriver();
+    const h = harness({ driver: held.driver });
+    void h.call("vm_act", { machineId: "m1", action: { kind: "click", x: 1, y: 1 } });
+    void h.call("vm_act", { machineId: "m1", action: { kind: "click", x: 9, y: 9 } });
+    await flush();
+    const lit = () => h.events.filter((e) => e.name === "machine.driving" && (e.payload as { driving: boolean }).driving);
+    expect(lit()).toHaveLength(1);
+    held.release[0]!();
+    await flush();
+    expect(lit()).toHaveLength(2);
+  });
+
+  it("keeps each machine's turns its own", async () => {
+    vi.useFakeTimers();
+    const held = heldDriver();
+    const rows = ["m1", "m2"].map((id) => ({
+      id, spaceId: "s1", name: id, source: "vnc" as const,
+      endpoint: { transport: "tcp" as const, host: "10.0.1.14", port: 5900, path: "/websockify" },
+      hasPassword: false, createdAt: 0, updatedAt: 0,
+    }));
+    const h = harness({ driver: held.driver, machines: rows });
+    void h.call("vm_act", { machineId: "m1", action: { kind: "type", text: "abc" } });
+    void h.call("vm_act", { machineId: "m2", action: { kind: "type", text: "xyz" } });
+    await flush();
+    expect(held.started).toEqual(["abc", "xyz"]);
   });
 });

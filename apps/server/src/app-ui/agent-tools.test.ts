@@ -126,7 +126,7 @@ describe("acting", () => {
 });
 
 describe("every act names the session it is for, so main draws that session's own cursor", () => {
-  const actor = { sessionId: SESSION, agentKind: "codex" as const, label: "Codex · settings" };
+  const actor = { sessionId: SESSION, agentKind: "codex" as const };
 
   it("sends the calling session's actor with app_act", async () => {
     const { calls, call } = setup({ actorOf: (id) => (id === SESSION ? actor : null) });

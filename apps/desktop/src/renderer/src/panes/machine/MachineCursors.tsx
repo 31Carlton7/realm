@@ -9,6 +9,8 @@ import { AGENT_CURSOR, AGENT_CURSOR_FORMS, AGENT_MOTION, CursorSlots, cursorHue,
  * On a page the cursor is injected over CDP; here the screen is a canvas in Realm's own window, so it
  * is an ordinary overlay, read from the same table (`agent-cursor.ts`): the arrow, its hotspot, the
  * slot a session holds and the colour that slot takes, the pill's words and mark, and the idle-out.
+ * The same rule as a page, too: nothing drawn names the session. The node is marked with its slot,
+ * and the pill says "Claude" or "Claude 2", never the session's title or id.
  * The colours themselves live in `styles.css`, keyed by the palette's word, and `styles.test.ts`
  * holds them equal to the table.
  *
@@ -55,12 +57,12 @@ export function MachineCursors({ machineId, framebuffer, size }: {
         const was = s[key];
         // A key or typed text has no point: it keeps a cursor already up, and draws none of its own.
         if (!point && (!was || was.leaving)) return s;
-        const slot = slots.current.take(key);
-        const who = cursorIdentity(p.actor ?? null, slot, "");
+        const seat = slots.current.take(key, p.actor?.agentKind);
+        const who = cursorIdentity(p.actor ?? null, seat, "");
         return {
           ...s,
           [key]: {
-            who, hue: cursorHue(slot),
+            who, hue: cursorHue(seat.slot),
             x: point?.x ?? was!.x, y: point?.y ?? was!.y,
             presses: (was?.presses ?? 0) + (point?.kind === "click" ? 1 : 0),
             leaving: false,
@@ -77,7 +79,7 @@ export function MachineCursors({ machineId, framebuffer, size }: {
   return (
     <div className="machine-cursors" aria-hidden>
       {Object.entries(shown).map(([key, c]) => (
-        <div key={key} className="machine-cursor" data-actor={key} data-hue={c.hue ?? undefined} data-leaving={c.leaving || undefined}
+        <div key={key} className="machine-cursor" data-actor={c.who.key} data-hue={c.hue ?? undefined} data-leaving={c.leaving || undefined}
           style={{
             width: FORM.box[0], height: FORM.box[1], margin: `${-FORM.hot[1]}px 0 0 ${-FORM.hot[0]}px`,
             translate: `${c.x * sx}px ${c.y * sy}px`,
