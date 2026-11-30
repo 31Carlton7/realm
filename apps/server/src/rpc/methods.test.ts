@@ -675,6 +675,24 @@ describe("the page about you over rpc", () => {
   });
 });
 
+describe("a session's harness agents over rpc", () => {
+  it("sessions.harnessAgents is registered, reads the session's launches before the seq, and refuses a session that is not there", async () => {
+    // The mutant this kills is dropping the `reg(…)` line: the store's tests keep passing, and a long
+    // lead's Agents tab comes back from its one read with an unregistered method.
+    const { c } = await boot();
+    const [personal] = (await c.call("profiles.list", {})).result;
+    const space = (await c.call("spaces.create", { profileId: personal.id, name: "Versed" })).result;
+    const { session } = (await c.call("sessions.create", { spaceId: space.id, agentKind: "claude", title: "Lead" })).result;
+    const log = new SessionEventsStore(app.db);
+    const launched = log.append(session.id, sessionEvent("tool_call", { toolUseId: "a1", name: "Agent", input: { description: "Dig" }, parentToolUseId: null }, 10)).seq;
+    const held = log.append(session.id, sessionEvent("user_message", { text: "Next", attachments: [] }, 11)).seq;
+    const answered = log.append(session.id, sessionEvent("tool_result", { toolUseId: "a1", content: "Found it.", isError: false }, 12)).seq;
+    expect((await c.call("sessions.harnessAgents", { id: session.id, beforeSeq: held })).result.map((e: { seq: number }) => e.seq)).toEqual([launched, answered]);
+    expect((await c.call("sessions.harnessAgents", { id: "01ARZ3NDEKTSV4RRFFQ69G5FAV", beforeSeq: held })).error.code).toBe("NOT_FOUND");
+    c.close();
+  });
+});
+
 describe("saved turns over rpc", () => {
   it("sessions.setSaved keeps a prompt by its event and tells every window; sessions.saved and library.saved read it back", async () => {
     // The mutants this kills are the three `reg(…)` lines and the broadcast: the store's own tests keep

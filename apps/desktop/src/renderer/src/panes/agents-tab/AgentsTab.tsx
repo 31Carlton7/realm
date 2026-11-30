@@ -7,9 +7,9 @@ import { useApp, type DelegableModels } from "../../state/store";
 import type { PaneProps } from "../registry";
 import { AnswerHere } from "../session/AnswerHere";
 import { permissionMark } from "../session/Composer";
-import { harnessAgents, harnessSubagents, type HarnessAgent } from "../session/DelegatedRuns";
+import { harnessSubagents, type HarnessAgent } from "../session/DelegatedRuns";
 import { isPlanDecision } from "../session/PlanCard";
-import { useSessionSubagents } from "../session/session-subagents";
+import { useEarlierAgents, useHarnessAgents, useSessionSubagents } from "../session/session-subagents";
 import { formatDuration } from "../session/tool-group";
 import type { Block } from "../session/transcript-model";
 import { useElapsed } from "../session/use-elapsed";
@@ -65,6 +65,7 @@ export function AgentsTab({ item, visible }: PaneProps) {
   // that is about to start from one whose run is gone. Every later change arrives as a broadcast.
   useEffect(() => { run(() => loadSubagents(leadId)); run(() => refreshDelegatedRuns(leadId)); }, [leadId, loadSubagents, refreshDelegatedRuns, run]);
   useEffect(() => { run(() => hydrateAgentsShown()); }, [hydrateAgentsShown, run]);
+  useEarlierAgents(leadId, visible);
   const known = lead !== undefined;
   useEffect(() => { if (known && !full) run(() => loadSession(leadId)); }, [known, full, leadId, loadSession, run]);
   // And again whenever a child changes state: a wait starting or ending is what moves its spent
@@ -124,7 +125,6 @@ export function AgentsTab({ item, visible }: PaneProps) {
 function SubagentList({ leadId, children, loaded }: { leadId: string; children: readonly DelegatedChild[]; loaded: boolean }) {
   const sessionStatus = useApp((s) => s.sessionStatus);
   const runs = useApp((s) => s.delegatedRuns[leadId]);
-  const leadBlocks = useApp((s) => s.transcripts[leadId]?.t.blocks ?? NO_BLOCKS);
   const older = useApp((s) => (s.subagentsBefore[leadId] ?? null) !== null);
   const unheld = useUnheldSubagents(leadId);
   const loadOlderSubagents = useApp((s) => s.loadOlderSubagents);
@@ -148,7 +148,7 @@ function SubagentList({ leadId, children, loaded }: { leadId: string; children: 
   const leadLive = leadStatus === undefined || leadStatus === "running" || leadStatus === "waiting_permission";
   // The lead's OWN harness sub-agents — Claude's background `Agent` calls — which have no session and
   // so are not among `children`, but are as much this session's sub-agents as those are.
-  const own = useMemo(() => harnessAgents(leadBlocks, leadLive), [leadBlocks, leadLive]);
+  const own = useHarnessAgents(leadId, leadLive);
   type Entry = { startedAt: number; child?: DelegatedChild; harness?: HarnessAgent };
   const stateOf = (e: Entry): SubagentState => e.harness
     ? e.harness.state

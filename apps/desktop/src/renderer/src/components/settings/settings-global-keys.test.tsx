@@ -93,6 +93,17 @@ describe("Settings ▸ Keys ▸ From anywhere", () => {
     expect(within(row("keys-try")).getByText("Right Command")).toBeInTheDocument();
   });
 
+  it("offers Right Control, for keyboards with no Fn and no Right Option", async () => {
+    const { asked } = bridge("active");
+    await mount();
+    expect(within(row("assistant-hold-key")).getAllByRole("radio").map((r) => r.closest("label")!.textContent))
+      .toEqual(["Fn", "Right Option", "Right Command", "Right Control"]);
+    fireEvent.click(holdRadio("Right Control"));
+    await waitFor(() => expect(stored[KEYS_HOLD_KEY]).toBe("rightControl"));
+    expect(asked).toContain("hold:rightControl");
+    expect(within(row("keys-try")).getByText("Right Control")).toBeInTheDocument();
+  });
+
   it("watches while it is on screen and stops when it leaves", async () => {
     const { asked } = bridge("active");
     const view = await mount();

@@ -5,7 +5,7 @@ import type { AddMcpServerInput, AgentProbe, Api, BranchList, CredentialStatus, 
 import { artifactTypeOf, basenameOf, expandCommand, extOf, LIBRARY_ADD_MAX, mimeForPath, nextFireOf, rankPaths, type InstalledApp, type LibraryAddInput, type LibraryAddResult, type MentionRef } from "@realm/contracts";
 import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, ResourcePolicies, ResourceReport, Schedule, SearchResults, UsageDay, UsageRecords, UsageSummary, UsageTotals } from "@realm/contracts";
 import { TEAMMATE_CLOCK_PROMPT, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput } from "@realm/contracts";
-import { PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
+import { HARNESS_AGENT_TOOLS, PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
 import type { TabCard, TabEntry, TabRef } from "@realm/contracts";
 import { RpcError } from "../rpc/client";
 
@@ -1723,6 +1723,23 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       await wait(`sessionEvents:${id}`);
       const kept = (data.sessionEvents[id] ?? []).filter((e) => e.seq < beforeSeq && (!types || types.includes(e.event.type)));
       return kept.slice(Math.max(0, kept.length - limit));
+    },
+    sessionTail: async (id, limit, carriedTypes, carriedLimit) => {
+      calls.push(`sessionTail:${id}`);
+      await wait(`sessionEvents:${id}`);
+      const log = data.sessionEvents[id] ?? [];
+      const carried = log.filter((e) => carriedTypes.includes(e.event.type));
+      return { events: log.slice(Math.max(0, log.length - limit)), carried: carried.slice(Math.max(0, carried.length - carriedLimit)) };
+    },
+    // Mirrors the server: the session's own launches before the seq, and every outcome naming one.
+    sessionHarnessAgents: async (id, beforeSeq) => {
+      calls.push(`sessionHarnessAgents:${id}:${beforeSeq}`);
+      await wait(`sessionHarnessAgents:${id}`);
+      const log = data.sessionEvents[id] ?? [];
+      const launched = new Set(log.flatMap(({ seq, event: e }) => e.type === "tool_call" && seq < beforeSeq && !e.payload.parentToolUseId
+        && (HARNESS_AGENT_TOOLS as readonly string[]).includes(e.payload.name) ? [e.payload.toolUseId] : []));
+      return log.filter(({ seq, event: e }) => e.type === "tool_call" ? seq < beforeSeq && launched.has(e.payload.toolUseId)
+        : (e.type === "tool_result" || e.type === "background_task") && launched.has(e.payload.toolUseId));
     },
     // Mirrors the server: get-or-create, so a second call for the same session returns the same trio —
     // and the hidden item never joins `data.items` (it is not a sidebar item).

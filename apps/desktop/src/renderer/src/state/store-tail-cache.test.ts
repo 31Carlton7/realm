@@ -23,7 +23,7 @@ function seed() {
   });
   return { api, store: createAppStore(api) };
 }
-const tailReads = (calls: string[], id: string) => calls.filter((c) => c === `sessionEventsBefore:${id}:end`).length;
+const tailReads = (calls: string[], id: string) => calls.filter((c) => c === `sessionTail:${id}`).length;
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 describe("a log end read ahead of the click", () => {
@@ -92,6 +92,21 @@ describe("a log end read ahead of the click", () => {
     const last = store.getState().openSession(IDS.at(-1)!);
     expect(store.getState().transcripts[IDS.at(-1)!]).toBeDefined();
     await last;
+  });
+
+  it("reads one request, the first page, and keeps nothing when that page does not reach a prompt", async () => {
+    const { api, store } = seed(); await store.getState().boot();
+    // A long run of one reply: no prompt in the last 150 events, so an open would read further back.
+    api.data.sessionEvents.se0 = Array.from({ length: 400 }, (_, i) => ({ seq: i + 1, sessionId: "se0", event: sessionEvent("assistant_text", { messageId: `m${i}`, text: `a${i}` }, i + 1) }));
+    store.setState({ sessions: { ...store.getState().sessions, se0: { ...store.getState().sessions.se0!, lastEventSeq: 400 } } });
+    store.getState().prefetchSession("se0");
+    await settle();
+    // THE MUTANT: read back past the first page, a 1000-event page for a click that may never come.
+    expect(api.calls.filter((c) => c.startsWith("sessionTail:se0") || c.startsWith("sessionEventsBefore:se0"))).toEqual(["sessionTail:se0"]);
+    const opening = store.getState().openSession("se0");
+    expect(store.getState().transcripts.se0).toBeUndefined();
+    await opening;
+    expect(store.getState().transcripts.se0?.lastSeq).toBe(400);
   });
 
   it("is never made for a session already open", async () => {

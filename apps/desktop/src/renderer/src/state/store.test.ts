@@ -1194,10 +1194,10 @@ describe("app store", () => {
       await new Promise((r) => setTimeout(r, 10));
       // THE MUTANT: the log is read only once the space's lists are back, so the pane waits on both in turn.
       expect(store.getState().heldSpaces).not.toContain("s2");
-      expect(api.calls).toContain("sessionEventsBefore:se2:end");
+      expect(api.calls).toContain("sessionTail:se2");
       await going;
       expect(allItems(store.getState().layout!)).toContain("i2");
-      expect(api.calls.filter((c) => c === "sessionEventsBefore:se2:end")).toHaveLength(1);
+      expect(api.calls.filter((c) => c === "sessionTail:se2")).toHaveLength(1);
     });
 
     it("an item of a space not read yet opens once its space is read", async () => {
@@ -1475,7 +1475,7 @@ describe("app store", () => {
       expect(e.lastSeq).toBe(2);
       expect(e.t.blocks.map((b) => b.kind)).toEqual(["user", "assistant"]);
       // A first open reads from the end; this log is shorter than a page, so that is all of it.
-      expect(api.calls).toContain("sessionEventsBefore:se1:end");
+      expect(api.calls).toContain("sessionTail:se1");
       expect(e.t.earlier).toBeUndefined();
       api.data.sessionEvents.se1!.push(stored("se1", 3, sessionEvent("error", { message: "x" })));
       await store.getState().openSession("se1");
@@ -1504,7 +1504,7 @@ describe("app store", () => {
       expect(e.lastSeq).toBe(2500);
       expect(e.t.blocks).toHaveLength(2500);
       expect(e.t.earlier).toBeUndefined();
-      expect(api.calls.filter((c) => /^sessionEventsBefore:se1:[^:]*$/.test(c))).toEqual(["sessionEventsBefore:se1:end", "sessionEventsBefore:se1:2351", "sessionEventsBefore:se1:1351", "sessionEventsBefore:se1:351"]);
+      expect(api.calls.filter((c) => /^(sessionEventsBefore|sessionTail):se1(:[^:]*)?$/.test(c))).toEqual(["sessionTail:se1", "sessionEventsBefore:se1:2351", "sessionEventsBefore:se1:1351", "sessionEventsBefore:se1:351"]);
     });
 
     it("openSession lists the session's commands with its checkout, whose .claude/commands are the repo's", async () => {
