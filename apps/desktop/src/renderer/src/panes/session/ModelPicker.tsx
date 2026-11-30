@@ -6,6 +6,7 @@ import { ScrollFades } from "../../components/ScrollFades";
 import { AccountSignInSteps, signInLive } from "../../components/AccountSignIn";
 import { useAnchoredPopover } from "../../components/use-anchored-popover";
 import { useAutoHideScrollbar } from "../../components/use-auto-hide-scrollbar";
+import { CommandCopy } from "../../components/CommandCopy";
 import { plainCode, withCode } from "../../components/with-code";
 import {
   agentRowHint, billingLead, chipLabel, chipTitle, effortCurrent, fastModeHint, fastModeShown, fastModeTitle, fastModeUntried, filterRows, flatten,
@@ -427,7 +428,7 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
                     // picker outlives the click, and the keys it answers next are the field's.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => pick(r, routeOf(r))}>
-                    <Icon name={r.icon} size={16} colored className="mp-row-mark" />
+                    <Icon name={AGENT_META[routeOf(r)].icon} size={16} colored className="mp-row-mark" />
                     <span className="mp-row-name">{title}</span>
                     {hint && <span className="mp-row-hint">{hint}</span>}
                     {r.note && <span className="mp-row-hint" data-tone="warning">{r.note}</span>}
@@ -498,13 +499,14 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
 /**
  * The highlighted model, in two lines that never change height: what it is for (or the one thing
  * about its route that would surprise someone), then its context and price — the public catalog's
- * API list price, with who actually bills for this harness one hover away.
+ * API list price, with who actually bills for this harness one hover away. A route whose limits a
+ * command lifts shows that command in the price's line instead, to copy.
  *
  * Fixed because the popover grows UPWARD from the chip: a strip that took a line more for one model
  * than the next would move every row above it, and the row under the pointer with them.
  */
 function About({ row, route, info }: { row: ModelRow; route: AgentKind; info: Record<string, ModelInfo> }) {
-  const { note, warning, specs, billing } = modelAbout(row, route, info);
+  const { note, warning, specs, billing, command } = modelAbout(row, route, info);
   // Led by the model's name: the strip sits under whichever row the list happens to end on, and it
   // is about the highlighted one, which may be a screen away.
   const name = isHarnessDefault(row) ? AGENT_META[route].label : modelLabel({ ...row, kind: route });
@@ -515,7 +517,9 @@ function About({ row, route, info }: { row: ModelRow; route: AgentKind; info: Re
           ? <><Icon name="alert" size={12} />{withCode(warning)}</>
           : <><span className="mp-about-name">{name}</span>{withCode(note)}</>}
       </p>
-      <p className="mp-about-specs" title={plainCode(billing)}>{withCode(specs ?? billingLead(billing))}</p>
+      {command
+        ? <CommandCopy command={command} />
+        : <p className="mp-about-specs" title={plainCode(billing)}>{withCode(specs ?? billingLead(billing))}</p>}
     </div>
   );
 }

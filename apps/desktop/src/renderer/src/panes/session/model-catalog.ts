@@ -1,4 +1,4 @@
-import { AGENT_FAST_MODE, AGENT_META, AGENT_MODELS, AGENT_NOTES, DEFAULT_MODEL_LABEL, MODEL_NOTES, SELECTABLE_AGENT_KINDS, canonicalModelKey, fastSupportKey, formatContext, formatPrice, type AgentKind, type ModelInfo } from "@realm/contracts";
+import { AGENT_FAST_MODE, AGENT_META, AGENT_MODELS, AGENT_NOTES, AGENT_SETUP_COMMANDS, DEFAULT_MODEL_LABEL, MODEL_NOTES, SELECTABLE_AGENT_KINDS, canonicalModelKey, fastSupportKey, formatContext, formatPrice, type AgentKind, type ModelInfo } from "@realm/contracts";
 import { sessionModelId, sessionModelLabel, type EffortChoice, type EffortOptions } from "@realm/view";
 import { agentAvailability, availabilityNote } from "../../state/agent-availability";
 import type { AgentProbe } from "../../state/store";
@@ -37,7 +37,6 @@ export type ModelRow = {
   label: string;
   /** The resolved harness's name. */
   agentLabel: string;
-  icon: string;
   /** "not installed" / "signed out", or null when the CLI is fine (or unprobed). */
   note: string | null;
   /** The same answer for every harness that offers the model. */
@@ -174,7 +173,7 @@ export function modelRows({ kind, model, agentProbe, canSwitchAgent, handoff = f
       }
       const row: ModelRow = {
         key: e.key, id: e.key, kind: k, harnesses: [k], ids: { [k]: e.id }, modelId: e.id, label: e.label,
-        agentLabel: AGENT_META[k].label, icon: AGENT_META[k].icon, note: noteOf.get(k) ?? null,
+        agentLabel: AGENT_META[k].label, note: noteOf.get(k) ?? null,
         notes: { [k]: noteOf.get(k) ?? null }, alternates: [],
         blockedReason: null, selected: false, favorite: favorite.has(e.key),
       };
@@ -193,7 +192,6 @@ export function modelRows({ kind, model, agentProbe, canSwitchAgent, handoff = f
     } else {
       row.kind = harness;
       row.agentLabel = AGENT_META[harness].label;
-      row.icon = AGENT_META[harness].icon;
       row.note = noteOf.get(harness) ?? null;
       row.modelId = row.ids[harness] ?? null;
       // `ids[kind]` exists only for a harness that offers the model, so this already means "on the
@@ -214,7 +212,7 @@ export function modelRows({ kind, model, agentProbe, canSwitchAgent, handoff = f
       const note = noteOf.get(kind) ?? null;
       rows.unshift({
         key, id: key, kind, harnesses: [kind], ids: { [kind]: null }, modelId: null, label: "Default",
-        agentLabel: AGENT_META[kind].label, icon: AGENT_META[kind].icon, note, notes: { [kind]: note }, alternates: [],
+        agentLabel: AGENT_META[kind].label, note, notes: { [kind]: note }, alternates: [],
         blockedReason: null, selected: true, favorite: favorite.has(key),
       });
     }
@@ -379,7 +377,7 @@ export function holdRows(live: readonly ModelRow[], opened: readonly ModelRow[])
 /** `row` resolved through `kind`, which is one of its own harnesses. Its other harnesses stay routes
  *  only while the session may still switch, which is what having alternates at all says. */
 const throughHarness = (row: ModelRow, kind: AgentKind): ModelRow => ({
-  ...row, kind, agentLabel: AGENT_META[kind].label, icon: AGENT_META[kind].icon, note: row.notes[kind] ?? null,
+  ...row, kind, agentLabel: AGENT_META[kind].label, note: row.notes[kind] ?? null,
   modelId: row.ids[kind] ?? null, alternates: row.alternates.length > 0 ? row.harnesses.filter((h) => h !== kind) : [],
 });
 
@@ -626,11 +624,13 @@ export function fastModeShown(f: FastMode): boolean {
  * - `warning` — anything about the route that would surprise someone who picked it: not installed,
  *   signed out, or a structural limit of the harness. It takes the note's place, because it is the
  *   one thing on the line a person must not miss.
+ * - `command` — what lifts the route's limits, to copy, where there is one. Only with the limits: a
+ *   route that is not installed or signed out has its own card for that.
  * - `specs` — context and per-token price where the public catalog quotes them. API LIST prices, so
  *   `billing` (who actually charges for a session on this harness) rides with them.
  */
 export function modelAbout(row: ModelRow, route: AgentKind, info: Record<string, ModelInfo>): {
-  note: string; warning: string | null; specs: string | null; billing: string;
+  note: string; warning: string | null; specs: string | null; billing: string; command: string | null;
 } {
   const catalog = info[row.key] ?? null;
   const harness = AGENT_META[route].label;
@@ -638,12 +638,13 @@ export function modelAbout(row: ModelRow, route: AgentKind, info: Record<string,
   const warning = availability === "not installed" ? `${harness} isn’t installed — picking it shows how to install it.`
     : availability === "signed out" ? `${harness} is signed out — picking it shows how to sign in.`
     : AGENT_NOTES[route].limits;
+  const command = warning === AGENT_NOTES[route].limits ? AGENT_SETUP_COMMANDS[route] ?? null : null;
   const note = MODEL_NOTES.get(row.key) ?? catalog?.blurb ?? AGENT_NOTES[route].good;
   const specs = [
     catalog?.context != null ? `${formatContext(catalog.context)} context` : null,
     catalog?.priceIn != null && catalog.priceOut != null ? `${formatPrice(catalog.priceIn)} in · ${formatPrice(catalog.priceOut)} out per Mtok` : null,
   ].filter((s): s is string => s !== null).join(" · ");
-  return { note, warning, specs: specs || null, billing: AGENT_NOTES[route].billing };
+  return { note, warning, specs: specs || null, billing: AGENT_NOTES[route].billing, command };
 }
 
 /** A harness's billing sentence to the end of its first clause — "Bills through your ChatGPT plan or

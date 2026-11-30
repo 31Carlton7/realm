@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_NOTES, DEFAULT_MODEL_LABEL, MODEL_NOTES, acpSessionConfig, canonicalModelKey, type ModelInfo } from "@realm/contracts";
+import { AGENT_NOTES, AGENT_SETUP_COMMANDS, DEFAULT_MODEL_LABEL, MODEL_NOTES, acpSessionConfig, canonicalModelKey, type ModelInfo } from "@realm/contracts";
 import {
   agentRowHint, billingLead, chipLabel, effortCurrent, effortOptions, fastModeAvailability, fastModeHint, fastModeShown, fastModeTip, fastModeTitle, filterRows, flatten, groupRows, holdRows,
   modelAbout, modelLabel, modelRows, usableModel, type FastMode, type ModelRow,
@@ -598,7 +598,7 @@ describe("modelAbout", () => {
 
   it("says what the model is for in Realm's words, then its context and API price", () => {
     expect(modelAbout(fableRow, "claude", info())).toEqual({
-      note: MODEL_NOTES.get(fableRow.key), warning: null, specs: "1M context · $10 in · $50 out per Mtok", billing: AGENT_NOTES.claude.billing,
+      note: MODEL_NOTES.get(fableRow.key), warning: null, specs: "1M context · $10 in · $50 out per Mtok", billing: AGENT_NOTES.claude.billing, command: null,
     });
   });
 
@@ -614,6 +614,17 @@ describe("modelAbout", () => {
     expect(modelAbout(codex, "codex", {}).warning).toMatch(/Codex isn’t installed/);
     const deepseek = rows.find((r) => r.kind === "acp:deepseek")!;
     expect(modelAbout(deepseek, "acp:deepseek", {}).warning).toBe(AGENT_NOTES["acp:deepseek"].limits);
+  });
+
+  it("brings the command that clears a harness's limits with them, and only with them", () => {
+    const hermes = modelRows({ kind: "acp:hermes", model: null, agentProbe: [], canSwitchAgent: true }).find((r) => r.kind === "acp:hermes")!;
+    expect(modelAbout(hermes, "acp:hermes", {})).toMatchObject({
+      warning: AGENT_NOTES["acp:hermes"].limits, command: AGENT_SETUP_COMMANDS["acp:hermes"],
+    });
+    // Not installed, the install card has the command that matters first.
+    expect(modelAbout({ ...hermes, notes: { "acp:hermes": "not installed" } }, "acp:hermes", {}).command).toBeNull();
+    const deepseek = rows.find((r) => r.kind === "acp:deepseek")!;
+    expect(modelAbout(deepseek, "acp:deepseek", {}).command).toBeNull();
   });
 });
 
