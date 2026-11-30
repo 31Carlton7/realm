@@ -4594,8 +4594,7 @@ button.md-path { font: 12px var(--font-mono); padding: 1px 4px; border-radius: v
   background: var(--rl-card); box-shadow: var(--card-lift); }
 .subagent-view-brief > .subagent-view-section { margin-bottom: 14px; font-size: 13px; line-height: 18px; color: var(--ink); }
 .subagent-brief-part { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.subagent-brief-part > :not(.subagent-brief-head) { margin-left: 20px; }
-.subagent-brief-part:not(:has(> .subagent-brief-head)) > * { margin-left: 0; }
+.subagent-brief-part > .subagent-brief-head ~ * { margin-left: 20px; }
 .subagent-brief-head { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; line-height: 18px; font-weight: var(--fw-title); color: var(--ink); }
 .subagent-brief-head > svg { flex: none; color: var(--ink-3); }
 .subagent-brief-prose { font-size: 14px; color: var(--ink-2); }
