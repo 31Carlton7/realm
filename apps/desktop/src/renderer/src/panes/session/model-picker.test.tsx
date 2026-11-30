@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
-import { MODEL_NOTES, canonicalModelKey, type AgentKind, type ModelInfo } from "@realm/contracts";
+import { AGENT_META, AGENT_NOTES, AGENT_SETUP_COMMANDS, MODEL_NOTES, canonicalModelKey, type AgentKind, type ModelInfo } from "@realm/contracts";
 import { exited } from "../../components/popover-exit.test-fakes";
 import { ModelPicker, type AccountControl, type OverflowGroup, type SwitchAgent } from "./ModelPicker";
 import type { Account, AgentSignIn } from "@realm/contracts";
@@ -279,6 +279,38 @@ describe("the harness, only where there is a choice", () => {
     mount();
     // `fireEvent` answers false when a handler called preventDefault — the caret would not move.
     expect(fireEvent.keyDown(search(), { key: "ArrowRight" })).toBe(true);
+  });
+
+  it("wears the mark of the route that is lit, as the arrows and the marks change it", () => {
+    mount();
+    const mark = () => option("Claude Fable 5.1").querySelector(".mp-row-mark");
+    fireEvent.change(search(), { target: { value: "fable 5.1" } });
+    expect(mark()).toHaveAttribute("data-brand", AGENT_META.claude.icon);
+    fireEvent.keyDown(search(), { key: "ArrowRight" });
+    expect(mark()).toHaveAttribute("data-brand", AGENT_META["acp:cursor"].icon);
+    fireEvent.keyDown(search(), { key: "ArrowLeft" });
+    expect(mark()).toHaveAttribute("data-brand", AGENT_META.claude.icon);
+  });
+
+  it("keeps the picked route's mark, lit way and tick together once the session has moved to it", () => {
+    /* The release captain's Haiku 5.5 on Hermes: Claude picked through its mark, the session on
+       Claude, the row still held through Hermes and wearing Hermes's mark beside a lit Claude.
+       Here Fable on Claude is moved to Cursor the same way. */
+    const picked: [AgentKind, string | null][] = [];
+    const ui = (kind: AgentKind, model: string | null) => (
+      <ModelPicker kind={kind} model={model} agentProbe={[]} rows={rowsFor({ kind, model })} info={{}}
+        onToggleFavorite={() => {}} onPick={(k, m) => picked.push([k, m])} />
+    );
+    const { rerender } = render(ui("claude", "claude-opus-5"));
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    fireEvent.mouseEnter(option("Claude Fable 5.1"));
+    fireEvent.click(within(option("Claude Fable 5.1")).getByRole("button", { name: /through Cursor/ }));
+    expect(picked).toEqual([["acp:cursor", CURSOR_FABLE]]);
+    rerender(ui("acp:cursor", CURSOR_FABLE));
+    const fable = option("Claude Fable 5.1");
+    expect(fable).toHaveAttribute("aria-selected", "true");
+    expect(fable.querySelector(".mp-row-mark")).toHaveAttribute("data-brand", AGENT_META["acp:cursor"].icon);
+    expect(within(fable).getByRole("button", { name: /through Cursor/ })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("re-routes the model it was changed on, not the next one looked at", () => {
@@ -575,6 +607,31 @@ describe("the strip under the list", () => {
     expect([...note.querySelectorAll("code")].map((c) => c.textContent)).toEqual(["openhands", "/settings"]);
     expect(note.textContent).not.toContain("`");
     expect(note.getAttribute("title")).not.toContain("`");
+  });
+});
+
+describe("a harness's setup command", () => {
+  const hermes = () => mount({ rows: modelRows({ kind: "acp:hermes", model: null, canSwitchAgent: true, agentProbe: [] }), kind: "acp:hermes", model: null });
+
+  it("says the limit in words and puts the command under it to copy, in the specs' line", () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    hermes();
+    const about = document.querySelector(".mp-about")!;
+    const note = about.querySelector(".mp-about-note")!;
+    expect(note).toHaveTextContent(AGENT_NOTES["acp:hermes"].limits.replace(/`/g, ""));
+    expect(note.textContent).not.toContain("uv pip");
+    const command = AGENT_SETUP_COMMANDS["acp:hermes"]!;
+    expect(within(about as HTMLElement).getByText(command).tagName).toBe("CODE");
+    expect(about.querySelector(".mp-about-specs")).toBeNull();
+    fireEvent.click(within(about as HTMLElement).getByRole("button", { name: "Copy command" }));
+    expect(writeText).toHaveBeenCalledWith(command);
+  });
+
+  it("leaves a harness with no setup command its specs line", () => {
+    mount();
+    expect(document.querySelector(".mp-about .install-cmd")).toBeNull();
+    expect(document.querySelector(".mp-about-specs")).not.toBeNull();
   });
 });
 

@@ -865,8 +865,9 @@ export const AGENT_NOTES = {
     // The ACP extra leads because it is the one thing a user will otherwise meet as "installed, and
     // does nothing": `hermes acp` exists only after `uv pip install -e '.[acp]'` in the install
     // checkout, and the vendor documents that on its ACP page rather than its install page. The
-    // rest is the ACP floor every kind here shares.
-    limits: "Its ACP mode is a separate install step — run `cd ~/.hermes/hermes-agent && uv pip install -e '.[acp]'` after installing, or there is no `hermes acp` for Realm to spawn. Realm cannot inject skills or set permission modes over ACP.",
+    // command itself is AGENT_SETUP_COMMANDS', shown under this line to copy. The rest is the ACP
+    // floor every kind here shares.
+    limits: "Install its ACP add-on first, or there is no `hermes acp` for Realm to run. Realm cannot inject skills or set permission modes over ACP.",
   },
   fake: {
     good: "The scripted offline adapter used to develop Realm itself.",
@@ -874,6 +875,12 @@ export const AGENT_NOTES = {
     limits: "Its answers are canned.",
   },
 } as const satisfies Record<import("./entities").AgentKind, { good: string; billing: string; limits: string | null }>;
+
+/** The command that lifts a harness's `limits`, where one does. The picker shows it under them with
+ *  a copy button, so the sentence can stay a sentence. */
+export const AGENT_SETUP_COMMANDS: Partial<Record<import("./entities").AgentKind, string>> = {
+  "acp:hermes": "cd ~/.hermes/hermes-agent && uv pip install -e '.[acp]'",
+};
 
 /**
  * The two commands that can make an agent usable: `install` puts its CLI on the machine, `login` signs it
