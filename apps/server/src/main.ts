@@ -13,7 +13,7 @@ import { toolchainAvailable } from "./simulators/service";
 import { PhysicalDevices } from "./simulators/physical";
 import { phoneVideo } from "./simulators/phone-video";
 import { simctl } from "./simulators/simctl";
-import { realLayaRuntime } from "./laya/runtime";
+import { layaAutoInstallOn, realLayaRuntime } from "./laya/runtime";
 import { realMachineProbe } from "./resources/machine";
 import { APP_TOKEN_STDIN_ENV, DAEMON_PROTOCOL } from "@realm/contracts";
 import { relayBase } from "@realm/remote";
@@ -102,6 +102,8 @@ try {
     // The machine's own home, where `~/.agents`, `~/.claude`, `~/.codex` and `~/.cursor` live. Realm's
     // home is not it, and scanning there found nothing: this is the only caller that may name it.
     userHome: homedir(), codexHome: process.env.CODEX_HOME || undefined,
+    // Settings ▸ Storage: the app's `diskusage` helper and Chromium's user data folder, as handed over.
+    storage: { diskUsageBin: process.env.REALM_DISKUSAGE_BIN && existsSync(process.env.REALM_DISKUSAGE_BIN) ? process.env.REALM_DISKUSAGE_BIN : null, browserDataDir: process.env.REALM_BROWSER_DATA || null },
     // The accounts each CLI runs on are asked about, signed out of and carried between only here, for
     // the probe's reason — and in a harness, only the ones it made in its own scratch home.
     accounts: machineAccounts(process.env, homedir()),
@@ -123,10 +125,9 @@ try {
     codeReview: { gh: process.env.REALM_GH_BIN || "gh" },
     // Laya's local runtime. Only here: every other `createApp` is a test or a script and gets none, so
     // nothing but this process ever looks for a Python or starts one. Laya is on by default and
-    // installs itself once there is a moment for it — but not in a harness: a live check boots this
-    // entry with the fake agent, and must never download two gigabytes into its scratch home.
+    // installs itself once there is a moment for it, where `layaAutoInstallOn` allows.
     laya: realLayaRuntime({ home }),
-    layaAutoInstall: process.env.REALM_ENABLE_FAKE_AGENT !== "1",
+    layaAutoInstall: layaAutoInstallOn(process.env),
     // The resource report reads this machine — `ps`, `footprint`, `sysctl` — only here, for the probe's
     // reason: every other `createApp` is a test or a script, and must not measure the Mac it runs on.
     resources: { probe: realMachineProbe() },

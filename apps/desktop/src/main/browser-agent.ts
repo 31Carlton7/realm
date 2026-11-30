@@ -12,15 +12,17 @@ import {
   type BrowserAction, type BrowserActResult, type BrowserPickedElement, type BrowserRefusal,
   type BrowserSnapshotElement, type BrowserSnapshotResult, type BrowserSnapshotScope, type BrowserUploadFile, type BrowserUploadMethod, type BrowserUploadResult,
 } from "@realm/contracts";
+import { posix } from "node:path";
 import { credentialSiteMatch } from "./password-match";
-import { AGENT_CURSOR, AGENT_CURSOR_FORMS, AGENT_MOTION, CURSOR_FORM_FOR_CSS, type CursorForm, type CursorFormName } from "./agent-cursor";
+import { AGENT_CURSOR, AGENT_CURSOR_FORMS, AGENT_CURSOR_PILL, AGENT_MOTION, CURSOR_FORM_FOR_CSS, FRAME_LABEL_JS, cursorIdentity, pillOffset, type CursorForm, type CursorFormName, type CursorIdentity } from "./agent-cursor";
 
 export type CdpSend = (method: string, params?: Record<string, unknown>) => Promise<unknown>;
 
 /* ------------------------------------ snapshot ------------------------------------ */
 
-/** Per-element fingerprints from the previous snapshot, kept per browser by the host. The `*[new]`
- *  diff marks an element whose ref was absent last time OR whose identity/geometry changed. */
+/** Each element's line from the previous snapshot, by ref, kept per browser by the host. `[new]` and
+ *  `diff` compare against it: an element is new when its ref was absent or its line reads differently.
+ *  Where it sits is not part of the line, so an element that only moved is not new. */
 export type SnapshotIndex = Map<number, string>;
 
 /** How many elements one snapshot lists — beyond this a page is better served by a narrower read
@@ -31,6 +33,9 @@ export const MAX_ELEMENTS = 400;
 const REGIONS_LISTED = 12;
 const NAME_MAX = 80;
 const VALUE_MAX = 120;
+/** How much of a row or card's text `in:` quotes. */
+const CONTEXT_MAX = 40;
+const ICON_NAME_MAX = 24;
 /** getEventListeners sweep budget: candidates beyond this are included on the cursor:pointer signal
  *  alone (honest over-inclusion beats a silent cap). Batched per `SWEEP_BATCH` — Browser-Use ships the
  *  same batching for the same reason (capability research §5: describeNode calls in twenties). */
@@ -85,6 +90,9 @@ type Candidate = {
   sweepCandidate: boolean;
   offscreen: boolean;
   field: boolean;
+  /** What an unnamed control shows instead of a name: its icon's name, or its image's. */
+  icon: string;
+  img: string;
 };
 type Landmark = { backendNodeId: number; nodeIndex: number; docIndex: number; role: string; name: string };
 
@@ -102,7 +110,10 @@ type SnapshotDoc = {
 };
 type CaptureSnapshot = { documents: SnapshotDoc[]; strings: string[] };
 type AxNode = { backendDOMNodeId?: number; ignored?: boolean; role?: { value?: unknown }; name?: { value?: unknown }; value?: { value?: unknown }; properties?: { name: string; value?: { value?: unknown } }[] };
-type LayoutMetrics = { cssVisualViewport?: { clientWidth?: number; clientHeight?: number; pageLeft?: number; pageTop?: number } };
+type LayoutMetrics = {
+  cssVisualViewport?: { clientWidth?: number; clientHeight?: number; pageLeft?: number; pageTop?: number };
+  visualViewport?: { clientWidth?: number };
+};
 
 const s = (strings: string[], i: number | undefined): string => (i !== undefined && i >= 0 && i < strings.length ? strings[i]! : "");
 const clip = (t: string, n: number): string => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
@@ -145,15 +156,23 @@ export async function buildSnapshot(send: CdpSend, previous: SnapshotIndex | nul
     w: metrics.cssVisualViewport?.clientWidth ?? 100000,
     h: metrics.cssVisualViewport?.clientHeight ?? 100000,
   };
+  // The snapshot's bounds and scroll offsets are in device pixels (CSS pixels × the display's scale ×
+  // page zoom); the viewport above, and every rect this returns, are CSS pixels. The ratio is
+  // `visualViewport` (device pixels) over `cssVisualViewport`, which is `devicePixelRatio`.
+  const deviceWidth = metrics.visualViewport?.clientWidth;
+  const cssWidth = metrics.cssVisualViewport?.clientWidth;
+  const scale = deviceWidth && cssWidth ? deviceWidth / cssWidth : 1;
 
   const all: Candidate[] = [];
   const landmarks: Landmark[] = [];
   const layoutByDoc: LayoutInfo[] = [];
+  const contextByDoc: ((nodeIndex: number) => string)[] = [];
   for (const [docIndex, doc] of (snap.documents ?? []).entries()) {
-    const collected = collectDoc(snap.strings, doc, docIndex, axByBackendId, viewport, filled, codes);
+    const collected = collectDoc(snap.strings, doc, docIndex, axByBackendId, viewport, scale, filled, codes);
     all.push(...collected.candidates);
     landmarks.push(...collected.landmarks);
     layoutByDoc.push(collected.layoutInfo);
+    contextByDoc.push(collected.contextOf);
   }
 
   // The getEventListeners sweep: cursor:pointer nodes that nothing else marked interactive. Batched.
@@ -182,9 +201,9 @@ export async function buildSnapshot(send: CdpSend, previous: SnapshotIndex | nul
   const coveredCount = interactive.length - uncovered.length;
   // One node, one line: a pseudo-element comes back carrying its host's backendNodeId.
   const seen = new Set<number>();
-  const visible = uncovered.filter((c) => !seen.has(c.backendNodeId) && Boolean(seen.add(c.backendNodeId)));
-
-  const ancestry = new Map(visible.map((c) => [c, ancestorsOf(c, layoutByDoc)]));
+  const deduped = uncovered.filter((c) => !seen.has(c.backendNodeId) && Boolean(seen.add(c.backendNodeId)));
+  const ancestry = new Map(deduped.map((c) => [c, ancestorsOf(c, layoutByDoc)]));
+  const visible = withoutLabelsOfListedFields(deduped, ancestry);
   const { matched, withinFound } = applyScope(visible, scope, ancestry, layoutByDoc);
   const ranked = rankForBudget(matched, ancestry, landmarks);
   const offset = scope.offset ?? 0;
@@ -200,21 +219,51 @@ export async function buildSnapshot(send: CdpSend, previous: SnapshotIndex | nul
   // way a textbox's `value=` answers "did the typing land".
   await fillFileInputValues(send, listed.filter(isFileInput).slice(0, FILE_INPUT_READ_MAX));
 
-  // A narrowed snapshot sees part of the page, so it adds to the fingerprints rather than replacing
-  // them — otherwise the next full snapshot would mark everything it left out as [new].
-  const narrowed = offset > 0 || scope.query !== undefined || scope.within !== undefined;
-  const index: SnapshotIndex = narrowed ? new Map(previous ?? []) : new Map();
-  const lines: string[] = [];
+  // A fingerprint leaves out what only says where an element is (the box, `{offscreen}`, `in:`), so a
+  // row that moved up is not new. The index keeps every element still on the page, listed or not —
+  // a narrowed or cut-off snapshot saw only part of it, and one under an overlay is not removed. A
+  // page none of whose refs survive is a new document, and nothing on it is "new" to mark.
+  const present = new Set(interactive.map((c) => c.backendNodeId));
+  const prior = previous && [...previous.keys()].some((ref) => present.has(ref)) ? previous : null;
+  const index: SnapshotIndex = new Map([...(prior ?? [])].filter(([ref]) => present.has(ref)));
+  const diff = scope.diff === true && prior !== null;
+  const rows: Row[] = [];
+  const added: Row[] = [];
+  const changed: Row[] = [];
   const elements: BrowserSnapshotElement[] = [];
+  const sameAs = new Map<string, number>();
+  for (const c of listed) sameAs.set(lineKey(c), (sameAs.get(lineKey(c)) ?? 0) + 1);
   for (const c of listed) {
-    const fingerprint = `${c.role}|${c.name}|${c.value ?? ""}|${Math.round(c.rect.x / 8)},${Math.round(c.rect.y / 8)}`;
+    const fingerprint = formatLine({ ...c, offscreen: false }, { isNew: false, context: "", geometry: false });
     index.set(c.backendNodeId, fingerprint);
-    const isNew = previous !== null && previous.get(c.backendNodeId) !== fingerprint;
-    lines.push(formatLine(c, isNew));
+    const before = prior?.get(c.backendNodeId);
+    const isNew = prior !== null && before !== fingerprint;
+    const ambiguous = sameAs.get(lineKey(c))! > 1 || !c.name && !c.icon && !c.img;
+    const context = ambiguous ? contextByDoc[c.docIndex]!(c.nodeIndex) : "";
+    const how = { isNew: isNew && !diff, context, geometry: scope.detail === "geometry" };
+    const row = { line: formatLine(c, how), inRun: c.offscreen ? formatLine({ ...c, offscreen: false }, how) : null };
+    rows.push(row);
+    if (isNew) (before === undefined ? added : changed).push(row);
     elements.push({
       ref: c.backendNodeId, role: c.role, name: c.name, value: c.value, rect: { ...c.rect },
       checked: c.checked, disabled: c.disabled, password: c.password, focused: c.focused, offscreen: c.offscreen,
     });
+  }
+  let lines: string[];
+  if (diff) {
+    const removed = [...prior].filter(([ref]) => !present.has(ref)).map(([, line]) => line);
+    const unchanged = rows.length - added.length - changed.length;
+    lines = added.length + changed.length + removed.length === 0
+      ? [`(nothing changed since your previous snapshot of this page: its ${unchanged} element(s) read as they did then)`]
+      : [
+        `(changes since your previous snapshot of this page: ${added.length} added, ${changed.length} changed, ${removed.length} removed; ${unchanged} unchanged, not repeated)`,
+        ...(added.length ? ["added:", ...collapseOffscreen(added)] : []),
+        ...(changed.length ? ["changed:", ...collapseOffscreen(changed)] : []),
+        ...(removed.length ? ["removed:", ...removed] : []),
+      ];
+  } else {
+    lines = collapseOffscreen(rows);
+    if (scope.diff === true) lines.unshift("(no earlier snapshot of this page to compare with, so this is the whole list)");
   }
   const notes = budgetNotes({ scope, withinFound, ranked, listed: listed.length, ancestry, landmarks });
   if (coveredCount > 0) notes.push(`(${coveredCount} interactive element(s) hidden behind overlays — not actionable, not listed)`);
@@ -233,6 +282,33 @@ export async function buildSnapshot(send: CdpSend, previous: SnapshotIndex | nul
 }
 
 const nodeKey = (docIndex: number, nodeIndex: number): string => `${docIndex}:${nodeIndex}`;
+
+/** A listed element's line, and for an offscreen one the same line without the flag. */
+type Row = { line: string; inRun: string | null };
+
+/** Consecutive offscreen rows share one line, flagged once: `{offscreen} [ref=1] … · [ref=2] …`. */
+function collapseOffscreen(rows: Row[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < rows.length;) {
+    let j = i + 1;
+    if (rows[i]!.inRun !== null) while (j < rows.length && rows[j]!.inRun !== null) j++;
+    out.push(j - i > 1 ? `{offscreen} ${rows.slice(i, j).map((r) => r.inRun).join(" · ")}` : rows[i]!.line);
+    i = j;
+  }
+  return out;
+}
+
+/** What a line says about its control, before any `in:` — two controls with the same key read alike. */
+const lineKey = (c: Candidate): string => `${c.role}|${c.name}|${c.icon}|${c.img}`;
+
+/** A `<label>` around a listed field, or pointing at one with `for`, is the field's name and not a
+ *  control of its own: the field's line already carries it, and clicking either one is the same. A
+ *  label whose input is hidden (a styled checkbox) is the only thing to click, so it stays. */
+function withoutLabelsOfListedFields(visible: Candidate[], ancestry: Map<Candidate, number[]>): Candidate[] {
+  const ids = new Set(visible.filter((c) => c.field).map((c) => c.attrs.id).filter(Boolean));
+  const holders = new Set(visible.filter((c) => c.field).flatMap((c) => ancestry.get(c)!.map((ni) => nodeKey(c.docIndex, ni))));
+  return visible.filter((c) => c.tag !== "LABEL" || !(holders.has(nodeKey(c.docIndex, c.nodeIndex)) || c.attrs.for !== undefined && ids.has(c.attrs.for)));
+}
 
 /** A candidate's ancestors' node indexes, nearest first, within its own document. */
 function ancestorsOf(c: Candidate, layoutByDoc: LayoutInfo[]): number[] {
@@ -256,7 +332,7 @@ function applyScope(visible: Candidate[], scope: BrowserSnapshotScope, ancestry:
   if (scope.query !== undefined) {
     const words = scope.query.toLowerCase().split(/\s+/).filter(Boolean);
     matched = matched.filter((c) => {
-      const hay = `${c.role} ${c.name} ${c.value ?? ""}`.toLowerCase();
+      const hay = `${c.role} ${c.name} ${c.icon} ${c.img} ${c.value ?? ""}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     });
   }
@@ -337,7 +413,7 @@ async function fillFileInputValues(send: CdpSend, candidates: Candidate[]): Prom
  *  for the ancestor exemption, and the two styles that decide whether a box actually hides things. */
 type LayoutInfo = { rects: Rect[]; paint: number[]; nodeIndexes: number[]; parentIndex: number[]; nodeType: number[]; backendIds: number[]; bg: string[]; boxOpacity: string[] };
 
-function collectDoc(strings: string[], doc: SnapshotDoc, docIndex: number, axByBackendId: Map<number, AxNode>, viewport: { w: number; h: number }, filled: ReadonlySet<number>, codes: ReadonlySet<number>) {
+function collectDoc(strings: string[], doc: SnapshotDoc, docIndex: number, axByBackendId: Map<number, AxNode>, viewport: { w: number; h: number }, scale: number, filled: ReadonlySet<number>, codes: ReadonlySet<number>) {
   const nodes = doc.nodes;
   const layout = doc.layout;
   const nodeType = nodes.nodeType ?? [];
@@ -350,8 +426,12 @@ function collectDoc(strings: string[], doc: SnapshotDoc, docIndex: number, axByB
   const inputValues = new Map<number, string>();
   nodes.inputValue?.index.forEach((ni, k) => inputValues.set(ni, s(strings, nodes.inputValue!.value[k])));
   const checkedSet = new Set(nodes.inputChecked?.index ?? []);
-  const scrollX = doc.scrollOffsetX ?? 0;
-  const scrollY = doc.scrollOffsetY ?? 0;
+  const scrollX = (doc.scrollOffsetX ?? 0) / scale;
+  const scrollY = (doc.scrollOffsetY ?? 0) / scale;
+  const rects: Rect[] = layout.nodeIndex.map((_, li) => {
+    const [x = 0, y = 0, w = 0, h = 0] = layout.bounds[li] ?? [];
+    return { x: x / scale, y: y / scale, w: w / scale, h: h / scale };
+  });
 
   // Children lists for the text-content name fallback.
   const children = new Map<number, number[]>();
@@ -369,23 +449,77 @@ function collectDoc(strings: string[], doc: SnapshotDoc, docIndex: number, axByB
     return parts.filter(Boolean).join(" ").trim();
   };
 
+  const tagOf = (ni: number): string => s(strings, nodeName[ni]).toUpperCase();
+  const attrsOf = (ni: number): Record<string, string> => {
+    const out: Record<string, string> = {};
+    const flat = attrsRaw[ni] ?? [];
+    for (let k = 0; k + 1 < flat.length; k += 2) out[s(strings, flat[k]).toLowerCase()] = s(strings, flat[k + 1]);
+    return out;
+  };
+
+  /** The icon or image inside an unnamed control, searched a few levels down. */
+  const pictureOf = (ni: number, attrs: Record<string, string>): { icon: string; img: string } => {
+    let icon = attrs["data-icon"] ?? "";
+    let img = "";
+    let holdsSvg = false;
+    const queue = [...(children.get(ni) ?? []).map((child) => ({ child, depth: 1 }))];
+    for (let seen = 0; queue.length > 0 && seen < 40 && !(icon && img); seen++) {
+      const { child, depth } = queue.shift()!;
+      if (nodeType[child] !== 1) continue;
+      const tag = tagOf(child);
+      const a = attrsOf(child);
+      if (tag === "IMG" && !img) img = a.alt || imageName(a.src ?? "");
+      if (tag === "SVG") holdsSvg = true;
+      if (!icon && (tag === "SVG" || tag === "USE" || tag === "I" || a["aria-hidden"] === "true")) {
+        icon = a["aria-label"] || a["data-icon"] || iconFromClass(a.class ?? "")
+          || (tag === "USE" ? (a.href ?? a["xlink:href"] ?? "").replace(/^.*#/, "").replace(ICON_CLASS_PREFIX, "") : "");
+      }
+      if (depth < 4) for (const g of children.get(child) ?? []) queue.push({ child: g, depth: depth + 1 });
+    }
+    // A bare svg says nothing about itself, and then the control's own class is all that names it.
+    if (!icon && holdsSvg) icon = iconFromClass(attrs.class ?? "");
+    return { icon: clip(icon.trim(), ICON_NAME_MAX), img: clip(img.trim(), ICON_NAME_MAX) };
+  };
+
+  /** The text of the nearest container that holds more than the control itself: the row or card it
+   *  sits in, which is what tells two of the same control apart. */
+  const contextOf = (ni: number): string => {
+    let inside = ni;
+    for (let up = parentIndex[ni] ?? -1, hops = 0; up >= 0 && hops < 8; inside = up, up = parentIndex[up] ?? -1, hops++) {
+      const tag = tagOf(up);
+      if (tag === "BODY" || tag === "HTML") return "";
+      const text = textOutside(up, inside).replace(/\s+/g, " ").trim();
+      if (text) return clip(text, CONTEXT_MAX);
+    }
+    return "";
+  };
+  /** `textOf(container)` without the text of `skip`'s subtree. */
+  const textOutside = (container: number, skip: number, depth = 0): string => {
+    if (depth > 3) return "";
+    const parts: string[] = [];
+    for (const child of children.get(container) ?? []) {
+      if (child === skip) continue;
+      if (nodeType[child] === 3) parts.push(s(strings, nodeValue[child]).trim());
+      else if (!["SCRIPT", "STYLE", "TEMPLATE"].includes(tagOf(child))) parts.push(textOutside(child, skip, depth + 1));
+      if (parts.join(" ").length > CONTEXT_MAX) break;
+    }
+    return parts.filter(Boolean).join(" ");
+  };
+
   const candidates: Candidate[] = [];
   const landmarks: Landmark[] = [];
   layout.nodeIndex.forEach((ni, li) => {
     if (nodeType[ni] !== 1) return; // elements only
-    const bounds = layout.bounds[li] ?? [0, 0, 0, 0];
-    const rect: Rect = { x: bounds[0]!, y: bounds[1]!, w: bounds[2]!, h: bounds[3]! };
+    const rect = rects[li]!;
     if (rect.w <= 0 || rect.h <= 0) return;
     const styles: Record<string, string> = {};
     SNAPSHOT_STYLES.forEach((styleName, k) => { styles[styleName] = s(strings, layout.styles?.[li]?.[k]); });
     if (styles.visibility === "hidden" || styles["pointer-events"] === "none") return;
     if (styles.opacity !== "" && Number(styles.opacity) === 0) return;
 
-    const tag = s(strings, nodeName[ni]).toUpperCase();
+    const tag = tagOf(ni);
     if (tag === "HTML" || tag === "BODY") return;
-    const attrs: Record<string, string> = {};
-    const flat = attrsRaw[ni] ?? [];
-    for (let k = 0; k + 1 < flat.length; k += 2) attrs[s(strings, flat[k]).toLowerCase()] = s(strings, flat[k + 1]);
+    const attrs = attrsOf(ni);
     // Every mark Realm draws in the page — ring, cursor, frame, stylesheet — is Realm's own
     // furniture, never page content: a snapshot that lists one hands the agent a `[new]` element
     // that is its OWN last click, and it chases it. Presence, not a value: a filter written as
@@ -425,7 +559,7 @@ function collectDoc(strings: string[], doc: SnapshotDoc, docIndex: number, axByB
     candidates.push({
       backendNodeId, nodeIndex: ni, docIndex, tag, attrs, rect,
       paintOrder: layout.paintOrders?.[li] ?? 0, styles,
-      role: axRole || ariaRole || tag.toLowerCase(),
+      role: axRole || ariaRole || tagRole(tag, attrs),
       name,
       value: rawValue === null ? null : clip(rawValue, VALUE_MAX),
       checked: tag === "INPUT" && ["checkbox", "radio"].includes((attrs.type ?? "").toLowerCase()) ? checkedSet.has(ni) : null,
@@ -434,13 +568,14 @@ function collectDoc(strings: string[], doc: SnapshotDoc, docIndex: number, axByB
       password, interactive, sweepCandidate, offscreen,
       field: ["INPUT", "TEXTAREA", "SELECT"].includes(tag) || attrs.contenteditable === "" || attrs.contenteditable === "true"
         || FIELD_AX_ROLES.has(axRole) || FIELD_AX_ROLES.has(ariaRole),
+      ...(name ? { icon: "", img: "" } : pictureOf(ni, attrs)),
     });
   });
 
   const bgIdx = SNAPSHOT_STYLES.indexOf("background-color");
   const opIdx = SNAPSHOT_STYLES.indexOf("opacity");
   const layoutInfo: LayoutInfo = {
-    rects: layout.nodeIndex.map((_, li) => ({ x: layout.bounds[li]?.[0] ?? 0, y: layout.bounds[li]?.[1] ?? 0, w: layout.bounds[li]?.[2] ?? 0, h: layout.bounds[li]?.[3] ?? 0 })),
+    rects,
     paint: layout.nodeIndex.map((_, li) => layout.paintOrders?.[li] ?? 0),
     nodeIndexes: [...layout.nodeIndex],
     parentIndex: [...parentIndex],
@@ -449,7 +584,43 @@ function collectDoc(strings: string[], doc: SnapshotDoc, docIndex: number, axByB
     bg: layout.nodeIndex.map((_, li) => s(strings, layout.styles?.[li]?.[bgIdx])),
     boxOpacity: layout.nodeIndex.map((_, li) => s(strings, layout.styles?.[li]?.[opIdx])),
   };
-  return { candidates, landmarks, layoutInfo };
+  return { candidates, landmarks, layoutInfo, contextOf };
+}
+
+/** The role a page's own markup implies, for an element the AX tree has no node for — as behind a
+ *  modal dialog, whose page Chrome makes inert. */
+function tagRole(tag: string, attrs: Record<string, string>): string {
+  if (tag === "INPUT") return INPUT_ROLES[(attrs.type ?? "").toLowerCase()] ?? "textbox";
+  if (tag === "A" && attrs.href !== undefined) return "link";
+  return TAG_ROLES[tag] ?? tag.toLowerCase();
+}
+const TAG_ROLES: Record<string, string> = { BUTTON: "button", SELECT: "combobox", TEXTAREA: "textbox", SUMMARY: "button" };
+const INPUT_ROLES: Record<string, string> = {
+  checkbox: "checkbox", radio: "radio", button: "button", submit: "button", reset: "button", image: "button",
+  file: "button", range: "slider", number: "spinbutton", search: "searchbox",
+};
+
+/** Words in an icon's class list that say nothing about which icon it is. */
+const ICON_CLASS_NOISE = new Set([
+  "icon", "icons", "svg", "fa", "fas", "far", "fab", "fal", "fat", "fad", "fa-solid", "fa-regular", "fa-light", "fa-brands", "fa-fw",
+  "lucide", "bi", "mdi", "ti", "ri", "ph", "glyphicon", "octicon", "material-icons", "material-symbols-outlined", "material-symbols-rounded",
+  "btn", "button", "small", "large", "sm", "md", "lg", "active", "selected",
+]);
+const ICON_CLASS_PREFIX = /^(fa|icon|icons|bi|lucide|mdi|ti|ri|ph|glyphicon|octicon|i)-/;
+
+/** The icon's name in a class list (`fa-solid fa-trash` → trash, `lucide lucide-heart` → heart):
+ *  a prefixed word first, then any plain word. Hashed names (`css-1x2y`, `sc-abc12`) are skipped. */
+function iconFromClass(classList: string): string {
+  const words = classList.toLowerCase().split(/\s+/).filter((w) => w && !ICON_CLASS_NOISE.has(w) && /^[a-z][a-z-]*$/.test(w) && !/^(css|sc|jsx|svelte)-/.test(w));
+  const prefixed = words.find((w) => ICON_CLASS_PREFIX.test(w));
+  return (prefixed ?? words[0] ?? "").replace(ICON_CLASS_PREFIX, "");
+}
+
+/** `/img/heart-outline.svg?v=2` → `heart-outline`. A data: or blob: URL has no name. */
+function imageName(src: string): string {
+  if (/^(data|blob):/i.test(src)) return "";
+  const file = posix.basename(src.split(/[?#]/)[0] ?? "");
+  return file.slice(0, file.length - posix.extname(file).length);
 }
 
 /**
@@ -501,7 +672,11 @@ export function isOpaqueColor(cssColor: string): boolean {
   return Number(parts[3]) >= 0.5;
 }
 
-function formatLine(c: Candidate, isNew: boolean): string {
+/** One snapshot line. A named control prints its name; an unnamed one prints what it shows instead
+ *  (`icon:`, `img:`); `context` is the `in:"…"` text, given where the line would otherwise read the
+ *  same as another or say nothing. The rect is only on a `geometry` snapshot: an agent acts by ref,
+ *  and coordinates are resolved at act time. */
+function formatLine(c: Candidate, o: { isNew: boolean; context: string; geometry: boolean }): string {
   const flags = [
     c.password ? "password field — typing is blocked, use browser_fill_credential" : null,
     // Named explicitly because the AX tree reports a file input as a plain `button`, so nothing else
@@ -512,9 +687,15 @@ function formatLine(c: Candidate, isNew: boolean): string {
     c.checked === true ? "checked" : c.checked === false ? "unchecked" : null,
     c.offscreen ? "offscreen" : null,
   ].filter(Boolean);
-  const pos = `(${Math.round(c.rect.x)},${Math.round(c.rect.y)} ${Math.round(c.rect.w)}×${Math.round(c.rect.h)})`;
+  const hints = [
+    c.icon ? `icon:${c.icon}` : null,
+    c.img ? `img:${c.img}` : null,
+    o.context ? `in:"${o.context}"` : null,
+  ].filter(Boolean);
+  const name = c.name || hints.length === 0 ? ` "${c.name}"` : "";
   const value = c.value !== null && c.value !== "" ? ` value="${c.value}"` : "";
-  return `[ref=${c.backendNodeId}] ${c.role} "${c.name}"${value} ${pos}${flags.length ? ` {${flags.join(", ")}}` : ""}${isNew ? " [new]" : ""}`;
+  const pos = o.geometry ? ` (${Math.round(c.rect.x)},${Math.round(c.rect.y)} ${Math.round(c.rect.w)}×${Math.round(c.rect.h)})` : "";
+  return `[ref=${c.backendNodeId}] ${c.role}${name}${hints.length ? ` ${hints.join(" ")}` : ""}${value}${pos}${flags.length ? ` {${flags.join(", ")}}` : ""}${o.isNew ? " [new]" : ""}`;
 }
 
 async function hasClickListeners(send: CdpSend, backendNodeId: number): Promise<boolean> {
@@ -893,7 +1074,7 @@ export async function performCodeFill(send: CdpSend, targets: readonly string[],
 
 /** Refusal wording for the reasons the STORE decides (this module never learns more than the code). */
 const REVEAL_REFUSALS: Partial<Record<BrowserRefusal, string>> = {
-  no_credential: "no saved sign-in is enrolled under that id — the user adds them in Realm's Settings, under Sign-ins",
+  no_credential: "no saved sign-in is enrolled under that id — the user adds them in Realm's Settings, under Passwords",
   no_store: "macOS is not offering Realm an encryption key right now, so Realm will not generate a password it cannot store — nothing was filled",
   no_presence: "the Touch ID / login check was cancelled or failed, so nothing was filled",
 };
@@ -1559,9 +1740,14 @@ const removeJs = (...values: string[]): string =>
  *  delete the cursor the very act that placed it. */
 export const REMOVE_RINGS_JS = removeJs(MARK_RING);
 
-/** The drive's own marks: the cursor and the controlled-screen frame. Used by `armElementPick`,
- *  because two accent overlays chasing one pointer is the failure the picker would otherwise have. */
-export const REMOVE_AGENT_MARKS_JS = removeJs(MARK_CURSOR, MARK_FRAME);
+/** The drive's own marks: every cursor and the controlled-screen frame. Used by `armElementPick`,
+ *  because two accent overlays chasing one pointer is the failure the picker would otherwise have.
+ *  The page's record of who is driving goes too, or the next act's frame would still name them. */
+export const REMOVE_AGENT_MARKS_JS = `${removeJs(MARK_CURSOR, MARK_FRAME)};(() => { try {
+  var AG = window.__realmAgents; if (!AG) return;
+  for (var k in AG) clearTimeout(AG[k].timer);
+  window.__realmAgents = {};
+} catch (e) {} })()`;
 
 /** The element ref the RING should trace for this action, or null when there is nothing to outline.
  *  The ring says "this element": it is quad-shaped, it outlives the act, and it is the only honest
@@ -1653,10 +1839,10 @@ function markStylesheet(): string {
     // intermediate point drawn, no trail and no afterimage, because the page received one
     // instantaneous arrival and a drawn traversal would depict a journey that never happened.
     `${cursor}{transition:translate ${swapMs}ms ${easeOutStrong},opacity ${enterMs}ms ${easeOutStrong}}`,
-    // The press scales about the HOTSPOT (`transform-origin` is set inline, per form): a pointer
-    // that contracts toward its own middle walks its tip off the pixel the input went to, which is
-    // the one thing the mark exists to be right about.
-    `${cursor}[data-press]{animation:rl-agent-press ${pressMs}ms ${easeOutStrong} both}`,
+    // The press scales the GLYPH about the HOTSPOT (`transform-origin` is set inline, per form): a
+    // pointer that contracts toward its own middle walks its tip off the pixel the input went to,
+    // which is the one thing the mark exists to be right about. The name pill beside it stays put.
+    `${cursor}[data-press] > svg{animation:rl-agent-press ${pressMs}ms ${easeOutStrong} both}`,
     `@keyframes rl-agent-press{50%{scale:${pressScale}}}`,
     // A white pointer has to survive a white page. `overflow:visible` so the accent outline, which
     // is drawn outside the fill, is never clipped by the glyph's own box.
@@ -1671,7 +1857,7 @@ function markStylesheet(): string {
     // carries the state has to survive when the motion carrying it is taken away.
     `@media (prefers-reduced-motion:reduce){`,
     `${cursor}{transition:opacity ${enterMs}ms ${easeOutStrong}}`,
-    `${cursor}[data-press]{animation-name:rl-agent-press-flat}`,
+    `${cursor}[data-press] > svg{animation-name:rl-agent-press-flat}`,
     `@keyframes rl-agent-press-flat{50%{opacity:.35}}`,
     `${glow}{animation:none}`,
     `}`,
@@ -1717,7 +1903,11 @@ export function tickStylesFor(press: CursorPress, accent: string): Record<string
  * of it, and it is what tells a reader at a glance whose pointer this is: theirs is white with a
  * black edge, this one is white with an edge in their own accent.
  */
-function formNode(name: CursorFormName): { css: string; svg: { box: readonly [number, number]; paths: readonly { d: string; evenOdd?: true }[]; stroke: number } } {
+function formNode(name: CursorFormName): {
+  css: string;
+  svg: { box: readonly [number, number]; paths: readonly { d: string; evenOdd?: true }[]; stroke: number; origin: string };
+  pill: readonly [number, number];
+} {
   // Widened deliberately: the table is `as const` so each entry keeps its own literal shape, and
   // only the barred circle declares a `stroke`. Read through the interface and the optional is back.
   const form: CursorForm = AGENT_CURSOR_FORMS[name];
@@ -1727,8 +1917,9 @@ function formNode(name: CursorFormName): { css: string; svg: { box: readonly [nu
     // `left:0;top:0` with a negative margin, so `translate` stays the act's own point and the swap
     // transition interpolates that point directly rather than some offset derived from it.
     css: `position:fixed;left:0;top:0;width:${w}px;height:${h}px;margin:${-hy}px 0 0 ${-hx}px;`
-      + `transform-origin:${hx}px ${hy}px;pointer-events:none;z-index:2147483647;opacity:0;`,
-    svg: { box: form.box, paths: form.paths, stroke: (form.stroke ?? AGENT_CURSOR.stroke) * 2 },
+      + "pointer-events:none;z-index:2147483647;opacity:0;",
+    svg: { box: form.box, paths: form.paths, stroke: (form.stroke ?? AGENT_CURSOR.stroke) * 2, origin: `${hx}px ${hy}px` },
+    pill: pillOffset(form),
   };
 }
 
@@ -1755,7 +1946,7 @@ function formNode(name: CursorFormName): { css: string; svg: { box: readonly [nu
  *   - EVERY failure path is swallowed. A failed mark must never fail — or even delay-fail — the act
  *     it decorates.
  */
-export async function markAct(send: CdpSend, action: BrowserAction, accent = DEFAULT_AGENT_ACCENT): Promise<void> {
+export async function markAct(send: CdpSend, action: BrowserAction, accent = DEFAULT_AGENT_ACCENT, who: CursorIdentity = cursorIdentity(null, { slot: 0, nth: 1 }, accent)): Promise<void> {
   try {
     const ringRef = highlightTargetRef(action);
     const cursor = cursorTargetFor(action);
@@ -1779,7 +1970,7 @@ export async function markAct(send: CdpSend, action: BrowserAction, accent = DEF
       if (!Number.isFinite(left + top + w + h)) return;
       if (ringRef !== null) {
         ring = `position:fixed;left:${left - 3}px;top:${top - 3}px;width:${w + 6}px;height:${h + 6}px;`
-          + `border:2px solid ${accent};border-radius:6px;box-shadow:0 0 0 3px color-mix(in srgb, ${accent} 28%, transparent);`
+          + `border:2px solid ${who.colour};border-radius:6px;box-shadow:0 0 0 3px color-mix(in srgb, ${who.colour} 28%, transparent);`
           + "background:transparent;pointer-events:none;z-index:2147483647;transition:opacity 220ms ease;";
       }
       if (cursor) point = { x: xs.reduce((a, b) => a + b, 0) / 4, y: ys.reduce((a, b) => a + b, 0) / 4 };
@@ -1787,33 +1978,60 @@ export async function markAct(send: CdpSend, action: BrowserAction, accent = DEF
     if (cursor && cursor.ref === null) {
       point = viewportCentre((await send("Page.getLayoutMetrics")) as LayoutMetrics);
     }
-    await send("Runtime.evaluate", { expression: markScript({ accent, ring, point, press: cursor?.press ?? null }) });
+    await send("Runtime.evaluate", { expression: markScript({ accent, who, ring, point, press: cursor?.press ?? null }) });
   } catch { /* the marks are decoration; the act must proceed untouched */ }
 }
 
+/** The shadow a label on the page casts: the frame's line and each cursor's name pill. */
+const LABEL_LIFT = "0 2px 10px rgba(0,0,0,0.25)";
+
 /** The page-side half, written as a string because it runs in the PAGE, whose globals are not ours.
- *  Every value it needs is `JSON.stringify`d in, so nothing here has to quote anything by hand. */
-function markScript(o: { accent: string; ring: string; point: { x: number; y: number } | null; press: CursorPress | null }): string {
+ *  Every value it needs is `JSON.stringify`d in, so nothing here has to quote anything by hand.
+ *
+ *  Each session draws its own cursor, found by `data-actor`, and the page keeps one record per
+ *  session in `window.__realmAgents`: who it is and its own idle timer. A session's cursor idles out
+ *  on its own clock; the frame goes with the last of them, and until then its line is rewritten from
+ *  whoever is left. */
+function markScript(o: { accent: string; who: CursorIdentity; ring: string; point: { x: number; y: number } | null; press: CursorPress | null }): string {
   const forms = Object.fromEntries(
     (Object.keys(AGENT_CURSOR_FORMS) as CursorFormName[]).map((name) => [name, formNode(name)]),
   );
-  const ticks = tickStylesFor(o.press ?? { kind: "click", count: 1 }, o.accent);
+  const ticks = tickStylesFor(o.press ?? { kind: "click", count: 1 }, o.who.colour);
   // The ring and the glow read their numbers from `AGENT_FRAME` rather than spelling them, because
   // Realm's own panes draw the same mark from the same table (`styles.css`, `DriveFrame.tsx`) and a
-  // literal here is how the two faces of one signal drift apart.
+  // literal here is how the two faces of one signal drift apart. The frame is the page's, not one
+  // session's, so it stays in the user's accent whoever is driving.
   const frameCss = "position:fixed;inset:0;pointer-events:none;z-index:2147483646;opacity:1;"
     + `box-shadow:inset 0 0 0 ${AGENT_FRAME.ringPx}px ${o.accent};`;
   const glowCss = "position:absolute;inset:0;pointer-events:none;"
     + `box-shadow:inset 0 0 ${AGENT_FRAME.glowBlurPx}px ${AGENT_FRAME.glowSpreadPx}px ${o.accent};`;
   const labelCss = "position:absolute;left:50%;bottom:12px;translate:-50% 0;padding:4px 10px;border-radius:8px;"
     + `background:${o.accent};color:#fff;font:500 12px/1.4 ui-sans-serif,system-ui,sans-serif;white-space:nowrap;`
-    + "box-shadow:0 2px 10px rgba(0,0,0,0.25);pointer-events:none;";
+    + `box-shadow:${LABEL_LIFT};pointer-events:none;`;
+  const P = AGENT_CURSOR_PILL;
+  const pillCss = `position:absolute;display:flex;align-items:center;gap:${P.gap}px;padding:${P.padY}px ${P.padX}px;`
+    + `border-radius:${P.radius}px;background:${o.who.colour};color:#fff;font:${P.font};white-space:nowrap;`
+    + `max-width:${P.maxWidth}px;box-shadow:${LABEL_LIFT};pointer-events:none;`;
   const j = JSON.stringify;
   return `(() => { try {
     var A = ${j(HIGHLIGHT_ATTR)}, D = document, R = D.body || D.documentElement;
     if (!R) return;
+    var KEY = ${j(o.who.key)};
     var sel = function (v) { return D.querySelector("[" + A + "=\\"" + v + "\\"]"); };
     var make = function (v, css, tag) { var n = D.createElement(tag || "div"); n.setAttribute(A, v); n.style.cssText = css; return n; };
+    var cursorOf = function (k) {
+      var all = D.querySelectorAll("[" + A + "=\\"${MARK_CURSOR}\\"]");
+      for (var i = 0; i < all.length; i++) if (all[i].getAttribute("data-actor") === k) return all[i];
+      return null;
+    };
+    /* A node on its way out is renamed first, so an act landing inside the fade draws a new one
+       rather than reusing a node about to be removed. */
+    var fadeOut = function (n) {
+      if (!n) return;
+      n.setAttribute(A, n.getAttribute(A) + "-gone");
+      n.style.transition = "opacity ${AGENT_MOTION.fastMs}ms linear"; n.style.opacity = "0";
+      setTimeout(function () { try { n.remove(); } catch (e) {} }, ${AGENT_MOTION.fastMs});
+    };
     if (!sel(${j(MARK_CSS)})) { var st = make(${j(MARK_CSS)}, "", "style"); st.textContent = ${j(markStylesheet())}; (D.head || R).appendChild(st); }
     ${REMOVE_RINGS_JS};
     var ringCss = ${j(o.ring)};
@@ -1825,6 +2043,7 @@ function markScript(o: { accent: string; ring: string; point: { x: number; y: nu
     var pt = ${j(o.point)};
     if (pt) {
       var FORMS = ${j(forms)}, TICKS = ${j(ticks)}, MAP = ${j(CURSOR_FORM_FOR_CSS)};
+      var LABEL = ${j(o.who.label)}, BRAND = ${j(o.who.mark)};
       /* WHICH pointer to draw, asked of the page rather than guessed from the element.
          The page's computed \`cursor\` at this point is its own statement about what a real pointer
          here would look like — a hand over something it means to be clicked, an I-beam over a field,
@@ -1852,7 +2071,7 @@ function markScript(o: { accent: string; ring: string; point: { x: number; y: nu
         }
       } catch (e) { /* a cross-origin or detached point: the arrow is the honest fallback */ }
 
-      var mark = sel(${j(MARK_CURSOR)});
+      var mark = cursorOf(KEY);
       /* Rebuilt whenever the FORM changes — the box, the hotspot and the transform origin all move
          with it, so morphing one glyph into another would leave the tip off the point. Position and
          the swap transition survive the rebuild because they are re-applied below either way. */
@@ -1862,6 +2081,7 @@ function markScript(o: { accent: string; ring: string; point: { x: number; y: nu
         var spec = FORMS[form];
         mark = make(${j(MARK_CURSOR)}, spec.css);
         mark.setAttribute("data-form", form);
+        mark.setAttribute("data-actor", KEY);
         var NS = "http://www.w3.org/2000/svg";
         var svg = D.createElementNS(NS, "svg");
         svg.setAttribute(A, ${j(MARK_CURSOR)} + "-glyph");
@@ -1869,9 +2089,10 @@ function markScript(o: { accent: string; ring: string; point: { x: number; y: nu
         svg.setAttribute("width", String(spec.svg.box[0]));
         svg.setAttribute("height", String(spec.svg.box[1]));
         svg.setAttribute("fill", "#fff");
-        svg.setAttribute("stroke", ${j(o.accent)});
+        svg.setAttribute("stroke", ${j(o.who.colour)});
         svg.setAttribute("stroke-width", String(spec.svg.stroke));
         svg.setAttribute("stroke-linejoin", "round");
+        svg.style.transformOrigin = spec.svg.origin;
         /* The outline is drawn UNDER the fill, so it sits outside the white instead of eating half
            of it — the difference between a pointer with an accent edge and a pointer that has gone
            thin. Built node by node rather than through innerHTML, which is a Trusted Types sink and
@@ -1884,6 +2105,29 @@ function markScript(o: { accent: string; ring: string; point: { x: number; y: nu
           svg.appendChild(pth);
         }
         mark.appendChild(svg);
+        if (LABEL) {
+          var pill = make(${j(MARK_CURSOR)} + "-label", ${j(pillCss)} + "left:" + spec.pill[0] + "px;top:" + spec.pill[1] + "px;");
+          if (BRAND) {
+            var logo = D.createElementNS(NS, "svg");
+            logo.setAttribute(A, ${j(MARK_CURSOR)} + "-mark");
+            logo.setAttribute("viewBox", BRAND.viewBox);
+            logo.setAttribute("width", "${P.markSize}");
+            logo.setAttribute("height", "${P.markSize}");
+            logo.setAttribute("fill", "currentColor");
+            logo.style.flex = "none";
+            for (var bi = 0; bi < BRAND.paths.length; bi++) {
+              var bp = D.createElementNS(NS, "path");
+              bp.setAttribute("d", BRAND.paths[bi].d);
+              if (BRAND.paths[bi].evenOdd) bp.setAttribute("fill-rule", "evenodd");
+              logo.appendChild(bp);
+            }
+            pill.appendChild(logo);
+          }
+          var name = make(${j(MARK_CURSOR)} + "-name", "overflow:hidden;text-overflow:ellipsis;", "span");
+          name.textContent = LABEL;
+          pill.appendChild(name);
+          mark.appendChild(pill);
+        }
         R.appendChild(mark);
       }
       var tick = mark.querySelector("i");
@@ -1904,29 +2148,40 @@ function markScript(o: { accent: string; ring: string; point: { x: number; y: nu
       mark.style.opacity = "1";
       /* Removed and re-added around a reflow so a second click in the same burst replays the press
          rather than sitting on a finished animation. */
+      var glyph = mark.querySelector("svg");
       mark.removeAttribute("data-press");
       void mark.offsetWidth;
-      mark.style.animationIterationCount = String(${o.press?.kind === "click" ? Math.max(1, o.press.count) : 1});
+      glyph.style.animationIterationCount = String(${o.press?.kind === "click" ? Math.max(1, o.press.count) : 1});
       mark.setAttribute("data-press", ${j(o.press?.kind ?? "click")});
     }
-    if (!sel(${j(MARK_FRAME)})) {
-      var frame = make(${j(MARK_FRAME)}, ${j(frameCss)});
+    var frame = sel(${j(MARK_FRAME)});
+    if (!frame) {
+      frame = make(${j(MARK_FRAME)}, ${j(frameCss)});
       frame.appendChild(make(${j(MARK_FRAME)} + "-glow", ${j(glowCss)}, "u"));
-      var label = make(${j(MARK_FRAME)} + "-label", ${j(labelCss)});
-      label.textContent = "An agent is controlling this page";
-      frame.appendChild(label);
+      frame.appendChild(make(${j(MARK_FRAME)} + "-label", ${j(labelCss)}));
       R.appendChild(frame);
     }
-    /* The dwell watchdog, owned by the PAGE and reset on every placement: a dead bridge, a crashed
-       host or a lost driving:false must not be able to leave a pointer stuck on someone's page. */
-    if (window.__realmAgentIdle) clearTimeout(window.__realmAgentIdle);
-    window.__realmAgentIdle = setTimeout(function () {
+    /* Who is driving, one record per session, each with its own dwell watchdog. Owned by the PAGE
+       and reset on every act of that session: a dead bridge, a crashed host or a lost driving:false
+       must not be able to leave a pointer stuck on someone's page. */
+    var AG = window.__realmAgents || (window.__realmAgents = {});
+    var relabel = function () {
+      var f = sel(${j(MARK_FRAME)}), line = f && f.querySelector("[" + A + "=\\"${MARK_FRAME}-label\\"]");
+      if (!line) return;
+      var names = [];
+      for (var k in AG) names.push(AG[k].agent);
+      line.textContent = (${FRAME_LABEL_JS})(names);
+    };
+    if (AG[KEY]) clearTimeout(AG[KEY].timer);
+    AG[KEY] = { agent: ${j(o.who.agent)}, timer: setTimeout(function () {
       try {
-        var gone = D.querySelectorAll("[" + A + "=\\"${MARK_CURSOR}\\"],[" + A + "=\\"${MARK_FRAME}\\"]");
-        for (var i = 0; i < gone.length; i++) { gone[i].style.transition = "opacity ${AGENT_MOTION.fastMs}ms linear"; gone[i].style.opacity = "0"; }
-        setTimeout(function () { try { for (var k = 0; k < gone.length; k++) gone[k].remove(); } catch (e) {} }, ${AGENT_MOTION.fastMs});
+        delete AG[KEY];
+        fadeOut(cursorOf(KEY));
+        if (Object.keys(AG).length === 0) fadeOut(sel(${j(MARK_FRAME)}));
+        else relabel();
       } catch (e) {}
-    }, ${AGENT_CURSOR.idleMs});
+    }, ${AGENT_CURSOR.idleMs}) };
+    relabel();
   } catch (e) {} })()`;
 }
 
@@ -2301,6 +2556,85 @@ export async function describePick(send: CdpSend, backendNodeId: number): Promis
     name: clip(identity.name, PICK_NAME_MAX),
     ...detail,
   };
+}
+
+/* ------------------------- refs drawn into an agent's screenshot ------------------------- */
+
+/** The mark value of the numbered boxes `browser_screenshot { annotate }` draws for one capture. */
+export const MARK_REFS = "refs";
+export const REMOVE_REF_BOXES_JS = removeJs(MARK_REFS);
+
+/** One numbered box: where the element with `ref` is now, in the viewport's CSS pixels. */
+export type RefBox = { n: number; ref: number; role: string; name: string; left: number; top: number; width: number; height: number };
+
+/**
+ * The boxes for a snapshot's listed elements that are on screen, numbered from 1 in list order. Each
+ * is placed by `DOM.getContentQuads` at this moment, as the act ring is, and never by the snapshot's
+ * own rect or `offscreen` flag, so a box lands where the element is when the picture is taken. An
+ * element with no quads, or none inside the viewport, gets no box and no number.
+ */
+export async function refBoxes(send: CdpSend, elements: readonly BrowserSnapshotElement[], viewport: { width: number; height: number }): Promise<RefBox[]> {
+  const quads = await Promise.all(elements.map((e) =>
+    (send("DOM.getContentQuads", { backendNodeId: e.ref }) as Promise<{ quads?: number[][] }>).then((r) => r.quads?.[0] ?? null, () => null)));
+  const boxes: RefBox[] = [];
+  elements.forEach((e, i) => {
+    const quad = quads[i];
+    if (!quad || quad.length < 8) return;
+    const xs = [quad[0]!, quad[2]!, quad[4]!, quad[6]!];
+    const ys = [quad[1]!, quad[3]!, quad[5]!, quad[7]!];
+    const left = Math.min(...xs), top = Math.min(...ys);
+    const width = Math.max(...xs) - left, height = Math.max(...ys) - top;
+    if (!Number.isFinite(left + top + width + height) || width <= 0 || height <= 0) return;
+    if (left + width <= 0 || top + height <= 0 || left >= viewport.width || top >= viewport.height) return;
+    boxes.push({ n: boxes.length + 1, ref: e.ref, role: e.role, name: e.name, left, top, width, height });
+  });
+  return boxes;
+}
+
+/** The legend that goes beside an annotated picture: one `[N] ref=… role "name"` line a box. */
+export function refLegend(boxes: readonly RefBox[]): string {
+  return boxes.map((b) => `[${b.n}] ref=${b.ref} ${b.role}${b.name ? ` "${b.name}"` : ""}`).join("\n");
+}
+
+/**
+ * The page-side script that draws `boxes`, and resolves once the page has painted them. One host
+ * element carries the mark attribute (so a snapshot never lists it, and `REMOVE_REF_BOXES_JS` takes it
+ * away); the boxes are inside a closed shadow root, so the page's own scripts cannot read them. A
+ * box's number sits above it, or left of it when it is at the top of the viewport, so it does not hide
+ * the element's own text; only a box in the top-left corner has its number inside. The host is
+ * shown as a manual popover, which puts it in the top layer above a modal dialog — a fixed element
+ * with the highest z-index still paints under one.
+ */
+export function refBoxesScript(boxes: readonly RefBox[], accent: string): string {
+  const j = JSON.stringify;
+  const hostCss = "position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;"
+    + "background:transparent;overflow:visible;pointer-events:none;z-index:2147483647;";
+  const boxCss = `position:absolute;box-sizing:border-box;border:2px solid ${accent};border-radius:4px;`;
+  const badgeCss = "position:absolute;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;"
+    + `background:${accent};color:#fff;font:600 11px/16px -apple-system,system-ui,sans-serif;text-align:center;white-space:nowrap;`
+    + "box-shadow:0 1px 2px rgba(0,0,0,0.4);";
+  return `(() => { try {
+    ${REMOVE_REF_BOXES_JS};
+    var D = document, host = D.createElement("div");
+    host.setAttribute(${j(HIGHLIGHT_ATTR)}, ${j(MARK_REFS)});
+    host.style.cssText = ${j(hostCss)};
+    var root = host.attachShadow({ mode: "closed" });
+    for (var b of ${j(boxes.map(({ n, left, top, width, height }) => ({ n, left, top, width, height })))}) {
+      var box = D.createElement("div");
+      box.style.cssText = ${j(boxCss)} + "left:" + b.left + "px;top:" + b.top + "px;width:" + b.width + "px;height:" + b.height + "px";
+      var badge = D.createElement("div");
+      badge.textContent = String(b.n);
+      badge.style.cssText = ${j(badgeCss)} + (b.top >= 16 ? "left:-2px;top:-16px" : b.left >= 20 ? "right:100%;top:-2px;margin-right:2px" : "left:-2px;top:-2px");
+      box.appendChild(badge);
+      root.appendChild(box);
+    }
+    D.documentElement.appendChild(host);
+    try { host.setAttribute("popover", "manual"); host.showPopover(); } catch (e) {}
+    return new Promise(function (done) {
+      setTimeout(done, 200);
+      requestAnimationFrame(function () { requestAnimationFrame(done); });
+    }).then(function () { return true; });
+  } catch (e) { return false; } })()`;
 }
 
 /* ---------------------------------- annotate (Plan 26 W7d) ---------------------------------- */

@@ -15,6 +15,10 @@ import { ItemsStore } from "./store/items";
 import { SettingsStore } from "./store/settings";
 import { ArtifactsStore } from "./store/artifacts";
 import { PayloadCompactor } from "./store/payload-compaction";
+import { EventRetention, agentsNeedTheServer } from "./store/event-retention";
+import { StorageService } from "./storage/service";
+import { allocationMeasurer, extentMeasurer } from "./storage/measure";
+import { maintenanceWindow } from "./daemon/state";
 import { TerminalHistoryStore, TerminalsStore } from "./store/terminals";
 import { Drain } from "./daemon/drain";
 
@@ -29,12 +33,15 @@ import { DocumentService } from "./documents/service";
 import { DocumentPreviewServer } from "./documents/preview";
 import { MachineService } from "./machines/service";
 import { SimulatorService } from "./simulators/service";
+import { ViewerService } from "./viewers/service";
+import { HiddenApps } from "./viewers/hidden-apps";
+import { HiddenAppLauncher } from "./viewers/launcher";
 import { GoalService } from "./goals/service";
 import { EggService } from "./eggs/service";
 import { createGoalProvider } from "./goals/agent-tools";
 import { createWorkspaceProvider } from "./workspace/agent-tools";
 import { createSessionOpenTools } from "./workspace/session-open";
-import { createSpacesTools } from "./workspace/spaces";
+import { createSpacesTools, pickFolder } from "./workspace/spaces";
 import { createSettingsTools } from "./workspace/settings";
 import { createCatalogTools } from "./workspace/catalog";
 import { harnessFakeScript } from "./harness-fake-script";
@@ -47,7 +54,7 @@ import { homedir } from "node:os";
 import { MachinesStore } from "./store/machines";
 import { SimulatorsStore } from "./store/simulators";
 import { ImageStore } from "./machines/images";
-import { AGENT_LOGIN_HINTS, DEFAULT_PERMISSION_MODE_KEY, GOAL_PROVIDER_NAME, GuestSpecSchema, POWER_PREVENT_SLEEP_KEY, goalToolWireName, type GuestSpec } from "@realm/contracts";
+import { AGENT_LOGIN_HINTS, type BrowserActor, DEFAULT_PERMISSION_MODE_KEY, EVENT_RETENTION_EVERY_HOURS, GOAL_PROVIDER_NAME, GuestSpecSchema, POWER_PREVENT_SLEEP_KEY, goalToolWireName, type GuestSpec } from "@realm/contracts";
 import { QemuManager } from "./machines/qemu-manager";
 import { createDocsAgentProvider } from "./documents/agent-tools";
 import { TextExtractor } from "./documents/text-extract";
@@ -73,6 +80,7 @@ import { machineState, readEval, trainCheckpoint } from "./laya/training";
 import { LayaRecorder } from "./laya/recorder";
 import type { LayaRuntime } from "./laya/runtime";
 import { ResourceService } from "./resources/service";
+import { ServerMemory } from "./resources/server-memory";
 import { ResourcePolicies } from "./resources/policies";
 import { ResourceControls } from "./resources/controls";
 import { createMachineStatusTools } from "./resources/agent-tools";
@@ -151,6 +159,8 @@ import { RunsStore } from "./store/runs";
 import { RunService } from "./runs/service";
 import { ScheduleService } from "./schedules/service";
 import { createScheduleAgentProvider } from "./schedules/agent-tools";
+import { createProjectTools } from "./workspace/projects";
+import { openProject } from "./workspace/open-project";
 import { SchedulesStore } from "./store/schedules";
 import { ClaudeAdapter, CodexAdapter, AcpAdapter, FakeAdapter, endProbes, fakeStandIn, type AdapterRegistry } from "@realm/adapters";
 import { FAKE_BLOCK_SCRIPT } from "./ui/fake-blocks";
@@ -186,6 +196,8 @@ import { userFirstName } from "./user-name";
 import { TeammatesService } from "./teammates/service";
 import { TeammatesStore } from "./teammates/store";
 import { createTeammatesProvider } from "./teammates/agent-tools";
+import { TeamManageTools } from "./teammates/manage";
+import { CrossSpaceTeamTools } from "./teammates/cross-space";
 
 /** `gateway` is exposed for tests and live checks that must speak MCP AS a given session (the
  *  per-session toolset shapes are wired in this file's closures — only a real list/call through the
@@ -888,6 +900,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /** A second listener, for clients on other machines (`realm serve --listen`). Absent, the server
    *  listens on loopback only, as it always has. */
   access?: AccessOptions;
+  /** What Settings ▸ Storage reads beyond the home: the `diskusage` helper (null measures allocation
+   *  instead), and Chromium's user data folder, whose partitions are the browser row. Only `main.ts`
+   *  passes them, from what the app handed over. */
+  storage?: { diskUsageBin?: string | null; browserDataDir?: string | null };
   /** How the resource report reads this machine. Only `main.ts` passes the real one
    *  (`realMachineProbe`); left out, the machine reads as empty and says nothing about its memory, so a
    *  suite never measures the Mac it runs on. A test that needs a machine hands in a fake table. */
@@ -1016,12 +1032,38 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
      the simulator sweep before it shuts anything down. A quiet, empty machine unless `main.ts` passed
      the real one. */
   const machineProbe = opts.resources?.probe ?? quietMachineProbe();
+  // This process's own memory over time, for server.log and `machine_status` (`resources/server-memory.ts`).
+  /* Whether a session has a turn running, and the free space under the home: what the work that can
+     wait (Laya's auto-install, the heap snapshot) asks before it starts. `sessions` is built further down. */
+  const agentsWorking = (): boolean => sessions.statusCounts().working > 0;
+  const homeFreeBytes = (): number | null => { try { const fs = statfsSync(opts.home); return Number(fs.bavail) * Number(fs.bsize); } catch { return null; } };
+  const serverMemory = new ServerMemory({ log: (line) => console.error(line), snapshotDir: join(opts.home, "logs"), busy: agentsWorking, freeBytes: homeFreeBytes,
+    maintenance: maintenanceWindow(opts.home, "heap-snapshot"),
+  });
   /* The resource service, built further down once every service it asks exists; the idle windows read
      its pressure through this, as late-bound as the other knots in this file. */
   let resourcesLate: ResourceService | null = null;
   const adaptIdle = (minutes: number, windows?: PressureIdleMinutes): number => resourcesLate?.adapt(minutes, windows) ?? minutes;
   const simulators = new SimulatorService({ rpc, spaces, items, simulators: simulatorsStore, settings, processes: () => machineProbe.processes(), frontApp: async () => (await machineProbe.frontApp?.()) ?? null, home: opts.home, adaptIdle, ...opts.simulator, physical: physicalDevices });
   simulatorsLate = simulators;
+  /* The origins Realm loads its own renderer from, measured rather than assumed: a packaged window
+     is a `file://` document and Chromium stamps `Origin: file://` on its WebSocket handshake; under
+     `pnpm dev` the window is the Vite server and stamps that origin instead. Everything else that
+     dials Realm's sockets (main's bridge, the CLI, the live checks) is `ws` from Node and sends no
+     Origin at all. */
+  const rendererOrigins = ["file://", ...(devRendererOrigin() ? [devRendererOrigin()!] : [])];
+  /* Written only by Realm's own launcher, which records each quiet app it starts. */
+  const hiddenApps = new HiddenApps();
+  const viewers = new ViewerService({
+    apps: hiddenApps,
+    ownDevtoolsPort: Number(process.env.REALM_DEVTOOLS_PORT) || null,
+    allowedOrigins: rendererOrigins,
+  });
+  const launcher = new HiddenAppLauncher({
+    apps: hiddenApps,
+    quietMain: process.env.REALM_QUIET_MAIN || null,
+    cacheDir: join(opts.home, "cache", "quiet-electron"),
+  });
   // Plan 22: the preview listener guides and PDFs are framed from. Its root lookup is late-bound to
   // the service below (a workspace id → its checkout), which is the only thing it needs to know.
   const preview = new DocumentPreviewServer({ rootOf: (id) => documents.rootOfWorkspace(id), readsOutside: (id, abs) => documents.readsOutside(id, abs) });
@@ -1311,8 +1353,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     ...(opts.layaAutoInstall ? {
       autoInstall: {
         onboarded: () => spaces.listAll().length > 0,
-        busy: () => sessions.statusCounts().working > 0,
-        freeBytes: () => { try { const fs = statfsSync(opts.home); return Number(fs.bavail) * Number(fs.bsize); } catch { return null; } },
+        busy: agentsWorking,
+        freeBytes: homeFreeBytes,
       },
     } : {}),
     ...(layaRuntime && layaResources
@@ -1479,6 +1521,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     adaptIdle,
     backgroundShells: () => resourcesLate?.backgroundShells() ?? Promise.resolve(new Set<string>()),
     teammates: { joinedNote: (id) => teammates?.joinedNote(id) ?? "" },
+    uncollectedNote: (id) => agentRuns?.uncollectedNote(id) ?? "",
     teammateHome: {
       contextFor: (id) => team?.contextFor(id), seen: (session) => team?.seen(session),
       compactWindowFor: (id) => team?.compactWindowFor(id),
@@ -1513,6 +1556,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       release: (id) => { browserAgents?.release(id); agentRuns?.release(id); reviews?.release(id); asks?.release(id); forks?.release(id); runs?.release(id); codeReview?.release(id); teammates?.release(id); team?.release(id); void handoffNotes.release(id).catch(() => {}); void toolResults.release(id).catch(() => {}); },
       extraSystemContext: agentContextOf,
       skillsFilter: (id) => agentRuns?.skillsFilter(id) ?? runs?.skillsFilter(id) ?? null,
+      afterCompaction: (id) => agentRuns?.afterCompaction(id),
       modeSet: async (id, mode) => { await agentRuns?.cascadeMode(id, mode); },
     } });
   sessionService = sessions;
@@ -1523,7 +1567,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // including the bypass-is-never-inherited rule both tools carry.
   const delegationEngine: DelegationEngine = new DelegationEngine({
     sessions, caps: opts.agentRun?.caps,
-    onChange: (parentSessionId) => announceDelegation(rpc, delegationEngine, parentSessionId),
+    onChange: (parentSessionId, childSessionId) => announceDelegation(rpc, delegationEngine, parentSessionId, childSessionId),
   });
   browserAgents = new BrowserAgentService({ settings, sessions, rpc, engine: delegationEngine, skillsRoot: skills.root, fallbackKind: opts.browserAgent?.fallbackKind, timeouts: opts.browserAgent?.timeouts });
   agentRuns = new AgentRunService({ settings, sessions, rpc, engine: delegationEngine, environments: envService, skills, otherDelegation: browserAgents,
@@ -1564,6 +1608,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // settings row has to say — both are told rather than left to find out on their next fetch.
     onOfferedChange: () => { mcpGateway.notifyToolsChanged(); rpc.broadcast("mcp.changed", {}); },
   });
+  /** Who a session is, for the cursor its acts are drawn as on a page, a machine or Realm's own window. */
+  const actorOf = (sessionId: string): BrowserActor | null => {
+    const s = sessionsStore.get(sessionId);
+    return s ? { sessionId, agentKind: s.agentKind } : null;
+  };
   mcpGateway.registerProvider(createBrowserAgentProvider({
     browsers: browsersStore, projects, spaces, browserService: browsers, mcp, bridge: browserBridge, broker: browserBroker, rpc,
     constraints: browserAgents, signIn: signInTickets, simulatorStreams: simulatorTools,
@@ -1576,6 +1625,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // Saved sign-ins are a profile's own: the credential tools name the session's profile to main.
     profileOf: (spaceId) => spaces.get(spaceId)?.profileId ?? null,
     transcript: { note: (sessionId, ev) => sessionService?.publishServerEvent(sessionId, ev) },
+    actorOf,
   }));
   // Plan 20's interjection. `delegated` fans across all THREE registries: a delegated child of any
   // kind is never a valid asker, and a target only for the session that started it once its run is
@@ -1604,6 +1654,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const agentRunsForUi = agentRuns;
   mcpGateway.registerProvider(createUiAgentProvider({
     mcp, broker: browserBroker, session: (id) => sessions.get(id), models: (id) => agentRunsForUi.catalogFor(id), branches: listBranches,
+    folder: (path) => pickFolder({ userHome, realmHome: opts.home }, path),
   }));
   // The one provider a space has to switch ON: it reaches every app on the Mac.
   mcpGateway.registerProvider(createComputerAgentProvider({ mcp, bridge: browserBridge, broker: browserBroker, allowlist: computerAllowlist, grants: computerGrants, observe: layaShadow.observe, assist: layaAssist }));
@@ -1624,7 +1675,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
      `realm-computer`'s reasoning — that one reaches every app on the Mac, this one reaches the
      window the user answers questions in. The refusal that makes it survivable lives in main, where
      the live DOM is (`app-drive.ts`). */
-  mcpGateway.registerProvider(createAppUiProvider({ mcp, bridge: browserBridge, broker: browserBroker }));
+  mcpGateway.registerProvider(createAppUiProvider({ mcp, bridge: browserBridge, broker: browserBroker, actorOf }));
   // Plan 22 W2: the `realm-docs` provider — search/list/open/progress over the space's own folder.
   // One extractor for the process: PDF text is memoized across every session's searches.
   const extractor = new TextExtractor();
@@ -1654,7 +1705,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // tool, and the card kept in bypassPermissions. Registered here and not conditionally — the
   // gateway's own per-space enablement is what decides whether a session sees the tools.
   const machineAllowlist = new MachineAllowlist({ settings });
-  mcpGateway.registerProvider(createMachineAgentProvider({ mcp, machines, broker: browserBroker, allowlist: machineAllowlist, rpc }));
+  mcpGateway.registerProvider(createMachineAgentProvider({ mcp, machines, broker: browserBroker, allowlist: machineAllowlist, rpc, actorOf }));
   /* On by default, unlike `realm-vm` above it: a simulator is a device on THIS Mac that the agent's
      own shell can already boot and install onto with `xcrun simctl`, so the tools add no reach — they
      add the pane, which is the point. Whether a session sees them at all is the toolchain's answer
@@ -1683,6 +1734,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
       turnOf,
     }),
+    createProjectTools({
+      spaces, projects, sessions, broker: browserBroker, rpc, userHome, realmHome: opts.home,
+      turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
+      open: (input) => openProject({ profiles, spaces, projects, environments }, input),
+    }),
     createSettingsTools({ settings, themes, broker: browserBroker, rpc }),
     // `machine_status`: the Mac's memory and what of Realm's is heavy, read before heavy work.
     createMachineStatusTools({
@@ -1691,6 +1747,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
         return resourcesLate.snapshot();
       },
       processes: () => machineProbe.processes(),
+      server: () => serverMemory.status(),
       inSpace: (part, spaceId) => {
         if (!part.ownerId) return false;
         switch (part.category) {
@@ -1749,7 +1806,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
      rather than only from the Schedules page. Registered HERE and not up with the other providers
      because it wraps the service declared on the line above; the gateway's per-space enablement is
      what decides whether a session actually sees the tools. */
-  mcpGateway.registerProvider(createScheduleAgentProvider({ schedules, mcp, sessions }));
+  mcpGateway.registerProvider(createScheduleAgentProvider({
+    schedules, mcp, sessions, broker: browserBroker,
+    turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
+  }));
   /* Teammates (teammates/service.ts): permanent agents in a space, each with its own chat, kept in the
      table the first Teams' roles were. `realm-team` is listed in every session of a space that has one. */
   const teammatesStore = new TeammatesStore(db);
@@ -1761,7 +1821,14 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     toolsChanged: () => mcpGateway.notifyToolsChanged(),
     requestedMode: (id) => agentRuns?.record(id)?.mode?.requested,
   });
-  mcpGateway.registerProvider(createTeammatesProvider({ store: teammatesStore, teammates: team, mcp }));
+  mcpGateway.registerProvider(createTeammatesProvider({
+    store: teammatesStore, teammates: team, mcp,
+    manage: new TeamManageTools({
+      team, schedules, sessions, broker: browserBroker, userHome, realmHome: opts.home,
+      defaultMode: (kind) => resolveDefaultPermissionMode(kind, settings.get(DEFAULT_PERMISSION_MODE_KEY)),
+    }),
+    across: new CrossSpaceTeamTools({ team, spaces, sessions, broker: browserBroker }),
+  }));
   /* `realm-memory`: the memory repo's tools, on by default and listed only where the space's profile
      has a repo — which every profile has unless its repo was detached. Every engine saves and searches
      through them; the index itself travels in each session's context. A save repaints every open memory
@@ -1873,6 +1940,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   resourcesLate = resources;
   const resourcePolicies = new ResourcePolicies({
     settings, mcp: mcpHub, adapt: adaptIdle,
+    busySpaces: () => [...new Set(sessions.listAll().filter((s) => s.status === "running" || s.status === "waiting_permission").map((s) => s.spaceId))],
     app: () => (browserBridge.connected ? { call: (op, params) => browserBridge.call(op, params) } : null),
   });
   /* The Memory page's side: the report with what each "free memory now" button would let go of, the
@@ -1882,6 +1950,32 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     engines: sessions, simulators, laya,
     browsers: () => (browserBridge.connected ? { call: (op, params) => browserBridge.call(op, params) } : null),
     browserPolicyChanged: () => { void resourcePolicies.tick(); },
+  });
+  /* Settings ▸ Storage. The VACUUM is retention's (below), asked for at any size. */
+  const storage = new StorageService({
+    home: opts.home, dbPath: dbPath(opts.home),
+    dbPages: () => ({
+      free: (db.prepare("PRAGMA freelist_count").get() as { freelist_count: number }).freelist_count,
+      pageSize: (db.prepare("PRAGMA page_size").get() as { page_size: number }).page_size,
+    }),
+    compact: () => eventRetention.reclaim(1),
+    busy: () => agentsNeedTheServer(sessions.statusCounts()),
+    worktrees: {
+      list: () => spaces.listAll().flatMap((sp) => environments.list(sp.id).filter((e) => e.kind === "worktree").map((e) => ({ id: e.id, spaceId: sp.id, path: e.path, branch: e.branch }))),
+      primaryOf: (spaceId) => environments.list(spaceId).find((e) => e.kind === "primary")?.path ?? null,
+      status: (id) => envService.worktreeStatus(id),
+      unpushed: async (path) => {
+        const r = await gitCapture(path, ["rev-list", "--count", "HEAD", "--not", "--remotes"]).catch(() => null);
+        return r?.code === 0 ? Number(r.stdout.trim()) || 0 : null;
+      },
+      remove: (id) => envService.removeWorktree(id, null),
+    },
+    browserDataDir: opts.storage?.browserDataDir ?? null,
+    partitions: () => profiles.list().map((p) => ({ name: p.name, browserPartition: p.browserPartition })),
+    laya,
+    claudeDir: claudeConfigDir,
+    pnpmStore: opts.userHome ? join(opts.userHome, "Library", "pnpm", "store") : null,
+    measurer: opts.storage?.diskUsageBin ? extentMeasurer(opts.storage.diskUsageBin) : allocationMeasurer(),
   });
   /* Memory just got short: every idle window shrinks now, and what is already past the shorter one goes
      at once rather than on each policy's next tick. */
@@ -1906,9 +2000,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   }) });
   registerMethods({
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user,
-    profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
+    profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates,
-    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, resources: resourceControls, agentSignIn, accounts,
+    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, resources: resourceControls, storage, agentSignIn, accounts,
     libraryFiles, remote, presence,
     access: () => (access ? { url: access.url } : null),
     owner,
@@ -1976,6 +2070,13 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // resumable, and standing aside while an agent works (`PayloadCompactor` states the design).
   const payloadCompactor = new PayloadCompactor({ db, busy: () => sessions.statusCounts().working > 0 });
   void payloadCompactor.run();
+  const eventRetention = new EventRetention({
+    db, dbPath: dbPath(opts.home), settings,
+    busy: () => agentsNeedTheServer(sessions.statusCounts()),
+    freeDiskBytes: () => { try { const fs = statfsSync(opts.home); return Number(fs.bavail) * Number(fs.bsize); } catch { return null; } },
+    maintenance: maintenanceWindow(opts.home, "vacuum"),
+  });
+  eventRetention.start(10 * 60_000, EVENT_RETENTION_EVERY_HOURS * 60 * 60_000);
   // …and the pictures the last fortnight's turns made, which no write tool named: once per home, in
   // the background (`SessionService.backfillTurnMedia`).
   void sessions.backfillTurnMedia().catch((e) => console.error(`[sessions] media catch-up failed: ${e instanceof Error ? e.message : String(e)}`));
@@ -1988,6 +2089,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   laya.boot();
   // Memory pressure, read every half minute from here on.
   resources.start();
+  // …and this process's own memory, every five minutes into server.log.
+  serverMemory.start();
   // …and the simulators Realm booted, looked over once a minute for one nobody is using.
   simulators.startIdleSweep();
   // …and the browser panes that have been off screen long enough to give their memory back.
@@ -2005,12 +2108,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     token: opts.token,
     cliToken: opts.cliToken,
     owner,
-    /* The origins Realm loads its own renderer from, measured rather than assumed: a packaged window
-       is a `file://` document and Chromium stamps `Origin: file://` on its WebSocket handshake; under
-       `pnpm dev` the window is the Vite server and stamps that origin instead. Everything else that
-       dials this socket (main's bridge, the CLI, the live checks) is `ws` from Node and sends no
-       Origin at all. */
-    allowedOrigins: ["file://", ...(devRendererOrigin() ? [devRendererOrigin()!] : [])],
+    allowedOrigins: rendererOrigins,
   });
   // After the socket is up, so the first `remote.changed` has somebody to reach.
   remote.start();
@@ -2043,6 +2141,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     search.stop(); // before db.close: the backfill loop must not start a chunk on a closing handle
     claudeBackfill?.stop(); // likewise for Claude's memory: no run starts on a closing handle
     payloadCompactor.stop(); // likewise its batches
+    eventRetention.stop(); // and retention's, and its VACUUM
     schedules?.close(); // before runs: a tick must not create a run on a service that is stopping
     team?.close(); // and a teammate's clock turn must not stop a session on one
     runs?.close(); // likewise: an in-flight dispatch must not write to a closing handle
@@ -2051,6 +2150,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     memoryLearner?.close(); // likewise a session's quiet timer
     memoryTidier?.close(); // and the tidy pass's clock
     resources.close();
+    serverMemory.close();
     resourcePolicies.close();
     terminals.closeAll();
     cliInstaller.disposeAll();
@@ -2074,6 +2174,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     await simulators.closeAll();
     await preview.close();
     await appViewServer.close();
+    await viewers.closeAll();
+    launcher.closeAll();
     await mcpGateway.close();
     await mcpHub.close();
     // Before the socket closes and the database with it: a held push must not fire into either, and

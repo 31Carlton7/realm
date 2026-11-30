@@ -8,7 +8,7 @@ import { QuickChatModelRow } from "../../components/settings/QuickChatModelRow";
 import { MeetingsRow } from "../../components/settings/MeetingsRow";
 import { TERMINAL_COLOR_SCHEMES, TERMINALS_COLORS_COPY, AGENT_CLI_COMMANDS, AGENT_LOGIN_HINTS, AGENT_META, AGENT_SUPPORTS_PERMISSION_MODES,
   CREDENTIAL_2FA_LIMITS_NOTE, CREDENTIAL_PRESENCE_TTLS, CREDENTIAL_STORAGE_NOTE, GENERATED_CREDENTIAL_NOTE, PASSWORDS_IMPORT_NOTE, NOTIFICATION_CATEGORIES, PASSKEY_STORAGE_NOTE,
-  PERMISSION_MODES, SELECTABLE_AGENT_KINDS, TERMINALS_HISTORY_COPY, hasAccounts, type AgentKind, type MidTurnMode, type ReducedMotionPref,
+  PERMISSION_MODES, SELECTABLE_AGENT_KINDS, TERMINALS_HISTORY_COPY, EVENT_RETENTION_COPY, retentionChoicesFor, hasAccounts, type AgentKind, type MidTurnMode, type ReducedMotionPref,
   EDITOR_NAMES, resolveEditor, type OpenFilesIn, type LinksOpenIn, type TerminalDockEdge,
   FEATURE_REQUEST_URL, REALM_REPO_URL, bugReportUrl, } from "@realm/contracts";
 import { CONTRAST_RANGE, DEFAULT_GROUND_ALPHA, FONT_FACES, FONT_WEIGHTS, GROUND_ALPHA_RANGE, Icon, REALM_SEED,
@@ -32,6 +32,7 @@ import { ImportPanel } from "../../components/settings/ImportPanel";
 import { EngineAccounts } from "./EngineAccounts";
 import { UsagePanel } from "./usage/UsagePanel";
 import { RamPanel } from "./RamPanel";
+import { StoragePanel } from "./StoragePanel";
 import { FailoverPanel } from "./FailoverPanel";
 import { LayaSection } from "./LayaSection";
 import { DevicesPanel } from "./DevicesPanel";
@@ -40,6 +41,7 @@ import { KeybindingsPanel } from "../../components/settings/KeybindingsPanel";
 import { SpaceIcon } from "../../components/SpaceIcon";
 import { ShareWith } from "../../components/profiles/ShareWith";
 import { EditPasswordSheet, ImportPasswordsButton, KeychainNeededNotice, KeychainPasswords, PasswordExceptions, PasswordRowActions, SecurityCodesSwitch, UnreadablePasswordsNotice, matchesPasswordSearch } from "./PasswordsSection";
+import { AgentSigninsSection } from "./AgentSigninsSection";
 import { PageRail } from "../../components/page-nav";
 import { PLAIN_REASON_TEXT, type Look } from "../../glass/look";
 import { usePlainReason } from "../../glass/use-look";
@@ -162,6 +164,7 @@ export function SettingsPage(_props: PaneProps) {
               {tab === "computer-use" && <ComputerUseTab />}
               {tab === "import" && <ImportPanel />}
               {tab === "archived" && <ArchivedTab />}
+              {tab === "storage" && <StoragePanel />}
             </>
           )}
         </PageScroll>
@@ -1336,6 +1339,8 @@ function GeneralTab() {
   const setConfirmDelete = useApp((s) => s.setConfirmDelete);
   const terminalHistory = useApp((s) => s.terminalHistory);
   const setTerminalHistory = useApp((s) => s.setTerminalHistory);
+  const eventRetentionDays = useApp((s) => s.eventRetentionDays);
+  const setEventRetentionDays = useApp((s) => s.setEventRetentionDays);
   const terminalColors = useApp((s) => s.terminalColors);
   const setTerminalColors = useApp((s) => s.setTerminalColors);
   const lowPower = useApp((s) => s.lowPower);
@@ -1470,6 +1475,26 @@ function GeneralTab() {
           <input type="checkbox" role="switch" className="switch" aria-label="Ask before deleting"
             checked={confirmDelete}
             onChange={(e) => run(() => setConfirmDelete(e.target.checked))} />
+        </li>
+      </ul>
+
+      <h3 className="settings-head">Storage</h3>
+      <ul className="settings-list">
+        <li className="settings-row" data-setting="event-retention"
+          title={EVENT_RETENTION_COPY.rule}>
+          <div className="settings-row-main">
+            <span className="settings-row-name">{EVENT_RETENTION_COPY.label}</span>
+            <span className="settings-row-desc">{EVENT_RETENTION_COPY.detail} {EVENT_RETENTION_COPY.compaction}</span>
+          </div>
+          <fieldset className="settings-tabs" aria-label={EVENT_RETENTION_COPY.label}>
+            {retentionChoicesFor(eventRetentionDays).map((c) => (
+              <label key={c.days} className="settings-tab" data-selected={eventRetentionDays === c.days || undefined}>
+                <input type="radio" name="settings-event-retention" value={c.days} checked={eventRetentionDays === c.days}
+                  onChange={() => run(() => setEventRetentionDays(c.days))} />
+                {c.label}
+              </label>
+            ))}
+          </fieldset>
         </li>
       </ul>
 
@@ -2053,7 +2078,7 @@ function UnlockPolicyRows({ profileId, profileName }: { profileId: string; profi
               <li>The agent still never receives a password. Realm types it into the page.</li>
               <li>Every fill is written to Realm's credential log.</li>
               <li>It works only on this Mac. A copy of Realm's files on another Mac asks for Touch ID again.</li>
-              <li>Each fill still needs your approval in the session, as it does today.</li>
+              <li>While Let agents finish sign-ins is off, each fill still needs your approval in the session.</li>
             </ul>
             <p className="settings-hint">macOS asks for Touch ID or your login password to turn this on.</p>
             {error !== null && <p className="settings-hint" role="alert">{error}</p>}
@@ -2189,6 +2214,7 @@ function SignInsTab() {
           Only {profile.name}'s agents and browser panes can use these. Each profile keeps its own.
         </p>
       )}
+      <AgentSigninsSection profileId={profileId} profileName={profile?.name ?? "this profile"} />
 
       <div className="settings-head-row" data-setting="saved-signins">
         <h3 className="settings-head">Saved passwords</h3>

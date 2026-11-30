@@ -6,6 +6,7 @@ import { LibraryPage } from "./LibraryPage";
 import { linkWikiLinks, withoutTitle } from "./MemoryLibrary";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, type FakeData } from "../../state/store.test-fakes";
+import { unloadRefusal } from "../../unload-guard";
 
 /* The reader and the editor are the documents pane's, split out of the page's chunk; their first
    import is a transform of ProseMirror and CodeMirror. Taken once, so each test times the page. */
@@ -23,7 +24,7 @@ const SOURCES = [
   source({ id: "claude-user", group: "claude", label: "User memory", path: "/home/.claude/CLAUDE.md", by: "Claude Code loads it in every session." }),
 ];
 const memory = (o: Partial<MemoryLibraryFile> & Pick<MemoryLibraryFile, "sourceId" | "rel" | "title">): MemoryLibraryFile => ({
-  id: `${o.sourceId}:${o.rel}`, path: `/x/${o.rel}`, displayPath: `/x/${o.rel}`, description: null, type: null, folder: null, index: false, updatedAt: Date.now() - 3_600_000, size: 10, match: null,
+  id: `${o.sourceId}:${o.rel}`, path: `/x/${o.rel}`, displayPath: `/x/${o.rel}`, description: null, type: null, folder: null, index: false, notLoaded: 0, updatedAt: Date.now() - 3_600_000, size: 10, match: null,
   text: o.body ?? "", body: "", frontmatter: [], links: [], readBy: [], external: false, writable: true, deletable: true, note: null, ...o,
 });
 const files = (): MemoryLibraryFile[] => [
@@ -106,6 +107,20 @@ describe("the Library's Memory section", () => {
     expect(path.querySelector(".memory-path-name")!.textContent).toBe("CLAUDE.md");
   });
 
+  it("says how many entries of an index new sessions are not handed, and nothing when none are cut", async () => {
+    await mount({ memoryFiles: [...files(),
+      memory({ sourceId: REPO, rel: "MEMORY.md", title: "Index", description: "211 memories", index: true, notLoaded: 11 }),
+      memory({ sourceId: REPO, rel: "spaces/stora/MEMORY.md", title: "Index · Stora", description: "1 memory", folder: "Stora", index: true, notLoaded: 1 }),
+      memory({ sourceId: REPO, rel: "spaces/realm/MEMORY.md", title: "Index · Realm", description: "2 memories", folder: "Realm", index: true }),
+    ] });
+    const rowOf = (title: string) => within(list()).getAllByRole("button").find((b) => b.querySelector(".memory-row-title")?.textContent === title)!;
+    expect(rowOf("Index").querySelector(".memory-row-cut")!.textContent).toBe("11 entries not loaded");
+    expect(rowOf("Index").querySelector(".memory-row-cut")).toHaveAttribute("title", expect.stringContaining("memory_read"));
+    expect(rowOf("Index · Stora").querySelector(".memory-row-cut")!.textContent).toBe("1 entry not loaded");
+    expect(rowOf("Index · Realm").querySelector(".memory-row-cut")).toBeNull();
+    expect(rowOf("Contacts").querySelector(".memory-row-cut")).toBeNull();
+  });
+
   it("searches as it is typed, shows the line that matched, and says when nothing does", async () => {
     const { api } = await mount();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search memory" }), { target: { value: "drive" } });
@@ -143,6 +158,32 @@ describe("the Library's Memory section", () => {
     await waitFor(() => expect(api.calls).toContain(`memoryLibraryWrite:${REPO}:creators.md:false`));
     expect(api.data.memoryFiles.find((f) => f.rel === "creators.md")!.text).toContain("Logins are in 1Password.");
     await waitFor(() => expect(within(reader()).getByRole("button", { name: "Edit" })).toBeInTheDocument());
+  });
+
+  it("keeps the window loaded while an edit is not saved, and lets it go on Save and on Cancel", async () => {
+    // THE MUTANT: the edit held only in the page's state, so a window unloaded for going unlooked-at
+    // takes the typing with it.
+    const nothing = { drafts: {}, pendingAttachments: {}, commitMessages: {}, draftTabs: {}, draftElements: {}, draftLinks: {}, draftSessionRefs: {}, draftRefs: {} };
+    await mount();
+    const edit = async () => {
+      fireEvent.click(within(reader()).getByRole("button", { name: "Edit" }));
+      const view = await waitFor(() => {
+        const v = EditorView.findFromDOM(reader().querySelector<HTMLElement>(".cm-editor")!);
+        if (!v) throw new Error("no editor yet");
+        return v;
+      });
+      expect(unloadRefusal(nothing, document)).toBeNull();
+      act(() => { view.dispatch({ changes: { from: view.state.doc.length, insert: "Logins are in 1Password.\n" } }); });
+      expect(unloadRefusal(nothing, document)).toBe("unsaved");
+    };
+    await edit();
+    fireEvent.click(within(reader()).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(within(reader()).getByRole("button", { name: "Edit" })).toBeInTheDocument());
+    expect(unloadRefusal(nothing, document)).toBeNull();
+    await edit();
+    fireEvent.click(within(reader()).getByRole("button", { name: "Cancel" }));
+    expect(within(reader()).getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(unloadRefusal(nothing, document)).toBeNull();
   });
 
   it("asks before writing a file outside Realm, once, and names whose it is", async () => {

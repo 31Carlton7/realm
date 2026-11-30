@@ -154,6 +154,15 @@ export function canonicalModelKey(label: string): string {
   return MODEL_ALIASES[key] ?? key;
 }
 
+/** `claude-sonnet-5-5` → `Claude Sonnet 5.5`, the release date off; null for an id that is not
+ *  Claude-shaped. The CLI's own rows name bare families ("Sonnet"), which cannot tell 5.5 from 5. */
+export function claudeModelName(id: string): string | null {
+  const bare = id.replace(/-\d{8}$/, "");
+  if (!/^claude-[a-z]+-\d/.test(bare)) return null;
+  const [, family = "", ...version] = bare.split("-");
+  return `Claude ${family.charAt(0).toUpperCase()}${family.slice(1)} ${version.join(".")}`;
+}
+
 /**
  * Names that survive normalisation still disagreeing — folded by hand, keyed by the normalised form.
  *

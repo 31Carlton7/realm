@@ -61,6 +61,10 @@ interface Window {
       newWindow(): Promise<boolean>;
       /** Once booted, at the next frame: the quick chat panel made ahead waits for it. */
       drawn(): void;
+      /** Once booted: the agents' panes this window was opened for, told before it could hear them. */
+      unheardPanes?(): Promise<{ spaceId: string; itemId: string; openedBy: string }[]>;
+      /** Main is unloading this window for having gone unlooked-at: `save` runs before it goes. */
+      onUnload?(save: () => Promise<string | null>, abort: () => void): () => void;
     };
     /** The window's page zoom, 1 at 100% (`webFrame.getZoomFactor`). Optional like every other
      *  bridge: jsdom has none, and a renderer without it reads as 100%, which is what the app
@@ -294,6 +298,10 @@ interface Window {
      *  reaches a connected iPhone's screen as a camera — and answers the camera's status after. */
     phoneScreen?: {
       showLive(): Promise<string>;
+    };
+    /** Settings ▸ Storage's browser row: clears these partitions' Service Worker storage, nothing else. */
+    storage?: {
+      clearServiceWorkers(partitions: string[]): Promise<string[]>;
     };
     /** macOS Permissions tab (Plan 12 W6): TCC rows with honest states; probe never prompts. */
     permissions: {

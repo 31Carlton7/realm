@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { sessionEvent } from "@realm/contracts";
+import { waitFor } from "@testing-library/react";
+import { SessionListRowSchema, sessionEvent } from "@realm/contracts";
 import { emptyTranscript } from "../panes/session/transcript-model";
 import { isUnread } from "./attention";
 import { createAppStore } from "./store";
@@ -12,8 +13,8 @@ const boot = async (overrides: FakeData = {}) => {
   return { api, store };
 };
 
-/** A session in a space that is not the current one — loaded all the same, since every space of
- *  the profile is — and one in another profile's space, which `sessions` never holds. */
+/** A session in a space that is not the current one, in `sessions` once that space is read, and one
+ *  in another profile's space, which `sessions` never holds. */
 const elsewhere = () => ({
   spaces: [space("s1", "p1", "Versed"), space("s2", "p1", "Homework"), space("s3", "p2", "Thesis")],
   items: { s1: [item("i1", "s1", { title: "Terminal" })], s2: [item("i2", "s2", { kind: "session", refId: "se2", title: "Port the picker" })],
@@ -24,12 +25,41 @@ const elsewhere = () => ({
 describe("allSessions — a row for every session, in every profile", () => {
   it("is seeded at boot from the same list that seeds the cross-space maps", async () => {
     const { store } = await boot(elsewhere());
-    // Another space of the profile is loaded as fully as the current one…
+    // Another space of the profile is a row here before the window has read it…
+    expect(store.getState().sessions["se2"]).toBeUndefined();
+    expect(store.getState().allSessions["se2"]).toMatchObject({ spaceId: "s2" });
+    // …and is held as fully as the current one once it has.
+    await store.getState().selectSpace("s2");
     expect(store.getState().sessions["se2"]).toMatchObject({ spaceId: "s2" });
     // …another profile's is not, and is still a row here.
     expect(store.getState().sessions["se3"]).toBeUndefined();
     expect(store.getState().allSessions["se2"]).toMatchObject({ title: "Port the picker", spaceId: "s2" });
     expect(store.getState().allSessions["se3"]).toMatchObject({ title: "Draft chapter two", spaceId: "s3" });
+  });
+
+  it("holds list rows, and reads a session whole when it opens", async () => {
+    const { api, store } = await boot({ ...elsewhere(), sessions: [...elsewhere().sessions.slice(0, 1),
+      session("se3", "s3", { title: "Draft chapter two", model: "fake-xl", permissionMode: "plan", cwd: "/thesis" })] });
+    // `sessions.listAll` answers list rows: a session's options and checkout are not in them.
+    expect(Object.keys(store.getState().allSessions["se3"]!).sort()).toEqual(Object.keys(SessionListRowSchema.shape).sort());
+    await store.getState().openSession("se3");
+    expect(api.calls).toContain("getSession:se3");
+    expect(store.getState().sessions["se3"]).toMatchObject({ model: "fake-xl", permissionMode: "plan", cwd: "/thesis" });
+  });
+
+  it("loadSession reads a session held only as a list row once, and answers a held one as it is", async () => {
+    const { api, store } = await boot({ ...elsewhere(), sessions: [...elsewhere().sessions.slice(0, 1), session("se3", "s3", { model: "fake-xl" })] });
+    expect(await store.getState().loadSession("se3")).toMatchObject({ id: "se3", model: "fake-xl" });
+    expect(store.getState().sessions["se3"]).toMatchObject({ model: "fake-xl" });
+    expect(await store.getState().loadSession("se3")).toBe(store.getState().sessions["se3"]);
+    expect(api.calls.filter((c) => c === "getSession:se3")).toHaveLength(1);
+    expect(await store.getState().loadSession("nope")).toBeNull();
+  });
+
+  it("a message sent to a session held only as a list row remembers the model it went on", async () => {
+    const { store } = await boot({ ...elsewhere(), sessions: [...elsewhere().sessions.slice(0, 1), session("se3", "s3", { agentKind: "claude", model: "claude-opus-5-5" })] });
+    await store.getState().sendMessage("se3", "Go on");
+    await waitFor(() => expect(store.getState().lastModels).toEqual({ claude: "claude-opus-5-5" }));
   });
 
   it("a persisted event in another room moves its log on, so a finished turn reads as unread there", async () => {
@@ -67,7 +97,7 @@ describe("allSessions — a row for every session, in every profile", () => {
     const { store } = await boot(elsewhere());
     await store.getState().selectSpace("s2");
     await store.getState().setSessionOptions("se2", { model: "fake-xl" });
-    expect(store.getState().allSessions["se2"]!.model).toBe("fake-xl");
+    expect(store.getState().allSessions["se2"]).toMatchObject({ model: "fake-xl" });
   });
 
   it("the optimistic read mark lands here too, and moves nothing but the mark", async () => {
@@ -101,6 +131,7 @@ describe("allSessions — a row for every session, in every profile", () => {
   it("a read made in another window or on the phone takes the ring off here too", async () => {
     // THE MUTANT: no `session.seen` handler. The row kept its ring until something re-listed it.
     const { store } = await boot(elsewhere());
+    await store.getState().selectSpace("s2");
     store.getState().applySessionEvent({ seq: 7, sessionId: "se2", ephemeral: false, event: sessionEvent("assistant_text", { messageId: "m", text: "done" }, 1) });
     expect(isUnread(store.getState().allSessions["se2"]!)).toBe(true);
     let writes = 0; store.subscribe(() => writes++);

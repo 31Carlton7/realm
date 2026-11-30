@@ -1,7 +1,7 @@
 import type { Db } from "../db/database";
-import { newId, SessionEventSchema, type AgentKind, type DispatchedBy, type DispatchKind, type Session, type SessionEvent, type SessionEventPayload, type SessionStatus, type StoredSessionEvent } from "@realm/contracts";
+import { HARNESS_AGENT_TOOLS, newId, SessionEventSchema, type AgentKind, type DispatchedBy, type DispatchKind, type Session, type SessionEvent, type SessionEventPayload, type SessionStatus, type StoredSessionEvent } from "@realm/contracts";
 import { NotFoundError, RpcError, now } from "./rows";
-import { encodePayload, parsePayload, type StoredPayload } from "./event-payload";
+import { encodePayload, parsePayload, payloadSql, type StoredPayload } from "./event-payload";
 
 type Row = { id: string; space_id: string; project_id: string | null; agent_kind: AgentKind; model: string | null; effort: string | null; fast_mode: number;
   permission_mode: string; environment_id: string; cwd: string; status: SessionStatus; provider_session_id: string | null; title: string; last_event_seq: number; seen_seq: number;
@@ -85,6 +85,39 @@ export class SessionsStore {
    *  dispatching session — oldest first, in whichever space they ended up. */
   listDispatchedBy(id: string): Session[] {
     return (this.db.prepare(`${SELECT} WHERE s.dispatched_by_session_id = ? ORDER BY s.created_at`).all(id) as Row[]).map(toSession);
+  }
+  /**
+   * A page of the sessions `id` dispatched with one of `kinds`, newest first (by `created_at`, then id),
+   * started before `before` when given — and the sessions each of those dispatched with one of `kinds`,
+   * oldest first, by the dispatcher's id. One statement, on `sessions_dispatched_by`. `limit: null` is
+   * every one. `nextBefore` is the last of the page when there are more past it; `total` is how many
+   * there are in all, counted on the same index.
+   */
+  dispatchedPage(id: string, kinds: readonly DispatchKind[], page: { limit: number | null; before?: { createdAt: number; id: string } }): {
+    children: Session[]; nested: Map<string, Session[]>; nextBefore: { createdAt: number; id: string } | null; total: number;
+  } {
+    const kindList = JSON.stringify(kinds);
+    const before = page.before ? "AND (s.created_at < ? OR (s.created_at = ? AND s.id < ?))" : "";
+    const rows = this.db.prepare(`WITH page AS (
+        SELECT s.id FROM sessions s WHERE s.dispatched_by_session_id = ? AND s.dispatched_by_kind IN (SELECT value FROM json_each(?)) ${before}
+        ORDER BY s.created_at DESC, s.id DESC LIMIT ?)
+      SELECT 0 AS depth, s.*, e.path AS cwd FROM sessions s JOIN environments e ON e.id = s.environment_id WHERE s.id IN (SELECT id FROM page)
+      UNION ALL
+      SELECT 1 AS depth, s.*, e.path AS cwd FROM sessions s JOIN environments e ON e.id = s.environment_id
+        WHERE s.dispatched_by_session_id IN (SELECT id FROM page) AND s.dispatched_by_kind IN (SELECT value FROM json_each(?))`)
+      .all(id, kindList, ...(page.before ? [page.before.createdAt, page.before.createdAt, page.before.id] : []), page.limit === null ? -1 : page.limit + 1, kindList) as (Row & { depth: number })[];
+    const newestFirst = (a: Row, b: Row) => b.created_at - a.created_at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+    const all = rows.filter((r) => r.depth === 0).sort(newestFirst).map(toSession);
+    const children = page.limit === null ? all : all.slice(0, page.limit);
+    const nested = new Map<string, Session[]>();
+    for (const r of rows.filter((x) => x.depth === 1).sort((a, b) => newestFirst(b, a))) {
+      const under = nested.get(r.dispatched_by_session_id!);
+      if (under) under.push(toSession(r)); else nested.set(r.dispatched_by_session_id!, [toSession(r)]);
+    }
+    const last = children.at(-1);
+    const { total } = this.db.prepare("SELECT COUNT(*) AS total FROM sessions WHERE dispatched_by_session_id = ? AND dispatched_by_kind IN (SELECT value FROM json_each(?))")
+      .get(id, kindList) as { total: number };
+    return { children, nested, nextBefore: all.length > children.length && last ? { createdAt: last.createdAt, id: last.id } : null, total };
   }
   /** Every provider session id Realm holds — the import's dedup key (`ImportService`). One set
    *  rather than a query per candidate: the question is asked of ~1100 transcripts per scan, and the
@@ -268,6 +301,22 @@ export function replyLine(text: string): string | null {
 
 type EventRow = { seq: number; session_id: string; ts: number; type: string; payload_json: StoredPayload };
 
+/**
+ * The seqs of a session's first `limit` events of `types` in `order`, past `bound` when given, as SQL
+ * and its arguments. Each type's first `limit` is read off its own range of `session_events_type` and
+ * the ranges are merged: a `type IN (...)` read in seq order cannot use that index, and walks every
+ * event of the session, whatever its type, until it has found enough.
+ */
+function typedSeqs(sessionId: string, types: readonly string[], order: "ASC" | "DESC", limit: number, bound?: { op: "<" | ">"; seq: number }): { sql: string; args: (string | number)[] } {
+  const range = bound ? ` AND seq ${bound.op} ?` : "";
+  const distinct = [...new Set(types)];
+  const each = distinct.map(() => `SELECT seq FROM (SELECT seq FROM session_events WHERE session_id = ? AND type = ?${range} ORDER BY seq ${order} LIMIT ?)`);
+  return {
+    sql: `SELECT seq FROM (${each.join(" UNION ALL ")}) ORDER BY seq ${order} LIMIT ?`,
+    args: [...distinct.flatMap((t) => [sessionId, t, ...(bound ? [bound.seq] : []), limit]), limit],
+  };
+}
+
 export class SessionEventsStore {
   /** `artifacts` is optional so every existing construction site (and every store test) keeps
    *  working: an events store with no index simply does not maintain one, which is the right
@@ -366,8 +415,8 @@ export class SessionEventsStore {
    *  several kinds of event that say. Skips a row that fails schema validation by reading on past it. */
   lastOfTypes(sessionId: string, types: readonly SessionEvent["type"][]): SessionEvent | null {
     if (types.length === 0) return null;
-    const rows = this.db.prepare(`SELECT * FROM session_events WHERE session_id = ? AND type IN (${types.map(() => "?").join(", ")}) ORDER BY seq DESC LIMIT 20`)
-      .all(sessionId, ...types) as EventRow[];
+    const newest = typedSeqs(sessionId, types, "DESC", 20);
+    const rows = this.db.prepare(`SELECT * FROM session_events WHERE seq IN (${newest.sql}) ORDER BY seq DESC`).all(...newest.args) as EventRow[];
     for (const r of rows) {
       const payload = parsePayload(r.payload_json); if (payload === undefined) continue;
       const p = SessionEventSchema.safeParse({ type: r.type, ts: r.ts, payload });
@@ -388,6 +437,35 @@ export class SessionEventsStore {
       const text = (parsePayload(r.payload) as { text?: unknown } | undefined)?.text;
       return { sessionId: r.session_id, lastReply: typeof text === "string" ? replyLine(text) : null };
     });
+  }
+  /**
+   * For each of `sessionIds`, in one statement: its newest `assistant_text` (as `lastOfType` reads it)
+   * and its newest event of any of `activity` (as `lastOfTypes` reads it). Each is one indexed look
+   * back from the session's newest event. The rare activity row that fails validation is read again
+   * by `lastOfTypes`, which reads on past it.
+   */
+  lastReportAndActivity(sessionIds: readonly string[], activity: readonly SessionEvent["type"][]): Map<string, { report: SessionEvent | null; activity: SessionEvent | null }> {
+    const out = new Map<string, { report: SessionEvent | null; activity: SessionEvent | null }>();
+    for (const id of sessionIds) out.set(id, { report: null, activity: null });
+    if (sessionIds.length === 0) return out;
+    const rows = this.db.prepare(`WITH ids(id) AS (SELECT value FROM json_each(?))
+      SELECT 0 AS what, ids.id AS sid, ev.* FROM ids JOIN session_events ev
+        ON ev.seq = (SELECT seq FROM session_events WHERE session_id = ids.id AND type = 'assistant_text' ORDER BY seq DESC LIMIT 1)
+      UNION ALL
+      SELECT 1 AS what, ids.id AS sid, ev.* FROM ids JOIN session_events ev
+        ON ev.seq = (SELECT seq FROM session_events WHERE session_id = ids.id AND type IN (SELECT value FROM json_each(?)) ORDER BY seq DESC LIMIT 1)`)
+      .all(JSON.stringify(sessionIds), JSON.stringify(activity)) as (EventRow & { what: number; sid: string })[];
+    const parsed = (r: EventRow): SessionEvent | null => {
+      const payload = parsePayload(r.payload_json); if (payload === undefined) return null;
+      const p = SessionEventSchema.safeParse({ type: r.type, ts: r.ts, payload });
+      return p.success ? p.data : null;
+    };
+    for (const r of rows) {
+      const entry = out.get(r.sid)!;
+      if (r.what === 0) entry.report = parsed(r);
+      else entry.activity = parsed(r) ?? this.lastOfTypes(r.sid, activity);
+    }
+    return out;
   }
   /** The newest persisted event of one type, or null. Skips rows that fail schema validation. */
   lastOfType(sessionId: string, type: SessionEvent["type"]): SessionEvent | null {
@@ -427,10 +505,10 @@ export class SessionEventsStore {
    */
   listOfTypes(sessionId: string, types: readonly SessionEvent["type"][], opts: { afterSeq?: number; limit: number }): StoredSessionEvent[] {
     if (types.length === 0 || opts.limit <= 0) return [];
-    const inTypes = `type IN (${types.map(() => "?").join(", ")})`;
-    const rows = (opts.afterSeq !== undefined
-      ? this.db.prepare(`SELECT * FROM session_events WHERE session_id = ? AND seq > ? AND ${inTypes} ORDER BY seq LIMIT ?`).all(sessionId, opts.afterSeq, ...types, opts.limit)
-      : this.db.prepare(`SELECT * FROM session_events WHERE session_id = ? AND ${inTypes} ORDER BY seq DESC LIMIT ?`).all(sessionId, ...types, opts.limit).reverse()) as EventRow[];
+    const page = opts.afterSeq !== undefined
+      ? typedSeqs(sessionId, types, "ASC", opts.limit, { op: ">", seq: opts.afterSeq })
+      : typedSeqs(sessionId, types, "DESC", opts.limit);
+    const rows = this.db.prepare(`SELECT * FROM session_events WHERE seq IN (${page.sql}) ORDER BY seq`).all(...page.args) as EventRow[];
     const out: StoredSessionEvent[] = [];
     for (const r of rows) {
       const payload = parsePayload(r.payload_json); if (payload === undefined) continue;
@@ -461,12 +539,53 @@ export class SessionEventsStore {
    */
   listBefore(sessionId: string, beforeSeq: number, limit: number, types?: readonly SessionEvent["type"][]): StoredSessionEvent[] {
     if (limit <= 0 || types?.length === 0) return [];
-    const inTypes = types ? ` AND type IN (${types.map(() => "?").join(", ")})` : "";
-    const first = this.db.prepare(`SELECT seq FROM session_events WHERE session_id = ? AND seq < ?${inTypes} ORDER BY seq DESC LIMIT 1 OFFSET ?`)
-      .get(sessionId, beforeSeq, ...(types ?? []), limit - 1) as { seq: number } | undefined;
+    const newest = types ? typedSeqs(sessionId, types, "DESC", limit, { op: "<", seq: beforeSeq }) : null;
+    const first = (newest
+      ? this.db.prepare(`SELECT seq FROM (${newest.sql}) ORDER BY seq DESC LIMIT 1 OFFSET ?`).get(...newest.args, limit - 1)
+      : this.db.prepare("SELECT seq FROM session_events WHERE session_id = ? AND seq < ? ORDER BY seq DESC LIMIT 1 OFFSET ?").get(sessionId, beforeSeq, limit - 1)) as { seq: number } | undefined;
     // Fewer than `limit` before it: the page is everything from the start.
     const after = first ? first.seq - 1 : 0;
     const page = types ? this.listOfTypes(sessionId, types, { afterSeq: after, limit }) : this.listAfter(sessionId, after, limit);
     return page.filter((e) => e.seq < beforeSeq);
   }
+
+  /**
+   * The harness sub-agents the session started before `beforeSeq`, with what became of each, oldest
+   * first (`sessions.harnessAgents`): its top-level `HARNESS_AGENT_TOOLS` calls, each one's result and
+   * the `background_task` events naming it. Those are all the transcript reads an agent's row from.
+   *
+   * Each kind is read off its own range of `session_events_type`. A call's name is its
+   * `event_tool_names` row when the payload is compressed, so only the few calls that match are
+   * inflated. A result is found by seeking forward from its call to the first that names it: reading
+   * every result after the first call to match them in one statement inflates the whole log's
+   * results, about 100 ms on a 33,000-event lead against under a millisecond this way.
+   */
+  harnessLaunches(sessionId: string, beforeSeq: number): StoredSessionEvent[] {
+    const calls = decoded(sessionId, this.db.prepare(`SELECT ev.* FROM session_events ev LEFT JOIN event_tool_names tn ON tn.seq = ev.seq
+      WHERE ev.session_id = ? AND ev.type = 'tool_call' AND ev.seq < ?
+        AND COALESCE(tn.tool, json_extract(${payloadSql("ev.payload_json")}, '$.name')) IN (SELECT value FROM json_each(?))
+      ORDER BY ev.seq`).all(sessionId, beforeSeq, JSON.stringify(HARNESS_AGENT_TOOLS)) as EventRow[])
+      // One a sub-agent made inside itself is that sub-agent's, not the session's.
+      .filter((e) => e.event.type === "tool_call" && !e.event.payload.parentToolUseId);
+    if (calls.length === 0) return [];
+    const idOf = (e: StoredSessionEvent) => (e.event.payload as { toolUseId: string }).toolUseId;
+    const result = this.db.prepare(`SELECT * FROM session_events WHERE session_id = ? AND type = 'tool_result' AND seq > ?
+      AND json_extract(${payloadSql("payload_json")}, '$.toolUseId') = ? ORDER BY seq LIMIT 1`);
+    const results = calls.flatMap((c) => decoded(sessionId, result.all(sessionId, c.seq, idOf(c)) as EventRow[]));
+    const background = decoded(sessionId, this.db.prepare(`SELECT * FROM session_events WHERE session_id = ? AND type = 'background_task' AND seq > ?
+      AND json_extract(${payloadSql("payload_json")}, '$.toolUseId') IN (SELECT value FROM json_each(?)) ORDER BY seq`)
+      .all(sessionId, calls[0]!.seq, JSON.stringify(calls.map(idOf))) as EventRow[]);
+    return [...calls, ...results, ...background].sort((a, b) => a.seq - b.seq);
+  }
+}
+
+/** Rows as events, the ones that fail schema validation (e.g. from an older build) skipped. */
+function decoded(sessionId: string, rows: readonly EventRow[]): StoredSessionEvent[] {
+  const out: StoredSessionEvent[] = [];
+  for (const r of rows) {
+    const payload = parsePayload(r.payload_json); if (payload === undefined) continue;
+    const p = SessionEventSchema.safeParse({ type: r.type, ts: r.ts, payload });
+    if (p.success) out.push({ seq: r.seq, sessionId, event: p.data });
+  }
+  return out;
 }

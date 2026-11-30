@@ -44,6 +44,7 @@ vi.mock("../../rpc/client", () => ({
 
 import { CodeReviewPage } from "./CodeReviewPage";
 import { forgetHeld } from "./held";
+import { unloadRefusal } from "../../unload-guard";
 import { exited } from "../../components/popover-exit.test-fakes";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, type FakeData } from "../../state/store.test-fakes";
@@ -311,6 +312,30 @@ describe("Review with…", () => {
     fireEvent.keyDown(document.body, { key: "Escape" });
     await exited();
     expect(screen.queryByRole("dialog", { name: "Review instructions" })).toBeNull();
+  });
+
+  it("keeps the window loaded while its instructions are typed and not saved", async () => {
+    // THE MUTANT: the typing held only in the popover's state, so a window unloaded for going
+    // unlooked-at takes it with it.
+    const nothing = { drafts: {}, pendingAttachments: {}, commitMessages: {}, draftTabs: {}, draftElements: {}, draftLinks: {}, draftSessionRefs: {}, draftRefs: {} };
+    instructions = "Skip style nits.";
+    await mount();
+    await openRequest();
+    const sheet = await openMenu();
+    const field = within(sheet).getByRole("textbox", { name: "Review instructions" });
+    await waitFor(() => expect(field).toHaveValue("Skip style nits."));
+    expect(unloadRefusal(nothing, document)).toBeNull();
+    fireEvent.change(field, { target: { value: "Skip style nits. Check the migrations." } });
+    expect(unloadRefusal(nothing, document)).toBe("unsaved");
+    await act(async () => { fireEvent.click(within(sheet).getByRole("button", { name: "Save" })); });
+    await waitFor(() => expect(called("codeReview.setInstructions")).toHaveLength(1));
+    expect(unloadRefusal(nothing, document)).toBeNull();
+    fireEvent.change(field, { target: { value: "Only the migrations." } });
+    expect(unloadRefusal(nothing, document)).toBe("unsaved");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await exited();
+    expect(screen.queryByRole("dialog", { name: "Review instructions" })).toBeNull();
+    expect(unloadRefusal(nothing, document)).toBeNull();
   });
 
   it("while a review runs, is that review under its reviewer's mark — and the chevron still opens the menu, whose Save and run says why it waits", async () => {

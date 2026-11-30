@@ -74,6 +74,17 @@ describe("macAccessRows — state", () => {
     // Known rows keep their table order; the stranger lands after them.
     expect(rows.at(-1)!.id).toBe("photos");
   });
+
+  it("names mailEnvelopeIndex as Mail's message index, not by its raw key", () => {
+    const rows = macAccessRows([...allGranted(), entry("mailEnvelopeIndex", "denied")]);
+    expect(row(rows, "mailEnvelopeIndex").label).toBe("Mail's message index");
+  });
+
+  it("puts a key it has no label for into words", () => {
+    const rows = macAccessRows([...allGranted(), entry("photoLibraryAccess", "granted"), entry("automation:Safari", "notRequested")]);
+    expect(row(rows, "photoLibraryAccess").label).toBe("Photo library access");
+    expect(row(rows, "automation:Safari").label).toBe("Safari");
+  });
 });
 
 describe("macAccessRows — what each row is allowed to offer", () => {

@@ -21,13 +21,18 @@ browser and brings it to the front of what they are doing.
    cut off, its last lines say how many were left out — follow them rather than concluding a
    control is missing: `offset` pages through the rest, `query: "save"` lists only elements whose
    role, name or value match, and `within: <ref>` lists one region (the note names the regions).
+   A control with no name reads as what it shows, `icon:trash` or `img:avatar`, and `in:"…"` quotes
+   the row or card around controls that would otherwise read alike. Lines carry no coordinates;
+   pass `detail: "geometry"` only when where things sit on the page matters.
 2. **Act by ref, one intent at a time.** `browser_act` clicks/types/keys/scrolls by `[ref=N]`.
    Refs are re-resolved to live geometry at act time, so a stale ref fails honestly rather than
    clicking the wrong place — but a ref from before a navigation is stale on purpose: re-snapshot.
 3. **Verify after every act.** Re-snapshot (or `browser_read` for text) and confirm the page moved
    the way you expected — the count changed, the form advanced, the row appeared. An unverified act
    is an act that may not have happened. Elements changed since your previous snapshot are marked
-   `[new]` — check them first.
+   `[new]` — check them first. `diff: true` lists only those, under added/changed/removed, so the
+   check after an act costs a few lines instead of the whole page. Consecutive offscreen elements
+   share one `{offscreen}` line, separated by ` · `; each keeps its ref.
 4. **Screenshot on confusion, not by default.** Snapshots are cheaper and deterministic. Reach for
    `browser_screenshot` when a snapshot makes no sense — an act that failed (a screenshot is
    attached to failures automatically), a layout you cannot reconcile, a page that claims to be

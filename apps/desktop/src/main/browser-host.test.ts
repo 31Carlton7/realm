@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { FAVICON_MAX_BYTES, isFaviconDataUrl, type BrowserLoadError } from "@realm/contracts";
 import {
-  ACTIVATION_MS, AGENT_GRACE_MS, PARKED_OPENERS, TABS_PER_PRESS, BrowserPaneHost, UNCLAIMED_TAB_MS, UserActivation, hostedTab, sendAsAgent, type TabAnswer, DEVICE_PRESETS, PageLoad, FAVICON_TRIES, POPUP_LIMIT, RETAINED_VIEW_LIMIT, ZOOM_FACTORS, browserUserAgent, createFaviconResolver, dataUrlBytes, deviceFit, faviconDataUrl, retainedBudget,
+  ACTIVATION_MS, AGENT_GRACE_MS, PARKED_OPENERS, TABS_PER_PRESS, BrowserPaneHost, UNCLAIMED_TAB_MS, UserActivation, hostedTab, sendAsAgent, type TabAnswer, DEVICE_PRESETS, PageLoad, FAVICON_TRIES, HIDDEN_KEEP_MAX_MS, HiddenViews, POPUP_LIMIT, RETAINED_VIEW_LIMIT, ZOOM_FACTORS, browserUserAgent, createFaviconResolver, dataUrlBytes, deviceFit, faviconDataUrl, retainedBudget,
   isFindShortcut, nextZoomFactor, normalizeAddress, originAllowed, popupBounds, popupTitle, rankFavicons, readCapped, shownPage, sniffImage, toViewBounds, windowOpenAction, zoomPercent,
   type DeviceMetrics,
   type BrowserViewState, type FindResult, type ViewHandle, type KeepReason, type ViewHooks, type WindowKeyboard,
 } from "./browser-host";
+import { pageKeepReason, type GuardedPage } from "./page-busy";
 
 describe("normalizeAddress", () => {
   it("keeps http(s) URLs and about:blank as-is", () => {
@@ -506,7 +507,7 @@ function fakeView() {
   return { handle, calls, nav, setHooks: (h: ViewHooks) => { hooks = h; }, getHooks: () => hooks! };
 }
 
-function makeHost(scaleFactor = 2, o: { guard?: (id: string) => Promise<KeepReason | null>; now?: () => number; windowGone?: () => boolean } = {}) {
+function makeHost(scaleFactor = 2, o: { guard?: (id: string) => Promise<KeepReason | null>; now?: () => number; windowGone?: () => boolean; pool?: HiddenViews } = {}) {
   const views = new Map<string, ReturnType<typeof fakeView>>();
   const states: BrowserViewState[] = [];
   const found: (FindResult & { id: string })[] = [];
@@ -523,6 +524,7 @@ function makeHost(scaleFactor = 2, o: { guard?: (id: string) => Promise<KeepReas
     emulate: (id, metrics) => emulations.push({ id, metrics }), openTab: (m) => tabs.push(m),
     closeTab: (id) => closedTabs.push(id),
     ...(o.guard ? { guard: o.guard } : {}), ...(o.now ? { now: o.now } : {}), ...(o.windowGone ? { windowGone: o.windowGone } : {}),
+    ...(o.pool ? { pool: o.pool } : {}),
   });
   return { host, views, states, factory, found, findRequests, emulations, tabs, closedTabs };
 }
@@ -1704,6 +1706,20 @@ describe("BrowserPaneHost — discarding hidden views", () => {
     await failing;
   });
 
+  it("lets an agent's step wait for the first page of a view just made for it", async () => {
+    // THE MUTANT: only a revived page waited for, so the first snapshot of a pane made in a window that
+    // opened for it reads the about:blank the view starts on.
+    const { host, views, page } = clocked();
+    page("d", "https://d.example");
+    views.get("d")!.nav.ready = false;
+    let settled = false;
+    const waiting = host.revivedPage("d", { pollMs: 5, made: true }).then(() => { settled = true; });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(settled).toBe(false);
+    views.get("d")!.nav.ready = true;
+    await waiting;
+  });
+
   it("leaves a view that came back on screen while its scroll was being read", async () => {
     const { host, views, page, hide, at } = clocked();
     const v = page("b", "https://b.example");
@@ -1796,6 +1812,253 @@ describe("BrowserPaneHost — discarding hidden views", () => {
     expect(host.has("b")).toBe(false);
     host.destroyPartition(P);
     expect(host.has("w")).toBe(false);
+  });
+});
+
+/**
+ * The hidden views of every window, counted as one, and kept loaded for a while rather than forever.
+ * What must die: the "most recently hidden" exemption counted per window (eleven windows, thirty-three
+ * unthrottled renderers), that exemption or a slow page's "loading" lasting for days, and any of it
+ * reaching a page on screen, one playing audio or one an agent is driving.
+ */
+describe("HiddenViews — every window's hidden panes, with an age limit", () => {
+  const MIN = 60_000;
+  const R = { x: 10, y: 20, width: 400, height: 300 };
+  function windows(guard?: (id: string) => Promise<KeepReason | null>, limit = 3) {
+    let t = 1_000_000;
+    const now = () => t;
+    const pool = new HiddenViews({ now, limit: () => limit });
+    const open = () => {
+      const env = makeHost(2, { now, pool, ...(guard ? { guard } : {}) });
+      const page = (id: string) => {
+        env.host.create(id, `https://${id}.example`, null, P);
+        const v = env.views.get(id)!;
+        v.nav.url = `https://${id}.example/`; v.nav.ready = true; v.nav.loading = false;
+        env.host.setBounds(id, R, 2, true);
+        return v;
+      };
+      return { ...env, page, hide: (id: string) => env.host.setBounds(id, R, 2, false) };
+    };
+    return { pool, open, at: (ms: number) => { t = 1_000_000 + ms; } };
+  }
+
+  it("keeps a recently hidden pane only until the age limit, then discards it", async () => {
+    // THE MUTANT: the "recent" exemption ahead of any age check, which kept a pane hidden for three days.
+    const { pool, open, at } = windows();
+    const w = open();
+    w.page("a");
+    at(0); w.hide("a");
+    at(HIDDEN_KEEP_MAX_MS - MIN);
+    expect(await pool.sweep({ hiddenMs: 20 * MIN, keepHidden: 3 })).toEqual({ discarded: [], kept: [{ id: "a", reason: "recent" }] });
+    at(HIDDEN_KEEP_MAX_MS);
+    expect((await pool.sweep({ hiddenMs: 20 * MIN, keepHidden: 3 })).discarded).toEqual(["a"]);
+    expect(alive(w.views.get("a")!)).toBe(false);
+    expect(w.host.isDiscarded("a")).toBe(true);
+    expect(HIDDEN_KEEP_MAX_MS).toBe(2 * 60 * MIN);
+  });
+
+  it("keeps an unloaded window's panes out of the budget for unmounted ones, so they take no other window's", async () => {
+    // THE MUTANT: the views on screen in a window that unloads retained, five past a budget of three,
+    // and the other window's background pages discarded for them.
+    const { pool, open, at } = windows();
+    const one = open(), two = open();
+    for (const id of ["a1", "a2", "a3"]) { one.page(id); one.host.retain(id); }
+    for (const id of ["b1", "b2"]) two.page(id);
+    at(60 * MIN);
+    two.host.parkShown();
+    await pool.settled();
+    for (const id of ["a1", "a2", "a3"]) expect(alive(one.views.get(id)!)).toBe(true);
+    for (const id of ["b1", "b2"]) {
+      expect(alive(two.views.get(id)!)).toBe(true);
+      expect(two.views.get(id)!.calls.at(-1)).toBe("visible:false");
+    }
+    // Its page back, its panes adopt the same views.
+    two.host.create("b1", "https://b1.example", null, P);
+    expect(alive(two.views.get("b1")!)).toBe(true);
+  });
+
+  it("counts the most recently hidden across every window, not in each", async () => {
+    // THE MUTANT: each window's sweep keeping its own three.
+    const { pool, open, at } = windows();
+    const one = open(), two = open();
+    for (const id of ["a1", "a2", "a3", "a4"]) one.page(id);
+    for (const id of ["b1", "b2", "b3", "b4"]) two.page(id);
+    // The second window's panes were all hidden after the first's: counted per window, b4, b3 and b2
+    // would stay as well.
+    for (const [i, [w, id]] of ([[one, "a1"], [one, "a2"], [one, "a3"], [one, "a4"], [two, "b1"], [two, "b2"], [two, "b3"], [two, "b4"]] as const).entries()) {
+      at(i * MIN); w.hide(id);
+    }
+    at(30 * MIN);
+    const r = await pool.sweep({ hiddenMs: 20 * MIN, keepHidden: 3 });
+    expect(r.kept).toEqual([{ id: "b4", reason: "recent" }, { id: "b3", reason: "recent" }, { id: "b2", reason: "recent" }]);
+    expect(r.discarded.sort()).toEqual(["a1", "a2", "a3", "a4", "b1"]);
+  });
+
+  it("holds the off-screen budget across every window, oldest first", async () => {
+    // THE MUTANT: a budget per window, so two windows keep six unmounted pages between them.
+    const { pool, open, at } = windows();
+    const one = open(), two = open();
+    for (const id of ["a1", "a2"]) one.page(id);
+    for (const id of ["b1", "b2"]) two.page(id);
+    at(0); one.host.retain("a1");
+    at(MIN); two.host.retain("b1");
+    at(2 * MIN); one.host.retain("a2");
+    at(3 * MIN); two.host.retain("b2");
+    await pool.settled();
+    expect(["a1", "a2", "b1", "b2"].filter((id) => one.host.isDiscarded(id) || two.host.isDiscarded(id))).toEqual(["a1"]);
+  });
+
+  it("keeps a page its guard calls loading only until the age limit", async () => {
+    // THE MUTANT: "loading" sparing a page forever — a frame too slow to answer is read as loading,
+    // so under load nothing was ever discarded.
+    const { pool, open, at } = windows(async () => "loading");
+    const w = open();
+    w.page("slow");
+    at(0); w.hide("slow");
+    at(30 * MIN);
+    expect(await pool.sweep({ hiddenMs: 20 * MIN, keepHidden: 0 })).toEqual({ discarded: [], kept: [{ id: "slow", reason: "loading" }] });
+    at(HIDDEN_KEEP_MAX_MS);
+    expect((await pool.sweep({ hiddenMs: 20 * MIN, keepHidden: 0 })).discarded).toEqual(["slow"]);
+  });
+
+  it("lets the off-screen budget take a slow page once it is past the age limit", async () => {
+    const { pool, open, at } = windows(async (id) => (id === "slow" ? "loading" : null), 1);
+    const w = open();
+    w.page("slow"); w.page("next");
+    at(0); w.host.retain("slow");
+    at(MIN); w.host.retain("next");
+    await pool.settled();
+    expect(w.host.isDiscarded("slow")).toBe(false);
+    at(HIDDEN_KEEP_MAX_MS + MIN); w.page("last"); w.host.retain("last");
+    await pool.settled();
+    expect(w.host.isDiscarded("slow")).toBe(true);
+  });
+
+  it("never takes a pane on screen, one playing audio or one an agent is driving, however old", async () => {
+    const { pool, open, at } = windows(async (id) => (id === "audio" ? "media" : null), 1);
+    const one = open(), two = open();
+    one.page("shown"); one.page("audio"); two.page("driven"); two.page("plain"); two.page("other");
+    at(0); one.host.retain("audio"); two.host.retain("driven");
+    at(3 * 24 * 60 * MIN);
+    two.host.touch("driven"); // an agent's op, just now
+    two.host.retain("plain"); two.host.retain("other");
+    await pool.settled();
+    expect((await pool.sweep({ hiddenMs: 0, keepHidden: 0 })).kept).toEqual(expect.arrayContaining([{ id: "audio", reason: "media" }, { id: "driven", reason: "agent" }]));
+    expect(one.host.isDiscarded("shown")).toBe(false);
+    expect(one.host.isDiscarded("audio")).toBe(false);
+    expect(two.host.isDiscarded("driven")).toBe(false);
+    expect(two.host.isDiscarded("plain")).toBe(true);
+  });
+
+  it("brings an aged-out pane back on its own page when it is shown again", async () => {
+    const { pool, open, at } = windows();
+    open().page("other");
+    const w = open();
+    const v = w.page("b");
+    v.nav.url = "https://b.example/inbox";
+    at(0); w.hide("b");
+    at(HIDDEN_KEEP_MAX_MS);
+    await pool.sweep({ hiddenMs: 20 * MIN, keepHidden: 3 });
+    expect(w.host.isDiscarded("b")).toBe(true);
+    w.host.setBounds("b", R, 2, true);
+    expect(w.factory).toHaveBeenCalledTimes(2);
+    expect(w.views.get("b")!.calls).toContain("load:https://b.example/inbox");
+    expect(w.host.isDiscarded("b")).toBe(false);
+  });
+
+  it("forgets a closed window's panes", async () => {
+    // THE MUTANT: `destroyAll` not leaving the pool — the closed window's views are already gone, so
+    // only the pool's own list of hosts can tell.
+    const { pool, open, at } = windows();
+    const gone = open(), kept = open();
+    gone.page("g"); kept.page("k");
+    at(0); gone.hide("g"); at(MIN); kept.hide("k");
+    gone.host.destroyAll();
+    expect([...(pool as unknown as { hosts: Set<BrowserPaneHost> }).hosts]).toEqual([kept.host]);
+    at(30 * MIN);
+    expect(await pool.sweep({ hiddenMs: 20 * MIN, keepHidden: 3 })).toEqual({ discarded: [], kept: [{ id: "k", reason: "recent" }] });
+  });
+
+  it("spares a pane an agent drives while the sweep awaits its guard", async () => {
+    // THE MUTANT: the agent's last op read before the guard's await (up to a second a frame) and not
+    // again — a browser_act landing in that gap lost its page.
+    let w!: ReturnType<ReturnType<typeof windows>["open"]>;
+    const { pool, open, at } = windows(async (id) => { w.host.touch(id); return null; });
+    w = open();
+    w.page("a");
+    at(0); w.hide("a");
+    at(30 * MIN);
+    expect((await pool.sweep({ hiddenMs: 20 * MIN, keepHidden: 0 })).discarded).toEqual([]);
+    expect(w.host.isDiscarded("a")).toBe(false);
+  });
+
+  it("spares a pane an agent drives while the off-screen budget awaits its guard", async () => {
+    let w!: ReturnType<ReturnType<typeof windows>["open"]>;
+    const { pool, open, at } = windows(async (id) => { if (id === "a1") w.host.touch(id); return null; }, 1);
+    w = open();
+    w.page("a1"); w.page("a2");
+    at(0); w.host.retain("a1");
+    at(MIN); w.host.retain("a2");
+    await pool.settled();
+    expect(w.host.isDiscarded("a1")).toBe(false);
+    expect(w.host.isDiscarded("a2")).toBe(true);
+  });
+
+  it("orders the off-screen budget by one stamp across windows, whichever window retained first", async () => {
+    // THE MUTANT: a stamp per window — b1 and a1 tie, and the first window's a1 goes instead of b1.
+    const { pool, open, at } = windows(undefined, 3);
+    const one = open(), two = open();
+    for (const id of ["a1", "a2"]) one.page(id);
+    for (const id of ["b1", "b2"]) two.page(id);
+    at(0); two.host.retain("b1");
+    at(MIN); one.host.retain("a1");
+    at(2 * MIN); one.host.retain("a2");
+    at(3 * MIN); two.host.retain("b2");
+    await pool.settled();
+    expect(["a1", "a2", "b1", "b2"].filter((id) => one.host.isDiscarded(id) || two.host.isDiscarded(id))).toEqual(["b1"]);
+  });
+
+  it("lets only \"loading\" lapse at the age limit — session, DevTools, input and a popup still keep a page", async () => {
+    // THE MUTANT: the age limit applied to every guard reason, not just a slow frame's "loading".
+    const reasons = { session: "session", devtools: "devtools", form: "form", popup: "popup" } as const;
+    const { pool, open, at } = windows(async (id) => reasons[id as keyof typeof reasons] ?? null, 1);
+    const w = open();
+    for (const id of Object.keys(reasons)) w.page(id);
+    at(0); for (const id of Object.keys(reasons)) w.host.retain(id);
+    at(3 * HIDDEN_KEEP_MAX_MS);
+    w.page("next"); w.host.retain("next");
+    await pool.settled();
+    const r = await pool.sweep({ hiddenMs: 20 * MIN, keepHidden: 0 });
+    expect(r.kept).toEqual(expect.arrayContaining(Object.entries(reasons).map(([id, reason]) => ({ id, reason }))));
+    for (const id of Object.keys(reasons)) expect(w.host.isDiscarded(id)).toBe(false);
+    expect(w.host.isDiscarded("next")).toBe(true);
+  });
+
+  /** A page still loading for an iframe that never finishes: its main frame answers clean, the slow
+   *  iframe never answers, and a third frame holds `said`. */
+  function slowIframePage(said: unknown): GuardedPage {
+    const main = { executeJavaScript: async () => null };
+    return {
+      isDevToolsOpened: () => false, isCurrentlyAudible: () => false, isLoading: () => true,
+      mainFrame: { ...main, framesInSubtree: [main, { executeJavaScript: () => new Promise(() => {}) }, { executeJavaScript: async () => said }] },
+    };
+  }
+  const nothingElse = { typed: false, popups: 0 };
+
+  it.each(["form", "media", "session"] as const)("keeps a page with a never-finishing iframe past the age limit when a frame says %s", async (said) => {
+    // THE MUTANT: "loading" answered before the frames were asked, or only the main frame asked. The
+    // age limit lapses "loading", so a slow ad frame took an MSAL sign-in, a muted video or typing with it.
+    const { pool, open, at } = windows(() => pageKeepReason(slowIframePage(said), nothingElse));
+    const w = open();
+    w.page("a");
+    at(0); w.hide("a");
+    at(HIDDEN_KEEP_MAX_MS);
+    expect(await pool.sweep({ hiddenMs: 20 * MIN, keepHidden: 0 })).toEqual({ discarded: [], kept: [{ id: "a", reason: said }] });
+    expect(w.host.isDiscarded("a")).toBe(false);
+  });
+
+  it("still calls a page loading when no frame holds anything stronger", async () => {
+    expect(await pageKeepReason(slowIframePage(null), nothingElse)).toBe("loading");
   });
 });
 

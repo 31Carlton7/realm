@@ -73,6 +73,8 @@ import {
   Bookmark02Icon,
   // The handle a queued message is dragged by, to a new place in the prompter's queue.
   DragDropVerticalIcon,
+  // The App pane: a window with a pointer in it, an app Realm runs hidden and you can drive.
+  CursorInWindowIcon,
 } from "#hugeicons";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";
@@ -189,6 +191,9 @@ export const icons = {
   /* A monitor on a stand, and deliberately not `laptop`, which is taken and means THIS Mac — the one
      Realm is running on, in the computer-use surfaces. A machine is a screen somewhere else. */
   machine: ComputerIcon,
+  /* The App pane: a window with the pointer in it, an app running hidden that the pane shows and
+     drives. Not `app-view`'s layout, which is a drawing an MCP server sent. */
+  viewer: CursorInWindowIcon,
   /* A teammate's computer is THIS Mac, where its sessions run: the laptop the computer-use surfaces
      already mean that by. */
   computer: LaptopIcon,

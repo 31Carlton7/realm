@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import type { Environment } from "@realm/contracts";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { sessionEvent, type Environment, type SessionEvent } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, session } from "../../state/store.test-fakes";
 import { heroGreeting } from "./greeting";
@@ -167,5 +167,85 @@ describe("the greeting steps aside for a picker that opens over it", () => {
     type(screen.getByRole("textbox", { name: /message/i }), "/");
     expect(document.querySelector(".slash-picker")).not.toBeNull();
     expect(line).not.toHaveAttribute("data-yield");
+  });
+
+  /* The model picker opens upward from its chip in the card's control row, so on a new session it
+     covered the line's rows with the line drawn on top of them. */
+  const chipAt = (y: number) => {
+    const rect = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.matches('button[aria-label="Model"]') ? new DOMRect(700, y, 120, 28) : rect.call(this);
+    });
+  };
+
+  it("marks the line while the model picker is up above the chip, and clears it once the picker has gone", async () => {
+    chipAt(600);
+    const line = await mountHero({ id: "se1" });
+    const chip = screen.getByRole("button", { name: "Model" });
+    fireEvent.click(chip);
+    expect(document.querySelector(".model-picker")).not.toBeNull();
+    expect(line).toHaveAttribute("data-yield");
+    fireEvent.click(chip);
+    await waitFor(() => expect(document.querySelector(".model-picker")).toBeNull());
+    expect(line).not.toHaveAttribute("data-yield");
+  });
+
+  it("leaves the line alone when the model picker has no room above and opens below the chip", async () => {
+    chipAt(0);
+    const line = await mountHero({ id: "se1" });
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    expect(document.querySelector(".model-picker")).not.toBeNull();
+    expect(line).not.toHaveAttribute("data-yield");
+  });
+});
+
+describe("a session with history opens docked, before its events arrive", () => {
+  /* A transcript not read yet is empty, which is not a session with nothing in it: the row's
+     `lastEventSeq` says there is a log to read, and until it lands the pane waits docked, as it will
+     sit once the transcript draws. THE MUTANTS: decide from the transcript alone (the greeting shows
+     while the page is held), or from the row alone (a log read back with nothing to draw never gets
+     its greeting). */
+  async function mountHeld(lastEventSeq: number, log: SessionEvent[] = [sessionEvent("user_message", { text: "hello there", attachments: [] })]) {
+    const id = "se1";
+    const it0 = item("i9", "s1", { kind: "session", refId: id, title: "s" });
+    const events = lastEventSeq > 0 ? log.map((event, i) => ({ seq: lastEventSeq - log.length + 1 + i, sessionId: id, event })) : [];
+    const api = fakeApi({ sessions: [session(id, "s1", { status: "idle", agentKind: "fake", lastEventSeq })], items: { s1: [it0] }, sessionEvents: { [id]: events } });
+    let release = () => {};
+    const tail = api.sessionTail;
+    api.sessionTail = async (...a) => { await new Promise<void>((r) => { release = r; }); return tail(...a); };
+    const store = createAppStore(api);
+    await store.getState().boot();
+    store.setState({ sessionStatus: { [id]: "idle" } });
+    render(<StoreContext.Provider value={store}><SessionPane item={it0} visible /></StoreContext.Provider>);
+    return { pane: document.querySelector<HTMLElement>(".session-pane")!, release: () => act(async () => { release(); }) };
+  }
+
+  it("shows no greeting or hero picture while the first page is held, and stays docked when it lands", async () => {
+    const { pane, release } = await mountHeld(1);
+    expect(pane).toHaveAttribute("data-composer", "docked");
+    expect(pane.querySelector(".hero-greeting")).toBeNull();
+    expect(pane.querySelector(".hero-backdrop:not([data-phase=chat])")).toBeNull();
+    await release();
+    await waitFor(() => expect(pane).toHaveTextContent("hello there"));
+    expect(pane).toHaveAttribute("data-composer", "docked");
+  });
+
+  it("greets a brand-new session at once, without waiting for its read", async () => {
+    const { pane } = await mountHeld(0);
+    expect(pane).toHaveAttribute("data-composer", "hero");
+    expect(pane.querySelector(".hero-greeting")).not.toBeNull();
+  });
+
+  it("lets the transcript decide once it is read: a log with nothing to draw still greets", async () => {
+    // The handshake, the adapter's idle on boot and its ended on close: none of them draws a block.
+    const { pane, release } = await mountHeld(3, [
+      sessionEvent("init", { providerSessionId: "p1", model: "m", tools: [], cwd: "/w" }),
+      sessionEvent("status", { status: "idle" }),
+      sessionEvent("status", { status: "ended" }),
+    ]);
+    expect(pane).toHaveAttribute("data-composer", "docked");
+    await release();
+    await waitFor(() => expect(pane).toHaveAttribute("data-composer", "hero"));
+    expect(pane.querySelector(".hero-greeting")).not.toBeNull();
   });
 });

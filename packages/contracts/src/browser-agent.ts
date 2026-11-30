@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { KEY_MODIFIERS } from "./key-chord";
+import { bareToolName } from "./library";
+import { AgentKindSchema } from "./entities";
 import type { BrowserLoadError } from "./browser-load-error";
 import type { PageField } from "./tab-context";
 
@@ -72,6 +74,15 @@ export const BrowserActionSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 export type BrowserAction = z.infer<typeof BrowserActionSchema>;
+
+/**
+ * Who an `act` (or the click a `download` makes) is for. Main draws one cursor per session in the
+ * page, wearing the agent's mark and name, so two sessions on one pane are two pointers rather than
+ * one pointer that jumps between them. There is deliberately no title here: the pill is drawn inside
+ * someone else's page, where its scripts can read it, and a session's title is the user's own text.
+ */
+export const BrowserActorSchema = z.object({ sessionId: z.string(), agentKind: AgentKindSchema });
+export type BrowserActor = z.infer<typeof BrowserActorSchema>;
 
 /** What `browser_read` can read. `text` is the page's article-first inner text; `console` and
  *  `network` are the host's ring buffers since the pane opened (or the buffers' capacity). */
@@ -171,6 +182,8 @@ export const BrowserSnapshotScopeSchema = z.object({
   offset: z.number().int().min(0).optional(),
   query: z.string().trim().min(1).max(200).optional(),
   within: z.number().int().positive().optional(),
+  detail: z.enum(["geometry"]).optional(),
+  diff: z.boolean().optional(),
 });
 export type BrowserSnapshotScope = z.infer<typeof BrowserSnapshotScopeSchema>;
 
@@ -179,6 +192,8 @@ export const SNAPSHOT_SCOPE_PROPERTIES = {
   offset: { type: "number", description: "skip this many elements of the ranked list — the snapshot's note gives the offset of the next page when it is cut off" },
   query: { type: "string", description: "list only elements whose role, name or value contains every one of these words (case-insensitive), e.g. \"save\" or \"email address\"" },
   within: { type: "number", description: "list only elements inside the element with this ref — a region ref from the snapshot's note, or any ref" },
+  detail: { type: "string", enum: ["geometry"], description: "\"geometry\" adds each element's box, (x,y width×height) in CSS pixels of the page — only for when where things sit matters; acting by ref never needs it" },
+  diff: { type: "boolean", description: "true lists only what changed since your previous snapshot of this page, as added, changed and removed lines — the cheap way to check what an act did" },
 } as const;
 
 export type BrowserSnapshotResult = {
@@ -231,8 +246,9 @@ export type BrowserPageActivity = { loading: boolean; requests: number; quietMs:
 export type BrowserReadResult = { text: string; loadError?: BrowserLoadError | null;
   /** The page's filled-in fields, secret ones hidden — only when the read asked for them (`fields`). */
   fields?: PageField[] };
-/** `loadError`: the capture is of the empty document Chromium commits for a failed load. */
-export type BrowserScreenshotResult = { data: string; mimeType: string; loadError?: BrowserLoadError | null };
+/** `loadError`: the capture is of the empty document Chromium commits for a failed load. `legend`:
+ *  only on an annotated capture — a `[N] ref=… role "name"` line for each numbered box drawn in it. */
+export type BrowserScreenshotResult = { data: string; mimeType: string; legend?: string; loadError?: BrowserLoadError | null };
 export type BrowserNavigateResult = { url: string | null };
 
 /**
@@ -440,7 +456,7 @@ export const CREDENTIAL_STORAGE_NOTE =
  *  and authenticator-app prompts are not automated here and no amount of retrying makes them so. The
  *  one exception is a code sent by text or email (`security-codes.ts`). Settings shows it. */
 export const CREDENTIAL_2FA_LIMITS_NOTE =
-  "Two-factor steps are not automated, except a code the site sends by text or email: with Settings ▸ Sign-ins ▸ Security codes on, Realm fills it, and when an agent asks, only after you approve that fill. A push (Duo, Okta Verify) or an authenticator app's code you complete yourself in the pane.";
+  "Two-factor steps are not automated, except a code the site sends by text or email: with Settings ▸ Passwords ▸ Security codes on, Realm fills it, and for an agent, only while Let agents finish sign-ins is on. A push (Duo, Okta Verify) or an authenticator app's code you complete yourself in the pane.";
 
 /** The same limit said to an agent, after every credential list and fill: steer the second step to
  *  the one kind Realm can fill, so a push or an authenticator app is never the first thing tried. */
@@ -812,3 +828,21 @@ export function passkeyRpIdForPageUrl(rpId: string | null | undefined, pageUrl: 
  *  the `CREDENTIAL_STORAGE_NOTE` of this feature, and just as unhedged about its limits. */
 export const PASSKEY_STORAGE_NOTE =
   "Passkeys created in Realm's browser are held by Realm: the private key is encrypted with a key in your macOS Keychain and stored in Realm's home directory, and it is loaded into a page's authenticator only for the one request you approved with Touch ID. Realm cannot reach the passkeys in your iCloud Keychain — macOS only offers those to browsers Apple has entitled — so a site you already use a passkey on needs a second one registered here.";
+
+/**
+ * What a Realm browser tool's card or transcript row names beside the tool: the address it opens, the
+ * agent's intent for a walk, or the host of the site it acts on, and never `browserId`: every call
+ * carries the pane's ULID, which means nothing to a person. Null for any tool that is not Realm's
+ * browser. The name arrives bare on a permission card (`browser_fill_credential`) and
+ * gateway-prefixed in a transcript (`mcp__realm__realm-browser__browser_snapshot`).
+ */
+export function browserToolSummary(name: string, input: Record<string, unknown>): string | null {
+  const tool = bareToolName(name);
+  if (!tool.startsWith("browser_") || (tool !== name && !name.endsWith(`realm-browser__${tool}`))) return null;
+  const str = (k: string) => { const v = input[k]; return typeof v === "string" && v.trim() ? v : null; };
+  const text = str("url") ?? str("intent");
+  if (text) return text;
+  const site = str("page") ?? str("origin");
+  if (!site) return "";
+  try { return new URL(site).host; } catch { return site; }
+}

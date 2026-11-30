@@ -3,7 +3,7 @@ import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./re
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { DICTATION_MAX } from "./voice";
-import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, IdSchema, HexColorSchema, SessionSchema, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
+import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, IdSchema, HexColorSchema, SessionSchema, SessionListRowSchema, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
 
 import { ElementChipSchema, MAX_ELEMENT_CHIPS } from "./chips";
 import { LayoutSchema } from "./layout";
@@ -22,6 +22,7 @@ import {
 import { CatalogFontSchema, EditorThemeSchema, InstalledFontSchema, StoredThemeSchema } from "./theme-seed";
 import { McpCallSchema, McpSecretsSchema, McpServerNameSchema, McpServerSchema, McpServerStatusSchema, McpToolSchema, McpTransportSchema, McpOauthStatusSchema, McpSignInOptionsSchema } from "./mcp";
 import { AppViewSchema } from "./mcp-apps";
+import { BrowserActorSchema } from "./browser-agent";
 import { CLAUDE_PROJECT_LEFT_OUT, MEMORY_DOC_MAX, MemoryClaudeBackfillSchema, MemoryClaudeImportSchema, MemoryRemoteCheckSchema, MemoryRepoCommitSchema, MemoryRepoScopeSchema, MemoryRepoStateSchema, MemorySourcesSchema, MemoryStateSchema } from "./memory";
 import { MemoryLibraryEntrySchema, MemoryLibraryFileSchema, MemoryLibrarySourceSchema, MemoryLibraryTypeSchema } from "./memory-library";
 import { NotificationSchema } from "./notifications";
@@ -31,7 +32,7 @@ import {
   GhStatusSchema, PrDetailSchema, PrFilesSchema, PrPageSchema, PrPlaceSchema, PrRefSchema, PrReviewSchema, PrSectionSchema, PrSummarySchema,
   PR_PATCHES_PER_CALL, ReviewInstructionsSchema, ReviewerPickSchema, SubmitReviewSchema, SubmittedReviewSchema,
 } from "./code-review";
-import { AddTeammateSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationOutcomeSchema, SubagentIdSchema } from "./delegation";
+import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationOutcomeSchema, SubagentIdSchema } from "./delegation";
 import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX, SEARCH_QUERY_MAX, SearchResultsSchema } from "./search";
 import { ImportResultSchema, ImportScanSchema } from "./import";
 import { GuideProgressSchema, GuideStorageSchema } from "./documents";
@@ -45,11 +46,13 @@ import { MAX_SESSION_REFS, SessionRefSchema } from "./session-refs";
 import { MAX_MENTION_REFS, MENTION_FILES_LIMIT, MentionRefSchema } from "./mention-refs";
 import { SIMULATOR_CA_DEBUG, SimulatorActSchema, SimulatorAppSchema, SimulatorAxTreeSchema, SimulatorDeviceSchema, SimulatorEventSchema, SimulatorSchema, SimulatorStateSchema, SimulatorPlatformSchema, SimulatorUiStateSchema } from "./simulator";
 import { GoalSchema, GoalStatusSchema } from "./goal";
+import { HiddenAppInfoSchema, HiddenAppLaunchSchema, ViewerOpenSchema, ViewerResizeSchema, ViewerSchema } from "./viewer";
 import { UnlockedEggPackSchema } from "./egg-pack";
 import { FailoverPolicySchema } from "./failover";
 import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema } from "./session-move";
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
 import { FreeActionSchema, ResourcePoliciesSchema, ResourcePolicyKeySchema, ResourceReportSchema } from "./resources";
+import { StorageCleanResultSchema, StorageKindSchema, StorageReportSchema } from "./storage";
 import { LectureSchema, PlynnImportResultSchema, PlynnMeetingSchema, StartLectureResultSchema } from "./school";
 import { MeetingNotesListSchema, MeetingNotesProgressSchema, MeetingTranscriptLineSchema, SaveMeetingNotesParamsSchema, SaveMeetingNotesResultSchema } from "./meeting-notes";
 import { ExecutionSandboxPolicySchema, ExecutionSandboxPrefsSchema } from "./execution-sandbox";
@@ -798,6 +801,18 @@ export const Methods = {
   /** The pane is showing this device right now — sent while it is on screen, about once a minute. What
    *  keeps a simulator Realm booted from being shut down as idle (`SIMULATOR_IDLE_SHUTDOWN_KEY`). */
   "simulators.seen": { params: z.object({ simulatorId: IdSchema }), result: z.object({ ok: z.literal(true) }) },
+
+  /* Viewers: a hidden app on this Mac shown as a picture (`viewer.ts`). In memory only: a viewer is
+     a live connection to a running process, and nothing about it survives that process. */
+  "viewers.open": { params: ViewerOpenSchema, result: z.object({ viewer: ViewerSchema }) },
+  "viewers.list": { params: z.object({}), result: z.object({ viewers: z.array(ViewerSchema) }) },
+  "viewers.close": { params: z.object({ viewerId: IdSchema }), result: z.object({ ok: z.literal(true) }) },
+  /** The screencast scaled to a pane's new size; the pane sends it whenever it resizes. */
+  "viewers.resize": { params: ViewerResizeSchema, result: z.object({ ok: z.literal(true) }) },
+  /** The quiet apps Realm launched and that are still running, for a pane to choose from. */
+  "viewers.apps": { params: z.object({}), result: z.object({ apps: z.array(HiddenAppInfoSchema) }) },
+  /** Runs an Electron app quietly (no window, no Dock icon, no focus), for a viewer to show. */
+  "viewers.launch": { params: HiddenAppLaunchSchema, result: z.object({ app: HiddenAppInfoSchema }) },
   /** The device's own settings, read fresh: appearance, text size, the accessibility switches. */
   "simulators.ui": { params: z.object({ simulatorId: IdSchema }), result: z.object({ ui: SimulatorUiStateSchema }) },
   /** Set one, and answer with what the device reports afterwards — never with the value that was
@@ -876,9 +891,10 @@ export const Methods = {
    * Whose browser this is: the profile of the space the pane is in, and that profile's partition
    * (`Profile.browserPartition`). Electron main asks before it gives a pane a view, so a pane's
    * cookie jar is decided by the server's space→profile join rather than by anything a window
-   * remembers — a space moved to another profile takes its panes to that profile's jar.
+   * remembers — a space moved to another profile takes its panes to that profile's jar. The space is
+   * where its view is made: in that space's own window, when it has one.
    */
-  "browsers.profile": { params: z.object({ browserId: IdSchema }), result: z.object({ profileId: IdSchema, partition: z.string() }) },
+  "browsers.profile": { params: z.object({ browserId: IdSchema }), result: z.object({ profileId: IdSchema, partition: z.string(), spaceId: IdSchema }) },
   /** Last committed navigation state, written back by the renderer (debounced). A `title` also renames
    *  the browser's item — the pane header and sidebar track the page, as in any browser's tab strip —
    *  and a `favicon` becomes the item's mark. Any string is accepted and one that is not
@@ -1973,12 +1989,21 @@ export const Methods = {
    *  with the process, so this is a read of live state, not of a table — a pane opened after a run
    *  began has no other way to learn about it, and `delegation.changed` carries it from then on. */
   "delegation.running": { params: z.object({ sessionId: IdSchema }), result: z.object({ running: z.array(DelegatedRunSchema) }) },
-  /** Every session this one delegated to — its sub-agents, settled ones included, in the order they
-   *  were started. A read of tables, not of the engine: it answers for runs the registry has already
-   *  let go, and after a relaunch. */
-  "delegation.children": { params: z.object({ sessionId: IdSchema }), result: z.object({ children: z.array(DelegatedChildSchema),
-    /** The ones the person took off the prompter's row of agents (`delegation.dismiss`). */
-    dismissed: z.array(SubagentIdSchema).default([]) }) },
+  /** The sessions this one delegated to — its sub-agents, settled ones included, newest first. A read
+   *  of tables, not of the engine: it answers for runs the registry has already let go, and after a
+   *  relaunch. A page of `limit` (CHILDREN_PAGE when absent; `null` is every one) started before
+   *  `before`; `nextBefore` is where the next page starts, null when there is none. */
+  "delegation.children": { params: z.object({ sessionId: IdSchema, limit: z.number().int().positive().nullable().optional(), before: ChildrenCursorSchema.optional() }),
+    result: z.object({ children: z.array(DelegatedChildSchema),
+      /** The ones the person took off the prompter's row of agents (`delegation.dismiss`). */
+      dismissed: z.array(SubagentIdSchema).default([]),
+      nextBefore: ChildrenCursorSchema.nullable().default(null),
+      /** How many sub-agents the session has in all, every page together; absent from a server
+       *  before it counted them. */
+      total: z.number().int().nonnegative().optional() }) },
+  /** One of the session's sub-agents, as `delegation.children` lists it (its own sub-agents under it).
+   *  Null when `childId` is not one of this session's sub-agents. */
+  "delegation.child": { params: z.object({ sessionId: IdSchema, childId: IdSchema }), result: z.object({ child: DelegatedChildSchema.nullable() }) },
   /** Add a teammate from the prompter's "+": started as this session's sub-agent through `agent_start`'s
    *  own path, and the session's agent told about it on its next message. */
   "delegation.addTeammate": { params: AddTeammateSchema, result: z.object({ childId: IdSchema }) },
@@ -2139,6 +2164,20 @@ export const Methods = {
    * rules as the policies; only the wait is skipped. Answers how many went.
    */
   "resources.free": { params: z.object({ action: FreeActionSchema }), result: z.object({ freed: z.number().int().nonnegative() }) },
+  /**
+   * What Realm keeps on disk, row by row, in the blocks it really holds (`storage/service.ts`): realm.db
+   * and its unused pages, the worktrees, the browser partitions' Service Worker storage, Laya, the
+   * backups and Claude's transcripts. A walk of every file's extents, so it is kept for a minute
+   * however often it is asked; `fresh` measures again.
+   */
+  "storage.report": { params: z.object({ fresh: z.boolean().default(false) }), result: StorageReportSchema },
+  /**
+   * Clean the entries of one row that the person confirmed, each checked again first: a worktree
+   * that has since gained uncommitted or unpushed work, or a session, is refused, never forced. The
+   * database is compacted (VACUUM), never deleted. Browser data is the app's to clear, not the
+   * server's, so `browser` is refused here.
+   */
+  "storage.clean": { params: z.object({ kind: StorageKindSchema, ids: z.array(z.string()).max(1000) }), result: StorageCleanResultSchema },
   "agents.probe": { params: z.object({ force: z.boolean().default(false) }), result: z.array(AgentProbeRowSchema) },
   /**
    * One agent's probe, fresh, for a screen that leads with one or two agents and must not wait on
@@ -2154,8 +2193,14 @@ export const Methods = {
   /** Every session Realm holds, or every session in ONE profile — the client's sessionId→spaceId map
    *  for cross-space badges. Scoped by the server's space→profile join when `profileId` is given — the
    *  same rule `search.query` states, for the same reason: a client-side filter is not trusted to keep
-   *  one profile's work out of another's surfaces. */
-  "sessions.listAll": { params: z.object({ profileId: IdSchema.nullable().default(null) }), result: z.array(SessionSchema) },
+   *  one profile's work out of another's surfaces.
+   *
+   *  As list rows (`SessionListRowSchema`): a window reads this at boot and on every reconnect, for
+   *  every session in the home, and draws a session's options only once it opens it (`sessions.get`). */
+  "sessions.listAll": { params: z.object({ profileId: IdSchema.nullable().default(null) }), result: z.array(SessionListRowSchema) },
+  /** `sessions.listAll` with every session whole — for a reader that names each one's model, mode or
+   *  checkout without opening it: the phone's lists, and the live scripts. */
+  "sessions.listAllFull": { params: z.object({ profileId: IdSchema.nullable().default(null) }), result: z.array(SessionSchema) },
   /**
    * Record how far this user has read a session's transcript.
    *
@@ -2350,6 +2395,16 @@ export const Methods = {
    *  reader scrolls up. `types` keeps only those kinds. */
   "sessions.events":  { params: z.object({ id: IdSchema, afterSeq: z.number().int().default(0), limit: z.number().int().default(2000),
     beforeSeq: z.number().int().optional(), types: z.array(SessionEventTypeSchema).optional() }), result: z.array(StoredSessionEventSchema) },
+  /** How a transcript opens, in one round trip: the newest `limit` events, and the newest `carriedLimit`
+   *  of the `carriedTypes` from anywhere in the log (what the prompter and the meter read off the log's
+   *  last word on them, which the end may not reach). */
+  "sessions.tail": { params: z.object({ id: IdSchema, limit: z.number().int(), carriedTypes: z.array(SessionEventTypeSchema), carriedLimit: z.number().int() }),
+    result: z.object({ events: z.array(StoredSessionEventSchema), carried: z.array(StoredSessionEventSchema) }) },
+  /** The harness sub-agents a session started before `beforeSeq` — its own `HARNESS_AGENT_TOOLS` calls,
+   *  not one a sub-agent made inside itself — each with its result and the `background_task` events
+   *  naming it, wherever in the log those landed. Oldest first. What lists the agents of the stretch a
+   *  long session's transcript has not read, without reading that stretch. */
+  "sessions.harnessAgents": { params: z.object({ id: IdSchema, beforeSeq: z.number().int() }), result: z.array(StoredSessionEventSchema) },
   /** Get-or-create the session's terminal side panel (W4), at the session's cwd. Idempotent: the pty is
    *  spawned on the FIRST call and only then — a session whose panel is never opened never has one. */
   "sessions.openTerminal": { params: z.object({ id: IdSchema }), result: z.object({ terminalId: IdSchema, itemId: IdSchema }) },
@@ -2583,7 +2638,11 @@ export const Events = {
    *  frame. An empty `running` means the session is waiting on nothing, which is the resting state.
    *  Never sent for a reviewer the user started from the diff pane: that run has no delegating
    *  session, so there is no transcript for it to appear in. */
-  "delegation.changed": z.object({ sessionId: IdSchema, running: z.array(DelegatedRunSchema) }),
+  "delegation.changed": z.object({ sessionId: IdSchema, running: z.array(DelegatedRunSchema),
+    /** The sub-agent whose run began, detached or settled, when the change is one run's: a window holding
+     *  the lead's list reads that one row (`delegation.child`) rather than the whole list again. Absent
+     *  when the whole set moved at once (the lead released, a teammate dismissed). */
+    childId: IdSchema.optional() }),
   /** A mutating browser tool call SETTLED on this browser (Plan 11 W4) — the pane chrome's action
    *  ticker appends it. `text` is the same attributed description the permission card showed (page
    *  text only ever inside the `the page labels "…"` framing — never laundered into Realm's voice);
@@ -2632,8 +2691,14 @@ export const Events = {
    *  little to a person, but they are the only thing telling two clicks apart. */
   "machine.action": z.object({ spaceId: IdSchema, machineId: IdSchema, text: z.string(), ok: z.boolean(), ts: z.number() }),
   /** An agent's act is in flight (`true`) or has settled (`false`) on this machine. Every `true` is
-   *  followed by a `false` whatever the outcome, so a failed act cannot leave the dot lit. */
-  "machine.driving": z.object({ spaceId: IdSchema, machineId: IdSchema, driving: z.boolean() }),
+   *  followed by a `false` whatever the outcome, so a failed act cannot leave the dot lit.
+   *  A `true` names the session acting (`actor`, absent for one the store no longer has) and, for a
+   *  click or a scroll, the framebuffer point it lands on, so the pane draws that session's cursor there. */
+  "machine.driving": z.object({
+    spaceId: IdSchema, machineId: IdSchema, driving: z.boolean(),
+    actor: BrowserActorSchema.optional(),
+    point: z.object({ x: z.number(), y: z.number(), kind: z.enum(["click", "scroll"]) }).optional(),
+  }),
   /** An image is being fetched (Plan 25 W5). A DETERMINATE fraction, because here one genuinely
    *  exists — unlike a boot, where drawing an empty meter would be a claim. `error` is a word from
    *  `IMAGE_ERRORS`, so every terminal state is something a person can act on rather than a spinner

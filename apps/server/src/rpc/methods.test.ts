@@ -296,6 +296,16 @@ describe("environments over rpc", () => {
     c.close();
   });
 
+  it("projects.open broadcasts environments.changed, so the window lists the folder's checkout (realm repo add)", async () => {
+    const { c } = await boot();
+    await c.call("profiles.create", { name: "Work" });
+    const folder = tempDir("realm-folder-");
+    const opened = (await c.call("projects.open", { path: folder })).result;
+    expect(opened.environment).toMatchObject({ spaceId: opened.space.id });
+    await waitFor(() => c.events.some((e) => e.event === "environments.changed" && e.payload.spaceId === opened.space.id), { timeout: 2000 });
+    c.close();
+  });
+
   it("sessions.create records the user-dispatch origin ONLY when userDispatched is claimed (Plan 13 W2)", async () => {
     const { c, space } = await bootRepoSpace();
     const plain = (await c.call("sessions.create", { spaceId: space.id, agentKind: "claude" })).result.session;
@@ -661,6 +671,24 @@ describe("the page about you over rpc", () => {
     expect((await c.call("avatar.clear", {})).result).toEqual({ path: null });
     expect(existsSync(set.path)).toBe(false);
     await waitFor(() => c.events.some((x) => x.event === "avatar.changed" && x.payload?.path === null));
+    c.close();
+  });
+});
+
+describe("a session's harness agents over rpc", () => {
+  it("sessions.harnessAgents is registered, reads the session's launches before the seq, and refuses a session that is not there", async () => {
+    // The mutant this kills is dropping the `reg(…)` line: the store's tests keep passing, and a long
+    // lead's Agents tab comes back from its one read with an unregistered method.
+    const { c } = await boot();
+    const [personal] = (await c.call("profiles.list", {})).result;
+    const space = (await c.call("spaces.create", { profileId: personal.id, name: "Versed" })).result;
+    const { session } = (await c.call("sessions.create", { spaceId: space.id, agentKind: "claude", title: "Lead" })).result;
+    const log = new SessionEventsStore(app.db);
+    const launched = log.append(session.id, sessionEvent("tool_call", { toolUseId: "a1", name: "Agent", input: { description: "Dig" }, parentToolUseId: null }, 10)).seq;
+    const held = log.append(session.id, sessionEvent("user_message", { text: "Next", attachments: [] }, 11)).seq;
+    const answered = log.append(session.id, sessionEvent("tool_result", { toolUseId: "a1", content: "Found it.", isError: false }, 12)).seq;
+    expect((await c.call("sessions.harnessAgents", { id: session.id, beforeSeq: held })).result.map((e: { seq: number }) => e.seq)).toEqual([launched, answered]);
+    expect((await c.call("sessions.harnessAgents", { id: "01ARZ3NDEKTSV4RRFFQ69G5FAV", beforeSeq: held })).error.code).toBe("NOT_FOUND");
     c.close();
   });
 });

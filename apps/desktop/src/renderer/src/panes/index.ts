@@ -36,3 +36,5 @@ import { MachinePane } from "./machine/MachinePane";
 registerPane("machine", MachinePane);
 import { SimulatorPane } from "./simulator/SimulatorPane";
 registerPane("simulator", SimulatorPane);
+import { ViewerPane } from "./viewer/ViewerPane";
+registerPane("viewer", ViewerPane);

@@ -13,6 +13,7 @@ import type { EnvironmentsStore } from "../store/environments";
 import type { SpacesStore } from "../store/spaces";
 import type { SettingsStore } from "../store/settings";
 import type { TerminalService } from "../terminals/service";
+import type { Answerer } from "../browsers/permissions";
 import { NotFoundError, RpcError } from "../store/rows";
 import { buildHandoffContext, defaultAccountId, hasAccounts, shouldSurfaceWrite, switchNote, type AccountKind } from "@realm/contracts";
 import type { FailoverHooks } from "./failover";
@@ -77,6 +78,9 @@ export type SendMessage = { text: string; attachments: { path: string; mime: str
    *  the session as its turn goes out, as `permissionMode` is. A picker moved while it waits is about
    *  the messages typed after, not this one. Only for the agent it was queued on. */
   runsWith?: QueuedRun };
+
+/** A message the person typed or another session sent, as opposed to one Realm wrote itself. */
+export const isFromSomeone = (msg: Pick<SendMessage, "byPerson" | "from">): boolean => msg.byPerson === true || msg.from !== undefined;
 
 /** What a queued message runs on — see `SendMessage.runsWith`. */
 export type QueuedRun = { agentKind: AgentKind; model: string | null; effort: string | null; fastMode: boolean };
@@ -227,6 +231,8 @@ export class SessionService {
   private putBack = new Map<string, { was: Partial<QueueTurn>; set: Partial<QueueTurn> }>();
   /** `QUEUE_HOLD_TTL_MS`, as a field so a test can wait out a hold without waiting ten minutes. */
   queueHoldTtlMs = QUEUE_HOLD_TTL_MS;
+  /** Who is told when the person or another session sends this session a message (`onMessage`). */
+  private messageListeners = new Map<string, Set<(m: { queued: boolean }) => void>>();
   /** The reply each session is streaming, as far as its deltas have got (`sessions.streaming`).
    *  Gone once its `assistant_text` is stored, or the turn settles. */
   private streamed = new Map<string, StreamedMessage>();
@@ -327,7 +333,7 @@ export class SessionService {
     /** Plan 11 W3: routes broker-owned permission requestIds (`bperm_…`) and cleans a deleted
      *  session's pending prompts + allow-always grants. Optional — a harness without browser tools
      *  behaves exactly as before. */
-    browserPermissions?: { owns(requestId: string): boolean; skippedUnderBypass(requestId: string): boolean; resolve(requestId: string, decision: PermissionDecision, answers?: AskAnswers, sessionId?: string): void; release(sessionId: string): void };
+    browserPermissions?: { owns(requestId: string): boolean; skippedUnderBypass(requestId: string): boolean; resolve(requestId: string, decision: PermissionDecision, answers?: AskAnswers, sessionId?: string, by?: Answerer): boolean; release(sessionId: string): void };
     /** Computer use granted by a mention, per session (`computer/session-grants.ts`): what an
      *  `@Messages` in a delivered message writes, and what a deleted session takes with it. Optional —
      *  a harness without it treats an app mention as text and grants nothing. */
@@ -336,12 +342,14 @@ export class SessionService {
      *  delegation registries (browser-agent children and agent_run children). `parentInterrupted`
      *  cancels a session's in-flight delegated run when THAT session is interrupted; `release`
      *  forgets a deleted session's child record/run; `extraSystemContext` is the policy preamble a
-     *  delegated child starts with; `skillsFilter` (optional, Plan 13 W1) narrows which of the
+     *  delegated child starts with; `afterCompaction` (optional) is what a delegated child is told
+     *  again after it compacts its conversation; `skillsFilter` (optional, Plan 13 W1) narrows which of the
      *  space's enabled skills an agent_run child is staged — null/undefined for every other session.
      *  `modeSet` (optional) is told a session's permission mode was just set, so its running
      *  children come down with it (`AgentRunService.cascadeMode`).
      *  Optional — a harness without delegation behaves exactly as before. */
     browserAgents?: { parentInterrupted(sessionId: string): void; release(sessionId: string): void; extraSystemContext(sessionId: string): string | undefined; skillsFilter?(sessionId: string): string[] | null;
+      afterCompaction?(sessionId: string): string | undefined;
       modeSet?(sessionId: string, mode: string): Promise<void> };
     /** Plan 12 W5: the notifications feed's session hooks. `handleSessionEvent` gets the session row as
      *  it stood BEFORE the event (so a status event carries its previous status implicitly); it is
@@ -397,6 +405,9 @@ export class SessionService {
     /** Teammates the person added (`delegation/teammates.ts`): what this session's agent is told about
      *  them on its next message, spent by asking. Optional — without it nothing is ever added. */
     teammates?: { joinedNote(sessionId: string): string };
+    /** The `agent_start` agents this session has not collected, as a line for a message from someone
+     *  (`AgentRunService.uncollectedNote`). Empty, or absent, when there are none. */
+    uncollectedNote?: (sessionId: string) => string;
     /** A teammate's home session is told who it is and who its team is on every start
      *  (`teammates/service.ts`). Undefined for every other session. `seen` hears a teammate
      *  session's read mark move. */
@@ -510,6 +521,16 @@ export class SessionService {
     if (opts.beforeSeq !== undefined) return this.d.events.listBefore(id, opts.beforeSeq, limit, opts.types);
     return opts.types ? this.d.events.listOfTypes(id, opts.types, { afterSeq, limit }) : this.d.events.listAfter(id, afterSeq, limit);
   }
+  /** See `sessions.harnessAgents`. */
+  harnessAgents(id: string, beforeSeq: number): StoredSessionEvent[] {
+    this.get(id);
+    return this.d.events.harnessLaunches(id, beforeSeq);
+  }
+
+  tail(id: string, limit: number, carriedTypes: SessionEvent["type"][], carriedLimit: number): { events: StoredSessionEvent[]; carried: StoredSessionEvent[] } {
+    this.get(id);
+    return { events: this.d.events.listBefore(id, Number.MAX_SAFE_INTEGER, limit), carried: this.d.events.listBefore(id, Number.MAX_SAFE_INTEGER, carriedLimit, carriedTypes) };
+  }
 
   /* Two signatures for one function, because `unlisted` is the only thing that makes `itemId` null
      and every other caller may go on relying on it. An overload says that in the type instead of
@@ -570,11 +591,34 @@ export class SessionService {
     const turnInFlight = status === "running" || status === "waiting_permission";
     if (turnInFlight) {
       const mode = delivery === "auto" ? resolveMidTurnMode(this.d.settings.get(MID_TURN_MODE_KEY)) : delivery;
-      if (mode === "queue") { this.enqueue(id, msg); return; }
+      if (mode === "queue") { this.enqueue(id, msg); this.tellMessage(id, msg, true); return; }
+      this.tellMessage(id, msg, false);
       await this.steer(id, msg);
       return;
     }
+    this.tellMessage(id, msg, false);
     await this.deliver(id, msg);
+  }
+
+  /**
+   * Call `listener` each time the person or another session sends this session a message: what
+   * `agent_wait` listens for, so a lead blocked on its sub-agents hears it in seconds rather than
+   * when the wait ends. `queued` says whether it waits in Realm's queue for the turn to end. Realm's
+   * own messages (a goal's next turn, a schedule's run, a brief) do not count. Returns the unsubscribe.
+   */
+  onMessage(id: string, listener: (m: { queued: boolean }) => void): () => void {
+    const set = this.messageListeners.get(id) ?? new Set();
+    set.add(listener);
+    this.messageListeners.set(id, set);
+    return () => {
+      set.delete(listener);
+      if (set.size === 0 && this.messageListeners.get(id) === set) this.messageListeners.delete(id);
+    };
+  }
+
+  private tellMessage(id: string, msg: Pick<SendMessage, "byPerson" | "from">, queued: boolean): void {
+    if (!isFromSomeone(msg)) return;
+    for (const listener of this.messageListeners.get(id) ?? []) listener({ queued });
   }
 
   /**
@@ -905,6 +949,8 @@ export class SessionService {
     // failover keeps the message, so a retry of the turn says it again.
     const joined = this.d.teammates?.joinedNote(id);
     if (joined) msg = { ...msg, note: `${msg.note ?? ""}${joined}` };
+    const uncollected = isFromSomeone(msg) ? this.d.uncollectedNote?.(id) : "";
+    if (uncollected) msg = { ...msg, note: `${msg.note ?? ""}${uncollected}` };
     // The first message after a move tells the agent it moved, once (`moved`'s `preface`).
     const preface = this.d.settings.get(movePrefaceKey(id));
     if (typeof preface === "string") {
@@ -1097,7 +1143,8 @@ export class SessionService {
     this.d.failover?.cancel(id);
     this.notePersonTurn(id, false);
     this.onEvent(id, sessionEvent("user_message", { text: msg.text, attachments: [], from: msg.from }));
-    await handle.send({ text: msg.text, attachments: [] });
+    await handle.send({ text: msg.text + ((isFromSomeone(msg) && this.d.uncollectedNote?.(id)) || ""), attachments: [] });
+    this.tellMessage(id, msg, false);
     return { interrupted };
   }
 
@@ -1115,7 +1162,7 @@ export class SessionService {
     this.d.failover?.cancel(id);
     await this.live.get(id)?.handle.interrupt();
   }
-  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers): void {
+  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process"): void {
     this.get(id);
     // A masked answer is remembered BEFORE it goes anywhere, so the first event to quote it back — the
     // agent's tool result, often the very next thing on the wire — already finds it scrubbed.
@@ -1126,7 +1173,10 @@ export class SessionService {
     // BEFORE the live-handle check: the prompt blocks an MCP call inside the gateway, which stays
     // answerable even if the adapter process died while the card sat unanswered. Questions Realm
     // asks itself (`ui_ask`, an MCP server's elicitation) ride the same route, answers and all.
-    if (this.d.browserPermissions?.owns(requestId)) { this.d.browserPermissions.resolve(requestId, decision, answers, id); return; }
+    if (this.d.browserPermissions?.owns(requestId)) {
+      if (!this.d.browserPermissions.resolve(requestId, decision, answers, id, by)) throw new RpcError("FORBIDDEN", "only the person at Realm can answer this card");
+      return;
+    }
     const l = this.live.get(id);
     if (!l) throw new RpcError("SESSION_NOT_LIVE", "the agent is not running; the request is stale (send a message to resume)");
     l.handle.respondPermission(requestId, decision, answers);
@@ -2376,7 +2426,11 @@ export class SessionService {
     const first = this.d.events.listOfTypes(id, ["user_message"], { afterSeq: 0, limit: 1 })[0]?.event;
     const firstPrompt = first?.type === "user_message" ? first.payload.text : sending;
     const query = indexQuery(firstPrompt, s.title === DEFAULT_TITLE ? null : s.title);
-    const baseContext = this.d.memory.contextForSession(id, { spaceId: s.spaceId, kind: s.agentKind, cwd: s.cwd, skillsInjected: skills !== undefined, query });
+    const contextOptions = { spaceId: s.spaceId, kind: s.agentKind, cwd: s.cwd, skillsInjected: skills !== undefined, query };
+    const baseContext = this.d.memory.contextForSession(id, contextOptions);
+    // The index lines ranked for this session, which Claude's first prompt carries so that its system
+    // prompt is the same for every session in the space.
+    const promptContext = this.d.memory.promptContextForSession(id, contextOptions);
     // A delegated browser-agent child (W5) additionally carries its browsing-policy preamble —
     // appended AFTER the space's memory so the policy is the last (most binding) thing the agent
     // reads. Undefined for every ordinary session, leaving `systemContext` byte-identical to before.
@@ -2389,6 +2443,8 @@ export class SessionService {
     // rather than in place of them, because a teammate works with every tool a session has.
     const teammateContext = this.d.teammateHome?.contextFor(id);
     const compactWindow = this.d.teammateHome?.compactWindowFor?.(id);
+    // A delegated child's goal is in its first message only, which a compaction replaces with a summary.
+    const goalAfterCompaction = this.d.browserAgents?.afterCompaction?.(id);
     // What Realm's own tools are for, named while the agent is still planning rather than left to be
     // discovered in a tool list it may never read (capabilities.ts). FIRST in the join: it is the most
     // general thing in the prompt, and the user's memory documents must be able to overrule it.
@@ -2427,13 +2483,19 @@ export class SessionService {
       cwd: s.cwd, model: s.model, effort: s.effort, permissionMode: s.permissionMode, fastMode: s.fastMode, mcpServers, resume: s.providerSessionId,
       skills,
       systemContext,
+      ...(promptContext ? { firstPromptContext: promptContext } : {}),
       ...(memoryDir ? { memoryDirectory: memoryDir } : {}),
       // A teammate's home chat is compacted well short of a 1M window; its task sessions are not.
-      ...(compactWindow ? { autoCompactWindow: compactWindow, afterCompaction: () => this.d.teammateHome?.afterCompaction?.(id) } : {}),
+      ...(compactWindow ? { autoCompactWindow: compactWindow } : {}),
+      ...(compactWindow || goalAfterCompaction ? {
+        afterCompaction: () => [compactWindow ? this.d.teammateHome?.afterCompaction?.(id) : undefined, goalAfterCompaction].filter(Boolean).join("\n\n") || undefined,
+      } : {}),
       // The port block, plus `REALM_SANDBOX*` — a statement of the posture this process was started
-      // under, for a log line or a bug report to read. Nothing reads them back. Then the folder of the
-      // account the session runs on, which is what the CLI signs in with.
-      env: { ...(env ? portEnv(env) : {}), ...this.d.sandbox?.env(s.spaceId), ...this.d.accounts?.envFor(s.agentKind, s.accountId) },
+      // under, for a log line or a bug report to read. Nothing reads them back. Then
+      // `REALM_AGENT_SHELL`, which keeps a dev Realm the agent starts off the screen
+      // (apps/desktop/src/main/quiet-windows.ts), and the folder of the account the session runs on,
+      // which is what the CLI signs in with.
+      env: { ...(env ? portEnv(env) : {}), ...this.d.sandbox?.env(s.spaceId), REALM_AGENT_SHELL: "1", ...this.d.accounts?.envFor(s.agentKind, s.accountId) },
       ...(wrap ? { wrap } : {}),
       ...(fork ? { resumeAt: fork.at, resumeDropsTurn: fork.dropsTurn } : {}),
       onLog: (line) => console.error(`[session ${id.slice(-6)}] ${line}`),

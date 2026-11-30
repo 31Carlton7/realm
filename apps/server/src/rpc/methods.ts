@@ -3,7 +3,7 @@ import { DAEMON_PROTOCOL, Methods, type MethodName, type MethodResult } from "@r
 import type { z } from "zod";
 import type { CallContext, RpcServer } from "./server";
 import type { ServerOwner } from "./cli-methods";
-import { LIVE_SETTINGS, REMOTE_RELAY_KEY, TERMINALS_HISTORY_KEY } from "@realm/contracts";
+import { LIVE_SETTINGS, REMOTE_RELAY_KEY, sessionListRow, TERMINALS_HISTORY_KEY } from "@realm/contracts";
 import { BOOT_ID } from "../daemon/state";
 
 /** When this process came up, for `daemon.info`. A constant for the same reason `BOOT_ID` is one. */
@@ -49,6 +49,9 @@ import type { TerminalService } from "../terminals/service";
 import type { BrowserService } from "../browsers/service";
 import type { MachineService } from "../machines/service";
 import type { SimulatorService } from "../simulators/service";
+import type { ViewerService } from "../viewers/service";
+import type { HiddenApps } from "../viewers/hidden-apps";
+import type { HiddenAppLauncher } from "../viewers/launcher";
 import type { GoalService } from "../goals/service";
 import type { EggService } from "../eggs/service";
 import { eggSecretBox } from "../eggs/service";
@@ -93,6 +96,7 @@ import type { PortAllocator } from "../workspace/ports";
 import type { ExecutionSandboxService } from "../sandbox/service";
 import type { LayaService } from "../laya/service";
 import type { ResourceControls } from "../resources/controls";
+import type { StorageService } from "../storage/service";
 import type { AppViewService } from "../apps/service";
 import type { RemoteService } from "../remote/service";
 import type { Presence } from "../remote/presence";
@@ -108,7 +112,7 @@ export type Deps = {
   /** Called once when `daemon.drain` is accepted. `createApp` starts the quiescence watcher here —
    *  the watcher owns the clock and the close, this owns the refusals. */
   onDrain?: () => void;
-  profiles: ProfilesStore; spaces: SpacesStore; projects: ProjectsStore; environments: EnvironmentsStore; envService: EnvironmentService; items: ItemsStore; settings: SettingsStore; skills: SkillsService; themes: ThemesService; fonts: FontsService; mcp: McpService; hub: McpHub; gateway: McpGateway; oauth: McpOauth; calls: McpCallLogStore; memory: MemoryService; memoryRepos: MemoryRepoService; claudeBackfill: ClaudeMemoryBackfill | null; memoryLibrary: MemoryLibrary; terminals: TerminalService; browsers: BrowserService; machines: MachineService; simulators: SimulatorService; goals: GoalService; eggs: EggService; browserBridge: BrowserHostBridge; documents: DocumentService; sessions: SessionService; quickChats: QuickChatEngines; liveAnswers: LiveAnswers; gitInfo: GitInfoService; gitDiff: GitDiffService; projectSearch: ProjectSearchService; mentionFiles: MentionFiles; tabContext: TabContextReader; gitWrite: GitWriteService; ships: ShipsStore; ports: PortAllocator; checkpoints: CheckpointService; notifications: NotificationsService; usage: UsageService; graphify: GraphifyService; runs: RunService; schedules: ScheduleService; team: TeammatesService; reviews: ReviewService; search: SearchService; artifacts: ArtifactsStore; forks: ForkService; failover: FailoverService; imports: ImportService; lectures: LectureService; meetingNotes: MeetingNotesService; plynn: PlynnService; modelCatalog: ModelCatalogService; computerAllowlist: ComputerAppAllowlist; signIn: SignInFlow; browserPermissions: BrowserPermissionBroker; cli: CliService; cliInstaller: CliInstaller; userCommands: UserCommandsService; scripts: ScriptService; keybindings: KeybindingsService; sandbox: ExecutionSandboxService; dictation: DictationCleaner;
+  profiles: ProfilesStore; spaces: SpacesStore; projects: ProjectsStore; environments: EnvironmentsStore; envService: EnvironmentService; items: ItemsStore; settings: SettingsStore; skills: SkillsService; themes: ThemesService; fonts: FontsService; mcp: McpService; hub: McpHub; gateway: McpGateway; oauth: McpOauth; calls: McpCallLogStore; memory: MemoryService; memoryRepos: MemoryRepoService; claudeBackfill: ClaudeMemoryBackfill | null; memoryLibrary: MemoryLibrary; terminals: TerminalService; browsers: BrowserService; machines: MachineService; simulators: SimulatorService; viewers: ViewerService; hiddenApps: HiddenApps; launcher: HiddenAppLauncher; goals: GoalService; eggs: EggService; browserBridge: BrowserHostBridge; documents: DocumentService; sessions: SessionService; quickChats: QuickChatEngines; liveAnswers: LiveAnswers; gitInfo: GitInfoService; gitDiff: GitDiffService; projectSearch: ProjectSearchService; mentionFiles: MentionFiles; tabContext: TabContextReader; gitWrite: GitWriteService; ships: ShipsStore; ports: PortAllocator; checkpoints: CheckpointService; notifications: NotificationsService; usage: UsageService; graphify: GraphifyService; runs: RunService; schedules: ScheduleService; team: TeammatesService; reviews: ReviewService; search: SearchService; artifacts: ArtifactsStore; forks: ForkService; failover: FailoverService; imports: ImportService; lectures: LectureService; meetingNotes: MeetingNotesService; plynn: PlynnService; modelCatalog: ModelCatalogService; computerAllowlist: ComputerAppAllowlist; signIn: SignInFlow; browserPermissions: BrowserPermissionBroker; cli: CliService; cliInstaller: CliInstaller; userCommands: UserCommandsService; scripts: ScriptService; keybindings: KeybindingsService; sandbox: ExecutionSandboxService; dictation: DictationCleaner;
   iconAssets: IconAssetsStore; iconGeneration: IconGenerationService; avatar: AvatarStore;
   planLimits: PlanLimitsService;
   delegation: DelegationEngine;
@@ -121,6 +125,8 @@ export type Deps = {
   laya: LayaService;
   /** What Realm costs this Mac in memory, and the Memory page's controls (`resources/controls.ts`). */
   resources: ResourceControls;
+  /** Settings ▸ Storage: what Realm keeps on disk and its cleanups (`storage/service.ts`). */
+  storage: StorageService;
   agentSignIn: AgentSignInService;
   accounts: AccountsService;
   /** The views MCP servers draw for tool calls (MCP Apps). */
@@ -776,6 +782,8 @@ export function registerMethods(d: Deps): void {
     const opened = openProject({ profiles: d.profiles, spaces: d.spaces, projects: d.projects, environments: d.environments }, p);
     if (opened.createdSpace) rpc.broadcast("spaces.changed", {});
     rpc.broadcast("items.changed", { spaceId: opened.space.id });
+    // The checkout is what the workspace selector lists, and the window refreshes it on its own event.
+    rpc.broadcast("environments.changed", { spaceId: opened.space.id });
     return { space: opened.space, project: opened.project, environment: opened.environment };
   });
   reg("projects.delete", (p) => { const pr = d.projects.get(p.id); d.projects.delete(p.id); if (pr) rpc.broadcast("items.changed", { spaceId: pr.spaceId }); return { ok: true as const }; });
@@ -937,6 +945,12 @@ export function registerMethods(d: Deps): void {
   reg("simulators.stop", async (p) => ({ state: await d.simulators.stop(p.simulatorId) }));
   reg("simulators.close", (p) => { d.simulators.close(p.simulatorId); return { ok: true as const }; });
   reg("simulators.seen", (p) => { d.simulators.seen(p.simulatorId); return { ok: true as const }; });
+  reg("viewers.open", async (p) => ({ viewer: await d.viewers.open(p) }));
+  reg("viewers.list", () => ({ viewers: d.viewers.list() }));
+  reg("viewers.close", async (p) => { await d.viewers.close(p.viewerId); return { ok: true as const }; });
+  reg("viewers.resize", (p) => { d.viewers.resize(p); return { ok: true as const }; });
+  reg("viewers.apps", () => ({ apps: d.hiddenApps.list() }));
+  reg("viewers.launch", async (p) => ({ app: await d.launcher.launch(p) }));
   reg("simulators.ui", async (p) => ({ ui: await d.simulators.ui(p.simulatorId) }));
   reg("simulators.setUi", (p) => d.simulators.setUi(p.simulatorId, p.option, p.value));
   reg("simulators.poke", (p) => d.simulators.poke(p.simulatorId, p.poke));
@@ -1198,7 +1212,8 @@ export function registerMethods(d: Deps): void {
   // a pane mounting mid-run has no other way to learn what its session is waiting on.
   reg("delegation.running", (p) => ({ running: d.delegation.liveRuns(p.sessionId) }));
   // The tables' side of the same subject: every child a session ever started, settled ones included.
-  reg("delegation.children", (p) => ({ children: d.children.list(p.sessionId), dismissed: d.teammates?.dismissed(p.sessionId) ?? [] }));
+  reg("delegation.children", (p) => ({ ...d.children.list(p.sessionId, { limit: p.limit, before: p.before }), dismissed: d.teammates?.dismissed(p.sessionId) ?? [] }));
+  reg("delegation.child", (p) => ({ child: d.children.one(p.sessionId, p.childId) }));
   reg("delegation.addTeammate", (p) => {
     if (!d.teammates) throw new RpcError("UNAVAILABLE", "this Realm cannot add teammates");
     refuseWhileDraining("add a teammate");
@@ -1260,7 +1275,8 @@ export function registerMethods(d: Deps): void {
     return d.graphify.update(p.spaceId);
   });
   reg("sessions.list", (p) => d.sessions.list(p.spaceId));
-  reg("sessions.listAll", (p) => d.sessions.listAll(p.profileId));
+  reg("sessions.listAll", (p) => d.sessions.listAll(p.profileId).map(sessionListRow));
+  reg("sessions.listAllFull", (p) => d.sessions.listAll(p.profileId));
   reg("sessions.digest", (p) => {
     if (!d.spaces.get(p.spaceId)) throw new NotFoundError("space", p.spaceId);
     return d.sessions.lastReplies(p.spaceId);
@@ -1296,7 +1312,13 @@ export function registerMethods(d: Deps): void {
     rpc.broadcast("session.saved", { sessionId: p.id, seqs });
     return { seqs };
   });
-  reg("sessions.respondPermission", (p) => { d.sessions.respondPermission(p.id, p.requestId, p.decision, p.answers); return { ok: true as const }; });
+  // A person answers on a socket (Realm's window, the owner's other Mac) or from their phone; a call
+  // made in process is Realm's own code, which may not answer Allow on a card kept for a person.
+  reg("sessions.respondPermission", (p, ctx) => {
+    const by = ctx.client !== null || ctx.principal.startsWith("phone:") ? "person" : "process";
+    d.sessions.respondPermission(p.id, p.requestId, p.decision, p.answers, by);
+    return { ok: true as const };
+  });
   // A model, level or mode picked on a teammate's chat is the teammate's from then on, and a mode
   // reaches its task sessions before this returns. The desktop composer and the phone's
   // `session.configure` both set the chip through here.
@@ -1332,6 +1354,8 @@ export function registerMethods(d: Deps): void {
   reg("resources.policies", () => d.resources.policies());
   reg("resources.setPolicy", (p) => d.resources.setPolicy(p.key, p.value));
   reg("resources.free", (p) => d.resources.free(p.action));
+  reg("storage.report", (p) => d.storage.report({ fresh: p.fresh }));
+  reg("storage.clean", (p) => d.storage.clean(p.kind, p.ids));
 
   reg("failover.get", (p) => {
     if (!d.spaces.get(p.spaceId)) throw new NotFoundError("space", p.spaceId);
@@ -1349,6 +1373,8 @@ export function registerMethods(d: Deps): void {
   reg("sessions.cancelMove", (p) => ({ cancelled: d.sessions.cancelMove(p.id) }));
   reg("sessions.streaming", (p) => d.sessions.streaming(p.id));
   reg("sessions.events", (p) => d.sessions.events(p.id, p.afterSeq, p.limit, { beforeSeq: p.beforeSeq, types: p.types }));
+  reg("sessions.tail", (p) => d.sessions.tail(p.id, p.limit, p.carriedTypes, p.carriedLimit));
+  reg("sessions.harnessAgents", (p) => d.sessions.harnessAgents(p.id, p.beforeSeq));
   reg("sessions.openTerminal", (p) => d.sessions.openTerminal(p.id));
   // "Fork from here" (Plan 16 W3): new worktree at the checkpoint's tree + new session carrying the
   // ancestor transcript as text. The service broadcasts environments.changed; sessions.create's own

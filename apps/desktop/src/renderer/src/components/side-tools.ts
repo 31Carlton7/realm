@@ -21,6 +21,7 @@ export const SIDE_TOOLS: readonly { tool: NewTabTool; label: string; icon: IconN
   { tool: "agents", label: "Agents", icon: "agents", hint: "This session's sub-agents, and work to hand them" },
   { tool: "simulator", label: "Simulator", icon: "simulator", hint: "A device on this Mac" },
   { tool: "machine", label: "Machine", icon: "machine", hint: "Connect to another computer" },
+  { tool: "viewer", label: "App", icon: "viewer", hint: "An app Realm runs hidden on this Mac" },
 ];
 
 /**
@@ -62,5 +63,6 @@ export async function openSideTool(s: AppState, sessionId: string, tool: NewTabT
   if (tool === "agents") return s.openAgentsTab(sessionId);
   if (tool === "simulator") return s.newSimulator(null, beside);
   if (tool === "machine") return s.newMachine(null, beside);
+  if (tool === "viewer") return s.newViewer(null, beside);
   await s.openDocuments(s.sessions[sessionId]?.environmentId ?? null, null, beside);
 }

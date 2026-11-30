@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AgentKind } from "@realm/contracts";
+import { acpSessionConfig, type AgentKind } from "@realm/contracts";
 import { delegableModels, modelMenu, resolveModelName, type ProbedAgent } from "./models";
 
 /**
@@ -245,5 +245,16 @@ describe("the catalog", () => {
     const lines = modelMenu(delegableModels(rows, KINDS), { perHarness: 5 });
     expect(lines.at(-1)).toBe("Cursor (not ready): Model 0, Model 1, Model 2, Model 3, Model 4 and 25 more");
     expect(lines[0]!.startsWith("Claude: ")).toBe(true);
+  });
+});
+
+describe("a model its agent names by provider and id (Hermes)", () => {
+  it("is offered under Realm's name, as one model with Claude's own route", () => {
+    const hermes = acpSessionConfig({ configOptions: [{ id: "model", category: "model", currentValue: "anthropic:claude-haiku-5-5",
+      options: [{ value: "anthropic:claude-haiku-5-5", name: "Anthropic · claude-haiku-5-5" }] }] }).models;
+    const rows: ProbedAgent[] = [...probes(), { kind: "acp:hermes", available: true, loggedIn: null, reason: null, models: hermes }];
+    const haiku = delegableModels(rows, [...KINDS, "acp:hermes"]).filter((m) => m.label === "Claude Haiku 5.5");
+    expect(haiku).toHaveLength(1);
+    expect(haiku[0]!.routes).toEqual([{ kind: "claude", id: "claude-haiku-5-5", ready: true }, { kind: "acp:hermes", id: "anthropic:claude-haiku-5-5", ready: true }]);
   });
 });

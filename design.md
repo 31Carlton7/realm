@@ -1105,6 +1105,18 @@ Every window comes back where it was left — on its space, with its view, at it
 maximised or full screen — unless the display it was on is gone, in which case its size comes back
 centred on the main display. A window closed while others stay open is forgotten; the last one closed
 is kept, so reopening Realm lands where you were. A window whose space was deleted does not come back.
+Coming back is not the same as being loaded. A window's page costs its renderer whether or not anyone
+looks at its space, so with Unload idle windows on (Settings ▸ RAM, the default) only the three windows
+used last open at launch, and the rest open, exactly as they were, the moment their space is asked for.
+A window nobody has focused for four hours (sooner when memory is short) gives up its page and stays a
+window; focused again, it loads on the space, panes, page and scroll it had, never a fresh boot. The one
+in front, one an agent drives, one whose space has work under way and one with live audio stay loaded.
+So do the window used last, minimised or hidden, since its page is what still posts "needs you" and
+"done"; one someone may be looking at, on another display or with any part of it showing past the
+windows over it, since an unloaded window draws an empty frame; and one holding anything kept only in
+its page: a prompt or attachment not sent, a commit message, a review being written, a file edit not
+on disk, an open sheet. Unloading never costs work, only a reload. A window whose space starts work
+while it is unloaded loads at once, so the agent finds its panes there.
 
 ## Motion
 
@@ -1154,6 +1166,10 @@ Motion preserves continuity and confirms state. It does not decorate idle work.
   the box's moving edge; everything beside it — the panes, a page over them, a bar's title — is laid
   out from that edge or moves on the same curve and duration. A layer placed against the window
   instead lands on its final edge in the first frame, and what it covers flashes through beside it.
+- A swap that keeps its ground is a cut. A session's picture is its pane's ground, so a pane switched
+  to another session does not fade in: an entrance from clear showed the bare window for the first
+  frames of every switch, a dark pane before the picture came back. Content entering a pane of
+  another kind still settles in.
 - Contextual icon swaps use opacity, blur from 4 px to 0, and scale from 0.25 to 1 with no bounce.
 - Do not animate content merely because it scrolled into view.
 - Do not add parallax, auto-scrolling marquees, simulated typing, or decorative pulsing.

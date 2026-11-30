@@ -11,6 +11,7 @@ import { useDissolve } from "../../components/ScrollFades";
 import { SpaceIcon } from "../../components/SpaceIcon";
 import { age, ago } from "../code-review/code-review-model";
 import { stampTitle, useNow } from "../session/timestamps";
+import { holdMemoryEdit } from "../../components/settings/memory-doc-edits";
 
 /* The documents pane's own editors — Markdown rendered for reading, source for writing — split out the
    way the pane splits them, so a page that is never opened never pays for either. */
@@ -51,6 +52,9 @@ function whereOf(e: MemoryLibraryEntry, source: MemoryLibrarySource | undefined,
   if (e.folder && !e.index) parts.push(e.folder);
   return parts.join(" · ");
 }
+
+/** "11 entries not loaded": what of an index the memory budget keeps from new sessions. */
+const notLoadedLabel = (n: number): string => (n === 1 ? "1 entry not loaded" : `${n} entries not loaded`);
 
 /** `[[a link]]` as a Markdown link whose target is what was written, so the reader draws it as a link
  *  and a click on it can be looked up in the file's `links`. Fenced code is left as it is. */
@@ -268,6 +272,11 @@ function MemoryList({ title, vantage, source, byId, entries, query, onQuery, sho
                   <span className="memory-row-line" data-empty={line ? undefined : ""}>{line ?? "Empty"}</span>
                   <span className="memory-row-where">
                     {where && <span className="memory-row-place">{where}</span>}
+                    {e.notLoaded > 0 && (
+                      <span className="memory-row-cut" title="New sessions are not handed the entries past the memory budget. Agents reach them only through memory_read or memory_search.">
+                        {notLoadedLabel(e.notLoaded)}
+                      </span>
+                    )}
                     <time dateTime={new Date(e.updatedAt).toISOString()} title={stampTitle(e.updatedAt)}>{age(e.updatedAt, now)}</time>
                   </span>
                 </button>
@@ -405,6 +414,7 @@ function MemoryEditor({ file, source, profileId, draft, onDraft, onDone }: {
   const run = useApp((s) => s.run);
   const [state, setState] = useState<"idle" | "asking" | "saving">("idle");
   const dirty = draft !== file.text;
+  useEffect(() => (dirty ? holdMemoryEdit(`library:${file.id}`) : undefined), [dirty, file.id]);
   const owner = source && source.group !== "realm" ? MEMORY_LIBRARY_GROUP_LABEL[source.group] : null;
   const save = (confirmExternal: boolean) => {
     if (!dirty) { onDone(null); return; }

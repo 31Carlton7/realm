@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { tempDir } from "@realm/test-utils";
-import { LAYA_REQUIREMENT, LayaStepError, realLayaRuntime, serveEnv, type InstallProgress, type LayaProcess } from "./runtime";
+import { LAYA_REQUIREMENT, LayaStepError, layaAutoInstallOn, realLayaRuntime, serveEnv, type InstallProgress, type LayaProcess } from "./runtime";
 import { until } from "./test-fakes";
 
 /**
@@ -108,6 +108,17 @@ describe("building the runtime", () => {
     // An arm64 Linux or Windows machine has the arch and none of the Metal behind it.
     expect(realLayaRuntime({ home: tempDir("realm-laya-rt-"), arch: "arm64", platform: "linux" }).unavailable).toMatch(/Mac only/);
     expect(realLayaRuntime({ home: tempDir("realm-laya-rt-"), arch: "arm64", platform: "win32" }).unavailable).toMatch(/Mac only/);
+  });
+});
+
+describe("whether Laya installs itself", () => {
+  it("does in a server nothing set apart", () => {
+    expect(layaAutoInstallOn({})).toBe(true);
+  });
+
+  it("does not under the fake agent, nor in the home a dev Realm an agent started gets", () => {
+    expect(layaAutoInstallOn({ REALM_ENABLE_FAKE_AGENT: "1" })).toBe(false);
+    expect(layaAutoInstallOn({ REALM_NO_LAYA_AUTO_INSTALL: "1" })).toBe(false);
   });
 });
 
@@ -310,5 +321,14 @@ describe("training", () => {
     mkdirSync(join(snapshots, "half-downloaded"));
     expect(rt.baseCheckpoint()).toBe(join(snapshots, "55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851"));
     expect(rt.checkpointsDir).toBe(join(rt.dir, "checkpoints"));
+  });
+});
+
+describe("what an uninstall may take", () => {
+  it("is the venv, the cache and the marker under the home, and never a venv or cache a dev seam named", () => {
+    const home = tempDir("realm-laya-rt-");
+    const dir = join(home, "laya");
+    expect(realLayaRuntime({ home, env: {} }).installPaths).toEqual([join(dir, "venv"), join(dir, "hf"), join(dir, "installed.json")]);
+    expect(realLayaRuntime({ home, env: { REALM_LAYA_VENV: "/dev/venv", REALM_LAYA_HF_HOME: "/dev/hf" } }).installPaths).toEqual([join(dir, "installed.json")]);
   });
 });

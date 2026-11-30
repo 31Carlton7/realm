@@ -1,5 +1,5 @@
 import { Icon, type IconName } from "@realm/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { AGENT_META, AGENT_SKILL_SUPPORT, MAC_SKILL_ID, PLAN_PERMISSION_MODE, basenameOf, defaultAccountId, defaultModelKey, hasAccounts, offeredModes, sessionModeOf, type Item, type LinkChip, type MentionRef, type UnlabelledRef, type SessionMode, type TabEntry, type Skill, runnableCommands, type UserCommand, type TurnChanges } from "@realm/contracts";
 
 /** A stable empty list for the commands selector. A fresh `[]` in the selector is a new reference on
@@ -26,7 +26,7 @@ import { SessionSummaryHost, useSummaryLive } from "./SessionSummary";
 import { SessionFilesHost } from "./SessionFiles";
 import { GoalStrip } from "./GoalStrip";
 import { SessionBackdrop } from "./HeroBackdrop";
-import { useSessionSubagents } from "./session-subagents";
+import { useEarlierAgents, useSessionSubagents } from "./session-subagents";
 import { orchestratorOrder } from "../agents-tab/subagent-state";
 import { useAsSubagent } from "../agents-tab/SubagentViewer";
 import { useSelectInRealm } from "../../app-pick/start";
@@ -504,7 +504,9 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
      pointer is actually over it, so a drop is only ever handled once. */
   const fileDrop = useFileDrop((files) => run(() => attachFiles(id, files)));
 
-  useEffect(() => { run(() => openSession(id)); }, [id, openSession, run]);
+  // A layout effect, so the log's end is asked for ahead of what the prompter and its strips read in
+  // their own effects (the sub-agents, the queue, the checkpoints), which run after every layout one.
+  useLayoutEffect(() => { run(() => openSession(id)); }, [id, openSession, run]);
   // Cheap by construction: the store dedups concurrent calls and the server holds a TTL cache, so a
   // four-pane split (or a tab-back) costs one round trip, not a process spawn per agent.
   useEffect(() => { run(() => probeAgents()); }, [id, probeAgents, run]);
@@ -589,6 +591,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const cwd = session?.cwd ?? "";
   // Its own sub-agents that are sessions: `@Write the tests` passes the message to that one too.
   const subagents = useSessionSubagents(id);
+  // The prompter's row of agents still going, which a long session's earliest may be among.
+  useEarlierAgents(id, visible);
   const children = useApp((st) => st.subagents[id]);
   const mentionAgents = useMemo(() => orchestratorOrder(subagents.filter((a) => a.source === "delegated"), (a) => a.state)
     .map((a) => ({ id: a.id, title: a.title, state: a.state, agentKind: children?.find((c) => c.session.id === a.id)?.session.agentKind ?? null })), [subagents, children]);
@@ -620,7 +624,10 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
     onOpen: () => openSpacePage(space.id) } : undefined;
   // Hero vs docked (§4): the prompter centers as the hero only while there is nothing to read —
   // no transcript blocks and no visible permission cards (pending ones only show while waiting).
-  const hero = transcript.blocks.length === 0 && (status !== "waiting_permission" || transcript.pendingPermissions.length === 0);
+  // A transcript not read yet is empty too, so the row's seq says whether there is a log on its way:
+  // a session with history opens docked rather than greeting and then jumping when the page lands.
+  const unread = !entry && session.lastEventSeq > 0;
+  const hero = !unread && transcript.blocks.length === 0 && (status !== "waiting_permission" || transcript.pendingPermissions.length === 0);
   // The agent is switchable only until the session's first event (W3; the server is the authority —
   // sessions.setAgent refuses after that). Both halves matter: the row's own seq covers a session
   // whose transcript has not been fetched yet, the transcript's covers events that arrived since.
@@ -739,6 +746,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         // Keyed by SESSION, not by pane: a space switch tears this pane down and rebuilds it, and
         // what the reader is owed back is their place in this log (scroll-memory.ts).
         scrollKey={id}
+        stage
         mentionIds={liveMentionIds} appIcons={appIcons}
         onDecide={(requestId, d, answers) => run(() => respondPermission(id, requestId, d, answers))}
         onRetry={() => { setSends((n) => n + 1); run(() => retryLastTurn(id)); }}

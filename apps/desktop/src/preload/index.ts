@@ -28,8 +28,9 @@ contextBridge.exposeInMainWorld("realm", {
   /** The space this window was opened for (Open in new window, File ▸ New Window), or undefined. */
   spaceId: arg("realm-space") || undefined,
   /** The space a window brought back after a relaunch lands on: the one it showed, which can differ
-   *  from the one it was opened for. Undefined for a window opened now. */
-  landSpaceId: arg("realm-land") || undefined,
+   *  from the one it was opened for. Undefined for a window opened now. A window main unloaded while
+   *  nobody looked at it lands, loaded again, on the space it showed when it went (`window:land`). */
+  landSpaceId: (ipcRenderer.sendSync("window:land") as string | null) || arg("realm-land") || undefined,
   /** "quick-chat" in the quick chat panel's page, which draws the Quick Chat and nothing else
    *  (main/quick-chat-panel.ts); undefined in a Realm window. */
   surface: arg("realm-surface") || undefined,
@@ -392,6 +393,12 @@ contextBridge.exposeInMainWorld("realm", {
   phoneScreen: {
     showLive: (): Promise<string> => ipcRenderer.invoke("phone:show-live"),
   },
+  /** Settings ▸ Storage: clear the Service Worker storage (and the caches its workers keep) of these
+   *  browser partitions, through the live sessions that own them. Cookies and sign-ins stay. Resolves
+   *  the partitions it cleared. The page has asked the person first. */
+  storage: {
+    clearServiceWorkers: (partitions: string[]): Promise<string[]> => ipcRenderer.invoke("storage:clear-service-workers", partitions),
+  },
   /** The `mac` CLI's access (Permissions tab, "Apps on this Mac"). `status` is a `mac doctor` read —
    *  documented never to prompt. `grant` DOES prompt, on purpose: it runs the one read-only command
    *  that raises that capability's macOS dialog and resolves the re-read audit once the user answers,
@@ -496,6 +503,17 @@ contextBridge.exposeInMainWorld("realm", {
     setSpace: (spaceId: string | null): void => ipcRenderer.send("window:set-space", spaceId),
     newWindow: (): Promise<boolean> => ipcRenderer.invoke("window:new"),
     drawn: (): void => ipcRenderer.send("window:drawn"),
+    unheardPanes: (): Promise<{ spaceId: string; itemId: string; openedBy: string }[]> => ipcRenderer.invoke("window:unheard-panes"),
+    /** Main is about to unload this window (main/window-idle.ts). `save` writes its view down, or
+     *  answers why the page must stay ("unsaved"); `abort` hears that main called the unload off. */
+    onUnload: (save: () => Promise<string | null>, abort: () => void): (() => void) => {
+      // A save that throws has written nothing down: the page stays rather than going without its view.
+      const handler = () => { void save().catch(() => "unsaved").then((keep) => ipcRenderer.send("window:unload-ready", keep)); };
+      const aborted = () => abort();
+      ipcRenderer.on("window:unload", handler);
+      ipcRenderer.on("window:unload-abort", aborted);
+      return () => { ipcRenderer.removeListener("window:unload", handler); ipcRenderer.removeListener("window:unload-abort", aborted); };
+    },
   },
   /** The person's keybindings, for the menu bar to show and for main to hand their chords to the
    *  page rather than to the menu (main/app-menu.ts). */

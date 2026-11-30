@@ -1,14 +1,7 @@
-import { connectorById } from "@realm/contracts";
+import { connectorById, realmToolSummary } from "@realm/contracts";
 import type { IconName } from "@realm/ui";
 import { isRealmServer, mcpServerMark } from "../../components/mcp-mark";
 import { fileDiffsFor, isUnifiedDiff, parseUnifiedDiff } from "./rich/diff";
-
-/**
- * The simulator's input tools, whose line is the agent's `intent` — what the step is for, which says
- * more than any of its coordinates. They reach the transcript fully prefixed
- * (`mcp__realm__realm-simulator__simulator_tap`) and a permission card bare, so both are matched.
- */
-const SIMULATOR_INPUT = new Set(["simulator_tap", "simulator_double_tap", "simulator_long_press", "simulator_swipe", "simulator_type", "simulator_press"]);
 
 /** The keys an unknown tool's input most often names its subject under, most telling first. */
 const NAMING_KEYS = ["title", "name", "query", "url", "path", "file_path", "intent", "description", "prompt"];
@@ -17,8 +10,8 @@ const NAMING_KEYS = ["title", "name", "query", "url", "path", "file_path", "inte
  *  string field. */
 export function toolSummary(name: string, input: Record<string, unknown>): string {
   const str = (k: string) => (typeof input[k] === "string" ? (input[k] as string) : null);
-  const at = name.lastIndexOf("__");
-  if (SIMULATOR_INPUT.has(at < 0 ? name : name.slice(at + 2))) return str("intent") ?? "";
+  const realm = realmToolSummary(name, input);
+  if (realm !== null) return realm;
   switch (name) {
     case "Bash": return str("command") ?? "";
     case "Read": case "Write": case "Edit": case "MultiEdit": case "NotebookEdit": return str("file_path") ?? str("notebook_path") ?? "";

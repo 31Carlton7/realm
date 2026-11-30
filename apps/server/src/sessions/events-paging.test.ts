@@ -50,3 +50,19 @@ describe("sessions.events with beforeSeq", () => {
     expect(first.map((e) => e.event.type === "assistant_text" && e.event.payload.text)).toEqual(["a0"]);
   });
 });
+
+describe("sessions.tail", () => {
+  it("answers a log's end and the newest events of the kinds asked for, in one reply", async () => {
+    const { call, id } = await boot();
+    for (let i = 0; i < 6; i++) {
+      app.sessions.emitExternal(id, sessionEvent("user_message", { text: `q${i}`, attachments: [] }));
+      app.sessions.emitExternal(id, sessionEvent("assistant_text", { messageId: `m${i}`, text: `a${i}` }));
+    }
+    const all = await call<StoredSessionEvent[]>("sessions.events", { id, afterSeq: 0, limit: 100 });
+    const tail = await call<{ events: StoredSessionEvent[]; carried: StoredSessionEvent[] }>("sessions.tail", { id, limit: 3, carriedTypes: ["user_message"], carriedLimit: 2 });
+    expect(tail.events.map((e) => e.seq)).toEqual(all.slice(-3).map((e) => e.seq));
+    // From the whole log, not from before the page: an open that stops on a prompt inside the page
+    // still needs what was said between the page's start and that prompt.
+    expect(tail.carried.map((e) => e.event.type === "user_message" && e.event.payload.text)).toEqual(["q4", "q5"]);
+  });
+});

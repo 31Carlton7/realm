@@ -7,8 +7,9 @@
 // → the login keychain's passwords are not offered, RealmVoice → dictation is not offered, BackdropState →
 // moving backgrounds do not see Low Power Mode or a covered window, MeetingWatch → no meeting is
 // opened and no call is noticed, RealmKeys → a double-tap of Command and the assistant's held-key
-// chords are not seen outside Realm's windows). The one module loaded INTO main is PanelMaterial →
-// the quick chat panel's shapes have no frosted material of their own, only the page's ground.
+// chords are not seen outside Realm's windows, DiskUsage → Settings ▸ Storage counts APFS clones in full).
+// The one module loaded INTO main is PanelMaterial → the quick chat panel's shapes have no frosted
+// material of their own, only the page's ground.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -36,6 +37,7 @@ export const HELPERS = [
   ["BackdropState.swift", "backdropstate", "13.0"],
   ["MeetingWatch.swift", "meetingwatch", "13.0"],
   ["RealmKeys.swift", "realmkeys", "13.0"],
+  ["DiskUsage.swift", "diskusage", "13.0"],
 ];
 
 /** The quick chat panel's material (main/panel-material.ts): a Node-API module, not a helper process,

@@ -62,8 +62,33 @@ export function indexQuery(firstPrompt: string | null | undefined, title: string
   return firstPrompt?.trim() || title?.trim() || "";
 }
 
-/** The lines of an index Claude's auto-memory loads; the rest it drops. */
-const CLAUDE_INDEX_LINES = 200;
+/**
+ * How much of an index Claude's auto-memory loads, and drops the rest of: the text trimmed, its first
+ * 200 lines, and of those at most 25,000 characters, cut back to a line break. These are the CLI's own
+ * numbers, read from the 0.3.322 binary the SDK ships, and its warning says the same: "MEMORY.md is
+ * 222 lines (limit: 200). Only part of it was loaded: 22 of 222 lines were cut off, starting at line 201".
+ */
+export const CLAUDE_INDEX_LINES = 200;
+export const CLAUDE_INDEX_CHARS = 25_000;
+
+/**
+ * The lines of `index` that Claude's auto-memory does not load, in order and without blank ones — none
+ * when it loads the whole index. A line the character cap cuts in two is left out, as is the last line
+ * when `partial` says a read cap may have cut it short.
+ */
+export function claudeUnloadedLines(index: string, partial = false): string[] {
+  const text = index.trim();
+  let loaded = text.split("\n").slice(0, CLAUDE_INDEX_LINES).join("\n");
+  if (loaded.length > CLAUDE_INDEX_CHARS) {
+    const at = loaded.lastIndexOf("\n", CLAUDE_INDEX_CHARS);
+    loaded = loaded.slice(0, at > 0 ? at : CLAUDE_INDEX_CHARS);
+  }
+  const rest = text.slice(loaded.length).split("\n");
+  // The first piece is what is left of the last line loaded: "" when the cut fell at a line break.
+  rest.shift();
+  if (partial) rest.pop();
+  return rest.filter((l) => l.trim() !== "");
+}
 
 /** What a save tells the agent once `index` (an index's whole text, as the save left it) is at
  *  `INDEX_WARN_LINES` or `INDEX_WARN_CHARS`, or null while it is under both. */
@@ -81,10 +106,13 @@ export function indexWarning(file: string, index: string): string | null {
  *  way last. `pointer` is the line that says where the rest is, shown when the block is cut. `cut`
  *  says the text is already short of the whole (a read cap upstream), so it needs its pointer even if
  *  all of it fits here. `query`, when it has words, is what a block that does not fit ranks its lines
- *  against past its head (`INDEX_HEAD_SHARE`). */
-export type BudgetBlock = { priority: number; cap: number; text: string; pointer: string; cut?: boolean; query?: string };
-/** What of one block fits: its text, whole or cut at a line, and whether it needs its pointer. */
-export type FittedBlock = { text: string; cut: boolean };
+ *  against past its head (`INDEX_HEAD_SHARE`), or all of them with `rankAll`, for a block that has no
+ *  head of its own. */
+export type BudgetBlock = { priority: number; cap: number; text: string; pointer: string; cut?: boolean; query?: string; rankAll?: boolean };
+/** What of one block fits: its text, whole or cut at a line, and whether it needs its pointer. `head`
+ *  is the start of `text` that is the same whatever the query: all of it unless ranking chose lines,
+ *  and then the lines after `head` are the ones it chose. */
+export type FittedBlock = { text: string; cut: boolean; head: string };
 
 /**
  * What of each block fits under one `total`, in the order the blocks were given.
@@ -99,22 +127,24 @@ export type FittedBlock = { text: string; cut: boolean };
  */
 export function fitBlocks(blocks: readonly BudgetBlock[], total: number): FittedBlock[] {
   const order = blocks.map((b, i) => ({ b, i })).sort((x, y) => x.b.priority - y.b.priority || x.i - y.i);
-  const out: FittedBlock[] = blocks.map(() => ({ text: "", cut: false }));
+  const out: FittedBlock[] = blocks.map(() => ({ text: "", cut: false, head: "" }));
   let left = total;
   order.forEach(({ b, i }, k) => {
     const held = order.slice(k + 1).reduce((n, o) => n + o.b.pointer.length, 0);
     const room = Math.max(0, Math.min(b.cap, left - held));
     if (!b.cut && b.text.length <= room) {
-      out[i] = { text: b.text, cut: false };
+      out[i] = { text: b.text, cut: false, head: b.text };
       left -= b.text.length;
       return;
     }
     const max = room - b.pointer.length;
-    const text = b.cut && b.text.length <= max ? b.text
-      : b.query && terms(b.query).length > 0 ? fitRanked(b.text, max, b.query, b.cut === true)
-      : cutAtLine(b.text, max);
-    out[i] = { text, cut: true };
-    left -= text.length + b.pointer.length;
+    const ranked = b.query !== undefined && terms(b.query).length > 0;
+    const fitted = b.cut && b.text.length <= max ? unranked(b.text)
+      : !ranked ? unranked(cutAtLine(b.text, max))
+      : b.rankAll ? { text: cutAtLine(inRankOrder(b.text, b.query!), max), head: "" }
+      : fitRanked(b.text, max, b.query!, b.cut === true);
+    out[i] = { ...fitted, cut: true };
+    left -= fitted.text.length + b.pointer.length;
   });
   return out;
 }
@@ -124,15 +154,13 @@ export function fitBlocks(blocks: readonly BudgetBlock[], total: number): Fitted
  * after it that rank highest for `query`, then the rest in order while they fit. The lines kept stay
  * in the order the index has them. `partial` drops the last line, which a read cap may have cut short.
  */
-function fitRanked(text: string, max: number, query: string, partial: boolean): string {
+function fitRanked(text: string, max: number, query: string, partial: boolean): { text: string; head: string } {
   const head = cutAtLine(text, Math.floor(max * INDEX_HEAD_SHARE));
   const lines = text.split("\n");
   if (partial) lines.pop();
   const from = head === "" ? 0 : head.split("\n").length;
   const tail = lines.slice(from);
-  const ranked = new MemorySearch().rankIndexLines(tail.join("\n"), query);
-  const rankedSet = new Set(ranked);
-  const order = [...ranked, ...tail.map((_, i) => i).filter((i) => !rankedSet.has(i))];
+  const order = rankedFirst(tail, query);
   let left = max - head.length;
   const kept = new Set<number>();
   for (const i of order) {
@@ -141,8 +169,24 @@ function fitRanked(text: string, max: number, query: string, partial: boolean): 
     kept.add(i);
     left -= cost;
   }
-  return [head, ...tail.filter((_, i) => kept.has(i))].filter((l) => l !== "").join("\n");
+  return { text: [head, ...tail.filter((_, i) => kept.has(i))].filter((l) => l !== "").join("\n"), head };
 }
+
+/** The positions of `lines`, the ones that rank highest for `query` first and the rest after them in order. */
+function rankedFirst(lines: readonly string[], query: string): number[] {
+  const ranked = new MemorySearch().rankIndexLines(lines.join("\n"), query);
+  const rankedSet = new Set(ranked);
+  return [...ranked, ...lines.map((_, i) => i).filter((i) => !rankedSet.has(i))];
+}
+
+/** The lines of `text` reordered by `rankedFirst`. */
+function inRankOrder(text: string, query: string): string {
+  const lines = text.split("\n");
+  return rankedFirst(lines, query).map((i) => lines[i]!).join("\n");
+}
+
+/** A fitted text no query chose any of. */
+const unranked = (text: string): { text: string; head: string } => ({ text, head: text });
 
 /** The longest start of `text` that ends at a line break and is at most `max` long — "" when not even
  *  the first line fits. */
@@ -159,26 +203,45 @@ function cutAtLine(text: string, max: number): string {
  * `spaces/<folder>/MEMORY.md` of the profile repo). Optional here so entries that do not carry it yet
  * read as the root index they are; the required field that replaces it satisfies this type as is.
  */
-export type RepoIndexLike = { scope: "profile" | "space"; kind?: "root" | "spaceFolder"; path: string; index: string; truncated: boolean };
+export type RepoIndexLike = { scope: "profile" | "space"; kind?: "root" | "spaceFolder"; path: string; index: string; truncated: boolean; claudeTail?: true };
 
 /**
  * The repos' indexes fitted to `MEMORY_INDEX_BUDGET`: the space folder's first, then a team repo's,
  * then the profile's root — the most specific gives way last. Each entry comes back with `index` cut
  * to what fits and `truncated` set where anything is missing, so the block that renders it adds
  * `readRestPointer` — the line this budget held room for. With a `query` (`indexQuery`), what is cut
- * past an index's head is what ranked lowest for it, and `ranked` says so.
+ * past an index's head is what ranked lowest for it, and `ranked` says so. `head` is the start of
+ * `index` that does not depend on the query (`FittedBlock`).
+ *
+ * A `claudeTail` entry is only the lines Claude's auto-memory left out (`claudeUnloadedLines`): it has
+ * no head of its own to keep, so when it does not fit all of it is put in rank order, and what does not
+ * fit is the lowest. When it fits it keeps the index's order.
  */
-export function budgetRepoIndexes<T extends RepoIndexLike>(indexes: readonly T[], total = MEMORY_INDEX_BUDGET, query = ""): (T & { ranked: boolean })[] {
+export function budgetRepoIndexes<T extends RepoIndexLike>(indexes: readonly T[], total = MEMORY_INDEX_BUDGET, query = ""): (T & { ranked: boolean; head: string })[] {
   const ranked = terms(query).length > 0;
   const fitted = fitBlocks(indexes.map((r) => {
     const folder = r.kind === "spaceFolder";
     return {
       priority: folder ? 0 : r.scope === "space" ? 1 : 2,
       cap: folder ? SPACE_FOLDER_INDEX_CAP : r.scope === "space" ? TEAM_INDEX_CAP : PROFILE_INDEX_CAP,
-      text: r.index, pointer: readRestPointer({ ...r, ranked }), cut: r.truncated, query,
+      text: r.index,
+      pointer: readRestPointer({ ...r, ranked }), cut: r.truncated, query, rankAll: r.claudeTail === true,
     };
   }), total);
-  return indexes.map((r, i) => ({ ...r, index: fitted[i]!.text, truncated: fitted[i]!.cut, ranked: ranked && fitted[i]!.cut }));
+  return indexes.map((r, i) => ({ ...r, index: fitted[i]!.text, head: fitted[i]!.head, truncated: fitted[i]!.cut, ranked: ranked && fitted[i]!.cut }));
+}
+
+/** The indexes a session is handed, from `MemoryRepoService.indexesFor` read to `INDEX_READ_MAX`:
+ *  each trimmed, then fitted by `budgetRepoIndexes`. */
+export function sessionIndexes<T extends RepoIndexLike>(indexes: readonly T[], query = ""): (T & { ranked: boolean; head: string })[] {
+  return budgetRepoIndexes(indexes.map((r) => ({ ...r, index: r.index.trim() })), undefined, query);
+}
+
+/** How many entries of an index (`whole`, the file as it is on disk) a session handed `kept` of it
+ *  is not handed: its lines past those, blank ones aside. */
+export function entriesNotLoaded(whole: string, kept: string): number {
+  const entries = (text: string): number => text.split("\n").filter((l) => l.trim() !== "").length;
+  return Math.max(0, entries(whole) - entries(kept));
 }
 
 /**

@@ -197,6 +197,8 @@ export const liveApi = (): Api => ({
   cancelSessionMove: (id) => rpc().call("sessions.cancelMove", { id }),
   sessionEvents: (id, afterSeq, limit) => rpc().call("sessions.events", { id, afterSeq, limit }),
   sessionEventsBefore: (id, beforeSeq, limit, types) => rpc().call("sessions.events", { id, beforeSeq, limit, ...(types ? { types } : {}) }),
+  sessionTail: (id, limit, carriedTypes, carriedLimit) => rpc().call("sessions.tail", { id, limit, carriedTypes, carriedLimit }),
+  sessionHarnessAgents: (id, beforeSeq) => rpc().call("sessions.harnessAgents", { id, beforeSeq }),
   sessionStreaming: (id) => rpc().call("sessions.streaming", { id }),
   openSessionTerminal: (id) => rpc().call("sessions.openTerminal", { id }),
   prefillTerminal: async (terminalId, command) => { await rpc().call("terminals.prefill", { terminalId, command }); },
@@ -221,6 +223,8 @@ export const liveApi = (): Api => ({
   resourcesPolicies: () => rpc().call("resources.policies", {}),
   resourcesSetPolicy: (key, value) => rpc().call("resources.setPolicy", { key, value }),
   resourcesFree: (action) => rpc().call("resources.free", { action }),
+  storageReport: (fresh) => rpc().call("storage.report", { fresh }),
+  storageClean: (kind, ids) => rpc().call("storage.clean", { kind, ids }),
   setUsageBudget: (budget) => rpc().call("usage.setBudget", budget),
   usageRecords: () => rpc().call("usage.records", {}),
   getAvatar: async () => (await rpc().call("avatar.get", {})).path,
@@ -361,7 +365,13 @@ export const liveApi = (): Api => ({
   getReview: (environmentId) => rpc().call("review.get", { environmentId }),
   dismissReview: async (environmentId) => { await rpc().call("review.dismiss", { environmentId }); },
   listDelegatedRuns: async (sessionId) => (await rpc().call("delegation.running", { sessionId })).running,
-  listDelegatedChildren: (sessionId) => rpc().call("delegation.children", { sessionId }),
+  // The server's default page, newest first, turned oldest first, which is how the store holds them.
+  listDelegatedChildren: async (sessionId, before) => {
+    const { children, dismissed, nextBefore, total } = await rpc().call("delegation.children", { sessionId, ...(before ? { before } : {}) });
+    return { children: [...children].reverse(), dismissed, nextBefore, total: total ?? null };
+  },
+  listAllDelegatedChildren: async (sessionId) => [...(await rpc().call("delegation.children", { sessionId, limit: null })).children].reverse(),
+  getDelegatedChild: async (sessionId, childId) => (await rpc().call("delegation.child", { sessionId, childId })).child,
   addTeammate: (input) => rpc().call("delegation.addTeammate", input),
   dismissSubagent: (sessionId, id) => rpc().call("delegation.dismiss", { sessionId, id }),
   delegableModels: (sessionId) => rpc().call("delegation.models", { sessionId }),

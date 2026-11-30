@@ -1,6 +1,6 @@
-import { CONNECTORS, connectorServerName, describeLink, expandLinkChips, keepLiveLinks, linkChipLabel, type LinkChip , type StoredTheme, type InstalledFont, type CatalogFont, MAX_SESSION_REFS, type SessionRef, type DelegationOutcome, type DelegatedChild, type DelegableModel, type AddTeammate } from "@realm/contracts";
+import { CONNECTORS, connectorServerName, describeLink, expandLinkChips, keepLiveLinks, linkChipLabel, type LinkChip , type StoredTheme, type InstalledFont, type CatalogFont, MAX_SESSION_REFS, type SessionRef, type DelegationOutcome, type DelegatedChild, type ChildrenCursor, type DelegableModel, type AddTeammate } from "@realm/contracts";
 import { CARET_DEFAULT, CARET_KEY, parseCaretPrefs, type CaretPrefs, type CaretShape, type UnlockPolicy, type UnlockPolicyStatus } from "@realm/contracts";
-import { SETTING_THEME_NAME, type EditorTheme } from "@realm/contracts";
+import { SETTING_THEME_NAME, newId, type EditorTheme } from "@realm/contracts";
 import { destinationTarget } from "./page-item";
 import { MAC_SKILL_ID, MAX_TAB_REFS, keepLiveRefs, mentionRefLabel, type AppViewRef, type InstalledApp, type MentionRef, type TabCard, type TabEntry, type TabRef, type UnlabelledRef } from "@realm/contracts";
 import type { SavedTurn } from "@realm/contracts";
@@ -24,11 +24,11 @@ import {
   forgetNavItems, navEntry, pushNav, reconcileNav, stepNav,
   SETTING_ACTIVE_SPACE, SETTING_SIDE_PANES_HIDDEN, viewSettingKey, SETTING_THEME, SETTING_SUBMIT_KEY, AGENT_SETTINGS,
   AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, annotationChipLabel, basenameOf, elementChipLabel, elementChipToken, formatAttachmentSize, keepLiveChips, MAX_ELEMENT_CHIPS, MAX_ATTACHMENT_BYTES, mentionIds, mimeForPath, PAGE_REF_IDS,
-  AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATION_CATEGORIES, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
+  AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATION_CATEGORIES, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, EVENT_RETENTION_DAYS_DEFAULT, EVENT_RETENTION_DAYS_KEY, parseRetentionDays, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
-  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryEntry, type LibraryQuery, type FailoverPolicy, type LayaMode, type LayaStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction,
+  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryEntry, type LibraryQuery, type FailoverPolicy, type LayaMode, type LayaStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import { SHEET_MIN_WIDTH, complementOf, snapBrowserLeaves, type Rect } from "./no-overlay";
@@ -49,8 +49,10 @@ import { CONTRAST_RANGE, DEFAULT_FONTS, DEFAULT_GROUND_ALPHA, DEFAULT_PANE_ALPHA
   isThemeName, overrideKey, parseThemeOverrides, themeModes,
   type Mode, type ThemeName, type ThemeOverride, type ThemeOverrides, type ThemeSelection, setCustomThemes, type ThemeDef }  from "@realm/ui";
 import type { ThemePref } from "../theme/useTheme";
-import { emptyTranscript, lastUserMessage, prependTranscript, reduceTranscript, type Earlier, type Rating, type Transcript } from "../panes/session/transcript-model";
-import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, TAIL_EVENTS, readBack } from "./transcript-paging";
+import { emptyTranscript, lastUserMessage, prependTranscript, reduceAll, reduceTranscript, type Earlier, type Rating, type Transcript } from "../panes/session/transcript-model";
+import type { ToolBlock } from "../panes/session/tool-group";
+import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, TAIL_EVENTS, readBack, stretchOf } from "./transcript-paging";
+import { TailCache } from "./tail-cache";
 import { activityOf, type SessionActivity } from "./session-activity";
 import { exportFileName, exportSessionMarkdown } from "../panes/session/export-session";
 import { rankTabs, type SpaceTab } from "../panes/session/mention-sources";
@@ -321,7 +323,7 @@ export type Api = TeammatesApi & {
   /** Every session across every space (sessionId→spaceId map for cross-space badges). `null` = every
    *  profile. The chat feed passes the active one; callers resolving a session by id pass null. Scoped
    *  by the server's space→profile join, never by a filter here. */
-  listAllSessions(profileId?: string | null): Promise<Session[]>;
+  listAllSessions(profileId?: string | null): Promise<SessionListRow[]>;
   /** Each of a space's sessions' newest reply, as one line — null where it has not replied. */
   sessionsDigest(spaceId: string): Promise<{ sessionId: string; lastReply: string | null }[]>;
   getSession(id: string): Promise<Session>;
@@ -490,6 +492,10 @@ export type Api = TeammatesApi & {
   sessionEvents(id: string, afterSeq: number, limit: number): Promise<StoredSessionEvent[]>;
   /** The newest `limit` persisted events before `beforeSeq`, ascending — of `types` only, when given. */
   sessionEventsBefore(id: string, beforeSeq: number, limit: number, types?: StoredSessionEvent["event"]["type"][]): Promise<StoredSessionEvent[]>;
+  /** `sessions.tail`: the newest `limit` persisted events, and the newest `carriedLimit` of `carriedTypes`. */
+  sessionTail(id: string, limit: number, carriedTypes: StoredSessionEvent["event"]["type"][], carriedLimit: number): Promise<{ events: StoredSessionEvent[]; carried: StoredSessionEvent[] }>;
+  /** `sessions.harnessAgents`: the harness sub-agents the session started before `beforeSeq`, with their outcomes. */
+  sessionHarnessAgents(id: string, beforeSeq: number): Promise<StoredSessionEvent[]>;
   /** `sessions.streaming`: the reply streaming now, as far as it has got, and the last seq it covers. */
   sessionStreaming(id: string): Promise<{ seq: number; message: StreamedMessage | null }>;
   /** `sessions.openTerminal` — get-or-create the session's terminal side panel. The FIRST call is what
@@ -539,6 +545,9 @@ export type Api = TeammatesApi & {
   resourcesPolicies(): Promise<ResourcePolicies>;
   resourcesSetPolicy(key: ResourcePolicyKey, value: number | boolean): Promise<ResourcePolicies>;
   resourcesFree(action: FreeAction): Promise<{ freed: number }>;
+  /** Settings ▸ Storage (`storage.*`): what Realm keeps on disk, and the cleanups the person confirmed. */
+  storageReport(fresh: boolean): Promise<StorageReport>;
+  storageClean(kind: StorageKind, ids: string[]): Promise<StorageCleanResult>;
   /** `usage.setBudget`. Answers the STORED budget (thresholds normalized), which is what the panel
    *  then renders — so a threshold the server dropped never lingers on screen as if it had stuck. */
   setUsageBudget(budget: UsageBudget): Promise<UsageBudget>;
@@ -826,9 +835,16 @@ export type Api = TeammatesApi & {
    *  in memory, so this is the only way a pane mounted mid-run learns about it; from then on
    *  `delegation.changed` carries every change. */
   listDelegatedRuns(sessionId: string): Promise<DelegatedRun[]>;
-  /** `delegation.children` — every session this one delegated to, settled ones included, and the
-   *  sub-agents the person took off its prompter's row. */
-  listDelegatedChildren(sessionId: string): Promise<{ children: DelegatedChild[]; dismissed: string[] }>;
+  /** `delegation.children`: a page of the sessions this one delegated to, settled ones included, the
+   *  newest ones started before `before` (the newest of all without it), handed back oldest first;
+   *  `nextBefore` is where the next older page starts, null when there is none; `total` is how many
+   *  there are in all, null from a server that does not count them. And the sub-agents the person
+   *  took off its prompter's row. */
+  listDelegatedChildren(sessionId: string, before?: ChildrenCursor): Promise<{ children: DelegatedChild[]; dismissed: string[]; nextBefore: ChildrenCursor | null; total: number | null }>;
+  /** `delegation.children` with no limit: every one, oldest first, for a share of the whole transcript. */
+  listAllDelegatedChildren(sessionId: string): Promise<DelegatedChild[]>;
+  /** `delegation.child`: one of them, as the list has it; null when it is not this session's. */
+  getDelegatedChild(sessionId: string, childId: string): Promise<DelegatedChild | null>;
   /** `delegation.addTeammate` — an agent added from the prompter's "+", as the session's sub-agent. */
   addTeammate(input: AddTeammate): Promise<{ childId: string }>;
   /** `delegation.dismiss` — take one of a session's sub-agents off its prompter's row. */
@@ -906,7 +922,7 @@ export type Beside = boolean | { sessionId: string };
  *  contents. Finding a file by its NAME is the documents pane's own search (⌘P, `findInDocuments`). */
 export type PaletteMode = "all" | "grep";
 /** What a blank browser tab's new-tab page offers: the panes a session opens beside itself. */
-export type NewTabTool = "terminal" | "documents" | "agents" | "simulator" | "machine";
+export type NewTabTool = "terminal" | "documents" | "agents" | "simulator" | "machine" | "viewer";
 /** What a documents pane is asked from outside it: put the keyboard in its search, or show one of its
  *  files at a line. `path` is the tab's own name for the file (`documents.openPath` answers it). */
 export type DocumentsAsk = { documentsId: string; seq: number } & ({ search: true } | { path: string; line: number });
@@ -1007,6 +1023,12 @@ export function parseAgentsShown(raw: unknown): Record<string, string> {
   return out;
 }
 export const EVENTS_PAGE = 1000;
+/** How many log ends read ahead of a click are kept (`prefetchSession`), and the longest one kept. A
+ *  row's two neighbours and the last few rows hovered; at a few hundred KB each, a few MB in all. */
+export const TAIL_CACHE_SIZE = 8;
+export const TAIL_CACHE_EVENTS = 2000;
+/** A first open's read of a log's end (`readTail`), or a catch-up's read on from what is held. */
+type TailRead = { events: StoredSessionEvent[]; earlier: Earlier | null; carried: StoredSessionEvent[] };
 /** Activity's page size — matches `mcp.calls.list`'s own default, so "fewer than a page came back"
  *  (the "Load more" hide condition) means the same thing on both sides of the wire. */
 export const MCP_CALLS_PAGE = 50;
@@ -1247,9 +1269,13 @@ export type AppState = TeammatesSlice & {
    * throws away a draft — nor the ones that spell out a named object and offer an explicit Cancel.
    */
   confirmDelete: boolean;
-  /** The items of every space of the active profile, archived ones included (the space's own lists
-   *  show those apart). Each space's slice is refreshed on its own `items.changed`. */
+  /** The items of every space of the active profile the window has read (`heldSpaces`), archived ones
+   *  included (the space's own lists show those apart). Each space's slice is refreshed on its own
+   *  `items.changed`. */
   items: Item[];
+  /** The spaces of the active profile whose items, sessions, checkouts and projects the window holds.
+   *  Boot reads the space it lands in; another is read the first time the window goes to it. */
+  heldSpaces: string[];
   /** The window's one view (contracts/view.ts): the main panes, the one side panel beside them with
    *  every on-screen session's tabs, the tabs of the sessions not on screen, and the panel's share of
    *  the room. Null before boot. The source of truth; `layout` mirrors it. Persisted per profile
@@ -1448,7 +1474,7 @@ export type AppState = TeammatesSlice & {
    * every space: a persisted `session.event` moves `lastEventSeq` on (`applySessionEvent`), and every
    * row the server answers a write with lands here too (`mergeSession`).
    */
-  allSessions: Record<string, Session>;
+  allSessions: Record<string, SessionListRow>;
   /** Transcripts by session id, kept across space switches (cheap, and a session pane may be revisited). */
   transcripts: Record<string, TranscriptEntry>;
   /** The fetched slice of the GLOBAL notifications feed (W5), newest first — what a clicked toast is
@@ -1694,10 +1720,22 @@ export type AppState = TeammatesSlice & {
    *  delegation registry, mirrored. A session waiting on nothing holds no entry rather than an empty
    *  array, so the map stays the size of the delegation actually happening. */
   delegatedRuns: Record<string, DelegatedRun[]>;
-  /** Every sub-agent a lead session started (`delegation.children`), by LEAD session id — what its
-   *  Agents tab lists and its transcript's delegation lines read. Fetched while either is on screen,
-   *  and re-read on each `delegation.changed` for the lead, which is every begin, settle and collect. */
+  /** The sub-agents a lead session started (`delegation.children`), by LEAD session id, oldest first:
+   *  what its Agents tab lists and its transcript's delegation lines read. The newest page, and each
+   *  older page Show older asked for; besides those, any older one still running or that something
+   *  named (`loadSubagent`). Fetched while either is on screen, and kept current by each
+   *  `delegation.changed` for the lead, which is every begin, settle and collect. */
   subagents: Record<string, DelegatedChild[]>;
+  /** Where each lead's next older page of `subagents` starts, by LEAD session id: the oldest row of
+   *  the run of pages held. Null once every one is held. */
+  subagentsBefore: Record<string, ChildrenCursor | null>;
+  /** How many sub-agents each lead has in all, held or not, by LEAD session id, as the last page read
+   *  counted them and moved by each one a patch adds or drops since. Absent when the server does not
+   *  count. */
+  subagentsTotal: Record<string, number>;
+  /** The ids `delegation.child` said are not a lead's sub-agents, by LEAD session id, so a line or a
+   *  viewer naming one stops waiting for it. */
+  subagentMisses: Record<string, string[]>;
   /** The sub-agents taken off each lead's prompter row (`delegation.dismiss`), by LEAD session id:
    *  child session ids, and launching call ids for the harness's own. Read with `subagents`. */
   dismissedSubagents: Record<string, string[]>;
@@ -1917,13 +1955,16 @@ export type AppState = TeammatesSlice & {
   boot(): Promise<void>;
   /**
    * Make a space current: its most recent session opens in the main view, in the focused pane's
-   * place. Nothing unloads and nothing slides — every space of the profile is already loaded. A space
-   * with no session shows its Overview, which says how to start one. A space in another profile
-   * switches the window to that profile first. A space open in ANOTHER window brings that window
-   * forward instead, and this one stays as it is: a space is open in at most one window. `by` says
-   * an agent asked, and then that window comes forward only inside Realm.
+   * place. Nothing unloads and nothing slides; a space is read the first time the window goes to it
+   * and held from then on. A space with no session shows its Overview, which says how to start one.
+   * A space in another profile switches the window to that profile first. A space open in ANOTHER
+   * window brings that window forward instead, and this one stays as it is: a space is open in at
+   * most one window. `by` says an agent asked, and then that window comes forward only inside Realm.
    */
   selectSpace(id: string, by?: "agent"): Promise<void>;
+  /** Read a space of the window's profile ahead of the window going there, once: a space already read,
+   *  or being read, is not read again. */
+  readSpace(id: string): Promise<void>;
   /** Switch the window to another profile: its spaces load, and its own view comes back. The one
    *  switch left, and a rare, deliberate one. A no-op for the profile already showing. */
   selectProfile(profileId: string): Promise<void>;
@@ -2033,6 +2074,11 @@ export type AppState = TeammatesSlice & {
    *  take whatever was deleted off the screen. */
   refreshItems(spaceId?: string | null): Promise<void>;
   refreshAllItems(): Promise<void>;
+  /** Put one space's list into `allItems` in place of the rows it had there, as `items.listAll` would
+   *  give them: archived rows left out, newest-updated first. */
+  putSpaceItems(spaceId: string, list: Item[]): void;
+  /** Re-read one space's rows into `allItems` (`items.list`), rather than every space's. */
+  refreshSpaceItems(spaceId: string): Promise<void>;
   /** Deep search scoped to the ACTIVE profile (Plan 16 W2). Returns results for the palette to append
    *  below its instant rows — deliberately not stored in state: the palette owns the debounce and the
    *  stale-response guard, and nothing else reads these. Null with no profile (an unscoped search
@@ -2089,6 +2135,8 @@ export type AppState = TeammatesSlice & {
   newMachine(targetLeafId?: string | null, beside?: Beside, spaceId?: string | null): Promise<void>;
   /** A simulator pane, opened beside. Which device it shows is chosen inside the pane. */
   newSimulator(targetLeafId?: string | null, beside?: Beside, spaceId?: string | null): Promise<void>;
+  /** An App pane, opened beside. Which hidden app it shows is chosen inside the pane. */
+  newViewer(targetLeafId?: string | null, beside?: Beside, spaceId?: string | null): Promise<void>;
   updateItem(input: UpdateItemInput): Promise<void>;
   /** Shelve (or restore) a row. Archiving closes the pane first — a hidden row whose pane is still on
    *  screen is the one state the sidebar could not explain — so this is `updateItem` plus that close,
@@ -2260,10 +2308,14 @@ export type AppState = TeammatesSlice & {
   refreshSessions(spaceId?: string | null): Promise<void>;
   /** Seed sessionSpace + statuses for every space (boot, reconnect, unknown-session broadcasts). */
   refreshAllSessions(): Promise<void>;
+  /** A session's full row, read from the server when this window holds only its list row
+   *  (`allSessions` has what `sessions.listAll` lists, not a session's options or checkout). Lands in
+   *  `sessions`, like an opened session's. Null when the session is gone. */
+  loadSession(id: string): Promise<Session | null>;
   /** Every session in the profile, as rows — what the MCP activity list names its calls from.
    *  Fetched on demand rather than held in state: the store keeps rows for the spaces that are open,
    *  and a list that wants all of them asks the server, which already has them in one query. */
-  listAllSessions(profileId?: string | null): Promise<Session[]>;
+  listAllSessions(profileId?: string | null): Promise<SessionListRow[]>;
   /** Put a waiting_permission session's pane in front of the user — switching space if needed — which
    *  is what surfaces its card, since Transcript autofocuses the first pending permission of a focused
    *  pane. With no argument it chooses one (the active space first); a permission notification passes
@@ -2274,14 +2326,22 @@ export type AppState = TeammatesSlice & {
    *  window to that profile first. False when its space holds no item for that session, so a caller
    *  with a fallback can take it. */
   revealSession(sessionId: string, spaceId: string | null): Promise<boolean>;
-  /** Load (or catch up) a session's transcript. A first open reads from the end (`transcript-paging.ts`);
-   *  after that, events after the last known seq are fetched and reduced. */
+  /** Load (or catch up) a session's transcript. A first open reads from the end (`transcript-paging.ts`):
+   *  the last screenful first, drawn as soon as it lands, then the rest of the tail in front of it,
+   *  which is when the promise settles. After that, events after the last known seq are fetched and
+   *  reduced. */
   openSession(id: string): Promise<void>;
+  /** Read the end of a session's log ahead of its open (`tail-cache.ts`), so a click on its row paints
+   *  without waiting on the server. Nothing for a session already held, already read or running. */
+  prefetchSession(id: string): void;
   /** Read the stretch of an opened transcript before what it holds, and put it in front. Nothing when it
    *  already starts at the log's start. */
   loadEarlierEvents(id: string): Promise<void>;
   /** Read back until the transcript holds `seq` — 0 for the whole log. */
   loadEventsThrough(id: string, seq: number): Promise<void>;
+  /** Read the harness sub-agents a transcript's session started before the stretch it holds, into
+   *  `earlierAgents`, without reading that stretch. Nothing when it holds the whole log or has read them. */
+  loadEarlierAgents(id: string): Promise<void>;
   /** Persisted events apply at once; ephemeral `assistant_delta`s are buffered and land on the next
    *  painted frame — see `pendingDeltas` for why that is where the app's power goes. */
   applySessionEvent(ev: LiveSessionEvent): void;
@@ -2488,6 +2548,11 @@ export type AppState = TeammatesSlice & {
   resourcesPolicies(): Promise<ResourcePolicies>;
   resourcesSetPolicy(key: ResourcePolicyKey, value: number | boolean): Promise<ResourcePolicies>;
   resourcesFree(action: FreeAction): Promise<{ freed: number }>;
+  /** Settings ▸ Storage's read and its cleanups, returned rather than stored for the same reason. The
+   *  browser row's entries are cleared by the app, which owns the live partitions; every other row by
+   *  the server, which checks each entry again first. */
+  storageReport(fresh: boolean): Promise<StorageReport>;
+  storageClean(kind: StorageKind, entries: StorageEntry[]): Promise<StorageCleanResult>;
   setUsageBudget(budget: UsageBudget): Promise<UsageBudget>;
   /** The page about you's one read. Returns rather than stores, like `usageSummary`: one page looks
    *  at it, and only while it is open. */
@@ -2837,9 +2902,19 @@ export type AppState = TeammatesSlice & {
   refreshDelegatedRuns(sessionId: string): Promise<void>;
   /** The `delegation.changed` handler. The payload is the WHOLE set, so it replaces rather than
    *  merges; an empty one drops the key instead of parking an empty array nobody will clear. */
-  applyDelegationChanged(payload: { sessionId: string; running: DelegatedRun[] }): void;
-  /** Re-read a lead's sub-agents into `subagents`. */
+  applyDelegationChanged(payload: { sessionId: string; running: DelegatedRun[]; childId?: string }): void;
+  /** Re-read a lead's newest page of sub-agents into `subagents`, keeping the older pages held. */
   refreshSubagents(sessionId: string): Promise<void>;
+  /** Show older: read the page before the cursor, and add it among the rows held, in order. */
+  loadOlderSubagents(sessionId: string): Promise<void>;
+  /** Show older until there is none left: what "Show all" over the viewer asks for. */
+  loadEveryOlderSubagent(sessionId: string): Promise<void>;
+  /** Read one of a lead's sub-agents that something names but no page held has (`delegation.child`),
+   *  and put it in its place, or remember that it is not the lead's. */
+  loadSubagent(sessionId: string, childId: string): Promise<void>;
+  /** Read a lead's sub-agents on a mount: joins a read already in flight for the lead, so a lead's pane
+   *  and its Agents tab opening together read once. A change re-reads with `refreshSubagents`. */
+  loadSubagents(sessionId: string): Promise<void>;
   /** Add a sub-agent to a session from its prompter's "+". It arrives in `subagents`
    *  by the `delegation.changed` its start announces. */
   addSubAgent(input: AddTeammate): Promise<void>;
@@ -3076,6 +3151,9 @@ export type AppState = TeammatesSlice & {
    *  Cursor). Drawn by `caret.ts`, which App's bridge hands this to. */
   caret: CaretPrefs;
   setTerminalHistory(enabled: boolean): Promise<void>;
+  /** Days before an untouched session's long tool output is cut; 0 is off, the default. See the contract. */
+  eventRetentionDays: number;
+  setEventRetentionDays(days: number): Promise<void>;
   setTerminalCursorBlink(on: boolean): Promise<void>;
   setTerminalCursorStyle(style: CaretShape): Promise<void>;
   /** Realm's sixteen colours or xterm's (Settings ▸ General ▸ Terminals). Reaches live terminals
@@ -3935,10 +4013,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     };
     /** Recorded on SEND, never on pick: a model picked and abandoned is not the one the user used. */
     const rememberSentOn = (sessionId: string) => {
-      const row = get().sessions[sessionId] ?? get().allSessions[sessionId];
-      if (!row) return;
-      rememberModel(row.agentKind, row.model);
-      rememberAgent(row.agentKind);
+      const remember = (row: Session) => { rememberModel(row.agentKind, row.model); rememberAgent(row.agentKind); };
+      const row = get().sessions[sessionId];
+      if (row) remember(row);
+      else get().run(async () => { const full = await get().loadSession(sessionId); if (full) remember(full); });
     };
     /** `newSession`, answering with the session it made — null when there was no space to make it in. */
     const makeSession = async (input: Parameters<AppState["newSession"]>[0], targetLeafId: string | null, edge: DropEdge | undefined): Promise<string | null> => {
@@ -3961,12 +4039,174 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     const loading = new Map<string, StoredSessionEvent[]>();
     /** The earlier-stretch read in flight per session, so a second ask joins it rather than reading twice. */
     const loadingEarlier = new Map<string, Promise<void>>();
+    /** The same for `loadEarlierAgents`, by session and the `earlier.from` it reads before. */
+    const loadingEarlierAgents = new Map<string, Promise<void>>();
+    /** Log ends read ahead of an open (`prefetchSession`), and the reads still in flight, which an open
+     *  waits for rather than reading the same end twice. */
+    const tails = new TailCache<TailRead>(TAIL_CACHE_SIZE, TAIL_CACHE_EVENTS);
+    const prefetching = new Map<string, Promise<void>>();
+    /** The read of each lead's sub-agents in flight, which `loadSubagents` joins; and of its older
+     *  pages and single rows, which a second ask joins. */
+    const readingSubagents = new Map<string, Promise<void>>();
+    const readingOlderSubagents = new Map<string, Promise<void>>();
+    const readingSubagent = new Map<string, Promise<void>>();
+    /** The newest row of each lead's newest page as it was last read: the top of the run of pages held,
+     *  every row between it and the cursor held. Rows a patch added above it may have gaps under them. */
+    const pagesTop = new Map<string, ChildrenCursor | null>();
+    /** The rows of each lead's that `loadSubagent` read alone, outside any page. */
+    const readAlone = new Map<string, Set<string>>();
+    /** The server's order: by when the session was made, then by id. */
+    const olderThan = (a: ChildrenCursor, b: ChildrenCursor) => a.createdAt < b.createdAt || (a.createdAt === b.createdAt && a.id < b.id);
+    const byStart = (a: DelegatedChild, b: DelegatedChild) => (olderThan(a.session, b.session) ? -1 : olderThan(b.session, a.session) ? 1 : 0);
+    const setTotal = (leadId: string, total: number | null) => {
+      const { [leadId]: _old, ...rest } = get().subagentsTotal;
+      set({ subagentsTotal: total === null ? rest : { ...rest, [leadId]: total } });
+    };
+    const moveTotal = (leadId: string, by: number) => {
+      const total = get().subagentsTotal[leadId];
+      if (total !== undefined) set({ subagentsTotal: { ...get().subagentsTotal, [leadId]: Math.max(0, total + by) } });
+    };
+    /** A held list, oldest first, with `child` added in that order. */
+    const placeSubagent = (held: DelegatedChild[], child: DelegatedChild) => {
+      const after = held.findIndex((c) => olderThan(child.session, c.session));
+      return after < 0 ? [...held, child] : [...held.slice(0, after), child, ...held.slice(after)];
+    };
+    /** Put the one row `delegation.child` answers in place of the held one: replaced, or dropped when
+     *  it is no longer the lead's. One not held goes where it started among the held rows, unless it is
+     *  older than the oldest page held and not running: Show older brings that one with its page, and
+     *  taking it in alone would leave a gap above it. A new one is the newest, so it always comes in. */
+    const patchSubagent = async (leadId: string, childId: string) => {
+      const child = await api.getDelegatedChild(leadId, childId);
+      const held = get().subagents[leadId];
+      if (!held) return;
+      const at = held.findIndex((c) => c.session.id === childId);
+      if (at >= 0) {
+        set({ subagents: { ...get().subagents, [leadId]: child === null ? held.filter((_, i) => i !== at) : held.map((c, i) => (i === at ? child : c)) } });
+        if (child === null) moveTotal(leadId, -1);
+        return;
+      }
+      if (child === null) return;
+      const before = get().subagentsBefore[leadId] ?? null;
+      const running = get().delegatedRuns[leadId]?.some((r) => r.sessionId === childId) ?? false;
+      if (before && olderThan(child.session, before) && !running) return;
+      set({ subagents: { ...get().subagents, [leadId]: placeSubagent(held, child) } });
+      // Newer than every row held, it began after the count was read; any other was counted in it.
+      const newest = held.at(-1);
+      if (!newest || olderThan(newest.session, child.session)) moveTotal(leadId, 1);
+    };
+    /** Runs of the lead's in flight that no held page has: a sub-agent started before the newest page
+     *  and still working, which the prompter's row and the tab's working ones must not leave out. */
+    const readRunningSubagents = (leadId: string) => {
+      const held = get().subagents[leadId];
+      if (!held) return;
+      for (const r of get().delegatedRuns[leadId] ?? []) {
+        if (!held.some((c) => c.session.id === r.sessionId)) void get().run(() => get().loadSubagent(leadId, r.sessionId));
+      }
+    };
+    const setDelegatedRuns = (sessionId: string, running: DelegatedRun[]) => {
+      const { [sessionId]: _idle, ...rest } = get().delegatedRuns;
+      set({ delegatedRuns: running.length === 0 ? rest : { ...rest, [sessionId]: running } });
+    };
     /** `also` is folded into the SAME write. A transcript move and a session's activity line are two
      *  facts about one event, and two `set` calls for them is two notifications — a render of every
      *  subscribed pane — per event, per streaming session. */
     const setTranscript = (id: string, entry: TranscriptEntry, also?: Partial<AppState>) =>
       set({ ...also, transcripts: { ...get().transcripts, [id]: entry } });
-    const dropTranscript = (id: string) => { pendingDeltas.delete(id); const { [id]: _gone, ...rest } = get().transcripts; set({ transcripts: rest }); };
+    const dropTranscript = (id: string) => { pendingDeltas.delete(id); tails.delete(id); const { [id]: _gone, ...rest } = get().transcripts; set({ transcripts: rest }); };
+    /**
+     * The end of a log as a first open draws it: the last screenful or so, starting on a prompt,
+     * reaching back to the reader's mark when it is in reach, and the log's last word on what the
+     * prompter reads from wherever it was said. Small, so it lands in a frame or two even when every
+     * event in it is a long tool result.
+     */
+    const readTail = async (id: string): Promise<TailRead> => {
+      let carried: StoredSessionEvent[] = [];
+      const tail = await readBack(async (before, limit) => {
+        if (before !== Number.MAX_SAFE_INTEGER) return api.sessionEventsBefore(id, before, limit);
+        const first = await api.sessionTail(id, limit, CARRIED_TYPES, CARRIED_LIMIT);
+        carried = first.carried;
+        return first.events;
+      }, Number.MAX_SAFE_INTEGER, FIRST_EVENTS, markOf(id), FIRST_PAGE);
+      return { ...tail, carried };
+    };
+    /** How far back an open reads to reach the reader's mark (`readBack`'s `reach`). */
+    const markOf = (id: string) => {
+      const markAt = (get().sessions[id] ?? get().allSessions[id])?.seenSeq ?? 0;
+      return markAt > 0 ? markAt : null;
+    };
+    /** A log end read ahead of the click: the first page an open reads, and only that. One that does
+     *  not reach a prompt there is not kept, and the open reads it as it would have. */
+    const readTailAhead = async (id: string): Promise<TailRead | null> => {
+      const first = await api.sessionTail(id, FIRST_PAGE, CARRIED_TYPES, CARRIED_LIMIT);
+      const tail = stretchOf(first.events, FIRST_EVENTS, markOf(id), first.events.length < FIRST_PAGE);
+      return tail && { ...tail, carried: first.carried };
+    };
+    /**
+     * Reduce a read onto the session's transcript and draw it. `markFrom` is where the stretch drawn
+     * starts, for the "new since you were here" rule: a mark before it is out of reach.
+     */
+    const foldRead = (id: string, read: TailRead, streamed: readonly StoredSessionEvent[], markFrom: Earlier | null) => {
+      // The rule's position, read from the mark as it was BEFORE this open, and only when there
+      // is something on both sides of it: a session opened for the first time (`seenSeq` 0) has
+      // missed nothing, and one already caught up has nothing to divide.
+      const row = get().sessions[id];
+      // A mark before the stretch read is out of reach: the rule would land on its first event.
+      const seenSeq = row && row.seenSeq > 0 && (markFrom === null || row.seenSeq >= markFrom.from) ? row.seenSeq : null;
+      let { lastSeq, t } = get().transcripts[id] ?? { lastSeq: 0, t: emptyTranscript() };
+      const { earlier } = read;
+      if (earlier !== null && !get().transcripts[id]) {
+        // What the log last said before the stretch read, about what outlives it — see `CARRIED_TYPES`.
+        for (const e of read.carried) if (e.seq < earlier.from) t = reduceTranscript(t, e.event, false, e.seq);
+        t = { ...t, earlier };
+      }
+      let marked = get().newSinceSeq[id] !== undefined;
+      for (const e of [...read.events, ...streamed]) {
+        if (e.seq < 0) { t = reduceTranscript(t, e.event); continue; }
+        if (e.seq <= lastSeq) continue;
+        // The FIRST event past the mark carries it. `reduceTranscript` refuses a second one, so
+        // re-entering this loop on a later page cannot draw two rules.
+        const mark = seenSeq !== null && !marked && e.seq > seenSeq;
+        if (mark) marked = true;
+        t = reduceTranscript(t, e.event, mark, e.seq);
+        lastSeq = e.seq;
+      }
+      setTranscript(id, { lastSeq, t });
+      if (marked && get().newSinceSeq[id] === undefined && seenSeq !== null) {
+        set({ newSinceSeq: { ...get().newSinceSeq, [id]: seenSeq } });
+      }
+    };
+    /** Read at least `want` events of the stretch before what the transcript holds, and put it in front. */
+    const readEarlier = (id: string, want: number): Promise<void> => {
+      const from = get().transcripts[id]?.t.earlier?.from;
+      if (from === undefined) return Promise.resolve();
+      const inFlight = loadingEarlier.get(id);
+      if (inFlight) return inFlight;
+      const load = (async () => {
+        try {
+          const read = await readBack((before, limit) => api.sessionEventsBefore(id, before, limit), from, want);
+          // Closed, reopened from scratch or already extended while this read: what it read is not
+          // the stretch in front of what is held now.
+          const cur = get().transcripts[id];
+          if (!cur || cur.t.earlier?.from !== from) return;
+          let older = emptyTranscript();
+          for (const e of read.events) older = reduceTranscript(older, e.event, false, e.seq);
+          setTranscript(id, { ...cur, t: prependTranscript(older, cur.t, read.earlier ?? undefined) });
+        } finally { loadingEarlier.delete(id); }
+      })();
+      loadingEarlier.set(id, load);
+      return load;
+    };
+    /** The rest of an open's tail, read in front of what the first paint drew once that has painted:
+     *  the next frame, then a task after it. A 1000-event page is megabytes the renderer parses while
+     *  it lays out the end it just drew, and a read the server answers ahead of the open's other
+     *  requests; `whenIdle` counts a window waiting on those requests as idle. A read further back
+     *  made first — the reader scrolling up, an export — has read it already, so this one then reads
+     *  nothing. */
+    const fillTail = (id: string, want: number) => {
+      const from = get().transcripts[id]?.t.earlier?.from;
+      if (from === undefined) return;
+      scheduleFrame(() => setTimeout(() => { if (get().transcripts[id]?.t.earlier?.from === from) get().run(() => readEarlier(id, want)); }, 0));
+    };
 
     /**
      * Ephemeral `assistant_delta` text that has arrived but not yet been written to the store, per
@@ -4548,9 +4788,41 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       return p;
     };
 
-    /* ── One profile's work, loaded at once ───────────────────────────────────────────────────────
-       Every space of the window's profile is held: its items, sessions, checkouts and projects. The
-       focus moving between spaces loads nothing and unloads nothing; only a profile switch does. */
+    /* ── One profile's work, read a space at a time ───────────────────────────────────────────────
+       A space of the window's profile is held once it has been read: its items, sessions, checkouts
+       and projects. Boot reads the space the window lands in, and the spaces of any pane it puts back;
+       another space is read the first time the window goes to it, and held from then on. Only a
+       profile switch lets go. */
+
+    /** Each space's first read, by space id, so two asks for one space read it once. */
+    let holding = new Map<string, Promise<void>>();
+    const heldSpaceIds = (): string[] => profileSpaceIds().filter((sid) => get().heldSpaces.includes(sid));
+    const everySpaceHeld = () => heldSpaceIds().length === profileSpaceIds().length;
+    /** Read `sid` once, if it is a space of this profile the window does not hold yet. */
+    const holdSpace = (sid: string): Promise<void> => {
+      if (!inProfile(sid)) return Promise.resolve();
+      const ahead = holding.get(sid);
+      if (ahead) return ahead;
+      const epoch = profileEpoch;
+      const read = (async () => {
+        await Promise.all([get().refreshItems(sid), get().refreshSessions(sid), get().refreshEnvironments(sid), get().refreshProjects(sid)]);
+        if (epoch !== profileEpoch || !inProfile(sid) || get().heldSpaces.includes(sid)) return;
+        set({ heldSpaces: [...get().heldSpaces, sid] });
+      })();
+      holding.set(sid, read);
+      // A read that failed is asked again next time, rather than leaving the space never read.
+      read.catch(() => { if (holding.get(sid) === read) holding.delete(sid); });
+      return read;
+    };
+    const holdEverySpace = () => Promise.all(profileSpaceIds().map(holdSpace));
+    /** The read of the space `itemId` is in, owed before it goes on screen, or null when there is
+     *  none to wait for, so the open goes on in the same tick, as a switch must. One the window
+     *  cannot place is in a space it has not read, or nowhere, so every space not read yet is read. */
+    const holdSpaceOfItem = (itemId: string): Promise<unknown> | null => {
+      const at = get().items.find((i) => i.id === itemId)?.spaceId ?? get().allItems.find((i) => i.id === itemId)?.spaceId;
+      if (at) return inProfile(at) && !get().heldSpaces.includes(at) ? holdSpace(at) : null;
+      return everySpaceHeld() ? null : holdEverySpace();
+    };
 
     /** What may be on screen: every live item of the profile, and a peek from another profile. */
     const liveIds = (): Set<string> => {
@@ -4566,13 +4838,26 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       for (const id of liveIds()) all.add(id);
       return all;
     };
+    /** A remembered side pane belongs to a session that may be in a space not read yet. Until every
+     *  space is read, one whose session the window has no row for is not the window's to forget: it
+     *  is kept as it was, and judged once its space is read. */
+    const unjudged = (view: WindowView): string[] => {
+      if (everySpaceHeld()) return [];
+      const known = new Set(get().items.map((i) => i.id));
+      return Object.entries(view.sidePanes).filter(([owner]) => !known.has(owner)).flatMap(([owner, sp]) => [owner, ...sp.tabs]);
+    };
+    const pruneSets = (view: WindowView) => {
+      const keep = unjudged(view);
+      return { live: new Set([...liveIds(), ...keep]), exist: new Set([...existIds(), ...keep]) };
+    };
     /** Take off the screen — and out of every remembered side pane — what no longer exists. */
     const pruneOnScreen = () => {
       const view = get().view;
       if (!view || !layoutHydrated) return;
       const peek = get().peek;
       const live = liveIds();
-      const next = pruneView(view, live, existIds(), { keep: get().focusedLeafId, transient: peek ? new Set([peek.item.id]) : undefined });
+      const sets = pruneSets(view);
+      const next = pruneView(view, sets.live, sets.exist, { keep: get().focusedLeafId, transient: peek ? new Set([peek.item.id]) : undefined });
       if (next !== view) set(writeView(next));
       const kept = get().offscreenBrowsers.filter((id) => live.has(id));
       if (kept.length !== get().offscreenBrowsers.length) set({ offscreenBrowsers: kept });
@@ -4587,7 +4872,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // A page over the workspace about a space that has gone is about nothing.
         if (get().pageOverlay && gone.has(get().pageOverlay!.spaceId)) set({ pageOverlay: null });
         const held = new Set([get().quickChat?.sessionId, get().peek?.item.refId].filter(Boolean));
+        for (const sid of gone) holding.delete(sid);
         set({
+          heldSpaces: get().heldSpaces.filter((sid) => !gone.has(sid)),
           items: get().items.filter((i) => !gone.has(i.spaceId)),
           projects: get().projects.filter((pr) => !gone.has(pr.spaceId)),
           environments: Object.fromEntries(Object.entries(get().environments).filter(([, e]) => !gone.has(e.spaceId))),
@@ -4595,9 +4882,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         });
         pruneOnScreen();
       }
-      if (added.length > 0) {
-        await Promise.all(added.flatMap((sid) => [get().refreshItems(sid), get().refreshSessions(sid), get().refreshEnvironments(sid), get().refreshProjects(sid)]));
-      }
+      if (added.length > 0) await Promise.all(added.map(holdSpace));
     };
     /**
      * A new space, opened on its first session — how first run ends and how the New space sheet's
@@ -4661,12 +4946,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
      * sees what they last saw. That migration is written straight back, so it happens once; the
      * spaces' own `groups_json` and `layout_json` are read for it and never written again.
      */
-    const restoreView = async (lastSpaceId: string | null) => {
+    const restoreView = async (lastSpaceId: string | null, saved: unknown) => {
       const pid = get().activeProfileId;
       if (!pid) return;
-      const epoch = profileEpoch;
-      const stored = parseStoredView(await api.getSetting(windowViewKey(pid)).catch(() => null));
-      if (epoch !== profileEpoch) return;
+      const stored = parseStoredView(saved);
       let view: WindowView;
       let focusItem: string | null;
       let focusLeaf: string | null = null;
@@ -4684,7 +4967,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       }
       // A Plan 27 view had a side pane per session; folded into the one panel, the strip the keyboard
       // was in keeps its tab showing.
-      view = pruneView(view, liveIds(), existIds(), { keep: focusLeaf });
+      const sets = pruneSets(view);
+      view = pruneView(view, sets.live, sets.exist, { keep: focusLeaf });
       const focus = (focusItem ? findLeafOfItem(view.layout, focusItem)?.id : undefined)
         ?? (focusLeaf && findLeaf(view.layout, focusLeaf) ? focusLeaf : undefined) ?? firstPaneLeaf(view.layout).id;
       set(writeView(view, { focusedLeafId: focus, peek: null }));
@@ -4692,15 +4976,16 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       if (!stored) await persist();
     };
     /**
-     * Make `pid` the window's profile: the last one's work is dropped, every space of this one loads,
+     * Make `pid` the window's profile: the last one's work is dropped, the space it lands in is read,
      * and its own view comes back. `lastSpaceId` is where a new session goes until something has focus.
      */
     const enterProfile = async (pid: string, lastSpaceId: string | null) => {
       profileEpoch++;
       layoutHydrated = false;
       const last = lastSpaceId && get().spaces.some((sp) => sp.id === lastSpaceId && sp.profileId === pid) ? lastSpaceId : null;
+      holding = new Map();
       set({
-        activeProfileId: pid, items: [], projects: [], environments: {}, sessions: keepQuickChatSession({}),
+        activeProfileId: pid, heldSpaces: [], items: [], projects: [], environments: {}, sessions: keepQuickChatSession({}),
         view: null, layout: null, focusedLeafId: null, peek: null, viewer: null, sheetSnap: null, offscreenBrowsers: [],
         // Diffs and patches are keyed by checkout path, and every pane that could show one belongs to
         // the profile being left.
@@ -4709,16 +4994,26 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       });
       const epoch = profileEpoch;
       const ids = profileSpaceIds();
-      const [screens] = await Promise.all([
+      const landing = last ?? (ids.includes(get().lastSpaceByProfile[pid] ?? "") ? get().lastSpaceByProfile[pid]! : ids[0]);
+      const [screens, saved] = await Promise.all([
         api.getSetting(screensSettingKey(pid, windowSpaceOf(pid))).catch(() => null),
-        // `refreshItems`, not a bare load: it also clears the page items an older build left behind.
-        ...ids.map((sid) => get().refreshItems(sid)),
-        get().refreshSessions(), get().refreshEnvironments(), get().refreshProjects(),
+        api.getSetting(windowViewKey(pid)).catch(() => null),
+        landing ? holdSpace(landing) : undefined,
       ]);
+      if (epoch !== profileEpoch) return;
+      /* The spaces of the panes the view puts back are read before it is, or the prune would take a
+         pane of a space not read yet off the screen. Its items name no space, so a pane the landing
+         space does not have means reading every space. A view never stored is built from one of the
+         spaces' own splits (a home upgraded from rooms), so any of those counts. */
+      const view = parseStoredView(saved);
+      const shown = view ? allItems(view.layout)
+        : get().spaces.filter((sp) => sp.profileId === pid).flatMap((sp) => allItems(viewFromGroups(seedGroups(sp), null).layout));
+      const known = new Set(get().items.map((i) => i.id));
+      if (shown.some((id) => !known.has(id))) await holdEverySpace();
       if (epoch !== profileEpoch) return;
       const stored = parseSpaceScreens(screens);
       spaceScreens = { ...spaceScreens, ...stored };
-      await restoreView(last);
+      await restoreView(last, saved);
       if (epoch !== profileEpoch) return;
       // The view brings back the panes; a page left up over the space the window comes back in is
       // the rest of what was on screen. Read from what was stored: landing in the restored view has
@@ -4798,6 +5093,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       // Only the first window says where the app was left: a window opened for one profile is that
       // profile's, and its focus must not decide where the first window opens next launch.
       if (cur && layoutHydrated && api.boundProfileId() === null) void api.setSetting(SETTING_ACTIVE_SPACE, cur).catch(() => {});
+      // However the window got there, the space it is now in is read, once.
+      if (cur && !get().heldSpaces.includes(cur)) get().run(() => holdSpace(cur));
     });
     /* A focus move on its own is saved too, on the debounce: where the keyboard is belongs to the view
        a relaunch brings back, and with it the current space — where a new session goes. A write that
@@ -4867,7 +5164,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     return {
       booted: false,
-      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, look: DEFAULT_LOOK, clearOverPicture: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, viewRoom: null, toasts: [], toastReserve: null,
+      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, look: DEFAULT_LOOK, clearOverPicture: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
       connectionState: "connected",
@@ -4881,13 +5178,13 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
-      checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, subagents: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, turnPatches: {},
+      checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, turnPatches: {},
       sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voicePrefs: DEFAULT_VOICE_PREFS,
       machineName: "", userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
       profileMemory: {}, memoryLearning: {}, profileMemoryRepo: {}, spaceMemoryRepos: {}, memoryRepoLog: {},
       mcpCalls: [], mcpCallsFilter: {}, mcpCallsHasMore: false,
-      notifications: [], notificationsUnread: 0, desktopNotifications: true, terminalHistory: TERMINALS_HISTORY_DEFAULT, terminalCursorBlink: TERMINALS_CURSOR_BLINK_DEFAULT, terminalCursorStyle: TERMINALS_CURSOR_STYLE_DEFAULT, terminalColors: TERMINALS_COLORS_DEFAULT, terminalDock: TERMINALS_DOCK_DEFAULT, preventSleep: POWER_PREVENT_SLEEP_DEFAULT, opensMeetings: MEETINGS_OPEN_DEFAULT, startsAssistant: MEETING_AUTO_START_DEFAULT, calendarAccess: null, linksOpenIn: LINKS_OPEN_IN_DEFAULT, openFilesIn: null, editors: [], caret: CARET_DEFAULT, soundCues: true, notificationRelay: { imessage: "", slackWebhook: "" }, soundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME, paneHistory: {}, windowTrail: EMPTY_TRAIL, keyboardFor: null, iphoneNotifications: true, remote: null, remoteError: null, pairRequest: null,
+      notifications: [], notificationsUnread: 0, desktopNotifications: true, terminalHistory: TERMINALS_HISTORY_DEFAULT, eventRetentionDays: EVENT_RETENTION_DAYS_DEFAULT, terminalCursorBlink: TERMINALS_CURSOR_BLINK_DEFAULT, terminalCursorStyle: TERMINALS_CURSOR_STYLE_DEFAULT, terminalColors: TERMINALS_COLORS_DEFAULT, terminalDock: TERMINALS_DOCK_DEFAULT, preventSleep: POWER_PREVENT_SLEEP_DEFAULT, opensMeetings: MEETINGS_OPEN_DEFAULT, startsAssistant: MEETING_AUTO_START_DEFAULT, calendarAccess: null, linksOpenIn: LINKS_OPEN_IN_DEFAULT, openFilesIn: null, editors: [], caret: CARET_DEFAULT, soundCues: true, notificationRelay: { imessage: "", slackWebhook: "" }, soundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME, paneHistory: {}, windowTrail: EMPTY_TRAIL, keyboardFor: null, iphoneNotifications: true, remote: null, remoteError: null, pairRequest: null,
 
       activeSpace() { const id = get().activeSpaceId; return id ? get().spaces.find((s) => s.id === id) : undefined; },
       profileSpaces() { const pid = get().activeProfileId; return pid === null ? [] : get().spaces.filter((s) => s.profileId === pid); },
@@ -5009,52 +5306,47 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // at boot at all because the first broadcast can arrive long before anyone opens Settings.
         // A failed read keeps the default-on answer: a preference nobody could read is not a
         // preference to switch the feature off.
-        const [desktop, sound, volume, imessage, slackWebhook, iphone, midTurn] = await Promise.all([
-          api.getSetting(NOTIFICATIONS_DESKTOP_KEY).catch(() => null),
-          api.getSetting(NOTIFICATIONS_SOUND_KEY).catch(() => null),
-          api.getSetting(NOTIFICATIONS_SOUND_VOLUME_KEY).catch(() => null),
-          api.getSetting(NOTIFICATIONS_IMESSAGE_KEY).catch(() => null),
-          api.getSetting(NOTIFICATIONS_SLACK_WEBHOOK_KEY).catch(() => null),
-          api.getSetting(NOTIFICATIONS_IPHONE_KEY).catch(() => null),
-          api.getSetting(MID_TURN_MODE_KEY).catch(() => null),
+        // The rest are read alongside it: none of them is first paint's, and one at a time they were
+        // fifteen round trips in a row ahead of it.
+        const read = (key: string) => api.getSetting(key).catch(() => null);
+        const [desktop, sound, volume, imessage, slackWebhook, iphone, midTurn, terminalHistory, retention, cursorBlink,
+          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors] = await Promise.all([
+          read(NOTIFICATIONS_DESKTOP_KEY), read(NOTIFICATIONS_SOUND_KEY), read(NOTIFICATIONS_SOUND_VOLUME_KEY),
+          read(NOTIFICATIONS_IMESSAGE_KEY), read(NOTIFICATIONS_SLACK_WEBHOOK_KEY), read(NOTIFICATIONS_IPHONE_KEY),
+          read(MID_TURN_MODE_KEY), read(TERMINALS_HISTORY_KEY), read(EVENT_RETENTION_DAYS_KEY),
+          read(TERMINALS_CURSOR_BLINK_KEY), read(TERMINALS_CURSOR_STYLE_KEY), read(CARET_KEY), read(TERMINALS_COLORS_KEY),
+          read(TERMINALS_DOCK_KEY), read(POWER_PREVENT_SLEEP_KEY), read(MEETINGS_OPEN_KEY), read(MEETING_AUTO_START_KEY),
+          read(LINKS_OPEN_IN_KEY), read(FILES_OPEN_IN_KEY), api.listEditors().catch(() => []),
         ]);
-        // Read separately and defaulted the OTHER way: a preference nobody could read must not switch
-        // scrollback ON, because what it keeps is whatever a shell printed.
-        const terminalHistory = await api.getSetting(TERMINALS_HISTORY_KEY).catch(() => null);
+        // Defaulted the OTHER way: a preference nobody could read must not switch scrollback ON,
+        // because what it keeps is whatever a shell printed.
         set({ terminalHistory: terminalHistory === true });
+        // Read as the server reads it, so the control shows the window that is applied. A failed read is off.
+        set({ eventRetentionDays: parseRetentionDays(retention) });
         // Defaulted ON, so only an explicit `false` turns it off — an unset key and a failed read
         // both mean "nobody has said", which is the blinking cursor every other terminal draws.
-        const cursorBlink = await api.getSetting(TERMINALS_CURSOR_BLINK_KEY).catch(() => null);
         set({ terminalCursorBlink: cursorBlink !== false });
         // The style is a word, so an unrecognised one is the default rather than a shape nothing draws.
-        const cursorStyle = await api.getSetting(TERMINALS_CURSOR_STYLE_KEY).catch(() => null);
         set({ terminalCursorStyle: terminalCaretShape(cursorStyle) });
         // The caret, field by field. The code editor's old blink switch is asked only while the caret
         // has never been stored, because it is the one thing a home that predates this said about it.
-        const caret = await api.getSetting(CARET_KEY).catch(() => null);
-        const editorBlink = caret === null ? await api.getSetting(EDITOR_CURSOR_BLINK_KEY).catch(() => null) : null;
+        const editorBlink = caret === null ? await read(EDITOR_CURSOR_BLINK_KEY) : null;
         set({ caret: parseCaretPrefs(caret, { editorBlink }) });
-        const colorScheme = await api.getSetting(TERMINALS_COLORS_KEY).catch(() => null);
         set({ terminalColors: isTerminalColorScheme(colorScheme) ? colorScheme : TERMINALS_COLORS_DEFAULT });
-        const dockEdge = await api.getSetting(TERMINALS_DOCK_KEY).catch(() => null);
         set({ terminalDock: isTerminalDockEdge(dockEdge) ? dockEdge : TERMINALS_DOCK_DEFAULT });
         // Only an explicit `true` keeps a Mac awake: an unset key and a failed read both mean nobody
         // asked, and the battery is not ours to spend on a guess.
-        const awake = await api.getSetting(POWER_PREVENT_SLEEP_KEY).catch(() => null);
         set({ preventSleep: awake === true });
         void api.setPreventSleep(awake === true).catch(() => {});
         // On unless turned off: only an explicit `false` stops Realm opening meetings.
-        const opensMeetings = (await api.getSetting(MEETINGS_OPEN_KEY).catch(() => null)) !== false;
+        const opensMeetings = opensMeetingsPref !== false;
         set({ opensMeetings });
         void api.setOpensMeetings(opensMeetings).catch(() => {});
-        const startsAssistant = await api.getSetting(MEETING_AUTO_START_KEY).catch(() => null);
         set({ startsAssistant: typeof startsAssistant === "boolean" ? startsAssistant : MEETING_AUTO_START_DEFAULT });
-        const linksIn = await api.getSetting(LINKS_OPEN_IN_KEY).catch(() => null);
         const linksOpenIn = isLinksOpenIn(linksIn) ? linksIn : LINKS_OPEN_IN_DEFAULT;
         set({ linksOpenIn });
         api.setLinksOpenIn(linksOpenIn);
-        const openIn = await api.getSetting(FILES_OPEN_IN_KEY).catch(() => null);
-        set({ openFilesIn: isOpenFilesIn(openIn) ? openIn : null, editors: await api.listEditors().catch(() => []) });
+        set({ openFilesIn: isOpenFilesIn(openIn) ? openIn : null, editors });
         const str = (v: unknown) => (typeof v === "string" ? v : "");
         set({ desktopNotifications: desktop !== false, soundCues: sound !== false, soundVolume: cueVolume(volume),
           notificationRelay: { imessage: str(imessage), slackWebhook: str(slackWebhook) }, iphoneNotifications: iphone !== false,
@@ -5072,12 +5364,21 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // asking a registry on every launch. It only ever LOOKS; applying an update stays a click.
         void get().refreshCliStatus().catch(() => {});
       },
+      readSpace(id) { return get().heldSpaces.includes(id) ? Promise.resolve() : holdSpace(id); },
       selectSpace(id, by) { return holdTrail(async () => {
         const space = get().spaces.find((s) => s.id === id);
         if (!space) return;
         if (id !== get().activeSpaceId && await api.focusSpaceWindow(id, undefined, by)) return;
         if (space.profileId !== get().activeProfileId) await get().selectProfile(space.profileId);
         if (get().activeProfileId !== space.profileId) return;
+        if (!get().heldSpaces.includes(id)) {
+          // The log of the session the space comes back to is read alongside the space, not after it.
+          const back = spaceScreens[id]?.itemId;
+          const row = back ? get().allItems.find((i) => i.id === back) : undefined;
+          if (row?.kind === "session") get().prefetchSession(row.refId);
+          await holdSpace(id);
+          if (get().activeProfileId !== space.profileId) return;
+        }
         // Remembered first: with nothing focused, this is the space a new session goes to.
         set({ lastSpaceByProfile: { ...get().lastSpaceByProfile, [space.profileId]: id } });
         /* Where this window left the space, put back as it was: the same pane, with its side pane, and
@@ -5141,7 +5442,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         }
       },
       async refreshItems(spaceId = null) {
-        const ids = spaceId ? (inProfile(spaceId) ? [spaceId] : []) : profileSpaceIds();
+        const ids = spaceId ? (inProfile(spaceId) ? [spaceId] : []) : heldSpaceIds();
         await Promise.all(ids.map(async (sid) => {
           if (!(await loadSpaceItems(sid))) return; // the profile changed, or a newer fetch owns the truth
           /* App-level pages used to be layout ITEMS, and a home upgraded from that version still holds
@@ -5164,6 +5465,17 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       },
       async refreshAllItems() {
         set({ allItems: await api.listAllItems() });
+      },
+      putSpaceItems(spaceId, list) {
+        const live = list.filter((i) => !i.archived);
+        // The same rows keep the same list: a new one re-runs every derivation over every space's rows.
+        const had = new Set(get().allItems.filter((i) => i.spaceId === spaceId));
+        if (had.size === live.length && live.every((i) => had.has(i))) return;
+        const next = [...get().allItems.filter((i) => i.spaceId !== spaceId), ...live];
+        set({ allItems: next.sort((a, b) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt) });
+      },
+      async refreshSpaceItems(spaceId) {
+        get().putSpaceItems(spaceId, await api.listItems(spaceId));
       },
       /* No store slice: the Library page owns its own page list, because it is paged, filtered and
          open in at most one pane. A store slice would have to hold a cursor, a filter and a query
@@ -5257,7 +5569,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         return api.search(profileId, query);
       },
       async refreshProjects(spaceId = null) {
-        const ids = spaceId ? (inProfile(spaceId) ? [spaceId] : []) : profileSpaceIds();
+        const ids = spaceId ? (inProfile(spaceId) ? [spaceId] : []) : heldSpaceIds();
         const epoch = profileEpoch;
         const lists = await Promise.all(ids.map(async (sid) => [sid, await api.listProjects(sid)] as const));
         if (epoch !== profileEpoch) return;
@@ -5266,7 +5578,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ projects: [...get().projects.filter((pr) => !replaced.has(pr.spaceId)), ...fresh.flatMap(([, list]) => list)] });
       },
       async refreshEnvironments(spaceId = null) {
-        const ids = spaceId ? (inProfile(spaceId) ? [spaceId] : []) : profileSpaceIds();
+        const ids = spaceId ? (inProfile(spaceId) ? [spaceId] : []) : heldSpaceIds();
         const epoch = profileEpoch;
         const lists = await Promise.all(ids.map(async (sid) => [sid, await api.listEnvironments(sid)] as const));
         if (epoch !== profileEpoch) return;
@@ -5657,6 +5969,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const { itemId } = await api.createSimulator(sid, "Simulator");
         await adoptItem(sid, itemId, targetLeafId, beside);
       },
+      async newViewer(targetLeafId = null, beside = false, spaceId = null) {
+        const sid = spaceFor(spaceId ?? besideSpace(beside)); if (!sid) return;
+        const { id } = await api.createItem(sid, "viewer", "App", newId());
+        await adoptItem(sid, id, targetLeafId, beside);
+      },
       async updateItem(input) {
         const it = await api.updateItem(input);
         if (get().items.some((x) => x.id === it.id)) set({ items: get().items.map((x) => (x.id === it.id ? it : x)) });
@@ -5697,6 +6014,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
        *  If the focused pane is empty, filling it is fine; with no room for another pane, the one
        *  beside it gives up its place. */
       async openItemBeside(itemId) {
+        const reading = holdSpaceOfItem(itemId);
+        if (reading) await reading;
         revealPanes();
         const view = viewNow();
         if (findLeafOfItem(view.layout, itemId)) { await get().openItem(itemId); return; }
@@ -5709,6 +6028,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async revealItem(itemId, spaceId) {
         const space = get().spaces.find((sp) => sp.id === spaceId);
         if (space && space.profileId !== get().activeProfileId) await get().selectProfile(space.profileId);
+        if (!get().heldSpaces.includes(spaceId)) await holdSpace(spaceId);
         if (!get().items.some((i) => i.id === itemId)) return;
         await get().openItem(itemId);
       },
@@ -5797,7 +6117,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const where = get().sessionSpace[sessionId] ?? spaceId ?? get().activeSpaceId;
         if (!where) return false;
         const epoch = profileEpoch;
-        // A session of this profile has its row loaded already; another profile's is asked for.
+        if (inProfile(where) && !get().heldSpaces.includes(where)) {
+          await holdSpace(where);
+          if (epoch !== profileEpoch) return false;
+        }
+        // A session of this profile has its row once its space is read; another profile's is asked for.
         const item = inProfile(where)
           ? get().items.find((i) => i.kind === "session" && i.refId === sessionId)
           : (await api.listItems(where)).find((i) => i.kind === "session" && i.refId === sessionId);
@@ -5849,6 +6173,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await persist();
       },
       async openItem(itemId, leafId = null) {
+        const reading = holdSpaceOfItem(itemId);
+        if (reading) await reading;
         revealPanes(); // the row was clicked to be looked at — see `revealPanes`
         let view = viewNow();
         // Opening a session that is only being peeked at is the ordinary way in: the peek ends, and
@@ -6034,6 +6360,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await get().newSessionInstant(anchor?.id ?? null, dir === "row" ? "right" : "bottom", sid);
       },
       async openItemAt(itemId, leafId, edge) {
+        const reading = holdSpaceOfItem(itemId);
+        if (reading) await reading;
         // Self-drop: the item already occupies the target leaf. Splitting would first close the item
         // (pruning that very leaf) and teleport it to the far side; replacing is a no-op anyway.
         const current = get().layout ?? emptyLayout();
@@ -6239,6 +6567,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           : tool === "terminal" ? await api.createTerminal(sid, session?.cwd)
           : tool === "documents" ? await api.createDocuments(sid, session?.environmentId)
           : tool === "simulator" ? await api.createSimulator(sid, "Simulator")
+          : tool === "viewer" ? { itemId: (await api.createItem(sid, "viewer", "App", newId())).id }
           : await api.createMachine(sid, "New machine");
         await replaceNewTab(sid, itemId, made.itemId);
       },
@@ -6361,7 +6690,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ terminalDriving: rest });
       },
       async refreshSessions(spaceId = null) {
-        const ids = spaceId ? (inProfile(spaceId) ? [spaceId] : []) : profileSpaceIds();
+        const ids = spaceId ? (inProfile(spaceId) ? [spaceId] : []) : heldSpaceIds();
         const epoch = profileEpoch;
         const lists = await Promise.all(ids.map(async (sid) => [sid, await api.listSessions(sid)] as const));
         if (epoch !== profileEpoch) return;
@@ -6393,13 +6722,20 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // The list is the truth for existence and mapping; server-persisted statuses are fresh (they
         // are written before each session.status broadcast), so they simply overwrite.
         const sessionSpace: Record<string, string> = {}; const sessionStatus: Record<string, SessionStatus> = {};
-        const sessionUpdatedAt: Record<string, number> = {}; const allSessions: Record<string, Session> = {};
+        const sessionUpdatedAt: Record<string, number> = {}; const allSessions: Record<string, SessionListRow> = {};
         const sessionActivityAt: Record<string, number> = {};
         for (const s of all) {
           sessionSpace[s.id] = s.spaceId; sessionStatus[s.id] = s.status; sessionUpdatedAt[s.id] = s.updatedAt; allSessions[s.id] = s;
           sessionActivityAt[s.id] = Math.max(get().sessionActivityAt[s.id] ?? 0, s.activityAt);
         }
         set({ sessionSpace, sessionStatus, sessionUpdatedAt, sessionActivityAt, allSessions });
+      },
+      async loadSession(id) {
+        const held = get().sessions[id];
+        if (held) return held;
+        const row = await api.getSession(id).catch(() => null);
+        if (row && !get().sessions[id]) mergeSession(row);
+        return get().sessions[id] ?? row;
       },
       async jumpToPermission(sessionId = null) {
         const spaceOf = (id: string) => get().sessionSpace[id] ?? get().sessions[id]?.spaceId ?? null;
@@ -6419,13 +6755,25 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         return get().revealSession(sid, spaceOf(sid));
       },
       async openSession(id) {
+        // A read of this log's end already on its way is waited for rather than made twice.
+        const ahead = prefetching.get(id);
+        if (ahead) await ahead;
         if (loading.has(id)) return;
         loading.set(id, []);
         // Buffered deltas are discarded rather than replayed onto the transcript this rebuilds: the
         // fetch re-derives it from persisted events and the reply streaming now, which is the same
         // text those deltas were spelling out.
         pendingDeltas.delete(id);
+        // How much of the tail is still to read in front of what the first paint drew.
+        let fill = 0;
         try {
+          /* A log end read ahead of the click is drawn now, before anything is asked of the server,
+             unless the log has since been cut back past it. The read below then goes on from where
+             it stops, as a catch-up does. */
+          const row0 = get().sessions[id] ?? get().allSessions[id];
+          const cached = get().transcripts[id] ? undefined : tails.take(id);
+          const early = cached && (!row0 || (cached.events.at(-1)?.seq ?? 0) <= row0.lastEventSeq) ? cached : undefined;
+          if (early) foldRead(id, early, [], early.earlier);
           const held = get().transcripts[id];
           const prev = held ?? { lastSeq: 0, t: emptyTranscript() };
           const fetchAll = async () => {
@@ -6437,20 +6785,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
               after = page.at(-1)!.seq;
             }
           };
-          /* A first open reads from the END: the newest turns, back to the reader's mark when it is in
-             reach, and the last word on what the prompter reads from wherever it was said. A catch-up
-             (a reconnect, a reopen) reads forward from what is already held. */
-          const markAt = (get().sessions[id] ?? get().allSessions[id])?.seenSeq ?? 0;
-          const fetchTail = async (): Promise<{ events: StoredSessionEvent[]; earlier: Earlier | null; carried: StoredSessionEvent[] }> => {
-            const [tail, carried] = await Promise.all([
-              readBack((before, limit) => api.sessionEventsBefore(id, before, limit), Number.MAX_SAFE_INTEGER, TAIL_EVENTS, markAt > 0 ? markAt : null),
-              api.sessionEventsBefore(id, Number.MAX_SAFE_INTEGER, CARRIED_LIMIT, CARRIED_TYPES),
-            ]);
-            return { events: tail.events, earlier: tail.earlier, carried };
-          };
+          /* A first open reads from the END (`readTail`). A catch-up (a reconnect, a reopen, an open
+             drawn from a read ahead) reads forward from what is already held. */
           const [session, read] = await Promise.all([get().sessions[id] ? null : api.getSession(id),
-            held ? fetchAll().then((events) => ({ events, earlier: null, carried: [] })) : fetchTail()]);
-          const events = read.events;
+            held ? fetchAll().then((events): TailRead => ({ events, earlier: null, carried: [] })) : readTail(id)]);
           // After the log, so the text a reply has streamed so far — in no stored event yet — picks
           // up where the log stops. Without it a window reloaded mid-turn starts the reply mid-sentence.
           // A session at rest is streaming nothing, and asking would cost a second round trip after
@@ -6469,56 +6807,23 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            same for every agent kind — there is no injection the agent has to support. */
         if (opened) get().run(() => get().refreshCommands(id));
         if (opened) get().run(() => get().refreshScripts(opened.spaceId));
-          // The rule's position, read from the mark as it was BEFORE this open, and only when there
-          // is something on both sides of it: a session opened for the first time (`seenSeq` 0) has
-          // missed nothing, and one already caught up has nothing to divide.
-          const row = get().sessions[id];
-          // A mark before the stretch read is out of reach: the rule would land on its first event.
-          const { earlier } = read;
-          const seenSeq = row && row.seenSeq > 0 && (earlier === null || row.seenSeq >= earlier.from) ? row.seenSeq : null;
-          let { lastSeq, t } = get().transcripts[id] ?? prev;
-          if (earlier !== null && !get().transcripts[id]) {
-            // What the log last said before the stretch read, about what outlives it — see `CARRIED_TYPES`.
-            for (const e of read.carried) if (e.seq < earlier.from) t = reduceTranscript(t, e.event, false, e.seq);
-            t = { ...t, earlier };
-          }
-          let marked = get().newSinceSeq[id] !== undefined;
-          for (const e of [...events, ...withStreamed(id, loading.get(id) ?? [], streaming)]) {
-            if (e.seq < 0) { t = reduceTranscript(t, e.event); continue; }
-            if (e.seq <= lastSeq) continue;
-            // The FIRST event past the mark carries it. `reduceTranscript` refuses a second one, so
-            // re-entering this loop on a later page cannot draw two rules.
-            const mark = seenSeq !== null && !marked && e.seq > seenSeq;
-            if (mark) marked = true;
-            t = reduceTranscript(t, e.event, mark, e.seq);
-            lastSeq = e.seq;
-          }
-          setTranscript(id, { lastSeq, t });
-          if (marked && get().newSinceSeq[id] === undefined && seenSeq !== null) {
-            set({ newSinceSeq: { ...get().newSinceSeq, [id]: seenSeq } });
-          }
+          foldRead(id, read, withStreamed(id, loading.get(id) ?? [], streaming), early ? early.earlier : read.earlier);
+          if (early || !held) fill = TAIL_EVENTS - (early ?? read).events.length;
         } finally { loading.delete(id); }
+        // The rest of the tail, read in front of the end already on screen.
+        if (fill > 0) fillTail(id, fill);
       },
-      loadEarlierEvents(id) {
-        const from = get().transcripts[id]?.t.earlier?.from;
-        if (from === undefined) return Promise.resolve();
-        const inFlight = loadingEarlier.get(id);
-        if (inFlight) return inFlight;
-        const load = (async () => {
-          try {
-            const read = await readBack((before, limit) => api.sessionEventsBefore(id, before, limit), from, EARLIER_EVENTS);
-            // Closed, reopened from scratch or already extended while this read: what it read is not
-            // the stretch in front of what is held now.
-            const cur = get().transcripts[id];
-            if (!cur || cur.t.earlier?.from !== from) return;
-            let older = emptyTranscript();
-            for (const e of read.events) older = reduceTranscript(older, e.event, false, e.seq);
-            setTranscript(id, { ...cur, t: prependTranscript(older, cur.t, read.earlier ?? undefined) });
-          } finally { loadingEarlier.delete(id); }
-        })();
-        loadingEarlier.set(id, load);
-        return load;
+      prefetchSession(id) {
+        if (get().transcripts[id] || loading.has(id) || prefetching.has(id) || tails.has(id)) return;
+        // A running log outgrows its read before the click: there is nothing to gain from one.
+        const status = get().sessionStatus[id] ?? get().sessions[id]?.status;
+        if (status === "running" || status === "waiting_permission") return;
+        const read = readTailAhead(id)
+          .then((tail) => { if (tail && !get().transcripts[id] && !loading.has(id)) tails.put(id, tail); }, () => {})
+          .finally(() => prefetching.delete(id));
+        prefetching.set(id, read);
       },
+      loadEarlierEvents(id) { return readEarlier(id, EARLIER_EVENTS); },
       async loadEventsThrough(id, seq) {
         for (;;) {
           const from = get().transcripts[id]?.t.earlier?.from;
@@ -6527,6 +6832,28 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           // A read that changed nothing (the transcript was dropped or replaced) must not spin.
           if (get().transcripts[id]?.t.earlier?.from === from) return;
         }
+      },
+      loadEarlierAgents(id) {
+        const t = get().transcripts[id]?.t;
+        if (!t?.earlier || t.earlierAgents) return Promise.resolve();
+        const from = t.earlier.from;
+        // An open moves `from` back as it reads the rest of the tail in front of its first page; a read
+        // before the old one answers for a stretch the transcript now holds, and is not joined.
+        const key = `${id}:${from}`;
+        const inFlight = loadingEarlierAgents.get(key);
+        if (inFlight) return inFlight;
+        const load = (async () => {
+          try {
+            const events = await api.sessionHarnessAgents(id, from);
+            const cur = get().transcripts[id];
+            // Closed, reopened or read further back meanwhile: what was read is not what lies before it.
+            if (!cur || cur.t.earlier?.from !== from || cur.t.earlierAgents) return;
+            const read = reduceAll(events.map((e) => e.event));
+            setTranscript(id, { ...cur, t: { ...cur.t, earlierAgents: read.blocks.filter((b): b is ToolBlock => b.kind === "tool") } });
+          } finally { loadingEarlierAgents.delete(key); }
+        })();
+        loadingEarlierAgents.set(key, load);
+        return load;
       },
       applySessionEvent(ev) {
         /* The activity line, derived before every early return below — it is the one thing here that
@@ -6579,7 +6906,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const buf = loading.get(ev.sessionId);
         if (buf) { lineOnly(); buf.push(ev); return; } // deltas too: `withStreamed` decides which the read already holds
         const cur = get().transcripts[ev.sessionId];
-        if (!cur) { lineOnly(); return; } // not opened yet: openSession fetches everything later
+        // Not opened yet: openSession fetches everything later, and a log end read ahead of it is
+        // behind now.
+        if (!cur) { lineOnly(); if (!ev.ephemeral) tails.delete(ev.sessionId); return; }
         // Deltas are buffered and land a frame later; see `pendingDeltas`.
         if (ev.ephemeral) { lineOnly(); if (ev.event.type === "assistant_delta") queueDelta(ev.sessionId, ev.event.payload.messageId, ev.event.payload.delta, ev.event.payload.at, ev.event.ts); return; }
         if (ev.seq <= cur.lastSeq) { lineOnly(); return; }
@@ -6905,7 +7234,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
        * needed until someone shares.
        */
       async gatherShare(id) {
-        const session = get().sessions[id] ?? get().allSessions[id];
+        const session = await get().loadSession(id);
         if (!session) return null;
         const { gatherShare } = await import("../panes/session/share/gather");
         const readLog = async (sessionId: string) => {
@@ -6924,7 +7253,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           probe: get().agentProbe,
           now: Date.now(),
           readLog,
-          children: async () => (await api.listDelegatedChildren(id)).children,
+          children: () => api.listAllDelegatedChildren(id),
           resolve: async (path, base) => (await window.realm?.files?.resolve?.(path, base ?? undefined)) ?? null,
           image: async (path) => (await window.realm?.shareImage?.(path)) ?? null,
         });
@@ -7115,8 +7444,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ browserAllowlists: { ...get().browserAllowlists, [spaceId]: allowlist } });
         // The live half of the write (Plan 14 W4): every browser view of THIS space is re-fenced now —
         // new panes read the setting at create, but a pane already open would otherwise keep enforcing
-        // the old list until it was closed and reopened. Every space of the profile is loaded, so its
-        // browsers are in `items` whichever space the session in focus belongs to.
+        // the old list until it was closed and reopened. A browser open anywhere is in a space the window
+        // holds, so its browsers are in `items` whichever space the session in focus belongs to.
         const { host } = getBrowserBridges();
         for (const it of get().items) {
           if (it.kind === "browser" && it.spaceId === spaceId) void host.setAllowlist(it.refId, allowlist);
@@ -7153,6 +7482,17 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       resourcesPolicies() { return api.resourcesPolicies(); },
       resourcesSetPolicy(key, value) { return api.resourcesSetPolicy(key, value); },
       resourcesFree(action) { return api.resourcesFree(action); },
+      storageReport(fresh) { return api.storageReport(fresh); },
+      async storageClean(kind, entries) {
+        if (kind !== "browser") return api.storageClean(kind, entries.map((e) => e.id));
+        const bridge = window.realm?.storage;
+        const partitions = entries.map((e) => e.detail).filter((p): p is string => p !== null);
+        const cleared = new Set(bridge ? await bridge.clearServiceWorkers(partitions) : []);
+        return {
+          cleaned: entries.filter((e) => e.detail !== null && cleared.has(e.detail)).map((e) => e.id),
+          refused: entries.filter((e) => e.detail === null || !cleared.has(e.detail)).map((e) => ({ id: e.id, reason: bridge ? "It could not be cleared" : "Only the app can clear it" })),
+        };
+      },
       setUsageBudget(budget) { return api.setUsageBudget(budget); },
       usageRecords() { return api.usageRecords(); },
       async chooseAvatar() {
@@ -8125,18 +8465,99 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       },
       applyBrowserClosed(browserId) { api.destroyBrowserView(browserId); },
       async refreshDelegatedRuns(sessionId) {
-        get().applyDelegationChanged({ sessionId, running: await api.listDelegatedRuns(sessionId) });
+        // Only the runs: every caller (a mount, a reconnect) reads the list of sub-agents itself.
+        setDelegatedRuns(sessionId, await api.listDelegatedRuns(sessionId));
+        readRunningSubagents(sessionId);
       },
-      applyDelegationChanged({ sessionId, running }) {
-        const { [sessionId]: _idle, ...rest } = get().delegatedRuns;
-        set({ delegatedRuns: running.length === 0 ? rest : { ...rest, [sessionId]: running } });
+      applyDelegationChanged({ sessionId, running, childId }) {
+        setDelegatedRuns(sessionId, running);
         // The same moment is a change in the lead's list of sub-agents — one began, settled, or was
         // collected — wherever that list is being read: its Agents tab, or its transcript's lines.
-        if (get().subagents[sessionId] || get().transcripts[sessionId]) void get().run(() => get().refreshSubagents(sessionId));
+        if (!get().subagents[sessionId] && !get().transcripts[sessionId]) return;
+        // One run moved in a list already held: that row is read and put in its place. A list still
+        // being read is read again, since the read in flight may have been answered before the change.
+        if (childId && get().subagents[sessionId] && !readingSubagents.has(sessionId)) void get().run(() => patchSubagent(sessionId, childId));
+        else void get().run(() => get().refreshSubagents(sessionId));
       },
       async refreshSubagents(sessionId) {
-        const { children, dismissed } = await api.listDelegatedChildren(sessionId);
-        set({ subagents: { ...get().subagents, [sessionId]: children }, dismissedSubagents: { ...get().dismissedSubagents, [sessionId]: dismissed } });
+        const read = api.listDelegatedChildren(sessionId).then(({ children, dismissed, nextBefore, total }) => {
+          // Rows older than this page came from Show older or were read alone. The older pages keep
+          // their cursor only while they still reach this page: when more than a page began since,
+          // the rows between are held by neither, so the cursor starts again under this page and only
+          // the rows running or read alone stay. A row in this page's span that it lacks was deleted.
+          const top = pagesTop.get(sessionId) ?? null;
+          const reaches = nextBefore !== null && top !== null && !olderThan(top, nextBefore);
+          const alone = readAlone.get(sessionId);
+          const running = get().delegatedRuns[sessionId] ?? [];
+          const kept = nextBefore ? (get().subagents[sessionId] ?? []).filter((c) => olderThan(c.session, nextBefore)
+            && (reaches || alone?.has(c.session.id) || running.some((r) => r.sessionId === c.session.id))) : [];
+          const last = children.at(-1);
+          pagesTop.set(sessionId, last ? { createdAt: last.session.createdAt, id: last.session.id } : null);
+          set({
+            subagents: { ...get().subagents, [sessionId]: [...kept, ...children] },
+            subagentsBefore: { ...get().subagentsBefore, [sessionId]: reaches ? get().subagentsBefore[sessionId] ?? null : nextBefore },
+            dismissedSubagents: { ...get().dismissedSubagents, [sessionId]: dismissed },
+          });
+          setTotal(sessionId, total);
+          readRunningSubagents(sessionId);
+        });
+        readingSubagents.set(sessionId, read);
+        try { await read; } finally { if (readingSubagents.get(sessionId) === read) readingSubagents.delete(sessionId); }
+      },
+      loadOlderSubagents(sessionId) {
+        const before = get().subagentsBefore[sessionId];
+        if (!before) return Promise.resolve();
+        const reading = readingOlderSubagents.get(sessionId);
+        if (reading) return reading;
+        const read = api.listDelegatedChildren(sessionId, before).then(({ children, nextBefore, total }) => {
+          // A re-read that moved the cursor meanwhile holds a different run of pages.
+          const now = get().subagentsBefore[sessionId];
+          if (!now || now.createdAt !== before.createdAt || now.id !== before.id) return;
+          // In order, not under the held rows: those can include an older one read alone.
+          const held = get().subagents[sessionId] ?? [];
+          set({
+            subagents: { ...get().subagents, [sessionId]: [...held, ...children.filter((c) => !held.some((h) => h.session.id === c.session.id))].sort(byStart) },
+            subagentsBefore: { ...get().subagentsBefore, [sessionId]: nextBefore },
+          });
+          setTotal(sessionId, total);
+        }).finally(() => readingOlderSubagents.delete(sessionId));
+        readingOlderSubagents.set(sessionId, read);
+        return read;
+      },
+      async loadEveryOlderSubagent(sessionId) {
+        // Until a read moves the cursor no further, so a page that fails to move it ends the loop.
+        for (let at = get().subagentsBefore[sessionId]; at;) {
+          await get().loadOlderSubagents(sessionId);
+          const next = get().subagentsBefore[sessionId];
+          if (next === at) return;
+          at = next;
+        }
+      },
+      loadSubagent(sessionId, childId) {
+        const held = get().subagents[sessionId];
+        if (!held || held.some((c) => c.session.id === childId) || (get().subagentsBefore[sessionId] ?? null) === null
+          || get().subagentMisses[sessionId]?.includes(childId)) return Promise.resolve();
+        const key = `${sessionId}:${childId}`;
+        const reading = readingSubagent.get(key);
+        if (reading) return reading;
+        const read = api.getDelegatedChild(sessionId, childId).then((child) => {
+          const now = get().subagents[sessionId];
+          if (!now || now.some((c) => c.session.id === childId)) return;
+          if (child) {
+            readAlone.set(sessionId, new Set(readAlone.get(sessionId)).add(childId));
+            set({ subagents: { ...get().subagents, [sessionId]: placeSubagent(now, child) } });
+            return;
+          }
+          set({ subagentMisses: { ...get().subagentMisses, [sessionId]: [...(get().subagentMisses[sessionId] ?? []), childId] } });
+          // A sub-agent's own sub-agent is listed under it, so it is that one that is read.
+          const parent = (get().sessions[childId] ?? get().allSessions[childId])?.dispatchedBy?.sessionId;
+          if (parent && parent !== sessionId) return get().loadSubagent(sessionId, parent);
+        }).finally(() => readingSubagent.delete(key));
+        readingSubagent.set(key, read);
+        return read;
+      },
+      loadSubagents(sessionId) {
+        return readingSubagents.get(sessionId) ?? get().refreshSubagents(sessionId);
       },
       async addSubAgent(input) {
         await api.addTeammate(input);
@@ -8331,7 +8752,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // must still end up on Connections.
         if (tab) get().setSpacePageTab(spaceId, tab);
         /* A space's Overview describes ONE space, and any of the window's spaces can be asked about —
-           every space of the profile is loaded. While it is up, that space is the current one. A space
+           one not read yet is read as it becomes current. While it is up, that space is the current one. A space
            of another profile is not this window's to show. */
         if (!inProfile(spaceId)) return;
         set({ pageOverlay: { kind: "space-page", refId: spaceId, spaceId } });
@@ -8663,8 +9084,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // A space another window shows is opened there: that window comes forward and opens the
         // session itself, so the jump did land, just not here.
         if (target && target !== get().activeSpaceId && await api.focusSpaceWindow(target, sessionId)) return true;
-        // Every space of the profile is already loaded; only another profile's means a switch.
         if (space && space.profileId !== get().activeProfileId) await get().selectProfile(space.profileId);
+        if (target && !get().heldSpaces.includes(target)) await holdSpace(target);
         const item = get().items.find((i) => i.kind === "session" && i.refId === sessionId);
         // A session with no item in the space it claims has no pane to be brought forward, so callers
         // need to hear that the jump did NOT land.
@@ -8812,6 +9233,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const next = { ...get().caret, ...patch };
         set({ caret: next });
         await api.setSetting(CARET_KEY, next);
+      },
+      async setEventRetentionDays(days) {
+        // The server reads the window at its next run, so the control shows only what was written.
+        await api.setSetting(EVENT_RETENTION_DAYS_KEY, days);
+        set({ eventRetentionDays: days });
       },
       async setTerminalHistory(enabled) {
         // Set the server first. Turning it OFF also purges what was kept, server-side, and a switch
@@ -9044,6 +9470,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            restore did not work. Clearing it first makes the reopen re-derive from seq 0. */
         const rewound = checkpointSession ?? sessionId;
         if (result.conversationRewound && rewound) {
+          tails.delete(rewound);
           const { [rewound]: _dropped, ...rest } = get().transcripts;
           const { [rewound]: _mark, ...marks } = get().newSinceSeq;
           set({ transcripts: rest, newSinceSeq: marks });

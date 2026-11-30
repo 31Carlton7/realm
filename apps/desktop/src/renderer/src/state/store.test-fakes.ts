@@ -1,11 +1,11 @@
 /** Shared in-memory Api fake for renderer tests (store, sidebar, palette). Not a test file itself. */
-import { type CalendarAccess, COMPUTER_FORBIDDEN_BUNDLE_IDS, DEFAULT_FAILOVER_POLICY, LIBRARY_PAGE_SIZE, MCP_SECRET_STORAGE_NOTE, MEMORY_DOC_MAX, type ElementChip, type PlanLimits, type QueuedPrompt, type Goal, type UnlockedEggPack, type UnlockPolicy, unlockPolicyRank } from "@realm/contracts";
+import { type CalendarAccess, CHILDREN_PAGE, COMPUTER_FORBIDDEN_BUNDLE_IDS, DEFAULT_FAILOVER_POLICY, LIBRARY_PAGE_SIZE, MCP_SECRET_STORAGE_NOTE, MEMORY_DOC_MAX, type ElementChip, type PlanLimits, type QueuedPrompt, type Goal, type UnlockedEggPack, type UnlockPolicy, unlockPolicyRank, sessionListRow } from "@realm/contracts";
 import type { MoveOptions, PendingMove, GuideProgress, Lecture, MeetingNotesList, PlynnMeeting, AgentsFileState, Attachment, BrowserCredential, Passkey, Checkpoint, DiffSummary, Environment, FileDiff, GitInfo, IconAsset, ImportApplyParams, ImportResult, ImportScan, Item, McpCall, McpServer, McpSignInOptions, McpTool, MemoryClaudeBackfill, MemoryClaudeImport, MemoryRemoteCheck, MemoryRepoCommit, MemoryRepoState, MemorySources, MemoryState, Notification, Profile, Project, RestorePreview, ReviewResult, DelegatedRun, Session, Ship, ShipResult, InstalledFont, CatalogFont, Skill, SkillResource, StoredTheme, EditorTheme, Space, StoredSessionEvent, StreamedMessage, WorktreeStatus, SkillSource, DocumentWorkspace, Run, RunAttempt, FailoverPolicy, LibraryEntry, UserCommand, Script, ScriptInput, SandboxState, ProjectGrepResult, ProjectFilesResult, InstalledEditor } from "@realm/contracts";
 import type { AddMcpServerInput, AgentProbe, Api, BranchList, CredentialStatus, DelegableModels, McpTestResult, PickedAttachment, UpdateMcpServerInput } from "./store";
 import { artifactTypeOf, basenameOf, expandCommand, extOf, LIBRARY_ADD_MAX, mimeForPath, nextFireOf, rankPaths, type InstalledApp, type LibraryAddInput, type LibraryAddResult, type MentionRef } from "@realm/contracts";
-import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, ResourcePolicies, ResourceReport, Schedule, SearchResults, UsageDay, UsageRecords, UsageSummary, UsageTotals } from "@realm/contracts";
+import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, ResourcePolicies, ResourceReport, StorageReport, Schedule, SearchResults, UsageDay, UsageRecords, UsageSummary, UsageTotals } from "@realm/contracts";
 import { TEAMMATE_CLOCK_PROMPT, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput } from "@realm/contracts";
-import { PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
+import { HARNESS_AGENT_TOOLS, PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
 import type { TabCard, TabEntry, TabRef } from "@realm/contracts";
 import { RpcError } from "../rpc/client";
 
@@ -29,7 +29,8 @@ export function emptyResourceReport(): ResourceReport {
 export function defaultResourcePolicies(): ResourcePolicies {
   return {
     engineIdleMinutes: 30, mcpIdleMinutes: 30, layaIdleMinutes: 10, simulatorIdleMinutes: 30, browserHiddenMinutes: 20, browserKeepHidden: 3, adaptive: true,
-    effective: { engines: 30, mcp: 30, laya: 10, simulators: 30, browsers: 20 },
+    windowIdleMinutes: 240, unloadIdleWindows: true,
+    effective: { engines: 30, mcp: 30, laya: 10, simulators: 30, browsers: 20, windows: 240 },
   };
 }
 
@@ -214,6 +215,7 @@ export type FakeData = {
   usageActiveDays?: UsageDay[];
   /** Settings ▸ Memory's report and windows. */
   resourceReport?: ResourceReport;
+  storageReport?: StorageReport;
   resourcePolicies?: ResourcePolicies;
   usageRecords?: UsageRecords;
   /** The server's copy of the picture on the page about you, or null for none. `setAvatar` writes
@@ -647,6 +649,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     usageSummary: overrides.usageSummary ?? emptyUsageSummary(),
     usageActiveDays: overrides.usageActiveDays ?? [],
     resourceReport: overrides.resourceReport ?? emptyResourceReport(),
+    storageReport: overrides.storageReport ?? { measuredAt: 0, method: "extents", items: [] },
     resourcePolicies: overrides.resourcePolicies ?? defaultResourcePolicies(),
     usageRecords: overrides.usageRecords ?? emptyUsageRecords(),
     avatarPath: overrides.avatarPath ?? null,
@@ -1200,7 +1203,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       // Mirrors the server's join rather than returning everything: a test that asserts the feed is
       // profile-scoped must be able to fail.
       const ids = new Set(data.spaces.filter((sp) => profileId === null || sp.profileId === profileId).map((sp) => sp.id));
-      return data.sessions.filter((s) => ids.has(s.spaceId));
+      return data.sessions.filter((s) => ids.has(s.spaceId)).map(sessionListRow);
     },
     getSession: async (id) => { calls.push(`getSession:${id}`); const s = data.sessions.find((x) => x.id === id); if (!s) throw new Error(`no session ${id}`); return s; },
     createSession: async (input) => {
@@ -1497,7 +1500,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
         .filter((f) => (o.sourceId === undefined || f.sourceId === o.sourceId) && (q === "" || `${f.title}\n${f.description ?? ""}\n${f.body}`.toLowerCase().includes(q)))
         .map((f): MemoryLibraryEntry => {
           const line = q === "" ? null : f.body.split("\n").find((l) => l.toLowerCase().includes(q)) ?? null;
-          return { id: f.id, sourceId: f.sourceId, path: f.path, rel: f.rel, title: f.title, description: f.description, type: f.type, folder: f.folder, index: f.index, updatedAt: f.updatedAt, size: f.size, match: line };
+          return { id: f.id, sourceId: f.sourceId, path: f.path, rel: f.rel, title: f.title, description: f.description, type: f.type, folder: f.folder, index: f.index, notLoaded: f.notLoaded, updatedAt: f.updatedAt, size: f.size, match: line };
         });
     },
     memoryLibraryRead: async (id) => {
@@ -1518,7 +1521,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const rel = `${input.spaceId ? `spaces/${input.spaceId}/` : ""}${input.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.md`;
       const f: MemoryLibraryFile = {
         id: `${input.sourceId}:${rel}`, sourceId: input.sourceId, path: `/realm-home/memory/repos/profile-p1/${rel}`, displayPath: `/realm-home/memory/repos/profile-p1/${rel}`, rel,
-        title: input.name, description: input.description, type: input.type, folder: null, index: false, updatedAt: Date.now(), size: input.body.length, match: null, text: input.body, body: input.body, frontmatter: [],
+        title: input.name, description: input.description, type: input.type, folder: null, index: false, notLoaded: 0, updatedAt: Date.now(), size: input.body.length, match: null, text: input.body, body: input.body, frontmatter: [],
         links: [], readBy: [], external: false, writable: true, deletable: true, note: null,
       };
       data.memoryFiles.push(f);
@@ -1722,6 +1725,23 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       await wait(`sessionEvents:${id}`);
       const kept = (data.sessionEvents[id] ?? []).filter((e) => e.seq < beforeSeq && (!types || types.includes(e.event.type)));
       return kept.slice(Math.max(0, kept.length - limit));
+    },
+    sessionTail: async (id, limit, carriedTypes, carriedLimit) => {
+      calls.push(`sessionTail:${id}`);
+      await wait(`sessionEvents:${id}`);
+      const log = data.sessionEvents[id] ?? [];
+      const carried = log.filter((e) => carriedTypes.includes(e.event.type));
+      return { events: log.slice(Math.max(0, log.length - limit)), carried: carried.slice(Math.max(0, carried.length - carriedLimit)) };
+    },
+    // Mirrors the server: the session's own launches before the seq, and every outcome naming one.
+    sessionHarnessAgents: async (id, beforeSeq) => {
+      calls.push(`sessionHarnessAgents:${id}:${beforeSeq}`);
+      await wait(`sessionHarnessAgents:${id}`);
+      const log = data.sessionEvents[id] ?? [];
+      const launched = new Set(log.flatMap(({ seq, event: e }) => e.type === "tool_call" && seq < beforeSeq && !e.payload.parentToolUseId
+        && (HARNESS_AGENT_TOOLS as readonly string[]).includes(e.payload.name) ? [e.payload.toolUseId] : []));
+      return log.filter(({ seq, event: e }) => e.type === "tool_call" ? seq < beforeSeq && launched.has(e.payload.toolUseId)
+        : (e.type === "tool_result" || e.type === "background_task") && launched.has(e.payload.toolUseId));
     },
     // Mirrors the server: get-or-create, so a second call for the same session returns the same trio —
     // and the hidden item never joins `data.items` (it is not a sidebar item).
@@ -1960,7 +1980,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
         cron: input.cron, enabled: input.enabled ?? true, constraints: input.constraints ?? null,
         nextRunAt: nextFireOf(input.cron, Date.now()), lastRunAt: null, lastRunId: null, lastSkippedAt: null,
         newSessionPerRun: input.newSessionPerRun ?? true, archiveSucceeded: input.archiveSucceeded ?? false, roleId: null,
-        permissionMode: input.permissionMode ?? "bypassPermissions", createdAt: Date.now(), updatedAt: Date.now(),
+        permissionMode: input.permissionMode ?? "bypassPermissions", createdBySession: null, createdAt: Date.now(), updatedAt: Date.now(),
       };
       data.schedules = [made, ...data.schedules];
       return made;
@@ -1995,11 +2015,14 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const field: Record<string, keyof ResourcePolicies> = {
         "sessions.engineIdleMinutes": "engineIdleMinutes", "mcp.idleStopMinutes": "mcpIdleMinutes", "laya.idleStopMinutes": "layaIdleMinutes",
         "simulators.idleShutdownMinutes": "simulatorIdleMinutes", "browser.discardHiddenMinutes": "browserHiddenMinutes", "browser.keepHidden": "browserKeepHidden", "resources.adaptive": "adaptive",
+        "windows.idleUnloadMinutes": "windowIdleMinutes", "windows.unloadIdle": "unloadIdleWindows",
       };
       data.resourcePolicies = { ...data.resourcePolicies, [field[key]!]: value };
       return data.resourcePolicies;
     },
     resourcesFree: async (action) => { calls.push(`resourcesFree:${action}`); return { freed: data.resourceReport.freeable?.[action].count ?? 0 }; },
+    storageReport: async (fresh) => { calls.push(`storageReport:${fresh}`); return data.storageReport; },
+    storageClean: async (kind, ids) => { calls.push(`storageClean:${kind}:${ids.join(",")}`); return { cleaned: ids, refused: [] }; },
     usageSummary: async (p) => {
       calls.push(`usageSummary:${p.bucket}:${p.spaceId ?? "*"}`);
       await wait("usageSummary");
@@ -2366,7 +2389,19 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     getReview: async (environmentId) => { calls.push(`getReview:${environmentId}`); return { review: data.reviews[environmentId] ?? null }; },
     dismissReview: async (environmentId) => { calls.push(`dismissReview:${environmentId}`); data.reviews[environmentId] = null; },
     listDelegatedRuns: async (sessionId) => { calls.push(`listDelegatedRuns:${sessionId}`); return data.delegatedRuns[sessionId] ?? []; },
-    listDelegatedChildren: async (sessionId) => { calls.push(`listDelegatedChildren:${sessionId}`); return { children: data.delegatedChildren[sessionId] ?? [], dismissed: data.dismissedSubagents[sessionId] ?? [] }; },
+    // Paged as the server pages: `delegatedChildren` is held oldest first, a page is the newest
+    // `CHILDREN_PAGE` before the cursor, and it comes back oldest first, as live-api returns it.
+    listDelegatedChildren: async (sessionId, before) => {
+      calls.push(before ? `listDelegatedChildren:${sessionId}:before:${before.id}` : `listDelegatedChildren:${sessionId}`);
+      const newestFirst = [...(data.delegatedChildren[sessionId] ?? [])].reverse();
+      const from = before ? newestFirst.findIndex((c) => c.session.id === before.id) + 1 : 0;
+      const page = newestFirst.slice(from, from + CHILDREN_PAGE);
+      const last = page.at(-1);
+      const nextBefore = from + page.length < newestFirst.length && last ? { createdAt: last.session.createdAt, id: last.session.id } : null;
+      return { children: page.reverse(), dismissed: data.dismissedSubagents[sessionId] ?? [], nextBefore, total: newestFirst.length };
+    },
+    listAllDelegatedChildren: async (sessionId) => { calls.push(`listAllDelegatedChildren:${sessionId}`); return data.delegatedChildren[sessionId] ?? []; },
+    getDelegatedChild: async (sessionId, childId) => { calls.push(`getDelegatedChild:${sessionId}:${childId}`); return (data.delegatedChildren[sessionId] ?? []).find((c) => c.session.id === childId) ?? null; },
     addTeammate: async (input) => { calls.push(`addTeammate:${JSON.stringify(input)}`); return { childId: "01ARZ3NDEKTSV4RRFFQ69G5TMT" }; },
     dismissSubagent: async (sessionId, id) => {
       calls.push(`dismissSubagent:${sessionId}:${id}`);

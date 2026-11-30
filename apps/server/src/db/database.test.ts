@@ -6,6 +6,7 @@ import { openDatabase } from "./database";
 import { migrations } from "./migrations";
 import { ItemsStore } from "../store/items";
 import { SessionEventsStore } from "../store/sessions";
+import { EventRetention } from "../store/event-retention";
 
 /**
  * Checking a migration against a REAL home directory: never copy `realm.db` on its own. `openDatabase`
@@ -81,6 +82,23 @@ function stubActivitySources(db: DatabaseSync): void {
   }
   if (!cols("session_events").includes("ts")) db.exec("ALTER TABLE session_events ADD COLUMN ts INTEGER NOT NULL DEFAULT 0");
   if (!cols("session_events").includes("type")) db.exec("ALTER TABLE session_events ADD COLUMN type TEXT NOT NULL DEFAULT ''");
+}
+
+/** `sessions.dispatched_by_session_id` (v14), which the dispatcher index at the end of the chain is made
+ *  on, added where a fixture stamped past v14 left it out — every real home past v14 has it. */
+function stubDispatcherSource(db: DatabaseSync): void {
+  const cols = (db.prepare("PRAGMA table_info(sessions)").all() as { name: string }[]).map((c) => c.name);
+  if (cols.length === 0) db.exec("CREATE TABLE sessions (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL DEFAULT 0, dispatched_by_session_id TEXT)");
+  else {
+    if (!cols.includes("created_at")) db.exec("ALTER TABLE sessions ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0");
+    if (!cols.includes("dispatched_by_session_id")) db.exec("ALTER TABLE sessions ADD COLUMN dispatched_by_session_id TEXT");
+  }
+}
+
+/** `session_events` (v1), which the type index at the end of the chain is made on, added where a fixture
+ *  stamped past v1 left it out — every real home has it. */
+function stubEventsTypeSource(db: DatabaseSync): void {
+  db.exec("CREATE TABLE IF NOT EXISTS session_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL, payload_json TEXT NOT NULL DEFAULT '{}')");
 }
 
 /** What the record types' migration (v51) reads and hangs off on its way to the end of the chain (the
@@ -746,6 +764,8 @@ function v32Fixture(path: string): void {
   db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
   db.exec(V32_REWIND_SCHEMA);
   stubActivitySources(db);
+  stubDispatcherSource(db);
+  stubEventsTypeSource(db);
   for (let v = 1; v <= 32; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   db.prepare("INSERT INTO spaces (id) VALUES ('sp1')").run();
   db.prepare("INSERT INTO environments (id) VALUES ('env1')").run();
@@ -867,6 +887,8 @@ function v34Fixture(path: string): void {
   db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
   db.exec(V34_HISTORY_SCHEMA);
   stubActivitySources(db);
+  stubDispatcherSource(db);
+  stubEventsTypeSource(db);
   for (let v = 1; v <= 34; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   const profile = db.prepare("INSERT INTO profiles VALUES (?, ?, 'user', '#000000', 0, 1, 1)");
   profile.run("p1", "Work");
@@ -969,6 +991,8 @@ function v35Fixture(path: string): void {
   db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
   db.exec(V35_FAVICON_SCHEMA);
   stubActivitySources(db);
+  stubDispatcherSource(db);
+  stubEventsTypeSource(db);
   for (let v = 1; v <= 35; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   const profile = db.prepare("INSERT INTO profiles VALUES (?, ?, 'user', '#000000', 0, 1, 1)");
   profile.run("p1", "Work");
@@ -1058,6 +1082,8 @@ function v36Fixture(path: string): void {
   db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
   db.exec(V36_PROFILES_SCHEMA);
   stubActivitySources(db);
+  stubDispatcherSource(db);
+  stubEventsTypeSource(db);
   for (let v = 1; v <= 36; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   const profile = db.prepare("INSERT INTO profiles VALUES (?, ?, 'user', '#000000', ?, ?, 1)");
   profile.run("pSchool", "School", 1, 5);
@@ -1125,6 +1151,8 @@ describe("migration v37 — a browser partition per profile", () => {
     db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
     db.exec(V36_PROFILES_SCHEMA);
     stubActivitySources(db);
+    stubDispatcherSource(db);
+    stubEventsTypeSource(db);
     for (let v = 1; v <= 36; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
     db.close();
     const fresh = openDatabase(p);
@@ -1180,6 +1208,8 @@ function v37Fixture(path: string): void {
   db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
   db.exec(V37_SCHEDULED_SCHEMA);
   stubActivitySources(db);
+  stubDispatcherSource(db);
+  stubEventsTypeSource(db);
   for (let v = 1; v <= 37; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   db.prepare("INSERT INTO spaces (id) VALUES ('sp1')").run();
   db.prepare(`INSERT INTO schedules (id, space_id, title, goal, cron, enabled, constraints_json, next_run_at, last_run_at, last_run_id, last_skipped_at, created_at, updated_at)
@@ -1298,6 +1328,8 @@ function v38Fixture(path: string): void {
   db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
   db.exec(V38_SESSIONS_SCHEMA);
   stubActivitySources(db);
+  stubDispatcherSource(db);
+  stubEventsTypeSource(db);
   for (let v = 1; v <= 38; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   db.prepare("INSERT INTO sessions (id, title) VALUES ('sess1', 'Charts'), ('sess2', 'Other')").run();
   db.close();
@@ -1377,6 +1409,8 @@ function v39Fixture(path: string): void {
   db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
   db.exec(V39_PROFILES_SCHEMA);
   stubActivitySources(db);
+  stubDispatcherSource(db);
+  stubEventsTypeSource(db);
   for (let v = 1; v <= LIBRARY_FILES_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   db.prepare(`INSERT INTO profiles (id, name, icon, color, sort_order, created_at, updated_at, browser_partition)
     VALUES ('pWork', 'Work', 'briefcase', '#3b82f6', 0, 1, 1, 'persist:browser'), ('pHome', 'Home', 'house', '#22c55e', 1, 2, 2, 'persist:browser-pHome')`).run();
@@ -1484,6 +1518,8 @@ function v40Fixture(path: string): void {
   db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
   db.exec(V40_EVENTS_SCHEMA);
   stubActivitySources(db);
+  stubDispatcherSource(db);
+  stubEventsTypeSource(db);
   for (let v = 1; v <= SAVED_TURNS_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   db.prepare(`INSERT INTO profiles (id, name, icon, color, sort_order, created_at, updated_at, browser_partition)
     VALUES ('pWork', 'Work', 'briefcase', '#3b82f6', 0, 1, 1, 'persist:browser')`).run();
@@ -1638,6 +1674,8 @@ function v42Fixture(path: string): void {
   db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
   db.exec(V42_TEAMS_SCHEMA);
   stubActivitySources(db);
+  stubDispatcherSource(db);
+  stubEventsTypeSource(db);
   for (let v = 1; v <= TEAM_ROLES_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   db.prepare("INSERT INTO spaces (id) VALUES ('sp1'), ('sp2')").run();
   db.prepare(`INSERT INTO schedules (id, space_id, title, goal, cron, enabled, constraints_json, next_run_at, last_run_at, last_run_id, last_skipped_at, created_at, updated_at)
@@ -1774,6 +1812,8 @@ function teamRolesFixture(path: string, through: number, extra = ""): void {
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
   db.exec(V45_TEAM_ROLES_SCHEMA + extra);
+  stubDispatcherSource(db);
+  stubEventsTypeSource(db);
   for (let v = 1; v <= through; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   db.prepare("INSERT INTO spaces (id) VALUES ('sp1'), ('sp2')").run();
   db.prepare(`INSERT INTO team_roles (id, space_id, name, brief, realmite_json, agent_kind, wake_on_review, week_budget_usd, created_at, updated_at)
@@ -1876,6 +1916,8 @@ function v45Fixture(path: string): void {
   const db = new DatabaseSync(path);
   db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
   db.exec(V45_SESSIONS_SCHEMA);
+  stubDispatcherSource(db);
+  stubEventsTypeSource(db);
   for (let v = 1; v <= ACTIVITY_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   const session = db.prepare(`INSERT INTO sessions (id, space_id, agent_kind, status, title, last_event_seq, created_at, updated_at, environment_id)
     VALUES (?, 'sp1', 'claude', 'idle', ?, 0, ?, ?, 'env1')`);
@@ -2054,6 +2096,8 @@ function beforeRemoteDevices(path: string): void {
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
   db.exec(BEFORE_REMOTE_DEVICES);
+  stubDispatcherSource(db);
+  stubEventsTypeSource(db);
   for (let v = 1; v <= REMOTE_DEVICES_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   db.prepare("INSERT INTO settings (key, value_json) VALUES ('power.preventSleep', 'true'), ('notifications.relay.iphone', 'false')").run();
   db.prepare("INSERT INTO sessions (id, title) VALUES ('sess1', 'Org access')").run();
@@ -2176,6 +2220,8 @@ describe("the memory_learned migration — how far Realm has read each session f
     db.exec("PRAGMA foreign_keys = ON;");
     db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
     db.exec(BEFORE_MEMORY_LEARNED);
+    stubDispatcherSource(db);
+    stubEventsTypeSource(db);
     for (let v = 1; v <= MEMORY_LEARNED_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
     db.prepare("INSERT INTO settings (key, value_json) VALUES ('memory.learning:p1', 'false')").run();
     db.prepare("INSERT INTO sessions (id, title) VALUES ('sess1', 'Billing'), ('sess2', 'Docs')").run();
@@ -2324,6 +2370,8 @@ describe("the space_team_access migration — one Team access mode per space", (
     db.exec("PRAGMA foreign_keys = ON;");
     db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
     db.exec(BEFORE_TEAM_ACCESS);
+    stubDispatcherSource(db);
+    stubEventsTypeSource(db);
     for (let v = 1; v <= TEAM_ACCESS_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
     db.exec(`INSERT INTO spaces (id, profile_id, name, icon, sort_order, folder_path, created_at, updated_at) VALUES ('sp1', 'p1', 'API', 'f', 0, '/tmp/api', 1, 1), ('sp2', 'p1', 'Web', 'f', 1, '/tmp/web', 1, 1);
       INSERT INTO team_roles (id, space_id, name, permission_mode, handle) VALUES ('r1', 'sp1', 'CTO', 'acceptEdits', 'cto');
@@ -2399,6 +2447,8 @@ describe("the schedule-mode migration — what an existing scheduled task runs i
     db.exec("PRAGMA foreign_keys = ON;");
     db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
     db.exec(BEFORE_SCHEDULE_MODE);
+    stubDispatcherSource(db);
+    stubEventsTypeSource(db);
     for (let v = 1; v <= SCHEDULE_MODE_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
     db.exec(`INSERT INTO spaces (id) VALUES ('sp1');
       INSERT INTO schedules (id, space_id, title, goal, cron, created_at, updated_at, role_id) VALUES
@@ -2458,6 +2508,8 @@ describe("the schedule-zone migration — the zone a schedule is computed in, an
     db.exec("PRAGMA foreign_keys = ON;");
     db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
     db.exec(BEFORE_SCHEDULE_ZONE);
+    stubDispatcherSource(db);
+    stubEventsTypeSource(db);
     for (let v = 1; v <= SCHEDULE_ZONE_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
     db.exec(`INSERT INTO spaces (id) VALUES ('sp1');
       INSERT INTO schedules (id, space_id, title, goal, cron, next_run_at, last_run_at, created_at, updated_at, role_id, permission_mode) VALUES
@@ -2468,8 +2520,8 @@ describe("the schedule-zone migration — the zone a schedule is computed in, an
   };
   const zones = (db: DatabaseSync) => db.prepare("SELECT id, next_run_at, time_zone, last_slot FROM schedules ORDER BY id").all();
 
-  it("is followed only by the compact-window and double-tap side migrations, and a home one short of it reaches the end", () => {
-    expect(SCHEDULE_ZONE_AT).toBe(migrations.length - 3);
+  it("is followed only by the compact-window, double-tap side, schedule-maker and event-retention migrations, and a home one short of it reaches the end", () => {
+    expect(SCHEDULE_ZONE_AT).toBe(SCHEDULE_MAKER_AT - 3);
     const { db } = migrated();
     expect((db.prepare("SELECT MAX(version) AS v FROM schema_version").get() as { v: number }).v).toBe(migrations.length);
     db.close();
@@ -2522,6 +2574,8 @@ describe("the compact-window migration — the window a teammate's chat is compa
     db.exec("PRAGMA foreign_keys = ON;");
     db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
     db.exec(BEFORE_COMPACT_WINDOW);
+    stubDispatcherSource(db);
+    stubEventsTypeSource(db);
     for (let v = 1; v <= COMPACT_WINDOW_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
     db.exec(`INSERT INTO spaces (id) VALUES ('sp1');
       INSERT INTO team_roles (id, space_id, name, brief, model, permission_mode, handle, home_session_id, created_at, updated_at)
@@ -2530,8 +2584,8 @@ describe("the compact-window migration — the window a teammate's chat is compa
     return { p, db: openDatabase(p) };
   };
 
-  it("comes after the schedule zone, followed only by the double-tap side, and a home one short of it reaches the end", () => {
-    expect(COMPACT_WINDOW_AT).toBe(migrations.length - 2);
+  it("comes after the schedule zone, followed only by the double-tap side, schedule-maker and event-retention migrations, and a home one short of it reaches the end", () => {
+    expect(COMPACT_WINDOW_AT).toBe(SCHEDULE_MAKER_AT - 2);
     expect(COMPACT_WINDOW_AT).toBe(SCHEDULE_ZONE_AT + 1);
     const { db } = migrated();
     expect((db.prepare("SELECT MAX(version) AS v FROM schema_version").get() as { v: number }).v).toBe(migrations.length);
@@ -2572,6 +2626,8 @@ describe("the double-tap side migration: Left for a home that never chose, Eithe
     db.exec("PRAGMA foreign_keys = ON;");
     db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
     db.exec(BEFORE_DOUBLE_TAP_SIDE);
+    stubDispatcherSource(db);
+    stubEventsTypeSource(db);
     for (let v = 1; v <= DOUBLE_TAP_SIDE_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
     for (const [key, json] of Object.entries(settings)) db.prepare("INSERT INTO settings (key, value_json) VALUES (?, ?)").run(key, json);
     db.close();
@@ -2579,8 +2635,8 @@ describe("the double-tap side migration: Left for a home that never chose, Eithe
   };
   const side = (db: DatabaseSync) => (db.prepare("SELECT value_json FROM settings WHERE key = 'keys.doubleTapSide'").get() as { value_json: string } | undefined)?.value_json;
 
-  it("is appended at the end of the chain, after the compact window, and a home one short of it reaches the end", () => {
-    expect(DOUBLE_TAP_SIDE_AT).toBe(migrations.length - 1);
+  it("comes after the compact window, followed only by the schedule-maker and event-retention migrations, and a home one short of it reaches the end", () => {
+    expect(DOUBLE_TAP_SIDE_AT).toBe(SCHEDULE_MAKER_AT - 1);
     expect(DOUBLE_TAP_SIDE_AT).toBe(COMPACT_WINDOW_AT + 1);
     const { db } = migrated({});
     expect((db.prepare("SELECT MAX(version) AS v FROM schema_version").get() as { v: number }).v).toBe(migrations.length);
@@ -2614,6 +2670,297 @@ describe("the double-tap side migration: Left for a home that never chose, Eithe
     const again = openDatabase(p);
     expect((again.prepare("SELECT COUNT(*) AS n FROM schema_version").get() as { n: number }).n).toBe(migrations.length);
     expect(side(again)).toBe('"left"');
+    again.close();
+  });
+});
+
+/** The schedules table as it shipped before the schedule-maker migration, written out by hand. */
+const BEFORE_SCHEDULE_MAKER = `
+-- Every home has it (v1).
+CREATE TABLE settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
+CREATE TABLE spaces (id TEXT PRIMARY KEY);
+CREATE TABLE schedules (id TEXT PRIMARY KEY, space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  title TEXT NOT NULL, goal TEXT NOT NULL, cron TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, constraints_json TEXT,
+  next_run_at INTEGER, last_run_at INTEGER, last_run_id TEXT, last_skipped_at INTEGER,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  new_session_per_run INTEGER NOT NULL DEFAULT 1, archive_succeeded INTEGER NOT NULL DEFAULT 0, role_id TEXT,
+  permission_mode TEXT, time_zone TEXT, last_slot TEXT);
+`;
+const SCHEDULE_MAKER_AT = migrations.findIndex((m) => m.includes("ALTER TABLE schedules ADD COLUMN created_by_session"));
+
+describe("the schedule-maker migration: the session whose agent made a schedule", () => {
+  const migrated = () => {
+    const p = join(tempDir("realm-db-"), "realm.db");
+    const db = new DatabaseSync(p);
+    db.exec("PRAGMA foreign_keys = ON;");
+    db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
+    db.exec(BEFORE_SCHEDULE_MAKER);
+    stubDispatcherSource(db);
+    stubEventsTypeSource(db);
+    for (let v = 1; v <= SCHEDULE_MAKER_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
+    db.exec(`INSERT INTO spaces (id) VALUES ('sp1');
+      INSERT INTO schedules (id, space_id, title, goal, cron, next_run_at, created_at, updated_at, role_id, permission_mode, time_zone) VALUES
+        ('invoice', 'sp1', 'Persona invoice', 'Send it.', '0 9 30 11 *', 2000, 10, 10, NULL, 'bypassPermissions', 'America/Los_Angeles'),
+        ('clock', 'sp1', 'Scout', 'Check in.', '0 * * * *', 3000, 30, 30, 'role-1', NULL, NULL);`);
+    db.close();
+    return { p, db: openDatabase(p) };
+  };
+  const makers = (db: DatabaseSync) => db.prepare("SELECT id, title, next_run_at, permission_mode, created_by_session FROM schedules ORDER BY id").all();
+
+  it("comes after the double-tap side, followed only by the event-retention migration, and a home one short of it reaches the end", () => {
+    expect(SCHEDULE_MAKER_AT).toBe(EVENT_RETENTION_AT - 1);
+    expect(SCHEDULE_MAKER_AT).toBe(DOUBLE_TAP_SIDE_AT + 1);
+    const { db } = migrated();
+    expect((db.prepare("SELECT MAX(version) AS v FROM schema_version").get() as { v: number }).v).toBe(migrations.length);
+    db.close();
+  });
+
+  it("reads every existing schedule as the person's (NULL), and leaves the rest of its row as it was", () => {
+    const { db } = migrated();
+    expect(makers(db)).toEqual([
+      { id: "clock", title: "Scout", next_run_at: 3000, permission_mode: null, created_by_session: null },
+      { id: "invoice", title: "Persona invoice", next_run_at: 2000, permission_mode: "bypassPermissions", created_by_session: null },
+    ]);
+    db.close();
+  });
+
+  it("is idempotent: reopening re-runs nothing and keeps a maker that was recorded", () => {
+    const { p, db } = migrated();
+    db.prepare("UPDATE schedules SET created_by_session = 'sess-1' WHERE id = 'invoice'").run();
+    db.close();
+    const again = openDatabase(p);
+    expect((again.prepare("SELECT COUNT(*) AS n FROM schema_version").get() as { n: number }).n).toBe(migrations.length);
+    expect(() => again.exec(migrations[SCHEDULE_MAKER_AT]!)).toThrow();
+    expect(again.prepare("SELECT created_by_session FROM schedules WHERE id = 'invoice'").get()).toEqual({ created_by_session: "sess-1" });
+    again.close();
+  });
+});
+
+/** The tables event retention reads, as a home one short of its migration has them: written out by
+ *  hand, never replayed from `migrations`. */
+const BEFORE_EVENT_RETENTION = `
+CREATE TABLE settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
+CREATE TABLE spaces (id TEXT PRIMARY KEY);
+CREATE TABLE items (id TEXT PRIMARY KEY, space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL, title TEXT NOT NULL, sort_order INTEGER NOT NULL, pinned INTEGER NOT NULL DEFAULT 0,
+  ref_id TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE sessions (id TEXT PRIMARY KEY, space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  status TEXT NOT NULL, provider_session_id TEXT, title TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  activity_at INTEGER NOT NULL DEFAULT 0, teammate_home INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE session_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  ts INTEGER NOT NULL, type TEXT NOT NULL, payload_json TEXT NOT NULL);
+CREATE TABLE event_tool_names (seq INTEGER PRIMARY KEY REFERENCES session_events(seq) ON DELETE CASCADE, tool TEXT NOT NULL);
+`;
+const EVENT_RETENTION_AT = migrations.findIndex((m) => m.includes("CREATE TABLE IF NOT EXISTS event_retention"));
+
+describe("the event-retention migration: a cursor per session for event retention", () => {
+  const migrated = () => {
+    const p = join(tempDir("realm-db-"), "realm.db");
+    const db = new DatabaseSync(p);
+    db.exec("PRAGMA foreign_keys = ON;");
+    db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
+    db.exec(BEFORE_EVENT_RETENTION);
+    stubDispatcherSource(db);
+    stubEventsTypeSource(db);
+    for (let v = 1; v <= EVENT_RETENTION_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
+    db.exec(`INSERT INTO spaces (id) VALUES ('sp1');
+      INSERT INTO sessions (id, space_id, status, title, created_at, updated_at, activity_at) VALUES ('old', 'sp1', 'idle', 'Old', 1, 1, 1);
+      INSERT INTO session_events (session_id, ts, type, payload_json) VALUES ('old', 1, 'user_message', '{"text":"hi"}');`);
+    db.close();
+    return { p, db: openDatabase(p) };
+  };
+
+  it("is appended after the schedule maker, and a home one short of it reaches the end", () => {
+    expect(EVENT_RETENTION_AT).toBeGreaterThan(SCHEDULE_MAKER_AT);
+    const { db } = migrated();
+    expect((db.prepare("SELECT MAX(version) AS v FROM schema_version").get() as { v: number }).v).toBe(migrations.length);
+    db.close();
+  });
+
+  it("starts every session with no cursor, leaves its events as they were, and goes with its session", () => {
+    const { db } = migrated();
+    expect(db.prepare("SELECT * FROM event_retention").all()).toEqual([]);
+    expect(db.prepare("SELECT session_id, type, payload_json FROM session_events").all()).toEqual([{ session_id: "old", type: "user_message", payload_json: '{"text":"hi"}' }]);
+    db.prepare("INSERT INTO event_retention (session_id, through_seq) VALUES ('old', 1)").run();
+    db.prepare("DELETE FROM sessions WHERE id = 'old'").run();
+    expect(db.prepare("SELECT * FROM event_retention").all()).toEqual([]);
+    db.close();
+  });
+
+  it("gives retention the tables it reads: an old session's long tool result is trimmed on a migrated home", () => {
+    const { p, db } = migrated();
+    db.prepare("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES ('old', 1, 'tool_result', ?)")
+      .run(JSON.stringify({ toolUseId: "t", content: "x".repeat(10_000), isError: false }));
+    const r = new EventRetention({ db, dbPath: p, settings: { get: () => 30 }, busy: () => false, freeDiskBytes: () => 0, now: () => 100 * 86_400_000 });
+    expect(r.step()).toMatchObject({ trimmed: 1 });
+    expect(db.prepare("SELECT session_id, through_seq FROM event_retention").all()).toEqual([{ session_id: "old", through_seq: 2 }]);
+    db.close();
+  });
+
+  it("is idempotent: reopening re-runs nothing, the statement is safe to meet twice, and a cursor is kept", () => {
+    const { p, db } = migrated();
+    db.prepare("INSERT INTO event_retention (session_id, through_seq) VALUES ('old', 1)").run();
+    db.close();
+    const again = openDatabase(p);
+    expect((again.prepare("SELECT COUNT(*) AS n FROM schema_version").get() as { n: number }).n).toBe(migrations.length);
+    again.exec(migrations[EVENT_RETENTION_AT]!);
+    expect(again.prepare("SELECT session_id, through_seq FROM event_retention").all()).toEqual([{ session_id: "old", through_seq: 1 }]);
+    again.close();
+  });
+});
+
+/** The sessions table as a home one short of the dispatcher index has it, with a lead's children in
+ *  it: written out by hand, never replayed from `migrations`. */
+const BEFORE_DISPATCHED_BY_INDEX = `
+CREATE TABLE spaces (id TEXT PRIMARY KEY);
+CREATE TABLE sessions (id TEXT PRIMARY KEY, space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  status TEXT NOT NULL, title TEXT NOT NULL, dispatched_by_kind TEXT, dispatched_by_session_id TEXT,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE INDEX sessions_space ON sessions(space_id);
+INSERT INTO spaces (id) VALUES ('sp1');
+INSERT INTO sessions (id, space_id, status, title, dispatched_by_kind, dispatched_by_session_id, created_at, updated_at) VALUES
+  ('lead', 'sp1', 'idle', 'Lead', NULL, NULL, 1, 1),
+  ('kid-a', 'sp1', 'idle', 'A', 'agent_run', 'lead', 2, 2),
+  ('kid-b', 'sp1', 'idle', 'B', 'review', 'lead', 3, 3);
+`;
+const DISPATCHED_BY_INDEX_AT = migrations.findIndex((m) => m.includes("CREATE INDEX IF NOT EXISTS sessions_dispatched_by"));
+
+describe("the dispatcher index: a lead's children found by their dispatcher, newest first", () => {
+  const migrated = () => {
+    const p = join(tempDir("realm-db-"), "realm.db");
+    const db = new DatabaseSync(p);
+    db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
+    db.exec(BEFORE_DISPATCHED_BY_INDEX);
+    stubEventsTypeSource(db);
+    for (let v = 1; v <= DISPATCHED_BY_INDEX_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
+    db.close();
+    return { p, db: openDatabase(p) };
+  };
+  const PAGE = "SELECT id FROM sessions WHERE dispatched_by_session_id = 'lead' ORDER BY created_at DESC, id DESC LIMIT 20";
+
+  it("is appended after event retention, and a home one short of it reaches the end", () => {
+    expect(DISPATCHED_BY_INDEX_AT).toBeGreaterThan(EVENT_RETENTION_AT);
+    const { db } = migrated();
+    expect((db.prepare("SELECT MAX(version) AS v FROM schema_version").get() as { v: number }).v).toBe(migrations.length);
+    db.close();
+  });
+
+  it("reads a lead's children by the index, in order, with no scan and no sort — and leaves the rows as they were", () => {
+    const { db } = migrated();
+    const plan = (db.prepare(`EXPLAIN QUERY PLAN ${PAGE}`).all() as { detail: string }[]).map((r) => r.detail);
+    expect(plan).toEqual([expect.stringContaining("USING COVERING INDEX sessions_dispatched_by (dispatched_by_session_id=?)")]);
+    expect(db.prepare(PAGE).all()).toEqual([{ id: "kid-b" }, { id: "kid-a" }]);
+    db.close();
+  });
+
+  it("is idempotent: reopening re-runs nothing, and the statement is safe to meet twice", () => {
+    const { p, db } = migrated();
+    db.close();
+    const again = openDatabase(p);
+    expect((again.prepare("SELECT COUNT(*) AS n FROM schema_version").get() as { n: number }).n).toBe(migrations.length);
+    again.exec(migrations[DISPATCHED_BY_INDEX_AT]!);
+    expect(again.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'sessions_dispatched_by'").all()).toEqual([{ name: "sessions_dispatched_by" }]);
+    again.close();
+  });
+});
+
+/** The events table as a home one short of the type index has it (after the dispatcher index), with a
+ *  session's events of several types interleaved: written out by hand, never replayed from `migrations`. */
+const BEFORE_EVENTS_TYPE_INDEX = `
+CREATE TABLE spaces (id TEXT PRIMARY KEY);
+CREATE TABLE sessions (id TEXT PRIMARY KEY, space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  status TEXT NOT NULL, title TEXT NOT NULL, dispatched_by_kind TEXT, dispatched_by_session_id TEXT,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE INDEX sessions_space ON sessions(space_id);
+CREATE INDEX sessions_dispatched_by ON sessions(dispatched_by_session_id, created_at, id);
+CREATE TABLE session_events (seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  ts INTEGER NOT NULL, type TEXT NOT NULL, payload_json TEXT NOT NULL);
+CREATE INDEX session_events_session ON session_events(session_id, seq);
+CREATE INDEX session_events_permissions ON session_events(session_id, seq)
+  WHERE type IN ('permission_request', 'permission_response');
+INSERT INTO spaces (id) VALUES ('sp1');
+INSERT INTO sessions (id, space_id, status, title, created_at, updated_at) VALUES ('s1', 'sp1', 'idle', 'One', 1, 1), ('s2', 'sp1', 'idle', 'Two', 1, 1);
+INSERT INTO session_events (session_id, ts, type, payload_json) VALUES
+  ('s1', 1, 'summary', '{"text":"first","throughSeq":0}'),
+  ('s1', 2, 'user_message', '{"text":"hi","attachments":[]}'),
+  ('s1', 3, 'assistant_text', '{"messageId":"m1","text":"one"}'),
+  ('s2', 4, 'summary', '{"text":"other session","throughSeq":0}'),
+  ('s1', 5, 'summary', '{"text":"second","throughSeq":2}'),
+  ('s1', 6, 'assistant_text', '{"messageId":"m2","text":"two"}'),
+  ('s1', 7, 'user_message', '{"text":"again","attachments":[]}');
+`;
+const EVENTS_TYPE_INDEX_AT = migrations.findIndex((m) => m.includes("CREATE INDEX IF NOT EXISTS session_events_type"));
+
+describe("the events type index: a session's events of a type found without reading the rest", () => {
+  const migrated = () => {
+    const p = join(tempDir("realm-db-"), "realm.db");
+    const db = new DatabaseSync(p);
+    db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
+    db.exec(BEFORE_EVENTS_TYPE_INDEX);
+    for (let v = 1; v <= EVENTS_TYPE_INDEX_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
+    db.close();
+    return { p, db: openDatabase(p) };
+  };
+  /** What `read` runs on `db`, each statement's plan: every one the store prepared, as it prepared it. */
+  const plansOf = (db: DatabaseSync, read: (events: SessionEventsStore) => unknown): string[][] => {
+    const prepared: string[] = [];
+    const prepare = db.prepare.bind(db);
+    const spy = Object.create(db) as DatabaseSync;
+    spy.prepare = (sql: string) => { prepared.push(sql); return prepare(sql); };
+    read(new SessionEventsStore(spy));
+    return prepared.map((sql) => (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[]).map((r) => r.detail));
+  };
+  const readsByType = (plan: string[]) => {
+    const onEvents = plan.filter((d) => /\bsession_events\b/.test(d) && !d.includes("INTEGER PRIMARY KEY"));
+    return onEvents.length > 0 && onEvents.every((d) => d.includes("INDEX session_events_type (session_id=? AND type=?"));
+  };
+
+  it("is appended after the dispatcher index, and a home one short of it reaches the end", () => {
+    expect(EVENTS_TYPE_INDEX_AT).toBeGreaterThan(DISPATCHED_BY_INDEX_AT);
+    const { db } = migrated();
+    expect((db.prepare("SELECT MAX(version) AS v FROM schema_version").get() as { v: number }).v).toBe(migrations.length);
+    db.close();
+  });
+
+  it("reads lastOfType and lastOfTypes by the index, one range per type, and returns what they did before", () => {
+    const { db } = migrated();
+    const [one] = plansOf(db, (e) => e.lastOfType("s1", "summary"));
+    expect(readsByType(one!)).toBe(true);
+    const [several] = plansOf(db, (e) => e.lastOfTypes("s1", ["summary", "user_message"]));
+    expect(readsByType(several!)).toBe(true);
+    expect(several!.some((d) => d.includes("session_events_session"))).toBe(false);
+    const events = new SessionEventsStore(db);
+    expect(events.lastOfType("s1", "summary")).toMatchObject({ type: "summary", ts: 5 });
+    expect(events.lastOfTypes("s1", ["summary", "user_message"])).toMatchObject({ type: "user_message", ts: 7 });
+    expect(events.lastOfTypes("s1", ["summary", "assistant_text"])).toMatchObject({ type: "assistant_text", ts: 6 });
+    db.close();
+  });
+
+  it("reads a session's events of several types a page at a time by the index, either way, in seq order", () => {
+    const { db } = migrated();
+    for (const plan of plansOf(db, (e) => e.listBefore("s1", Number.MAX_SAFE_INTEGER, 2, ["summary", "assistant_text"]))) expect(readsByType(plan)).toBe(true);
+    for (const plan of plansOf(db, (e) => e.listOfTypes("s1", ["summary", "user_message"], { limit: 2 }))) expect(readsByType(plan)).toBe(true);
+    const events = new SessionEventsStore(db);
+    const ts = (rows: { event: { ts: number } }[]) => rows.map((r) => r.event.ts);
+    expect(ts(events.listBefore("s1", Number.MAX_SAFE_INTEGER, 2, ["summary", "assistant_text"]))).toEqual([5, 6]);
+    expect(ts(events.listBefore("s1", 5, 2, ["summary", "assistant_text"]))).toEqual([1, 3]);
+    expect(ts(events.listBefore("s1", 5, 9, ["summary", "assistant_text"]))).toEqual([1, 3]);
+    expect(ts(events.listOfTypes("s1", ["summary", "user_message"], { limit: 2 }))).toEqual([5, 7]);
+    expect(ts(events.listOfTypes("s1", ["summary", "user_message"], { afterSeq: 1, limit: 2 }))).toEqual([2, 5]);
+    expect(ts(events.listOfTypes("s1", ["summary", "user_message"], { afterSeq: 0, limit: 9 }))).toEqual([1, 2, 5, 7]);
+    expect(ts(events.listBefore("s1", Number.MAX_SAFE_INTEGER, 2, ["summary", "summary", "assistant_text"]))).toEqual([5, 6]);
+    db.close();
+  });
+
+  it("is idempotent: reopening re-runs nothing, and the statement is safe to meet twice", () => {
+    const { p, db } = migrated();
+    db.close();
+    const again = openDatabase(p);
+    expect((again.prepare("SELECT COUNT(*) AS n FROM schema_version").get() as { n: number }).n).toBe(migrations.length);
+    again.exec(migrations[EVENTS_TYPE_INDEX_AT]!);
+    expect(again.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'session_events_type'").all()).toEqual([{ name: "session_events_type" }]);
+    expect((again.prepare("SELECT COUNT(*) AS n FROM session_events").get() as { n: number }).n).toBe(7);
     again.close();
   });
 });

@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PermissionCard } from "./PermissionCard";
+import { toolSummary } from "./tool-summary";
 import type { PendingPermission } from "./transcript-model";
 
 /**
@@ -72,6 +73,64 @@ describe("PermissionCard options", () => {
   });
 });
 
+describe("a password fill while agent sign-ins are off", () => {
+  const offer = { toolName: "browser_fill_credential", title: "Fill", input: { origin: "https://example.com", page: "https://example.com", offersSignins: true } };
+  const saved = window.realm;
+  afterEach(() => { (window as unknown as { realm: unknown }).realm = saved; });
+  /** Settings' own IPC to main's switch, stood in. */
+  function bridge(answer: () => Promise<unknown>) {
+    const sets: boolean[] = [];
+    const codes: boolean[] = [];
+    (window as unknown as { realm: unknown }).realm = { ...saved, credentials: {
+      setSignins: async (on: boolean) => { sets.push(on); return answer(); },
+      setCodes: async (on: boolean) => { codes.push(on); return { enabled: on, sources: null }; },
+    } };
+    return { sets, codes };
+  }
+
+  it("offers Allow once, Turn on sign-ins and Deny", () => {
+    expect(labels(card(offer).options)).toEqual(["Allow once", "Turn on sign-ins", "Deny"]);
+  });
+
+  it("turns sign-ins on in main first, then answers Allow once, so the fill needs no second card", async () => {
+    // THE MUTANT: answering before main's switch is on, or never answering after it.
+    const { sets } = bridge(async () => ({ enabled: true, fills: [] }));
+    const { options, decided } = card(offer);
+    fireEvent.click(options[1]!);
+    expect(decided).toEqual([]);
+    await waitFor(() => expect(decided).toEqual(["allow"]));
+    expect(sets).toEqual([true]);
+  });
+
+  it("turns Security codes on too, as the Settings switch does", async () => {
+    // THE MUTANT: the card turning on sign-ins alone, leaving the codes a sign-in's second step needs off.
+    const { codes } = bridge(async () => ({ enabled: true, fills: [] }));
+    const { options, decided } = card(offer);
+    fireEvent.click(options[1]!);
+    await waitFor(() => expect(decided).toEqual(["allow"]));
+    expect(codes).toEqual([true]);
+  });
+
+  it("answers nothing when main did not turn sign-ins on, and says so", async () => {
+    bridge(async () => null);
+    const { options, decided, root } = card(offer);
+    fireEvent.keyDown(root, { key: "Enter", shiftKey: true });
+    expect(await within(root).findByRole("alert")).toHaveTextContent("Realm couldn't turn on sign-ins");
+    expect(decided).toEqual([]);
+    fireEvent.click(options[0]!);
+    expect(decided).toEqual(["allow"]);
+  });
+});
+
+describe("the invitation to turn agent sign-ins on", () => {
+  it("opens Settings or goes away, and has no Allow to give", () => {
+    const { options, decided } = card({ toolName: "agent_signins", title: "Let agents finish sign-ins? Opens Settings", input: { opens: "settings:signins" } });
+    expect(labels(options)).toEqual(["Open Settings", "Not now"]);
+    fireEvent.click(options[1]!);
+    expect(decided).toEqual(["deny"]);
+  });
+});
+
 describe("the simulator input card", () => {
   it("shows the step it was raised by as the agent's intent, under a title naming the device and the session", () => {
     // One card covers the rest of the session on the device, so the step that raised it is the only
@@ -112,5 +171,105 @@ describe("what the card says, and how many times", () => {
   it("keeps the one-line summary for a tool the card has no drawing for", () => {
     render(<PermissionCard permission={{ requestId: "r2", toolName: "mcp__x__thing", input: { q: "a" }, title: "Allow thing?" }} onDecide={() => {}} />);
     expect(document.querySelector(".permission-tool")).not.toBeNull();
+  });
+});
+
+describe("a browser card beside its tool's name", () => {
+  /* Each input is the shape `apps/server/src/browsers/agent-tools.ts` gates with, pane id included.
+     The raw payload under the closed Input fold is the checking copy and keeps the id. */
+  const PANE = "01M8F4C5A1M26Z535YNGDEJ73J";
+  const site = "https://accounts.example.com";
+  const cards: [string, Record<string, unknown>, string][] = [
+    ["browser_open", { url: `${site}/login` }, `${site}/login`],
+    ["browser_navigate", { browserId: PANE, url: `${site}/login` }, `${site}/login`],
+    ["browser_act", { browserId: PANE, action: { kind: "click", ref: 11 } }, ""],
+    ["browser_do", { browserId: PANE, intent: "open the sign-in form", path: ["Sign in"] }, "open the sign-in form"],
+    ["browser_fill_credential", { browserId: PANE, ref: 7, origin: site, username: "alex@example.com", label: "Example", page: site }, "accounts.example.com"],
+    ["browser_fill_credential", { browserId: PANE, ref: 7, origin: site, username: "alex@example.com", label: "Example", generate: true, always: false }, "accounts.example.com"],
+    ["browser_fill_code", { browserId: PANE, ref: 7, origin: site, always: false }, "accounts.example.com"],
+    ["browser_download", { browserId: PANE, ref: 11 }, ""],
+    ["browser_dismiss_dialog", { browserId: PANE }, ""],
+    ["browser_batch", { actions: [{ tool: "browser_act", arguments: { browserId: PANE, action: { kind: "click", ref: 11 } } }] }, ""],
+  ];
+
+  it("names the address, the intent or the site, never the pane's id", () => {
+    for (const [toolName, input, summary] of cards) {
+      const { root } = card({ toolName, input, title: `Card for ${toolName}` });
+      const shown = root.cloneNode(true) as HTMLElement;
+      shown.querySelector(".permission-details")!.remove();
+      expect(shown.textContent, toolName).not.toContain(PANE);
+      expect(root.querySelector(".permission-tool code")?.textContent ?? "", toolName).toBe(summary);
+      cleanup();
+    }
+  });
+
+  it("names the site once, in the title, when the title already says it", () => {
+    const { root } = card({
+      toolName: "browser_fill_credential", input: cards[4]![1],
+      title: "Fill the saved sign-in for https://accounts.example.com (alex@example.com) into the page on accounts.example.com",
+    });
+    expect(root.querySelector(".permission-tool")!.textContent).toBe("browser_fill_credential");
+  });
+
+  it("keeps the summary on a card that is not the browser's, even when its title contains it", () => {
+    const { root } = card({ toolName: "mcp__linear__save_issue", input: { team: "lead" }, title: "Allow mcp__linear__save_issue for the lead team?" });
+    expect(root.querySelector(".permission-tool code")?.textContent).toBe("lead");
+  });
+
+  it("keeps the pane's id out of an upload's drawn card too", () => {
+    const { root } = card({ toolName: "browser_upload", title: "Upload", input: { browserId: PANE, ref: 11, origin: "accounts.example.com", element: "Avatar", files: [{ name: "me.png", size: "1 KB" }] } });
+    const shown = root.cloneNode(true) as HTMLElement;
+    shown.querySelector(".permission-details")!.remove();
+    expect(shown.textContent).not.toContain(PANE);
+  });
+
+  it("names no pane on a transcript row either, where the name arrives through the gateway", () => {
+    for (const tool of ["browser_snapshot", "browser_read", "browser_screenshot", "browser_credentials", "browser_act"]) {
+      expect(toolSummary(`mcp__realm__realm-browser__${tool}`, { browserId: PANE, kind: "text" }), tool).toBe("");
+    }
+    expect(toolSummary("mcp__realm__realm-browser__browser_navigate", { browserId: PANE, url: `${site}/next` })).toBe(`${site}/next`);
+    // Another server's browser_ tool is not Realm's, and keeps the ordinary summary.
+    expect(toolSummary("mcp__playwright__browser_click", { element: "Submit" })).toBe("Submit");
+  });
+});
+
+describe("a simulator card beside its tool's name", () => {
+  /* Each input is the shape `apps/server/src/simulators/agent-tools.ts` gates with, pane id and udid
+     included. The raw payload under the closed Input fold is the checking copy and keeps them. */
+  const PANE = "01M8F4C5A1M26Z535YNGDEJ73J";
+  const UDID = "A1B2C3D4-0000-1111-2222-333344445555";
+  const cards: [string, Record<string, unknown>, string, string][] = [
+    ["simulator_open", { udid: UDID, name: "iPhone 17 Pro", runtime: "iOS 27.0" }, "Open iPhone 17 Pro (iOS 27.0) in a simulator pane", ""],
+    ["simulator_open", { udid: UDID, name: "iPhone 17 Pro", runtime: "iOS 27.0" }, "Open a device", "iPhone 17 Pro"],
+    ["simulator_install", { simulatorId: PANE, path: "/tmp/build/Acme.app" }, "Install Acme.app on iPhone 17 Pro", "/tmp/build/Acme.app"],
+    ["simulator_launch", { simulatorId: PANE, bundleId: "com.acme.app" }, "Launch com.acme.app on iPhone 17 Pro", ""],
+    ["simulator_launch", { simulatorId: PANE, bundleId: "com.acme.app" }, "Launch an app", "com.acme.app"],
+    ["simulator_open_url", { simulatorId: PANE, url: "myapp://settings" }, "Open a link on iPhone 17 Pro", "myapp://settings"],
+    ["simulator_tap", { intent: "open the Wi-Fi settings", device: "iPhone 17 Pro", x: 10, y: 20 }, "Tap, swipe and type on iPhone 17 Pro for the rest of this session", "open the Wi-Fi settings"],
+    ["simulator_do", { intent: "find the iOS version", device: "iPhone 17 Pro", path: ["General", "About"] }, "Tap, swipe and type on iPhone 17 Pro for the rest of this session", "find the iOS version"],
+  ];
+
+  it("names the step, the app, the address or the device, never the pane's id or the udid", () => {
+    for (const [toolName, input, title, summary] of cards) {
+      const { root } = card({ toolName, input, title });
+      const shown = root.cloneNode(true) as HTMLElement;
+      shown.querySelector(".permission-details")!.remove();
+      expect(shown.textContent, toolName).not.toContain(PANE);
+      expect(shown.textContent, toolName).not.toContain(UDID);
+      expect(root.querySelector(".permission-tool code")?.textContent ?? "", `${toolName}: ${title}`).toBe(summary);
+      cleanup();
+    }
+  });
+
+  it("names no id on a transcript row either, where the name arrives through the gateway", () => {
+    const rows: [string, Record<string, unknown>, string][] = [
+      ["simulator_open", { udid: UDID }, ""],
+      ["simulator_screenshot", { simulatorId: PANE, save: true }, ""],
+      ["simulator_elements", { simulatorId: PANE, offset: 0 }, ""],
+      ["simulator_apps", { simulatorId: PANE }, ""],
+      ["simulator_launch", { simulatorId: PANE, bundleId: "com.acme.app" }, "com.acme.app"],
+      ["simulator_swipe", { simulatorId: PANE, intent: "scroll to the end", direction: "up" }, "scroll to the end"],
+    ];
+    for (const [tool, input, want] of rows) expect(toolSummary(`mcp__realm__realm-simulator__${tool}`, input), tool).toBe(want);
   });
 });

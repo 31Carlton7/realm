@@ -1,10 +1,10 @@
-import type { DispatchKind, Item, Session, SessionStatus, Space } from "@realm/contracts";
+import type { DispatchKind, Item, Session, SessionListRow, SessionStatus, Space } from "@realm/contracts";
 
 /**
  * Needs you (Plan 27): what waits on an answer, across every space and every profile.
  *
  * Two readers draw this list. The desktop's sidebar builds the input from its store; realm-server
- * builds the same input from `sessions.listAll`, `items.listAll`, `spaces.list` and the quick chat's
+ * builds the same input from `sessions.listAllFull`, `items.listAll`, `spaces.list` and the quick chat's
  * setting, and answers Realm Mobile's `home.get` with it (Plan 28). One rule, so the phone's list is
  * the sidebar's by construction rather than by a copy kept in step.
  */
@@ -16,13 +16,17 @@ export type NeedsYouState = {
   /** The profile a window shows. Its own lists (`items`, `sessions`) carry every space of it; a
    *  reader with no window (the server) passes null and puts everything in `allItems`. */
   activeProfileId: string | null;
-  /** Every space of the window's profile, as the window holds them, archived rows included. */
+  /** The spaces of the window's profile it has read, as the window holds them, archived rows included. */
   items: readonly Item[];
+  /** Which spaces of the window's profile `items` holds. A space it has not read yet is drawn from
+   *  `allItems`, as another profile's is. Absent: every space of the profile. */
+  heldSpaces?: readonly string[];
   /** Every space's items, as `items.listAll` answers: archived rows are already left out. */
   allItems: readonly Item[];
   /** The active space's session rows (fresher than `allSessions` for that space). */
   sessions: Readonly<Record<string, Session>>;
-  allSessions: Readonly<Record<string, Session>>;
+  /** Every session in the home, as `sessions.listAll` lists it. */
+  allSessions: Readonly<Record<string, SessionListRow>>;
   sessionStatus: Readonly<Record<string, SessionStatus>>;
   sessionSpace: Readonly<Record<string, string>>;
   /** When each session's status last moved: how long Needs you has waited. Never an order. */
@@ -42,12 +46,12 @@ export function quickChatIdOf(value: unknown): string | null {
 }
 
 /** The session row the window holds for `id`: the active space's copy first, it is the fresher. */
-export function sessionOf(s: Pick<NeedsYouState, "sessions" | "allSessions">, id: string): Session | undefined {
+export function sessionOf(s: Pick<NeedsYouState, "sessions" | "allSessions">, id: string): SessionListRow | undefined {
   return s.sessions[id] ?? s.allSessions[id];
 }
 
 /** Where a session lives: the live map wins over the row, which may predate a move. */
-export function spaceOfSession(s: Pick<NeedsYouState, "sessionSpace">, session: Session): string {
+export function spaceOfSession(s: Pick<NeedsYouState, "sessionSpace">, session: SessionListRow): string {
   return s.sessionSpace[session.id] ?? session.spaceId;
 }
 
@@ -107,8 +111,8 @@ const MAX_HOPS = 4;
 
 /** The session a sub-agent's chain of leads ends at — the one the person started — or null when
  *  this window does not hold a link in the chain. A session that is nobody's sub-agent is its own. */
-export function rootLeadOf(s: Pick<NeedsYouState, "sessions" | "allSessions">, session: Session): string | null {
-  let at: Session | undefined = session;
+export function rootLeadOf(s: Pick<NeedsYouState, "sessions" | "allSessions">, session: SessionListRow): string | null {
+  let at: SessionListRow | undefined = session;
   for (let hop = 0; hop < MAX_HOPS && isChild(at); hop++) {
     const lead: string | null | undefined = at!.dispatchedBy?.sessionId;
     at = lead ? sessionOf(s, lead) : undefined;
@@ -117,12 +121,17 @@ export function rootLeadOf(s: Pick<NeedsYouState, "sessions" | "allSessions">, s
   return isChild(at) ? null : at!.id;
 }
 
-/** Every live item the window knows of, each once. The window's own list carries every space of its
- *  profile (there is no room any more) and is the fresher of the two, so for those spaces it alone
- *  is trusted — a stale `allItems` copy of a row this window has since deleted must not come back.
- *  `allItems` adds the other profiles' spaces. Archived rows are not live. */
-export function liveItems(s: Pick<NeedsYouState, "spaces" | "activeProfileId" | "items" | "allItems">): Item[] {
-  const mine = new Set(s.spaces.filter((sp) => sp.profileId === s.activeProfileId).map((sp) => sp.id));
+/** The spaces whose rows come from the window's own `items`; every other space's come from `allItems`. */
+function heldSpaceIds(s: Pick<NeedsYouState, "spaces" | "activeProfileId" | "heldSpaces">): Set<string> {
+  return new Set(s.heldSpaces ?? s.spaces.filter((sp) => sp.profileId === s.activeProfileId).map((sp) => sp.id));
+}
+
+/** Every live item the window knows of, each once. For a space the window has read, its own list is
+ *  the fresher of the two and alone is trusted — a stale `allItems` copy of a row this window has
+ *  since deleted must not come back. `allItems` adds the spaces it has not read and the other
+ *  profiles' spaces. Archived rows are not live. */
+export function liveItems(s: Pick<NeedsYouState, "spaces" | "activeProfileId" | "items" | "allItems" | "heldSpaces">): Item[] {
+  const mine = heldSpaceIds(s);
   const seen = new Set<string>();
   const out: Item[] = [];
   for (const i of [...s.items, ...s.allItems.filter((x) => !mine.has(x.spaceId))]) {
@@ -134,8 +143,8 @@ export function liveItems(s: Pick<NeedsYouState, "spaces" | "activeProfileId" | 
 }
 
 /** `sessionRows`' items: every session item, put away or not, each once, the quick chat left out. */
-export function sessionItems(s: Pick<NeedsYouState, "spaces" | "activeProfileId" | "items" | "allItems" | "quickChatId">): Item[] {
-  const mine = new Set(s.spaces.filter((sp) => sp.profileId === s.activeProfileId).map((sp) => sp.id));
+export function sessionItems(s: Pick<NeedsYouState, "spaces" | "activeProfileId" | "items" | "allItems" | "heldSpaces" | "quickChatId">): Item[] {
+  const mine = heldSpaceIds(s);
   const seen = new Set<string>();
   const out: Item[] = [];
   for (const item of [...s.items, ...s.allItems.filter((x) => !mine.has(x.spaceId))]) {
@@ -158,7 +167,7 @@ export function listedIds(s: NeedsYouState): Set<string> {
 
 /** A row Needs you lists: waiting on a permission or a question, or failed. */
 export type NeedsYouRow = {
-  session: Session;
+  session: SessionListRow;
   status: "waiting_permission" | "error";
   title: string;
   spaceId: string;

@@ -106,7 +106,7 @@ const limits = (agentKind: string, extra: Partial<PlanLimits> = {}): PlanLimits 
   ({ agentKind, subscriptionType: null, organization: null, windows: [], alert: "none", alertWindow: null, unavailable: null, detail: null, ts: 0, ...extra });
 const schedule = (id: string, spaceId: string, title: string, cron: string, extra: Partial<Schedule> = {}): Schedule => ({
   id, spaceId, title, goal: `${title}, as the task says.`, cron, enabled: true, constraints: null, nextRunAt: null, lastRunAt: null, lastRunId: null,
-  lastSkippedAt: null, newSessionPerRun: true, archiveSucceeded: false, roleId: null, permissionMode: "bypassPermissions", createdAt: 1_789_000_000_000, updatedAt: 1_789_000_000_000, ...extra,
+  lastSkippedAt: null, newSessionPerRun: true, archiveSucceeded: false, roleId: null, permissionMode: "bypassPermissions", createdBySession: null, createdAt: 1_789_000_000_000, updatedAt: 1_789_000_000_000, ...extra,
 });
 const run = (id: string, scheduleId: string, state: Run["state"], sessionId: string | null): Run => ({
   id, spaceId: "sp1", title: "Run", goal: "Run", agentKind: "claude", environmentId: null, constraints: null, dedupeKey: null, state, attempt: 1, maxAttempts: 1,
@@ -157,7 +157,7 @@ async function generate(): Promise<Record<string, unknown>> {
   writeFileSync(join(dir, ".env"), "TOKEN=hidden");
   // What a phone sent with the first message, where the Mac wrote it.
   const home = tempDir("realm-api-fixture-home-");
-  const memoryEntry = { size: 80, match: null, index: false, folder: null, type: "project" };
+  const memoryEntry = { size: 80, match: null, index: false, notLoaded: 0, folder: null, type: "project" };
   const memoryEntries = {
     repo: { ...memoryEntry, id: "realm-repo-profile-p1:ships-fridays.md", sourceId: "realm-repo-profile-p1", path: join(home, "repo/ships-fridays.md"), rel: "ships-fridays.md", title: "Ships Fridays", description: "When releases go out", updatedAt: 1_790_000_300_000 },
     space: { ...memoryEntry, id: "realm-repo-profile-p1:spaces/realm/uses-pnpm.md", sourceId: "realm-repo-profile-p1", path: join(home, "repo/spaces/realm/uses-pnpm.md"), rel: "spaces/realm/uses-pnpm.md", title: "Uses pnpm", description: "The package manager", folder: "Realm", updatedAt: 1_790_000_200_000 },

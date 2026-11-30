@@ -5,6 +5,7 @@ import { BAR_CHROME, actionsThatFit } from "./components/pane-bar-fit";
 import { TOOLBAR_BUTTON, TOOLBAR_CHROME } from "./panes/simulator/toolbar-fit";
 import { REALM_SEED, accentFill, deriveVars } from "@realm/ui";
 import { AGENT_FRAME, contrast, oklchToHex } from "@realm/contracts";
+import { AGENT_CURSOR, AGENT_CURSOR_PALETTE, AGENT_CURSOR_PILL, AGENT_MOTION, cursorColour, cursorHue } from "../../main/agent-cursor";
 import { PICTURE_RADIUS, SCREEN_INSET, SCREEN_PAD, SCREEN_RADIUS } from "./panes/machine/fit";
 import { PRESSABLE } from "./press-tracking";
 
@@ -136,7 +137,13 @@ describe("the prompter's squircle edge", () => {
 
   it("draws its hairline on the painted curve, plain or glass, with a picture or without", () => {
     // Plain: the face paints the card's ring, and nothing under the painter takes it away.
-    expect(bodiesFor(":root[data-squircle] .composer").join(" ")).toContain("--sq-ring: var(--card-ring); --sq-ring-w: var(--hairline-w);");
+    expect(bodiesFor(":root[data-squircle] .composer").join(" ")).toContain("--sq-ring-w: var(--hairline-w);");
+    // At the button's rung, so it reads as clearly as New's; the card's rung all but vanished.
+    const PROMPTER_RING = ":root[data-squircle] :is(.composer, .composer-goal, .composer-todos, .composer-overstrip, .composer-understrip)";
+    expect(bodiesFor(PROMPTER_RING).join(" ")).toContain("--sq-ring: var(--btn-ring);");
+    const lastAt = (sel: string) => RULES.findLastIndex((r) => r.selectors.includes(sel));
+    for (const sel of [".composer", ".composer-goal", ".composer-todos", ".composer-overstrip", ".composer-understrip"])
+      expect(lastAt(PROMPTER_RING), sel).toBeGreaterThan(lastAt(`:root[data-squircle] ${sel}`));
     const face = bodiesFor(":root[data-squircle] .composer::after").join(" ");
     expect(face).toContain("background: paint(rl-squircle);");
     expect(face).toContain("--sq-ring: inherit; --sq-ring-w: inherit;");
@@ -178,6 +185,22 @@ describe("the prompter's squircle edge", () => {
     // are held above).
     expect(bodiesFor(`${PICTURE}:is(${BAND.join(", ")})`).join(" ")).toContain("border-radius: var(--sq-radius-top) var(--sq-radius-top) 0 0; corner-shape: squircle;");
   });
+});
+
+/* Chromium cannot scope the invalidation of a `:not(:has())` that sits before a combinator: every
+   element added or removed anywhere restyles the whole document, ~12 ms beside a long transcript.
+   A `:not(:has())` on the selector's subject is scoped, so it is allowed. */
+it("styles nothing under or beside a :not(:has()) match", () => {
+  const notHasBeforeCombinator = (sel: string): boolean => {
+    for (let at = sel.indexOf(":not(:has("); at >= 0; at = sel.indexOf(":not(:has(", at + 1)) {
+      let i = at + ":not(".length, depth = 1;
+      for (; i < sel.length && depth > 0; i++) depth += sel[i] === "(" ? 1 : sel[i] === ")" ? -1 : 0;
+      while (i < sel.length && !/[\s>+~]/.test(sel[i]!)) i++;
+      if (sel.slice(i).trim()) return true;
+    }
+    return false;
+  };
+  expect(RULES.flatMap(partsOf).filter(notHasBeforeCombinator)).toEqual([]);
 });
 
 it("keeps expanded images at full opacity when their expansion button is disabled", () => {
@@ -239,6 +262,32 @@ describe("§6 motion ladder", () => {
 });
 
 describe("§6 motion table", () => {
+
+  /* A session's picture is its pane's ground, and it lives in the pane's slot. An entrance from
+     opacity 0 on the slot, the pane or the picture shows the bare window for the first frames of a
+     switch: the dark frame a cold switch had before the picture faded back in. THE mutant is the
+     slot's rl-settle matching a session's slot again. */
+  it("a session switched to is drawn on its ground from its first frame", () => {
+    const fromClear = new Set([...css.matchAll(/@keyframes\s+([\w-]+)\s*\{\s*(?:from|0%)\s*\{([^}]*)\}/g)]
+      .filter((m) => /opacity:\s*0(?![.\d])/.test(m[2]!)).map((m) => m[1]!));
+    const entrances = RULES.filter((r) => [...r.body.matchAll(/animation:\s*([\w-]+)/g)].some((m) => fromClear.has(m[1]!)));
+    const slot = (inner: string) => {
+      const host = document.createElement("div");
+      host.innerHTML = `<div class="panel"><div class="panel-body"><div class="pane-slot">${inner}</div></div></div>`;
+      return host;
+    };
+    const matches = (el: Element, s: string) => { try { return el.matches(s); } catch { return false; } };
+    const fades = (el: Element) => entrances.flatMap(partsOf).filter((s) => matches(el, s));
+    // Taken back by a later rule on the same selector with more appended, which always outranks it.
+    const takenBack = (el: Element, s: string) => RULES.slice(RULES.findIndex((r) => partsOf(r).includes(s)))
+      .some((r) => /animation:\s*none/.test(r.body) && partsOf(r).some((o) => o.startsWith(s) && o !== s && matches(el, o)));
+    const session = slot(`<div class="session-pane"><canvas class="hero-backdrop" data-phase="chat"></canvas></div>`);
+    for (const el of [session.querySelector(".pane-slot")!, session.querySelector(".session-pane")!, session.querySelector(".hero-backdrop")!]) {
+      expect(fades(el).filter((s) => !takenBack(el, s)), el.className).toEqual([]);
+    }
+    // Every other kind keeps its entrance, so a selector the matcher cannot read is not a pass.
+    expect(fades(slot(`<div class="terminal-pane"></div>`).querySelector(".pane-slot")!)).not.toEqual([]);
+  });
 
   /* A menu is NSMenu: there at once, gone on a short fade. THE mutants are an entrance creeping back
      onto `.menu` (a click waiting on a picture of the answer) and the exit growing travel again. */
@@ -1054,6 +1103,17 @@ describe("Ara refresh §3/§4 geometry", () => {
     const surface = bodiesFor(".mention-picker").join(" ");
     expect(surface).toContain("overflow: hidden");
     expect(surface).not.toMatch(/overflow-y: auto/);
+  });
+
+  it("the Agents tab's Show older reads as a link: the quiet ink, and a list's band rather than the transcript's", () => {
+    // It sits last in the sub-agent list, under the end band whenever the list stops short of its end.
+    const scroll = bodiesFor(".subagents-scroll").join(" ");
+    const depth = /--fade-h: (\d+)px/.exec(scroll)?.[1];
+    expect(Number(depth)).toBeLessThanOrEqual(28);
+    expect(scroll).toContain(`--fade-top-h: ${depth}px`);
+    expect(scroll).toContain(`scroll-padding-block: ${depth}px`);
+    // The sidebar's Show all wears the same class; its ink is the readable quiet one, never --ink-3.
+    expect(bodiesFor(".agents-more").join(" ")).toContain("color: var(--rl-text-dim)");
   });
 
   it("the `/` picker is the `@` picker's surface at the `@` picker's width", () => {
@@ -2415,7 +2475,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
        and the git footer under the plan strip read as an open-sided box down both edges, right where
        the card tucks over it: its fill is the pane's own ground, so the ring is the only edge it has.
        THE mutant: `--sq-ring-w: 0` back on a stacked tab. */
-    const ring = "--sq-ring: var(--card-ring); --sq-ring-w: var(--hairline-w)";
+    const ring = "--sq-ring-w: var(--hairline-w)";
     for (const sel of [".composer-goal", ".composer-todos", ".composer-overstrip", ".composer-understrip"])
       expect(bodiesFor(`:root[data-squircle] ${sel}`).join(" "), sel).toContain(ring);
     // Every pair the band can actually stack, in DOM order: goal, plan, over-strip.
@@ -3868,6 +3928,10 @@ describe("light mode", () => {
     // …and the paper itself, white in both modes: the file is the file, never inverted for dark.
     [".pdf-page[data-painted]", "a page of the file is white paper on both faces"],
     [".pdf-thumb-page[data-painted]", "a page of the file is white paper on both faces"],
+    // An agent's cursor on a machine's screen: white with its colour outside, on both faces, as the
+    // injected one is on a page, and white words on a palette colour that does not flip either.
+    [".machine-cursor-glyph", "an agent's pointer is white on both faces"],
+    [".machine-cursor[data-hue]", "ink on a palette colour that does not flip"],
   ]);
 
   it("no rule paints a raw black or white that the mode cannot reach", () => {
@@ -5342,6 +5406,62 @@ describe("the agent-controlled frame", () => {
   });
 });
 
+/**
+ * The machine pane's per-session cursor, held to the table the injected browser cursor is drawn from
+ * (`main/agent-cursor.ts`): the same palette, pill, outline, press and motion, on a second surface.
+ */
+describe("the machine pane's agent cursors", () => {
+  it("takes each palette colour from the table, under the word the slot names it by", () => {
+    // THE MUTANT: retune one colour here, or add a hue the table does not have. Two agents' cursors
+    // would then wear different colours on a page and on a machine.
+    const hued = RULES.flatMap((r) => r.selectors).filter((sel) => sel.startsWith(".machine-cursor[data-hue=\""));
+    expect(hued.sort()).toEqual(AGENT_CURSOR_PALETTE.map((h) => `.machine-cursor[data-hue="${h}"]`).sort());
+    AGENT_CURSOR_PALETTE.forEach((hue, i) => {
+      expect(cursorHue(i + 1)).toBe(hue);
+      expect(bodiesFor(`.machine-cursor[data-hue="${hue}"]`).join(" "), hue).toBe(`--cursor: ${cursorColour(i + 1, "")};`);
+    });
+    expect(cursorHue(AGENT_CURSOR_PALETTE.length + 1)).toBe(AGENT_CURSOR_PALETTE[0]);
+  });
+
+  it("keeps the accent for the first session, and puts white words on every palette colour", () => {
+    expect(cursorHue(0)).toBeNull();
+    expect(bodiesFor(".machine-cursor").join(" ")).toContain("--cursor: var(--rl-accent)");
+    expect(bodiesFor(".machine-cursor[data-hue]").join(" ")).toContain("--cursor-ink: #fff");
+  });
+
+  it("draws the pill at the table's geometry and type", () => {
+    const P = AGENT_CURSOR_PILL;
+    const pill = bodiesFor(".machine-cursor-pill").join(" ");
+    for (const decl of [`gap: ${P.gap}px`, `padding: ${P.padY}px ${P.padX}px`, `max-width: ${P.maxWidth}px`, "border-radius: var(--r-chip)"]) expect(pill).toContain(decl);
+    // The rung and the weight are tokens here and numbers in the page, so the tokens are held to them.
+    expect(css).toContain(`--r-chip: ${P.radius}px;`);
+    const [, weight, size, line] = /^(\d+) (\d+)px\/(\d+)px/.exec(P.font)!;
+    expect(css).toContain(`--fw-label: calc(${weight} + var(--fw-shift))`);
+    expect(pill).toContain(`font-size: ${size}px; line-height: ${line}px; font-weight: var(--fw-label)`);
+    expect(bodiesFor(".machine-cursor-mark").join(" ")).toContain(`width: ${P.markSize}px; height: ${P.markSize}px`);
+  });
+
+  it("outlines the glyph outside its fill and presses it at the table's scale", () => {
+    const glyph = bodiesFor(".machine-cursor-glyph").join(" ");
+    expect(glyph).toContain("paint-order: stroke fill");
+    expect(glyph).toContain("stroke: var(--cursor)");
+    expect(css).toMatch(new RegExp(`@keyframes rl-agent-press \\{ 50% \\{ scale: ${AGENT_CURSOR.pressScale}; \\} \\}`));
+  });
+
+  it("moves on the motion rungs the injected cursor mirrors", () => {
+    const body = bodiesFor(".machine-cursor").join(" ");
+    expect(body).toContain("translate var(--dur-swap) var(--ease-out-strong)");
+    expect(body).toContain("opacity var(--dur-fast) linear");
+    expect(body).toContain("rl-fade-in var(--dur-enter) var(--ease-out-strong)");
+    const token = (name: string) => new RegExp(`--${name}:\\s*([^;]+);`).exec(tokensCss)![1]!.trim();
+    expect(token("dur-swap")).toBe(`${AGENT_MOTION.swapMs}ms`);
+    expect(token("dur-fast")).toBe(`${AGENT_MOTION.fastMs}ms`);
+    expect(token("dur-enter")).toBe(`${AGENT_MOTION.enterMs}ms`);
+    expect(token("dur-press")).toBe(`${AGENT_MOTION.pressMs}ms`);
+    expect(token("ease-out-strong")).toBe(AGENT_MOTION.easeOutStrong);
+  });
+});
+
 /** Settings' rail (Plan 26 W9a): a search above headed lists of pages, and a mark on the row a search
  *  lands on. jsdom lays nothing out, so `settings-groups-live.mjs` measures both in the real window;
  *  these pin the rules those measurements depend on. */
@@ -6287,5 +6407,14 @@ describe("the quick chat panel", () => {
     const sheet = Math.max(...bodiesFor(':root[data-surface="quick-chat"] .sheet-backdrop').map(z).filter(Number.isFinite));
     // THE MUTANT: the panel's sheet left at the window's 40, under the card's 70.
     expect(sheet).toBeGreaterThan(card);
+  });
+});
+
+describe("an MCP row's server name", () => {
+  it("draws its separator dot only when a summary follows it", () => {
+    // A Realm simulator or browser row whose summary is empty ends at the server's name, and a dot
+    // there separates it from nothing.
+    const dots = [...css.matchAll(/([^{}]*\.tool-server[^{}]*::after)\s*\{/g)].map((m) => m[1]!.trim());
+    expect(dots).toEqual([".tool-server:not(:last-child)::after"]);
   });
 });

@@ -8,7 +8,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { ResourceReport } from "@realm/contracts";
 import { createApp, type App } from "../app";
 import { waitFor } from "../test-utils";
-import { quietMachineProbe, type MachineProbe, type ProcRow } from "./machine";
+import { quietMachineProbe, realMachineProbe, type MachineProbe, type ProcRow } from "./machine";
 import type { Simctl } from "../simulators/simctl";
 import type { ServeSim } from "../simulators/serve-sim";
 import { REALM_BOOTED_KEY } from "../simulators/service";
@@ -110,6 +110,17 @@ describe("resources.snapshot through the app", () => {
     c.close();
   });
 
+  it("gives engines ten idle minutes when swap is 6.4 of 8 GB full, 10% of memory is available and macOS still says green", async () => {
+    const mac = realMachineProbe({
+      platform: "darwin", diskFree: async () => 100 * 1024 * MB,
+      run: async (file) => file.endsWith("sysctl")
+        ? "hw.memsize: 25769803776\nkern.memorystatus_vm_pressure_level: 1\nkern.memorystatus_level: 10\nvm.swapusage: total = 8192.00M  used = 6553.60M  free = 1638.40M"
+        : "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nSwapouts: 0.\n",
+    });
+    app = await createApp({ home: tempDir("realm-res-"), port: 0, resources: { probe: { ...quietMachineProbe(), memory: mac.memory } } });
+    await waitFor(() => app!.sessions.idleMinutes() === 10);
+  });
+
   it("answers machine_status over the gateway, as any session's agent would call it", async () => {
     const probe: MachineProbe = {
       ...quietMachineProbe(),
@@ -129,6 +140,8 @@ describe("resources.snapshot through the app", () => {
     const out = r.content.map((x) => (x as { text: string }).text).join("");
     expect(out).toContain("Memory pressure: warn — macOS reports memory pressure");
     expect(out).toContain("- vitest: 1 process");
+    // This process's own memory, read by the sampler the app started at boot.
+    expect(out).toMatch(/## Realm's server\n- rss [\d.]+ [MG]B · heap [\d.]+ [MG]B of [\d.]+ [MG]B/);
     await mcp.close();
     c.close();
   });

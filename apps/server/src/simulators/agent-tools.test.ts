@@ -3,7 +3,7 @@ import WebSocket from "ws";
 import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import type { SimulatorAxTree, SimulatorDevice } from "@realm/contracts";
+import { simulatorToolSummary, type SimulatorAxTree, type SimulatorDevice } from "@realm/contracts";
 import type { McpServerConfig, PermissionDecision } from "@realm/adapters";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -31,6 +31,7 @@ import type { ScreenMotion } from "./screen-motion";
 import { PhysicalDevices } from "./physical";
 import { FakePhone, PHONE_UDID } from "./phone.test-fakes";
 import type { ProcRow } from "../resources/machine";
+import { summarize } from "../remote/rows";
 
 /** A picture watcher whose stream is already gone: every walk falls back to reading the tree. */
 const GONE: ScreenMotion = { mark: () => ({ moved: 0, edges: 0, edgeBusy: false }), settle: async () => "lost", rest: async () => false, close: () => {} };
@@ -87,6 +88,7 @@ function fakeClis(over: { simctl?: Partial<Simctl>; serveSim?: Partial<ServeSim>
   const simctl: Simctl = {
     devices: async () => IOS,
     boot: async (udid) => { cli.push(`boot:${udid}`); return { ok: true, detail: "" }; },
+    springBoardStarted: async () => true,
     available: async () => true,
     apps: async () => [{ bundleId: "com.acme.app", name: "Acme" }, { bundleId: "com.apple.Preferences", name: "Settings" }],
     screenshot: async (udid, path) => { cli.push(`screenshot:${udid}:${path}`); writeFileSync(path, PHONE_PNG); return { ok: true, detail: "" }; },
@@ -889,6 +891,152 @@ describe("acting on a point", () => {
   });
 });
 
+/** A turned phone's tree: Settings in landscape states its screen the other way round. */
+const TURNED: SimulatorAxTree = { ...TREE, screen: { width: 874, height: 402 } };
+
+/** A PNG of the given size, for a screenshot of one shape or the other. */
+const pngOf = (width: number, height: number): Buffer => encodePng({ width, height, rgba: Buffer.alloc(width * height * 4, 255) });
+
+/**
+ * A device whose stream's `/config` and screenshots the test can change as well as its tree — the
+ * two places a rotation or a new screen shows up without a tree read. serve-sim keeps reporting the
+ * portrait framebuffer when the device turns; only the orientation in it changes.
+ */
+function turning(over: Parameters<typeof setup>[0] = {}) {
+  let frame = { width: 1206, height: 2622, orientation: "portrait" };
+  let shot = pngOf(201, 437);
+  const dev = device({
+    ...over,
+    serveSim: { ...over.serveSim, screen: async () => frame },
+    simctl: { ...over.simctl, screenshot: async (_udid, path) => { writeFileSync(path, shot); return { ok: true, detail: "" }; } },
+  });
+  return { ...dev, frame: (f: Partial<typeof frame>) => { frame = { ...frame, ...f }; }, shot: (png: Buffer) => { shot = png; } };
+}
+
+/** Two taps at the middle: the first reads the size, the second is measured against it unread. */
+async function primed(dev: ReturnType<typeof turning>, simulatorId: string): Promise<void> {
+  for (let i = 0; i < 2; i++) await dev.call("simulator_tap", { simulatorId, intent: "tap the middle", x: 201, y: 437 });
+  expect(dev.treeReads()).toBe(1);
+}
+
+const lastTouch = (sent: { steps: readonly InputStep[] }[]) => frames(sent.slice(-1)).map((f) => [f.type, f.x, f.y]);
+
+describe("the screen size a point is measured against (#645)", () => {
+  it("is the last tree's: a point step after a read reads no tree of its own", async () => {
+    const dev = turning();
+    const simulatorId = await dev.running();
+    await dev.call("simulator_elements", { simulatorId });
+    const reads = dev.treeReads();
+    expect((await dev.call("simulator_tap", { simulatorId, intent: "tap the middle", x: 201, y: 437 })).isError).toBe(false);
+    expect((await dev.call("simulator_double_tap", { simulatorId, intent: "zoom", x: 201, y: 437 })).isError).toBe(false);
+    expect((await dev.call("simulator_long_press", { simulatorId, intent: "hold", x: 201, y: 437 })).isError).toBe(false);
+    expect((await dev.call("simulator_swipe", { simulatorId, intent: "scroll", from: { x: 201, y: 655.5 }, to: { x: 201, y: 218.5 } })).isError).toBe(false);
+    // THE MUTANT: a tap that reads the tree anyway, for a size it already has — 0.4–0.9 s a step.
+    expect(dev.treeReads()).toBe(reads);
+    expect(frames(dev.calls.sent).filter((f) => f.type === "begin").map((f) => [f.x, f.y])).toEqual([[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.75]]);
+  });
+
+  it("is read once when nothing is known yet, and kept for the next step", async () => {
+    const dev = turning();
+    const simulatorId = await dev.running();
+    await dev.call("simulator_tap", { simulatorId, intent: "tap the middle", x: 201, y: 437 });
+    expect(dev.treeReads()).toBe(1);
+    await dev.call("simulator_tap", { simulatorId, intent: "tap the middle", x: 201, y: 437 });
+    expect(dev.treeReads()).toBe(1);
+    expect(frames(dev.calls.sent).map((f) => [f.type, f.x, f.y])).toEqual([["begin", 0.5, 0.5], ["end", 0.5, 0.5], ["begin", 0.5, 0.5], ["end", 0.5, 0.5]]);
+  });
+
+  it("is read again after the device turns, and the tap maps by the turned screen", async () => {
+    const dev = turning();
+    const simulatorId = await dev.running();
+    await primed(dev, simulatorId);
+    // The pane's Rotate goes straight down serve-sim's socket; the server hears of it from /config.
+    dev.frame({ orientation: "landscape_left" });
+    dev.show(TURNED);
+    const r = await dev.call("simulator_tap", { simulatorId, intent: "tap the middle", x: 437, y: 201 });
+    /* THE MUTANT: a rotation that leaves the size cached. (437,201) is off a 402-wide screen and is
+       refused — and a point that is on both lands somewhere else. */
+    expect(r.isError).toBe(false);
+    expect(dev.treeReads()).toBe(2);
+    expect(lastTouch(dev.calls.sent)).toEqual([["begin", 0.5, 0.5], ["end", 0.5, 0.5]]);
+    await dev.call("simulator_tap", { simulatorId, intent: "tap the middle", x: 437, y: 201 });
+    expect(dev.treeReads()).toBe(2);
+  });
+
+  it("is read again when the stream's frame is another size", async () => {
+    const dev = turning();
+    const simulatorId = await dev.running();
+    await primed(dev, simulatorId);
+    dev.frame({ width: 1320, height: 2868 });
+    dev.show({ ...TREE, screen: { width: 440, height: 956 } });
+    await dev.call("simulator_tap", { simulatorId, intent: "tap the middle", x: 220, y: 478 });
+    // THE MUTANT: compare the orientation alone. The tap is measured against the old 402×874.
+    expect(dev.treeReads()).toBe(2);
+    expect(lastTouch(dev.calls.sent)).toEqual([["begin", 0.5, 0.5], ["end", 0.5, 0.5]]);
+  });
+
+  it("is read again after a screenshot of another shape, and kept after one of the same shape", async () => {
+    const dev = turning();
+    const simulatorId = await dev.running();
+    await dev.call("simulator_tap", { simulatorId, intent: "tap the middle", x: 201, y: 437 });
+    // An app that turned with the device: simctl's screenshot follows the screen, /config does not.
+    await dev.call("simulator_screenshot", { simulatorId });
+    await dev.call("simulator_tap", { simulatorId, intent: "tap the middle", x: 201, y: 437 });
+    expect(dev.treeReads()).toBe(1);
+    dev.shot(pngOf(437, 201));
+    dev.show(TURNED);
+    expect((await dev.call("simulator_screenshot", { simulatorId, save: true })).isError).toBe(false);
+    const r = await dev.call("simulator_tap", { simulatorId, intent: "tap the middle", x: 437, y: 201 });
+    // THE MUTANT: a screenshot's size never checked. The turned app's tap is refused as off the screen.
+    expect(r.isError).toBe(false);
+    expect(dev.treeReads()).toBe(2);
+    expect(lastTouch(dev.calls.sent)).toEqual([["begin", 0.5, 0.5], ["end", 0.5, 0.5]]);
+  });
+
+  it("is read again after the device boots", async () => {
+    const dev = turning();
+    const simulatorId = await dev.running();
+    await primed(dev, simulatorId);
+    dev.service.start(simulatorId, "UDID-UP", "ios");
+    await runningAgain(dev.service, simulatorId);
+    dev.show({ ...TREE, screen: { width: 440, height: 956 } });
+    await dev.call("simulator_tap", { simulatorId, intent: "tap the middle", x: 220, y: 478 });
+    // THE MUTANT: a boot that keeps the size — the device it came up as may be another screen.
+    expect(dev.treeReads()).toBe(2);
+    expect(lastTouch(dev.calls.sent)).toEqual([["begin", 0.5, 0.5], ["end", 0.5, 0.5]]);
+  });
+
+  it("is read again after an app is launched, a URL opened or Home pressed", async () => {
+    const dev = turning();
+    const simulatorId = await dev.running();
+    await primed(dev, simulatorId);
+    const steps: [string, Record<string, unknown>][] = [
+      ["simulator_launch", { bundleId: "com.acme.app" }], ["simulator_open_url", { url: "https://example.com" }], ["simulator_press", { intent: "go home", key: "home" }],
+    ];
+    for (const [i, [tool, args]] of steps.entries()) {
+      expect((await dev.call(tool, { simulatorId, ...args })).isError, tool).toBe(false);
+      await dev.call("simulator_tap", { simulatorId, intent: "tap the middle", x: 201, y: 437 });
+      // THE MUTANT: a switch of app that keeps the size. A landscape app on a turned device has another.
+      expect(dev.treeReads(), tool).toBe(2 + i);
+    }
+  });
+
+  it("a point step that reads no tree tells the observer no elements, and its after is the next fresh read", async () => {
+    const heard: ActObservation[] = [];
+    const afters: string[][] = [];
+    const dev = turning({ observe: (o) => { heard.push(o); return (after) => { afters.push(after.map((e) => e.label)); }; } });
+    const simulatorId = await dev.running();
+    await dev.call("simulator_elements", { simulatorId });
+    await dev.call("simulator_tap", { simulatorId, intent: "open Wi-Fi", x: 201, y: 350 });
+    // THE MUTANT: hand it the list the agent read before — a screen the step may already have changed.
+    expect(dev.treeReads()).toBe(1);
+    expect(heard.map((o) => o.elements)).toEqual([[]]);
+    dev.show({ ...TREE, elements: [{ ...TREE.elements[1]!, path: "0.0", label: "Wi-Fi", role: "Heading" }] });
+    await dev.call("simulator_elements", { simulatorId });
+    expect(afters).toEqual([["Wi-Fi"]]);
+  });
+});
+
 /**
  * A simulator shut down and booted again outside Realm while its pane streams it (#638). serve-sim's
  * daemon outlives `simctl shutdown` and `--list` keeps naming it, but it stays attached to the boot it
@@ -1196,6 +1344,7 @@ describe("the observer", () => {
     await dev.call("simulator_swipe", { simulatorId, intent: "scroll", direction: "up" });
     // The home screen names itself nothing, and a step there is in no app.
     dev.show({ ...TREE, app: " " });
+    await dev.call("simulator_elements", { simulatorId });
     await dev.call("simulator_tap", { simulatorId, intent: "tap the middle", x: 201, y: 437 });
     // THE MUTANT: leave the app out. The shadow then judges a like in Instagram as a tap in Settings.
     expect(heard.map((o) => o.app)).toEqual(["Instagram", "Instagram", "Instagram", "Instagram", undefined]);
@@ -1912,7 +2061,7 @@ describe("a real iPhone", () => {
     (dev.devicectl as unknown as { lockState: () => Promise<{ locked: boolean }> }).lockState = async () => ({ locked: true });
     const { r } = await opened(dev);
     expect(r.isError).toBe(true);
-    expect(text(r)).toMatch(/did not start in simulator pane \S+: the phone is locked\. The user has to unlock it — Realm never works past a passcode\.$/);
+    expect(text(r)).toMatch(/did not start in its simulator pane: the phone is locked\. The user has to unlock it — Realm never works past a passcode\.$/);
   });
 
   it("reads the phone's screen by name, in points, numbered for the input tools", async () => {
@@ -2074,5 +2223,116 @@ describe("a real iPhone", () => {
     expect(r.isError).toBe(false);
     expect(dev.calls.gates.at(-1)?.title).toBe("Launch com.apple.Preferences on Test’s iPhone, a physical phone");
     expect(dev.devicectl!.calls.at(-1)).toBe("launch:com.apple.Preferences");
+  });
+});
+
+/**
+ * What a simulator card names beside the tool. Every call but the list and the open carries
+ * `simulatorId`, the pane's ULID, and the open carries the device's udid; no summary may show
+ * either. Each card is raised for real here, and its input put through the summary the desktop card
+ * draws and the one the phone draws.
+ */
+describe("what a simulator card names beside the tool", () => {
+  const PREFIX = "mcp__realm__realm-simulator__";
+  const lines = (name: string, input: Record<string, unknown>) =>
+    [simulatorToolSummary(name, input), summarize(name, input), summarize(`${PREFIX}${name}`, input)];
+
+  it("is the step, the address, the app, the file or the device, and never an id, on every card", async () => {
+    // Every card is refused, so each call stops at its card rather than going on to drive the device.
+    const { call, calls, running, provider, ctx } = setup({ gate: { allowed: false, reason: "no" } });
+    await call("simulator_open", { udid: "UDID-UP" });
+    const simulatorId = await running();
+    await call("simulator_install", { simulatorId, path: "/tmp/Acme.app" });
+    await call("simulator_launch", { simulatorId, bundleId: "com.acme.app" });
+    await call("simulator_open_url", { simulatorId, url: "myapp://settings" });
+    // simulator_do raises its launch card first and stops at it, then its own card on a second call.
+    await call("simulator_do", { simulatorId, intent: "open General", path: ["General"], app: "com.acme.app" });
+    await call("simulator_do", { simulatorId, intent: "open General", path: ["General"] });
+    for (const tool of ["simulator_tap", "simulator_double_tap", "simulator_long_press"]) await call(tool, { simulatorId, intent: "press General", x: 201, y: 315 });
+    await call("simulator_swipe", { simulatorId, intent: "scroll down", direction: "up" });
+    await call("simulator_type", { simulatorId, intent: "search", text: "hi" });
+    await call("simulator_press", { simulatorId, intent: "go home", key: "home" });
+
+    const raised = new Set(calls.gates.map((g) => g.toolName ?? g.toolKey));
+    const gated = (await provider.tools(ctx)).map((t) => t.name).filter((n) => !["simulator_list", "simulator_screenshot", "simulator_elements", "simulator_apps"].includes(n));
+    expect([...raised].sort()).toEqual([...gated].sort());
+
+    for (const g of calls.gates) {
+      for (const line of lines(g.toolName!, g.input)) {
+        expect(line, g.toolName).not.toContain(simulatorId);
+        expect(line, g.toolName).not.toContain("UDID-UP");
+      }
+    }
+    expect(calls.gates.map((g) => [g.toolName, simulatorToolSummary(g.toolName!, g.input)])).toEqual([
+      ["simulator_open", "iPhone Air"],
+      ["simulator_install", "/tmp/Acme.app"],
+      ["simulator_launch", "com.acme.app"],
+      ["simulator_open_url", "myapp://settings"],
+      ["simulator_launch", "com.acme.app"],
+      ["simulator_do", "open General"],
+      ["simulator_tap", "press General"],
+      ["simulator_double_tap", "press General"],
+      ["simulator_long_press", "press General"],
+      ["simulator_swipe", "scroll down"],
+      ["simulator_type", "search"],
+      ["simulator_press", "go home"],
+    ]);
+  });
+
+  it("names no id on a transcript row, where the input is the agent's own call", () => {
+    const id = "01M8F4C5A1M26Z535YNGDEJ73J";
+    const rows: [string, Record<string, unknown>, string][] = [
+      ["simulator_list", {}, ""],
+      ["simulator_open", { udid: "A1B2C3D4-0000-1111-2222-333344445555" }, ""],
+      ["simulator_screenshot", { simulatorId: id, save: true }, ""],
+      ["simulator_elements", { simulatorId: id, offset: 40 }, ""],
+      ["simulator_apps", { simulatorId: id }, ""],
+      ["simulator_install", { simulatorId: id, path: "/tmp/Acme.app" }, "/tmp/Acme.app"],
+      ["simulator_launch", { simulatorId: id, bundleId: "com.acme.app" }, "com.acme.app"],
+      ["simulator_open_url", { simulatorId: id, url: "myapp://settings" }, "myapp://settings"],
+      ["simulator_do", { simulatorId: id, intent: "open General", path: ["General"] }, "open General"],
+      ["simulator_tap", { simulatorId: id, intent: "press General", element: 1 }, "press General"],
+      ["simulator_press", { simulatorId: id, intent: "go home", key: "home" }, "go home"],
+    ];
+    for (const [tool, input, want] of rows) {
+      expect(simulatorToolSummary(`${PREFIX}${tool}`, input), tool).toBe(want);
+      // The phone falls back to the tool's name rather than to the first string, which is the id.
+      expect(summarize(`${PREFIX}${tool}`, input), tool).toBe(want || `${PREFIX}${tool}`);
+    }
+  });
+
+  it("leaves another server's simulator_ tool to the ordinary summary", () => {
+    expect(simulatorToolSummary("mcp__xcode__simulator_boot", { device: "x" })).toBeNull();
+    expect(summarize("mcp__xcode__simulator_boot", { udid: "A1B2" })).toBe("A1B2");
+  });
+
+  it("says no id on the first line of a failure, which a failed card shows under its row", async () => {
+    const firstLine = (r: CallToolResult) => text(r).split("\n")[0]!;
+    const missing = setup();
+    await missing.running();
+    const failures = [
+      await missing.call("simulator_screenshot", { simulatorId: "01M8F4C5A1M26Z535YNGDEJ73J" }),
+      await missing.call("simulator_open", { udid: "A1B2C3D4-0000-1111-2222-333344445555" }),
+    ];
+    const ids = ["01M8F4C5A1M26Z535YNGDEJ73J", "A1B2C3D4-0000-1111-2222-333344445555"];
+
+    const off = setup();
+    const { simulatorId: offId } = off.service.create({ spaceId: off.spaceId, name: "iPhone Air", udid: "UDID-UP" });
+    const notRunning = await off.call("simulator_screenshot", { simulatorId: offId });
+    // The udid is still there for the agent, on the line after.
+    expect(text(notRunning)).toContain('simulator_open with udid "UDID-UP"');
+    failures.push(notRunning);
+
+    const slow = setup({ simctl: { boot: () => new Promise(() => {}) } });
+    const { simulatorId: slowId } = slow.service.create({ spaceId: slow.spaceId, name: "iPhone 17 Pro", udid: "UDID-OFF" });
+    slow.service.start(slowId, "UDID-OFF", "ios");
+    failures.push(await slow.call("simulator_screenshot", { simulatorId: slowId }));
+
+    const broken = setup({ simctl: { boot: async () => ({ ok: false, detail: "Unable to boot device" }) } });
+    failures.push(await broken.call("simulator_open", { udid: "UDID-OFF" }));
+    const brokenId = broken.service.list(broken.spaceId)[0]!.id;
+
+    for (const r of failures) expect(r.isError).toBe(true);
+    for (const line of failures.map(firstLine)) for (const id of [...ids, offId, slowId, brokenId, "UDID-UP", "UDID-OFF"]) expect(line).not.toContain(id);
   });
 });

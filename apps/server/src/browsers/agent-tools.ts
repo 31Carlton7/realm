@@ -1,11 +1,11 @@
 import { z } from "zod";
 import {
-  AGENT_SIGNINS_CARD, AGENT_SIGNINS_CARD_TITLE, AGENT_SIGNINS_OFF, agentFillNote, sessionEvent,
+  AGENT_SIGNINS_CARD, AGENT_SIGNINS_CARD_TITLE, AGENT_SIGNINS_OFF, AGENT_SIGNINS_OFFER, agentFillNote, sessionEvent,
   BROWSER_READ_ONLY_TOOLS, BrowserActionSchema, BrowserGeneratedCredentialSchema, BrowserReadKindSchema, refineKeyAction,
   CREDENTIAL_2FA_NOTE, DOWNLOAD_DIRNAME, DOWNLOAD_MAX_BYTES, GENERATED_CREDENTIAL_NOTE,
   GENERATED_PASSWORD_LENGTH, GENERATED_PASSWORD_MAX_LENGTH, GENERATED_PASSWORD_MIN_LENGTH,
   PANE_SHOW_WIRE_NAME, SCREENSHOT_DIRNAME, UPLOAD_MAX_FILES, formatUploadSize, loadErrorLine, normalizeOrigin, paneNotOpenError,
-  type AgentFillKind, type SessionEvent, type BrowserAction, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type SiteCredential, type BrowserDescribeResult,
+  type AgentFillKind, type SessionEvent, type BrowserAction, type BrowserActor, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type SiteCredential, type BrowserDescribeResult,
   type BrowserDismissDialogResult, type BrowserDownloadResult, type BrowserFillCredentialResult,
   type BrowserNavigateResult, type BrowserReadResult, type BrowserScreenshotResult,
   BrowserSnapshotScopeSchema, SNAPSHOT_SCOPE_PROPERTIES, type BrowserSnapshotResult, type BrowserUploadResult, type Browser,
@@ -98,6 +98,12 @@ export type BrowserAgentToolsDeps = {
    */
   constraints?: { checkMutation(sessionId: string, tool: string, url?: string): string | null };
   /**
+   * Who a session is, for the cursor main draws for its acts: its id and its agent.
+   * Absent, or null for a session the store no longer has, and the act goes unnamed, which main
+   * draws as one cursor with no pill.
+   */
+  actorOf?: (sessionId: string) => BrowserActor | null;
+  /**
    * The consent-page gate for ACTS (`signin.ts`). Optional so a harness built without it behaves as
    * this file did before — which, for consent pages, was to allow the click.
    */
@@ -169,7 +175,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: "browser_snapshot",
-    description: "The primary way to read a page for acting on it: a fused DOM+accessibility snapshot of the visible, interactive elements — each line is one element with a stable [ref=N] to use with browser_act. Elements changed since your previous snapshot are marked [new]. A long page lists what is on screen first, then form fields, then the rest; when it is cut off, the last lines say how many were left out and give the offset, query or within that reaches them. Read-only.",
+    description: "The primary way to read a page for acting on it: a fused DOM+accessibility snapshot of the visible, interactive elements — each line is one element with a stable [ref=N] to use with browser_act. A control with no name says what it shows instead: icon:<name> or img:<name>, and in:\"…\" quotes the row or card it sits in when two lines would otherwise read the same. Elements changed since your previous snapshot are marked [new], and diff: true lists only those, plus what went away. A run of offscreen elements shares one line, flagged {offscreen} once and separated by \" · \". A long page lists what is on screen first, then form fields, then the rest; when it is cut off, the last lines say how many were left out and give the offset, query or within that reaches them. Read-only.",
     inputSchema: { type: "object", properties: { browserId: { type: "string" }, ...SNAPSHOT_SCOPE_PROPERTIES }, required: ["browserId"], additionalProperties: false },
   },
   {
@@ -180,7 +186,7 @@ const TOOLS: Tool[] = [
   {
     name: "browser_screenshot",
     description: "Screenshot the pane's current viewport. Prefer browser_snapshot for acting; use this to check visual state. Password, card and security-code fields, and any field Realm filled a password or code into, are painted over in grey. A screenshot is also attached automatically to any failed browser_act. Read-only.",
-    inputSchema: { type: "object", properties: { browserId: { type: "string" } }, required: ["browserId"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { browserId: { type: "string" }, annotate: { type: "boolean", description: 'number a box over each on-screen element browser_snapshot lists, with a legend "[N] ref=… role \\"name\\"" — for icon-only buttons, canvas and layout' } }, required: ["browserId"], additionalProperties: false },
   },
   {
     name: "browser_act",
@@ -244,7 +250,7 @@ const TOOLS: Tool[] = [
   {
     name: "browser_fill_credential",
     description:
-      "Type a password into a field without ever seeing it — either one the user saved, or a new one Realm generates for this page. Give the [ref=N] of the username or password field, plus EITHER credentialId (from browser_credentials) OR generate (to have Realm mint a strong password, save it under Settings → Sign-ins, and fill it). " +
+      "Type a password into a field without ever seeing it — either one the user saved, or a new one Realm generates for this page. Give the [ref=N] of the username or password field, plus EITHER credentialId (from browser_credentials) OR generate (to have Realm mint a strong password, save it under Settings ▸ Passwords, and fill it). " +
       "Both work the same way: Realm checks the pane's current origin, refuses if it is not the site the sign-in belongs to, asks the user to approve this specific fill (they may answer Always allow on this site), and unlocks it the way the user set for this profile (Touch ID unless they chose otherwise). You never receive the value and cannot read it back, so generate is the way to set a password on a sign-up form: never put one in your reply for the user to copy. " +
       "A generated fill returns its new credentialId, which you use to fill the same value again (a confirm-password field, or signing in later). For a second step, prefer a code by text or email (choose it under 'Other options' / 'Try another way'), then browser_fill_code. A push (Duo, Okta) or an authenticator app is the last resort: switch method first, and stop only if none is offered.",
     inputSchema: {
@@ -274,7 +280,7 @@ const TOOLS: Tool[] = [
     description:
       "Fill the one-time security code a site just sent by text or email into its code field, without ever seeing the code. Give the [ref=N] of the code field (or the first of its single-digit boxes). " +
       "Realm asks the user to approve this fill every time, then reads the newest code that arrived in their Messages or Mail in the last 5 minutes, on this Mac only, and types it. You are never told the code and the field's value stays out of your snapshots: the answer is only filled, declined, or why nothing was filled. " +
-      "Works only while the user has Settings ▸ Sign-ins ▸ Security codes on; when it is off, Realm asks the user to turn on agent sign-ins, and you never ask them for the code. Call it once, after the page says it sent the code; it waits for the code to arrive.",
+      "Works only while the user has Settings ▸ Passwords ▸ Security codes on; when it is off, Realm asks the user to turn on agent sign-ins, and you never ask them for the code. Call it once, after the page says it sent the code; it waits for the code to arrive.",
     inputSchema: {
       type: "object",
       properties: {
@@ -355,6 +361,7 @@ const OpenArgs = z.object({ url: z.string().min(1) });
 const NavigateArgs = z.object({ browserId: z.string().min(1), url: z.string().min(1) });
 const BrowserIdArgs = z.object({ browserId: z.string().min(1) });
 const SnapshotArgs = BrowserIdArgs.merge(BrowserSnapshotScopeSchema);
+const ScreenshotArgs = BrowserIdArgs.extend({ annotate: z.boolean().optional() });
 const ReadArgs = z.object({ browserId: z.string().min(1), kind: BrowserReadKindSchema.default("text"), offset: z.number().int().min(1).default(1) });
 /** `intent` is optional, as it is on `computer_act`: required, every call from an agent that has not
  *  learned the field would become a refusal — a change to the act path for a feature that promises
@@ -470,7 +477,7 @@ const HANDLERS: Record<string, Handler> = {
     // What the agent is shown is what its next act chooses from, and the page its last act left.
     if (d.observe) d.reads.remember(ctx.sessionId, row.value.id, (snap.elements ?? []).map((e) => observedOf(walkElementOf(e))));
     if (snap.loadError) return ok(loadErrorReport(snap.loadError, snap.page?.loading === true));
-    const head = `Snapshot of ${snap.url} — ${snap.elementCount} interactive element(s). Lines are "[ref=N] role \\"name\\" …"; changed-since-last-snapshot lines end with [new].`;
+    const head = `Snapshot of ${snap.url} — ${snap.elementCount} interactive element(s). Lines are "[ref=N] role \\"name\\" …"; ${scope.diff ? "only what changed since your last snapshot is listed" : "changed-since-last-snapshot lines end with [new]"}.`;
     return ok(`${head}\n${fenceUntrusted(`title: ${snap.title}\n${snap.text}`)}`);
   },
 
@@ -489,12 +496,16 @@ const HANDLERS: Record<string, Handler> = {
   },
 
   browser_screenshot: async (d, ctx, rawArgs) => {
-    const args = parseArgs(BrowserIdArgs, rawArgs); if ("error" in args) return args.error;
+    const args = parseArgs(ScreenshotArgs, rawArgs); if ("error" in args) return args.error;
     const row = requireRow(d, ctx, args.value.browserId); if ("error" in row) return row.error;
-    const shot = (await d.bridge.call("screenshot", { browserId: row.value.id })) as BrowserScreenshotResult;
+    const shot = (await d.bridge.call("screenshot", { browserId: row.value.id, annotate: args.value.annotate === true })) as BrowserScreenshotResult;
     const image = { type: "image" as const, data: shot.data, mimeType: shot.mimeType };
     // The picture is of the empty document a failed load leaves, so the words go first.
     if (shot.loadError) return { content: [{ type: "text", text: loadErrorReport(shot.loadError, false) }, image], isError: false };
+    if (shot.legend !== undefined) {
+      const legend = shot.legend ? fenceUntrusted(shot.legend) : "(no listed element is on screen, so nothing is numbered)";
+      return { content: [{ type: "text", text: `Numbered boxes in the picture, by ref:\n${legend}` }, image], isError: false };
+    }
     return { content: [image], isError: false };
   },
 
@@ -510,7 +521,7 @@ const HANDLERS: Record<string, Handler> = {
     // After the gate, so only an act that is really about to happen is reported; before it, so what is
     // reported is what the agent chose from.
     observeAct(d, ctx, row.value.id, args.value.action, args.value.intent, live);
-    return runTracked(d, ctx.spaceId, row.value.id, title, () => runAct(d, row.value.id, args.value.action));
+    return runTracked(d, ctx.spaceId, row.value.id, title, () => runAct(d, ctx, row.value.id, args.value.action));
   },
 
   /**
@@ -635,7 +646,7 @@ const HANDLERS: Record<string, Handler> = {
         return ok(
           `${result.detail}${result.credentialId ? `, as credentialId ${result.credentialId}` : ""}. `
           + "Use that id to fill the same password again — a confirm-password field takes the same call. "
-          + "You cannot read the value and neither can the user, so do not offer to tell them what it is: it is in Realm's Settings → Sign-ins, and the site's own reset is the way back if they ever need it elsewhere.",
+          + "You cannot read the value and neither can the user, so do not offer to tell them what it is: it is in Realm's Settings ▸ Passwords, and the site's own reset is the way back if they ever need it elsewhere.",
         );
       });
     }
@@ -658,22 +669,27 @@ const HANDLERS: Record<string, Handler> = {
        - on a page of the password's own site: the card, which offers "Always allow on this site".
          That answer is kept in main for THIS password on THIS exact origin, and after it the card is
          skipped there — never the unlock, which main still asks for on every fill. With "Let agents
-         finish sign-ins" on, no card here at all; the unlock still runs;
+         finish sign-ins" on, no card here at all; the unlock still runs. Off, the card offers to turn
+         it on in place of "Always allow", and only a person may answer it (`personOnly`);
        - on any other page: the card on every fill (`alwaysPrompt`), whatever the person turned on:
          a password going into another site's page is how a phishing page would get it;
        - `bypassPermissions` skips none of it (`promptUnderBypass`): a secret entering a page is not an
          ordinary action. A read-only mode refuses before any of this. */
     const standing = pageOrigin !== null;
-    const finishing = await signinsOn(d, ctx);
+    // On its own site with sign-ins off, the fill card itself offers to turn them on, so no
+    // invitation goes up beside it.
+    const finishing = await signinsOn(d, ctx, { invite: !standing });
+    const offersSignins = standing && !finishing && onSite?.agentAllowed !== true;
     const allowKey = `browser_fill_credential:${credential.id}@${pageOrigin ?? ""}`;
     const gate = await d.broker.gate(
       ctx.sessionId, standing ? allowKey : "browser_fill_credential", title,
       // The input echoed onto the permission event — the card's "what was asked for" detail. Origin,
       // username and label, exactly as the spec requires, and structurally nothing else.
-      { browserId: row.value.id, ref: args.value.ref, origin: credential.origin, username: credential.username, label: credential.label, ...(standing ? { page: pageOrigin } : { always: false }) },
+      { browserId: row.value.id, ref: args.value.ref, origin: credential.origin, username: credential.username, label: credential.label, ...(standing ? { page: pageOrigin } : { always: false }), ...(offersSignins ? { [AGENT_SIGNINS_OFFER]: true } : {}) },
       "browser_fill_credential",
       standing ? {
         promptUnderBypass: true,
+        personOnly: offersSignins,
         preapproved: finishing || onSite?.agentAllowed === true,
         onAlwaysAllow: () => { void d.bridge.call("credentialAllow", { profileId: profileIdOf(d, ctx), credentialId: credential.id, origin: pageOrigin }).catch(() => {}); },
       }
@@ -711,7 +727,7 @@ const HANDLERS: Record<string, Handler> = {
     if (!(await signinsOn(d, ctx))) return err(AGENT_SIGNINS_OFF);
     const switched = (await d.bridge.call("codesEnabled", {}).catch(() => null)) as { enabled?: boolean } | null;
     if (switched?.enabled !== true) {
-      return err("Security codes are off: Realm reads no messages until the user turns on Settings ▸ Sign-ins ▸ Security codes. Nothing was filled.");
+      return err("Security codes are off: Realm reads no messages until the user turns on Settings ▸ Passwords ▸ Security codes. Nothing was filled.");
     }
     const title = `Fill the security code from Messages or Mail into the page on ${hostOf(live?.url)}`;
     // Preapproved by the switch, and still a gate: Plan and Ask refuse it there.
@@ -749,7 +765,7 @@ const HANDLERS: Record<string, Handler> = {
     // workflow that legitimately needs twenty in a row.
     const gate = await d.broker.gate(ctx.sessionId, "browser_download", title, { browserId: row.value.id, ref: args.value.ref });
     if (!gate.allowed) return err(gate.reason);
-    return runTracked(d, ctx.spaceId, row.value.id, title, () => runDownload(d, row.value.id, args.value.ref, dest));
+    return runTracked(d, ctx.spaceId, row.value.id, title, () => runDownload(d, ctx, row.value.id, args.value.ref, dest));
   },
 
   /**
@@ -916,7 +932,7 @@ async function runBatchMutation(d: Deps, ctx: ProviderCallContext, tool: string,
     const title = describeAct(live, args.value.action);
     // Past the batch's card, as a plain act is past its own: heard now, just before it is sent.
     observeAct(d, ctx, row.value.id, args.value.action, args.value.intent, live);
-    return runTracked(d, ctx.spaceId, row.value.id, title, () => runAct(d, row.value.id, args.value.action));
+    return runTracked(d, ctx.spaceId, row.value.id, title, () => runAct(d, ctx, row.value.id, args.value.action));
   }
   if (tool === "browser_download") {
     // Every check the plain handler makes, minus the prompt. "Every study guide in the class" is
@@ -929,7 +945,7 @@ async function runBatchMutation(d: Deps, ctx: ProviderCallContext, tool: string,
     const dest = downloadDir(d, ctx.spaceId);
     if (!dest) return err(noDestination);
     const title = await describeDownload(d, row.value.id, args.value.ref);
-    return runTracked(d, ctx.spaceId, row.value.id, title, () => runDownload(d, row.value.id, args.value.ref, dest));
+    return runTracked(d, ctx.spaceId, row.value.id, title, () => runDownload(d, ctx, row.value.id, args.value.ref, dest));
   }
   if (tool === "browser_dismiss_dialog") {
     // Batchable, unlike `browser_upload`: it carries no payload and names no destination, so the
@@ -957,10 +973,10 @@ async function runBatchMutation(d: Deps, ctx: ProviderCallContext, tool: string,
  * gets one card per session asking them to turn it on, which the agent cannot answer for them: it
  * opens Settings, and the switch is main's.
  */
-async function signinsOn(d: Deps, ctx: ProviderCallContext): Promise<boolean> {
+async function signinsOn(d: Deps, ctx: ProviderCallContext, o: { invite: boolean } = { invite: true }): Promise<boolean> {
   const r = (await d.bridge.call("signinsEnabled", {}).catch(() => null)) as { enabled?: boolean } | null;
   if (r?.enabled === true) return true;
-  d.broker.invite(ctx.sessionId, AGENT_SIGNINS_CARD, AGENT_SIGNINS_CARD_TITLE, { opens: "settings:signins" });
+  if (o.invite) d.broker.invite(ctx.sessionId, AGENT_SIGNINS_CARD, AGENT_SIGNINS_CARD_TITLE, { opens: "settings:signins" });
   return false;
 }
 
@@ -982,12 +998,18 @@ async function runTracked(d: Deps, spaceId: string, browserId: string, text: str
   }
 }
 
+/** The calling session, as main names its cursor: an `actor` field, or none for a session unnamed. */
+function actorParam(d: Deps, ctx: ProviderCallContext): { actor?: BrowserActor } {
+  const actor = d.actorOf?.(ctx.sessionId);
+  return actor ? { actor } : {};
+}
+
 /** Execute one act op; on failure, attach a screenshot — the one place vision reliably pays for
  *  itself (the plan's rule). The password hard block arrives from the EXECUTOR as `refused` — it is
  *  checked there, at act time against the live DOM, so no permission mode and no stale snapshot can
  *  route typing into a secret field. */
-async function runAct(d: Deps, browserId: string, action: BrowserAction): Promise<CallToolResult> {
-  const result = (await d.bridge.call("act", { browserId, action })) as BrowserActResult;
+async function runAct(d: Deps, ctx: ProviderCallContext, browserId: string, action: BrowserAction): Promise<CallToolResult> {
+  const result = (await d.bridge.call("act", { browserId, action, ...actorParam(d, ctx) })) as BrowserActResult;
   if (result.ok) return ok(result.detail);
   if (result.refused === "password") {
     return err("refused: that element is a password field. Realm never types into password fields in any mode — fill it with browser_fill_credential, which types a saved or generated password without you seeing it.");
@@ -1030,8 +1052,8 @@ function describeAct(live: BrowserDescribeResult | null, action: BrowserAction):
  * characters, so it cannot carry a newline, a bracket, or a fence marker of its own. `clip` is the
  * belt: a bound on length that does not depend on remembering what the sanitizer guarantees.
  */
-async function runDownload(d: Deps, browserId: string, ref: number, dir: string): Promise<CallToolResult> {
-  const result = (await d.bridge.call("download", { browserId, ref, dir })) as BrowserDownloadResult;
+async function runDownload(d: Deps, ctx: ProviderCallContext, browserId: string, ref: number, dir: string): Promise<CallToolResult> {
+  const result = (await d.bridge.call("download", { browserId, ref, dir, ...actorParam(d, ctx) })) as BrowserDownloadResult;
   if (!result.ok) return err(`download failed: ${result.error}`);
   const name = clip(result.name.replace(/\s+/g, " "), 120);
   return ok(`Saved "${name}" (${Math.round(result.bytes / 1024)} KB) into ${DOWNLOAD_DIRNAME}/. Read it at ${clip(result.relPath, 200)}.`);
@@ -1291,7 +1313,7 @@ function pageIO(d: Deps, ctx: ProviderCallContext, browserId: string, intent: st
       if (consent) return { ok: false, detail: textOf(consent) };
     }
     let r: BrowserActResult;
-    try { r = (await d.bridge.call("act", { browserId, action })) as BrowserActResult; } catch (e) { r = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+    try { r = (await d.bridge.call("act", { browserId, action, ...actorParam(d, ctx) })) as BrowserActResult; } catch (e) { r = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
     d.rpc.broadcast("browser.action", { spaceId: ctx.spaceId, browserId, text: line, ok: r.ok, ts: Date.now() });
     if (r.ok) return { ok: true, detail: r.detail };
     return { ok: false, detail: r.refused === "password" ? "that is a password field, and Realm never types into one" : r.error };

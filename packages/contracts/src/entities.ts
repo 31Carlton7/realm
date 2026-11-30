@@ -76,8 +76,10 @@ export type Project = z.infer<typeof ProjectSchema>;
  *  session's side pane. Its `refId` is the VIEW's id — an `app_views` row, which names the session.
  *  `computer` (Teams v2) is a teammate's computer: where it works, its state, and the sessions it
  *  started, as a tab of its home session's side pane. Its `refId` is the TEAMMATE's id, never the home
- *  session's, so `findByRefId` on a session id can never be handed this tab. */
-export const ItemKindSchema = z.enum(["session", "terminal", "browser", "machine", "simulator", "artifact", "context", "diff", "documents", "agents", "app-view", "space-page", "library-page", "connections-page", "code-review-page", "settings-page", "profile-page", "schedules-page", "you-page", "review", "computer"]);
+ *  session's, so `findByRefId` on a session id can never be handed this tab.
+ *  `viewer` is the App pane: a quiet app Realm launched, shown as a picture (`viewer.ts`). Its `refId`
+ *  is the pane's own, since the app it shows lives only as long as its process does. */
+export const ItemKindSchema = z.enum(["session", "terminal", "browser", "machine", "simulator", "artifact", "context", "diff", "documents", "agents", "app-view", "space-page", "library-page", "connections-page", "code-review-page", "settings-page", "profile-page", "schedules-page", "you-page", "review", "computer", "viewer"]);
 export type ItemKind = z.infer<typeof ItemKindSchema>;
 
 /**
@@ -434,6 +436,24 @@ export const SessionSchema = z.object({
   ...Timestamps,
 });
 export type Session = z.infer<typeof SessionSchema>;
+
+/**
+ * A session as `sessions.listAll` lists it: what every reader of the whole home's list draws or
+ * routes by (a row's title and status, its space, its read mark, whose child or teammate it is, and
+ * when it last moved), and nothing a session's own pane reads. That list is every session in every
+ * profile, read at boot and on every reconnect, so each field it carries is paid once per session in
+ * the home; the rest come with the session itself (`sessions.get`, `sessions.list`).
+ */
+export const SessionListRowSchema = SessionSchema.pick({
+  id: true, spaceId: true, agentKind: true, status: true, title: true, lastEventSeq: true, seenSeq: true,
+  dispatchedBy: true, teammateId: true, teammateHome: true, activityAt: true, createdAt: true, updatedAt: true,
+});
+export type SessionListRow = z.infer<typeof SessionListRowSchema>;
+/** A session's list row: `SessionListRowSchema`'s fields of it, and nothing else on the wire. */
+export const sessionListRow = (s: Session): SessionListRow => ({
+  id: s.id, spaceId: s.spaceId, agentKind: s.agentKind, status: s.status, title: s.title, lastEventSeq: s.lastEventSeq, seenSeq: s.seenSeq,
+  dispatchedBy: s.dispatchedBy, teammateId: s.teammateId, teammateHome: s.teammateHome, activityAt: s.activityAt, createdAt: s.createdAt, updatedAt: s.updatedAt,
+});
 
 /**
  * A message the user typed while a turn was running and chose not to interrupt it with.

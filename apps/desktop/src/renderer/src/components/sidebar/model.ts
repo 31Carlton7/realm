@@ -1,4 +1,4 @@
-import type { Item, Profile, Session, SessionStatus, Space } from "@realm/contracts";
+import type { Item, Profile, Session, SessionListRow, SessionStatus, Space } from "@realm/contracts";
 import { agentsAtWork, isChild, liveItems, listedIds, nestChildren, rootLeadOf, sessionItems, sessionOf } from "@realm/view";
 import { isUnread, STATUS_LABEL } from "../../state/attention";
 import { spaceActivity } from "../../state/store";
@@ -20,13 +20,15 @@ export type SidebarState = {
   /** The profile this window shows. Its own lists (`items`, `sessions`) carry every space of it. */
   activeProfileId: string | null;
   activeSpaceId: string | null;
-  /** Every space of the window's profile, as this window holds them, archived rows included. */
+  /** The spaces of the window's profile it has read, as this window holds them, archived rows included. */
   items: readonly Item[];
+  /** Which spaces of the profile `items` holds; the others are drawn from `allItems`. Absent: all. */
+  heldSpaces?: readonly string[];
   /** Every space's items, as `items.listAll` answers: archived rows are already left out. */
   allItems: readonly Item[];
   /** The active space's session rows (fresher than `allSessions` for that space). */
   sessions: Readonly<Record<string, Session>>;
-  allSessions: Readonly<Record<string, Session>>;
+  allSessions: Readonly<Record<string, SessionListRow>>;
   sessionStatus: Readonly<Record<string, SessionStatus>>;
   sessionSpace: Readonly<Record<string, string>>;
   /** When each session's status last moved: how long Needs you has waited. Never an order. */
@@ -55,7 +57,7 @@ export type SessionRow = {
   id: string;
   item: Item;
   /** The session's row, when this window holds one. */
-  session: Session | undefined;
+  session: SessionListRow | undefined;
   /** The item's title: what a rename in the sidebar or a pane bar changes. */
   title: string;
   spaceId: string;

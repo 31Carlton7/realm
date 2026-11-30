@@ -488,6 +488,18 @@ describe("home.get, one profile at a time", () => {
     expect(h.recent?.[0]).toMatchObject({ id: "planning", createdAt: 77, effort: "xhigh", permissionMode: "plan" });
     expect(h.spaces[0]!.sessions[0]).toMatchObject({ createdAt: 77, effort: "xhigh", permissionMode: "plan" });
   });
+
+  it("reads every session whole for its rows, where sessions.listAll's list rows carry no options", async () => {
+    const rpc = fakeRpc({
+      sessions: [session("opus", "s1", { agentKind: "claude", model: "claude-opus-5-5", effort: "high", permissionMode: "acceptEdits", status: "waiting_permission" })],
+      items: [item("opus", "s1", "On Opus")],
+    });
+    const h = HomeSchema.parse(await api().handle(channel(rpc), "home.get", {}));
+    for (const row of [h.needsYou[0], h.spaces[0]!.sessions[0], h.recent?.[0]]) {
+      expect(row).toMatchObject({ id: "opus", model: "claude-opus-5-5", effort: "high", permissionMode: "acceptEdits" });
+    }
+    expect(rpc.calls).toContain("sessions.listAllFull");
+  });
 });
 
 describe("Home's order is the conversation's", () => {
@@ -1103,8 +1115,9 @@ describe("session.subagents", () => {
     // Started and not yet on its first turn: its run is in flight.
     child("starting", { startedAt: 600 }),
   ];
+  const asked: unknown[] = [];
   const rpc = fakeRpc({ sessions: [session("lead", "s1")], items: [item("lead", "s1", "Lead"), item("finished", "s1", "Write the migration")] }, {
-    "delegation.children": ((p: { sessionId: string }) => ({ children: p.sessionId === "lead" ? children : [], dismissed: [] })) as never,
+    "delegation.children": ((p: { sessionId: string }) => { asked.push(p); return { children: p.sessionId === "lead" ? children : [], dismissed: [] }; }) as never,
     "delegation.running": (() => ({ running: [{ sessionId: "starting", startedAt: 600, detached: true, owned: true }, { sessionId: "working", startedAt: 500, detached: true, owned: true }] })) as never,
   });
 
@@ -1122,6 +1135,12 @@ describe("session.subagents", () => {
     // Each is its own session's row, by the name its sidebar row has.
     expect(subagents.find((s) => s.session.id === "finished")).toMatchObject({ goal: "Do finished", report: "Done it.", session: { title: "Write the migration", status: "idle" } });
     expect(subagents.find((s) => s.session.id === "asking")?.session.status).toBe("waiting");
+  });
+
+  it("asks for every one, not the newest page: the phone lists them all and has no cursor", async () => {
+    asked.length = 0;
+    await attempt(api(), rpc, "session.subagents", { id: "lead" });
+    expect(asked).toEqual([{ sessionId: "lead", limit: null }]);
   });
 
   it("refuses a session the Mac does not have", async () => {
@@ -1474,7 +1493,7 @@ describe("Review", () => {
 describe("Scheduled", () => {
   const schedule = (id: string, spaceId: string, cron: string, extra: Partial<Schedule> = {}): Schedule => ({
     id, spaceId, title: id, goal: id, cron, enabled: true, constraints: null, nextRunAt: null, lastRunAt: null, lastRunId: null, lastSkippedAt: null,
-    newSessionPerRun: true, archiveSucceeded: false, roleId: null, permissionMode: "bypassPermissions", createdAt: 0, updatedAt: 0, ...extra,
+    newSessionPerRun: true, archiveSucceeded: false, roleId: null, permissionMode: "bypassPermissions", createdBySession: null, createdAt: 0, updatedAt: 0, ...extra,
   });
   const run = (id: string, state: Run["state"], sessionId: string | null): Run => ({
     id, spaceId: "s1", title: id, goal: id, agentKind: "claude", environmentId: null, constraints: null, dedupeKey: null, state, attempt: 1, maxAttempts: 1, sessionId,

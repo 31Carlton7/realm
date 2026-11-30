@@ -1,7 +1,7 @@
 import type { IconName } from "@realm/ui";
 import {
   AGENT_META, ASSISTANT_CHORDS, CARET_COPY, KEY_COMMANDS, NOTIFICATION_CATEGORIES, SELECTABLE_AGENT_KINDS,
-  TERMINALS_CURSOR_BLINK_COPY, TERMINALS_CURSOR_STYLE_COPY, TERMINALS_HISTORY_COPY, type NotificationCategory,
+  TERMINALS_CURSOR_BLINK_COPY, TERMINALS_CURSOR_STYLE_COPY, TERMINALS_HISTORY_COPY, EVENT_RETENTION_COPY, type NotificationCategory,
 } from "@realm/contracts";
 import { capabilities } from "../../platform";
 
@@ -11,7 +11,7 @@ export type SettingsTab =
   | "engines" | "usage" | "ram"
   | "signins"
   | "permissions" | "computer-use"
-  | "import" | "archived";
+  | "import" | "archived" | "storage";
 
 /**
  * The rail, in reading order: a heading per kind of question, and the pages that answer it.
@@ -32,7 +32,7 @@ export const SETTINGS_GROUPS: readonly { label: string; tabs: readonly { id: Set
   { label: "Engines", tabs: [{ id: "engines", label: "Engines", icon: "cpu" }, { id: "usage", label: "Usage", icon: "gauge" }, { id: "ram", label: "RAM", icon: "ram" }] },
   { label: "Browser", tabs: [{ id: "signins", label: "Passwords", icon: "key" }] },
   { label: "Computer", tabs: [{ id: "permissions", label: "Permissions", icon: "shield" }, { id: "computer-use", label: "Computer use", icon: "pointer" }] },
-  { label: "Data", tabs: [{ id: "import", label: "Import", icon: "inboxDownload" }, { id: "archived", label: "Archived", icon: "archive" }] },
+  { label: "Data", tabs: [{ id: "import", label: "Import", icon: "inboxDownload" }, { id: "archived", label: "Archived", icon: "archive" }, { id: "storage", label: "Storage", icon: "database" }] },
 ];
 
 /**
@@ -122,6 +122,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     available: () => capabilities().meetings },
   { id: "sidebar-activity-order", tab: "general", section: "Sidebar", label: "Sort spaces by activity", terms: "order drag strip" },
   { id: "confirm-delete", tab: "general", section: "Deleting", label: "Ask before deleting", terms: "confirm delete trash" },
+  { id: "event-retention", tab: "general", section: "Storage", label: EVENT_RETENTION_COPY.label, terms: "retention trim prune disk space database old sessions vacuum" },
   { id: "terminal-history", tab: "general", section: "Terminals", label: TERMINALS_HISTORY_COPY.label, terms: "output history restart" },
   { id: "terminal-dock", tab: "general", section: "Terminals", label: "Session terminal", terms: "bottom right position dock place shell" },
   { id: "terminal-colors", tab: "general", section: "Terminals", label: "Terminal colours", terms: "colors palette ansi theme p10k powerlevel10k shell xterm" },
@@ -175,7 +176,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "double-tap-side", tab: "keys", section: "From anywhere", label: "Command key to double-tap", terms: "left right either command siri quick chat", available: () => capabilities().accessibility },
   { id: "quick-chat-hide", tab: "keys", section: "From anywhere", label: "Hide the quick chat from screen sharing", terms: "screen share recording capture zoom meet private",
     available: () => capabilities().quickChatPanel },
-  { id: "assistant-hold-key", tab: "keys", section: "From anywhere", label: "Hold for assistant shortcuts", terms: "fn globe right option command modifier meeting hotkey", available: () => capabilities().accessibility },
+  { id: "assistant-hold-key", tab: "keys", section: "From anywhere", label: "Hold for assistant shortcuts", terms: "fn globe right option command control ctrl modifier meeting hotkey", available: () => capabilities().accessibility },
   { id: "assistant-chords", tab: "keys", section: "From anywhere", label: "Assistant shortcuts", terms: "meeting fn hotkey chord keys listen answer", available: () => capabilities().accessibility },
   ...ASSISTANT_CHORDS.map(({ key, label }): SettingEntry => ({ id: `assistant-chord:${key}`, tab: "keys", section: "From anywhere", label, terms: "meeting assistant fn shortcut",
     available: () => capabilities().accessibility })),
@@ -231,6 +232,8 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     available: () => capabilities().simulators },
   { id: "ram-browser-idle", tab: "ram", section: "Let go of idle work", label: "Discard a hidden browser pane after", terms: "memory tabs timeout" },
   { id: "ram-browser-keep", tab: "ram", section: "Let go of idle work", label: "Hidden browser panes kept loaded", terms: "memory tabs recent" },
+  { id: "ram-window-idle", tab: "ram", section: "Let go of idle work", label: "Unload a window not focused for", terms: "memory windows idle renderer" },
+  { id: "ram-window-unload", tab: "ram", section: "Let go of idle work", label: "Unload idle windows", terms: "memory windows launch restore renderer background" },
   { id: "ram-adaptive", tab: "ram", section: "Let go of idle work", label: "Sooner when memory is short", terms: "memory pressure swap adaptive" },
 
   // Sign-ins
@@ -251,6 +254,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
 
   // Archived
   { id: "archived", tab: "archived", label: "Archived sessions", terms: "archive restore unarchive delete shelf old", page: true },
+  { id: "storage", tab: "storage", label: "What Realm keeps on disk", terms: "disk space storage size free clean cleanup delete database vacuum compact worktrees node_modules browser service worker cache uninstall backups transcripts claude", page: true },
 ];
 
 /** Words, lower-cased and split on everything that is not a letter or a digit — so "sign in" finds

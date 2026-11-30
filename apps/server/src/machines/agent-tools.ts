@@ -1,7 +1,7 @@
 import { z } from "zod";
 import {
-  MACHINE_PROVIDER_NAME, VmActionSchema, describeEndpoint, fenceUntrusted, firstUntypeable,
-  parseMachineAddress, type Machine, type MachineState, type VmAction,
+  ActTurns, MACHINE_PROVIDER_NAME, VmActionSchema, describeEndpoint, fenceUntrusted, firstUntypeable,
+  parseMachineAddress, type BrowserActor, type Machine, type MachineState, type VmAction,
 } from "@realm/contracts";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { ProviderCallContext, RealmToolProvider } from "../mcp/gateway";
@@ -52,9 +52,13 @@ export type MachineAgentToolsDeps = {
   broker: Pick<BrowserPermissionBroker, "gate">;
   allowlist: Pick<MachineAllowlist, "allows" | "add">;
   rpc: Pick<RpcServer, "broadcast">;
+  /** Who a session is, for the cursor the pane draws for its acts. Absent, or null for a session the
+   *  store no longer has, and the act is drawn as one unnamed cursor. */
+  actorOf?: (sessionId: string) => BrowserActor | null;
 };
 
-export function createMachineAgentProvider(d: MachineAgentToolsDeps): RealmToolProvider {
+export function createMachineAgentProvider(deps: MachineAgentToolsDeps): RealmToolProvider {
+  const d: Deps = { ...deps, turns: new ActTurns(TURN_EXPIRED) };
   return {
     name: MACHINE_PROVIDER_NAME,
     async tools(ctx: ProviderCallContext): Promise<Tool[]> {
@@ -156,7 +160,14 @@ const ConnectArgs = z.object({ address: z.string().min(1).max(512), name: z.stri
 
 /* ---------------------------------- handlers ---------------------------------- */
 
-type Deps = MachineAgentToolsDeps;
+/**
+ * Acts on one machine take turns, as acts on a page do, so two sessions typing at once never
+ * interleave their keystrokes. A turn is bounded the way a page's is, by when the act stops being
+ * worth waiting for: a guest that stops answering holds the next act up for that long and no longer.
+ */
+type Deps = MachineAgentToolsDeps & { turns: ActTurns };
+export const ACT_TURN_MS = 60_000;
+const TURN_EXPIRED = "another act on this machine has not finished, and this act's time ran out while it waited its turn, so nothing was done";
 type Handler = (d: Deps, ctx: ProviderCallContext, args: unknown) => Promise<CallToolResult>;
 
 /** The machine, or a refusal that says what to do — never a throw, and never a silent null. */
@@ -237,7 +248,10 @@ const HANDLERS: Record<string, Handler> = {
     );
     if (!gate.allowed) return err(gate.reason);
 
-    return runTracked(d, ctx.spaceId, row.value.id, title, async () => {
+    const point = action.kind === "click" || action.kind === "scroll" ? { x: action.x, y: action.y, kind: action.kind } : undefined;
+    const actor = d.actorOf?.(ctx.sessionId) ?? undefined;
+    // The cursor moves when the act's turn comes, not when it joins the queue.
+    return d.turns.take(row.value.id, Date.now() + ACT_TURN_MS, () => runTracked(d, ctx.spaceId, row.value.id, title, { actor, point }, async () => {
       const driver = await d.machines.driverFor(row.value.id);
       if (!driver) return err(`machine "${row.value.name}" is not connected. vm_start connects it.`);
       const detail = await driver.act(action);
@@ -245,7 +259,7 @@ const HANDLERS: Record<string, Handler> = {
       // the one time it does not is the time the click missed.
       const after = await screenshotResult(d, row.value, d.machines.stateOf(row.value.id), detail);
       return after;
-    });
+    }));
   },
 
   vm_connect: async (d, ctx, rawArgs) => {
@@ -337,9 +351,14 @@ export function describeAct(action: VmAction, machineName: string): string {
 }
 
 /** `machine.driving` true → run → false in a `finally`, then one `machine.action` carrying the text
- *  the card showed. The browser's twin, so the sidebar dot and the pane read one vocabulary. */
-async function runTracked(d: Deps, spaceId: string, machineId: string, text: string, fn: () => Promise<CallToolResult>): Promise<CallToolResult> {
-  d.rpc.broadcast("machine.driving", { spaceId, machineId, driving: true });
+ *  the card showed. The browser's twin, so the sidebar dot and the pane read one vocabulary. The `true`
+ *  carries who is acting and where, which is what the pane draws that session's cursor from. */
+async function runTracked(
+  d: Deps, spaceId: string, machineId: string, text: string,
+  who: { actor?: BrowserActor; point?: { x: number; y: number; kind: "click" | "scroll" } },
+  fn: () => Promise<CallToolResult>,
+): Promise<CallToolResult> {
+  d.rpc.broadcast("machine.driving", { spaceId, machineId, driving: true, ...who });
   let succeeded = false;
   try {
     const result = await fn();

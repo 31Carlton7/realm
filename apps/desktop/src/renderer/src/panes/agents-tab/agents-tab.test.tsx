@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { findSidePane, sessionEvent, type DelegatedChild, type SessionEvent } from "@realm/contracts";
+import { findSidePane, sessionEvent, type DelegatedChild, type Session, type SessionEvent } from "@realm/contracts";
 import { StoreContext, createAppStore, type DelegableModels } from "../../state/store";
-import { fakeApi, item, session } from "../../state/store.test-fakes";
+import { fakeApi, item, session, space } from "../../state/store.test-fakes";
 import { reduceAll } from "../session/transcript-model";
+import { SessionPane } from "../session/SessionPane";
 import { AgentsTab } from "./AgentsTab";
 import { delegationBrief } from "./brief";
 
@@ -32,19 +33,23 @@ const CATALOG: DelegableModels = { own: { kind: "claude", label: "Claude Opus 5.
 ] };
 
 async function mount(over: { lead?: typeof LEAD; children?: DelegatedChild[]; status?: Record<string, "idle" | "running" | "waiting_permission">; idle?: boolean;
-  runs?: string[]; transcripts?: Record<string, SessionEvent[]>; catalog?: DelegableModels } = {}) {
+  runs?: string[]; transcripts?: Record<string, SessionEvent[]>; catalog?: DelegableModels; log?: SessionEvent[]; heldFrom?: number; visible?: boolean; delays?: Record<string, number> } = {}) {
   const lead = over.lead ?? LEAD;
   const api = fakeApi({ items: ITEMS, sessions: [lead, LUNA, FABLE, ...(over.children ?? []).map((c) => c.session).filter((x) => ![lead.id, "se2", "se3"].includes(x.id))],
     delegatedChildren: { se1: over.children ?? CHILDREN }, delegableModels: over.catalog ?? CATALOG,
+    sessionEvents: over.log ? { se1: over.log.map((event, i) => ({ seq: i + 1, sessionId: "se1", event })) } : undefined,
     delegatedRuns: over.idle ? {} : { se1: (over.runs ?? ["se2"]).map((id) => ({ sessionId: id, startedAt: 0, detached: true, owned: true })) } });
+  Object.assign(api.delays, over.delays);
   const store = createAppStore(api); await store.getState().boot();
   store.setState({
-    transcripts: Object.fromEntries(Object.entries(over.transcripts ?? {}).map(([id, evs]) => [id, { lastSeq: evs.length, t: reduceAll(evs) }])),
+    // `heldFrom`: the lead's transcript holds only its turns from that seq on, as a long lead's opens.
+    transcripts: Object.fromEntries(Object.entries(over.transcripts ?? {}).map(([id, evs]) => [id,
+      { lastSeq: over.log?.length ?? evs.length, t: over.heldFrom === undefined || id !== "se1" ? reduceAll(evs) : { ...reduceAll(evs), earlier: { from: over.heldFrom, settledAt: null } } }])),
     sessionStatus: { se2: "running", se3: "idle", ...over.status },
     agentProbe: [{ kind: "codex", available: true, version: "x", loggedIn: true, reason: null, models: [{ id: "gpt-6-luna", label: "GPT-6 Luna" }] }],
   });
   await store.getState().openItem("i9");
-  const r = render(<StoreContext.Provider value={store}><AgentsTab item={TAB} visible /></StoreContext.Provider>);
+  const r = render(<StoreContext.Provider value={store}><AgentsTab item={TAB} visible={over.visible ?? true} /></StoreContext.Provider>);
   return { api, store, ...r };
 }
 
@@ -97,6 +102,94 @@ describe("the list of a session's sub-agents", () => {
     store.getState().applyConnectionState("reconnecting");
     store.getState().applyConnectionState("connected");
     await waitFor(() => expect(api.calls.filter((c) => c === "listDelegatedChildren:se1").length).toBeGreaterThan(before));
+  });
+
+  it("a lead opened with its tab beside it reads its sub-agents once, and a change still reads again", async () => {
+    const api = fakeApi({ items: ITEMS, sessions: [LEAD, LUNA, FABLE], delegatedChildren: { se1: CHILDREN },
+      delegatedRuns: { se1: [{ sessionId: "se2", startedAt: 0, detached: true, owned: true }] } });
+    const store = createAppStore(api); await store.getState().boot();
+    store.setState({ transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } }, sessionStatus: { se1: "idle", se2: "running", se3: "idle" } });
+    const reads = () => api.calls.filter((c) => c === "listDelegatedChildren:se1").length;
+    render(<StoreContext.Provider value={store}>
+      <SessionPane item={item("i9", "s1", { kind: "session", refId: "se1", title: "Parent" })} visible />
+      <AgentsTab item={TAB} visible />
+    </StoreContext.Provider>);
+    await card(/^Write the tests\./);
+    await screen.findByRole("group", { name: "Agents in this session" });
+    // Mutant: the tab's mount reads with `refreshSubagents` again, so one open reads twice.
+    expect(reads()).toBe(1);
+    store.getState().applyDelegationChanged({ sessionId: "se1", running: [] });
+    // Mutant: a change joins the read in flight, or reads nothing once the list is held.
+    await waitFor(() => expect(reads()).toBe(2));
+  });
+
+  it("a change that names one sub-agent reads that row alone and puts it in its place", async () => {
+    const held = { se1: [...CHILDREN] };
+    const api = fakeApi({ items: ITEMS, sessions: [LEAD, LUNA, FABLE], delegatedChildren: held });
+    const store = createAppStore(api); await store.getState().boot();
+    store.setState({ transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } } });
+    await store.getState().loadSubagents("se1");
+    const reads = () => api.calls.filter((c) => c === "listDelegatedChildren:se1").length;
+    expect(reads()).toBe(1);
+
+    held.se1 = [{ ...CHILDREN[0]!, settledAt: NOW, outcome: "done", report: "All green" }, CHILDREN[1]!];
+    store.getState().applyDelegationChanged({ sessionId: "se1", running: [], childId: "se2" });
+    await waitFor(() => expect(store.getState().subagents.se1?.[0]?.outcome).toBe("done"));
+    // Mutant: ignore `childId`, and a lead with 170 runs re-reads all of them on every begin and settle.
+    expect(reads()).toBe(1);
+    expect(api.calls).toContain("getDelegatedChild:se1:se2");
+    // The rows that did not move are the same rows, so nothing else on screen draws again.
+    expect(store.getState().subagents.se1?.[1]).toBe(CHILDREN[1]);
+  });
+
+  it("a sub-agent that just began joins the end of the list; a session that is not one leaves it alone", async () => {
+    const NEW = session("se4", "s1", { title: "Write the docs", agentKind: "claude", status: "running", dispatchedBy: { sessionId: "se1", kind: "agent_run" } });
+    const held = { se1: [...CHILDREN] };
+    const api = fakeApi({ items: ITEMS, sessions: [LEAD, LUNA, FABLE, NEW], delegatedChildren: held });
+    const store = createAppStore(api); await store.getState().boot();
+    store.setState({ transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } } });
+    await store.getState().loadSubagents("se1");
+
+    held.se1 = [...CHILDREN, { session: NEW, goal: "Write the docs", startedAt: NOW, settledAt: null, outcome: null, report: null, activity: null }];
+    store.getState().applyDelegationChanged({ sessionId: "se1", running: [], childId: "se4" });
+    await waitFor(() => expect(store.getState().subagents.se1?.map((c) => c.session.id)).toEqual(["se2", "se3", "se4"]));
+
+    // A peer the lead asked a question is announced too, and is nobody's sub-agent.
+    store.getState().applyDelegationChanged({ sessionId: "se1", running: [], childId: "01ARZ3NDEKTSV4RRFFQ69G5TMX" });
+    await waitFor(() => expect(api.calls).toContain("getDelegatedChild:se1:01ARZ3NDEKTSV4RRFFQ69G5TMX"));
+    expect(store.getState().subagents.se1?.map((c) => c.session.id)).toEqual(["se2", "se3", "se4"]);
+
+    // One deleted under the lead is no longer its sub-agent, and leaves the list.
+    held.se1 = [...CHILDREN];
+    store.getState().applyDelegationChanged({ sessionId: "se1", running: [], childId: "se4" });
+    await waitFor(() => expect(store.getState().subagents.se1?.map((c) => c.session.id)).toEqual(["se2", "se3"]));
+  });
+
+  it("a change naming one sub-agent while the list is being read reads the list again", async () => {
+    const api = fakeApi({ items: ITEMS, sessions: [LEAD, LUNA, FABLE], delegatedChildren: { se1: CHILDREN } });
+    const store = createAppStore(api); await store.getState().boot();
+    store.setState({ transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } } });
+    await store.getState().loadSubagents("se1");
+    const reads = () => api.calls.filter((c) => c === "listDelegatedChildren:se1").length;
+    const reading = store.getState().refreshSubagents("se1");
+    // Mutant: patch the row anyway, and the read in flight lands after it, from before the change.
+    store.getState().applyDelegationChanged({ sessionId: "se1", running: [], childId: "se2" });
+    expect(reads()).toBe(3);
+    await reading;
+  });
+
+  it("a change while an open's read is in flight reads again, after the change", async () => {
+    const api = fakeApi({ items: ITEMS, sessions: [LEAD, LUNA, FABLE], delegatedChildren: { se1: CHILDREN } });
+    const store = createAppStore(api); await store.getState().boot();
+    store.setState({ transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } } });
+    const reads = () => api.calls.filter((c) => c === "listDelegatedChildren:se1").length;
+    const opening = store.getState().loadSubagents("se1");
+    const joined = store.getState().loadSubagents("se1");
+    expect(reads()).toBe(1);
+    // Mutant: a change joins the open's read, which may have been answered before the change.
+    store.getState().applyDelegationChanged({ sessionId: "se1", running: [] });
+    expect(reads()).toBe(2);
+    await Promise.all([opening, joined]);
   });
 
   it("says plainly when there are none yet, and where to start — one composition, not a header over nothing", async () => {
@@ -156,6 +249,56 @@ describe("the lead's own harness sub-agents", () => {
     // No session behind it: nothing to message, stop alone, or open as a session — so none is drawn.
     expect(screen.queryByRole("button", { name: "Open as session" })).toBeNull();
     expect(screen.queryByRole("textbox", { name: /^Message/ })).toBeNull();
+  });
+
+  describe("of a long lead, started before the turns its transcript holds", () => {
+    const replies = Array.from({ length: 3 }, (_, i) => sessionEvent("user_message", { text: `later ${i}`, attachments: [] }, NOW - 5_000 + i));
+    const log = [...background("a1", "Teams rule engine", NOW - 90_000), ...replies];
+    const longLead = { children: [], idle: true, log, transcripts: { se1: replies }, heldFrom: 4, status: { se1: "idle" as const } };
+
+    it("are listed and in the switch, read without reading the lead's earlier turns", async () => {
+      const { api } = await mount(longLead);
+      // Mutant: list from the held tail alone — the agent the lead started first is missing from its tab.
+      expect(await card(/^Teams rule engine, inside/)).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "Teams rule engine, Working" })).toBeInTheDocument();
+      expect(api.calls).toContain("sessionHarnessAgents:se1:4");
+      // Mutant: read the whole log back instead — what a long lead's tab must not cost.
+      expect(api.calls.filter((c) => c.startsWith("sessionEventsBefore:se1:4"))).toEqual([]);
+    });
+
+    it("are asked for again when the held turns move back before the first read answers", async () => {
+      const longer = [...background("a1", "Teams rule engine", NOW - 90_000), ...replies, ...replies];
+      const { api, store } = await mount({ ...longLead, log: longer, heldFrom: 7, delays: { "sessionHarnessAgents:se1": 30 } });
+      await waitFor(() => expect(api.calls).toContain("sessionHarnessAgents:se1:7"));
+      // What an open does once its first page is drawn: reads the rest of the tail in front of it.
+      const cur = store.getState().transcripts.se1!;
+      store.setState({ transcripts: { ...store.getState().transcripts, se1: { ...cur, t: { ...cur.t, earlier: { from: 4, settledAt: null } } } } });
+      // Mutant: ask once per session — the first answer is for a stretch now held, dropped, never asked again.
+      expect(await card(/^Teams rule engine, inside/)).toBeInTheDocument();
+      expect(api.calls).toContain("sessionHarnessAgents:se1:4");
+    });
+
+    it("are not read while the tab is hidden", async () => {
+      const { api } = await mount({ ...longLead, visible: false });
+      await screen.findByRole("heading", { name: "Hand work to sub-agents" });
+      // Mutant: read on mount — a tab restored behind another reads for a list nobody sees.
+      expect(api.calls.filter((c) => c.startsWith("sessionHarnessAgents:"))).toEqual([]);
+    });
+
+    it("take the stop that lands after they were read", async () => {
+      const { store } = await mount(longLead);
+      await card(/^Teams rule engine, inside Claude\b.*\. Working,/);
+      // Mutant: fold an outcome only onto a held block — the early agent works forever.
+      store.getState().applySessionEvent({ seq: 7, sessionId: "se1", event: sessionEvent("background_task", { toolUseId: "a1", status: "stopped" }, NOW - 1_000), ephemeral: false });
+      expect(await card(/^Teams rule engine, inside Claude\b.*\. Done, 1m \d+s\. Open it$/)).toBeInTheDocument();
+    });
+
+    it("say a blocking one cut off before those turns stopped, while the lead works on", async () => {
+      const blocking = [sessionEvent("tool_call", { toolUseId: "b1", name: "Task", input: { description: "Dig" }, parentToolUseId: null }, NOW - 90_000), ...replies];
+      await mount({ ...longLead, log: blocking, heldFrom: 2, status: { se1: "running" } });
+      // Mutant: read them as live as the lead — a call from a turn long over ticks as working.
+      expect(await card(/^Dig, inside Claude\. Stopped\. Open it$/)).toBeInTheDocument();
+    });
   });
 });
 
@@ -281,6 +424,19 @@ describe("Build with", () => {
     expect(brief).toBeGreaterThan(leave);
     expect(store.getState().sessions["se1"]!.permissionMode).toBe("default");
   });
+
+  it("reads a lead it holds only as a list row whole, and says what sending will do to its mode", async () => {
+    // Another profile's lead: `sessions.listAll` gave this window its list row, which has no mode.
+    const lead = session("se9", "s9", { title: "Thesis lead", agentKind: "claude", model: "claude-opus-5-5", permissionMode: "plan" });
+    const tab = item("i29", "s9", { kind: "agents", title: "Agents", refId: "se9" });
+    const api = fakeApi({ spaces: [space("s1", "p1", "Versed"), space("s9", "p2", "Thesis")], items: { s9: [item("i19", "s9", { kind: "session", title: "Thesis lead", refId: "se9" }), tab] },
+      sessions: [lead], delegatedChildren: { se9: [] }, delegableModels: CATALOG });
+    const store = createAppStore(api); await store.getState().boot();
+    expect(store.getState().sessions.se9).toBeUndefined();
+    render(<StoreContext.Provider value={store}><AgentsTab item={tab} visible /></StoreContext.Provider>);
+    expect(await screen.findByText("Sending switches this session from Plan to Build.")).toBeInTheDocument();
+    expect(api.calls).toContain("getSession:se9");
+  });
 });
 
 /** A sub-agent waiting on a Bash permission, as its own transcript holds it. */
@@ -396,5 +552,234 @@ describe("the orchestrator", () => {
     await mount({ children: [{ ...CHILDREN[1]!, outcome: "stopped", report: null,
       note: "Stopped when the session that started it went to Plan: Realm cannot hold Cursor to a read-only mode." }] });
     expect(await card(/^Write the migration\. .*Stopped/)).toHaveTextContent("Realm cannot hold Cursor to a read-only mode.");
+  });
+});
+
+/** A lead with more sub-agents than one page holds: Task 01 the oldest, Task 25 the newest. */
+const pad = (n: number) => String(n).padStart(2, "0");
+const ended = (n: number, over: Partial<Session> = {}): DelegatedChild => ({
+  session: session(`p${pad(n)}`, "s1", { title: `Task ${pad(n)}`, agentKind: "claude", createdAt: n * 1000, dispatchedBy: { sessionId: "se1", kind: "agent_run" }, ...over }),
+  goal: `Task ${pad(n)}`, startedAt: NOW - (30 - n) * 60_000, settledAt: NOW - (30 - n) * 60_000 + 30_000, outcome: "done", report: "Done.", activity: null,
+});
+const MANY = Array.from({ length: 25 }, (_, i) => ended(i + 1));
+const held = (store: ReturnType<typeof createAppStore>) => store.getState().subagents.se1?.map((c) => c.session.id);
+const taskCards = () => screen.getAllByRole("button", { name: /^Task \d\d\./ }).map((b) => b.getAttribute("aria-label")!.slice(0, 7));
+
+async function paged(children: DelegatedChild[] = MANY) {
+  const data = { se1: [...children] };
+  const api = fakeApi({ items: ITEMS, sessions: [LEAD, ...children.map((c) => c.session)], delegatedChildren: data });
+  const store = createAppStore(api); await store.getState().boot();
+  store.setState({ transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } } });
+  await store.getState().loadSubagents("se1");
+  return { api, store, data };
+}
+
+describe("a lead with more sub-agents than a page", () => {
+  it("opens on the newest page alone, and Show older brings the rest in, in the tab's order, until there are none", async () => {
+    const { api } = await mount({ children: MANY, idle: true });
+    await card(/^Task 25\./);
+    // Mutant: read every one at the open, as the store did before paging.
+    expect(taskCards()).toEqual(Array.from({ length: 20 }, (_, i) => `Task ${pad(i + 6)}`));
+    expect(api.calls.filter((c) => c.startsWith("listDelegatedChildren:se1"))).toEqual(["listDelegatedChildren:se1"]);
+    // The sidebar's Show all, whose ink styles.test.ts holds; never the chips' faint More models.
+    expect(screen.getByRole("button", { name: "Show older" }).className).toBe("agents-more");
+
+    fireEvent.click(screen.getByRole("button", { name: "Show older" }));
+    await card(/^Task 01\./);
+    // From the oldest it holds, and nothing read twice.
+    expect(api.calls).toContain("listDelegatedChildren:se1:before:p06");
+    expect(taskCards()).toEqual(Array.from({ length: 25 }, (_, i) => `Task ${pad(i + 1)}`));
+    // Mutant: keep the row once the last page is in, which reads an empty page on every press.
+    expect(screen.queryByRole("button", { name: "Show older" })).toBeNull();
+  });
+
+  it("counts the ones not held yet in the head, and Show older brings the first of them into view", async () => {
+    const scrolled: string[] = [];
+    const into = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { const id = (this as HTMLElement).dataset.child; if (id) scrolled.push(id); };
+    try {
+      await mount({ children: MANY, idle: true });
+      await card(/^Task 25\./);
+      const head = screen.getByRole("heading", { name: /^Sub-agents/ });
+      // Mutant: the roll-up of the held rows alone, which says 20 of a lead with 25.
+      expect(head).toHaveTextContent("20 done · 5 older");
+      fireEvent.click(screen.getByRole("button", { name: "Show older" }));
+      await card(/^Task 01\./);
+      expect(head).toHaveTextContent("25 done");
+      expect(head).not.toHaveTextContent("older");
+      // The older page lands above the fold, at the top of the ended ones; its first card is brought
+      // to view and takes the focus from the button, which has gone.
+      // Mutant: no scroll, and the press looks like it did nothing.
+      await waitFor(() => expect(scrolled).toEqual(["p01"]));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Task 01\./ }));
+    } finally { Element.prototype.scrollIntoView = into; }
+  });
+
+  it("counts the ones not held yet in the strip's Show all, and that press reads every older page", async () => {
+    const { api, store } = await mount({ children: MANY, idle: true, transcripts: { se1: [] } });
+    await card(/^Task 25\./);
+    store.getState().showSubagent("se1", "p25");
+    const strip = await screen.findByRole("tablist", { name: "Sub-agents" });
+    // 19 held and folded, and 5 no page holds yet. Mutant: count only the held, "Show all 19".
+    const all = within(strip).getByRole("button", { name: "Show all, 24 ended" });
+    fireEvent.click(all);
+    await waitFor(() => expect(within(strip).getByRole("tab", { name: "Task 01, Done" })).toBeInTheDocument());
+    expect(within(strip).getAllByRole("tab")).toHaveLength(26);
+    expect(api.calls).toContain("listDelegatedChildren:se1:before:p06");
+  });
+
+  it("pages a lead it holds only as a list row, and the composer still waits for the whole row", async () => {
+    const lead = session("se9", "s9", { title: "Thesis lead", agentKind: "claude", model: "claude-opus-5-5", permissionMode: "plan" });
+    const kids = MANY.map((c) => ({ ...c, session: { ...c.session, spaceId: "s9", dispatchedBy: { sessionId: "se9", kind: "agent_run" as const } } }));
+    const tab = item("i29", "s9", { kind: "agents", title: "Agents", refId: "se9" });
+    const api = fakeApi({ spaces: [space("s1", "p1", "Versed"), space("s9", "p2", "Thesis")], items: { s9: [item("i19", "s9", { kind: "session", title: "Thesis lead", refId: "se9" }), tab] },
+      sessions: [lead, ...kids.map((c) => c.session)], delegatedChildren: { se9: kids }, delegableModels: CATALOG });
+    const store = createAppStore(api); await store.getState().boot();
+    expect(store.getState().sessions.se9).toBeUndefined();
+    render(<StoreContext.Provider value={store}><AgentsTab item={tab} visible /></StoreContext.Provider>);
+    expect(await screen.findByText("Sending switches this session from Plan to Build.")).toBeInTheDocument();
+    expect(api.calls).toContain("getSession:se9");
+    const head = screen.getByRole("heading", { name: /^Sub-agents/ });
+    expect(head).toHaveTextContent("20 done · 5 older");
+    fireEvent.click(screen.getByRole("button", { name: "Show older" }));
+    await card(/^Task 01\./);
+    expect(api.calls).toContain("listDelegatedChildren:se9:before:p06");
+    expect(head).toHaveTextContent("25 done");
+  });
+
+  it("has no Show older when every one fits on the first page", async () => {
+    await mount({ children: MANY.slice(0, 20), idle: true });
+    await card(/^Task 20\./);
+    expect(screen.queryByRole("button", { name: "Show older" })).toBeNull();
+  });
+
+  it("opens an older sub-agent's viewer by reading that one, not the list", async () => {
+    const { api, store } = await mount({ children: MANY, idle: true });
+    await card(/^Task 25\./);
+    store.getState().showSubagent("se1", "p03");
+    // Mutant: no read on a miss, and the tab falls back to the overview for a sub-agent that exists.
+    expect(await screen.findByRole("region", { name: "Sub-agent: Task 03" })).toBeInTheDocument();
+    expect(api.calls).toContain("getDelegatedChild:se1:p03");
+    expect(api.calls.filter((c) => c.startsWith("listDelegatedChildren:se1"))).toEqual(["listDelegatedChildren:se1"]);
+  });
+
+  it("a viewer opened on a session that is not the lead's settles on the overview after one read", async () => {
+    const { api, store } = await mount({ children: MANY, idle: true, transcripts: { se1: [] } });
+    await card(/^Task 25\./);
+    store.getState().showSubagent("se1", "01ARZ3NDEKTSV4RRFFQ69G5TMX");
+    await waitFor(() => expect(api.calls).toContain("getDelegatedChild:se1:01ARZ3NDEKTSV4RRFFQ69G5TMX"));
+    expect(await card(/^Task 25\./)).toBeInTheDocument();
+    expect(api.calls.filter((c) => c === "getDelegatedChild:se1:01ARZ3NDEKTSV4RRFFQ69G5TMX")).toHaveLength(1);
+  });
+
+  it("reads a sub-agent's own sub-agent by reading the one that started it, when that one is not held", async () => {
+    const grand = session("g1", "s1", { title: "Grand task", createdAt: 3500, dispatchedBy: { sessionId: "p03", kind: "agent_run" } });
+    const withGrand = MANY.map((c) => (c.session.id === "p03" ? { ...c, children: [{ ...ended(3), session: grand, goal: "Grand task" }] } : c));
+    const { api, store } = await paged(withGrand);
+    store.setState({ allSessions: { ...store.getState().allSessions, g1: grand } });
+    await store.getState().loadSubagent("se1", "g1");
+    // Mutant: stop at the miss, and a viewer opened on it from an old transcript shows the overview.
+    expect(api.calls).toContain("getDelegatedChild:se1:p03");
+    expect(store.getState().subagents.se1?.find((c) => c.session.id === "p03")?.children?.[0]?.session.id).toBe("g1");
+  });
+
+  it("reads a sub-agent still running that is older than the page, so it is never missing from the working ones", async () => {
+    const api = fakeApi({ items: ITEMS, sessions: [LEAD, ...MANY.map((c) => c.session)], delegatedChildren: { se1: MANY },
+      delegatedRuns: { se1: [{ sessionId: "p02", startedAt: 0, detached: true, owned: true }] } });
+    const store = createAppStore(api); await store.getState().boot();
+    store.setState({ transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } } });
+    await store.getState().refreshDelegatedRuns("se1");
+    await store.getState().loadSubagents("se1");
+    // Mutant: no read for a live run the page left out.
+    await waitFor(() => expect(held(store)?.[0]).toBe("p02"));
+    expect(api.calls).toContain("getDelegatedChild:se1:p02");
+  });
+});
+
+describe("a change to one sub-agent of a paged lead", () => {
+  it("replaces a held row in place and keeps the others' identity", async () => {
+    const { store, data } = await paged();
+    const before = store.getState().subagents.se1!;
+    data.se1[9] = { ...data.se1[9]!, report: "Changed." };
+    store.getState().applyDelegationChanged({ sessionId: "se1", running: [], childId: "p10" });
+    await waitFor(() => expect(store.getState().subagents.se1?.find((c) => c.session.id === "p10")?.report).toBe("Changed."));
+    expect(held(store)).toEqual(before.map((c) => c.session.id));
+    expect(store.getState().subagents.se1?.[0]).toBe(before[0]);
+  });
+
+  it("leaves out an ended one older than the oldest held, which its own page brings", async () => {
+    const { api, store } = await paged();
+    store.getState().applyDelegationChanged({ sessionId: "se1", running: [], childId: "p03" });
+    await waitFor(() => expect(api.calls).toContain("getDelegatedChild:se1:p03"));
+    await new Promise((r) => setTimeout(r, 0));
+    // Mutant: add it anyway, and the list holds Task 03 with a gap of Task 04 and 05 under it.
+    expect(held(store)).toEqual(MANY.slice(5).map((c) => c.session.id));
+  });
+
+  it("takes in an older one that is running again, in its place", async () => {
+    const { store } = await paged();
+    store.getState().applyDelegationChanged({ sessionId: "se1", running: [{ sessionId: "p03", startedAt: 0, detached: true, owned: true }], childId: "p03" });
+    await waitFor(() => expect(held(store)?.[0]).toBe("p03"));
+    expect(held(store)?.slice(1)).toEqual(MANY.slice(5).map((c) => c.session.id));
+  });
+
+  it("puts a new sub-agent where it started among the held rows: the newest at the end", async () => {
+    const { store, data } = await paged();
+    data.se1.push(ended(26));
+    store.getState().applyDelegationChanged({ sessionId: "se1", running: [], childId: "p26" });
+    await waitFor(() => expect(held(store)?.at(-1)).toBe("p26"));
+    // Same moment as Task 15: the id breaks the tie, as the server's order does.
+    const tie = ended(15, { id: "p15a", title: "Task 15a" });
+    data.se1.splice(15, 0, tie);
+    store.getState().applyDelegationChanged({ sessionId: "se1", running: [], childId: "p15a" });
+    await waitFor(() => expect(held(store)).toContain("p15a"));
+    const ids = held(store)!;
+    // Mutant: append, as the store did when it held every one.
+    expect(ids.indexOf("p15a")).toBe(ids.indexOf("p15") + 1);
+    // The newest began after the count was read, so it counts one more; the tie was already counted.
+    // Mutant: a patch moves no count, and the head says one fewer older than there are.
+    expect(store.getState().subagentsTotal.se1).toBe(26);
+  });
+
+  it("adds an older page among the held rows in order, past an older one read alone", async () => {
+    const { store } = await paged();
+    await store.getState().loadSubagent("se1", "p03");
+    expect(held(store)?.[0]).toBe("p03");
+    await store.getState().loadOlderSubagents("se1");
+    // Mutant: the page put before the held rows, which leaves Task 03 after Task 05.
+    expect(held(store)).toEqual(MANY.map((c) => c.session.id));
+  });
+
+  it("starts the pages again under a re-read that more began since than a page holds, so none is out of reach", async () => {
+    const fifty = Array.from({ length: 50 }, (_, i) => ended(i + 1));
+    const { api, store, data } = await paged(fifty);
+    store.setState({ delegatedRuns: { se1: [{ sessionId: "p02", startedAt: 0, detached: true, owned: true }] } });
+    await store.getState().loadSubagent("se1", "p02");
+    await store.getState().loadOlderSubagents("se1");
+    expect(held(store)).toHaveLength(41);
+    // 25 begin and settle with no patch reaching this window, then the list is read again.
+    data.se1.push(...Array.from({ length: 25 }, (_, i) => ended(i + 51)));
+    await store.getState().refreshSubagents("se1");
+    // Mutant: keep the older pages and their cursor, and Task 51 to 55 can never be reached.
+    expect(store.getState().subagentsBefore.se1?.id).toBe("p56");
+    // The one still running stays while the pages start again. Mutant: drop it, and it is read again.
+    expect(held(store)?.[0]).toBe("p02");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(api.calls.filter((c) => c === "getDelegatedChild:se1:p02")).toHaveLength(1);
+    for (let pages = 0; store.getState().subagentsBefore.se1 && pages < 10; pages++) await store.getState().loadOlderSubagents("se1");
+    expect(store.getState().subagentsBefore.se1).toBeNull();
+    expect(held(store)).toEqual(data.se1.map((c) => c.session.id));
+  });
+
+  it("keeps the older pages already shown when the list is read again", async () => {
+    const { store } = await paged();
+    await store.getState().loadOlderSubagents("se1");
+    // Mutant: the older page under the newer one, which every insert by position then misplaces.
+    expect(held(store)).toEqual(MANY.map((c) => c.session.id));
+    expect(store.getState().subagentsBefore.se1).toBeNull();
+    // Mutant: a re-read replaces the list with its first page, and Show older comes back.
+    await store.getState().refreshSubagents("se1");
+    expect(held(store)).toEqual(MANY.map((c) => c.session.id));
+    expect(store.getState().subagentsBefore.se1).toBeNull();
   });
 });

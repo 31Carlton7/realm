@@ -1,5 +1,5 @@
 import { logUncaught } from "./uncaught";
-import { clipboard, app, autoUpdater as electronAutoUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, Tray, type MenuItemConstructorOptions, type WebContents, powerMonitor } from "electron";
+import { clipboard, app, autoUpdater as electronAutoUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, Tray, type MenuItemConstructorOptions, type WebContents, powerMonitor, webContents } from "electron";
 import { BrowserCredentialInputSchema, PasswordSaveAnswerSchema, newId, parseUnlockPolicy, type UnlockPolicyStatus, type BrowserAction, type BrowserAnnotateResult, type BrowserCredential, type BrowserMenuState, type BrowserScreenshotSaved, type BrowserSignInShare, type MediaFile, type Passkey } from "@realm/contracts";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
@@ -9,24 +9,25 @@ import { homedir, tmpdir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { serverEntry, spawnDaemon, startServer } from "./server-process";
-import { daemonStatePath, forgetDeadServer, readDaemonState, readStateForPort, realmHomePath } from "./daemon-state";
+import { daemonStatePath, defaultRealmHome, forgetDeadServer, readDaemonState, readMaintenance, readStateForPort, realmHomePath } from "./daemon-state";
 import { appTokenSha256, liveAppTokenFile, mintAppToken, sealAppToken, unsealAppToken } from "./app-token";
 import { callDaemon, daemonModeEnabled, ensureDaemon, followDaemon, probeDaemon, type DaemonEndpoint, type HandoffResult, type HandoffWhy } from "./daemon";
 import { SERVER_ENTRY_SUFFIX, STOP_WAIT_MS, realProcessOps, runsServer, stopServerProcess, stopStrayServers, waitForExit } from "./daemon-stop";
 import { ProfileDirectory, isBrowserPartition, type ProfileFacts } from "./profile-directory";
 import { decideHandoff, handoffCopy, type DaemonWork } from "./handoff-policy";
-import { bundleIdOf, DAEMON_HANDOFF_MODE_DEFAULT, DAEMON_HANDOFF_MODE_KEY, platformCapabilities, resolveHandoffMode, type DaemonState } from "@realm/contracts";
-import { closeDaemonLog, daemonLogPath, openDaemonLog } from "./daemon-log";
+import { bundleIdOf, DAEMON_HANDOFF_MODE_DEFAULT, DAEMON_HANDOFF_MODE_KEY, platformCapabilities, resolveHandoffMode, type DaemonState, type MethodResult } from "@realm/contracts";
+import { closeDaemonLog, daemonLogPath, launcherLog, openDaemonLog } from "./daemon-log";
 import { DaemonSupervisor, type DaemonUiState } from "./daemon-supervisor";
-import { SessionTray, type TraySession } from "./session-tray";
+import { SessionTray, traySessions, type TraySession } from "./session-tray";
 import { trayIconPath } from "./tray-icon";
-import { beforeQuitStep, confirmQuitCopy, decideQuit, quitFlagsFor, quitOnSignals } from "./quit-policy";
+import { beforeQuitStep, confirmQuitCopy, decideQuit, lastWindowClosedStep, quitFlagsFor, quitOnSignals } from "./quit-policy";
 import { askAppModal, askInSheet } from "./message-box";
-import { BROWSER_KEEP_HIDDEN_DEFAULT, COMMAND_SIDE_DEFAULT, isCommandSide, isHoldKey, isLinksOpenIn, KEYS_ASSISTANT_DEFAULT, KEYS_ASSISTANT_KEY, KEYS_DOUBLE_TAP_DEFAULT, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, LINKS_OPEN_IN_DEFAULT, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, MEETING_CONSENT_KEY, MEETINGS_OPEN_KEY, meetingConsentAccepted, NOTIFICATIONS_DESKTOP_KEY, POWER_PREVENT_SLEEP_KEY, type LinksOpenIn } from "@realm/contracts";
+import { showLaunchWait } from "./launch-wait";
+import { BROWSER_KEEP_HIDDEN_DEFAULT, WINDOW_UNLOAD_IDLE_DEFAULT, WINDOW_UNLOAD_IDLE_KEY, WINDOWS_OPENED_AT_LAUNCH, COMMAND_SIDE_DEFAULT, isCommandSide, isHoldKey, isLinksOpenIn, KEYS_ASSISTANT_DEFAULT, KEYS_ASSISTANT_KEY, KEYS_DOUBLE_TAP_DEFAULT, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, LINKS_OPEN_IN_DEFAULT, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, MEETING_CONSENT_KEY, MEETINGS_OPEN_KEY, meetingConsentAccepted, NOTIFICATIONS_DESKTOP_KEY, POWER_PREVENT_SLEEP_KEY, type LinksOpenIn } from "@realm/contracts";
 import type { BridgeClient } from "./browser-agent-bridge";
 import { loginShellPath, mergePath } from "./login-shell-path";
 import { startScrollPhaseStream } from "./scroll-phase";
-import { startBackdropState } from "./backdrop-state";
+import { startBackdropState, windowFrames, windowNumber } from "./backdrop-state";
 import { MeetingWatch, meetingWatchPath, startMeetingWatchHelper } from "./meeting-watch";
 import { RealmKeys } from "./realm-keys";
 import { AssistantKeys, onPageGone, PageInbox } from "./assistant-keys";
@@ -37,13 +38,13 @@ import {
 } from "./backgrounds";
 import { compressIconIfNeeded, describeFiles, existingPath, fileThumbnail, openablePath, quickLookThumbnail, saveTempAttachment, statFile, sweepTempFilesAtLaunch, type PickedFile } from "./attachments";
 import { shareImage } from "./share-images";
-import { clearBrowserPartition, coverJpeg, createBrowserPane, governBrowserDownloads, shareSiteCookies, type BrowserPane, type DownloadPolicy } from "./browser-pane";
+import { clearBrowserPartition, clearServiceWorkers, coverJpeg, createBrowserPane, governBrowserDownloads, shareSiteCookies, type BrowserPane, type DownloadPolicy } from "./browser-pane";
 import { labelAppProcesses, type AppProcessLabel } from "./app-metrics";
 import { refuseCapture } from "./capture-guard";
 import { TranscriptHelper, VoiceHelper, voiceHelperPath } from "./voice-helper";
 import { viewNavigationAllowed } from "./app-views";
 import { BlockedDownloads, DownloadGovernor, SavedDownloads, retryBlockedDownload } from "./downloads";
-import { nextZoomFactor, retainedBudget, searchUrl, type ViewRect } from "./browser-host";
+import { AGENT_GRACE_MS, HiddenViews, nextZoomFactor, retainedBudget, searchUrl, type ViewRect } from "./browser-host";
 import { clearBrowsingData, saveBrowserScreenshot } from "./browser-controls";
 import { BrowserAgentHost } from "./browser-agent-host";
 import { AppDriveHost } from "./app-drive";
@@ -65,8 +66,8 @@ import { canPromptDeviceOwner, machineId, promptDeviceOwner } from "./device-own
 import { keychainPolicyStamp, policyStampHelper } from "./policy-stamp";
 import { livePresenceStandIn } from "./live-presence";
 import { liveScratch, SCRATCH_TITLE } from "./live-scratch";
-import { installQuietWindows, QUIET_WINDOW_OPTIONS, QUIET_WINDOWS_ENV, quietKeyable, quietTray, quietWindowsOn } from "./quiet-windows";
-import { bringForward, raiseBy, type RaiseBy } from "./bring-forward";
+import { agentHome, agentShellOnOwnersHome, agentUserData, installQuietWindows, QUIET_WINDOW_OPTIONS, QUIET_WINDOWS_ENV, quietKeyable, quietTray, quietWindowsOn } from "./quiet-windows";
+import { bringForward, panelIsKey, raiseBy, type RaiseBy } from "./bring-forward";
 import { ListeningMark, MeetingListening, listeningDot } from "./listening-mark";
 import { materialShapes, panelMaterial, type PageShape } from "./panel-material";
 import { QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_SURFACE, QuickChatPanel, QuickChatShortcut, quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw } from "./quick-chat-panel";
@@ -90,7 +91,9 @@ import { attachTextContextMenu } from "./text-context-menu";
 import { lastPress, windowOpenTarget, type LastPress } from "./link-open";
 import { appMenuTemplate, CHANGELOG_URL, pageChords, shouldPageOwn } from "./app-menu";
 import { readWindowState, restoredBounds, trackWindowState, windowStateFileName } from "./window-state";
-import { WindowRegistry, cascadeFrom, readSavedWindows, spaceForNewWindow, windowTitle, windowsToRestore, writeSavedWindows } from "./window-registry";
+import { PaneWindows, WindowRegistry, cascadeFrom, readSavedWindows, spaceForNewWindow, splitLaunch, windowTitle, windowsToRestore, writeSavedWindows, type RestoredWindow } from "./window-registry";
+import { WindowIdle, busySpaces, canBeSeen, pageFailed, pageLoaded, paneSpace, sendOnceUp, sharesRenderer, unloadAnswer, wakeForWork, wakesWindows, type IdleKeep, type WindowFrame } from "./window-idle";
+import { endRenderer } from "./pane-health";
 import { registerFileActions } from "./file-actions";
 import { registerPdfExport } from "./print-pdf";
 import { AppIconStore, registerAppIcon } from "./app-icon";
@@ -119,6 +122,22 @@ const platform = platformCapabilities(process.platform);
 const quiet = quietWindowsOn({ packaged: app.isPackaged, env: process.env });
 if (quiet) installQuietWindows();
 else delete process.env[QUIET_WINDOWS_ENV];
+const agentUserDataDir = agentUserData({
+  packaged: app.isPackaged, env: process.env, appPath: app.getAppPath(), tmpDir: tmpdir(),
+  userData: app.getPath("userData"), defaultUserData: join(app.getPath("appData"), app.name),
+});
+if (agentUserDataDir) app.setPath("userData", agentUserDataDir);
+const agentHomeDir = agentHome({ packaged: app.isPackaged, env: process.env, appPath: app.getAppPath(), tmpDir: tmpdir(), defaultHome: defaultRealmHome() });
+if (agentHomeDir) {
+  // Read by `realmHomePath` and passed on to the server, so neither ever looks at the default home.
+  process.env.REALM_HOME = agentHomeDir;
+  // One home per checkout, so Laya installing itself in each would fill the disk (layaAutoInstallOn).
+  process.env.REALM_NO_LAYA_AUTO_INSTALL = "1";
+  launchLog(`[home] ${agentHomeDir}: started from an agent's shell, so not the default home, whose server is the owner's`);
+}
+/** A launcher line, to the console and to `launcher.log` in the home this launch resolved — after
+ *  `agentHome`, so an agent's run writes into its own scratch home (daemon-log.ts). */
+function launchLog(...parts: unknown[]): void { launcherLog(realmHomePath(), ...parts); }
 // Windows shows a notification only for an app it can name, and names it by this id — the appId
 // electron-builder registers the Start menu shortcut under.
 if (process.platform === "win32") app.setAppUserModelId("co.charmtechnologies.realm");
@@ -170,7 +189,7 @@ function serverEndpoint(): { port: number; home: string; token: string } | null 
   if (!serverInfo) return null;
   const now = followDaemon(serverInfo, readDaemonState(serverInfo.home));
   if (now.port !== serverInfo.port || now.token !== serverInfo.token) {
-    console.error(`[daemon] realm-server is on port ${now.port} now`);
+    launchLog(`[daemon] realm-server is on port ${now.port} now`);
     serverInfo = { ...serverInfo, ...now };
   }
   return serverInfo;
@@ -201,10 +220,12 @@ function profileOfPane(browserId: string): string | null {
 
 /** Whose browser this is, asked of the server (`browsers.profile`). Null for a pane, space or profile
  *  that is gone — such a pane gets no view rather than a guess at whose cookies to give it. */
-async function browserOwner(browserId: string): Promise<{ profileId: string; partition: string } | null> {
+async function browserOwner(browserId: string): Promise<{ profileId: string; partition: string; spaceId: string | null } | null> {
   try {
-    const r = (await askServer("browsers.profile", { browserId })) as { profileId?: unknown; partition?: unknown } | null;
-    return typeof r?.profileId === "string" && isBrowserPartition(r.partition) ? { profileId: r.profileId, partition: r.partition } : null;
+    const r = (await askServer("browsers.profile", { browserId })) as { profileId?: unknown; partition?: unknown; spaceId?: unknown } | null;
+    // A server from before `spaceId` was answered leaves the space unknown: the view is made where asked.
+    return typeof r?.profileId === "string" && isBrowserPartition(r.partition)
+      ? { profileId: r.profileId, partition: r.partition, spaceId: typeof r.spaceId === "string" ? r.spaceId : null } : null;
   } catch { return null; }
 }
 
@@ -374,20 +395,14 @@ async function readMeetingsPreference() {
   } catch { /* the bridge dropped mid-ask; the next connect asks again */ }
 }
 
-/** The sessions worth naming in the menu: the ones waiting on an answer first, then the ones working.
- *  An idle session is not a reason to open the app, so it is not in the list. */
+/** The sessions worth naming in the menu (`traySessions`). */
 async function trayCandidates(): Promise<TraySession[]> {
   try {
     const [rows, spaces] = await Promise.all([
-      bridgeClient!.call("sessions.listAll", {}) as Promise<{ id: string; title: string; status: string; spaceId: string }[]>,
-      bridgeClient!.call("spaces.list", {}) as Promise<{ id: string; name: string }[]>,
+      bridgeClient!.call("sessions.listAll", {}) as Promise<MethodResult<"sessions.listAll">>,
+      bridgeClient!.call("spaces.list", {}) as Promise<MethodResult<"spaces.list">>,
     ]);
-    const nameOf = new Map(spaces.map((sp) => [sp.id, sp.name]));
-    const rank = (status: string) => (status === "waiting_permission" ? 0 : status === "running" ? 1 : 2);
-    return rows
-      .filter((r) => rank(r.status) < 2)
-      .sort((a, b) => rank(a.status) - rank(b.status))
-      .map((r) => ({ id: r.id, spaceId: r.spaceId, title: r.title, spaceName: nameOf.get(r.spaceId) ?? null }));
+    return traySessions(rows, spaces);
   } catch { return []; }
 }
 /** Realm's data directory, as announced by the server on startup. Pasted attachments live under it. */
@@ -420,32 +435,137 @@ function holderOf(browserId: string, sender?: WebContents): { win: BrowserWindow
 const paneFor = (browserId: string, sender?: WebContents): BrowserPane | null => holderOf(browserId, sender)?.pane ?? null;
 
 /**
- * Discard the browser views hidden longer than `hiddenMs` in every window, keeping each window's
- * `keepHidden` most recently hidden (`BrowserPaneHost.sweep`). realm-server's clock asks for this, with
- * the window its setting and the Mac's memory pressure decide; the Memory page's button asks with 0, 0.
- */
-/**
  * Settings ▸ RAM's browser policy as the server's clock last sent it (`policy: true`): how many hidden
  * panes stay loaded, and whether a hidden pane is ever discarded. The off-screen budget for unmounted
  * panes follows it. Until the first tick, the defaults.
  */
 let browserPolicy = { keepHidden: BROWSER_KEEP_HIDDEN_DEFAULT, never: false };
-const retainedLimit = (): number | null => retainedBudget(browserPolicy);
+const liveHiddenKeepMs = liveScratch({ packaged: app.isPackaged, env: process.env })?.hiddenKeepMs ?? null;
+/** Every window's hidden browser panes, ranked and budgeted as one. */
+const hiddenViews = new HiddenViews({
+  limit: () => retainedBudget(browserPolicy),
+  ...(liveHiddenKeepMs !== null ? { maxAgeMs: liveHiddenKeepMs } : {}),
+});
 
+/**
+ * Discard the browser views hidden longer than `hiddenMs` across every window, keeping the
+ * `keepHidden` most recently hidden of them all while under the age limit (`HiddenViews.sweep`).
+ * realm-server's clock asks for this, with the window its setting and the Mac's memory pressure
+ * decide; the Memory page's button asks with 0, 0.
+ */
 async function sweepBrowsers(params: unknown): Promise<{ discarded: string[]; kept: { id: string; reason: string }[] }> {
   const p = (params ?? {}) as { hiddenMs?: unknown; keepHidden?: unknown; policy?: unknown };
   const hiddenMs = typeof p.hiddenMs === "number" && p.hiddenMs >= 0 ? p.hiddenMs : Number.POSITIVE_INFINITY;
   const keepHidden = typeof p.keepHidden === "number" && p.keepHidden >= 0 ? Math.floor(p.keepHidden) : Number.POSITIVE_INFINITY;
   // The clock's own sweep carries the policy; the Memory page's button (everything, now) does not.
   if (p.policy === true) browserPolicy = { keepHidden: Number.isFinite(keepHidden) ? keepHidden : BROWSER_KEEP_HIDDEN_DEFAULT, never: p.hiddenMs === null };
-  const out: { discarded: string[]; kept: { id: string; reason: string }[] } = { discarded: [], kept: [] };
-  for (const { pane } of windowPanes.values()) {
-    const r = await pane.host.sweep({ hiddenMs, keepHidden });
-    out.discarded.push(...r.discarded);
-    out.kept.push(...r.kept);
-  }
-  return out;
+  return hiddenViews.sweep({ hiddenMs, keepHidden });
 }
+
+/**
+ * Settings ▸ RAM's window policy as the server's clock last sent it: whether Unload idle windows is on,
+ * and the spaces with a session working or waiting, whose windows stay loaded. Until the first tick,
+ * the default and none.
+ */
+let windowPolicy = { unloadIdle: WINDOW_UNLOAD_IDLE_DEFAULT, busySpaces: new Set<string>() };
+const liveWindowIdleMs = liveScratch({ packaged: app.isPackaged, env: process.env })?.windowIdleMs ?? null;
+/** How long a window's page may take to write down its view; one that has not answered by then stays. */
+const UNLOAD_SAVE_MS = 3_000;
+/** How long a window brought back waits for its page before what was waiting on it goes ahead. */
+const RELOAD_WAIT_MS = 15_000;
+/** The space each unloaded window showed, by its webContents, for its page to land on when it loads
+ *  again (`window:land`). */
+const unloadedLand = new Map<number, string>();
+/** Where macOS has each window and what covers it, by window number, as the latest sweep found it. */
+let sweepFrames: Map<number, WindowFrame> | null = null;
+
+/** An agent's op reached one of this window's browser panes within the grace the hidden-pane sweep
+ *  gives one (`AGENT_GRACE_MS`). */
+function agentDriving(win: BrowserWindow): boolean {
+  const at = windowPanes.get(win.id)?.pane.host.lastAgentAt() ?? 0;
+  return at > 0 && Date.now() - at < AGENT_GRACE_MS;
+}
+const audible = (win: BrowserWindow): boolean => win.webContents.isCurrentlyAudible() || (windowPanes.get(win.id)?.pane.audible() ?? false);
+const listening = (win: BrowserWindow): boolean => voice.holds(win.webContents) || transcript.holds(win.webContents);
+
+function idleKeep(win: BrowserWindow): IdleKeep | null {
+  if (win.isFocused()) return "focused";
+  const front = windows.primary();
+  if (win === front && win.isVisible() && !win.isMinimized()) return "front";
+  const displayOf = (w: BrowserWindow) => screen.getDisplayMatching(w.getBounds()).id;
+  const frame = sweepFrames?.get(windowNumber(win) ?? -1) ?? null;
+  if (canBeSeen({ visible: win.isVisible(), minimized: win.isMinimized(), display: displayOf(win), frame }, front && !front.isDestroyed() ? displayOf(front) : null)) return "visible";
+  if (agentDriving(win) || computerDriving.showing) return "agent";
+  const space = windows.spaceOf(win);
+  if (space && windowPolicy.busySpaces.has(space)) return "working";
+  if (audible(win)) return "audio";
+  if (listening(win)) return "listening";
+  // Ending a renderer ends every page in its process, so one this window shares is left alone.
+  if (sharesRenderer(win.webContents, webContents.getAllWebContents())) return "shared";
+  return null;
+}
+
+/** Unload a window's page: it writes down its view and each reader's place, the views on screen are
+ *  hidden as a pane unmounting would hide them, and its renderer process ends. The window stays.
+ *  Answers why it stayed instead: its page holds work kept nowhere else, or it was focused while it
+ *  saved. */
+async function unloadWindow(win: BrowserWindow): Promise<IdleKeep | null> {
+  const wc = win.webContents;
+  const space = windows.spaceOf(win);
+  if (space) unloadedLand.set(wc.id, space);
+  const answer = unloadAnswer(ipcMain, wc, UNLOAD_SAVE_MS);
+  wc.send("window:unload");
+  const refused = await answer;
+  const kept = win.isDestroyed() ? "focused" : refused ?? (windowIdle.isUnloaded(win) ? null : "focused");
+  if (kept !== null) {
+    // Called off: this page stays, and nothing it kept for a reload may land on a later one.
+    unloadedLand.delete(wc.id);
+    if (!wc.isDestroyed()) wc.send("window:unload-abort");
+    return kept;
+  }
+  windowPanes.get(win.id)?.pane.host.parkShown();
+  if (appDriveWindow === win.id) { appDriveHost.forget(); appDriveWindow = null; }
+  await endRenderer(wc);
+  return null;
+}
+
+const windowIdle = new WindowIdle<BrowserWindow>({
+  now: () => Date.now(),
+  keep: idleKeep,
+  unload: unloadWindow,
+  load: (win) => {
+    const wc = win.webContents;
+    const loaded = pageLoaded(wc, RELOAD_WAIT_MS);
+    // Main's own replay to a new window (`createWindow`): the page that loads has heard nothing yet.
+    wc.once("did-finish-load", () => { if (lastDaemonState && !win.isDestroyed()) wc.send("daemon:state", lastDaemonState); });
+    wc.reload();
+    return loaded;
+  },
+});
+
+/** A session in some space started work: an unloaded window on that space loads now (`wakeForWork`). */
+async function wakeBusyWindows(payload: unknown): Promise<void> {
+  const client = bridgeClient;
+  if (!wakesWindows(payload) || !client) return;
+  const busy = await wakeForWork(windowIdle, {
+    windows: windows.all(), spaceOf: (w) => windows.spaceOf(w),
+    busySpaces: async () => busySpaces(await client.call("sessions.listAll", {}) as { spaceId: string; status: string }[]),
+  });
+  if (busy) windowPolicy.busySpaces = busy;
+}
+
+/** realm-server's clock: unload every window not focused for `idleMs` that has no reason to stay. A
+ *  live check's window stands in for the four hours. */
+async function sweepWindows(params: unknown): Promise<{ unloaded: number[]; kept: { id: number; reason: IdleKeep }[] }> {
+  const p = (params ?? {}) as { idleMs?: unknown; unloadIdle?: unknown; busySpaces?: unknown };
+  if (typeof p.unloadIdle === "boolean") windowPolicy.unloadIdle = p.unloadIdle;
+  if (Array.isArray(p.busySpaces)) windowPolicy.busySpaces = new Set(p.busySpaces.filter((x): x is string => typeof x === "string"));
+  const idleMs = windowPolicy.unloadIdle ? liveWindowIdleMs ?? (typeof p.idleMs === "number" && p.idleMs >= 0 ? p.idleMs : null) : null;
+  if (idleMs === null) return windowIdle.sweep(null);
+  sweepFrames = await windowFrames(windows.all().map(windowNumber).filter((n): n is number => n !== null));
+  return windowIdle.sweep(idleMs);
+}
+if (liveWindowIdleMs !== null) setInterval(() => { void sweepWindows({}); }, 1_000).unref();
 
 /** Every Electron process, named (app-metrics.ts): realm-server's resource report sizes them itself. */
 function appProcesses(): AppProcessLabel[] {
@@ -600,7 +720,7 @@ app.commandLine.appendSwitch("disk-cache-size", String(256 * 1024 * 1024));
  * line (`window.realm.profileId`) so its first paint is already that profile's. With a `spaceId` too it
  * is that space's window (`window.realm.spaceId`), opened on it, with a view and a place of its own.
  */
-async function createWindow(info: { port: number; home: string; token: string }, profileId: string | null = null, spaceId: string | null = null, land: string | null = null) {
+async function createWindow(info: { port: number; home: string; token: string }, profileId: string | null = null, spaceId: string | null = null, land: string | null = null, o: { behind?: boolean } = {}) {
   if (relaunchIfBundleReplaced()) return;
   // Where it was left (window-state.ts) — each profile window its own place. The primary display
   // first: a place that can no longer be reached is replaced by the saved size, centred there. A
@@ -621,16 +741,26 @@ async function createWindow(info: { port: number; home: string; token: string },
     // head row's right end on Linux and Windows (window-chrome.ts).
     ...windowChrome(platform, nativeTheme.shouldUseDarkColors),
     ...(quiet ? QUIET_WINDOW_OPTIONS : {}),
+    // Opened for an agent's pane (`paneSpace`): never over what the person is doing. It renders
+    // unshown (`paintWhenInitiallyHidden`), and shows the first time its space is asked for.
+    ...(o.behind ? { show: false } : {}),
     // sandbox: false because electron-vite emits an ESM preload (.mjs), which Electron only loads unsandboxed.
     webPreferences: { preload: join(__dirname, "../preload/index.mjs"), contextIsolation: true, sandbox: false,
       ...(quiet ? { backgroundThrottling: false } : {}),
       additionalArguments: windowArguments({ ...info, profileId, spaceId, land }) },
   });
-  windows.add(win, profileId, spaceId);
+  windows.add(win, profileId, spaceId, { ...o, land: land ?? spaceId });
+  // Known by its space from the start, not once its page says so: an ask for that space meanwhile
+  // finds this window rather than opening a second one on it.
+  if (land ?? spaceId) windows.setSpace(win, land ?? spaceId);
+  windowIdle.opened(win, o);
   presence.check();
-  win.on("focus", () => { windows.focused(win); saveWindows(); });
+  win.on("focus", () => { windows.focused(win); void windowIdle.focused(win); saveWindows(); });
+  win.on("blur", () => windowIdle.blurred(win));
+  // A page that fails to load, even long after a wake gave up waiting for it, loads again next focus.
+  win.webContents.on("did-fail-load", (...args) => { if (pageFailed(args)) windowIdle.loadFailed(win); });
   // Shown now, as a window constructed visible would be — only never in front, and all but transparent.
-  if (quiet) win.show();
+  if (quiet && !o.behind) win.show();
   // The title is the space's name — what the Window menu, Mission Control and the Dock list the
   // window by — and main sets it, so the page's own <title> does not put "Realm" back over it.
   win.on("page-title-updated", (e) => e.preventDefault());
@@ -665,7 +795,7 @@ async function createWindow(info: { port: number; home: string; token: string },
   const pane = createBrowserPane(win, async (paneId, cdp) => {
     await passkeys.install(paneId, cdp).catch(() => {});
     await autofill.install(paneId, cdp).catch(() => {});
-  }, { retainedLimit }); // destroys its views on win "closed" itself
+  }, { pool: hiddenViews }); // destroys its views on win "closed" itself
   windowPanes.set(win.id, { win, pane });
   pane.onViewDestroyed((id) => { agentHost.release(id); passkeys.release(id); autofill.release(id); });
   if (process.env.ELECTRON_RENDERER_URL) await win.loadURL(process.env.ELECTRON_RENDERER_URL);
@@ -674,10 +804,14 @@ async function createWindow(info: { port: number; home: string; token: string },
     win.setIgnoreMouseEvents(true);
     win.webContents.on("did-finish-load", () => void win.webContents.executeJavaScript(scratch.bannerScript).catch(() => {}));
     void win.webContents.executeJavaScript(scratch.bannerScript).catch(() => {});
-    win.showInactive();
+    if (!o.behind) win.showInactive();
   }
-  if (savedWindow?.fullScreen) win.setFullScreen(true);
-  else if (savedWindow?.maximized) win.maximize();
+  // Either would show a window opened behind: it takes its saved size once it is shown.
+  const restoreSize = () => {
+    if (savedWindow?.fullScreen) win.setFullScreen(true);
+    else if (savedWindow?.maximized) win.maximize();
+  };
+  if (o.behind) win.once("show", restoreSize); else restoreSize();
   trackWindowState(win, windowStateFile);
   wireKeyWindow(win);
   wireFullScreen(win);
@@ -694,6 +828,8 @@ async function createWindow(info: { port: number; home: string; token: string },
   win.on("closed", () => {
     appPicks.set(pickKey, false);
     phases.stop();
+    windowIdle.closed(win);
+    unloadedLand.delete(pickKey);
     windows.remove(win);
     saveWindows();
     presence.check();
@@ -988,6 +1124,7 @@ ipcMain.handle("browser:password-offer", (e, browserId: unknown, offerId: unknow
 const agentHost = new BrowserAgentHost({
   attach: (id) => paneFor(id)?.attachCdp(id) ?? null,
   revived: async (id) => { await paneFor(id)?.host.revivedPage(id); },
+  mounting: async (id) => { if (await paneWindows.mounted(id, PANE_MOUNT_WAIT_MS)) await paneFor(id)?.host.revivedPage(id, { made: true }); },
   typed: (id) => paneFor(id)?.markTyped(id),
   hasView: (id) => paneFor(id) !== null,
   health: async (id) => (await paneFor(id)?.health(id)) ?? "gone",
@@ -1074,11 +1211,15 @@ ipcMain.handle("browser:create", async (e, id: string, url: string, allowlist: s
   // Known to main before the view is made, so the pane's profile can be read off its partition from
   // the first request its page makes — a profile made a moment ago may not be in the last answer yet.
   await profileDirectory.resolve(owner.profileId);
+  // Its space's own window makes it, when there is one, open or opening for it (`PaneWindows`).
+  const from = BrowserWindow.fromWebContents(e.sender);
+  if (!from || (owner.spaceId && !paneWindows.makesView(from, owner.spaceId))) return;
   // A view composites into ONE window. The same browser asked for in another window — its profile
   // moved windows — is closed where it was before it opens here.
   for (const other of windowPanes.values()) if (other.pane !== pane) other.pane.host.destroy(browserId);
   governBrowserDownloads(owner.partition, downloadPolicy);
   pane.host.create(browserId, url, allowlist, owner.partition);
+  paneWindows.made(browserId);
 });
 /* The renderer made the browser for a page's new tab (`links:open-tab`): its view hosts the page made for it. */
 ipcMain.on("links:claim-tab", (e, page: string, browserId: string) => { senderPane(e.sender)?.host.claimTab(String(page), String(browserId)); });
@@ -1228,6 +1369,17 @@ ipcMain.handle("browser:clear-data", async (e, id: unknown): Promise<{ cleared: 
     clear: () => clearBrowserPartition(partition),
   });
   return { cleared, profileId };
+});
+
+/** Settings ▸ Storage's browser row, once the person confirmed it: only names that are a browser
+ *  partition, so nothing the renderer sends opens a session of another kind. */
+ipcMain.handle("storage:clear-service-workers", async (_e, partitions: unknown): Promise<string[]> => {
+  const asked = Array.isArray(partitions) ? [...new Set(partitions.filter(isBrowserPartition))] : [];
+  const cleared: string[] = [];
+  for (const p of asked) {
+    try { await clearServiceWorkers(p); cleared.push(p); } catch (e) { launchLog(`[storage] could not clear ${p}'s Service Worker storage: ${e instanceof Error ? e.message : String(e)}`); }
+  }
+  return cleared;
 });
 
 /**
@@ -2153,7 +2305,8 @@ const desktopNotifier = new DesktopNotifier({
   supported: () => Notification.isSupported(),
   // Any Realm window in front counts: the person is looking at Realm, and its own surfaces say it.
   windowFocused: () => BrowserWindow.getFocusedWindow() !== null,
-  hasWindow: () => windows.size > 0,
+  // Only a window with a page asks for toasts: an unloaded one has no renderer to ask.
+  hasWindow: () => windowIdle.loadedCount(windows.all()) > 0,
   create: (o) => new Notification(o),
   // The window used last — which is where the row id goes below, so the window raised is the one
   // that opens the row.
@@ -2174,10 +2327,9 @@ const desktopNotifier = new DesktopNotifier({
     reopening = null;
     // The window showing the row's space opens it. With none, the one used last does, and switches.
     const win = windows.windowToOpen(spaceId);
-    // A click that recreated the window has no renderer listening yet — the send would land nowhere.
-    // Waiting for the first paint is the honest fix; `did-finish-load` is when a listener exists.
-    if (win && !win.webContents.isLoading()) win.webContents.send("realm:notification-activate", id);
-    else win?.webContents.once("did-finish-load", () => win.webContents.send("realm:notification-activate", id));
+    // A click that recreated or unloaded the window has no renderer listening yet: the send waits for
+    // its page to load (`did-finish-load` is when a listener exists).
+    if (win) void sendOnceUp(windowIdle, win, () => win.webContents.send("realm:notification-activate", id));
   }),
   setBadge: (count) => { app.setBadgeCount(count); },
 });
@@ -2544,11 +2696,11 @@ async function handOff(state: DaemonState, why: HandoffWhy): Promise<HandoffResu
   if (mode === "drain") {
     try {
       await callDaemon(running, "daemon.drain", {});
-      console.error("[daemon] draining the previous server; waiting for it to finish");
+      launchLog("[daemon] draining the previous server; waiting for it to finish");
       if (await waitForExit(running.pid, DRAIN_WAIT_MS, realProcessOps)) return { kind: "replaced" };
-      console.error("[daemon] drain did not finish in time; stopping it");
+      launchLog("[daemon] drain did not finish in time; stopping it");
     } catch (e) {
-      console.error(`[daemon] drain refused (${e instanceof Error ? e.message : String(e)}); stopping it`);
+      launchLog(`[daemon] drain refused (${e instanceof Error ? e.message : String(e)}); stopping it`);
     }
   }
   // Stop it, and for certain. It used to be SIGTERM and ten seconds' grace, after which the launcher
@@ -2570,11 +2722,11 @@ const DRAIN_WAIT_MS = 120_000;
  */
 async function replaceServer(state: DaemonState, why?: "unresponsive" | "draining" | "unowned"): Promise<void> {
   if (!runsServer(state.pid, state.entry, realProcessOps)) { forgetDeadServer(state); return; }
-  console.error(`[daemon] stopping realm-server pid ${state.pid}`);
+  launchLog(`[daemon] stopping realm-server pid ${state.pid}`);
   // One that has not answered a probe in ten seconds will not run its own shutdown in ten more, and
   // this is all time the launch spends with nothing on screen.
   const grace = why === "unresponsive" ? UNRESPONSIVE_STOP_WAIT_MS : STOP_WAIT_MS;
-  if (!(await stopServerProcess(state.pid, realProcessOps, grace))) console.error(`[daemon] pid ${state.pid} survived SIGKILL`);
+  if (!(await stopServerProcess(state.pid, realProcessOps, grace))) launchLog(`[daemon] pid ${state.pid} survived SIGKILL`);
 }
 const UNRESPONSIVE_STOP_WAIT_MS = 3_000;
 
@@ -2625,7 +2777,7 @@ function appTokenFor(home: string, state: DaemonState): string | null {
 function startDaemonProcess(home: string): void {
   const token = ourAppToken(home);
   // Sealed for the next launch, which finds this daemon still running and has no other way to it.
-  if (!sealAppToken(home, token, safeStorage)) console.error("[daemon] no Keychain to seal the app's token with; the next launch will restart the server");
+  if (!sealAppToken(home, token, safeStorage)) launchLog("[daemon] no Keychain to seal the app's token with; the next launch will restart the server");
   const fd = openDaemonLog(home);
   try { daemonChild = spawnDaemon({ home, logFd: fd, appToken: token }); } finally { closeDaemonLog(fd); }
 }
@@ -2638,8 +2790,17 @@ function startDaemonProcess(home: string): void {
  * left behind when the app exits. Both ends hand back the same three facts, so everything downstream
  * of here is written once.
  */
+/** Closes the notice a launch shows while its server is busy with maintenance (launch-wait.ts). Called
+ *  once the first Realm window is open, so closing it is never the last window closing. */
+let closeLaunchWait: (() => void) | null = null;
+/** Set once the launch has opened its Realm windows. A last window closed before then was the notice. */
+let launchedWindows = false;
+
 async function startRealmServer(): Promise<{ port: number; home: string; token: string }> {
   const home = realmHomePath();
+  if (agentShellOnOwnersHome({ packaged: app.isPackaged, env: process.env, home, defaultHome: defaultRealmHome() })) {
+    throw new Error(`started from an agent's shell on ${home}, the owner's home; not touching the server there`);
+  }
   if (daemonModeEnabled({ packaged: app.isPackaged, env: process.env.REALM_DAEMON, platform: process.platform })) {
     const handle = await ensureDaemon({
       home,
@@ -2651,8 +2812,10 @@ async function startRealmServer(): Promise<{ port: number; home: string; token: 
       onHandoff: (running, why) => handOff(running, why),
       replace: replaceServer,
       bundleOnDisk: (entry) => { try { return bundleIdOf(statSync(entry)); } catch { return "missing"; } },
+      readMaintenance,
+      onWait: (marker) => { closeLaunchWait ??= showLaunchWait(marker.what, quiet ? QUIET_WINDOW_OPTIONS : {}); },
       clearStrays: () => clearStrayServers(home),
-      log: (line) => console.error(line),
+      log: launchLog,
     });
     staleDaemon = handle.stale;
     return { port: handle.port, home, token: useAppToken(home, handle.token) };
@@ -2740,6 +2903,8 @@ app.whenReady().then(async () => {
     // restarts the app is bounded too.
     void sweepTempFilesAtLaunch(info.home).catch(() => {});
     await restoreWindows(info);
+    launchedWindows = true;
+    closeLaunchWait?.();
     // Disabled builds return their existing state without loading electron-updater. Signed packaged
     // builds check the public feed and download in the background; failures remain visible in
     // Settings without blocking startup.
@@ -2769,7 +2934,7 @@ app.whenReady().then(async () => {
         pidAlive: (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; } },
         spawn: () => startDaemonProcess(info.home),
         onState: (state) => {
-          console.error(`[daemon] ${state.kind === "failed" ? `giving up; see ${state.logPath}` : state.kind}`);
+          launchLog(`[daemon] ${state.kind === "failed" ? `giving up; see ${state.logPath}` : state.kind}`);
           publishDaemonState(state);
         },
       });
@@ -2787,7 +2952,10 @@ app.whenReady().then(async () => {
         // A space made, renamed or deleted: the window showing it is titled by its name.
         if (event === "spaces.changed") { void refreshSpaceNames(); return; }
         // The counts the tray shows change on exactly one event.
-        if (event === "session.status") { void refreshTray(); void refreshSleepGuard(); return; }
+        if (event === "session.status") { void refreshTray(); void refreshSleepGuard(); void wakeBusyWindows(payload); return; }
+        // An agent needs a pane in a space held at launch: its window opens, behind the person's.
+        const paneIn = paneSpace(event, payload);
+        if (paneIn) { void paneWindows.needed(paneIn, payload); return; }
         // A phone paired or removed: whether a waiting session keeps the Mac awake goes with it.
         if (event === "remote.changed") {
           const phones = (payload as { phones?: unknown } | undefined)?.phones;
@@ -2798,7 +2966,7 @@ app.whenReady().then(async () => {
         // there is nobody to ask for one, and a toast is the whole of how anything reaches you.
         if (event === "notifications.changed") void residentToast(payload);
       },
-      handleOp: (op, params) => {
+      handleOp: (op, params, deadline) => {
         // Answered here rather than in the executor: it needs no window and no CDP, and realm-server
         // asks for it the instant it registers. `exportOauthKey` is the ONE key that leaves main;
         // there is deliberately no sibling op for the credential key.
@@ -2817,11 +2985,12 @@ app.whenReady().then(async () => {
         // The resource report's question about the app's own processes: no window needed either.
         if (op === "appMetrics") return Promise.resolve(appProcesses());
         if (op === "browserSweep") return sweepBrowsers(params);
+        if (op === "windowSweep") return sweepWindows(params);
         // Realm's own window, which is a different target from any browser view — so these are
         // answered before the executor below, whose `host` is about panes and would refuse first
         // with a message about a pane.
         if (op === "appSnapshot") return appDriveHost.snapshot((params as { scope?: Parameters<typeof appDriveHost.snapshot>[0] }).scope);
-        if (op === "appAct") return appDriveHost.act((params as { action: BrowserAction }).action);
+        if (op === "appAct") return appDriveHost.act((params as { action: BrowserAction }).action, (params as { actor?: unknown }).actor, deadline);
         // Level B: Electron is here, the window is not. The refusal names the actual fix, because
         // "Realm is not connected" would be false — it is connected, that is how this message got
         // here — and an agent told the wrong problem retries the wrong thing. Ops are never queued
@@ -2836,12 +3005,12 @@ app.whenReady().then(async () => {
           const pane = [...windowPanes.values()].find((w) => w.pane.phoneViews().includes(browserId))?.pane;
           return pane ? pane.phoneFrame(browserId, { maxSide, quality }) : Promise.resolve({ data: null, width: 0, height: 0 });
         }
-        return agentHost.handleOp(op, params);
+        return agentHost.handleOp(op, params, deadline);
       },
       onLog: (line) => console.error(line),
     });
   } catch (e) {
-    console.error(e);
+    launchLog("[launch] Realm failed to start:", e);
     dialog.showErrorBox("Realm failed to start", e instanceof Error ? e.message : String(e));
     // Out, rather than into the menu bar: with no server behind it a resident Realm could open nothing,
     // and only the tray's quit would ever end it.
@@ -2858,7 +3027,7 @@ app.whenReady().then(async () => {
  * the menu-bar item comes up, so there is always exactly one visible sign that something is running.
  */
 function lastWindowClosed(): void {
-  if (!quittingForReal) goResident();
+  if (lastWindowClosedStep({ quittingForReal, launched: launchedWindows }) === "go-resident") goResident();
 }
 app.on("window-all-closed", lastWindowClosed);
 
@@ -2905,7 +3074,7 @@ async function stopDaemon(): Promise<void> {
  *  left running when the server it stopped did not go (daemon-stop.ts). */
 async function clearStrayServers(home: string): Promise<void> {
   const strays = await stopStrayServers(home, []);
-  if (strays.length) console.error(`[daemon] stopped realm-server left running from before: pid ${strays.join(", ")}`);
+  if (strays.length) launchLog(`[daemon] stopped realm-server left running from before: pid ${strays.join(", ")}`);
 }
 
 /**
@@ -2960,10 +3129,10 @@ async function reattach(target?: { sessionId: string; spaceId: string | null } |
   if (relaunchIfBundleReplaced()) return;
   if (process.platform === "darwin") app.dock?.show();
   const profileId = target?.spaceId ? await profileOfSpace(target.spaceId) : null;
-  let win = (target?.spaceId ? windows.windowForSpace(target.spaceId) : null)
+  let win = (target?.spaceId ? windows.windowForSpace(target.spaceId) ?? await openHeld(target.spaceId) : null)
     ?? (profileId ? windows.windowFor(profileId) : null) ?? windows.primary();
   if (win && !win.isDestroyed()) {
-    raiseWindow(win);
+    await raiseAwake(win);
   } else if (serverInfo) {
     await restoreWindows(serverInfo);
     win = windows.windowToOpen(target?.spaceId ?? null);
@@ -2974,11 +3143,46 @@ async function reattach(target?: { sessionId: string; spaceId: string | null } |
 }
 
 function raiseWindow(win: BrowserWindow, by: RaiseBy = "person"): void {
+  // Brought forward is looked at: an unloaded window loads now, whether or not macOS gives it focus.
+  void windowIdle.focused(win);
+  const focused = BrowserWindow.getFocusedWindow();
   bringForward(win, by, {
-    appActive: BrowserWindow.getFocusedWindow() !== null,
+    appActive: focused !== null,
+    panelKey: panelIsKey(focused, quickChatPanel.window()),
     activateApp: () => { if (process.platform === "darwin") app.focus({ steal: true }); },
   });
 }
+
+/** Bring a window forward, and when it was unloaded or is loading again, wait until its page has
+ *  loaded (or failed to, or gone): what is sent to it next would otherwise reach no page. */
+async function raiseAwake(win: BrowserWindow, by: RaiseBy = "person"): Promise<void> {
+  raiseWindow(win, by);
+  await windowIdle.awake(win);
+}
+
+/** Open the window held at launch for this space (`splitLaunch`), as it was saved but in the profile the
+ *  space is in now, or null when none is held for it. Once, however many ask while it opens. `behind`
+ *  opens it unshown, for an agent's work. */
+function openHeld(spaceId: string, o: { behind?: boolean } = {}): Promise<BrowserWindow | null> {
+  const info = serverInfo;
+  if (!info) return Promise.resolve(null);
+  return windows.openHeld(spaceId, async (held) => {
+    const profileId = (held.land ? await profileOfSpace(held.land) : null) ?? held.profileId;
+    await createWindow(info, profileId, held.spaceId, held.land, o);
+    return windows.windowForSpace(spaceId) ?? windows.primary();
+  });
+}
+
+/** How long an agent's op waits for a pane whose window is opening for it: a held window boots in a
+ *  second or three. */
+const PANE_MOUNT_WAIT_MS = 15_000;
+/** An agent needs a pane in a space held at launch: its window opens behind the person's, its page is
+ *  handed the event once booted (`window:unheard-panes`), and the pane's view is made there only. */
+const paneWindows = new PaneWindows<BrowserWindow>({
+  windows,
+  openHeld: (spaceId) => openHeld(spaceId, { behind: true }),
+  onClosed: (win, fn) => win.once("closed", fn),
+});
 
 /** Every space with its profile and name, in the person's order, asked of the server — none when it
  *  cannot say. */
@@ -3000,11 +3204,23 @@ function saveWindows(): void {
   writeSavedWindows(savedWindowsFile(), windows.saved());
 }
 
-/** Open the windows that were open at quit, each on its space, the one used last in front. */
+/** Open the windows that were open at quit, each on its space, the one used last in front. With
+ *  Unload idle windows on, only the `WINDOWS_OPENED_AT_LAUNCH` used last; the rest are held, and each opens
+ *  when its space is asked for. */
 async function restoreWindows(info: { port: number; home: string; token: string }): Promise<void> {
   closingAll = false;
   const restore = windowsToRestore(readSavedWindows(savedWindowsFile()), await listSpaces());
-  for (const w of restore) await createWindow(info, w.profileId, w.spaceId, w.land);
+  windowPolicy.unloadIdle = await readUnloadIdle();
+  const { open, held } = splitLaunch(restore, windowPolicy.unloadIdle ? WINDOWS_OPENED_AT_LAUNCH : Number.POSITIVE_INFINITY);
+  windows.hold(held);
+  for (const w of open) await createWindow(info, w.profileId, w.spaceId, w.land);
+}
+
+async function readUnloadIdle(): Promise<boolean> {
+  try {
+    const stored = ((await askServer("settings.get", { key: WINDOW_UNLOAD_IDLE_KEY })) as { value?: unknown } | null)?.value;
+    return typeof stored === "boolean" ? stored : WINDOW_UNLOAD_IDLE_DEFAULT;
+  } catch { return WINDOW_UNLOAD_IDLE_DEFAULT; }
 }
 
 /** A space's profile, asked of the server — null when it cannot say. */
@@ -3053,6 +3269,7 @@ ipcMain.handle("window:open-space", async (_e, spaceId: unknown): Promise<void> 
   if (!id || !serverInfo) return;
   const open = windows.windowForSpace(id);
   if (open) { raiseWindow(open); return; }
+  if (await openHeld(id)) return;
   const profileId = await profileOfSpace(id);
   if (profileId) await createWindow(serverInfo, profileId, id);
 });
@@ -3064,21 +3281,32 @@ ipcMain.handle("window:new", async (e): Promise<boolean> => {
   const pick = spaceForNewWindow(await listSpaces(),
     front ? { profileId: windows.showing(front), spaceId: windows.spaceOf(front) } : null, windows.openSpaces());
   if (!pick) return false;
-  await createWindow(serverInfo, pick.profileId, pick.id);
+  if (!(await openHeld(pick.id))) await createWindow(serverInfo, pick.profileId, pick.id);
   return true;
 });
 /** A window's question before it switches space: is this space open in ANOTHER window? If so that
  *  window comes forward, and the answer is yes — the asking window stays as it is. */
-ipcMain.handle("window:focus-space", (e, spaceId: unknown, sessionId: unknown, by: unknown): boolean => {
+ipcMain.handle("window:focus-space", async (e, spaceId: unknown, sessionId: unknown, by: unknown): Promise<boolean> => {
   const id = profileArg(spaceId);
   if (!id) return false;
-  const open = windows.windowForSpace(id, BrowserWindow.fromWebContents(e.sender) ?? undefined);
+  const open = windows.windowForSpace(id, BrowserWindow.fromWebContents(e.sender) ?? undefined) ?? await openHeld(id);
   if (!open) return false;
-  raiseWindow(open, raiseBy(by));
+  await raiseAwake(open, raiseBy(by));
   // A session the asking window was opening: the window that has its space opens it instead.
   const session = profileArg(sessionId);
   if (session) open.webContents.send("realm:open-session", { sessionId: session, spaceId: id });
   return true;
+});
+/** The space a page loading again after an unload lands on (preload's `landSpaceId`): the one its
+ *  window showed when it went. Null for every other load, which lands as its command line says. */
+ipcMain.on("window:land", (e) => {
+  e.returnValue = unloadedLand.get(e.sender.id) ?? null;
+  unloadedLand.delete(e.sender.id);
+});
+/** A window opened for an agent's pane, its page booted: the pane events it was too late to hear. */
+ipcMain.handle("window:unheard-panes", (e): unknown[] => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  return win ? paneWindows.unheardBy(win) : [];
 });
 /** A Realm window's page has booted and drawn its first frame: the panel made ahead waits for it. */
 ipcMain.on("window:drawn", () => quickChatPanel.windowDrawn());
@@ -3161,7 +3389,7 @@ app.on("before-quit", (e) => {
     e.preventDefault();
     serverStoppedForQuit = true;
     detachFromDaemon();
-    void stopDaemon().catch((err: unknown) => console.error("[daemon] stopping realm-server:", err)).finally(() => app.quit());
+    void stopDaemon().catch((err: unknown) => launchLog("[daemon] stopping realm-server:", err)).finally(() => app.quit());
   }
 });
 /** Set once Windows' quit has asked the server to stop itself (above). */

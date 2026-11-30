@@ -1326,4 +1326,27 @@ export const migrations: string[] = [
   INSERT OR IGNORE INTO settings (key, value_json)
     SELECT 'keys.doubleTapSide', '"either"' FROM settings WHERE key = 'keys.doubleTapCommand' AND value_json = 'true';
   `,
+  // The session whose agent made a schedule (`Schedule.createdBySession`). NULL, every row before this,
+  // reads as the person's: nothing recorded which agent made which, so none is an agent's own to change
+  // without a card. A second run fails on the ALTER, inside the migration's transaction.
+  `ALTER TABLE schedules ADD COLUMN created_by_session TEXT;`,
+  // How far event retention has read each session (`store/event-retention.ts`): `through_seq` is the
+  // last event it looked at, so an idle session is read once and a session that wakes and goes quiet
+  // again is read from there. It goes with its session by the cascade. Nothing to backfill, and
+  // `IF NOT EXISTS`, so the statement is safe to meet twice.
+  `
+  CREATE TABLE IF NOT EXISTS event_retention (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    through_seq INTEGER NOT NULL);
+  `,
+  // A lead's sub-agents, newest first, a page at a time (`delegation.children`): the sessions naming it
+  // as their dispatcher, read by that column and ordered by when each was made, id breaking a tie.
+  // Without it every read scanned the table and sorted. `IF NOT EXISTS`: safe to meet twice.
+  `CREATE INDEX IF NOT EXISTS sessions_dispatched_by ON sessions(dispatched_by_session_id, created_at, id);`,
+  // A session's events of one type, newest or oldest first (`lastOfType`, `lastOfTypes`, the typed
+  // reads of `listOfTypes` and `listBefore`). `(session_id, seq)` finds a session's rows but not one
+  // type among them, so a read for a type the session rarely writes walked its whole log. Index-only:
+  // nothing to backfill, every query it serves returns the same rows without it, and it is built in
+  // under two seconds on an 800k-event home. `IF NOT EXISTS`: safe to meet twice.
+  `CREATE INDEX IF NOT EXISTS session_events_type ON session_events(session_id, type, seq);`,
 ];

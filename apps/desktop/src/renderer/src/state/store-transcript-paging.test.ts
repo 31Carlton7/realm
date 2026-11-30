@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { createAppStore } from "./store";
+import { FIRST_PAGE, PAGE_BACK } from "./transcript-paging";
 import { fakeApi, item, session } from "./store.test-fakes";
 import { emptyTranscript, reduceTranscript, type Block } from "../panes/session/transcript-model";
 
@@ -25,21 +26,67 @@ function seed(extra: { seenSeq?: number; log?: StoredSessionEvent[] } = {}) {
     sessions: [session("se1", "s1", { seenSeq: extra.seenSeq ?? 0 })],
     sessionEvents: { se1: extra.log ?? Array.from({ length: N }, (_, i) => ev(i + 1)) },
   });
+  const read = api.sessionEventsBefore;
+  api.sessionEventsBefore = (...args) => {
+    const page = read(...args);
+    unanswered.add(page);
+    void page.finally(() => unanswered.delete(page));
+    return page;
+  };
   return { api, store: createAppStore(api) };
 }
-const reads = (calls: string[]) => calls.filter((c) => c.startsWith("sessionEvents"));
+const reads = (calls: string[]) => calls.filter((c) => c.startsWith("sessionEvents") || c.startsWith("sessionTail"));
+
+/** The window's frames, run by hand: what an open reads past its first paint waits for one. */
+let frames: (() => void)[] = [];
+/** Reads further back the fake has been asked for and not yet answered. */
+let unanswered = new Set<Promise<unknown>>();
+beforeEach(() => { frames = []; unanswered = new Set(); vi.stubGlobal("requestAnimationFrame", (go: () => void) => frames.push(go)); });
+afterEach(() => { vi.unstubAllGlobals(); });
+const nextTask = () => new Promise((r) => setTimeout(r, 0));
+/** The task a frame queued, then every read it started, answered and put in front. Not a wait on the
+ *  clock: a busy runner can fire a timer set in that task after one set by the test. */
+const settle = async () => {
+  await nextTask();
+  while (unanswered.size > 0) { await Promise.all(unanswered); await nextTask(); }
+};
+const paint = async () => {
+  for (const go of frames.splice(0)) go();
+  await settle();
+};
+/** An open, and the rest of its tail read once its first frame has painted. */
+const opened = async (store: ReturnType<typeof createAppStore>, id = "se1") => { await store.getState().openSession(id); await paint(); };
 
 describe("opening a long session", () => {
-  it("reads one page from the end and starts at the latest prompt with enough after it", async () => {
+  it("draws the last turn from a small read first, then reads the rest of the tail in front of it once that has painted", async () => {
     const { api, store } = seed(); await store.getState().boot();
+    const limits: number[] = [];
+    const before = api.sessionEventsBefore, tail = api.sessionTail;
+    api.sessionEventsBefore = (id, seq, limit, types) => { if (!types) limits.push(limit); return before(id, seq, limit, types); };
+    api.sessionTail = (id, limit, types, carriedLimit) => { limits.push(limit); return tail(id, limit, types, carriedLimit); };
+    const drawn: { from: number | undefined; said: number }[] = [];
+    const stop = store.subscribe((s, p) => {
+      const t = s.transcripts.se1?.t;
+      if (t && t !== p.transcripts.se1?.t) drawn.push({ from: t.earlier?.from, said: said(t.blocks).length });
+    });
     await store.getState().openSession("se1");
+    // THE MUTANT: read the rest of the tail straight after the first fold. That is a 1000-event page,
+    // megabytes, asked for while the open's other requests are queued and the end is being laid out.
+    // First 2851..3000, kept from the last prompt with at least sixty events after it — and nothing more.
+    expect(drawn).toEqual([{ from: 2901, said: 100 }]);
+    expect(limits).toEqual([FIRST_PAGE]);
+    expect(frames).toHaveLength(1);
+    await paint();
+    stop();
+    // Then 2701..2900 in front of it.
+    expect(drawn).toEqual([{ from: 2901, said: 100 }, { from: 2701, said: 300 }]);
+    expect(limits).toEqual([FIRST_PAGE, PAGE_BACK]);
     const { t, lastSeq } = store.getState().transcripts.se1!;
     expect(lastSeq).toBe(N);
     // 2701..3000: three hundred events, the first of them a prompt.
-    expect(t.earlier?.from).toBe(2701);
     expect(t.blocks[0]).toMatchObject({ kind: "user", text: "q2701", seq: 2701 });
-    expect(said(t.blocks)).toHaveLength(300);
-    expect(reads(api.calls)).toEqual(["sessionEventsBefore:se1:end", "sessionEventsBefore:se1:end:init,usage,summary,prompt_hint"]);
+    // THE MUTANT for one round trip: the end and what the prompter carries read as two requests.
+    expect(reads(api.calls)).toEqual(["sessionTail:se1", "sessionEventsBefore:se1:2901"]);
   });
 
   it("still knows what the log last said about the model and the meter, wherever it said it", async () => {
@@ -48,7 +95,7 @@ describe("opening a long session", () => {
     log[59] = { seq: 60, sessionId: "se1", event: sessionEvent("usage", { costUsd: 4.2, inputTokens: 10, outputTokens: 20, numTurns: 7 }, 60) };
     log[69] = { seq: 70, sessionId: "se1", event: sessionEvent("summary", { text: "Built the thing.", throughSeq: 69 }, 70) };
     const { store } = seed({ log }); await store.getState().boot();
-    await store.getState().openSession("se1");
+    await opened(store);
     const { t } = store.getState().transcripts.se1!;
     expect(t.init?.model).toBe("opus");
     expect(t.usage.costUsd).toBe(4.2);
@@ -61,13 +108,13 @@ describe("opening a long session", () => {
     const log = Array.from({ length: N }, (_, i) => ev(i + 1));
     for (let seq = 100; seq <= N; seq += 100) log[seq - 1] = { seq, sessionId: "se1", event: sessionEvent("status", { status: "idle" }, seq) };
     const { store } = seed({ log }); await store.getState().boot();
-    await store.getState().openSession("se1");
+    await opened(store);
     expect(store.getState().transcripts.se1!.t.earlier).toEqual({ from: 2701, settledAt: 2700 });
   });
 
   it("reads back to the reader's mark, so the rule lands where they stopped", async () => {
     const { store } = seed({ seenSeq: 1500 }); await store.getState().boot();
-    await store.getState().openSession("se1");
+    await opened(store);
     const { t } = store.getState().transcripts.se1!;
     expect(t.earlier?.from).toBe(1401);
     const rule = t.blocks.findIndex((b) => b.kind === "unseen-mark");
@@ -82,14 +129,14 @@ describe("opening a long session", () => {
 describe("reading further back", () => {
   it("puts the earlier stretch in front, numbered so the blocks on screen keep their keys", async () => {
     const { store } = seed(); await store.getState().boot();
-    await store.getState().openSession("se1");
+    await opened(store);
     const before = store.getState().transcripts.se1!.t;
     await store.getState().loadEarlierEvents("se1");
     const { t } = store.getState().transcripts.se1!;
     expect(t.earlier?.from).toBe(1701);
     expect(said(t.blocks)).toHaveLength(1300);
     const front = t.blocks.length - before.blocks.length;
-    expect(t.base).toBe(-front);
+    expect(t.base).toBe((before.base ?? 0) - front);
     // The blocks already held are the same blocks, at the same place in the transcript's numbering.
     expect(t.blocks.slice(front)).toEqual(before.blocks);
     expect(t.blocks[front]).toBe(before.blocks[0]);
@@ -99,7 +146,7 @@ describe("reading further back", () => {
 
   it("through the start, is the transcript a single read would have built", async () => {
     const { store } = seed(); await store.getState().boot();
-    await store.getState().openSession("se1");
+    await opened(store);
     await store.getState().loadEventsThrough("se1", 0);
     const { t } = store.getState().transcripts.se1!;
     expect(t.earlier).toBeUndefined();
@@ -109,7 +156,7 @@ describe("reading further back", () => {
 
   it("keeps what arrived live while it read", async () => {
     const { api, store } = seed(); await store.getState().boot();
-    await store.getState().openSession("se1");
+    await opened(store);
     const read = store.getState().loadEarlierEvents("se1");
     store.getState().applySessionEvent({ seq: N + 1, sessionId: "se1", ephemeral: false, event: sessionEvent("assistant_text", { messageId: "live", text: "live" }) });
     await read;
@@ -122,7 +169,7 @@ describe("reading further back", () => {
 
   it("is one read however many ask at once", async () => {
     const { api, store } = seed(); await store.getState().boot();
-    await store.getState().openSession("se1");
+    await opened(store);
     await Promise.all([store.getState().loadEarlierEvents("se1"), store.getState().loadEarlierEvents("se1")]);
     expect(reads(api.calls).filter((c) => c === "sessionEventsBefore:se1:2701")).toHaveLength(1);
     expect(store.getState().transcripts.se1!.t.earlier?.from).toBe(1701);
@@ -130,8 +177,106 @@ describe("reading further back", () => {
 
   it("exports the whole conversation, not the stretch on screen", async () => {
     const { store } = seed(); await store.getState().boot();
-    await store.getState().openSession("se1");
+    await opened(store);
     await store.getState().exportSession("se1");
     expect(store.getState().transcripts.se1!.t.earlier).toBeUndefined();
+  });
+});
+
+describe("the rest of the tail", () => {
+  it("is asked for after the frame the open drew has painted, not in it", async () => {
+    const { api, store } = seed(); await store.getState().boot();
+    await store.getState().openSession("se1");
+    await new Promise((r) => setTimeout(r, 5));
+    expect(reads(api.calls)).toEqual(["sessionTail:se1"]);
+    for (const go of frames.splice(0)) go();
+    expect(reads(api.calls)).toEqual(["sessionTail:se1"]);
+    await settle();
+    expect(reads(api.calls)).toEqual(["sessionTail:se1", "sessionEventsBefore:se1:2901"]);
+    expect(store.getState().transcripts.se1!.t.earlier?.from).toBe(2701);
+  });
+
+  it("is read by the reader scrolling up before the first paint, and the paint then reads nothing more", async () => {
+    const { api, store } = seed(); await store.getState().boot();
+    await store.getState().openSession("se1");
+    await store.getState().loadEarlierEvents("se1");
+    // 1901..2900, the thousand events in front of what the open drew.
+    expect(store.getState().transcripts.se1!.t.earlier?.from).toBe(1901);
+    const n = reads(api.calls).length;
+    await paint();
+    expect(reads(api.calls)).toHaveLength(n);
+    expect(store.getState().transcripts.se1!.t.earlier?.from).toBe(1901);
+  });
+
+  it("is not read for a session closed before its first paint", async () => {
+    const { api, store } = seed(); await store.getState().boot();
+    await store.getState().openSession("se1");
+    store.setState({ transcripts: {} });
+    await paint();
+    expect(reads(api.calls).filter((c) => c === "sessionEventsBefore:se1:2901")).toHaveLength(0);
+  });
+});
+
+describe("what reads the whole session, opened and asked for before the first paint", () => {
+  it("an export waits for every event", async () => {
+    const { store } = seed(); await store.getState().boot();
+    await store.getState().openSession("se1");
+    const saved: string[] = [];
+    (window as { realm?: unknown }).realm = { saveText: async ({ text }: { text: string }) => { saved.push(text); return "/x.md"; } };
+    try {
+      // THE MUTANT: export the store's transcript as it stands — the last hundred events here.
+      await store.getState().exportSession("se1");
+    } finally { delete (window as { realm?: unknown }).realm; }
+    expect(saved[0]).toContain("q1");
+    expect(saved[0]).toContain("q2901");
+    expect(store.getState().transcripts.se1!.t.earlier).toBeUndefined();
+  });
+
+  it("a saved turn further back than the open read is read back to", async () => {
+    const { store } = seed(); await store.getState().boot();
+    await store.getState().openSession("se1");
+    await store.getState().loadEventsThrough("se1", 501);
+    expect(store.getState().transcripts.se1!.t.earlier?.from ?? 0).toBeLessThanOrEqual(501);
+    await paint();
+    expect(store.getState().transcripts.se1!.t.blocks.filter((b) => b.kind === "user" && b.seq === 501)).toHaveLength(1);
+  });
+});
+
+describe("the harness agents started before the stretch held", () => {
+  // A background agent launched in the turn at 1901, which stopped in the held tail (from 2901).
+  const at = (seq: number, event: StoredSessionEvent["event"]): StoredSessionEvent => ({ seq, sessionId: "se1", event });
+  const log = Array.from({ length: N }, (_, i) => ev(i + 1));
+  log[1901] = at(1902, sessionEvent("tool_call", { toolUseId: "a1", name: "Agent", input: { description: "Teams rule engine" }, parentToolUseId: null }, 1902));
+  log[1902] = at(1903, sessionEvent("tool_result", { toolUseId: "a1", content: "Async agent launched successfully.", isError: false }, 1903));
+  log[1903] = at(1904, sessionEvent("background_task", { toolUseId: "a1", status: "running" }, 1904));
+  log[2949] = at(2950, sessionEvent("background_task", { toolUseId: "a1", status: "stopped" }, 2950));
+  const agentBlocks = (blocks: readonly Block[]) => blocks.filter((b) => b.kind === "tool");
+
+  it("are read on their own, and give way to the stretch that holds their call once it is read", async () => {
+    const { api, store } = seed({ log }); await store.getState().boot();
+    await store.getState().openSession("se1");
+    await Promise.all([store.getState().loadEarlierAgents("se1"), store.getState().loadEarlierAgents("se1")]);
+    expect(api.calls.filter((c) => c.startsWith("sessionHarnessAgents:"))).toEqual(["sessionHarnessAgents:se1:2901"]);
+    expect(store.getState().transcripts.se1!.t.earlierAgents).toMatchObject([{ toolUseId: "a1", background: "stopped", endedAt: 2950 }]);
+    await store.getState().loadEarlierEvents("se1");
+    const { t } = store.getState().transcripts.se1!;
+    // Mutant: keep the read-ahead block too — the agent is listed twice.
+    expect(t.earlierAgents).toEqual([]);
+    // Mutant: keep the stretch's own block — its stop is on the newer side of the seam, so it works forever.
+    expect(agentBlocks(t.blocks)).toMatchObject([{ toolUseId: "a1", background: "stopped", endedAt: 2950 }]);
+  });
+
+  it("are read again when the held turns moved back while they were read, not joined to the stale read", async () => {
+    const early = Array.from({ length: N }, (_, i) => ev(i + 1));
+    early[1001] = at(1002, sessionEvent("tool_call", { toolUseId: "a0", name: "Agent", input: { description: "Dig" }, parentToolUseId: null }, 1002));
+    const { api, store } = seed({ log: early }); await store.getState().boot();
+    await store.getState().openSession("se1");
+    api.delays["sessionHarnessAgents:se1"] = 20;
+    const stale = store.getState().loadEarlierAgents("se1");
+    await store.getState().loadEarlierEvents("se1");
+    // Mutant: join any read in flight for the session — this one answers for 2901 and is dropped.
+    await Promise.all([stale, store.getState().loadEarlierAgents("se1")]);
+    expect(api.calls.filter((c) => c.startsWith("sessionHarnessAgents:"))).toEqual(["sessionHarnessAgents:se1:2901", "sessionHarnessAgents:se1:1901"]);
+    expect(store.getState().transcripts.se1!.t.earlierAgents).toMatchObject([{ toolUseId: "a0" }]);
   });
 });
