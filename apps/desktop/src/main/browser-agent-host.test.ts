@@ -1853,18 +1853,26 @@ describe("acts from two sessions on one pane take turns", () => {
     expect(log).toEqual(["mark claude", "press", "mark codex", "press"]);
   });
 
-  /* A page with two buttons a screen apart, where scrolling one into view moves the other. Every
-     command takes a moment, so two acts let in together interleave the way two sessions would. */
+  /* A page with two buttons a screen apart, where scrolling one into view moves the other. The other
+     session's act is sent while the first act's pointer is on its way to its target, which is the
+     moment its scroll would move that target out from under it. */
   it("two sessions clicking two targets on one page each land on their own", async () => {
     const top: Record<number, number> = { 1: 100, 2: 2000 };
     let scrollY = 0;
     const hits: number[] = [];
+    const later: Promise<unknown>[] = [];
     const { host } = setup({
       respond: async (method, params) => {
-        await new Promise((r) => setTimeout(r, 1));
         const ref = Number(params?.backendNodeId);
-        if (method === "DOM.scrollIntoViewIfNeeded") { const y = top[ref]! - scrollY; if (y < 0 || y > 770) scrollY = top[ref]! - 300; return {}; }
+        if (method === "DOM.scrollIntoViewIfNeeded") { const y = top[ref]! - scrollY; if (y < 0 || y > 770) scrollY = Math.max(0, top[ref]! - 300); return {}; }
         if (method === "DOM.getContentQuads") { const y = top[ref]! - scrollY; return { quads: [[10, y, 110, y, 110, y + 30, 10, y + 30]] }; }
+        if (method === "Input.dispatchMouseEvent" && params?.type === "mouseMoved") {
+          if (later.length === 0) {
+            later.push(host.handleOp("act", { browserId: "b1", action: { ...click, ref: 2 }, actor: codex }));
+          }
+          await new Promise((r) => setTimeout(r, 20));
+          return {};
+        }
         if (method === "Input.dispatchMouseEvent" && params?.type === "mousePressed") {
           const y = Number(params.y);
           hits.push(Number(Object.keys(top).find((r) => y >= top[Number(r)]! - scrollY && y <= top[Number(r)]! - scrollY + 30) ?? 0));
@@ -1873,12 +1881,9 @@ describe("acts from two sessions on one pane take turns", () => {
         return undefined;
       },
     });
-    await Promise.all([
-      host.handleOp("act", { browserId: "b1", action: { ...click, ref: 1 }, actor: claude }),
-      host.handleOp("act", { browserId: "b1", action: { ...click, ref: 2 }, actor: codex }),
-      host.handleOp("act", { browserId: "b1", action: { ...click, ref: 1 }, actor: codex }),
-    ]);
-    expect(hits).toEqual([1, 2, 1]);
+    await host.handleOp("act", { browserId: "b1", action: { ...click, ref: 1 }, actor: claude });
+    await Promise.all(later);
+    expect(hits).toEqual([1, 2]);
   });
 
   it("an act that throws hands the turn on rather than wedging the pane", async () => {
@@ -1926,6 +1931,57 @@ describe("acts from two sessions on one pane take turns", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(calls.filter(isMark)).toHaveLength(1);
     expect(calls.some((c) => c.params?.backendNodeId === 7)).toBe(false);
+  });
+
+  /* Main itself can stop behind a modal dialog, so no timer fires on time: when it wakes, the act
+     ahead settles and the queued act's turn comes before its own deadline's timer has run. The
+     mutant trusts the timer alone. */
+  it("an act whose turn comes after its deadline, with its timer not yet run, is refused", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    let gated = false;
+    const { host, calls } = setup({
+      respond: (method, params) => {
+        if (method === "Input.dispatchMouseEvent" && params?.type === "mousePressed" && !gated) { gated = true; return held.then(() => ({})); }
+        return undefined;
+      },
+    });
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    try {
+      const first = host.handleOp("act", { browserId: "b1", action: click, actor: claude }, Date.now() + 60_000);
+      await vi.waitFor(() => expect(gated).toBe(true));
+      const queued = host.handleOp("act", { browserId: "b1", action: { ...click, ref: 7 }, actor: codex }, Date.now() + 1_000);
+      await new Promise((r) => setTimeout(r, 10)); // queued, with its timer set a second out
+      vi.setSystemTime(Date.now() + 2_000);
+      release();
+      await first;
+      await expect(queued).rejects.toThrow("time ran out while it waited its turn");
+    } finally { vi.useRealTimers(); }
+    expect(calls.some((c) => c.params?.backendNodeId === 7)).toBe(false);
+  });
+
+  /* The mutant looks the pane up when the act is queued rather than when its turn comes, and so
+     drives the closed pane's old attachment. */
+  it("an act queued on a pane that closes before its turn is refused and sends nothing", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    let gated = false;
+    const { host, calls, liveViews } = setup({
+      respond: (method, params) => {
+        if (method === "Input.dispatchMouseEvent" && params?.type === "mousePressed" && !gated) { gated = true; return held.then(() => ({})); }
+        return undefined;
+      },
+    });
+    const first = host.handleOp("act", { browserId: "b1", action: click, actor: claude });
+    await vi.waitFor(() => expect(gated).toBe(true));
+    const queued = host.handleOp("act", { browserId: "b1", action: { ...click, ref: 7 }, actor: codex });
+    await new Promise((r) => setTimeout(r, 10)); // queued behind the first
+    liveViews.delete("b1");
+    host.release("b1");
+    release();
+    await first.catch(() => {});
+    await expect(queued).rejects.toThrow("not open");
+    expect(calls.filter(isMark)).toHaveLength(1);
   });
 
   /* An act that stalls part-way, as one whose mark is stuck behind the same dialog: when the dialog
