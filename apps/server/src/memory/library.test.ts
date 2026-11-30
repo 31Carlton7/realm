@@ -7,6 +7,7 @@ import { MEMORY_EXTERNAL_UNCONFIRMED, type Environment } from "@realm/contracts"
 import { openDatabase } from "../db/database";
 import { SettingsStore } from "../store/settings";
 import { MemoryLibrary, claudeProjectLabel, readFrontmatter, type LibrarySpace } from "./library";
+import { INDEX_READ_MAX, sessionIndexes } from "./context-budget";
 import { MemoryRepoService } from "./repo";
 import { AGENTS_FILE_MARKER, MemoryService } from "./service";
 
@@ -166,6 +167,45 @@ describe("MemoryLibrary — indexes", () => {
     expect(at(repoId, "spaces/realm/MEMORY.md")).toBeGreaterThan(at(repoId, "spaces/realm/uses-pnpm.md"));
     expect(at("claude-projects", "-Users-me-code-stora/memory/MEMORY.md")).toBeGreaterThan(at("claude-projects", "-Users-me-code-stora/memory/deploy.md"));
     expect(entries.filter((e) => !e.index).every((e) => !e.title.includes("MEMORY"))).toBe(true);
+  });
+});
+
+describe("MemoryLibrary — entries a session is not handed", () => {
+  /** `n` index lines of 99 characters with their newline, so 200 of them fit a space folder's cap. */
+  const indexOf = (n: number): string =>
+    Array.from({ length: n }, (_, i) => `- [fact-${i}](fact-${i}.md) — `.padEnd(98, "x")).join("\n") + "\n";
+  const notLoaded = (h: Awaited<ReturnType<typeof harness>>, sourceId: string, rel: string): number =>
+    h.library.list(PROFILE).find((e) => e.sourceId === sourceId && e.rel === rel)!.notLoaded;
+  const PROFILE_REPO = `realm-repo-profile-${PROFILE}`;
+
+  it("counts the entries of a space folder's index past its cap: none at 200 lines, 11 at 211", async () => {
+    const h = await harness();
+    put(join(h.realmDir, "MEMORY.md"), indexOf(200));
+    expect(notLoaded(h, PROFILE_REPO, "spaces/realm/MEMORY.md")).toBe(0);
+    put(join(h.realmDir, "MEMORY.md"), indexOf(211));
+    expect(notLoaded(h, PROFILE_REPO, "spaces/realm/MEMORY.md")).toBe(11);
+    // What a session is handed is the same 200: the count is that cut's, not a second rule.
+    const handed = sessionIndexes(h.repos.indexesFor(REALM, { readMax: INDEX_READ_MAX })).find((r) => r.kind === "spaceFolder")!;
+    expect(handed.index.split("\n")).toHaveLength(200);
+  });
+
+  it("cuts a root index at its own cap, which is smaller than a space folder's", async () => {
+    const h = await harness();
+    put(join(h.repo, "MEMORY.md"), indexOf(100));
+    put(join(h.realmDir, "MEMORY.md"), indexOf(100));
+    // 8,000 characters less the line that says where the rest is: 79 lines of 99.
+    expect(notLoaded(h, PROFILE_REPO, "MEMORY.md")).toBe(21);
+    expect(notLoaded(h, PROFILE_REPO, "spaces/realm/MEMORY.md")).toBe(0);
+    const { path: team } = await h.repos.create({ scope: "space", id: STORA });
+    put(join(team, "MEMORY.md"), indexOf(100));
+    expect(notLoaded(h, `realm-repo-space-${STORA}`, "MEMORY.md")).toBe(21);
+  });
+
+  it("counts nothing for an index that fits, or a file that is not a Realm index", async () => {
+    const h = await harness();
+    put(join(h.claudeDir, "projects", "-Users-me-code-stora", "memory", "MEMORY.md"), indexOf(211));
+    const entries = h.library.list(PROFILE);
+    expect(entries.filter((e) => e.notLoaded > 0)).toEqual([]);
   });
 });
 

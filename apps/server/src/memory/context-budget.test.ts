@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   INDEX_HEAD_SHARE, MEMORY_INDEX_BUDGET, PROFILE_INDEX_CAP, SPACE_FOLDER_INDEX_CAP, TEAM_INDEX_CAP,
-  budgetRepoIndexes, claudeUnloadedLines, fitBlocks, indexQuery, readRestPointer, type RepoIndexLike,
+  budgetRepoIndexes, claudeUnloadedLines, entriesNotLoaded, fitBlocks, indexQuery, readRestPointer, type RepoIndexLike,
 } from "./context-budget";
 
 /** `n` index lines of exactly `width` characters each (the newline included), numbered so a cut can be read. */
@@ -184,6 +184,14 @@ describe("budgetRepoIndexes, ranked for the session", () => {
     expect(readRestPointer(ranked!)).toContain('`memory_read` spaces/realm/MEMORY with `repo: "profile"`');
     const [whole] = budgetRepoIndexes([folder(lines(10))], MEMORY_INDEX_BUDGET, PROMPT);
     expect(whole).toMatchObject({ truncated: false, ranked: false });
+  });
+});
+
+describe("entriesNotLoaded", () => {
+  it("counts the lines of the whole index past what was kept, blank ones aside", () => {
+    expect(entriesNotLoaded("# Memory\n\n- a\n- b\n\n- c\n", "# Memory\n\n- a")).toBe(2);
+    expect(entriesNotLoaded("- a\n- b\n", "- a\n- b")).toBe(0);
+    expect(entriesNotLoaded("", "")).toBe(0);
   });
 });
 

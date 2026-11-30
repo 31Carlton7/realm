@@ -157,7 +157,7 @@ async function generate(): Promise<Record<string, unknown>> {
   writeFileSync(join(dir, ".env"), "TOKEN=hidden");
   // What a phone sent with the first message, where the Mac wrote it.
   const home = tempDir("realm-api-fixture-home-");
-  const memoryEntry = { size: 80, match: null, index: false, folder: null, type: "project" };
+  const memoryEntry = { size: 80, match: null, index: false, notLoaded: 0, folder: null, type: "project" };
   const memoryEntries = {
     repo: { ...memoryEntry, id: "realm-repo-profile-p1:ships-fridays.md", sourceId: "realm-repo-profile-p1", path: join(home, "repo/ships-fridays.md"), rel: "ships-fridays.md", title: "Ships Fridays", description: "When releases go out", updatedAt: 1_790_000_300_000 },
     space: { ...memoryEntry, id: "realm-repo-profile-p1:spaces/realm/uses-pnpm.md", sourceId: "realm-repo-profile-p1", path: join(home, "repo/spaces/realm/uses-pnpm.md"), rel: "spaces/realm/uses-pnpm.md", title: "Uses pnpm", description: "The package manager", folder: "Realm", updatedAt: 1_790_000_200_000 },

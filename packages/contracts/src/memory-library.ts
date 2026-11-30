@@ -63,6 +63,9 @@ export const MemoryLibraryEntrySchema = z.object({
   /** A folder's index of memories (its `MEMORY.md`): titled "Index", described by how many it lists, and
    *  listed after the memories beside it. */
   index: z.boolean(),
+  /** For a Realm repo's index, how many of its entries a new session is not handed, where the memory
+   *  budget cuts it in any space that reads it (`sessionIndexes`); 0 for every other file. */
+  notLoaded: z.number().int(),
   updatedAt: z.number(),
   size: z.number().int(),
   /** A search's best line in the file, when the list was searched. */

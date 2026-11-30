@@ -9,6 +9,7 @@ import { decodeClaudeProjectSlug } from "../import/sources";
 import { tildify } from "../skills/discovery";
 import { RpcError } from "../store/rows";
 import type { SettingsStore } from "../store/settings";
+import { INDEX_READ_MAX, entriesNotLoaded, sessionIndexes } from "./context-budget";
 import { claudeFact, claudeFactFile, claudeIndexTarget, withClaudeIndexLine, withoutClaudeIndexLine } from "./claude-facts";
 import { readSpaceFolder, SPACES_DIR, type MemoryRepoService, type RepoOwner } from "./repo";
 import { MemorySearch } from "./search";
@@ -28,7 +29,7 @@ export type MemoryLibraryDeps = {
   settings: SettingsStore;
   profiles: () => readonly { id: string; name: string }[];
   spaces: () => readonly LibrarySpace[];
-  repos: Pick<MemoryRepoService, "config" | "activeFor" | "writeBatch" | "saveSpaceMemory" | "spaceFolderFor">;
+  repos: Pick<MemoryRepoService, "config" | "activeFor" | "indexesFor" | "writeBatch" | "saveSpaceMemory" | "spaceFolderFor">;
   docs: Pick<MemoryService, "docPath" | "profileDocPath" | "set" | "setProfile" | "profileDocEnabled" | "sourcesFor">;
   /** The instruction files the latest Codex session in a space said it loaded, or null before one has. */
   codexReported?: (spaceId: string) => string[] | null;
@@ -404,7 +405,9 @@ export class MemoryLibrary {
   /** Every file of one source, or of all of a profile's, newest first; with a query, best match first. */
   list(profileId: string, o: { sourceId?: string; query?: string } = {}): MemoryLibraryEntry[] {
     const sources = this.sourcesOf(profileId).filter((s) => o.sourceId === undefined || s.id === o.sourceId);
-    const entries = sources.flatMap((s) => s.files().map((rel) => this.entryOf(s, rel)).filter((e): e is MemoryLibraryEntry => e !== null));
+    let held: Map<string, string[]> | null = null;
+    const handed = () => (held ??= this.handedIndexes(profileId));
+    const entries = sources.flatMap((s) => s.files().map((rel) => this.entryOf(s, rel, handed)).filter((e): e is MemoryLibraryEntry => e !== null));
     const query = o.query?.trim() ?? "";
     if (query === "") return indexesAfterTheirMemories(entries.sort((a, b) => b.updatedAt - a.updatedAt || a.title.localeCompare(b.title)));
     const byPath = new Map(entries.map((e) => [e.path, e]));
@@ -426,16 +429,31 @@ export class MemoryLibrary {
     return out;
   }
 
-  private entryOf(s: Source, rel: string): MemoryLibraryEntry | null {
+  /** What sessions in each of the profile's spaces are handed of each Realm index, by the index's path:
+   *  the text `sessionIndexes` keeps, once per space that reads it. Read as every agent but Claude is
+   *  handed them: Claude's own auto-memory loads a space folder's index first, so it misses no more. */
+  private handedIndexes(profileId: string): Map<string, string[]> {
+    const out = new Map<string, string[]>();
+    for (const sp of this.d.spaces().filter((x) => x.profileId === profileId)) {
+      for (const r of sessionIndexes(this.d.repos.indexesFor(sp.id, { readMax: INDEX_READ_MAX }))) {
+        const file = join(r.path, MEMORY_REPO_INDEX_FILE);
+        out.set(file, [...(out.get(file) ?? []), r.index]);
+      }
+    }
+    return out;
+  }
+
+  private entryOf(s: Source, rel: string, handed?: () => Map<string, string[]>): MemoryLibraryEntry | null {
     const abs = join(s.root, rel);
     let st;
     try { st = statSync(abs); } catch { return null; }
     let text = "";
     try { text = readFileSync(abs, "utf8"); } catch { return null; }
-    return this.describe(s, rel, abs, text, st.mtimeMs, st.size);
+    return this.describe(s, rel, abs, text, st.mtimeMs, st.size, handed);
   }
 
-  private describe(s: Source, rel: string, abs: string, text: string, updatedAt: number, size: number): MemoryLibraryEntry {
+  private describe(s: Source, rel: string, abs: string, text: string, updatedAt: number, size: number,
+    handed: () => Map<string, string[]> = () => this.handedIndexes(s.profileId ?? "")): MemoryLibraryEntry {
     const { fields, body } = readFrontmatter(text);
     const doc = s.docs?.get(rel);
     const heading = /^#{1,6}\s+(.+)$/m.exec(body)?.[1]?.trim() ?? null;
@@ -451,6 +469,7 @@ export class MemoryLibrary {
       description: fieldOf(fields, "description") ?? (index ? memoriesListed(body) : firstProse(body)),
       type: fieldOf(fields, "type", "metadata.type"),
       folder, index, updatedAt, size, match: null,
+      notLoaded: index ? Math.max(0, ...(handed().get(abs) ?? []).map((kept) => entriesNotLoaded(text, kept))) : 0,
     };
   }
 
