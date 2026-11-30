@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import type { WorktreeStatus } from "@realm/contracts";
@@ -14,9 +14,9 @@ import { StorageService, partitionFolder, transcriptCwd, type StorageWorktree } 
  * lists, and a "freed" that counts blocks the rest of the disk keeps.
  */
 
-type Tree = StorageWorktree & { status: Partial<WorktreeStatus>; unpushed: number | null };
+type Tree = StorageWorktree & { status: Partial<WorktreeStatus>; unpushed: number | null; statusError?: string };
 
-function setup(o: { trees?: Tree[]; busy?: boolean; free?: number; measurer?: Measurer; claude?: boolean; browser?: boolean } = {}) {
+function setup(o: { trees?: Tree[]; busy?: boolean; free?: number; measurer?: Measurer; claude?: boolean; browser?: boolean; compact?: { ran: boolean; reason?: string }; laya?: ConstructorParameters<typeof StorageService>[0]["laya"] } = {}) {
   const home = tempDir("realm-storage-");
   const trees = o.trees ?? [];
   for (const t of trees) mkdirSync(t.path, { recursive: true });
@@ -30,13 +30,14 @@ function setup(o: { trees?: Tree[]; busy?: boolean; free?: number; measurer?: Me
   const service = new StorageService({
     home, dbPath: join(home, "realm.db"),
     dbPages: () => ({ free: o.free ?? 0, pageSize: 4096 }),
-    compact: () => { compacted.push(1); return { ran: true }; },
+    compact: () => { compacted.push(1); return o.compact ?? { ran: true }; },
     busy: () => o.busy ?? false,
     worktrees: {
       list: () => trees.map(({ id, spaceId, path, branch }) => ({ id, spaceId, path, branch })),
       primaryOf: () => join(home, "primary"),
       status: async (id) => {
         const t = trees.find((x) => x.id === id)!;
+        if (t.statusError) throw new Error(t.statusError);
         return { environmentId: id, path: t.path, branch: t.branch, present: true, dirtyFiles: 0, unpushedCommits: 0, removable: true, blockedBy: null, ...t.status };
       },
       unpushed: async (path) => trees.find((t) => t.path === path)!.unpushed,
@@ -44,7 +45,7 @@ function setup(o: { trees?: Tree[]; busy?: boolean; free?: number; measurer?: Me
     },
     browserDataDir,
     partitions: () => [{ name: "Work", browserPartition: "persist:browser" }, { name: "Home", browserPartition: "persist:browser-01M07E010X" }],
-    laya: null,
+    laya: o.laya ?? null,
     claudeDir,
     pnpmStore: join(home, "pnpm-store"),
     measurer,
@@ -72,6 +73,11 @@ describe("worktrees", () => {
       tree(h, "local", { unpushed: 1 }),
       tree(h, "busy", { status: { removable: false, blockedBy: "ENVIRONMENT_IN_USE" } }),
       tree(h, "unknown", { unpushed: null }),
+      tree(h, "one-file", { status: { dirtyFiles: 1 } }),
+      tree(h, "status-commits", { status: { unpushedCommits: 2 }, unpushed: 0 }),
+      tree(h, "foreign", { status: { removable: false } }),
+      tree(h, "gone", { status: { present: false } }),
+      tree(h, "unreadable", { statusError: "git status failed" }),
     ]);
     const row = (await service.report()).items.find((i) => i.kind === "worktrees")!;
     const kept = Object.fromEntries(row.entries.map((e) => [e.label, e.keptBecause]));
@@ -81,8 +87,13 @@ describe("worktrees", () => {
       "realm/local": "Has 1 unpushed commit",
       "realm/busy": "A session still uses it",
       "realm/unknown": "Git could not say whether it is pushed",
+      "realm/one-file": "Has 1 uncommitted file",
+      "realm/status-commits": "Has 2 unpushed commits",
+      "realm/foreign": "Realm did not create it",
+      "realm/gone": "Already gone from disk",
+      "realm/unreadable": "git status failed",
     });
-    expect(trees).toHaveLength(5);
+    expect(trees).toHaveLength(10);
   });
 
   it("asks what each frees with the other worktrees, the main checkout and pnpm's store kept", async () => {
@@ -92,6 +103,12 @@ describe("worktrees", () => {
     expect(a.keep).toEqual([trees[1]!.path, join(home, "primary"), join(home, "pnpm-store")]);
     // The button's total: what is taken, with everything that stays kept.
     expect(queries[0]).toContainEqual({ targets: [trees[0]!.path], keep: [trees[1]!.path, join(home, "primary"), join(home, "pnpm-store")] });
+  });
+
+  it("asks the button's total with every worktree that stays kept", async () => {
+    const { home, service, queries, trees } = withTrees((h) => [tree(h, "a"), tree(h, "b"), tree(h, "c", { status: { dirtyFiles: 1 } })]);
+    await service.report();
+    expect(queries[0]).toContainEqual({ targets: [trees[0]!.path, trees[1]!.path], keep: [trees[2]!.path, join(home, "primary"), join(home, "pnpm-store")] });
   });
 
   it("checks each one again before removing it, and refuses one that has gained work since", async () => {
@@ -115,6 +132,16 @@ describe("worktrees", () => {
     expect(removed).toEqual([]);
     expect(existsSync(stray)).toBe(true);
   });
+
+  it("does not list a worktree Realm has a row for as a stray folder too", async () => {
+    const trees: Tree[] = [];
+    const { home, service } = setup({ trees });
+    const known = tree(home, "known");
+    mkdirSync(known.path, { recursive: true });
+    trees.push(known);
+    const row = (await service.report()).items.find((i) => i.kind === "worktrees")!;
+    expect(row.entries.map((e) => e.id)).toEqual(["env-known"]);
+  });
 });
 
 describe("realm.db", () => {
@@ -135,6 +162,11 @@ describe("realm.db", () => {
     expect(row.freedBytes).toBe(0);
     expect((await service.clean("database", ["free-pages"])).refused).toEqual([{ id: "free-pages", reason: "An agent is working" }]);
     expect(compacted).toEqual([]);
+  });
+
+  it("says a compaction that did not run was not done", async () => {
+    const { service } = setup({ free: 25, compact: { ran: false, reason: "realm.db could not be measured" } });
+    expect(await service.clean("database", ["free-pages"])).toEqual({ cleaned: [], refused: [{ id: "free-pages", reason: "realm.db could not be measured" }] });
   });
 });
 
@@ -184,12 +216,16 @@ describe("backups and transcripts", () => {
     writeFileSync(join(dir, "a.jsonl"), `{"cwd":"/Users/x/a \\"b\\"","type":"user"}\n`);
     expect(transcriptCwd(dir)).toBe('/Users/x/a "b"');
     expect(transcriptCwd(tempDir("realm-storage-cwd-"))).toBeNull();
+    writeFileSync(join(dir, "b.jsonl"), `{"cwd":"/Users/x/newer"}\n`);
+    utimesSync(join(dir, "a.jsonl"), new Date(1000), new Date(1000));
+    expect(transcriptCwd(dir)).toBe("/Users/x/newer");
   });
 });
 
 describe("browser data", () => {
   it("lists each profile's Service Worker storage, named for its profile, and leaves the clear to the app", async () => {
     const { service, browserDataDir } = setup({ browser: true });
+    mkdirSync(join(browserDataDir!, "Partitions", "browser-no-workers", "IndexedDB"), { recursive: true });
     for (const p of ["browser", "browser-01m07e010x", "browser-gone"]) {
       mkdirSync(join(browserDataDir!, "Partitions", p, "Service Worker", "CacheStorage"), { recursive: true });
       writeFileSync(join(browserDataDir!, "Partitions", p, "Service Worker", "CacheStorage", "blob"), "x".repeat(3000));
@@ -200,6 +236,16 @@ describe("browser data", () => {
     });
     expect((await service.clean("browser", ["browser"])).refused).toEqual([{ id: "browser", reason: "Browser data is cleared by the app" }]);
     expect(partitionFolder("persist:browser-01M07E010X")).toBe("browser-01m07e010x");
+  });
+});
+
+describe("Laya", () => {
+  it("offers nothing while Laya refuses, and lists what it would take", async () => {
+    const { home, service } = setup({ laya: { uninstallPlan: () => ({ paths: ["/l/venv"], refused: "Laya is training" }), uninstall: async () => [] } });
+    mkdirSync(join(home, "laya"), { recursive: true });
+    const row = (await service.report()).items.find((i) => i.kind === "laya")!;
+    expect(row.entries).toMatchObject([{ id: "/l/venv", keptBecause: "Laya is training" }]);
+    expect(row.freedBytes).toBe(0);
   });
 });
 
@@ -222,6 +268,37 @@ describe("the report", () => {
     const after = await service.report({ fresh: true });
     await before;
     expect(after.items.find((i) => i.kind === "backups")!.entries).toEqual([]);
+  });
+
+  it("does not hand a measurement still out at a cleanup to a request made after it", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const base = allocationMeasurer();
+    const { home, service } = setup({ measurer: { method: base.method, measure: async (q) => { await gate; return base.measure(q); } } });
+    mkdirSync(join(home, "backups"), { recursive: true });
+    writeFileSync(join(home, "backups", "b.db"), "x");
+    const before = service.report({ fresh: true });
+    await new Promise((r) => setTimeout(r, 0));
+    await service.clean("backups", [join(home, "backups", "b.db")]);
+    const after = service.report({ fresh: true });
+    release();
+    expect((await before).items.find((i) => i.kind === "backups")!.entries).toHaveLength(1);
+    expect((await after).items.find((i) => i.kind === "backups")!.entries).toEqual([]);
+  });
+
+  it("does not keep a measurement that a cleanup overtook", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const base = allocationMeasurer();
+    const { home, service } = setup({ measurer: { method: base.method, measure: async (q) => { await gate; return base.measure(q); } } });
+    mkdirSync(join(home, "backups"), { recursive: true });
+    writeFileSync(join(home, "backups", "b.db"), "x");
+    const before = service.report({ fresh: true });
+    await new Promise((r) => setTimeout(r, 0));
+    await service.clean("backups", [join(home, "backups", "b.db")]);
+    release();
+    await before;
+    expect((await service.report()).items.find((i) => i.kind === "backups")!.entries).toEqual([]);
   });
 
   it("measures again after a cleanup", async () => {
@@ -251,5 +328,27 @@ describe.skipIf(process.platform !== "darwin" || !existsSync(helper))("the disku
     expect(alone!.physical).toBe(2_500_000);
     expect(kept!.freed).toBe(500_000);
     expect(kept!.allocated).toBeGreaterThanOrEqual(2_500_000);
+  });
+});
+
+describe("measuring without the helper", () => {
+  it("counts a hard link once, and skips iCloud Drive", async () => {
+    const dir = tempDir("realm-storage-alloc-");
+    writeFileSync(join(dir, "a"), Buffer.alloc(100_000, 1));
+    linkSync(join(dir, "a"), join(dir, "b"));
+    mkdirSync(join(dir, "Library", "Mobile Documents"), { recursive: true });
+    writeFileSync(join(dir, "Library", "Mobile Documents", "c"), Buffer.alloc(100_000, 2));
+    const [one] = await allocationMeasurer().measure([{ targets: [join(dir, "a")], keep: [] }]);
+    const [all] = await allocationMeasurer().measure([{ targets: [dir], keep: [] }]);
+    expect(all!.physical).toBe(one!.physical);
+  });
+});
+
+describe("the helper's failures", () => {
+  it("rejects when the helper exits with an error, rather than answering what it printed", async () => {
+    const bin = join(tempDir("realm-storage-bin-"), "diskusage");
+    writeFileSync(bin, '#!/bin/sh\necho \'{"results":[]}\'\necho "cannot read" >&2\nexit 3\n');
+    chmodSync(bin, 0o755);
+    await expect(extentMeasurer(bin).measure([{ targets: ["/x"], keep: [] }])).rejects.toThrow("diskusage exited 3: cannot read");
   });
 });

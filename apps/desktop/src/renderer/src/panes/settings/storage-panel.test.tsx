@@ -91,4 +91,22 @@ describe("Settings ▸ Storage", () => {
     expect(api.calls.some((c) => c.startsWith("storageClean"))).toBe(false);
     await waitFor(() => expect(within(cleanRow("browser")).getByText("Cleared 1 profile")).toBeInTheDocument());
   });
+
+  it("says a profile the app could not clear stays", async () => {
+    (window as { realm?: unknown }).realm = { storage: { clearServiceWorkers: async () => [] } };
+    await mount();
+    fireEvent.click(within(cleanRow("browser")).getByRole("button", { name: "Clear…" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Clear 1 profile" }));
+    await waitFor(() => expect(within(cleanRow("browser")).getByText("1 profile kept: It could not be cleared")).toBeInTheDocument());
+  });
+
+  it("holds every cleanup while a measurement is out", async () => {
+    const { api } = await mount();
+    let release!: () => void;
+    api.storageReport = () => new Promise((r) => { release = () => r(REPORT); });
+    fireEvent.click(screen.getByRole("button", { name: "Measure again" }));
+    await waitFor(() => expect(within(cleanRow("worktrees")).getByRole("button", { name: "Remove…" })).toBeDisabled());
+    release();
+    await waitFor(() => expect(within(cleanRow("worktrees")).getByRole("button", { name: "Remove…" })).toBeEnabled());
+  });
 });
