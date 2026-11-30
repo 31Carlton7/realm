@@ -4,6 +4,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { toPage } from "./electron-relay";
 import { HiddenApps } from "./hidden-apps";
 import { ViewerService } from "./service";
+import { NotFoundError } from "../store/rows";
 
 /** A stand-in for an Electron app's `--remote-debugging-port`: `/json/list` naming one page, and that
  *  page's socket recording every command and answering each with `{}`. `wsUrl` lets a test have the
@@ -181,7 +182,7 @@ describe("ViewerService (electron)", () => {
     expect(order).toEqual(["Page.startScreencast", "Page.stopScreencast", "Page.startScreencast"]);
     await new Promise((r) => setTimeout(r, 50));
     expect(cdp.calls.filter((c) => c.method === "Page.startScreencast")).toHaveLength(2);
-    expect(() => viewers.resize({ viewerId: "01JNOSUCHVIEWERAAAAAAAAAAA", maxWidth: 1, maxHeight: 1 })).toThrow(/viewer/);
+    expect(() => viewers.resize({ viewerId: "01JZZZZZZZZZZZZZZZZZZZZZZZ", maxWidth: 1, maxHeight: 1 })).toThrow(NotFoundError);
   });
 
   it("holds a size sent while nobody watches for the screencast's next start", async () => {

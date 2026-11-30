@@ -209,6 +209,24 @@ describe("ViewerScreen", () => {
     expect(sent).toHaveLength(4);
   });
 
+  it("holds what is sent before the socket opens, and sends it as it opens", async () => {
+    await showing();
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    const socket = sockets[0]!;
+    socket.readyState = 0;
+    fireEvent.keyDown(document.querySelector(".viewer-screen")!, { key: "x", code: "KeyX", keyCode: 88 });
+    expect(socket.sent).toEqual([]);
+    act(() => { socket.readyState = 1; socket.dispatchEvent(new Event("open")); });
+    expect(socket.sent).toEqual([expect.objectContaining({ type: "key", action: "down", key: "x", text: "x" })]);
+  });
+
+  it("types on the key's down press only: its release carries no text", async () => {
+    await showing();
+    await waitFor(() => expect(sockets[0]?.readyState).toBe(1));
+    fireEvent.keyUp(document.querySelector(".viewer-screen")!, { key: "a", code: "KeyA", keyCode: 65 });
+    expect(sockets[0]!.sent).toEqual([{ type: "key", action: "up", key: "a", code: "KeyA", keyCode: 65, modifiers: 0 }]);
+  });
+
   it("says the app has quit once its socket closes and the server no longer has it", async () => {
     await showing();
     await waitFor(() => expect(sockets).toHaveLength(1));
