@@ -232,3 +232,44 @@ describe("a browser card beside its tool's name", () => {
     expect(toolSummary("mcp__playwright__browser_click", { element: "Submit" })).toBe("Submit");
   });
 });
+
+describe("a simulator card beside its tool's name", () => {
+  /* Each input is the shape `apps/server/src/simulators/agent-tools.ts` gates with, pane id and udid
+     included. The raw payload under the closed Input fold is the checking copy and keeps them. */
+  const PANE = "01M8F4C5A1M26Z535YNGDEJ73J";
+  const UDID = "A1B2C3D4-0000-1111-2222-333344445555";
+  const cards: [string, Record<string, unknown>, string, string][] = [
+    ["simulator_open", { udid: UDID, name: "iPhone 17 Pro", runtime: "iOS 27.0" }, "Open iPhone 17 Pro (iOS 27.0) in a simulator pane", ""],
+    ["simulator_open", { udid: UDID, name: "iPhone 17 Pro", runtime: "iOS 27.0" }, "Open a device", "iPhone 17 Pro"],
+    ["simulator_install", { simulatorId: PANE, path: "/tmp/build/Acme.app" }, "Install Acme.app on iPhone 17 Pro", "/tmp/build/Acme.app"],
+    ["simulator_launch", { simulatorId: PANE, bundleId: "com.acme.app" }, "Launch com.acme.app on iPhone 17 Pro", ""],
+    ["simulator_launch", { simulatorId: PANE, bundleId: "com.acme.app" }, "Launch an app", "com.acme.app"],
+    ["simulator_open_url", { simulatorId: PANE, url: "myapp://settings" }, "Open a link on iPhone 17 Pro", "myapp://settings"],
+    ["simulator_tap", { intent: "open the Wi-Fi settings", device: "iPhone 17 Pro", x: 10, y: 20 }, "Tap, swipe and type on iPhone 17 Pro for the rest of this session", "open the Wi-Fi settings"],
+    ["simulator_do", { intent: "find the iOS version", device: "iPhone 17 Pro", path: ["General", "About"] }, "Tap, swipe and type on iPhone 17 Pro for the rest of this session", "find the iOS version"],
+  ];
+
+  it("names the step, the app, the address or the device, never the pane's id or the udid", () => {
+    for (const [toolName, input, title, summary] of cards) {
+      const { root } = card({ toolName, input, title });
+      const shown = root.cloneNode(true) as HTMLElement;
+      shown.querySelector(".permission-details")!.remove();
+      expect(shown.textContent, toolName).not.toContain(PANE);
+      expect(shown.textContent, toolName).not.toContain(UDID);
+      expect(root.querySelector(".permission-tool code")?.textContent ?? "", `${toolName}: ${title}`).toBe(summary);
+      cleanup();
+    }
+  });
+
+  it("names no id on a transcript row either, where the name arrives through the gateway", () => {
+    const rows: [string, Record<string, unknown>, string][] = [
+      ["simulator_open", { udid: UDID }, ""],
+      ["simulator_screenshot", { simulatorId: PANE, save: true }, ""],
+      ["simulator_elements", { simulatorId: PANE, offset: 0 }, ""],
+      ["simulator_apps", { simulatorId: PANE }, ""],
+      ["simulator_launch", { simulatorId: PANE, bundleId: "com.acme.app" }, "com.acme.app"],
+      ["simulator_swipe", { simulatorId: PANE, intent: "scroll to the end", direction: "up" }, "scroll to the end"],
+    ];
+    for (const [tool, input, want] of rows) expect(toolSummary(`mcp__realm__realm-simulator__${tool}`, input), tool).toBe(want);
+  });
+});

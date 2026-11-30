@@ -4844,7 +4844,7 @@ button.edit-file:hover { background: var(--rl-hover); }
    it was asked is the unbounded part and gives way first; the server keeps its width until that is
    gone, then ends in an ellipsis rather than a glyph cut in half ("Reali" in a 280px pane). */
 .tool-server { flex: 0 0.001 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: var(--ink-3); }
-.tool-server::after { content: " ·"; }
+.tool-server:not(:last-child)::after { content: " ·"; }
 /* A read's or an edit's object (ToolCard's `ToolFile`): the directory dimmed and the name bright —
    the edit card's own row, so the call and the turn's summary name a file one way. The directory
    gives way first; the name and any "and 2 more" keep their width. */

@@ -574,7 +574,7 @@ const HANDLERS: Record<string, Handler> = {
     // Refused with the list rather than passed through to `simctl boot`, whose answer to a udid it
     // has never heard of is an error about an invalid device that names neither the udid nor what to
     // use instead.
-    if (!device) return err(`no device "${clip(args.value.udid, 60)}" on this Mac — simulator_list shows the udids it has.`);
+    if (!device) return err("no device with that udid on this Mac — simulator_list shows the udids it has.");
     const name = clip(device.name, 60);
 
     const title = device.physical
@@ -619,7 +619,7 @@ const HANDLERS: Record<string, Handler> = {
     }
     if (state.status === "failed") {
       const said = state.detail ? ` It said: ${clip(state.detail, 600)}` : "";
-      return err(`${name} did not start in simulator pane ${opened.simulatorId}: ${FAILURE[state.error ?? ""] ?? FAILURE.failed}.${said}`);
+      return err(`${name} did not start in its simulator pane: ${FAILURE[state.error ?? ""] ?? FAILURE.failed}.${said}`);
     }
     if (device.physical) {
       return ok(`Realm is still starting its test runner on ${name} in simulator pane ${opened.simulatorId} — the first time, it builds and installs the runner, which takes a minute or two. The pane shows its progress; simulator_open again, or simulator_list, says when it is up.`);
@@ -869,17 +869,19 @@ function requireRunning(d: SimulatorAgentToolsDeps, ctx: ProviderCallContext, si
   if (!row) {
     return { error: err(rows.length === 0
       ? "this space has no simulator panes. simulator_open opens a device in one."
-      : `no simulator pane "${clip(simulatorId, 40)}" in this space — simulator_list shows the open ones.`) };
+      : "no simulator pane by that id in this space — simulator_list shows the open ones.") };
   }
   const state = d.simulators.stateOf(row.id);
   if (state.status === "running") return { value: row };
   const name = clip(row.name, 60);
   if (state.status === "booting" || state.status === "serving") {
-    return { error: err(`${name} is still ${STATUS_WORD[state.status]} in simulator pane ${row.id} — the pane shows its progress. Try again in a few seconds.`) };
+    return { error: err(`${name} is still ${STATUS_WORD[state.status]} in its simulator pane — the pane shows its progress. Try again in a few seconds.`) };
   }
   const again = row.udid ? `simulator_open with udid "${row.udid}" starts it again.` : "simulator_open starts a device in it.";
   const why = state.status === "failed" ? ` (${FAILURE[state.error ?? ""] ?? FAILURE.failed})` : "";
-  return { error: err(`${name} is not running in simulator pane ${row.id}${why}. ${again}`) };
+  // The udid on a line of its own: a failed card shows its first line under the row, and the udid is
+  // for the agent's next call, not for the person reading the card.
+  return { error: err(`${name} is not running in its simulator pane${why}.\n${again}`) };
 }
 
 /* ---------------------------------- input ---------------------------------- */

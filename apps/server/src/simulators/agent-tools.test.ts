@@ -3,7 +3,7 @@ import WebSocket from "ws";
 import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import type { SimulatorAxTree, SimulatorDevice } from "@realm/contracts";
+import { simulatorToolSummary, type SimulatorAxTree, type SimulatorDevice } from "@realm/contracts";
 import type { McpServerConfig, PermissionDecision } from "@realm/adapters";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -31,6 +31,7 @@ import type { ScreenMotion } from "./screen-motion";
 import { PhysicalDevices } from "./physical";
 import { FakePhone, PHONE_UDID } from "./phone.test-fakes";
 import type { ProcRow } from "../resources/machine";
+import { summarize } from "../remote/rows";
 
 /** A picture watcher whose stream is already gone: every walk falls back to reading the tree. */
 const GONE: ScreenMotion = { mark: () => ({ moved: 0, edges: 0, edgeBusy: false }), settle: async () => "lost", rest: async () => false, close: () => {} };
@@ -2060,7 +2061,7 @@ describe("a real iPhone", () => {
     (dev.devicectl as unknown as { lockState: () => Promise<{ locked: boolean }> }).lockState = async () => ({ locked: true });
     const { r } = await opened(dev);
     expect(r.isError).toBe(true);
-    expect(text(r)).toMatch(/did not start in simulator pane \S+: the phone is locked\. The user has to unlock it — Realm never works past a passcode\.$/);
+    expect(text(r)).toMatch(/did not start in its simulator pane: the phone is locked\. The user has to unlock it — Realm never works past a passcode\.$/);
   });
 
   it("reads the phone's screen by name, in points, numbered for the input tools", async () => {
@@ -2222,5 +2223,116 @@ describe("a real iPhone", () => {
     expect(r.isError).toBe(false);
     expect(dev.calls.gates.at(-1)?.title).toBe("Launch com.apple.Preferences on Test’s iPhone, a physical phone");
     expect(dev.devicectl!.calls.at(-1)).toBe("launch:com.apple.Preferences");
+  });
+});
+
+/**
+ * What a simulator card names beside the tool. Every call but the list and the open carries
+ * `simulatorId`, the pane's ULID, and the open carries the device's udid; no summary may show
+ * either. Each card is raised for real here, and its input put through the summary the desktop card
+ * draws and the one the phone draws.
+ */
+describe("what a simulator card names beside the tool", () => {
+  const PREFIX = "mcp__realm__realm-simulator__";
+  const lines = (name: string, input: Record<string, unknown>) =>
+    [simulatorToolSummary(name, input), summarize(name, input), summarize(`${PREFIX}${name}`, input)];
+
+  it("is the step, the address, the app, the file or the device, and never an id, on every card", async () => {
+    // Every card is refused, so each call stops at its card rather than going on to drive the device.
+    const { call, calls, running, provider, ctx } = setup({ gate: { allowed: false, reason: "no" } });
+    await call("simulator_open", { udid: "UDID-UP" });
+    const simulatorId = await running();
+    await call("simulator_install", { simulatorId, path: "/tmp/Acme.app" });
+    await call("simulator_launch", { simulatorId, bundleId: "com.acme.app" });
+    await call("simulator_open_url", { simulatorId, url: "myapp://settings" });
+    // simulator_do raises its launch card first and stops at it, then its own card on a second call.
+    await call("simulator_do", { simulatorId, intent: "open General", path: ["General"], app: "com.acme.app" });
+    await call("simulator_do", { simulatorId, intent: "open General", path: ["General"] });
+    for (const tool of ["simulator_tap", "simulator_double_tap", "simulator_long_press"]) await call(tool, { simulatorId, intent: "press General", x: 201, y: 315 });
+    await call("simulator_swipe", { simulatorId, intent: "scroll down", direction: "up" });
+    await call("simulator_type", { simulatorId, intent: "search", text: "hi" });
+    await call("simulator_press", { simulatorId, intent: "go home", key: "home" });
+
+    const raised = new Set(calls.gates.map((g) => g.toolName ?? g.toolKey));
+    const gated = (await provider.tools(ctx)).map((t) => t.name).filter((n) => !["simulator_list", "simulator_screenshot", "simulator_elements", "simulator_apps"].includes(n));
+    expect([...raised].sort()).toEqual([...gated].sort());
+
+    for (const g of calls.gates) {
+      for (const line of lines(g.toolName!, g.input)) {
+        expect(line, g.toolName).not.toContain(simulatorId);
+        expect(line, g.toolName).not.toContain("UDID-UP");
+      }
+    }
+    expect(calls.gates.map((g) => [g.toolName, simulatorToolSummary(g.toolName!, g.input)])).toEqual([
+      ["simulator_open", "iPhone Air"],
+      ["simulator_install", "/tmp/Acme.app"],
+      ["simulator_launch", "com.acme.app"],
+      ["simulator_open_url", "myapp://settings"],
+      ["simulator_launch", "com.acme.app"],
+      ["simulator_do", "open General"],
+      ["simulator_tap", "press General"],
+      ["simulator_double_tap", "press General"],
+      ["simulator_long_press", "press General"],
+      ["simulator_swipe", "scroll down"],
+      ["simulator_type", "search"],
+      ["simulator_press", "go home"],
+    ]);
+  });
+
+  it("names no id on a transcript row, where the input is the agent's own call", () => {
+    const id = "01M8F4C5A1M26Z535YNGDEJ73J";
+    const rows: [string, Record<string, unknown>, string][] = [
+      ["simulator_list", {}, ""],
+      ["simulator_open", { udid: "A1B2C3D4-0000-1111-2222-333344445555" }, ""],
+      ["simulator_screenshot", { simulatorId: id, save: true }, ""],
+      ["simulator_elements", { simulatorId: id, offset: 40 }, ""],
+      ["simulator_apps", { simulatorId: id }, ""],
+      ["simulator_install", { simulatorId: id, path: "/tmp/Acme.app" }, "/tmp/Acme.app"],
+      ["simulator_launch", { simulatorId: id, bundleId: "com.acme.app" }, "com.acme.app"],
+      ["simulator_open_url", { simulatorId: id, url: "myapp://settings" }, "myapp://settings"],
+      ["simulator_do", { simulatorId: id, intent: "open General", path: ["General"] }, "open General"],
+      ["simulator_tap", { simulatorId: id, intent: "press General", element: 1 }, "press General"],
+      ["simulator_press", { simulatorId: id, intent: "go home", key: "home" }, "go home"],
+    ];
+    for (const [tool, input, want] of rows) {
+      expect(simulatorToolSummary(`${PREFIX}${tool}`, input), tool).toBe(want);
+      // The phone falls back to the tool's name rather than to the first string, which is the id.
+      expect(summarize(`${PREFIX}${tool}`, input), tool).toBe(want || `${PREFIX}${tool}`);
+    }
+  });
+
+  it("leaves another server's simulator_ tool to the ordinary summary", () => {
+    expect(simulatorToolSummary("mcp__xcode__simulator_boot", { device: "x" })).toBeNull();
+    expect(summarize("mcp__xcode__simulator_boot", { udid: "A1B2" })).toBe("A1B2");
+  });
+
+  it("says no id on the first line of a failure, which a failed card shows under its row", async () => {
+    const firstLine = (r: CallToolResult) => text(r).split("\n")[0]!;
+    const missing = setup();
+    await missing.running();
+    const failures = [
+      await missing.call("simulator_screenshot", { simulatorId: "01M8F4C5A1M26Z535YNGDEJ73J" }),
+      await missing.call("simulator_open", { udid: "A1B2C3D4-0000-1111-2222-333344445555" }),
+    ];
+    const ids = ["01M8F4C5A1M26Z535YNGDEJ73J", "A1B2C3D4-0000-1111-2222-333344445555"];
+
+    const off = setup();
+    const { simulatorId: offId } = off.service.create({ spaceId: off.spaceId, name: "iPhone Air", udid: "UDID-UP" });
+    const notRunning = await off.call("simulator_screenshot", { simulatorId: offId });
+    // The udid is still there for the agent, on the line after.
+    expect(text(notRunning)).toContain('simulator_open with udid "UDID-UP"');
+    failures.push(notRunning);
+
+    const slow = setup({ simctl: { boot: () => new Promise(() => {}) } });
+    const { simulatorId: slowId } = slow.service.create({ spaceId: slow.spaceId, name: "iPhone 17 Pro", udid: "UDID-OFF" });
+    slow.service.start(slowId, "UDID-OFF", "ios");
+    failures.push(await slow.call("simulator_screenshot", { simulatorId: slowId }));
+
+    const broken = setup({ simctl: { boot: async () => ({ ok: false, detail: "Unable to boot device" }) } });
+    failures.push(await broken.call("simulator_open", { udid: "UDID-OFF" }));
+    const brokenId = broken.service.list(broken.spaceId)[0]!.id;
+
+    for (const r of failures) expect(r.isError).toBe(true);
+    for (const line of failures.map(firstLine)) for (const id of [...ids, offId, slowId, brokenId, "UDID-UP", "UDID-OFF"]) expect(line).not.toContain(id);
   });
 });

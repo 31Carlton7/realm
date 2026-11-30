@@ -988,3 +988,27 @@ describe("a call Full access ran without asking", () => {
     expect(head().textContent).toBe("Worked for <1s · 1 read · 2 commands");
   });
 });
+
+describe("a simulator call's row", () => {
+  const PANE = "01M8F4C5A1M26Z535YNGDEJ73J";
+  const sim = (tool: string, input: Record<string, unknown>, result: { content: string; isError: boolean }): ToolBlock =>
+    ({ kind: "tool", toolUseId: tool, name: `mcp__realm__realm-simulator__${tool}`, input, result, ts: 0 });
+
+  it("shows no pane id on the row or under a failed one, closed", () => {
+    const blocks = [
+      sim("simulator_screenshot", { simulatorId: PANE }, { content: "Screen of iPhone 17 Pro: 1206×2622 pixels.", isError: false }),
+      sim("simulator_apps", { simulatorId: PANE }, { content: "Apps on iPhone 17 Pro, the user's own first.", isError: false }),
+      sim("simulator_launch", { simulatorId: PANE, bundleId: "com.acme.app" }, { content: "Launched com.acme.app.", isError: false }),
+      sim("simulator_elements", { simulatorId: PANE }, { content: "iPhone 17 Pro is not running in its simulator pane.\nsimulator_open with udid \"A1B2\" starts it again.", isError: true }),
+    ];
+    for (const b of blocks) {
+      render(<ToolCard block={b} sessionStatus="idle" />);
+      const card = document.querySelector<HTMLElement>(".tool-card")!;
+      expect(card.textContent, b.name).not.toContain(PANE);
+      expect(card.textContent, b.name).not.toContain("A1B2");
+      // With nothing to name, the server's name ends the row, which is what drops its dot.
+      expect(card.querySelector(".tool-server")!.matches(":last-child"), b.name).toBe(!b.input["bundleId"]);
+      cleanup();
+    }
+  });
+});

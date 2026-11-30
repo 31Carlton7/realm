@@ -10,6 +10,14 @@ describe("activityOf", () => {
       .toEqual({ text: "src/store.ts", icon: "artifact", ts: 7 });
   });
 
+  it("names a simulator call by its step or its tool, never by the pane's id", () => {
+    const name = "mcp__realm__realm-simulator__simulator_screenshot";
+    expect(activityOf(sessionEvent("tool_call", { toolUseId: "t", name, input: { simulatorId: "01M8F4C5A1M26Z535YNGDEJ73J" }, parentToolUseId: null }, 1))?.text)
+      .toBe(name);
+    expect(activityOf(sessionEvent("tool_call", { toolUseId: "t", name: "mcp__realm__realm-simulator__simulator_launch", input: { simulatorId: "01M8F4C5A1M26Z535YNGDEJ73J", bundleId: "com.acme.app" }, parentToolUseId: null }, 1))?.text)
+      .toBe("com.acme.app");
+  });
+
   it("falls back to the tool's name when the call has nothing quotable in it", () => {
     /* The mutant: return the empty summary. The call happened, and a blank line on the card would
        say the agent had stopped when it had not. */
