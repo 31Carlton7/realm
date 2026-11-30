@@ -66,14 +66,15 @@ describe("each session's cursor on a machine's screen", () => {
     expect([pill.style.left, pill.style.top]).toEqual([`${left}px`, `${top}px`]);
   });
 
-  it("draws no session id or title, and numbers a second session of one agent", () => {
+  it("draws no session id or title, and numbers each agent's sessions on their own", () => {
     // THE MUTANT: mark the node with the session's id, or take a seat with no agent. The id is then in
-    // the window's DOM, or two Claude sessions on one screen both read "Claude".
+    // the window's DOM, or every session counts against one tally and the first Codex reads "Codex 2".
     const { container } = mount();
     drive({ actor: { ...CLAUDE, label: "Claude · secret plans" } as never, point: { x: 1, y: 1, kind: "click" } });
+    drive({ actor: CODEX, point: { x: 5, y: 5, kind: "click" } });
     drive({ actor: { sessionId: "s-claude-2", agentKind: "claude" }, point: { x: 9, y: 9, kind: "click" } });
-    expect([...container.querySelectorAll(".machine-cursor-name")].map((n) => n.textContent)).toEqual(["Claude", "Claude 2"]);
-    expect(container.innerHTML).not.toMatch(/s-claude|secret plans/);
+    expect([...container.querySelectorAll(".machine-cursor-name")].map((n) => n.textContent)).toEqual(["Claude", "Codex", "Claude 2"]);
+    expect(container.innerHTML).not.toMatch(/s-claude|s-codex|secret plans/);
   });
 
   it("draws an act nobody named as a cursor with no pill", () => {

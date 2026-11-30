@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BrowserAction } from "@realm/contracts";
 import { AppDriveHost, PICKING_REFUSAL } from "./app-drive";
@@ -106,14 +108,17 @@ describe("AppDriveHost draws each session's own cursor", () => {
     expect(scripts[1]).toContain(`stroke", "${cursorColour(1, "rgb(1, 2, 3)")}"`);
   });
 
-  it("writes no session id or title into the window, and numbers a second session of one agent", async () => {
-    // THE MUTANT: key the cursor by the session's id, or count nothing. The window's DOM then carries
-    // the id, or two Claude sessions wear the same pill.
+  it("writes no session id or title into the window, and numbers each agent's sessions on their own", async () => {
+    // THE MUTANT: take the seat with no agent. Every session then counts against one tally, and the
+    // first Codex after a Claude reads "Codex 2".
     const { drive, scripts } = host();
     await drive.act(SCROLL, { ...claude, label: "Claude · secret plans" });
+    await drive.act(SCROLL, codex);
     await drive.act(SCROLL, claude2);
-    for (const script of scripts) expect(script).not.toMatch(/s-claude|secret plans/);
-    expect(scripts[1]).toContain('"Claude 2"');
+    for (const script of scripts) expect(script).not.toMatch(/s-claude|s-codex|secret plans/);
+    expect(scripts[1]).toMatch(/"Codex"/);
+    expect(scripts[1]).not.toContain('"Codex 2"');
+    expect(scripts[2]).toContain('"Claude 2"');
   });
 
   it("keeps a session's colour across its acts", async () => {
@@ -215,5 +220,15 @@ describe("AppDriveHost turns", () => {
     stall!();
     await act.catch(() => {});
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe("the deadline main hands an app act", () => {
+  it("is the op's own, so the window's turns are bounded by when the server stops waiting", () => {
+    // THE MUTANT: route `appAct` without its deadline. Every turn on the window is then unbounded, and
+    // an act behind one that opened a modal waits for good. Read as text: importing main starts Electron.
+    const main = readFileSync(join(__dirname, "index.ts"), "utf8");
+    const route = main.split("\n").find((line) => line.includes('op === "appAct"'))!;
+    expect(route).toMatch(/appDriveHost\.act\(.*, deadline\);$/);
   });
 });
