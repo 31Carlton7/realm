@@ -125,7 +125,7 @@ function useChipSweep(ref: RefObject<HTMLButtonElement | null>, effort: string |
  * - **Open until you leave it.** A pick changes the model and leaves the card to set its level and its
  *   speed in the same visit; a click outside, the chip again, or Escape put the picker away.
  */
-export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows, info, onToggleFavorite, onPick, switchAgent, account, overflow, fast, eggs = false }: {
+export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows, info, onToggleFavorite, onPick, switchAgent, account, overflow, fast, eggs = false, onPlace }: {
   kind: AgentKind;
   model: string | null;
   /** What names the chip while no model is pinned: the probe's marked default, and the model the
@@ -151,6 +151,8 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
   overflow?: OverflowGroup[];
   /** Whether the easter eggs are on. They run the heavy levels' light hot, and nothing else here. */
   eggs?: boolean;
+  /** Told whether the open picker sits above the chip, and `false` once it has gone. */
+  onPlace?: (above: boolean) => void;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -174,7 +176,7 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
         <Icon name="chevronDown" size={12} className="chip-caret" />
       </button>
       {open && <ModelPopover kind={kind} name={label === "Default" ? "the default model" : label} rows={rows} info={info} anchorRef={btn} onClose={() => setOpen(false)} onPick={onPick}
-        switchAgent={switchAgent} account={account} onToggleFavorite={onToggleFavorite} effort={effort} overflow={overflow} fast={fast} eggs={eggs} />}
+        switchAgent={switchAgent} account={account} onToggleFavorite={onToggleFavorite} effort={effort} overflow={overflow} fast={fast} eggs={eggs} onPlace={onPlace} />}
     </>
   );
 }
@@ -197,7 +199,7 @@ export function ModelChipText({ kind, label, level, fast }: { kind: AgentKind; l
   );
 }
 
-function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, switchAgent, account, onToggleFavorite, effort, overflow, fast, eggs }: {
+function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, switchAgent, account, onToggleFavorite, effort, overflow, fast, eggs, onPlace }: {
   kind: AgentKind;
   /** The current model's name, as the chip shows it — what the fast-mode line talks about. */
   name: string;
@@ -212,10 +214,14 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
   fast?: FastMode;
   overflow?: OverflowGroup[];
   eggs?: boolean;
+  onPlace?: (above: boolean) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   // Right-aligned, opening upward from the chip, which sits at the right end of the control row.
-  const { pos, closing, room } = useAnchoredPopover({ ref, anchorRef, placement: "up", align: "right", onClose, exit: true, withinPane: true });
+  const { pos, closing, room } = useAnchoredPopover({ ref, anchorRef, placement: "up", align: "right", onClose, exit: true, withinPane: true, onPlace });
+  const placeRef = useRef(onPlace);
+  placeRef.current = onPlace;
+  useEffect(() => () => placeRef.current?.(false), []);
   useFittedLens(ref, useGlassDrawn());
   /* No taller than the roomier side of the chip, inside its pane and the placement's margins. A
      brand-new session's prompter sits mid-window, where neither side held the whole list, and the
