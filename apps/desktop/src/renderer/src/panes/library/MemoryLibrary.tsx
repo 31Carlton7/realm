@@ -52,6 +52,9 @@ function whereOf(e: MemoryLibraryEntry, source: MemoryLibrarySource | undefined,
   return parts.join(" · ");
 }
 
+/** "11 entries not loaded": what of an index the memory budget keeps from new sessions. */
+const notLoadedLabel = (n: number): string => (n === 1 ? "1 entry not loaded" : `${n} entries not loaded`);
+
 /** `[[a link]]` as a Markdown link whose target is what was written, so the reader draws it as a link
  *  and a click on it can be looked up in the file's `links`. Fenced code is left as it is. */
 export function linkWikiLinks(body: string): string {
@@ -268,6 +271,11 @@ function MemoryList({ title, vantage, source, byId, entries, query, onQuery, sho
                   <span className="memory-row-line" data-empty={line ? undefined : ""}>{line ?? "Empty"}</span>
                   <span className="memory-row-where">
                     {where && <span className="memory-row-place">{where}</span>}
+                    {e.notLoaded > 0 && (
+                      <span className="memory-row-cut" title="New sessions are not handed the entries past the memory budget. Agents reach them only through memory_read or memory_search.">
+                        {notLoadedLabel(e.notLoaded)}
+                      </span>
+                    )}
                     <time dateTime={new Date(e.updatedAt).toISOString()} title={stampTitle(e.updatedAt)}>{age(e.updatedAt, now)}</time>
                   </span>
                 </button>

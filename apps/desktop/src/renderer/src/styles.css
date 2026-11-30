@@ -9541,6 +9541,7 @@ button.cr-finding-where:hover { text-decoration: underline; }
 .memory-row-line[data-empty] { color: var(--rl-text-faint); }
 .memory-row-where { display: flex; gap: 8px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
 .memory-row-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memory-row-cut { flex: none; color: var(--rl-text-dim); }
 .memory-row-where > time { flex: none; margin-left: auto; }
 /* The reader's column, and the sheet in it. */
 .memory-lib-reader { flex: 1; min-width: 0; min-height: 0; display: flex; padding: 12px 16px 16px 8px; }

@@ -23,7 +23,7 @@ const SOURCES = [
   source({ id: "claude-user", group: "claude", label: "User memory", path: "/home/.claude/CLAUDE.md", by: "Claude Code loads it in every session." }),
 ];
 const memory = (o: Partial<MemoryLibraryFile> & Pick<MemoryLibraryFile, "sourceId" | "rel" | "title">): MemoryLibraryFile => ({
-  id: `${o.sourceId}:${o.rel}`, path: `/x/${o.rel}`, displayPath: `/x/${o.rel}`, description: null, type: null, folder: null, index: false, updatedAt: Date.now() - 3_600_000, size: 10, match: null,
+  id: `${o.sourceId}:${o.rel}`, path: `/x/${o.rel}`, displayPath: `/x/${o.rel}`, description: null, type: null, folder: null, index: false, notLoaded: 0, updatedAt: Date.now() - 3_600_000, size: 10, match: null,
   text: o.body ?? "", body: "", frontmatter: [], links: [], readBy: [], external: false, writable: true, deletable: true, note: null, ...o,
 });
 const files = (): MemoryLibraryFile[] => [
@@ -104,6 +104,20 @@ describe("the Library's Memory section", () => {
     expect(path.textContent).toBe("~/.claude/CLAUDE.md");
     expect(path).toHaveAttribute("title", "/Users/me/.claude/CLAUDE.md");
     expect(path.querySelector(".memory-path-name")!.textContent).toBe("CLAUDE.md");
+  });
+
+  it("says how many entries of an index new sessions are not handed, and nothing when none are cut", async () => {
+    await mount({ memoryFiles: [...files(),
+      memory({ sourceId: REPO, rel: "MEMORY.md", title: "Index", description: "211 memories", index: true, notLoaded: 11 }),
+      memory({ sourceId: REPO, rel: "spaces/stora/MEMORY.md", title: "Index · Stora", description: "1 memory", folder: "Stora", index: true, notLoaded: 1 }),
+      memory({ sourceId: REPO, rel: "spaces/realm/MEMORY.md", title: "Index · Realm", description: "2 memories", folder: "Realm", index: true }),
+    ] });
+    const rowOf = (title: string) => within(list()).getAllByRole("button").find((b) => b.querySelector(".memory-row-title")?.textContent === title)!;
+    expect(rowOf("Index").querySelector(".memory-row-cut")!.textContent).toBe("11 entries not loaded");
+    expect(rowOf("Index").querySelector(".memory-row-cut")).toHaveAttribute("title", expect.stringContaining("memory_read"));
+    expect(rowOf("Index · Stora").querySelector(".memory-row-cut")!.textContent).toBe("1 entry not loaded");
+    expect(rowOf("Index · Realm").querySelector(".memory-row-cut")).toBeNull();
+    expect(rowOf("Contacts").querySelector(".memory-row-cut")).toBeNull();
   });
 
   it("searches as it is typed, shows the line that matched, and says when nothing does", async () => {

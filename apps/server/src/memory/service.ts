@@ -8,7 +8,7 @@ import {
 import { RpcError } from "../store/rows";
 import type { SettingsStore } from "../store/settings";
 import { claudeMemoryFiles, claudeUserDir } from "./claude-files";
-import { CLAUDE_INDEX_CHARS, CLAUDE_INDEX_LINES, INDEX_READ_MAX, budgetRepoIndexes, readRestPointer } from "./context-budget";
+import { CLAUDE_INDEX_CHARS, CLAUDE_INDEX_LINES, INDEX_READ_MAX, readRestPointer, sessionIndexes } from "./context-budget";
 import type { RepoIndex } from "./repo";
 
 /** Per-space opt-in flag for the managed `AGENTS.md`. Off by default: it is a write into a folder. */
@@ -252,7 +252,7 @@ export class MemoryService {
     const spaceDoc = eff.spaceDoc.trim();
     // Claude is handed only the end of its space folder's index: the folder is its own memory
     // directory, and its auto-memory loads the start of that index itself.
-    const repos = budgetRepoIndexes((this.d.repos?.indexesFor(o.spaceId, { forAgent: o.kind, readMax: INDEX_READ_MAX }) ?? []).map((r) => ({ ...r, index: r.index.trim() })), undefined, o.query);
+    const repos = sessionIndexes(this.d.repos?.indexesFor(o.spaceId, { forAgent: o.kind, readMax: INDEX_READ_MAX }) ?? [], o.query);
     const claudeDir = o.kind === "claude" ? this.d.repos?.spaceFolderFor?.(o.spaceId)?.dir ?? null : null;
     const repoChars = repos.reduce((n, r) => n + r.index.length, 0);
     let profileDoc = eff.profile !== null && eff.profile.enabledHere ? eff.profile.doc.trim() : "";

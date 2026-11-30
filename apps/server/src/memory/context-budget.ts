@@ -231,6 +231,19 @@ export function budgetRepoIndexes<T extends RepoIndexLike>(indexes: readonly T[]
   return indexes.map((r, i) => ({ ...r, index: fitted[i]!.text, head: fitted[i]!.head, truncated: fitted[i]!.cut, ranked: ranked && fitted[i]!.cut }));
 }
 
+/** The indexes a session is handed, from `MemoryRepoService.indexesFor` read to `INDEX_READ_MAX`:
+ *  each trimmed, then fitted by `budgetRepoIndexes`. */
+export function sessionIndexes<T extends RepoIndexLike>(indexes: readonly T[], query = ""): (T & { ranked: boolean; head: string })[] {
+  return budgetRepoIndexes(indexes.map((r) => ({ ...r, index: r.index.trim() })), undefined, query);
+}
+
+/** How many entries of an index (`whole`, the file as it is on disk) a session handed `kept` of it
+ *  is not handed: its lines past those, blank ones aside. */
+export function entriesNotLoaded(whole: string, kept: string): number {
+  const entries = (text: string): number => text.split("\n").filter((l) => l.trim() !== "").length;
+  return Math.max(0, entries(whole) - entries(kept));
+}
+
 /**
  * The line under a cut index that says how to read the rest: `memory_read` with the file and the
  * repo, which works whether the session has one repo or two. A `ranked` cut says which lines were left
