@@ -339,6 +339,27 @@ describe("parseAcpConfigOptions", () => {
 });
 
 describe("acpSessionConfig — configOptions wins, with the write channel carried alongside", () => {
+  it("names Hermes' models as Realm does, and transmits exactly the ids Hermes gave", () => {
+    // Hermes' answer as measured 2026-11-30: a `model` config option whose rows are named
+    // `Provider · id`, which the picker printed as they came ("Anthropic · claude-haiku-5-5").
+    const rows = [
+      { value: "auto:anthropic/claude-opus-4.6", name: "Auto · anthropic/claude-opus-4.6" },
+      { value: "anthropic:claude-haiku-5-5", name: "Anthropic · claude-haiku-5-5" },
+      { value: "openai-codex:gpt-5.6-sol", name: "OpenAI Codex · gpt-5.6-sol" },
+    ];
+    const hermes = { configOptions: [{ id: "model", category: "model", type: "select", currentValue: rows[0]!.value, options: rows }] };
+    const legacy = { models: { currentModelId: rows[0]!.value, availableModels: rows.map((r) => ({ modelId: r.value, name: r.name })) } };
+    for (const session of [hermes, legacy]) {
+      const cfg = acpSessionConfig(session);
+      expect(cfg.models).toEqual([
+        { id: "auto:anthropic/claude-opus-4.6", label: "Claude Opus 4.6" },
+        { id: "anthropic:claude-haiku-5-5", label: "Claude Haiku 5.5" },
+        { id: "openai-codex:gpt-5.6-sol", label: "OpenAI Codex · gpt-5.6-sol" },
+      ]);
+      expect(cfg.currentModelId).toBe("auto:anthropic/claude-opus-4.6");
+    }
+  });
+
   it("reads opencode's configOptions-only answer, which the deprecated fields would miss entirely", () => {
     const cfg = acpSessionConfig(OPENCODE_SESSION);
     // Kills reverting to reading `session.modes`/`session.models`: opencode would get an empty mode

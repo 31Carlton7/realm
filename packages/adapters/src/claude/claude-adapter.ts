@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { spawn as nodeSpawn } from "node:child_process";
 import { query as sdkQuery, type EffortLevel, type Options, type PermissionResult, type PermissionUpdate, type SDKUserMessage, type Settings, type SpawnOptions, type SpawnedProcess, type Query } from "@anthropic-ai/claude-agent-sdk";
-import { type AgentModel, ASK_PERMISSION_MODE, REALM_READ_ONLY_TOOLS, MAX_ATTACHMENT_BYTES, askCardFromAskUserQuestion, claudeAnswers, fullAccessAllows, fullAccessLogLine, loggableAnswers, mergeWindows, newId, normalizeAnswers, planWindowLabel, sessionEvent, type AskAnswers, type AskCard, type PlanAlert, type PlanWindow, type SessionEvent, type SessionEventPayload } from "@realm/contracts";
+import { type AgentModel, claudeModelName, ASK_PERMISSION_MODE, REALM_READ_ONLY_TOOLS, MAX_ATTACHMENT_BYTES, askCardFromAskUserQuestion, claudeAnswers, fullAccessAllows, fullAccessLogLine, loggableAnswers, mergeWindows, newId, normalizeAnswers, planWindowLabel, sessionEvent, type AskAnswers, type AskCard, type PlanAlert, type PlanWindow, type SessionEvent, type SessionEventPayload } from "@realm/contracts";
 import { AsyncQueue } from "../event-queue";
 import { createSdkMapper, type ChainCursor } from "./map-sdk-message";
 import { probeClaudeBinary } from "./probe";
@@ -69,13 +69,6 @@ export function fastModeByModel(rows: readonly { value: string; resolvedModel?: 
   return out;
 }
 
-/** `claude-sonnet-5-5` → `Claude Sonnet 5.5`: the CLI's own row names are bare families ("Sonnet"),
- *  which cannot tell 5.5 from 5 once the older ones are listed beside it. */
-function claudeModelLabel(id: string): string {
-  const [, family = "", ...version] = id.split("-");
-  return `Claude ${family.charAt(0).toUpperCase()}${family.slice(1)} ${version.join(".")}`.trim();
-}
-
 /**
  * The picker's Claude models, read off the CLI's own `supportedModels()` — so a CLI that learns a
  * model brings it to the picker with no change to Realm.
@@ -92,8 +85,9 @@ export function claudeModels(rows: Parameters<typeof effortByModel>[0] & Paramet
   const byId = new Map<string, AgentModel>();
   for (const r of rows) {
     const id = modelBase(r.resolvedModel ?? r.value)?.replace(/-\d{8}$/, "");
-    if (!id || !/^claude-[a-z]+-\d/.test(id)) continue;
-    const row = byId.get(id) ?? { id, label: claudeModelLabel(id) };
+    const label = id ? claudeModelName(id) : null;
+    if (!id || !label) continue;
+    const row = byId.get(id) ?? { id, label };
     if (r.value === "default") row.isDefault = true;
     if (!byId.has(id)) {
       const levels = efforts[id];

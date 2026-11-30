@@ -154,6 +154,12 @@ export function modelRows({ kind, model, agentProbe, canSwitchAgent, handoff = f
 
     for (const e of entries) {
       const existing = byKey.get(e.key);
+      if (existing?.harnesses.includes(k)) {
+        // One harness listing a model under two ids (Hermes reaches a model through `auto:` and
+        // through its vendor): one row, on the id the session runs, else the first listed.
+        if (e.id === selectedId) existing.ids[k] = e.id;
+        continue;
+      }
       if (existing) {
         // A second route to a model already listed: record the id, keep the resolved harness the
         // FIRST claimant gave it — but take the better NAME wherever it comes from. Cursor's catalog

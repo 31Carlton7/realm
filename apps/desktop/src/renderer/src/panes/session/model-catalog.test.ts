@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_NOTES, DEFAULT_MODEL_LABEL, MODEL_NOTES, canonicalModelKey, type ModelInfo } from "@realm/contracts";
+import { AGENT_NOTES, DEFAULT_MODEL_LABEL, MODEL_NOTES, acpSessionConfig, canonicalModelKey, type ModelInfo } from "@realm/contracts";
 import {
   agentRowHint, billingLead, chipLabel, effortCurrent, effortOptions, fastModeAvailability, fastModeHint, fastModeShown, fastModeTip, fastModeTitle, filterRows, flatten, groupRows, holdRows,
   modelAbout, modelLabel, modelRows, usableModel, type FastMode, type ModelRow,
@@ -254,6 +254,41 @@ describe("one row per model, not per (harness, model)", () => {
     const pair = defaults.filter((r) => r.kind === "codex" || r.kind === "acp:cursor");
     expect(pair.map((r) => [r.kind, r.label])).toEqual([["codex", DEFAULT_MODEL_LABEL.codex], ["acp:cursor", DEFAULT_MODEL_LABEL["acp:cursor"]]]);
     expect(defaults.every((r) => r.harnesses.length === 1)).toBe(true);
+  });
+});
+
+describe("a model its agent names by provider and id (Hermes)", () => {
+  // Hermes' catalog as its probe reads it: rows named `Provider · id`, the one it runs marked, as the
+  // ACP adapter marks it.
+  const AUTO = { modelId: "auto:anthropic/claude-opus-4.6", name: "Auto · anthropic/claude-opus-4.6" };
+  const OPUS = { modelId: "anthropic:claude-opus-4-6", name: "Anthropic · claude-opus-4-6" };
+  const HAIKU = { modelId: "anthropic:claude-haiku-5-5", name: "Anthropic · claude-haiku-5-5" };
+  const hermes = (availableModels: { modelId: string; name: string }[]) => {
+    const cfg = acpSessionConfig({ models: { currentModelId: AUTO.modelId, availableModels } });
+    return cfg.models.map((m) => (m.id === cfg.currentModelId ? { ...m, isDefault: true } : m));
+  };
+
+  it("is named as Realm names it, and is one row with Claude's own", () => {
+    const rows = modelRows({ kind: "acp:hermes", model: null, canSwitchAgent: true,
+      agentProbe: [probe("claude", null), probe("acp:hermes", hermes([AUTO, HAIKU]))] });
+    expect(rows.map((r) => r.label)).not.toContain("Anthropic · claude-haiku-5-5");
+    const haiku = rows.filter((r) => r.label === "Claude Haiku 5.5");
+    expect(haiku).toHaveLength(1);
+    expect(haiku[0]).toMatchObject({ kind: "acp:hermes", harnesses: ["acp:hermes", "claude"], ids: { "acp:hermes": HAIKU.modelId, claude: "claude-haiku-5-5" } });
+  });
+
+  it("keeps the id the session runs when its agent lists one model under two ids", () => {
+    for (const order of [[AUTO, OPUS], [OPUS, AUTO]]) {
+      const rows = modelRows({ kind: "acp:hermes", model: null, canSwitchAgent: true, agentProbe: [probe("acp:hermes", hermes(order))] });
+      const opus = rows.filter((r) => r.label === "Claude Opus 4.6");
+      expect(opus).toHaveLength(1);
+      expect(opus[0]).toMatchObject({ harnesses: ["acp:hermes"], ids: { "acp:hermes": AUTO.modelId }, modelId: AUTO.modelId, selected: true });
+    }
+  });
+
+  it("keeps the first id when neither is the one the session runs", () => {
+    const rows = modelRows({ kind: "acp:hermes", model: "anthropic:claude-haiku-5-5", canSwitchAgent: true, agentProbe: [probe("acp:hermes", hermes([OPUS, AUTO, HAIKU]))] });
+    expect(rows.find((r) => r.label === "Claude Opus 4.6")).toMatchObject({ ids: { "acp:hermes": OPUS.modelId }, selected: false });
   });
 });
 
