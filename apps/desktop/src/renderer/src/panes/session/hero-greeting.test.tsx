@@ -168,6 +168,35 @@ describe("the greeting steps aside for a picker that opens over it", () => {
     expect(document.querySelector(".slash-picker")).not.toBeNull();
     expect(line).not.toHaveAttribute("data-yield");
   });
+
+  /* The model picker opens upward from its chip in the card's control row, so on a new session it
+     covered the line's rows with the line drawn on top of them. */
+  const chipAt = (y: number) => {
+    const rect = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.matches('button[aria-label="Model"]') ? new DOMRect(700, y, 120, 28) : rect.call(this);
+    });
+  };
+
+  it("marks the line while the model picker is up above the chip, and clears it once the picker has gone", async () => {
+    chipAt(600);
+    const line = await mountHero({ id: "se1" });
+    const chip = screen.getByRole("button", { name: "Model" });
+    fireEvent.click(chip);
+    expect(document.querySelector(".model-picker")).not.toBeNull();
+    expect(line).toHaveAttribute("data-yield");
+    fireEvent.click(chip);
+    await waitFor(() => expect(document.querySelector(".model-picker")).toBeNull());
+    expect(line).not.toHaveAttribute("data-yield");
+  });
+
+  it("leaves the line alone when the model picker has no room above and opens below the chip", async () => {
+    chipAt(0);
+    const line = await mountHero({ id: "se1" });
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    expect(document.querySelector(".model-picker")).not.toBeNull();
+    expect(line).not.toHaveAttribute("data-yield");
+  });
 });
 
 describe("a session with history opens docked, before its events arrive", () => {

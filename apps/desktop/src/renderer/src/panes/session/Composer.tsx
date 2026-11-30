@@ -800,6 +800,7 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
   const [skillPickerOpen, setSkillPickerOpen] = useState(false);
   const [subAgentOpen, setSubAgentOpen] = useState(false);
   const [pickerAbove, setPickerAbove] = useState(false);
+  const [modelPickerAbove, setModelPickerAbove] = useState(false);
   const rowAgents = useRowAgents(session.id);
   // The over-strip: what the checkout changed, which a compact prompter does not carry, or who is working.
   const showOverstrip = (!compact && hasChanges(changes)) || rowAgents.length > 0;
@@ -1265,8 +1266,9 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
   /* A picker the card opens grows up through the hero greeting, which sits 20px over the card: the
      list is up to 280px tall and the line is the one thing on the screen that is not the next
      action, so the line steps aside while one is up (`.hero-greeting[data-yield]`). Only while it is
-     ABOVE the card: in a short pane the list flips below it and the line is in nobody's way. */
-  const greetingYields = pickerAbove && (slashOpen || mentionOpen || skillPickerOpen || subAgentOpen);
+     ABOVE the card: in a short pane the list flips below it and the line is in nobody's way. The
+     model picker reports its own side, open or not. */
+  const greetingYields = (pickerAbove && (slashOpen || mentionOpen || skillPickerOpen || subAgentOpen)) || modelPickerAbove;
 
   return (
     <div className="composer-dock">
@@ -1574,7 +1576,7 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
                 harness's mark, so nothing a harness chip said is lost. */}
             {!bare && <ModelPicker kind={kind} model={session.model} agentProbe={agentProbe} ran={ran} effort={effort} rows={rows} info={modelInfo}
               onToggleFavorite={onToggleModelFavorite}
-              onPick={onPickModel} fast={fast} eggs={eggs} account={account}
+              onPick={onPickModel} fast={fast} eggs={eggs} account={account} onPlace={setModelPickerAbove}
               switchAgent={handsOver && onSwitchAgent ? { busy: status === "running" || status === "waiting_permission", onSwitch: onSwitchAgent } : undefined} />}
             {dictation && (
               <button type="button" className="icon-btn composer-attach composer-dictate" aria-pressed={dictate.live !== null}
