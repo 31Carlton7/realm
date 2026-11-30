@@ -1649,6 +1649,10 @@ input.sb-space-name { flex: 1; }
 .mp-about-note[data-tone="warning"] { color: var(--rl-warning); }
 .mp-about-note svg { display: inline-block; vertical-align: -1px; margin-right: 5px; }
 .mp-about code { font-family: var(--font-mono); font-size: 11px; }
+/* A setup command takes the specs' line, at that line's size so the strip keeps its fixed height,
+   and stands on the well tint as the account well does, never the solid frame. */
+.mp-about .install-cmd { flex: none; height: 20px; margin: auto -6px -3px; padding: 0 0 0 6px; background: var(--well-tint); }
+.mp-about .install-cmd code { font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
 .mp-about-specs { margin: auto 0 0; font-size: 12px; line-height: 17px; color: var(--rl-text-faint); font-variant-numeric: tabular-nums;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 

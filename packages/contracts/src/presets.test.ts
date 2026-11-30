@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SPACE_COLORS, SPACE_ICONS, pickSpaceColor, parseSpaceIcon, acpBuildMode, acpPlanMode, acpSessionConfig, acpWellKnownMode, parseAcpConfigOptions, AGENT_CLI_COMMANDS, AGENT_META, AGENT_MODELS, AGENT_LOGIN_HINTS, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, AGENT_SUPPORTS_PLAN_MODE, ASK_PERMISSION_MODE, ASKS_IN_FULL_ACCESS, fullAccessAllows, fullAccessLogLine, acpAskMode, isReadOnlyMode, sessionModeOf, modeWireValue, DEFAULT_MODEL_LABEL, PERMISSION_MODES, PLAN_PERMISSION_MODE, SELECTABLE_AGENT_KINDS, SESSION_MODES, AGENT_MIDTURN_DELIVERY, AGENT_SESSION_RESUME, MID_TURN_MODES, resolveMidTurnMode, steerNote, type AcpSessionMode } from "./presets";
+import { SPACE_COLORS, SPACE_ICONS, pickSpaceColor, parseSpaceIcon, acpBuildMode, acpPlanMode, acpSessionConfig, acpWellKnownMode, parseAcpConfigOptions, AGENT_CLI_COMMANDS, AGENT_META, AGENT_MODELS, AGENT_LOGIN_HINTS, AGENT_NOTES, AGENT_SETUP_COMMANDS, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, AGENT_SUPPORTS_PLAN_MODE, ASK_PERMISSION_MODE, ASKS_IN_FULL_ACCESS, fullAccessAllows, fullAccessLogLine, acpAskMode, isReadOnlyMode, sessionModeOf, modeWireValue, DEFAULT_MODEL_LABEL, PERMISSION_MODES, PLAN_PERMISSION_MODE, SELECTABLE_AGENT_KINDS, SESSION_MODES, AGENT_MIDTURN_DELIVERY, AGENT_SESSION_RESUME, MID_TURN_MODES, resolveMidTurnMode, steerNote, type AcpSessionMode } from "./presets";
 import { AgentKindSchema } from "./entities";
 describe("presets", () => {
   it("has no duplicate icon names", () => { expect(new Set(SPACE_ICONS).size).toBe(SPACE_ICONS.length); });
@@ -44,6 +44,23 @@ describe("AGENT_CLI_COMMANDS", () => {
   it("is honest about the kinds with no single command", () => {
     expect(AGENT_CLI_COMMANDS.fake).toEqual({ install: null, login: null }); // compiled in
     expect(AGENT_CLI_COMMANDS["acp:gemini"].login).toBeNull();               // needs an API key, not a login
+  });
+});
+
+describe("AGENT_NOTES limits", () => {
+  it("say a harness's limits in plain words, its command kept apart where there is one to copy", () => {
+    // The picker printed Hermes's whole setup command inside the sentence, in orange mono.
+    const command = AGENT_SETUP_COMMANDS["acp:hermes"]!;
+    expect(command).toBe("cd ~/.hermes/hermes-agent && uv pip install -e '.[acp]'");
+    expect(AGENT_NOTES["acp:hermes"].limits).not.toContain(command);
+    expect(AGENT_NOTES["acp:hermes"].limits).not.toContain("—");
+    // What it is for stays said: no `hermes acp` without it, and the ACP floor every kind shares.
+    expect(AGENT_NOTES["acp:hermes"].limits).toContain("`hermes acp`");
+    expect(AGENT_NOTES["acp:hermes"].limits).toContain("Realm cannot inject skills or set permission modes over ACP.");
+  });
+
+  it("offers a setup command only for a harness whose limits need one", () => {
+    expect(Object.keys(AGENT_SETUP_COMMANDS)).toEqual(["acp:hermes"]);
   });
 });
 
