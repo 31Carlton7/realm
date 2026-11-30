@@ -193,8 +193,9 @@ export class EventRetention {
     }
   }
 
-  /** VACUUM, when `reclaimDecision` allows it. */
-  reclaim(): ReclaimResult {
+  /** VACUUM, when `reclaimDecision` allows it. `minBytes` replaces the threshold for a compaction the
+   *  person asked for (Settings ▸ Storage), which is worth running for less. */
+  reclaim(minBytes = this.d.reclaimMinBytes): ReclaimResult {
     const db = this.d.db;
     const before = this.fileBytes();
     if (before === null) return { ran: false, reason: "realm.db could not be measured", before: 0, after: null, ms: 0 };
@@ -206,7 +207,7 @@ export class EventRetention {
       fileBytes: before,
       freeDiskBytes: this.d.freeDiskBytes(),
       busy: db.isTransaction || this.d.busy(),
-    }, this.d.reclaimMinBytes);
+    }, minBytes);
     if (!decision.run) return { ran: false, reason: decision.reason, before, after: before, ms: 0 };
     this.log(`[db] vacuum starting: ${mb(before)} with its WAL, ${freePages} free pages (${mb(freelistBytes)}) and ${mb(this.freed)} trimmed inside pages`);
     const started = Date.now();

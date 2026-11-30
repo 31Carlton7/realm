@@ -694,6 +694,15 @@ export async function clearBrowserPartition(partition: string): Promise<void> {
 }
 
 /**
+ * Service Worker storage of ONE partition, and the Cache Storage its workers fill (Settings ▸ Storage).
+ * Chromium sets no cap on it: one profile's measured 728 MB. Cookies, site storage and the HTTP cache
+ * stay, so every sign-in does; a site registers its worker again on its next visit.
+ */
+export async function clearServiceWorkers(partition: string): Promise<void> {
+  await session.fromPartition(partition).clearStorageData({ storages: ["serviceworkers", "cachestorage"] });
+}
+
+/**
  * Share this site's sign-in: copy the cookies the page at `pageUrl` signs in with from one profile's
  * partition into another's (cookie-share.ts decides which, and how each is written). Answers how many
  * were copied and for which host, or null for a page with no site. The source keeps every cookie.

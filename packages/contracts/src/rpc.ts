@@ -51,6 +51,7 @@ import { FailoverPolicySchema } from "./failover";
 import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema } from "./session-move";
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
 import { FreeActionSchema, ResourcePoliciesSchema, ResourcePolicyKeySchema, ResourceReportSchema } from "./resources";
+import { StorageCleanResultSchema, StorageKindSchema, StorageReportSchema } from "./storage";
 import { LectureSchema, PlynnImportResultSchema, PlynnMeetingSchema, StartLectureResultSchema } from "./school";
 import { MeetingNotesListSchema, MeetingNotesProgressSchema, MeetingTranscriptLineSchema, SaveMeetingNotesParamsSchema, SaveMeetingNotesResultSchema } from "./meeting-notes";
 import { ExecutionSandboxPolicySchema, ExecutionSandboxPrefsSchema } from "./execution-sandbox";
@@ -2156,6 +2157,20 @@ export const Methods = {
    * rules as the policies; only the wait is skipped. Answers how many went.
    */
   "resources.free": { params: z.object({ action: FreeActionSchema }), result: z.object({ freed: z.number().int().nonnegative() }) },
+  /**
+   * What Realm keeps on disk, row by row, in the blocks it really holds (`storage/service.ts`): realm.db
+   * and its unused pages, the worktrees, the browser partitions' Service Worker storage, Laya, the
+   * backups and Claude's transcripts. A walk of every file's extents, so it is kept for a minute
+   * however often it is asked; `fresh` measures again.
+   */
+  "storage.report": { params: z.object({ fresh: z.boolean().default(false) }), result: StorageReportSchema },
+  /**
+   * Clean the entries of one row that the person confirmed, each checked again first: a worktree
+   * that has since gained uncommitted or unpushed work, or a session, is refused, never forced. The
+   * database is compacted (VACUUM), never deleted. Browser data is the app's to clear, not the
+   * server's, so `browser` is refused here.
+   */
+  "storage.clean": { params: z.object({ kind: StorageKindSchema, ids: z.array(z.string()).max(1000) }), result: StorageCleanResultSchema },
   "agents.probe": { params: z.object({ force: z.boolean().default(false) }), result: z.array(AgentProbeRowSchema) },
   /**
    * One agent's probe, fresh, for a screen that leads with one or two agents and must not wait on

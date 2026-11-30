@@ -295,6 +295,10 @@ interface Window {
     phoneScreen?: {
       showLive(): Promise<string>;
     };
+    /** Settings ▸ Storage's browser row: clears these partitions' Service Worker storage, nothing else. */
+    storage?: {
+      clearServiceWorkers(partitions: string[]): Promise<string[]>;
+    };
     /** macOS Permissions tab (Plan 12 W6): TCC rows with honest states; probe never prompts. */
     permissions: {
       probe(): Promise<TccRow[]>;

@@ -38,7 +38,7 @@ import {
 } from "./backgrounds";
 import { compressIconIfNeeded, describeFiles, existingPath, fileThumbnail, openablePath, quickLookThumbnail, saveTempAttachment, statFile, sweepTempFilesAtLaunch, type PickedFile } from "./attachments";
 import { shareImage } from "./share-images";
-import { clearBrowserPartition, coverJpeg, createBrowserPane, governBrowserDownloads, shareSiteCookies, type BrowserPane, type DownloadPolicy } from "./browser-pane";
+import { clearBrowserPartition, clearServiceWorkers, coverJpeg, createBrowserPane, governBrowserDownloads, shareSiteCookies, type BrowserPane, type DownloadPolicy } from "./browser-pane";
 import { labelAppProcesses, type AppProcessLabel } from "./app-metrics";
 import { refuseCapture } from "./capture-guard";
 import { TranscriptHelper, VoiceHelper, voiceHelperPath } from "./voice-helper";
@@ -1348,6 +1348,17 @@ ipcMain.handle("browser:clear-data", async (e, id: unknown): Promise<{ cleared: 
     clear: () => clearBrowserPartition(partition),
   });
   return { cleared, profileId };
+});
+
+/** Settings ▸ Storage's browser row, once the person confirmed it: only names that are a browser
+ *  partition, so nothing the renderer sends opens a session of another kind. */
+ipcMain.handle("storage:clear-service-workers", async (_e, partitions: unknown): Promise<string[]> => {
+  const asked = Array.isArray(partitions) ? [...new Set(partitions.filter(isBrowserPartition))] : [];
+  const cleared: string[] = [];
+  for (const p of asked) {
+    try { await clearServiceWorkers(p); cleared.push(p); } catch (e) { launchLog(`[storage] could not clear ${p}'s Service Worker storage: ${e instanceof Error ? e.message : String(e)}`); }
+  }
+  return cleared;
 });
 
 /**

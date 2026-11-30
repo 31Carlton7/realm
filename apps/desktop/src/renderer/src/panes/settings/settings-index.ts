@@ -11,7 +11,7 @@ export type SettingsTab =
   | "engines" | "usage" | "ram"
   | "signins"
   | "permissions" | "computer-use"
-  | "import" | "archived";
+  | "import" | "archived" | "storage";
 
 /**
  * The rail, in reading order: a heading per kind of question, and the pages that answer it.
@@ -32,7 +32,7 @@ export const SETTINGS_GROUPS: readonly { label: string; tabs: readonly { id: Set
   { label: "Engines", tabs: [{ id: "engines", label: "Engines", icon: "cpu" }, { id: "usage", label: "Usage", icon: "gauge" }, { id: "ram", label: "RAM", icon: "ram" }] },
   { label: "Browser", tabs: [{ id: "signins", label: "Passwords", icon: "key" }] },
   { label: "Computer", tabs: [{ id: "permissions", label: "Permissions", icon: "shield" }, { id: "computer-use", label: "Computer use", icon: "pointer" }] },
-  { label: "Data", tabs: [{ id: "import", label: "Import", icon: "inboxDownload" }, { id: "archived", label: "Archived", icon: "archive" }] },
+  { label: "Data", tabs: [{ id: "import", label: "Import", icon: "inboxDownload" }, { id: "archived", label: "Archived", icon: "archive" }, { id: "storage", label: "Storage", icon: "database" }] },
 ];
 
 /**
@@ -254,6 +254,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
 
   // Archived
   { id: "archived", tab: "archived", label: "Archived sessions", terms: "archive restore unarchive delete shelf old", page: true },
+  { id: "storage", tab: "storage", label: "What Realm keeps on disk", terms: "disk space storage size free clean cleanup delete database vacuum compact worktrees node_modules browser service worker cache laya backups transcripts claude", page: true },
 ];
 
 /** Words, lower-cased and split on everything that is not a letter or a digit — so "sign in" finds

@@ -3,7 +3,7 @@ import { type CalendarAccess, CHILDREN_PAGE, COMPUTER_FORBIDDEN_BUNDLE_IDS, DEFA
 import type { MoveOptions, PendingMove, GuideProgress, Lecture, MeetingNotesList, PlynnMeeting, AgentsFileState, Attachment, BrowserCredential, Passkey, Checkpoint, DiffSummary, Environment, FileDiff, GitInfo, IconAsset, ImportApplyParams, ImportResult, ImportScan, Item, McpCall, McpServer, McpSignInOptions, McpTool, MemoryClaudeBackfill, MemoryClaudeImport, MemoryRemoteCheck, MemoryRepoCommit, MemoryRepoState, MemorySources, MemoryState, Notification, Profile, Project, RestorePreview, ReviewResult, DelegatedRun, Session, Ship, ShipResult, InstalledFont, CatalogFont, Skill, SkillResource, StoredTheme, EditorTheme, Space, StoredSessionEvent, StreamedMessage, WorktreeStatus, SkillSource, DocumentWorkspace, Run, RunAttempt, FailoverPolicy, LibraryEntry, UserCommand, Script, ScriptInput, SandboxState, ProjectGrepResult, ProjectFilesResult, InstalledEditor } from "@realm/contracts";
 import type { AddMcpServerInput, AgentProbe, Api, BranchList, CredentialStatus, DelegableModels, McpTestResult, PickedAttachment, UpdateMcpServerInput } from "./store";
 import { artifactTypeOf, basenameOf, expandCommand, extOf, LIBRARY_ADD_MAX, mimeForPath, nextFireOf, rankPaths, type InstalledApp, type LibraryAddInput, type LibraryAddResult, type MentionRef } from "@realm/contracts";
-import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, ResourcePolicies, ResourceReport, Schedule, SearchResults, UsageDay, UsageRecords, UsageSummary, UsageTotals } from "@realm/contracts";
+import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, ResourcePolicies, ResourceReport, StorageReport, Schedule, SearchResults, UsageDay, UsageRecords, UsageSummary, UsageTotals } from "@realm/contracts";
 import { TEAMMATE_CLOCK_PROMPT, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput } from "@realm/contracts";
 import { HARNESS_AGENT_TOOLS, PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
 import type { TabCard, TabEntry, TabRef } from "@realm/contracts";
@@ -215,6 +215,7 @@ export type FakeData = {
   usageActiveDays?: UsageDay[];
   /** Settings ▸ Memory's report and windows. */
   resourceReport?: ResourceReport;
+  storageReport?: StorageReport;
   resourcePolicies?: ResourcePolicies;
   usageRecords?: UsageRecords;
   /** The server's copy of the picture on the page about you, or null for none. `setAvatar` writes
@@ -648,6 +649,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     usageSummary: overrides.usageSummary ?? emptyUsageSummary(),
     usageActiveDays: overrides.usageActiveDays ?? [],
     resourceReport: overrides.resourceReport ?? emptyResourceReport(),
+    storageReport: overrides.storageReport ?? { measuredAt: 0, method: "extents", items: [] },
     resourcePolicies: overrides.resourcePolicies ?? defaultResourcePolicies(),
     usageRecords: overrides.usageRecords ?? emptyUsageRecords(),
     avatarPath: overrides.avatarPath ?? null,
@@ -2019,6 +2021,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       return data.resourcePolicies;
     },
     resourcesFree: async (action) => { calls.push(`resourcesFree:${action}`); return { freed: data.resourceReport.freeable?.[action].count ?? 0 }; },
+    storageReport: async (fresh) => { calls.push(`storageReport:${fresh}`); return data.storageReport; },
+    storageClean: async (kind, ids) => { calls.push(`storageClean:${kind}:${ids.join(",")}`); return { cleaned: ids, refused: [] }; },
     usageSummary: async (p) => {
       calls.push(`usageSummary:${p.bucket}:${p.spaceId ?? "*"}`);
       await wait("usageSummary");

@@ -28,6 +28,8 @@ const STARTS = {
   meetingwatch: { args: ["calls"], input: "", exits: [0] },
   // Its mode that makes no event tap: it reads nothing here and quits when stdin closes.
   realmkeys: { args: ["decide"], input: "", exits: [0] },
+  // Measures nothing for an empty list of queries.
+  diskusage: { args: [], input: '{"queries":[]}', exits: [0] },
 };
 
 const dir = process.argv[2];

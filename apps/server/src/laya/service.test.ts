@@ -1031,3 +1031,48 @@ describe("the install that starts on its own", () => {
     expect(runtime.starts[0]!.checkpoint).toBeUndefined();
   });
 });
+
+describe("uninstalling (Settings ▸ Storage)", () => {
+  /** An install on disk where the fake says: the venv, the cache and the marker, beside the person's
+   *  log, a recording and a checkpoint trained here. */
+  function installed() {
+    const dir = tempDir("realm-laya-svc-");
+    const runtime = fakeRuntime({ dir, installed: true });
+    runtime.installPaths = [join(dir, "venv"), join(dir, "hf"), join(dir, "installed.json")];
+    for (const d of ["venv/bin", "hf/hub", "recordings/r1", "checkpoints/mine"]) mkdirSync(join(dir, d), { recursive: true });
+    for (const f of ["venv/bin/python", "hf/hub/model.bin", "installed.json", "decisions.jsonl", "recordings/r1/screens.jsonl", "checkpoints/mine/model.safetensors"]) writeFileSync(join(dir, f), "x");
+    return { dir, runtime };
+  }
+
+  it("switches Laya off, then deletes the install and nothing the person made", async () => {
+    const { dir, runtime } = installed();
+    const { service, settings } = setup({ runtime, mode: "shadow" });
+    expect(await service.acquire()).not.toBeNull();
+    expect(service.uninstallPlan()).toEqual({ paths: runtime.installPaths, refused: null });
+    expect(await service.uninstall()).toEqual(runtime.installPaths);
+    expect(settings.get(LAYA_MODE_KEY)).toBe("off");
+    expect(service.client()).toBeNull();
+    for (const p of ["venv", "hf", "installed.json"]) expect(existsSync(join(dir, p))).toBe(false);
+    for (const p of ["decisions.jsonl", "recordings/r1/screens.jsonl", "checkpoints/mine/model.safetensors"]) expect(existsSync(join(dir, p))).toBe(true);
+  });
+
+  it("refuses while a training run holds the install, and deletes nothing", async () => {
+    const { dir, runtime } = installed();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const { service } = setup({ runtime, train: async () => { await gate; throw new Error("stopped"); } });
+    await service.train();
+    expect(service.uninstallPlan().refused).toBe("Laya is training");
+    await expect(service.uninstall()).rejects.toMatchObject({ code: "LAYA_BUSY" });
+    expect(existsSync(join(dir, "venv", "bin", "python"))).toBe(true);
+    release();
+  });
+
+  it("offers nothing that is not on disk, and never a venv a dev seam named", () => {
+    const dir = tempDir("realm-laya-svc-");
+    const runtime = fakeRuntime({ dir, installed: true });
+    runtime.installPaths = [join(dir, "venv")];
+    const { service } = setup({ runtime });
+    expect(service.uninstallPlan().paths).toEqual([]);
+  });
+});

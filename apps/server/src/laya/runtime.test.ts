@@ -323,3 +323,12 @@ describe("training", () => {
     expect(rt.checkpointsDir).toBe(join(rt.dir, "checkpoints"));
   });
 });
+
+describe("what an uninstall may take", () => {
+  it("is the venv, the cache and the marker under the home, and never a venv or cache a dev seam named", () => {
+    const home = tempDir("realm-laya-rt-");
+    const dir = join(home, "laya");
+    expect(realLayaRuntime({ home, env: {} }).installPaths).toEqual([join(dir, "venv"), join(dir, "hf"), join(dir, "installed.json")]);
+    expect(realLayaRuntime({ home, env: { REALM_LAYA_VENV: "/dev/venv", REALM_LAYA_HF_HOME: "/dev/hf" } }).installPaths).toEqual([join(dir, "installed.json")]);
+  });
+});
