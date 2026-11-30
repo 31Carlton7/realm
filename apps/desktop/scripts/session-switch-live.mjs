@@ -17,8 +17,10 @@
  * Each click is timed in the page: `performance.now()` at the click, then every animation frame
  * until the focused pane's transcript stops changing. "First paint" is the first frame showing the
  * target's transcript, "drawn" the frame after the transcript reached its final state (the double
- * requestAnimationFrame). Beside them: the RPCs in flight, the long-animation-frame split of script
- * and style/layout, and when the pane and the composer were swapped.
+ * requestAnimationFrame). "Presented" is the earliest Element Timing render time of a transcript
+ * block drawn in the pane on screen: when the compositor put it there, which a rAF cannot see.
+ * Beside them: the RPCs in flight, the long-animation-frame split of script and style/layout, and
+ * when the pane and the composer were swapped.
  *
  * A cold switch is the first open of a target since launch. Its log's end may have been read ahead
  * of the click (the sidebar reads the rows beside the session in focus, and the row under the
@@ -103,6 +105,21 @@ const INSTRUMENT = `(() => {
     }
     return send.call(this, data);
   };
+  // Element Timing reports only an element that carries the attribute when it is first painted.
+  sw.presented = [];
+  const mark = (el) => { if (!el.hasAttribute("elementtiming")) el.setAttribute("elementtiming", "transcript"); };
+  const hasText = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+  new MutationObserver((records) => {
+    for (const r of records) for (const n of r.addedNodes) {
+      if (n.nodeType !== 1 || !n.closest(".transcript-col")) continue;
+      if (n.parentElement?.classList.contains("transcript-col")) mark(n);
+      for (const k of n.querySelectorAll(".transcript-col > *")) mark(k);
+      for (const t of n.querySelectorAll("p, span, div")) if (hasText(t)) mark(t);
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) sw.presented.push({ at: e.renderTime || e.loadTime, shown: !!e.element?.closest(".pane-slot:not([hidden])") });
+  }).observe({ type: "element", buffered: true });
   new PerformanceObserver((list) => {
     for (const e of list.getEntries()) sw.loaf.push({ start: e.startTime, duration: e.duration, renderStart: e.renderStart, styleAndLayoutStart: e.styleAndLayoutStart,
       script: e.scripts.reduce((s, x) => s + x.duration, 0), forced: e.scripts.reduce((s, x) => s + x.forcedStyleAndLayoutDuration, 0) });
@@ -128,6 +145,7 @@ const MEASURE = (rowSelector, label, hoverMs = 0) => `(async () => {
   };
   const before = read();
   const rpcFrom = sw.rpc.length;
+  const presentedFrom = sw.presented.length;
   if (${hoverMs} > 0) {
     row.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
     row.dispatchEvent(new PointerEvent("pointerenter", { bubbles: false, pointerType: "mouse" }));
@@ -165,9 +183,10 @@ const MEASURE = (rowSelector, label, hoverMs = 0) => `(async () => {
   let wait = 0, edge = 0;
   for (const r of [...rpc].sort((a, b) => a.t0 - b.t0)) { const a = Math.max(r.t0, edge), b = Math.min(r.t1 ?? tEnd, tEnd); if (b > a) { wait += b - a; edge = b; } }
   const loaf = sw.loaf.filter((e) => e.start + e.duration >= t0 && e.start <= t0 + tEnd);
+  const presented = sw.presented.slice(presentedFrom).filter((e) => e.shown && e.at >= t0).map((e) => e.at - t0);
   return {
     ok: row.closest(".item")?.hasAttribute("data-active") ?? null,
-    handler, firstPaint: shown >= 0 ? after(shown) : null, drawn: tEnd,
+    handler, firstPaint: shown >= 0 ? after(shown) : null, presented: presented.length ? Math.min(...presented) : null, drawn: tEnd,
     paneSwap: (() => { const i = frames.findIndex((f) => f.newPane); return i >= 0 ? frames[i].t : null; })(),
     composer: (() => { const i = frames.findIndex((f) => f.newComposer); return i >= 0 ? frames[i].t : null; })(),
     blocks: fin.n, rpcWait: wait, rpc,
@@ -207,6 +226,13 @@ function topSelf(profile, drawnMs) {
   const stages = [...stage].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(", ");
   return `${top}\n    under: ${stages}`;
 }
+
+/** Whether a row starts with each target's label, opening the sidebar's "Show all" first: a space
+ *  lists only its newest sessions until it is pressed. */
+const ROWS_SHOWN = (targets) => `(() => {
+  for (const more of document.querySelectorAll(".sb-more[aria-expanded=false]")) more.click();
+  return ${JSON.stringify(targets.map((t) => [t.selector, t.label]))}.every(([s, l]) => [...document.querySelectorAll(s)].some((b) => (b.getAttribute("aria-label") ?? "").startsWith(l)));
+})()`;
 
 /** A fresh userData opens on the What's new sheet; the frames are of the panes, so it is put away. */
 const DISMISS_WHATS_NEW = `(() => { const done = [...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.trim() === "Done"); done?.click(); return !!done; })()`;
@@ -250,7 +276,7 @@ async function oneLaunch(n, renderer, targets) {
   try {
     const { page } = app;
     await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-    await until(() => page.eval(`${JSON.stringify(targets.map((t) => [t.selector, t.label]))}.every(([s, l]) => [...document.querySelectorAll(s)].some((b) => (b.getAttribute("aria-label") ?? "").startsWith(l)))`), 120_000, "the sidebar rows");
+    await until(() => page.eval(ROWS_SHOWN(targets)), 120_000, "the sidebar rows");
     await page.eval(INSTRUMENT);
     const quiet = async () => {
       // Let the boot (and the last switch) finish its reads before the next click is timed.
@@ -271,7 +297,7 @@ async function oneLaunch(n, renderer, targets) {
       }
       const row = { launch: n, phase, kind: t.kind, size: t.size, ...load(), ...r };
       runs.push(row);
-      console.log(`  ${phase.padEnd(4)} ${t.kind.padEnd(8)} ${t.size.padEnd(5)} ${phase === "cold" ? (r.readAhead ? "ahead" : "click") : "     "} paint ${r.firstPaint?.toFixed(0).padStart(5)} ms  drawn ${r.drawn.toFixed(0).padStart(5)} ms  rpc ${r.rpcWait.toFixed(0).padStart(5)} ms  script ${r.script.toFixed(0).padStart(4)}  layout ${r.styleLayout.toFixed(0).padStart(4)}  blocks ${r.blocks}  load ${row.load1}`);
+      console.log(`  ${phase.padEnd(4)} ${t.kind.padEnd(8)} ${t.size.padEnd(5)} ${phase === "cold" ? (r.readAhead ? "ahead" : "click") : "     "} paint ${r.firstPaint?.toFixed(0).padStart(5)} ms  presented ${r.presented?.toFixed(0).padStart(5) ?? "    -"} ms  drawn ${r.drawn.toFixed(0).padStart(5)} ms  rpc ${r.rpcWait.toFixed(0).padStart(5)} ms  script ${r.script.toFixed(0).padStart(4)}  layout ${r.styleLayout.toFixed(0).padStart(4)}  blocks ${r.blocks}  load ${row.load1}`);
       await quiet();
     };
     // Rotate which target opens first, so no one target always pays the app's first-switch warm-up.
@@ -331,7 +357,7 @@ async function coldFrames(renderer, targets) {
   try {
     const { page } = app;
     await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-    await until(() => page.eval(`[...document.querySelectorAll(${JSON.stringify(target.selector)})].some((b) => (b.getAttribute("aria-label") ?? "").startsWith(${JSON.stringify(target.label)}))`), 120_000, "the sidebar rows");
+    await until(() => page.eval(ROWS_SHOWN([target])), 120_000, "the sidebar rows");
     await page.eval(INSTRUMENT);
     await sleep(4000);
     await page.eval(DISMISS_WHATS_NEW);
@@ -359,7 +385,7 @@ async function behaviour(renderer, targets) {
   try {
     const { page } = app;
     await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-    await until(() => page.eval(`[...document.querySelectorAll(${JSON.stringify(short.selector)})].some((b) => (b.getAttribute("aria-label") ?? "").startsWith(${JSON.stringify(short.label)}))`), 120_000, "the sidebar rows");
+    await until(() => page.eval(ROWS_SHOWN([short])), 120_000, "the sidebar rows");
     await page.eval(INSTRUMENT);
     const open = async (t) => { const r = await page.eval(MEASURE(t.selector, t.label)); if (r.error) throw new Error(r.error); await sleep(400); return r; };
     const shown = (expr) => page.eval(`(() => { const pane = document.querySelector(".pane-slot:not([hidden]) .session-pane"); const log = pane?.querySelector(".transcript"); const input = pane?.querySelector(".composer-input"); return ${expr}; })()`);
@@ -445,28 +471,28 @@ const summary = {};
 for (const phase of ["cold", "warm"]) for (const t of targets) {
   const rs = all.filter((r) => r.phase === phase && r.kind === t.kind && r.size === t.size);
   const key = `${phase} ${t.kind} ${t.size}`;
-  summary[key] = { firstPaint: stat(rs.map((r) => r.firstPaint)), drawn: stat(rs.map((r) => r.drawn)), rpcWait: stat(rs.map((r) => r.rpcWait)),
+  summary[key] = { firstPaint: stat(rs.map((r) => r.firstPaint)), presented: stat(rs.map((r) => r.presented)), drawn: stat(rs.map((r) => r.drawn)), rpcWait: stat(rs.map((r) => r.rpcWait)),
     script: stat(rs.map((r) => r.script)), styleLayout: stat(rs.map((r) => r.styleLayout)), paneSwap: stat(rs.map((r) => r.paneSwap)), composer: stat(rs.map((r) => r.composer)),
     load1: stat(rs.map((r) => r.load1)), swapMB: stat(rs.map((r) => r.swapMB)), landed: rs.every((r) => r.ok !== false) };
 }
-console.log("\ncase                     | first paint med/min/max | drawn med/min/max     | rpc med | load1 | swap MB");
+console.log("\ncase                     | first paint med/min/max | presented med/min/max | drawn med/min/max     | rpc med | load1 | swap MB");
 for (const [k, v] of Object.entries(summary)) {
   const f = (s) => (s ? `${s.median.toFixed(0)}/${s.min.toFixed(0)}/${s.max.toFixed(0)}` : "-");
-  console.log(`${k.padEnd(24)} | ${f(v.firstPaint).padEnd(23)} | ${f(v.drawn).padEnd(21)} | ${(v.rpcWait?.median ?? 0).toFixed(0).padStart(7)} | ${v.load1?.median ?? "-"} | ${v.swapMB?.median ?? "-"}`);
+  console.log(`${k.padEnd(24)} | ${f(v.firstPaint).padEnd(23)} | ${f(v.presented).padEnd(21)} | ${f(v.drawn).padEnd(21)} | ${(v.rpcWait?.median ?? 0).toFixed(0).padStart(7)} | ${v.load1?.median ?? "-"} | ${v.swapMB?.median ?? "-"}`);
 }
 /* The cold table: every first open since launch, by target and in all, split by whether the log's
    end had been read ahead of the click (a neighbour of the session on screen, or the row hovered). */
 const cold = {};
-const coldRow = (key, rs) => { if (rs.length) cold[key] = { n: rs.length, ahead: rs.filter((r) => r.readAhead).length, firstPaint: stat(rs.map((r) => r.firstPaint)), drawn: stat(rs.map((r) => r.drawn)) }; };
+const coldRow = (key, rs) => { if (rs.length) cold[key] = { n: rs.length, ahead: rs.filter((r) => r.readAhead).length, firstPaint: stat(rs.map((r) => r.firstPaint)), presented: stat(rs.map((r) => r.presented)), drawn: stat(rs.map((r) => r.drawn)) }; };
 const colds = all.filter((r) => r.phase === "cold");
 for (const t of targets) coldRow(`${t.kind} ${t.size}`, colds.filter((r) => r.kind === t.kind && r.size === t.size));
 coldRow("all, read on the click", colds.filter((r) => !r.readAhead));
 coldRow("all, read ahead", colds.filter((r) => r.readAhead));
 coldRow("all", colds);
-console.log(`\ncold switch (hover ${HOVER_MS} ms)    |  n | ahead | first paint med / p95 | drawn med / p95`);
+console.log(`\ncold switch (hover ${HOVER_MS} ms)    |  n | ahead | first paint med / p95 | presented med / p95   | drawn med / p95`);
 for (const [k, v] of Object.entries(cold)) {
   const f = (s) => (s ? `${s.median.toFixed(0).padStart(5)} / ${s.p95.toFixed(0).padStart(5)}` : "-");
-  console.log(`${k.padEnd(30)} | ${String(v.n).padStart(2)} | ${String(v.ahead).padStart(5)} | ${f(v.firstPaint).padEnd(21)} | ${f(v.drawn)}`);
+  console.log(`${k.padEnd(30)} | ${String(v.n).padStart(2)} | ${String(v.ahead).padStart(5)} | ${f(v.firstPaint).padEnd(21)} | ${f(v.presented).padEnd(21)} | ${f(v.drawn)}`);
 }
 if (OUT) fs.writeFileSync(OUT, JSON.stringify({ at: new Date().toISOString(), launches: LAUNCHES, rounds: ROUNDS, hoverMs: HOVER_MS, summary, cold, runs: all }, null, 2));
 

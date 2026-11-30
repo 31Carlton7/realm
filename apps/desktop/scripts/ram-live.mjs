@@ -6,10 +6,11 @@
  * Boots the BUILT app on a scratch REALM_HOME, opens a browser pane on a long local page and scrolls
  * it, opens two terminals, then:
  *
- *   1. Settings ▸ RAM: the total is the server's own report (real `ps`, `footprint`, `sysctl`), the
- *      categories add up to it, the browser pane is listed as hidden, and both faces are captured.
+ *   1. The window moves to another space, which hides the pane. Settings ▸ RAM: the total is the
+ *      server's own report (real `ps`, `footprint`, `sysctl`), the categories add up to it, the
+ *      browser pane is listed as hidden, and both faces are captured.
  *   2. "Discard hidden browser panes": its renderer process goes (main's own process list says so),
- *      and opening the pane again brings the page back where it was scrolled.
+ *      and going back to the pane's space brings the page back where it was scrolled.
  *   3. A scripted agent calls `realm-workspace__machine_status` through the real gateway; its answer
  *      is read off the transcript.
  *
@@ -195,6 +196,22 @@ async function main() {
   view.close();
   await sleep(1200);
 
+  /** The window's store, found from its DOM up, switched to `spaceId`: the space it leaves unmounts
+   *  its panes, so main counts the browser hidden. A space just made is not in the list until it
+   *  refreshes. */
+  const selectSpace = (spaceId) => evalIn(c, `(async () => {
+    const el = document.querySelector('.app') ?? document.querySelector('#root > *');
+    const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
+    for (let f = el[key]; f; f = f.return) { const v = f.memoizedProps?.value;
+      if (v && typeof v.getState === 'function' && 'selectSpace' in v.getState()) {
+        await v.getState().refreshSpaces(); await v.getState().selectSpace(${JSON.stringify(spaceId)}); return v.getState().activeSpaceId === ${JSON.stringify(spaceId)}; } }
+    return false; })()`);
+  // A pane counts as hidden only when its own pane is: Settings open over it does not hide it.
+  const away = await api.call("spaces.create", { profileId: space.profileId, name: "Away", icon: "folder" });
+  await api.call("sessions.create", { spaceId: away.id, agentKind: "claude", permissionMode: "default" });
+  check("the window leaves the pane's space", (await selectSpace(away.id)) === true);
+  await sleep(1500);
+
   // ── 1. Settings ▸ RAM ───────────────────────────────────────────────────────────────────────────
   await evalIn(c, `(async () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
@@ -212,7 +229,6 @@ async function main() {
     return true;
   })()`);
   await until(() => evalIn(c, `!!document.querySelector('.ram-total')`), 20_000, "the RAM page");
-  // Settings covers the side panel, so the browser pane is off screen from here.
   await sleep(1500);
   const report = await api.call("resources.snapshot", { fresh: true });
   note("report", {
@@ -242,7 +258,8 @@ async function main() {
   check("the page draws the server's total", typeof drawn.total === "string" && /Realm is holding \d/.test(drawn.total), drawn.total);
   check("every window is drawn at its default", JSON.stringify(drawn.windows) === JSON.stringify([
     ["Stop an idle engine after", "30"], ["Stop an idle MCP server after", "30"], ["Stop Laya after", "10"],
-    ["Shut down a simulator Realm booted after", "30"], ["Discard a hidden browser pane after", "20"], ["Hidden browser panes kept loaded", "3"],
+    ["Shut down a simulator Realm booted after", "30"], ["Discard a hidden browser pane after", "20"],
+    ["Unload a window not focused for", "240"], ["Hidden browser panes kept loaded", "3"],
   ]), drawn.windows);
   await shoot(c, "dark");
   // …and the rest of the page: the buttons and the windows, scrolled into the column.
@@ -261,8 +278,9 @@ async function main() {
   const after = await api.call("resources.snapshot", { fresh: true });
   note("report after discard", { realmMB: mb(after.realm.footprintBytes), browsers: after.parts.filter((p) => p.category === "browsers").length });
   check("the report no longer counts it", !after.parts.some((p) => p.category === "browsers"));
-  // Back: leave Settings, and the side panel shows its tab again.
+  // Back: leave Settings and go back to the pane's space, and the side panel shows its tab again.
   await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return true; })()`);
+  check("the window goes back to the pane's space", (await selectSpace(space.id)) === true);
   await sleep(600);
   const back = await until(async () => (await targets()).find((t) => t.url === pageUrl), 20_000, "the page back");
   const bv = cdp(back.webSocketDebuggerUrl);
