@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { LAYA_ASSIST_MIN_ACCURACY, LAYA_IDLE_STOP_DEFAULT, LAYA_IDLE_STOP_KEY, LAYA_PRESSURE_IDLE_MINUTES, LayaModeSchema, RESOURCES_ADAPTIVE_DEFAULT, RESOURCES_ADAPTIVE_KEY, adaptIdleMinutes, type LayaAssistGate, type LayaAutoInstall, type LayaEvalReport, type LayaEvaluation, type LayaInstallStep, type LayaMode, type LayaRuntimeState, type LayaStatus, type LayaTraining, type MemoryPressure } from "@realm/contracts";
 import { RpcError } from "../store/rows";
@@ -614,6 +614,29 @@ export class LayaService {
     let name = stem;
     for (let i = 2; taken(name); i++) name = `${stem}-${i}`;
     return name;
+  }
+
+  /** What an uninstall would take (the install's own paths that are on disk), and why it cannot run
+   *  now, if it cannot. The log, the recordings and the checkpoints trained here are the person's, so
+   *  they are never in it. */
+  uninstallPlan(): { paths: string[]; refused: string | null } {
+    const paths = (this.d.runtime?.installPaths ?? []).filter((p) => existsSync(p));
+    const refused = this.installing ? "Laya is being installed"
+      : this.trainAbort ? "Laya is training"
+      : this.asking > 0 ? "Laya is answering a step"
+      : null;
+    return { paths, refused };
+  }
+
+  /** Switch Laya off, so the auto-install does not download it again, then delete the install.
+   *  Answers the paths it deleted. */
+  async uninstall(): Promise<string[]> {
+    const plan = this.uninstallPlan();
+    if (plan.refused) throw new RpcError("LAYA_BUSY", `${plan.refused}.`);
+    await this.setMode("off");
+    for (const p of plan.paths) rmSync(p, { recursive: true, force: true });
+    this.changed();
+    return plan.paths;
   }
 
   async deleteLog(): Promise<LayaStatus> {

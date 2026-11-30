@@ -386,6 +386,12 @@ contextBridge.exposeInMainWorld("realm", {
   phoneScreen: {
     showLive: (): Promise<string> => ipcRenderer.invoke("phone:show-live"),
   },
+  /** Settings ▸ Storage: clear the Service Worker storage (and the caches its workers keep) of these
+   *  browser partitions, through the live sessions that own them. Cookies and sign-ins stay. Resolves
+   *  the partitions it cleared. The page has asked the person first. */
+  storage: {
+    clearServiceWorkers: (partitions: string[]): Promise<string[]> => ipcRenderer.invoke("storage:clear-service-workers", partitions),
+  },
   /** The `mac` CLI's access (Permissions tab, "Apps on this Mac"). `status` is a `mac doctor` read —
    *  documented never to prompt. `grant` DOES prompt, on purpose: it runs the one read-only command
    *  that raises that capability's macOS dialog and resolves the re-read audit once the user answers,

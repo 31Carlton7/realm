@@ -278,6 +278,13 @@ describe("reclaiming free pages", () => {
     expect(r.reclaim()).toMatchObject({ ran: false });
   });
 
+  it("compacts below the threshold when asked to (Settings ▸ Storage), and still not while an agent works", () => {
+    const h = withFreePages(1);
+    expect(retention(h, { reclaimMinBytes: 64 * 1024 * 1024 }).reclaim()).toMatchObject({ ran: false });
+    expect(retention(h, { reclaimMinBytes: 64 * 1024 * 1024, busy: () => true }).reclaim(1)).toMatchObject({ ran: false, reason: "an agent is working" });
+    expect(retention(h, { reclaimMinBytes: 64 * 1024 * 1024 }).reclaim(1)).toMatchObject({ ran: true });
+  });
+
   it("counts what a prune freed inside pages still in use, which only a VACUUM gives back", async () => {
     const h = home();
     for (let i = 0; i < 40; i++) h.session(`old${i}`, 60);

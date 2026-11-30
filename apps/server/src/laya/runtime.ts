@@ -114,6 +114,9 @@ export type LayaRuntime = {
   /** Runs a script under the venv's interpreter, offline, handing each line it prints to `onLine`.
    *  Rejects with its last line when it fails, and stops it when `signal` fires. */
   runScript(o: { script: string; args: string[]; onLine: (line: string) => void; signal: AbortSignal }): Promise<void>;
+  /** What an install writes and an uninstall takes: the venv, the model cache and the marker, each
+   *  only where Realm made it. A venv or cache named by a dev seam is someone else's. */
+  installPaths?: string[];
 };
 
 export type RealLayaRuntimeOptions = {
@@ -150,6 +153,7 @@ export function realLayaRuntime(o: RealLayaRuntimeOptions): LayaRuntime {
 
   return {
     dir,
+    installPaths: [devVenv ? null : venv, env.REALM_LAYA_HF_HOME?.trim() ? null : hf, marker].filter((p): p is string => p !== null),
     logPath: join(dir, "decisions.jsonl"),
     unavailable: !platformCapabilities(o.platform ?? process.platform).laya
       ? "Laya runs on a Mac only: it trains and serves on Apple silicon's GPU."

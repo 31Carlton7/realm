@@ -48,7 +48,7 @@ describe("the rail is grouped", () => {
       ["Engines", ["Engines", "Usage", "RAM"]],
       ["Browser", ["Passwords"]],
       ["Computer", ["Permissions", "Computer use"]],
-      ["Data", ["Import", "Archived"]],
+      ["Data", ["Import", "Archived", "Storage"]],
     ]);
   });
 

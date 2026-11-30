@@ -28,7 +28,7 @@ import {
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
-  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryEntry, type LibraryQuery, type FailoverPolicy, type LayaMode, type LayaStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction,
+  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryEntry, type LibraryQuery, type FailoverPolicy, type LayaMode, type LayaStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import { SHEET_MIN_WIDTH, complementOf, snapBrowserLeaves, type Rect } from "./no-overlay";
@@ -545,6 +545,9 @@ export type Api = TeammatesApi & {
   resourcesPolicies(): Promise<ResourcePolicies>;
   resourcesSetPolicy(key: ResourcePolicyKey, value: number | boolean): Promise<ResourcePolicies>;
   resourcesFree(action: FreeAction): Promise<{ freed: number }>;
+  /** Settings ▸ Storage (`storage.*`): what Realm keeps on disk, and the cleanups the person confirmed. */
+  storageReport(fresh: boolean): Promise<StorageReport>;
+  storageClean(kind: StorageKind, ids: string[]): Promise<StorageCleanResult>;
   /** `usage.setBudget`. Answers the STORED budget (thresholds normalized), which is what the panel
    *  then renders — so a threshold the server dropped never lingers on screen as if it had stuck. */
   setUsageBudget(budget: UsageBudget): Promise<UsageBudget>;
@@ -2543,6 +2546,11 @@ export type AppState = TeammatesSlice & {
   resourcesPolicies(): Promise<ResourcePolicies>;
   resourcesSetPolicy(key: ResourcePolicyKey, value: number | boolean): Promise<ResourcePolicies>;
   resourcesFree(action: FreeAction): Promise<{ freed: number }>;
+  /** Settings ▸ Storage's read and its cleanups, returned rather than stored for the same reason. The
+   *  browser row's entries are cleared by the app, which owns the live partitions; every other row by
+   *  the server, which checks each entry again first. */
+  storageReport(fresh: boolean): Promise<StorageReport>;
+  storageClean(kind: StorageKind, entries: StorageEntry[]): Promise<StorageCleanResult>;
   setUsageBudget(budget: UsageBudget): Promise<UsageBudget>;
   /** The page about you's one read. Returns rather than stores, like `usageSummary`: one page looks
    *  at it, and only while it is open. */
@@ -7466,6 +7474,17 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       resourcesPolicies() { return api.resourcesPolicies(); },
       resourcesSetPolicy(key, value) { return api.resourcesSetPolicy(key, value); },
       resourcesFree(action) { return api.resourcesFree(action); },
+      storageReport(fresh) { return api.storageReport(fresh); },
+      async storageClean(kind, entries) {
+        if (kind !== "browser") return api.storageClean(kind, entries.map((e) => e.id));
+        const bridge = window.realm?.storage;
+        const partitions = entries.map((e) => e.detail).filter((p): p is string => p !== null);
+        const cleared = new Set(bridge ? await bridge.clearServiceWorkers(partitions) : []);
+        return {
+          cleaned: entries.filter((e) => e.detail !== null && cleared.has(e.detail)).map((e) => e.id),
+          refused: entries.filter((e) => e.detail === null || !cleared.has(e.detail)).map((e) => ({ id: e.id, reason: bridge ? "It could not be cleared" : "Only the app can clear it" })),
+        };
+      },
       setUsageBudget(budget) { return api.setUsageBudget(budget); },
       usageRecords() { return api.usageRecords(); },
       async chooseAvatar() {
