@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { DEFAULT_REQUEST_TIMEOUT_MSEC } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import { killTree, spawnTarget } from "@realm/adapters";
 import type { McpServerRow } from "../store/mcp";
+import { offlineMessage } from "./offline";
 
 /**
  * `mcp.test` — reach the server the way a session would, and say what happened.
@@ -116,6 +117,8 @@ async function remoteCheck(row: McpServerRow, timeoutMs: number, signal?: AbortS
   } catch (e) {
     if (signal?.aborted) return { reached: false, detail: CANCELLED };
     if (ctl.signal.aborted) return { reached: false, detail: `no response within ${Math.round(timeoutMs / 1000)}s` };
+    const offline = offlineMessage(row.name, e);
+    if (offline) return { reached: false, detail: offline };
     const cause = e instanceof Error && e.cause instanceof Error ? e.cause.message : e instanceof Error ? e.message : String(e);
     return { reached: false, detail: `could not connect: ${cause}` };
   } finally {

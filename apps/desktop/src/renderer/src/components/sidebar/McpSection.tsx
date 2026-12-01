@@ -562,8 +562,11 @@ function McpOauthControls({ server }: { server: McpServer }) {
     else if (started.kind === "choose") setSignIn({ reason: started.reason });
     else if (started.kind === "refused") setRefused(started.reason);
   });
+  // The sheet behind "Use a token instead" takes a client ID of the person's own, and only a row
+  // that is not on OAuth yet offers it.
   const followUp = <>
     {refused && <p className="mcp-error" role="status">{refused}</p>}
+    {refused && server.authKind !== "oauth" && <p className="mcp-hint">If you have a client ID of your own for it, add it under Use a token instead.</p>}
     {signIn && <McpSignInSheet server={server} reason={signIn.reason} onClose={() => setSignIn(null)} />}
   </>;
 

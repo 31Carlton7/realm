@@ -64,6 +64,34 @@ describe("the connector marketplace", () => {
     expect(api.calls.filter((c) => c.startsWith("addMcpServer:"))).toHaveLength(1);
   });
 
+  it("a refused Figma offers the desktop app's server, which one click adds with no sign-in", async () => {
+    /* The mutants: no way through on the refused card, or the desktop server started on OAuth. */
+    const { api, opened, store } = await mount({ mcpOauthStart: { mcp101: "registration-refused" } });
+    expect(within(card("Figma")).queryByRole("button", { name: "Use Figma desktop app" })).toBeNull();
+    fireEvent.click(within(card("Figma")).getByRole("button", { name: "Connect" }));
+    fireEvent.click(await within(card("Figma")).findByRole("button", { name: "Use Figma desktop app" }));
+    await waitFor(() => expect(within(card("Figma (desktop app)")).getByText("Added")).toBeInTheDocument());
+    const row = store.getState().mcpServers.find((s) => s.name === "realm-figma-desktop")!;
+    expect(row).toMatchObject({ transport: "http", url: "http://127.0.0.1:3845/mcp" });
+    expect(api.calls).not.toContain(`startMcpOauth:${row.id}`);
+    expect(opened).toHaveLength(0);
+    // Added, it is no longer offered; the refusal and Try again stay.
+    expect(within(card("Figma")).queryByRole("button", { name: "Use Figma desktop app" })).toBeNull();
+    expect(within(card("Figma")).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("points Claude sessions at claude.ai's connector only while Figma's sign-in is refused", async () => {
+    /* Linear is refused too (mcp101), and claude.ai's connector is a claim made for Figma alone. */
+    await mount({ mcpOauthStart: { mcp101: "registration-refused", mcp102: "registration-refused" } });
+    const claudeLine = /Claude sessions can use .* through claude\.ai's own connector/;
+    fireEvent.click(within(card("Linear")).getByRole("button", { name: "Connect" }));
+    await within(card("Linear")).findByRole("status");
+    expect(within(card("Figma")).queryByText(claudeLine)).toBeNull();
+    fireEvent.click(within(card("Figma")).getByRole("button", { name: "Connect" }));
+    expect(await within(card("Figma")).findByText(claudeLine)).toHaveTextContent("Claude sessions can use Figma");
+    for (const other of ["Linear", "Figma (desktop app)"]) expect(within(card(other)).queryByText(claudeLine)).toBeNull();
+  });
+
   it("a vendor that issues no client asks for the user's own app first, then signs in through the relay", async () => {
     /* Slack: no dynamic registration, and no loopback redirect. The mutant: start OAuth straight
        away, which the server refuses with "no client registered". */

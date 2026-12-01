@@ -1,5 +1,5 @@
 import { Icon } from "@realm/ui";
-import { CONNECTORS, SYSTEM_BROWSER_FRAME, connectorServerName, type Connector, type McpServer } from "@realm/contracts";
+import { CONNECTORS, SYSTEM_BROWSER_FRAME, connectorById, connectorServerName, type Connector, type McpServer } from "@realm/contracts";
 import { useRef, useState, type FormEvent } from "react";
 import { PageRail } from "../../components/page-nav";
 import { PageScroll, useDissolve } from "../../components/ScrollFades";
@@ -67,10 +67,12 @@ export function ConnectionsPage({ item }: PaneProps) {
   );
 }
 
-/** What a card says about its app, from the MCP server row the connector registered (if any). */
-export function connectorState(c: Connector, servers: readonly McpServer[]): "none" | "pending" | "connected" | "reconnect" {
+/** What a card says about its app, from the MCP server row the connector registered (if any). A
+ *  connector with no sign-in is only ever added: whether its app is running is the row's to say. */
+export function connectorState(c: Connector, servers: readonly McpServer[]): "none" | "added" | "pending" | "connected" | "reconnect" {
   const row = servers.find((s) => s.name === connectorServerName(c));
   if (!row) return "none";
+  if (c.oauth === "none") return "added";
   if (row.oauthStatus === "connected") return "connected";
   if (row.oauthStatus === "reconnect_needed") return "reconnect";
   return "pending";
@@ -118,16 +120,23 @@ function ConnectorMarket({ spaceId }: { spaceId: string }) {
         {CONNECTORS.map((c) => {
           const state = connectorState(c, servers);
           const refusal = state === "connected" ? undefined : refused[c.id];
+          // The way through a refusal, while it is not already added.
+          const desktop = refusal && c.desktop ? connectorById(c.desktop) : undefined;
+          const offerDesktop = desktop && connectorState(desktop, servers) === "none";
           return (
             <li key={c.id} className="market-card" data-state={refusal ? "refused" : state}>
               <span className="market-mark"><Icon name={c.icon} size={20} colored /></span>
               <span className="market-text">
                 <span className="market-name">{c.name}</span>
                 <span className="market-blurb">{c.blurb}</span>
+                {c.needs && <span className="market-blurb">{c.needs}</span>}
                 {refusal && <span className="market-refused" role="status">{refusal}</span>}
+                {refusal && c.claudeAi && <span className="market-blurb">Claude sessions can use {c.name} through claude.ai's own connector, connected in your claude.ai account settings.</span>}
               </span>
               <span className="market-foot">
                 {state === "connected" && <span className="market-state" data-tone="ready"><Icon name="check" size={12} /> Connected</span>}
+                {state === "added" && <span className="market-state"><Icon name="check" size={12} /> Added</span>}
+                {offerDesktop && <button type="button" className="btn" onClick={() => connect(desktop)}>Use {c.name} desktop app</button>}
                 {refusal && <button type="button" className="btn" onClick={() => press(c, state)}>Try again</button>}
                 {!refusal && state === "reconnect" && <button type="button" className="btn" onClick={() => press(c, state)}>Reconnect</button>}
                 {!refusal && state === "pending" && <button type="button" className="btn" onClick={() => press(c, state)}>Finish signing in</button>}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONNECTORS, OAUTH_RELAY_URL, relayState, relayTarget } from "./connectors";
+import { CONNECTORS, OAUTH_RELAY_URL, connectorById, relayState, relayTarget } from "./connectors";
 
 describe("the OAuth relay", () => {
   it("bounces a relayed callback to the loopback port the state names, code and state intact", () => {
@@ -20,5 +20,16 @@ describe("the OAuth relay", () => {
     for (const c of CONNECTORS.filter((c) => c.oauth === "app")) {
       expect(c.app?.steps.some((s) => s.includes(OAUTH_RELAY_URL)), c.id).toBe(true);
     }
+  });
+});
+
+describe("the Figma desktop app's server", () => {
+  it("is the app's own loopback endpoint over streamable HTTP, with no sign-in", () => {
+    /* developers.figma.com/docs/figma-mcp-server/local-server-installation (checked 2026-12-01). */
+    expect(connectorById("figma-desktop")).toMatchObject({ url: "http://127.0.0.1:3845/mcp", transport: "http", oauth: "none" });
+  });
+
+  it("is what the Figma card offers when its sign-in is refused", () => {
+    expect(connectorById(connectorById("figma")!.desktop!)?.id).toBe("figma-desktop");
   });
 });

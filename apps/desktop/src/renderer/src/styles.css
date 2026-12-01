@@ -6196,7 +6196,8 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .market-name { font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
 .market-blurb { font-size: 12px; line-height: 1.45; color: var(--rl-text-dim); }
 .market-refused { font-size: 12px; line-height: 1.45; color: var(--rl-danger); }
-.market-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.market-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.market-foot .market-docs { margin-left: auto; }
 .market-state { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--rl-text-dim); }
 .market-docs { font-size: 12px; color: var(--rl-text-dim); text-decoration: none; }
 .market-docs:hover { color: var(--rl-text-bright); text-decoration: underline; text-underline-offset: 2px; }
@@ -8292,6 +8293,7 @@ select { appearance: none; padding-right: 22px;
 .mcp-test { flex-basis: 100%; color: var(--rl-danger); }
 .mcp-test[data-reached="true"], .mcp-test[data-waiting] { color: var(--rl-text-faint); }
 .mcp-error { margin: 0; font-size: 11px; color: var(--rl-danger); }
+.mcp-hint { margin: 0; font-size: 11px; color: var(--rl-text-dim); }
 .mcp-circuit { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 11px; color: var(--rl-danger); }
 .mcp-circuit span { flex: 1; }
 .mcp-tools { padding: 6px 0 2px 15px; display: flex; flex-direction: column; gap: 4px; } /* 15px ≈ status-dot + gap, so tools sit under the server name */
