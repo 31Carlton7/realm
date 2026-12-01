@@ -21,6 +21,27 @@ import splits from "@/public/product/splits-4320.webp"
  */
 export const entries: Entry[] = [
   {
+    slug: "v2-26-0",
+    title: "Realm v2.26.0",
+    date: "2026-12-01",
+    version: "v2.26.0",
+    area: "Release",
+    summary:
+      "Codex models that offer it now have an Ultra effort above Max in the model picker.",
+    short: "Ultra effort for Codex",
+    body: [
+      { kind: "p", text: "Codex models that offer it now have an Ultra effort above Max in the model picker." },
+      { kind: "h", text: "New" },
+      { kind: "ul", items: [
+        "**Ultra effort for Codex.** Codex lists a new level above max, ultra, on most of its models, and the effort slider in the model picker now offers it wherever a model's catalog does. GPT-6 Astra and GPT-5.6 Sol go up to Ultra, and GPT-6 Luna still stops at Max. Ultra wears Max's light: full heat, the faceted fill and the glowing knob. A teammate's effort can be set to Ultra too, and moving it from Ultra back to Max asks first, as any lowering does. Claude's models keep Low to Max, because Claude Code has no ultra effort. (#790)",
+      ] },
+      { kind: "h", text: "Improved" },
+      { kind: "ul", items: [
+        "Realm now runs the Claude Agent SDK 0.3.333, up from 0.3.322, with Claude Code 2.1.333 inside it. It adds no new model. (#789)",
+      ] },
+    ],
+  },
+  {
     slug: "v2-25-2",
     title: "Realm v2.25.2",
     date: "2026-12-01",
