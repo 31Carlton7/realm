@@ -6195,6 +6195,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .market-text { display: flex; flex-direction: column; gap: 3px; flex: 1; }
 .market-name { font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
 .market-blurb { font-size: 12px; line-height: 1.45; color: var(--rl-text-dim); }
+.market-refused { font-size: 12px; line-height: 1.45; color: var(--rl-danger); }
 .market-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .market-state { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--rl-text-dim); }
 .market-docs { font-size: 12px; color: var(--rl-text-dim); text-decoration: none; }

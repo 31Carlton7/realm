@@ -91,12 +91,16 @@ function ConnectorMarket({ spaceId }: { spaceId: string }) {
   const run = useApp((s) => s.run);
   const [appFor, setAppFor] = useState<Connector | null>(null);
   const [signIn, setSignIn] = useState<{ serverId: string; reason: string } | null>(null);
+  // Per card: the sentence a server's registration refusal came back with, until Connect is pressed again.
+  const [refused, setRefused] = useState<Record<string, string | undefined>>({});
   /* A vendor with no client on the fly (GitHub) may connect with no browser at all — its CLI's
      sign-in — or come back as `choose`, which opens the sheet of other ways in rather than an error. */
   const connect = (c: Connector, client?: { clientId: string; clientSecret?: string }) => run(async () => {
+    setRefused((r) => ({ ...r, [c.id]: undefined }));
     const started = await connectApp(spaceId, c.id, client);
     if (started.kind === "browser") window.open(started.authUrl, SYSTEM_BROWSER_FRAME);
     else if (started.kind === "choose") setSignIn({ serverId: started.serverId, reason: started.reason });
+    else if (started.kind === "refused") setRefused((r) => ({ ...r, [c.id]: started.reason }));
   });
   const signInServer = signIn ? servers.find((s) => s.id === signIn.serverId) : undefined;
   /* A vendor that issues no client on the fly asks for the user's own app first — whenever the row
@@ -113,17 +117,20 @@ function ConnectorMarket({ spaceId }: { spaceId: string }) {
       <ul className="market-grid">
         {CONNECTORS.map((c) => {
           const state = connectorState(c, servers);
+          const refusal = state === "connected" ? undefined : refused[c.id];
           return (
-            <li key={c.id} className="market-card" data-state={state}>
+            <li key={c.id} className="market-card" data-state={refusal ? "refused" : state}>
               <span className="market-mark"><Icon name={c.icon} size={20} colored /></span>
               <span className="market-text">
                 <span className="market-name">{c.name}</span>
                 <span className="market-blurb">{c.blurb}</span>
+                {refusal && <span className="market-refused" role="status">{refusal}</span>}
               </span>
               <span className="market-foot">
                 {state === "connected" && <span className="market-state" data-tone="ready"><Icon name="check" size={12} /> Connected</span>}
-                {state === "reconnect" && <button type="button" className="btn" onClick={() => press(c, state)}>Reconnect</button>}
-                {state === "pending" && <button type="button" className="btn" onClick={() => press(c, state)}>Finish signing in</button>}
+                {refusal && <button type="button" className="btn" onClick={() => press(c, state)}>Try again</button>}
+                {!refusal && state === "reconnect" && <button type="button" className="btn" onClick={() => press(c, state)}>Reconnect</button>}
+                {!refusal && state === "pending" && <button type="button" className="btn" onClick={() => press(c, state)}>Finish signing in</button>}
                 {state === "none" && <button type="button" className="btn" onClick={() => press(c, state)}>Connect</button>}
                 <a className="market-docs" href={c.docs} target="_blank" rel="noreferrer" aria-label={`About the ${c.name} server`}>Docs</a>
               </span>

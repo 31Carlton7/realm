@@ -550,16 +550,22 @@ function McpOauthControls({ server }: { server: McpServer }) {
   const disconnectMcpOauth = useApp((s) => s.disconnectMcpOauth);
   // Open = the sheet of other ways in; `reason` set when Connect could not start a browser sign-in.
   const [signIn, setSignIn] = useState<{ reason?: string } | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
 
   const connect = () => run(async () => {
+    setRefused(null);
     const started = await beginMcpSignIn(server.id);
     // The renderer opens it; main's window-open handler routes it to the system browser
     // (apps/desktop/src/main/index.ts's setWindowOpenHandler), by name, whatever Settings says links
     // open in: a sign-in wants the cookies the person's own browser keeps.
     if (started.kind === "browser") window.open(started.authUrl, SYSTEM_BROWSER_FRAME);
     else if (started.kind === "choose") setSignIn({ reason: started.reason });
+    else if (started.kind === "refused") setRefused(started.reason);
   });
-  const sheet = signIn && <McpSignInSheet server={server} reason={signIn.reason} onClose={() => setSignIn(null)} />;
+  const followUp = <>
+    {refused && <p className="mcp-error" role="status">{refused}</p>}
+    {signIn && <McpSignInSheet server={server} reason={signIn.reason} onClose={() => setSignIn(null)} />}
+  </>;
 
   if (server.authKind !== "oauth") {
     return (
@@ -569,7 +575,7 @@ function McpOauthControls({ server }: { server: McpServer }) {
           {/* Any remote server that takes a bearer can be given one, sealed, instead of a header. */}
           <button type="button" className="btn-quiet" onClick={() => setSignIn({})}>Use a token instead</button>
         </div>
-        {sheet}
+        {followUp}
       </div>
     );
   }
@@ -580,7 +586,7 @@ function McpOauthControls({ server }: { server: McpServer }) {
         <div className="form-actions" style={{ justifyContent: "flex-start" }}>
           <button type="button" className="btn-quiet" onClick={connect}>Reconnect</button>
         </div>
-        {sheet}
+        {followUp}
       </div>
     );
   }
@@ -600,7 +606,7 @@ function McpOauthControls({ server }: { server: McpServer }) {
       <div className="form-actions" style={{ justifyContent: "flex-start" }}>
         <button type="button" className="btn-quiet" onClick={connect}>Connect</button>
       </div>
-      {sheet}
+      {followUp}
     </div>
   );
 }

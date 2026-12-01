@@ -3414,8 +3414,10 @@ export type AppState = TeammatesSlice & {
  * How a Connect began: the browser's sign-in page to open, connected already (the GitHub CLI's
  * sign-in, no browser at all), or a server that issues no client on the fly — `choose` is the cue
  * for the sign-in sheet, and `reason` is the server's sentence naming what is possible instead.
+ * `refused` is a server whose registration turned Realm away (it accepts only the apps it lists), and
+ * `reason` is the sentence to show where Connect was pressed.
  */
-export type McpSignInStart = { kind: "browser"; authUrl: string } | { kind: "connected" } | { kind: "choose"; reason: string };
+export type McpSignInStart = { kind: "browser"; authUrl: string } | { kind: "connected" } | { kind: "choose" | "refused"; reason: string };
 
 /** What `environments.branches` answers: the local branches, most recently committed first, and the
  *  one checked out (null when HEAD is detached). */
@@ -9562,7 +9564,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           const { authUrl } = await api.startMcpOauth(id);
           return authUrl === null ? { kind: "connected" } : { kind: "browser", authUrl };
         } catch (e) {
-          if (e instanceof Error && (e as { code?: unknown }).code === "MCP_OAUTH_NO_REGISTRATION") return { kind: "choose", reason: e.message };
+          if (!(e instanceof Error)) throw e;
+          const code = (e as { code?: unknown }).code;
+          if (code === "MCP_OAUTH_NO_REGISTRATION") return { kind: "choose", reason: e.message };
+          if (code === "MCP_OAUTH_REGISTRATION_REFUSED") return { kind: "refused", reason: e.message };
           throw e;
         }
       },

@@ -48,6 +48,22 @@ describe("the connector marketplace", () => {
     expect(api.calls.filter((c) => c.startsWith("addMcpServer:"))).toHaveLength(1);
   });
 
+  it("a server whose registration refuses Realm says so on its card, not in a toast, until Connect is pressed again", async () => {
+    /* The mutant: let the refusal reach `run`, which toasts the raw error and leaves the card on
+       "Finish signing in" as if a sign-in were waiting. */
+    const { store, opened, api } = await mount({ mcpOauthStart: { mcp101: "registration-refused" } });
+    fireEvent.click(within(card("Figma")).getByRole("button", { name: "Connect" }));
+    const line = await within(card("Figma")).findByRole("status");
+    expect(line).toHaveTextContent("Figma only accepts listed apps for sign-in, so Realm can't sign in to it this way yet (HTTP 403).");
+    expect(card("Figma")).toHaveAttribute("data-state", "refused");
+    expect(store.getState().toasts).toHaveLength(0);
+    expect(opened).toHaveLength(0);
+    expect(within(card("Figma")).queryByRole("button", { name: "Finish signing in" })).toBeNull();
+    fireEvent.click(within(card("Figma")).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(api.calls.filter((c) => c === "startMcpOauth:mcp101")).toHaveLength(2));
+    expect(api.calls.filter((c) => c.startsWith("addMcpServer:"))).toHaveLength(1);
+  });
+
   it("a vendor that issues no client asks for the user's own app first, then signs in through the relay", async () => {
     /* Slack: no dynamic registration, and no loopback redirect. The mutant: start OAuth straight
        away, which the server refuses with "no client registered". */

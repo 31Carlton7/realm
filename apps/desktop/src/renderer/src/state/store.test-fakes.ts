@@ -397,7 +397,7 @@ export type FakeData = {
   mcpToolsError?: Record<string, string | null>;
   /** How `mcp.oauth.start` answers per server id: refused for want of a registration (the sign-in
    *  sheet's cue), or connected with the GitHub CLI. Absent = a browser URL. */
-  mcpOauthStart?: Record<string, "no-registration" | "cli">;
+  mcpOauthStart?: Record<string, "no-registration" | "registration-refused" | "cli">;
   /** What `mcp.oauth.options` answers per server id. Absent = a server Realm knows nothing about. */
   mcpSignInOptions?: Record<string, McpSignInOptions>;
   /** Set = `mcp.oauth.useCli` refuses with this sentence. */
@@ -2275,6 +2275,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     startMcpOauth: async (id) => {
       calls.push(`startMcpOauth:${id}`);
       if (data.mcpOauthStart[id] === "no-registration") throw new RpcError("MCP_OAUTH_NO_REGISTRATION", "GitHub issues no client to apps it has not met.");
+      if (data.mcpOauthStart[id] === "registration-refused") throw new RpcError("MCP_OAUTH_REGISTRATION_REFUSED", "Figma only accepts listed apps for sign-in, so Realm can't sign in to it this way yet (HTTP 403).");
       if (data.mcpOauthStart[id] === "cli") { connectFake(id, "cli"); return { authUrl: null }; }
       return { authUrl: `https://oauth.example/authorize?server=${id}` };
     },

@@ -162,6 +162,16 @@ describe("McpSection", () => {
     expect(within(row).getByText(/disconnects this server's OAuth connection/)).toBeInTheDocument();
   });
 
+  it("an OAuth registration refusal shows its sentence under Connect, never as the app's error toast", async () => {
+    const srv = mcpServer("m9", { name: "figma", transport: "http", url: "https://mcp.example/", enabled: true });
+    const { store } = await mount({ mcpServers: [srv], mcpOauthStart: { m9: "registration-refused" } });
+    const row = (await screen.findByText("figma")).closest(".mcp-row") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    fireEvent.click(within(row).getByRole("button", { name: "Connect via OAuth instead" }));
+    expect(await within(row).findByRole("status")).toHaveTextContent("only accepts listed apps for sign-in");
+    expect(store.getState().toasts).toEqual([]);
+  });
+
   it("a refresh-tools failure renders inline as a result, never as the app's error toast", async () => {
     const srv = mcpServer("m6", { name: "srv6", enabled: true, tools: [] });
     const { store } = await mount({ mcpServers: [srv], mcpToolsError: { m6: "connection refused: ECONNREFUSED" } });
