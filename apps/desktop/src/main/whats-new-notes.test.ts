@@ -74,6 +74,12 @@ describe("release notes from CHANGELOG.md", () => {
     ]);
   });
 
+  it("reads a link as its words", () => {
+    expect(spans("Faster switches. ([#766](https://github.com/31Carlton7/realm/pull/766), fixes [#764](https://github.com/31Carlton7/realm/issues/764))")).toEqual([
+      { text: "Faster switches. (#766, fixes #764)" },
+    ]);
+  });
+
   it("reads the repository's own changelog", () => {
     const real = readFileSync(join(__dirname, "../../../../CHANGELOG.md"), "utf8");
     const notes = releaseNotes(real, "2.1.0")!;
