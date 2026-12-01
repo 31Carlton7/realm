@@ -542,12 +542,13 @@ async function chooseKey(app, value) {
 
 /** The panel's own page, as a PNG: the window is see-through in quiet mode, its page is not. */
 async function shootPanel(app, file) {
-  const size = await app.main.eval(`(async () => {
+  // The inspector's require is not in scope inside a function, so it is handed in.
+  const size = await app.main.eval(`(async (require) => {
     const panel = require("electron").BrowserWindow.getAllWindows().find((w) => !w.isResizable());
     const image = await panel.webContents.capturePage();
     require("node:fs").writeFileSync(${JSON.stringify(file)}, image.toPNG());
     return image.getSize();
-  })()`);
+  })(require)`);
   console.log(`SHOT ${file} ${JSON.stringify(size)}`);
   return file;
 }
@@ -643,13 +644,18 @@ async function sidesOnFreshHome(app) {
   api.close();
 }
 
-/** The migration on the built app: `home` as a home from before it, with the double-tap saved on. */
+/**
+ * The migration, then the built app: `home` as a home from before it, with the double-tap saved on.
+ * Migrations have landed since, and rewinding past them would run their ALTERs twice, so the
+ * migration's own statement is run here instead.
+ */
 async function sidesAfterMigration(home, env) {
   const { DatabaseSync } = await import("node:sqlite");
+  const { migrations } = await import(path.join(desktopRoot, "../server/src/db/migrations.ts"));
   const db = new DatabaseSync(path.join(home, "realm.db"));
-  db.exec(`DELETE FROM schema_version WHERE version = (SELECT MAX(version) FROM schema_version);
-    DELETE FROM settings WHERE key = 'keys.doubleTapSide';
+  db.exec(`DELETE FROM settings WHERE key = 'keys.doubleTapSide';
     INSERT INTO settings (key, value_json) VALUES ('keys.doubleTapCommand', 'true') ON CONFLICT(key) DO UPDATE SET value_json = 'true';`);
+  db.exec(migrations.find((m) => m.includes("'keys.doubleTapSide'")));
   db.close();
   fs.rmSync(path.join(tools, "configs"), { force: true });
   const again = await launchLiveApp({ name: "realm-keys-sides-again", inspect: true, env: { ...env, REALM_HOME: home } });
