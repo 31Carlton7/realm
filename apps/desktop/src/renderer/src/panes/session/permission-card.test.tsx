@@ -44,6 +44,12 @@ describe("PermissionCard options", () => {
       .toEqual(["Allow", "Allow always", "Deny"]);
   });
 
+  it("names the provider on a fill another site sent the pane to, where the always is kept", () => {
+    const handoff = { origin: "https://example.edu", page: "https://login.microsoftonline.com", sentFrom: "https://example.edu" };
+    expect(labels(card({ toolName: "browser_fill_credential", title: "Use", input: handoff }).options))
+      .toEqual(["Allow", "Always allow on login.microsoftonline.com", "Deny"]);
+  });
+
   it("relabels only that option, and changes no decision", () => {
     // The same three answers reach the server. A fourth decision would have to be understood by
     // every adapter that can receive one, and this is not one.

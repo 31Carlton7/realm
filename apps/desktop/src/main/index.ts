@@ -67,6 +67,7 @@ import { canPromptDeviceOwner, machineId, promptDeviceOwner } from "./device-own
 import { keychainPolicyStamp, policyStampHelper } from "./policy-stamp";
 import { livePresenceStandIn } from "./live-presence";
 import { liveScratch, SCRATCH_TITLE } from "./live-scratch";
+import { isIdentityProvider } from "./identity-providers";
 import { agentHome, agentShellOnOwnersHome, agentUserData, installQuietWindows, QUIET_WINDOW_OPTIONS, QUIET_WINDOWS_ENV, quietKeyable, quietTray, quietWindowsOn } from "./quiet-windows";
 import { bringForward, panelIsKey, raiseBy, type RaiseBy } from "./bring-forward";
 import { ListeningMark, MeetingListening, listeningDot } from "./listening-mark";
@@ -1101,6 +1102,7 @@ ipcMain.handle("browser:password-offer", (e, browserId: unknown, offerId: unknow
  * window holding its view; buffers and snapshot-diff state die with each view. Between windows it
  * honestly reports "pane not open".
  */
+const liveIdentityProviders = liveScratch({ packaged: app.isPackaged, env: process.env })?.identityProviders ?? [];
 const agentHost = new BrowserAgentHost({
   attach: (id) => paneFor(id)?.attachCdp(id) ?? null,
   revived: async (id) => { await paneFor(id)?.host.revivedPage(id); },
@@ -1127,7 +1129,9 @@ const agentHost = new BrowserAgentHost({
     credentialsForSite: (profileId, spaceId, origin) => secrets()?.credentialsForSite(profileId, spaceId, origin) ?? [],
     refreshKeychain: async () => { await secrets()?.refreshKeychain(); },
     setFillAllow: (profileId, credentialId, origin) => secrets()?.setFillAllow(profileId, credentialId, origin) ?? false,
+    fillAllowed: (profileId, credentialId, origin) => secrets()?.fillAllowed(profileId, credentialId, origin) ?? false,
   },
+  identityProvider: (origin) => isIdentityProvider(origin, liveIdentityProviders),
   profileOf: (id) => profileOfPane(id),
   downloads: downloadGovernor,
   // The `upload` op's drop route, and nothing else. The path is already resolved, symlink-checked,

@@ -4,6 +4,7 @@ import { BrowserAgentHost, type CdpBinding } from "./browser-agent-host";
 import { createBridgeCore } from "./browser-agent-bridge";
 import { SNAPSHOT_STYLES } from "./browser-agent";
 import type { CodeWait } from "./security-codes";
+import { credentialSiteMatch } from "./password-match";
 
 const SECRET = "correct horse battery staple";
 /** What the fake store "generates". A distinct string so a test can tell the two values apart in the
@@ -54,6 +55,14 @@ function setup(opts: {
   typed?: (id: string) => void;
   /** What the pane's renderer check finds. Omitted = no `health` dep. */
   health?: (id: string) => Promise<PaneHealth>;
+  /** The page's address, as `BrowserPane.pageState` carries it. Omitted = https://example.com/x. */
+  pageUrl?: string;
+  /** The origins the page was reached through (`ArrivalChain`), as `pageState` carries them. */
+  arrival?: string[];
+  /** Origins taken as sign-in providers in place of the real list. */
+  providers?: string[];
+  /** The "Always allow" answers kept, as `credentialId@origin`. */
+  fillAllows?: string[];
 } = {}) {
   let emit: ((method: string, params: unknown) => void) | null = null;
   const calls: { method: string; params?: Record<string, unknown> }[] = [];
@@ -93,10 +102,12 @@ function setup(opts: {
     touch: (id) => { touched.push(id); },
     navigate: (id, url) => (liveViews.has(id) && url.startsWith("https://allowed.") ? url : null),
     pageState: (id) => (liveViews.has(id) ? {
-      url: "https://example.com/x", title: "Example", ...(opts.loading ? { loading: opts.loading() } : {}),
+      url: opts.pageUrl ?? "https://example.com/x", title: "Example", ...(opts.loading ? { loading: opts.loading() } : {}),
       ...(opts.loadError ? { error: opts.loadError } : {}),
       ...(opts.popups ? { popups: opts.popups } : {}),
+      ...(opts.arrival ? { arrival: opts.arrival } : {}),
     } : null),
+    ...(opts.providers ? { identityProvider: (origin: string) => opts.providers!.includes(origin) } : {}),
     ...(opts.openedTabs ? { takeOpenedTabs: async () => opts.openedTabs!.splice(0) } : {}),
     ...(opts.signins ? { signins: { enabled: () => opts.signins!.enabled, record: (fill) => { opts.signins!.fills.push(fill); } } } : {}),
     ...(opts.now ? { now: opts.now } : {}),
@@ -131,6 +142,10 @@ function setup(opts: {
         return { ok: true, credential };
       },
       audit: (entry) => { audit.push(entry); },
+      credentialsForSite: (profileId, _spaceId, origin) => opts.credentials!
+        .filter((c) => (c.profileId ?? "pWork") === profileId && credentialSiteMatch(c.origin, origin) !== null)
+        .map(({ profileId: _p, ...c }) => ({ ...c, generated: c.generated ?? false, match: credentialSiteMatch(c.origin, origin)!, agentAllowed: false })),
+      fillAllowed: (_profileId, credentialId, origin) => opts.fillAllows?.includes(`${credentialId}@${origin}`) ?? false,
     },
     downloads: opts.downloads === true ? {
       run: async (browserId, g, click) => {
@@ -635,6 +650,80 @@ describe("BrowserAgentHost — fillCredential", () => {
       const r = await host.handleOp("fillCredential", { browserId: "b1", ref: 7, credentialId: "cred-1", profileId: "pWork", pageOrigin: "https://example.com" }) as { ok: boolean; refused?: string };
       expect(r).toMatchObject({ ok: false, refused: "origin_mismatch" });
       expect(calls.some((c) => c.method === "Input.dispatchKeyEvent")).toBe(false);
+    });
+  });
+
+  /* #778: a school's sign-in page redirected the pane to its identity provider. The provider's page
+     is another site, so the fill rides on how the pane got there: the password's own site sent it,
+     and the provider is a known one. */
+  describe("on a sign-in provider the password's own site redirected to", () => {
+    const school: BrowserCredential = { ...cred, id: "cred-edu", origin: "https://www.example.edu" };
+    const microsoft = "https://login.microsoftonline.com";
+    const onProvider = (o: { arrival: string[]; page?: string; providers?: string[] }) => setup({
+      credentials: [school, cred],
+      pageUrl: `${o.page ?? microsoft}/common/login`,
+      arrival: o.arrival,
+      fillAllows: [`cred-edu@${o.page ?? microsoft}`],
+      ...(o.providers ? { providers: o.providers } : {}),
+      responses: { "Page.getNavigationHistory": { currentIndex: 0, entries: [{ url: `${o.page ?? microsoft}/common/login` }] } },
+    });
+    const fill = (host: BrowserAgentHost, page = microsoft) =>
+      host.handleOp("fillCredential", { browserId: "b1", ref: 7, credentialId: "cred-edu", profileId: "pWork", pageOrigin: page }) as Promise<{ ok: boolean; refused?: string }>;
+    const typedKeys = (calls: { method: string }[]) => calls.some((c) => c.method === "Input.dispatchKeyEvent");
+
+    it("fills when the school's site redirected the pane there, by way of its own SSO host", async () => {
+      const { host, calls } = onProvider({ arrival: ["https://www.example.edu", "https://sso.example.edu", microsoft] });
+      expect(await fill(host)).toMatchObject({ ok: true });
+      expect(typedKeys(calls)).toBe(true);
+    });
+
+    it("lists the school's passwords on the provider's page, with the Always allow kept for that provider", async () => {
+      const { host } = onProvider({ arrival: ["https://www.example.edu", microsoft] });
+      const r = await host.handleOp("credentials", { browserId: "b1", profileId: "pWork" }) as { origin: string; credentials: unknown[]; handoff?: { from: string; credentials: { id: string; agentAllowed: boolean }[] } };
+      expect(r.origin).toBe(microsoft);
+      expect(r.credentials).toEqual([]);
+      expect(r.handoff).toMatchObject({ from: "https://www.example.edu", credentials: [{ id: "cred-edu", agentAllowed: true }] });
+    });
+
+    it("refuses on a provider the pane was sent to directly — an address typed or an agent's navigate", async () => {
+      const { host, calls } = onProvider({ arrival: [microsoft] });
+      expect(await fill(host)).toMatchObject({ ok: false, refused: "origin_mismatch" });
+      expect(typedKeys(calls)).toBe(false);
+      expect(await host.handleOp("credentials", { browserId: "b1", profileId: "pWork" })).not.toHaveProperty("handoff");
+    });
+
+    it("refuses when another site sent the pane on, even if the school's came before it", async () => {
+      const { host, calls } = onProvider({ arrival: ["https://www.example.edu", "https://evil.example.net", microsoft] });
+      expect(await fill(host)).toMatchObject({ ok: false, refused: "origin_mismatch" });
+      expect(typedKeys(calls)).toBe(false);
+    });
+
+    it("refuses on a page the school redirected to that is not a known provider", async () => {
+      const idp = "https://idp.example-sso.net";
+      const { host, calls } = onProvider({ page: idp, arrival: ["https://www.example.edu", idp] });
+      expect(await fill(host, idp)).toMatchObject({ ok: false, refused: "origin_mismatch" });
+      expect(typedKeys(calls)).toBe(false);
+      expect(await host.handleOp("credentials", { browserId: "b1", profileId: "pWork" })).not.toHaveProperty("handoff");
+    });
+
+    it("takes a stand-in provider through its dependency, and only that", async () => {
+      const idp = "https://idp.example-sso.net";
+      const { host } = onProvider({ page: idp, arrival: ["https://www.example.edu", idp], providers: [idp] });
+      expect(await fill(host, idp)).toMatchObject({ ok: true });
+      const real = onProvider({ arrival: ["https://www.example.edu", microsoft], providers: [idp] });
+      expect(await fill(real.host)).toMatchObject({ ok: false, refused: "origin_mismatch" });
+    });
+
+    it("refuses on a provider the chain does not end on", async () => {
+      // The page is Google's, but the school's redirect went to Microsoft: the chain says nothing
+      // about how the pane reached Google.
+      const google = "https://accounts.google.com";
+      const { host, calls } = setup({
+        credentials: [school], pageUrl: `${google}/signin`, arrival: ["https://www.example.edu", microsoft],
+        responses: { "Page.getNavigationHistory": { currentIndex: 0, entries: [{ url: `${google}/signin` }] } },
+      });
+      expect(await fill(host, google)).toMatchObject({ ok: false, refused: "origin_mismatch" });
+      expect(typedKeys(calls)).toBe(false);
     });
   });
 

@@ -27,4 +27,10 @@ describe("liveScratch", () => {
     expect(liveScratch({ packaged: false, env: harness })?.windowIdleMs).toBeNull();
     expect(liveScratch({ packaged: true, env: { ...harness, REALM_LIVE_WINDOW_IDLE_MS: "3000" } })).toBeNull();
   });
+
+  it("takes stand-in sign-in providers only from a harness", () => {
+    expect(liveScratch({ packaged: false, env: { ...harness, REALM_LIVE_IDENTITY_PROVIDERS: "http://127.0.0.1:18822, http://127.0.0.1:18823" } })?.identityProviders).toEqual(["http://127.0.0.1:18822", "http://127.0.0.1:18823"]);
+    expect(liveScratch({ packaged: false, env: harness })?.identityProviders).toEqual([]);
+    expect(liveScratch({ packaged: true, env: { ...harness, REALM_LIVE_IDENTITY_PROVIDERS: "http://127.0.0.1:18822" } })).toBeNull();
+  });
 });

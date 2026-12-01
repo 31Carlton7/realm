@@ -26,6 +26,9 @@ export type LiveScratch = {
   /** `REALM_LIVE_WINDOW_IDLE_MS`: how long a window may go unfocused before it unloads, in place of
    *  the server's four hours, looked at every second so a check sees it within moments. */
   windowIdleMs: number | null;
+  /** `REALM_LIVE_IDENTITY_PROVIDERS`: comma-separated origins taken as sign-in providers
+   *  (`isIdentityProvider`), so a check can stand a local page in for one. */
+  identityProviders: string[];
 };
 
 export function liveScratch(d: { packaged: boolean; env: Record<string, string | undefined> }): LiveScratch | null {
@@ -37,5 +40,6 @@ export function liveScratch(d: { packaged: boolean; env: Record<string, string |
     windowOptions: { show: false, focusable: false, title: SCRATCH_TITLE }, bannerScript: BANNER_SCRIPT,
     hiddenKeepMs: Number.isFinite(hiddenKeepMs) && hiddenKeepMs > 0 ? hiddenKeepMs : null,
     windowIdleMs: Number.isFinite(windowIdleMs) && windowIdleMs > 0 ? windowIdleMs : null,
+    identityProviders: (d.env.REALM_LIVE_IDENTITY_PROVIDERS ?? "").split(",").map((o) => o.trim()).filter(Boolean),
   };
 }

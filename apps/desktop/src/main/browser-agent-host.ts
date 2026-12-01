@@ -11,6 +11,7 @@ import { missedCodeError, type CodeWait } from "./security-codes";
 import { ANNOTATE_BINDING, CODE_FIELD_JS, DEFAULT_AGENT_ACCENT, PICK_BINDING, REMOVE_REF_BOXES_JS, armAnnotate, armElementPick, buildSnapshot, cancelFileChooser, captureAnnotated, describeElement, describePick, disarmAnnotate, disarmElementPick, hideCodes, markAct, performAct, performCodeFill, performFillCredential, performUpload, readPageFields, readPageText, refBoxes, refBoxesScript, refLegend, resolveAnnotatedNode, resolvePickedNode, setFileChooserInterception, type CdpSend, type InterceptedChooser, type SnapshotIndex, type CredentialFill } from "./browser-agent";
 import type { CredentialAuditEntry } from "./secret-store";
 import { credentialSiteMatch } from "./password-match";
+import { handoffAllows, isIdentityProvider, sentBy } from "./identity-providers";
 import { CursorSlots, cursorIdentity, type CursorIdentity } from "./agent-cursor";
 import { bothReads, readSecretRects, type SecretFields } from "./phone-frame";
 import { axElementAt, readAxSnapshot } from "./device-ax";
@@ -107,8 +108,12 @@ export type BrowserAgentHostDeps = {
   navigate(browserId: string, url: string): string | null;
   /** Trustworthy page identity (webContents.getURL/getTitle — never page-authored text), whether
    *  the page is still loading (`isLoading()`, the pane's own spinner), why it did not load, and the
-   *  addresses of the popup windows it has open (a sign-in, mostly). */
-  pageState(browserId: string): { url: string; title: string; loading?: boolean; error?: BrowserLoadError | null; popups?: string[] } | null;
+   *  addresses of the popup windows it has open (a sign-in, mostly), and the origins the page was
+   *  reached through (`ArrivalChain`). */
+  pageState(browserId: string): { url: string; title: string; loading?: boolean; error?: BrowserLoadError | null; popups?: string[]; arrival?: readonly string[] } | null;
+  /** Whether an origin is a known sign-in provider's (`isIdentityProvider`). A test seam, and how a
+   *  live check adds its local stand-in; the module's own list otherwise. */
+  identityProvider?(origin: string): boolean;
   /** The new tabs the page opened since it was last asked, waiting up to `waitMs` for one still being
    *  made (`BrowserPaneHost.takeOpenedTabs`). Absent, a page is taken to open none. */
   takeOpenedTabs?(browserId: string, waitMs: number): Promise<{ browserId: string; url: string }[]>;
@@ -158,6 +163,8 @@ export type BrowserAgentHostDeps = {
     refreshKeychain?(): Promise<void>;
     /** Keep the person's "Always allow" from a fill's card: this password, on this exact origin. */
     setFillAllow?(profileId: string, credentialId: string, origin: string): boolean;
+    /** Whether the person said "Always allow" for this password on this exact origin. */
+    fillAllowed?(profileId: string, credentialId: string, origin: string): boolean;
   };
   /**
    * Whose pane this is: the profile main gave the view's partition to, or null when there is no
@@ -347,6 +354,12 @@ export class BrowserAgentHost {
   private readonly actTurns = new ActTurns(ACT_QUEUE_EXPIRED);
 
   constructor(private readonly d: BrowserAgentHostDeps) {}
+
+  private readonly isProvider = (origin: string): boolean => (this.d.identityProvider ?? isIdentityProvider)(origin);
+
+  private arrivalOf(browserId: string): readonly string[] {
+    return this.d.pageState(browserId)?.arrival ?? [];
+  }
 
   /** The cursor an act on this view is drawn as: its session's own, or one nobody named. */
   private cursorFor(browserId: string, rawActor: unknown): CursorIdentity {
@@ -822,7 +835,14 @@ export class BrowserAgentHost {
           const origin = normalizeOrigin(this.d.pageState(browserId)?.url ?? "");
           const paneProfile = this.d.profileOf?.(browserId);
           if (!origin || (paneProfile !== undefined && paneProfile !== profileId)) return { origin, credentials: [] };
-          return { origin, credentials: this.d.secrets?.credentialsForSite?.(profileId, spaceId, origin) ?? [] };
+          const credentials = this.d.secrets?.credentialsForSite?.(profileId, spaceId, origin) ?? [];
+          // On a sign-in provider a site redirected the pane to: that site's passwords too, each saying
+          // whether the person let it through on this provider before.
+          const sender = sentBy(this.arrivalOf(browserId), this.isProvider);
+          if (!sender) return { origin, credentials };
+          const sent = (this.d.secrets?.credentialsForSite?.(profileId, spaceId, sender) ?? [])
+            .map((c) => ({ ...c, agentAllowed: this.d.secrets?.fillAllowed?.(profileId, c.id, origin) ?? false }));
+          return { origin, credentials, handoff: { from: sender, credentials: sent } };
         }
         return { credentials: this.d.secrets?.listCredentials(profileId, spaceId) ?? [] };
       }
@@ -914,10 +934,13 @@ export class BrowserAgentHost {
           // The card may have named another page of the same site (an imported password saved at
           // www.example.com, a sign-in at login.example.com). Then THAT origin is what the live page
           // must equal, exactly — the one the person approved — and the password must belong to its
-          // site. A page origin that is not the same site is refused before anything is asked.
+          // site. A page origin that is not the same site is refused before anything is asked, unless
+          // it is a sign-in provider the password's own site redirected this pane to.
           const approvedPage = params.pageOrigin === undefined ? null : normalizeOrigin(String(params.pageOrigin));
           if (approvedPage && approvedPage !== origin) {
-            if (credentialSiteMatch(origin, approvedPage) === null) {
+            const arrival = this.arrivalOf(browserId);
+            const handedOff = arrival.at(-1) === approvedPage && handoffAllows(origin, arrival, this.isProvider);
+            if (credentialSiteMatch(origin, approvedPage) === null && !handedOff) {
               this.auditFill(credentialId, origin, "origin_mismatch", who);
               return { ok: false, refused: "origin_mismatch", error: `that saved sign-in is for ${origin}, which is not the same site as ${approvedPage} — nothing was filled` } satisfies BrowserActResult;
             }
