@@ -7,6 +7,7 @@ import { ElicitRequestSchema, ResourceListChangedNotificationSchema, ResourceUpd
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { MCP_APPS_EXTENSION, MCP_APP_MIME, toolUiOf, type McpServerStatus, type ToolUi } from "@realm/contracts";
 import { RpcError } from "../store/rows";
+import { offlineMessage } from "./offline";
 import { credentialValues, redactValues } from "./redact";
 import type { McpServerRow, McpServersStore, McpToolRow } from "../store/mcp";
 
@@ -191,7 +192,7 @@ export class McpHub {
     } catch (err) {
       this.dropUnauthorized(entry, err);
       this.recordFailure(id, entry);
-      throw sanitize(id, err, entry.redact);
+      throw sanitize(id, err, entry.redact, this.d.servers.get(id)?.name);
     }
   }
 
@@ -216,7 +217,7 @@ export class McpHub {
     } catch (err) {
       this.dropUnauthorized(entry, err);
       this.recordFailure(id, entry);
-      throw sanitize(id, err, entry.redact);
+      throw sanitize(id, err, entry.redact, this.d.servers.get(id)?.name);
     } finally {
       this.open.delete(open);
       // The idle window runs from the end of the last call: a call of twenty minutes is twenty minutes of use.
@@ -484,7 +485,7 @@ export class McpHub {
       // not trip the breaker or have its message rewritten into an upstream-failure error.
       if (err instanceof RpcError && err.code === "MCP_SUPERSEDED") throw err;
       this.recordFailure(id, entry);
-      throw sanitize(id, err, entry.redact);
+      throw sanitize(id, err, entry.redact, row.name);
     }
   }
 
@@ -618,7 +619,9 @@ function uiMetaOf(meta: unknown): Record<string, unknown> | null {
  * re-read from the row here, so a row deleted between the failure and this call doesn't silently skip
  * redaction (a fresh `servers.get(id)` at throw time can come back `null`; `Entry.redact` can't).
  */
-function sanitize(id: string, err: unknown, redact: string[]): RpcError {
+function sanitize(id: string, err: unknown, redact: string[], serverName?: string): RpcError {
+  const offline = serverName && offlineMessage(serverName, err);
+  if (offline) return new RpcError("MCP_UPSTREAM_ERROR", offline);
   const raw = err instanceof Error ? err.message : String(err);
   return new RpcError("MCP_UPSTREAM_ERROR", `mcp server ${id}: ${redactValues(raw, redact)}`);
 }

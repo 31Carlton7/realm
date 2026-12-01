@@ -15,7 +15,7 @@ import type {
   OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { OAUTH_RELAY_URL, relayState } from "@realm/contracts";
+import { CONNECTORS, OAUTH_RELAY_URL, connectorServerName, relayState } from "@realm/contracts";
 import { NotFoundError, RpcError } from "../store/rows";
 import { credentialValues, redactValues } from "./redact";
 import { DeviceFlowError, pollDeviceToken, requestDeviceCode } from "./device-flow";
@@ -312,10 +312,19 @@ export class McpOauth {
           if (gh?.ok) { this.storeBearer(serverId, gh.token, "cli"); return { authUrl: null }; }
           throw new RpcError("MCP_OAUTH_NO_REGISTRATION", noRegistrationMessage(row.name, provider, gh));
         }
+        // The SDK reads any refusal here as an OAuth JSON error, so a plain-text body (Figma's 403
+        // "Forbidden" to a client name its catalog does not list) surfaces as a JSON parse failure.
+        // The status is taken off the response itself instead.
+        let refusedWith: number | undefined;
+        const fetchFn = this.d.fetchFn ?? fetch;
         client = await registerClient(info.authorizationServerUrl, {
           metadata,
           scope,
-          fetchFn: this.d.fetchFn,
+          fetchFn: async (url, init) => {
+            const response = await fetchFn(url, init);
+            if (!response.ok) refusedWith = response.status;
+            return response;
+          },
           clientMetadata: {
             client_name: "Realm",
             redirect_uris: [redirectUri],
@@ -327,6 +336,9 @@ export class McpOauth {
             token_endpoint_auth_method: "none",
             scope,
           },
+        }).catch((err: unknown) => {
+          if (refusedWith === undefined) throw err;
+          throw new RpcError("MCP_OAUTH_REGISTRATION_REFUSED", registrationRefusedMessage(row.name, refusedWith));
         });
         redact.add(client.client_secret);
         // Persisted IMMEDIATELY, before the authorization URL is even built: a registration is a record
@@ -700,6 +712,11 @@ function describe(err: unknown): string {
   if (err.message.trim()) return err.message;
   const code: unknown = (err as { errorCode?: unknown }).errorCode;
   return typeof code === "string" && code ? code : err.name;
+}
+
+function registrationRefusedMessage(name: string, status: number): string {
+  const label = CONNECTORS.find((c) => connectorServerName(c) === name)?.name ?? name;
+  return `${label} only accepts listed apps for sign-in, so Realm can't sign in to it this way yet (HTTP ${status}).`;
 }
 
 /**

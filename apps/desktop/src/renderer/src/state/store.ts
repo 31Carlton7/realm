@@ -2614,7 +2614,8 @@ export type AppState = TeammatesSlice & {
   ensureAppIcons(paths: readonly string[]): Promise<void>;
   /** Connect one of the marketplace's apps to a space: create its MCP server row (once) and start
    *  OAuth, handing back the URL to open. */
-  connectApp(spaceId: string, connectorId: string, client?: { clientId: string; clientSecret?: string }): Promise<McpSignInStart & { serverId: string }>;
+  /** `added` is a connector with no sign-in (`oauth: "none"`): the row is all there is to make. */
+  connectApp(spaceId: string, connectorId: string, client?: { clientId: string; clientSecret?: string }): Promise<(McpSignInStart | { kind: "added" }) & { serverId: string }>;
   /** Fetch a space's skills library into `spaceSkills` (session open, `skills.changed`). */
   refreshSkills(spaceId: string): Promise<void>;
   /** Fetch a session's user-defined slash commands into `sessionCommands` (session open): its space's,
@@ -3414,8 +3415,10 @@ export type AppState = TeammatesSlice & {
  * How a Connect began: the browser's sign-in page to open, connected already (the GitHub CLI's
  * sign-in, no browser at all), or a server that issues no client on the fly — `choose` is the cue
  * for the sign-in sheet, and `reason` is the server's sentence naming what is possible instead.
+ * `refused` is a server whose registration turned Realm away (it accepts only the apps it lists), and
+ * `reason` is the sentence to show where Connect was pressed.
  */
-export type McpSignInStart = { kind: "browser"; authUrl: string } | { kind: "connected" } | { kind: "choose"; reason: string };
+export type McpSignInStart = { kind: "browser"; authUrl: string } | { kind: "connected" } | { kind: "choose" | "refused"; reason: string };
 
 /** What `environments.branches` answers: the local branches, most recently committed first, and the
  *  one checked out (null when HEAD is detached). */
@@ -7743,6 +7746,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const name = connectorServerName(c);
         const existing = get().mcpServers.find((s) => s.name === name);
         const server = existing ?? await get().addMcpServer({ spaceId, name, transport: c.transport, url: c.url });
+        if (c.oauth === "none") return { kind: "added", serverId: server.id };
         // A vendor that issues no client on the fly gets the one the user registered, and the
         // callback through the site's HTTPS relay — the two are one decision (see `Connector.oauth`).
         if (client) await api.setMcpOauthClient(server.id, { ...client, relay: c.oauth === "app" });
@@ -9562,7 +9566,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           const { authUrl } = await api.startMcpOauth(id);
           return authUrl === null ? { kind: "connected" } : { kind: "browser", authUrl };
         } catch (e) {
-          if (e instanceof Error && (e as { code?: unknown }).code === "MCP_OAUTH_NO_REGISTRATION") return { kind: "choose", reason: e.message };
+          if (!(e instanceof Error)) throw e;
+          const code = (e as { code?: unknown }).code;
+          if (code === "MCP_OAUTH_NO_REGISTRATION") return { kind: "choose", reason: e.message };
+          if (code === "MCP_OAUTH_REGISTRATION_REFUSED") return { kind: "refused", reason: e.message };
           throw e;
         }
       },

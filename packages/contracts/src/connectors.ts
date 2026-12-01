@@ -2,7 +2,8 @@ import type { LinkService } from "./links";
 
 /**
  * The apps Realm can connect a space to in one click: each a vendor's OWN remote MCP server, reached
- * over streamable HTTP with OAuth, so there is nothing to install and no token to paste. Connecting
+ * over streamable HTTP with OAuth, so there is nothing to install and no token to paste, or the
+ * server the vendor's desktop app runs on this Mac (`oauth: "none"`). Connecting
  * one creates an MCP server row exactly as the "Add server" form would and starts the OAuth flow;
  * from then on it is an ordinary server in the list, with the same tools policy and activity log.
  *
@@ -29,11 +30,20 @@ export type Connector = {
    * is RFC 7591 registration at first connect, which needs nothing from the user. `app` means the
    * vendor issues no client on the fly: the user creates an app of their own in the vendor's
    * console and pastes its client id and secret, and the callback goes through Realm's HTTPS relay
-   * (`OAUTH_RELAY_URL`) because such vendors also refuse a loopback `http://` redirect.
+   * (`OAUTH_RELAY_URL`) because such vendors also refuse a loopback `http://` redirect. `none` is a
+   * server an app on this Mac serves on loopback, which takes no sign-in at all.
    */
-  oauth?: "dynamic" | "app";
+  oauth?: "dynamic" | "app" | "none";
   /** For `oauth: "app"`: where to create the app, and what to set there, in one line each. */
   app?: { url: string; steps: string[] };
+  /** What the connection needs that Realm cannot set up for you, in one line under the blurb. */
+  needs?: string;
+  /** For a server an app on this Mac serves: what is wrong when nothing answers at `url`. */
+  offline?: string;
+  /** The id of the connector for this vendor's desktop app, offered when this one's sign-in is refused. */
+  desktop?: string;
+  /** claude.ai carries its own connector for this app, which Claude sessions pick up. */
+  claudeAi?: boolean;
 };
 
 /**
@@ -80,8 +90,18 @@ export const CONNECTORS: readonly Connector[] = [
     icon: "github", url: "https://api.githubcopilot.com/mcp/", transport: "http", docs: "https://docs.github.com/en/copilot/how-tos/context/model-context-protocol/using-the-github-mcp-server", link: "github" },
   { id: "atlassian", name: "Jira & Confluence", blurb: "Jira issues and boards, Confluence pages, through Atlassian's own server.",
     icon: "jira", url: "https://mcp.atlassian.com/v1/mcp", transport: "http", docs: "https://support.atlassian.com/atlassian-rovo-mcp-server/", link: "jira" },
+  // Figma's remote server signs in only the clients its MCP catalog lists, so its registration
+  // refuses Realm (developers.figma.com/docs/figma-mcp-server/remote-server-installation, checked
+  // 2026-12-01). The desktop app's own server is the way through, and claude.ai's connector for Claude.
   { id: "figma", name: "Figma", blurb: "Read designs, components and variables straight from a file link.",
-    icon: "figma", url: "https://mcp.figma.com/mcp", transport: "http", docs: "https://help.figma.com/hc/en-us/articles/32132100833559", link: "figma" },
+    icon: "figma", url: "https://mcp.figma.com/mcp", transport: "http", docs: "https://help.figma.com/hc/en-us/articles/32132100833559", link: "figma",
+    desktop: "figma-desktop", claudeAi: true },
+  // developers.figma.com/docs/figma-mcp-server/local-server-installation, checked 2026-12-01.
+  { id: "figma-desktop", name: "Figma (desktop app)", blurb: "The same designs through the Figma app on this Mac, with no sign-in.",
+    icon: "figma", url: "http://127.0.0.1:3845/mcp", transport: "http", docs: "https://developers.figma.com/docs/figma-mcp-server/local-server-installation/", link: "figma",
+    oauth: "none",
+    needs: "Needs the Figma app open with Enable desktop MCP server turned on in Dev Mode, and a Dev or Full seat on a paid plan.",
+    offline: "The Figma app isn't running, or its desktop MCP server is off." },
   { id: "sentry", name: "Sentry", blurb: "Issues, stack traces and releases, so an error link is a starting point.",
     icon: "sentry", url: "https://mcp.sentry.dev/mcp", transport: "http", docs: "https://docs.sentry.io/product/sentry-mcp/", link: "sentry" },
 ];

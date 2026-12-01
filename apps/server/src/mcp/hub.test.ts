@@ -451,6 +451,33 @@ describe("invalidate", () => {
 
 describe("sanitized errors", () => {
 
+  it("says the desktop app is closed when nothing answers at its server, and leaves other servers' failures as they were", async () => {
+    /* The mutant: forward Node's bare "fetch failed", or say "isn't running" for every server. */
+    const deadUrl = await new Promise<string>((res) => {
+      const srv = createServer().listen(0, "127.0.0.1", () => {
+        const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/mcp`;
+        srv.close(() => res(url));
+      });
+    });
+    const hub = new McpHub({ servers, onStatus: () => {}, authHeaders: noAuth });
+    const desktop = servers.create({ name: "realm-figma-desktop", transport: "http", command: "", args: [], url: deadUrl, secrets: {} });
+    const other = servers.create({ name: "local-thing", transport: "http", command: "", args: [], url: deadUrl, secrets: {} });
+    await expect(hub.tools(desktop.id)).rejects.toThrow(/^The Figma app isn't running, or its desktop MCP server is off\.$/);
+    await expect(hub.tools(other.id)).rejects.toThrow(/fetch failed/);
+  });
+
+  it("keeps the server's own failure when the desktop app is there and answers with one", async () => {
+    const srv = createServer((_req, res) => { res.statusCode = 500; res.end("boom"); });
+    const url = await new Promise<string>((res) => srv.listen(0, "127.0.0.1", () => res(`http://127.0.0.1:${(srv.address() as AddressInfo).port}/mcp`)));
+    try {
+      const hub = new McpHub({ servers, onStatus: () => {}, authHeaders: noAuth });
+      const desktop = servers.create({ name: "realm-figma-desktop", transport: "http", command: "", args: [], url, secrets: {} });
+      const err = (await hub.tools(desktop.id).catch((e: unknown) => e)) as Error;
+      expect(err.message).toMatch(/^mcp server /);
+      expect(err.message).not.toContain("isn't running");
+    } finally { srv.close(); }
+  });
+
   it("redacts a secret value the upstream error message echoes back", async () => {
     // HARDENING fix: forwarding only `err.message` isn't enough on its own — a real transport error can
     // legitimately echo part of a failed request back (an HTTP error body quoting a bad API key). This
