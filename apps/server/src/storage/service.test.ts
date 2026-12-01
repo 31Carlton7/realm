@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, linkSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdirSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import type { WorktreeStatus } from "@realm/contracts";
+import { claudeProjectName } from "../memory/claude-backfill";
 import { allocationMeasurer, extentMeasurer, type DiskQuery, type Measurer } from "./measure";
 import { StorageService, partitionFolder, transcriptCwd, type StorageWorktree } from "./service";
 
@@ -16,7 +17,7 @@ import { StorageService, partitionFolder, transcriptCwd, type StorageWorktree } 
 
 type Tree = StorageWorktree & { status: Partial<WorktreeStatus>; unpushed: number | null; statusError?: string };
 
-function setup(o: { trees?: Tree[]; busy?: boolean; free?: number; measurer?: Measurer; claude?: boolean; browser?: boolean; compact?: { ran: boolean; reason?: string }; laya?: ConstructorParameters<typeof StorageService>[0]["laya"] } = {}) {
+function setup(o: { trees?: Tree[]; busy?: boolean; free?: number; measurer?: Measurer; claude?: boolean; claudeFolders?: (home: string) => string[]; browser?: boolean; compact?: { ran: boolean; reason?: string }; laya?: ConstructorParameters<typeof StorageService>[0]["laya"] } = {}) {
   const home = tempDir("realm-storage-");
   const trees = o.trees ?? [];
   for (const t of trees) mkdirSync(t.path, { recursive: true });
@@ -47,6 +48,7 @@ function setup(o: { trees?: Tree[]; busy?: boolean; free?: number; measurer?: Me
     partitions: () => [{ name: "Work", browserPartition: "persist:browser" }, { name: "Home", browserPartition: "persist:browser-01M07E010X" }],
     laya: o.laya ?? null,
     claudeDir,
+    claudeFolders: () => o.claudeFolders?.(home) ?? [],
     pnpmStore: join(home, "pnpm-store"),
     measurer,
   });
@@ -204,11 +206,47 @@ describe("backups and transcripts", () => {
     folder("elsewhere", "/Users/someone/project-that-moved");
     const row = (await service.report()).items.find((i) => i.kind === "transcripts")!;
     expect(row.entries.map((e) => e.path)).toEqual([gone]);
+    // What the cleanup lists is Realm's, so it counts in the row even when its folder's name says nothing.
+    expect(row.bytes).toBeGreaterThan(0);
     const r = await service.clean("transcripts", [gone, join(projects, "alive"), join(projects, "elsewhere")]);
     expect(r.cleaned).toEqual([gone]);
     expect(r.refused).toHaveLength(2);
     expect(existsSync(join(projects, "alive"))).toBe(true);
     expect(existsSync(join(projects, "elsewhere"))).toBe(true);
+  });
+
+  it("counts only the transcripts of where Realm runs Claude, not the rest of Claude Code's", async () => {
+    const { home, service, claudeDir, queries } = setup({ claude: true, claudeFolders: (h) => [join(h, "spaces", "realm"), "/Users/me/code/app"] });
+    const projects = join(claudeDir!, "projects");
+    mkdirSync(join(home, "worktrees", "sp1", "fix"), { recursive: true });
+    mkdirSync(join(home, "spaces", "realm"), { recursive: true });
+    // Claude names a project for its cwd's real path, so a home behind a link still matches.
+    const real = realpathSync(home);
+    const project = (cwd: string, bytes: number) => {
+      const dir = join(projects, claudeProjectName(cwd));
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "s.jsonl"), "x".repeat(bytes));
+      return dir;
+    };
+    const worktree = project(join(real, "worktrees", "sp1", "fix"), 10_000);
+    const space = project(join(real, "spaces", "realm"), 10_000);
+    const session = project("/Users/me/code/app", 10_000);
+    project("/Users/me/code/app-other", 200_000);
+    project(join(real, "elsewhere", "worktrees", "x"), 200_000);
+    project(join(real, "spaces", "realm", "sub"), 200_000);
+    project("/Users/me/unrelated", 2_000_000);
+    const row = (await service.report()).items.find((i) => i.kind === "transcripts")!;
+    expect(queries[0]!.find((q) => q.targets.includes(worktree))!.targets.sort()).toEqual([session, space, worktree].sort());
+    expect(row.bytes).toBeGreaterThanOrEqual(30_000);
+    expect(row.bytes).toBeLessThan(200_000);
+  });
+
+  it("counts nothing of Claude's when Realm has run it nowhere", async () => {
+    const { service, claudeDir } = setup({ claude: true });
+    mkdirSync(join(claudeDir!, "projects", "-Users-me-unrelated"), { recursive: true });
+    writeFileSync(join(claudeDir!, "projects", "-Users-me-unrelated", "s.jsonl"), "x".repeat(100_000));
+    const row = (await service.report()).items.find((i) => i.kind === "transcripts")!;
+    expect(row.bytes).toBe(0);
   });
 
   it("reads a transcript's folder from its newest file, escapes and all", () => {
