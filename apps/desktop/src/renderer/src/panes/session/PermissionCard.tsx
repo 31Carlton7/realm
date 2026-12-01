@@ -39,12 +39,15 @@ const OPTIONS: Option[] = [
  */
 const ALWAYS_LABEL: Record<string, string> = { computer_act: "Always allow in this space" };
 
-/** A password fill on a page of the password's own site (`page` on its input) keeps "always" for that
- *  password on that page, in Realm's store, and the card still unlocks by Touch ID — so it says where. */
-const alwaysLabel = (toolName: string, input: unknown): string | undefined =>
-  toolName === "browser_fill_credential" && typeof (input as { page?: unknown } | null)?.page === "string"
-    ? "Always allow on this site"
-    : ALWAYS_LABEL[toolName];
+/** A password fill (`page` on its input) keeps "always" for that password on that page, in Realm's
+ *  store, and the card still unlocks by Touch ID — so it says where. On a sign-in provider another
+ *  site sent the pane to (`sentFrom`), "this site" would read as the sender, so it names the provider. */
+const alwaysLabel = (toolName: string, input: unknown): string | undefined => {
+  const fill = input as { page?: unknown; sentFrom?: unknown } | null;
+  if (toolName !== "browser_fill_credential" || typeof fill?.page !== "string") return ALWAYS_LABEL[toolName];
+  if (typeof fill.sentFrom !== "string") return "Always allow on this site";
+  return `Always allow on ${URL.canParse(fill.page) ? new URL(fill.page).host : fill.page}`;
+};
 
 /** A code fill is approved one fill at a time and the server records no "always" for it, so the card
  *  does not offer one. */

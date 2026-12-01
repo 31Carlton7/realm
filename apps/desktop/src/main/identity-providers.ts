@@ -9,24 +9,35 @@ import { credentialSiteMatch } from "./password-match";
  * own site, which the same-site fill covers already, so no `idp.*` pattern is needed or wanted.
  */
 const PROVIDER_HOSTS: readonly string[] = [
+  // Microsoft Entra ID's sign-in; tenants brand it with images, text and CSS, never script.
   "login.microsoftonline.com",
+  // Entra ID's other sign-in endpoint, the same service as login.microsoftonline.com.
   "login.microsoft.com",
+  // Microsoft personal accounts' sign-in, which Entra hands a personal address to.
   "login.live.com",
+  // Google's sign-in, Google Workspace's included; customers publish nothing on it.
   "accounts.google.com",
+  // Sign in with Apple; only Apple's own pages.
   "appleid.apple.com",
+  // JumpCloud's SAML sign-in (sso.jumpcloud.com/saml2/<app>); customers set a logo, not pages.
   "sso.jumpcloud.com",
 ];
 
-/** Providers that give each customer a subdomain of their own (acme.okta.com). */
+/**
+ * Providers that give each customer a subdomain of their own (acme.okta.com). Not Auth0: Classic
+ * Login serves a tenant's own HTML and script on <tenant>.auth0.com, and a free signup gets one. Not
+ * Ping: a PingOne DaVinci flow runs a tenant's own script on auth.pingone.com.
+ */
 const PROVIDER_DOMAINS: readonly string[] = [
+  // Okta's org subdomains: custom sign-in code needs a custom domain, never <org>.okta.com.
   "okta.com",
+  // Okta's preview orgs (<org>.oktapreview.com), under the same rule as okta.com.
   "oktapreview.com",
+  // Okta's EMEA cell (<org>.okta-emea.com), under the same rule as okta.com.
   "okta-emea.com",
+  // Duo SSO (sso-<id>.sso.duosecurity.com, <name>.login.duosecurity.com); branding is logo and colours.
   "duosecurity.com",
-  "auth0.com",
-  "pingone.com",
-  "pingone.eu",
-  "pingidentity.com",
+  // OneLogin's sign-in (<company>.onelogin.com); branding is logo, colours and links.
   "onelogin.com",
 ];
 

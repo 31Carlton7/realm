@@ -20,6 +20,17 @@ describe("isIdentityProvider", () => {
     expect(isIdentityProvider("https://idp.example.edu")).toBe(false);
   });
 
+  it("does not count a host where a customer can publish its own script", () => {
+    // Auth0 Classic Login serves a tenant's own HTML and script on <tenant>.auth0.com.
+    expect(isIdentityProvider("https://acme.auth0.com")).toBe(false);
+    expect(isIdentityProvider("https://acme.us.auth0.com")).toBe(false);
+    // A PingOne DaVinci flow runs a tenant's own script on auth.pingone.com.
+    expect(isIdentityProvider("https://auth.pingone.com")).toBe(false);
+    expect(isIdentityProvider("https://auth.pingone.eu")).toBe(false);
+    // Ping's own sites, not a sign-in host.
+    expect(isIdentityProvider("https://docs.pingidentity.com")).toBe(false);
+  });
+
   it("takes a stand-in by its exact origin", () => {
     expect(isIdentityProvider("http://127.0.0.1:4802", ["http://127.0.0.1:4802"])).toBe(true);
     expect(isIdentityProvider("http://127.0.0.1:4803", ["http://127.0.0.1:4802"])).toBe(false);
