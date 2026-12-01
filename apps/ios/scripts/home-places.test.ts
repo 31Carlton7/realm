@@ -48,6 +48,18 @@ describe("Home says where the Mac's pages are", () => {
     expect(settings).not.toContain("WorkPage.allCases");
   });
 
+  it("opens Review and Usage inside the Settings sheet, as it opens Fonts and Diagnostics", () => {
+    const settings = read("Realm/Views/SettingsView.swift");
+    const sheet = body(settings, "struct SettingsSheet: View");
+    expect(sheet).toContain("NavigationStack(path: $path)");
+    expect(sheet).toContain("SettingsView(open: { path.append($0) })");
+    expect(sheet).toMatch(/navigationDestination\(for: Route\.self\) \{ route in\s*Group \{\s*switch route \{\s*case \.reviews: ReviewsView\(\)\s*case \.review\(let id\): ReviewView\(reviewId: id\)\s*case \.usage: UsageView\(\)/);
+    // The rows push on the sheet's own stack, not on Home's.
+    const rows = body(settings, "struct SettingsView: View");
+    expect(rows).toMatch(/ForEach\(WorkPage\.inSettings, id: \\\.self\) \{ page in\s*Button \{\s*open\(page\.route\)\s*\}/);
+    expect(rows).not.toContain("model.path.append");
+  });
+
   it("marks a scheduled task's run on its row, drawn and spoken", () => {
     const home = read("Realm/Views/HomeView.swift");
     const row = body(home, "struct SessionRowView: View");
