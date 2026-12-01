@@ -21,6 +21,23 @@ import splits from "@/public/product/splits-4320.webp"
  */
 export const entries: Entry[] = [
   {
+    slug: "v2-25-2",
+    title: "Realm v2.25.2",
+    date: "2026-12-01",
+    version: "v2.25.2",
+    area: "Release",
+    summary:
+      "Settings ▸ Storage now counts only the Claude transcripts that belong to Realm.",
+    short: "Storage counts only Realm's transcripts",
+    body: [
+      { kind: "p", text: "Settings ▸ Storage now counts only the Claude transcripts that belong to Realm." },
+      { kind: "h", text: "Fixed" },
+      { kind: "ul", items: [
+        "Settings ▸ Storage now counts only Realm's own Claude transcripts: those of its worktrees, its spaces' folders and the folders its Claude sessions ran in. Before, the row sized every Claude Code transcript on the Mac, from every project, so \"Realm keeps\" could name gigabytes that Realm never wrote. The row is now called \"Realm's Claude transcripts\". Its cleanup is unchanged and still deletes only the transcripts of worktrees Realm has removed. (#779)",
+      ] },
+    ],
+  },
+  {
     slug: "v2-25-1",
     title: "Realm v2.25.1",
     date: "2026-12-01",
