@@ -1,26 +1,30 @@
 /**
- * The keys Realm answers from any app (Settings ▸ Keys ▸ From anywhere): a double-tap of Command,
+ * The keys Realm answers from any app (Settings ▸ Keys ▸ From anywhere): a double-tap of a modifier,
  * and chords on one modifier held alone. A native helper sees them (`native/RealmKeys.swift`), since
  * Electron's `globalShortcut` cannot see a bare modifier or Fn; main runs it only while one of these
  * is wanted (`main/realm-keys.ts`).
  */
 
-/** Whether a double-tap of Command opens the quick chat. On unless turned off: it was asked for. */
+/** Whether a double-tap of the chosen modifier opens the quick chat. On unless turned off: it was asked for. */
 export const KEYS_DOUBLE_TAP_KEY = "keys.doubleTapCommand";
 export const KEYS_DOUBLE_TAP_DEFAULT = true;
 
 /**
- * Which Command key the double-tap is read on. Left unless changed, so Right Command stays free for
- * Siri, which macOS can put on a double-tap of it. A home that had saved the double-tap on before
- * there was a choice was moved to `either`, what it had (migrations.ts); every other home has no
- * value and reads the default.
+ * Which key the double-tap is read on. Left Command unless changed, so Right Command stays free for
+ * Siri, which macOS can put on a double-tap of it. `left`, `right` and `either` are Command's: they were
+ * the only choices once, and homes have them stored under those names. A home that had saved the
+ * double-tap on before there was a choice was moved to `either`, what it had (migrations.ts); every
+ * other home has no value and reads the default.
  */
 export const KEYS_DOUBLE_TAP_SIDE_KEY = "keys.doubleTapSide";
-export const COMMAND_SIDES = ["left", "right", "either"] as const;
-export type CommandSide = (typeof COMMAND_SIDES)[number];
-export const COMMAND_SIDE_DEFAULT: CommandSide = "left";
-export const isCommandSide = (x: unknown): x is CommandSide => COMMAND_SIDES.includes(x as CommandSide);
-export const COMMAND_SIDE_LABEL: Record<CommandSide, string> = { left: "Left Command", right: "Right Command", either: "Either" };
+export const DOUBLE_TAP_MODIFIERS = ["left", "right", "either", "leftOption", "rightOption", "leftControl", "rightControl"] as const;
+export type DoubleTapModifier = (typeof DOUBLE_TAP_MODIFIERS)[number];
+export const DOUBLE_TAP_MODIFIER_DEFAULT: DoubleTapModifier = "left";
+export const isDoubleTapModifier = (x: unknown): x is DoubleTapModifier => DOUBLE_TAP_MODIFIERS.includes(x as DoubleTapModifier);
+export const DOUBLE_TAP_MODIFIER_LABEL: Record<DoubleTapModifier, string> = {
+  left: "Left Command", right: "Right Command", either: "Either Command",
+  leftOption: "Left Option", rightOption: "Right Option", leftControl: "Left Control", rightControl: "Right Control",
+};
 
 /**
  * The modifier held for assistant chords. Fn unless changed. The others exist because some
