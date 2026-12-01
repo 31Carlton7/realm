@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.25.2 - 2026-12-01
+
+Settings ▸ Storage now counts only the Claude transcripts that belong to Realm.
+
+### Fixed
+
+- Settings ▸ Storage now counts only Realm's own Claude transcripts: those of its worktrees, its spaces' folders and the folders its Claude sessions ran in. Before, the row sized every Claude Code transcript on the Mac, from every project, so "Realm keeps" could name gigabytes that Realm never wrote. The row is now called "Realm's Claude transcripts". Its cleanup is unchanged and still deletes only the transcripts of worktrees Realm has removed. (#779)
+
 ## v2.25.1 - 2026-12-01
 
 The simulator pane takes taps and typing again, the quick chat opens on a double-tap of Option or Control, and a saved sign-in can be filled on the sign-in provider its site sends you to.
