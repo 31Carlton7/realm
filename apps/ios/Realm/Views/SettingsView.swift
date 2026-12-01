@@ -12,16 +12,35 @@ enum SettingsRoute: Hashable {
 /// pages, then how the list is laid out, notifications and the app itself, each a row with its
 /// glyph. Done puts it away; nothing here needs saving.
 struct SettingsSheet: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack {
-            SettingsView()
+        NavigationStack(path: $path) {
+            SettingsView(open: { path.append($0) })
                 .navigationDestination(for: SettingsRoute.self) { route in
                     Group {
                         switch route {
                         case .diagnostics: DiagnosticsView()
                         case .licences: LicencesView()
+                        }
+                    }
+                    .backOnGround()
+                }
+                // The Mac's pages open in the sheet, as Fonts and Diagnostics do; a session Usage
+                // lists opens on Home.
+                .navigationDestination(for: Route.self) { route in
+                    Group {
+                        switch route {
+                        case .reviews: ReviewsView()
+                        case .review(let id): ReviewView(reviewId: id)
+                        case .usage: UsageView()
+                        default:
+                            Color.clear.onAppear {
+                                model.settingsShown = false
+                                model.path.append(route)
+                            }
                         }
                     }
                     .backOnGround()
@@ -38,6 +57,8 @@ struct SettingsSheet: View {
 }
 
 struct SettingsView: View {
+    /// Pushes one of the Mac's pages onto the sheet's own stack.
+    let open: (Route) -> Void
     @Environment(AppModel.self) private var model
     @State private var confirmingForget = false
     @AppStorage(ListOptions.Key.style) private var style = ListOptions().style
@@ -71,8 +92,7 @@ struct SettingsView: View {
                 Section {
                     ForEach(WorkPage.inSettings, id: \.self) { page in
                         Button {
-                            model.settingsShown = false
-                            model.path.append(page.route)
+                            open(page.route)
                         } label: {
                             SettingsPageRow(page: page, note: page.note(reviews: model.work.reviews, schedules: model.work.schedules))
                         }
