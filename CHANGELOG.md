@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.25.1 - 2026-12-01
+
+The simulator pane takes taps and typing again, the quick chat opens on a double-tap of Option or Control, and a saved sign-in can be filled on the sign-in provider its site sends you to.
+
+### Fixed
+
+- The simulator pane no longer stays on "Connecting the keyboard and touch" with the picture drawing but no tap or key reaching the device. The latest serve-sim, which Realm runs to show the simulator, began refusing any connection that doesn't come from its own address, and Realm's window isn't one. Realm now gives that one connection serve-sim's own address, and only when Realm's own window opened it. A page or guide shown inside the window keeps its own address and is still refused. The bar goes to Live, and taps and typing reach the device. Realm now also runs one fixed serve-sim release, 0.1.49, the one this fix was checked on, so a new serve-sim release can't break the pane again without a change on Realm's side. (#780, #784, fixes #776)
+- Double-tapping Option or Control now opens the quick chat, on either side. Before, the double-tap could only be read on a Command key. The Right Option and Right Control choices in Settings ▸ Keys were on the "Hold for assistant shortcuts" row, which sets the assistant's shortcut key and never changed the double-tap. "Key to double-tap" is now a menu of seven: Left, Right or Either Command, and Left or Right Option or Control. Right Command already worked. (#782, fixes #777)
+- A saved sign-in can now be filled when its own site sends the browser pane on to a sign-in provider, like a school sign-in that goes to Microsoft. The providers are Microsoft, Google, Apple, JumpCloud, Okta, Duo and OneLogin. The card names the provider and the site that sent you there, and its second option reads "Always allow on login.microsoftonline.com", with the provider's own address. That answer is kept for that sign-in on that provider and shows in Settings ▸ Passwords. A fill into any other site's page is now refused before a card is shown. Before, the card could be approved and then nothing was filled. (#783, fixes #778)
+
 ## v2.25.0 - 2026-11-30
 
 Each agent session now draws its own cursor, Realm can run the Electron app you're building hidden and show it in a pane you can use, and Settings ▸ Storage shows what Realm keeps on disk with a cleanup for each part.
