@@ -127,7 +127,7 @@ export const STORAGE_COPY: Record<StorageKind, {
     consequence: "These copies are deleted from the backups folder. Realm does not read them, and they cannot be brought back.",
   },
   transcripts: {
-    label: "Claude transcripts", clean: "Delete transcripts of removed worktrees", verb: "Delete", done: "Deleted", noun: ["folder", "folders"], none: "None of a removed worktree",
+    label: "Realm's Claude transcripts", clean: "Delete transcripts of removed worktrees", verb: "Delete", done: "Deleted", noun: ["folder", "folders"], none: "None of a removed worktree",
     title: "Delete these transcripts?",
     consequence: "Claude's transcripts of worktrees Realm has removed are deleted. Realm keeps its own record of each session it ran there. They cannot be brought back.",
   },

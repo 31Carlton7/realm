@@ -1974,6 +1974,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     partitions: () => profiles.list().map((p) => ({ name: p.name, browserPartition: p.browserPartition })),
     laya,
     claudeDir: claudeConfigDir,
+    claudeFolders: () => [
+      ...spaces.listAll().map((sp) => sp.folderPath),
+      ...(db.prepare("SELECT DISTINCT e.path FROM sessions s JOIN environments e ON e.id = s.environment_id WHERE s.agent_kind = 'claude'").all() as { path: string }[]).map((r) => r.path),
+    ],
     pnpmStore: opts.userHome ? join(opts.userHome, "Library", "pnpm", "store") : null,
     measurer: opts.storage?.diskUsageBin ? extentMeasurer(opts.storage.diskUsageBin) : allocationMeasurer(),
   });

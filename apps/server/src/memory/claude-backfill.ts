@@ -122,6 +122,16 @@ export const TEMPORARY_ROOTS: readonly string[] = ["/tmp", "/private/tmp", "/var
 const isUnder = (name: string, roots: readonly string[]): boolean =>
   roots.some((r) => { const k = claudeProjectName(r.replace(/\/+$/, "")); return name === k || name.startsWith(`${k}-`); });
 
+/** Whether a Claude project folder's name is one of `paths`, or a folder under one of `roots`, through
+ *  links too: Claude names a project for the real path of its cwd. Resolves every path once, so test
+ *  a whole `projects` folder with one matcher. */
+export function claudeProjectIn(o: { paths: readonly string[]; roots: readonly string[] }): (name: string) => boolean {
+  const both = (ps: readonly string[]): string[] => ps.flatMap((p) => [p, realOr(p)]);
+  const keys = new Set(both(o.paths).map((p) => nameKey(claudeProjectName(p))));
+  const roots = both(o.roots);
+  return (name) => keys.has(nameKey(name)) || isUnder(name, roots);
+}
+
 const readOr = (p: string): string | null => { try { return readFileSync(p, "utf8"); } catch { return null; } };
 const sha = (text: string): string => createHash("sha256").update(text).digest("hex");
 

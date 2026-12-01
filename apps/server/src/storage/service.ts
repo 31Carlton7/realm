@@ -1,6 +1,7 @@
 import { closeSync, existsSync, lstatSync, openSync, readdirSync, readSync, rmSync, statSync } from "node:fs";
-import { dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import type { StorageCleanResult, StorageEntry, StorageItem, StorageKind, StorageReport, WorktreeStatus } from "@realm/contracts";
+import { claudeProjectIn } from "../memory/claude-backfill";
 import { RpcError } from "../store/rows";
 import type { DiskMeasure, DiskQuery, Measurer } from "./measure";
 
@@ -36,6 +37,8 @@ type Deps = {
   laya: { uninstallPlan(): { paths: string[]; refused: string | null }; uninstall(): Promise<string[]> } | null;
   /** Claude's config folder (`~/.claude`, or `CLAUDE_CONFIG_DIR`), whose `projects` hold transcripts. */
   claudeDir: string | null;
+  /** The folders Realm runs Claude in: each space's own, and each Claude session's. */
+  claudeFolders: () => string[];
   /** pnpm's content store, which a worktree's node_modules may be cloned from. */
   pnpmStore: string | null;
   measurer: Measurer;
@@ -231,13 +234,21 @@ export class StorageService {
     const root = join(this.d.claudeDir, "projects");
     if (!existsSync(root)) return null;
     const gone = this.goneWorktreeTranscripts(root);
+    const ours = [...new Set([...this.realmTranscripts(root), ...gone.map((g) => g.folder)])];
     return {
       kind: "transcripts", path: root,
       note: "Only the transcripts of worktrees Realm has removed. Realm keeps its own copy of every session.",
-      whole: { targets: [root], keep: [] },
+      whole: { targets: ours, keep: [] },
       entries: gone.map(({ folder, cwd }) => ({ id: folder, label: cwd.split(sep).pop()!, path: folder, detail: cwd, keptBecause: null, keep: [], query: { targets: [folder], keep: [] } })),
       total: gone.length > 0 ? { targets: gone.map((g) => g.folder), keep: [] } : null,
     };
+  }
+
+  /** Claude's project folders for where Realm runs it: under its worktrees, a space's folder, or a
+   *  session's. The rest of `projects` is the person's own Claude Code, which Realm does not count. */
+  private realmTranscripts(root: string): string[] {
+    const ours = claudeProjectIn({ paths: this.d.claudeFolders(), roots: [join(this.d.home, "worktrees")] });
+    return folders(root).filter((f) => ours(basename(f)));
   }
 
   /** Claude's project folders whose sessions ran in a worktree under this home that is gone now. The
