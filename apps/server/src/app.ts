@@ -131,7 +131,7 @@ import { McpService, oauthStatusOf } from "./mcp/service";
 import { McpHub, type HubElicit } from "./mcp/hub";
 import { McpGateway } from "./mcp/gateway";
 import { McpOauth } from "./mcp/oauth";
-import type { AgentKind, McpServerStatus, PressureIdleMinutes } from "@realm/contracts";
+import type { AgentKind, AgentModel, McpServerStatus, PressureIdleMinutes } from "@realm/contracts";
 import { MemoryService } from "./memory/service";
 import { CLAUDE_BACKFILL_EVERY_MS, ClaudeMemoryBackfill } from "./memory/claude-backfill";
 import { AgentMemoryFolders } from "./memory/claude-redirect";
@@ -764,9 +764,14 @@ export function defaultAdapters(): AdapterRegistry {
      harnesses — a sub-agent on the real Codex would be a billed turn. Named kinds only, and only with
      the fake on: each probes as that harness with a scripted catalog and runs the script above. */
   if (process.env.REALM_ENABLE_FAKE_AGENT === "1" && reg.fake) {
-    const catalogs: Partial<Record<AgentKind, { id: string; label: string }[] | null>> = {
+    // Codex's levels as its models_cache.json listed them on 2026-12-01: Luna stops at max, and the
+    // other two go on to ultra.
+    const upToMax = ["low", "medium", "high", "xhigh", "max"];
+    const catalogs: Partial<Record<AgentKind, AgentModel[] | null>> = {
       claude: null,
-      codex: [{ id: "gpt-6-luna", label: "GPT-6 Luna" }, { id: "gpt-6-astra", label: "GPT-6 Astra" }, { id: "gpt-5.6-sol", label: "GPT-5.6 Sol" }],
+      codex: [{ id: "gpt-6-luna", label: "GPT-6 Luna", efforts: upToMax, defaultEffort: "medium" },
+        { id: "gpt-6-astra", label: "GPT-6 Astra", efforts: [...upToMax, "ultra"], defaultEffort: "low" },
+        { id: "gpt-5.6-sol", label: "GPT-5.6 Sol", efforts: [...upToMax, "ultra"], defaultEffort: "medium" }],
     };
     for (const kind of (process.env.REALM_FAKE_STANDS_IN ?? "").split(",").map((k) => k.trim()) as AgentKind[]) {
       if (kind in catalogs) reg[kind] = fakeStandIn(reg.fake as FakeAdapter, kind, catalogs[kind] ?? null);
