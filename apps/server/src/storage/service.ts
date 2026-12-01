@@ -247,8 +247,8 @@ export class StorageService {
   /** Claude's project folders for where Realm runs it: under its worktrees, a space's folder, or a
    *  session's. The rest of `projects` is the person's own Claude Code, which Realm does not count. */
   private realmTranscripts(root: string): string[] {
-    const where = { paths: this.d.claudeFolders(), roots: [join(this.d.home, "worktrees")] };
-    return folders(root).filter((f) => claudeProjectIn(basename(f), where));
+    const ours = claudeProjectIn({ paths: this.d.claudeFolders(), roots: [join(this.d.home, "worktrees")] });
+    return folders(root).filter((f) => ours(basename(f)));
   }
 
   /** Claude's project folders whose sessions ran in a worktree under this home that is gone now. The
