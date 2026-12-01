@@ -456,6 +456,22 @@ describe("effortOptions", () => {
     expect(ask({ kind: "codex", model: "gpt-9", agentProbe: [codex] }).levels).toEqual([]);
   });
 
+  it("offers Codex's ultra on a model whose catalog row lists it, and only there", () => {
+    // models_cache.json, 2026-12-01: gpt-6.2-sol lists ultra above max, gpt-6-luna stops at max.
+    const codex = probe("codex", [
+      { id: "gpt-6.2-sol", label: "GPT-6.2-Sol", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "medium" },
+      { id: "gpt-6-luna", label: "GPT-6-Luna", efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium" },
+    ]);
+    const sol = ask({ kind: "codex", model: "gpt-6.2-sol", agentProbe: [codex] });
+    expect(sol.levels.slice(-2)).toEqual([{ id: "max", label: "Max" }, { id: "ultra", label: "Ultra" }]);
+    expect(ids(ask({ kind: "codex", model: "gpt-6-luna", agentProbe: [codex] }))).not.toContain("ultra");
+  });
+
+  it("never offers Claude a level Claude Code does not take, whatever the public catalog lists", () => {
+    expect(ids(ask({ info: entry(["ultra", "max", "high"]) }))).toEqual(["high", "max"]);
+    expect(ids(ask())).not.toContain("ultra");
+  });
+
   it("reads a Codex default by the model its thread actually runs, once the handshake has named it", () => {
     const codex = probe("codex", codexCatalog.map((m, i) => ({ ...m, efforts: i === 1 ? ["low", "medium", "high"] : ["low", "medium", "high", "xhigh"], defaultEffort: "medium" })));
     expect(ids(ask({ kind: "codex", model: null, agentProbe: [codex], init: { model: "gpt-5.6-terra" } }))).toEqual(["low", "medium", "high"]);

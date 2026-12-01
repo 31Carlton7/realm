@@ -670,6 +670,10 @@ describe("how it runs", () => {
     expect(lit()).toEqual(["mp-track-facets", "mp-track-flow", "mp-track-core", "mp-track-shine"]);
     expect(track()).toHaveAttribute("data-effort", "max");
     cleanup();
+    mount({ effort: { levels: [...HEAVY, { id: "ultra", label: "Ultra" }], value: "ultra", defaultId: "high", onChange: () => {} } });
+    expect(lit()).toEqual(["mp-track-facets", "mp-track-flow", "mp-track-core", "mp-track-shine"]);
+    expect(track()).toHaveAttribute("data-effort", "ultra");
+    cleanup();
     mount({ effort: { levels: HEAVY, value: "high", defaultId: "high", onChange: () => {} } });
     expect(lit()).toEqual([]);
     cleanup();

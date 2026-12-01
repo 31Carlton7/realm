@@ -58,7 +58,7 @@ export type AccountControl = {
 /** The levels Realm's light answers to — the track's field, the knob's shine, the chip's pass. Below
  *  these it stays out of the way entirely: a treatment every level wore would say nothing about the
  *  one that was picked. */
-export const HEAVY_EFFORTS = new Set(["xhigh", "max"]);
+export const HEAVY_EFFORTS = new Set(["xhigh", "max", "ultra"]);
 
 /** Whether the app is holding its motion still: the reader asked (`prefers-reduced-motion`, which the
  *  app's own Reduce motion setting drives), or Low power is on. A moment that cannot play is not

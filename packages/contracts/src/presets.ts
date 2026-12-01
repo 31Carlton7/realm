@@ -113,7 +113,13 @@ export const AGENT_MODELS = {
   "acp:hermes": [],
   fake: [{ id: "fake", label: "Fake" }],
 } as const satisfies Record<import("./entities").AgentKind, readonly AgentModel[]>;
-export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
+/** Every reasoning level a harness names, lowest first: where one level sits against another (a
+ *  teammate's effort going down, say). What a model offers comes from its CLI, never from this. Codex
+ *  lists `ultra` above `max` ("Maximum reasoning with automatic task delegation"). */
+export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max", "ultra"] as const;
+/** The levels Claude Code takes: the SDK's `EffortLevel` and the `supportedEffortLevels` it reports
+ *  (CLI 2.1.333). Its "ultra" is `ultracode`, a session setting beside the level, not a level. */
+export const CLAUDE_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 /**
  * Agent kinds a user can pick — the palette's one-shot entries and the prompter's agent chip.
  *
