@@ -72,7 +72,7 @@ describe("how the CLI is run", () => {
   it("goes through npx by default, and through a binary when one is named", () => {
     // npx needs the network the first time and costs seconds every time, so an installed serve-sim
     // wins — and the env var is what a packaged build, or a test, points at something else.
-    expect(serveSimCommand({})).toEqual({ bin: "npx", prefix: ["--yes", "serve-sim@latest"] });
+    expect(serveSimCommand({})).toEqual({ bin: "npx", prefix: ["--yes", "serve-sim@0.1.49"] });
     expect(serveSimCommand({ REALM_SERVE_SIM_BIN: "/usr/local/bin/serve-sim" })).toEqual({ bin: "/usr/local/bin/serve-sim", prefix: [] });
     expect(serveSimCommand({ REALM_SERVE_SIM_BIN: "   " }).bin).toBe("npx");
   });
@@ -104,7 +104,7 @@ describe("the serve-sim binary npx has cached", () => {
     expect((await sim.start(UDID)).stream.streamUrl).toContain(UDID);
     await sim.kill(UDID);
     expect(calls).toEqual([
-      { bin: "npx", args: ["--yes", "--package", "serve-sim@latest", "--call", "command -v serve-sim"] },
+      { bin: "npx", args: ["--yes", "--package", "serve-sim@0.1.49", "--call", "command -v serve-sim"] },
       { bin: CACHED, args: ["--list", UDID] },
       { bin: CACHED, args: ["--detach", "-q", UDID] },
       { bin: CACHED, args: ["--kill", UDID] },
@@ -122,7 +122,7 @@ describe("the serve-sim binary npx has cached", () => {
     const { exec, calls } = fakeExec({ resolved: null });
     const sim = serveSim({}, fetch, exec);
     expect((await sim.find(UDID)).streamUrl).toContain(UDID);
-    expect(calls.at(-1)).toEqual({ bin: "npx", args: ["--yes", "serve-sim@latest", "--list", UDID] });
+    expect(calls.at(-1)).toEqual({ bin: "npx", args: ["--yes", "serve-sim@0.1.49", "--list", UDID] });
   });
 
   it("asks npx again when the cached binary has been cleared away, and still answers", async () => {
