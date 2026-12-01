@@ -46,7 +46,7 @@ export type ModelInfo = {
   /** Context window in tokens, or null when the catalog omits it. */
   context: number | null;
   /** Reasoning effort levels this model accepts, in the catalog's own order; `[]` for a model with
-   *  no reasoning axis at all. Realm shows its own EFFORT_LEVELS regardless — this is what tells the
+   *  no reasoning axis at all. Realm shows Claude's own levels regardless — this is what tells the
    *  user whether the level they pick is one the model has. */
   efforts: string[];
   /** The first sentence of the catalog's description, or null. Marketing prose, so it is only ever

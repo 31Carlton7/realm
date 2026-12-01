@@ -1765,8 +1765,9 @@ input.sb-space-name { flex: 1; }
 /* Each loop's period per level, kept here beside the heat they go with: tempos rather than the
    duration of a change, so they are not rungs of the motion ladder (§6), and XHigh's are slower. */
 .mp-track[data-effort="xhigh"] { --heat: .55; --mp-flow: 3.9s; --mp-drift: 9.8s; --mp-breath: 2s; --mp-turn: 2.5s; }
-.mp-track[data-effort="max"] { --heat: 1; --mp-flow: 2.8s; --mp-drift: 8s; --mp-breath: 1.6s; --mp-turn: 2s; }
-.mp-track[data-effort="xhigh"] .mp-track-fill, .mp-track[data-effort="max"] .mp-track-fill { overflow: hidden; isolation: isolate; }
+.mp-track[data-effort="max"], .mp-track[data-effort="ultra"] { --heat: 1; --mp-flow: 2.8s; --mp-drift: 8s; --mp-breath: 1.6s; --mp-turn: 2s; }
+.mp-track[data-effort="xhigh"] .mp-track-fill, .mp-track[data-effort="max"] .mp-track-fill, .mp-track[data-effort="ultra"] .mp-track-fill {
+  overflow: hidden; isolation: isolate; }
 .mp-track-facets, .mp-track-flow, .mp-track-core { position: absolute; pointer-events: none; }
 /* The facets: the mark's cube tiled, a light top over a mid left wall and a dark right wall as the
    mark draws them, faint enough to read as the glass's grain rather than as a pattern laid on it, and
@@ -1803,7 +1804,7 @@ input.sb-space-name { flex: 1; }
 @keyframes rl-core { from { opacity: .55; transform: scale(.82); } to { opacity: 1; transform: scale(1.05); } }
 /* The knob: the core's glow spilling past it, and a light going round it — the shimmer at the thumb.
    The ring is a conic arc masked to the knob's edge, so it turns as a `transform` and repaints nothing. */
-.mp-track[data-effort="xhigh"] .mp-track-knob, .mp-track[data-effort="max"] .mp-track-knob {
+.mp-track[data-effort="xhigh"] .mp-track-knob, .mp-track[data-effort="max"] .mp-track-knob, .mp-track[data-effort="ultra"] .mp-track-knob {
   box-shadow: 0 1px 2px #0000003d, 0 0 0 var(--hairline-w) #00000014,
     0 0 calc(12px * var(--heat)) calc(2px * var(--heat)) oklch(from var(--rl-accent) calc(l + .12) calc(c * .8) calc(h - 6) / calc(.65 * var(--heat))); }
 .mp-track-shine { position: absolute; inset: -3px; border-radius: 50%; pointer-events: none;
@@ -1871,7 +1872,7 @@ input.sb-space-name { flex: 1; }
   background-size: 250% 100%; background-position: 100% 0;
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
   animation: rl-chip-sweep var(--dur-move) var(--ease-out-strong); }
-.model-chip[data-sweep="max"] :is(.chip-label, .chip-effort) { animation-iteration-count: 2; }
+.model-chip[data-sweep="max"] :is(.chip-label, .chip-effort), .model-chip[data-sweep="ultra"] :is(.chip-label, .chip-effort) { animation-iteration-count: 2; }
 .model-chip[data-sweep="fast"] :is(.chip-label, .chip-effort) { animation-duration: var(--mp-moment); }
 .model-chip[data-sweep="fast"] .chip-fast { animation: rl-bolt-spark var(--mp-moment) ease-out; }
 @keyframes rl-chip-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
@@ -1889,7 +1890,8 @@ input.sb-space-name { flex: 1; }
     linear-gradient(90deg, transparent 38%, oklch(from var(--rl-accent) .96 .04 h / calc(.6 * var(--heat))) 50%, transparent 62%),
     linear-gradient(90deg, transparent 25%, oklch(from var(--rl-accent) calc(l + .1) c calc(h + 30) / calc(.6 * var(--heat))) 50%, transparent 75%); }
 .model-picker[data-eggs] .mp-track-facets { opacity: calc(.8 * var(--heat)); animation-timing-function: steps(6, end); }
-.model-picker[data-eggs] .mp-track[data-effort="max"] .mp-track-fill { animation: eggs-bloom 1.4s ease-in-out infinite alternate; }
+.model-picker[data-eggs] .mp-track[data-effort="max"] .mp-track-fill,
+.model-picker[data-eggs] .mp-track[data-effort="ultra"] .mp-track-fill { animation: eggs-bloom 1.4s ease-in-out infinite alternate; }
 @keyframes eggs-bloom {
   from { box-shadow: 0 0 0 0 oklch(from var(--rl-accent) l c h / 0); }
   to { box-shadow: 0 0 14px 1px oklch(from var(--rl-accent) calc(l + .1) c h / .45); }
@@ -1938,7 +1940,8 @@ input.sb-space-name { flex: 1; }
 :root[data-quiet] .mp-track-flow,
 :root[data-quiet] .mp-track-core,
 :root[data-quiet] .mp-track-shine,
-:root[data-quiet] .model-picker[data-eggs] .mp-track[data-effort="max"] .mp-track-fill { animation-play-state: paused !important; }
+:root[data-quiet] .model-picker[data-eggs] .mp-track[data-effort="max"] .mp-track-fill,
+:root[data-quiet] .model-picker[data-eggs] .mp-track[data-effort="ultra"] .mp-track-fill { animation-play-state: paused !important; }
 
 /* The ping is the exception to the pause: frozen mid-flight it leaves a static ring standing around
    the dot at whatever radius it had reached, which reads as a rendering fault rather than as a state.

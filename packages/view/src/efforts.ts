@@ -1,4 +1,4 @@
-import { AGENT_TAKES_EFFORT, EFFORT_LEVELS, fastSupportKey, type AgentKind, type MethodResult, type ModelInfo } from "@realm/contracts";
+import { AGENT_TAKES_EFFORT, CLAUDE_EFFORT_LEVELS, fastSupportKey, type AgentKind, type MethodResult, type ModelInfo } from "@realm/contracts";
 
 /**
  * The reasoning levels a model can be asked for, as the desktop's model picker offers them.
@@ -27,8 +27,8 @@ const choicesOf = (ids: readonly string[]): EffortChoice[] => ids.map((id) => ({
  * The reasoning levels worth offering for the model a session asks for, from whoever can say:
  *
  * - **Claude** — the levels Claude Code said this model takes (`MODEL_EFFORTS_KEY`, filed off a
- *   session's `supportedModels()`), and until one has, Realm's levels narrowed to the public catalog's
- *   list for the model. The SDK documents `high` as the default.
+ *   session's `supportedModels()`), and until one has, the levels Claude Code takes narrowed to the
+ *   public catalog's list for the model. The SDK documents `high` as the default.
  * - **Codex** — the model's own `supportedReasoningEfforts` and `defaultReasoningEffort`, off the probe's
  *   catalog; the default row reads the model the catalog marks as default.
  * - **An ACP agent** — its `thought_level` option: this session's own (`init`) once it has booted, the
@@ -53,8 +53,8 @@ export function effortOptions({ kind, model, agentProbe, info, remembered, init 
   if (kind === "claude") {
     const said = remembered[fastSupportKey(kind, model)];
     const listed = new Set(info?.efforts ?? []);
-    const narrowed = EFFORT_LEVELS.filter((l) => listed.has(l));
-    const levels = said ?? (narrowed.length > 0 ? narrowed : [...EFFORT_LEVELS]);
+    const narrowed = CLAUDE_EFFORT_LEVELS.filter((l) => listed.has(l));
+    const levels = said ?? (narrowed.length > 0 ? narrowed : [...CLAUDE_EFFORT_LEVELS]);
     return { levels: choicesOf(levels), defaultId: levels.includes("high") ? "high" : null };
   }
   const probe = agentProbe.find((p) => p.kind === kind);

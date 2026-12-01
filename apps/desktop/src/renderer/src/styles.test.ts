@@ -5352,6 +5352,8 @@ describe("the model picker's light and its fast-mode moment", () => {
   it("answers a chosen heavy level, scaled by --heat, and draws in the live accent alone", () => {
     expect(bodiesFor('.mp-track[data-effort="xhigh"]').join(" ")).toContain("--heat: .55");
     expect(bodiesFor('.mp-track[data-effort="max"]').join(" ")).toContain("--heat: 1");
+    expect(bodiesFor('.mp-track[data-effort="ultra"]').join(" ")).toContain("--heat: 1");
+    expect(bodiesFor('.mp-track[data-effort="ultra"] .mp-track-knob').join(" ")).toContain("var(--heat)");
     // Hue is not free (theme/grain.ts): every colour in the light is the accent moved, never a hue
     // somebody picked — so it is the theme's own light at every palette.
     for (const sel of [...LIGHT, ".mp-track-glint"]) {

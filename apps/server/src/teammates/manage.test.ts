@@ -161,6 +161,17 @@ describe("teammate_update", () => {
     expect(app.team.list(spaceId).find((t) => t.handle === "scout")?.effort).toBe("low");
   });
 
+  it("ranks Codex's ultra above max: raising to it needs no card, and leaving it shows one", async () => {
+    const { spaceId, make, captain } = await boot();
+    make("Scout", { effort: "max" });
+    await say(captain, "teammate_update", { to: "scout", effort: "ultra" });
+    expect((await answered(captain.homeSessionId!)).content).toBe("Changed @scout: effort max → ultra.");
+    expect(cards(captain.homeSessionId!)).toEqual([]);
+    await say(captain, "teammate_update", { to: "scout", effort: "max" });
+    expect((await answerCard(captain.homeSessionId!, "deny")).title).toBe("Change @scout: effort ultra → max — this LOWERS its effort");
+    expect(app.team.list(spaceId).find((t) => t.handle === "scout")?.effort).toBe("ultra");
+  });
+
   it("refuses in a turn a teammate's message started, and changes nothing", async () => {
     const { make, captain } = await boot();
     const ops = make("Ops", { permissionMode: "bypassPermissions" });
