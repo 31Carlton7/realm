@@ -113,7 +113,7 @@ describe("RealmKeys", () => {
   it("sends the timings, the held key and only the chords somebody registered", () => {
     const { keys, lastConfig } = setup();
     keys.setDoubleTap(true);
-    expect(lastConfig()).toEqual({ doubleTap: true, command: "left", maxHold: 0.25, maxGap: 0.3, hold: "fn", chords: [], reportHold: false });
+    expect(lastConfig()).toEqual({ doubleTap: true, doubleTapKey: "left", maxHold: 0.25, maxGap: 0.3, hold: "fn", chords: [], reportHold: false });
 
     keys.setHoldKey("rightCommand");
     const giveBack = keys.registerChord("L", () => {});
@@ -124,14 +124,18 @@ describe("RealmKeys", () => {
     expect(lastConfig().chords).toEqual([CHORD_KEY_CODES.Space]);
   });
 
-  it("sends the Command key the double-tap is read on, Left until it is changed", () => {
+  it("sends the key the double-tap is read on, Left Command until it is changed", () => {
     const { keys, helpers, lastConfig } = setup();
     keys.setDoubleTap(true);
-    expect(lastConfig().command).toBe("left");
-    keys.setCommandSide("right");
-    expect(lastConfig().command).toBe("right");
-    keys.setCommandSide("either");
-    expect(lastConfig().command).toBe("either");
+    expect(lastConfig().doubleTapKey).toBe("left");
+    keys.setDoubleTapKey("right");
+    expect(lastConfig().doubleTapKey).toBe("right");
+    keys.setDoubleTapKey("either");
+    expect(lastConfig().doubleTapKey).toBe("either");
+    for (const key of ["leftOption", "rightOption", "leftControl", "rightControl"] as const) {
+      keys.setDoubleTapKey(key);
+      expect(lastConfig().doubleTapKey).toBe(key);
+    }
     expect(helpers).toHaveLength(1);
   });
 
@@ -366,16 +370,21 @@ describe.runIf(swiftc)("what the helper decides", () => {
   }, 120_000);
 
   type Decision = { swallow: boolean; out: { t: string; code?: number; down?: boolean }[] };
-  const config = (over: object = {}) => JSON.stringify({ doubleTap: true, command: "either", maxHold: 0.25, maxGap: 0.3, hold: "fn", chords: [], reportHold: false, ...over });
+  const config = (over: object = {}) => JSON.stringify({ doubleTap: true, doubleTapKey: "either", maxHold: 0.25, maxGap: 0.3, hold: "fn", chords: [], reportHold: false, ...over });
   /** Every event's decision, in order. Config lines print nothing. */
   const decide = (lines: string[]): Decision[] =>
     execFileSync(bin, ["decide"], { input: `${lines.join("\n")}\n`, encoding: "utf8" }).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
   const doubleTaps = (events: string[], over: object = {}) =>
     decide([config(over), ...events]).filter((d) => d.out.some((o) => o.t === "doubleTap")).length;
 
-  /** A Command key down at `t` and up `held` later. */
+  /** What each modifier's own key sets while it is down alone. */
+  const DOWN: Record<number, number> = {
+    [KEY.leftCommand]: LEFT_COMMAND, [KEY.rightCommand]: RIGHT_COMMAND, [KEY.leftOption]: LEFT_OPTION,
+    [KEY.rightOption]: RIGHT_OPTION, [KEY.leftControl]: LEFT_CONTROL, [KEY.rightControl]: RIGHT_CONTROL,
+  };
+  /** A modifier key down at `t` and up `held` later. */
   const tap = (t: number, key = KEY.leftCommand, held = 0.06) => [
-    `flags ${t} ${key} ${key === KEY.leftCommand ? LEFT_COMMAND : RIGHT_COMMAND}`,
+    `flags ${t} ${key} ${DOWN[key]}`,
     `flags ${(t + held).toFixed(3)} ${key} ${NONE}`,
   ];
   /** Command held round one other key: Command-C, Command-Tab. */
@@ -407,27 +416,64 @@ describe.runIf(swiftc)("what the helper decides", () => {
       });
 
       it("Left: two taps of Left Command fire, and Right Command opens nothing", () => {
-        expect(doubleTaps(left, { command: "left" })).toBe(1);
-        expect(doubleTaps(right, { command: "left" })).toBe(0);
-        expect(doubleTaps(mixed, { command: "left" })).toBe(0);
+        expect(doubleTaps(left, { doubleTapKey: "left" })).toBe(1);
+        expect(doubleTaps(right, { doubleTapKey: "left" })).toBe(0);
+        expect(doubleTaps(mixed, { doubleTapKey: "left" })).toBe(0);
       });
 
       it("Right: two taps of Right Command fire, and Left Command opens nothing", () => {
-        expect(doubleTaps(right, { command: "right" })).toBe(1);
-        expect(doubleTaps(left, { command: "right" })).toBe(0);
-        expect(doubleTaps(mixed, { command: "right" })).toBe(0);
+        expect(doubleTaps(right, { doubleTapKey: "right" })).toBe(1);
+        expect(doubleTaps(left, { doubleTapKey: "right" })).toBe(0);
+        expect(doubleTaps(mixed, { doubleTapKey: "right" })).toBe(0);
       });
 
       it("a tap of the other key between two of the chosen one ends the pair", () => {
         const between = [...tap(0), ...tap(0.12, KEY.rightCommand), ...tap(0.24)];
-        expect(doubleTaps(between, { command: "left" })).toBe(0);
-        expect(doubleTaps([...between, ...tap(0.36)], { command: "left" })).toBe(1);
+        expect(doubleTaps(between, { doubleTapKey: "left" })).toBe(0);
+        expect(doubleTaps([...between, ...tap(0.36)], { doubleTapKey: "left" })).toBe(1);
       });
 
       it("follows a new choice from main at once", () => {
         const again = [...tap(1, KEY.rightCommand), ...tap(1.18, KEY.rightCommand)];
-        const fired = decide([config({ command: "left" }), ...right, config({ command: "right" }), ...again]).map((d) => d.out.length);
+        const fired = decide([config({ doubleTapKey: "left" }), ...right, config({ doubleTapKey: "right" }), ...again]).map((d) => d.out.length);
         expect(fired).toEqual([0, 0, 0, 0, 0, 0, 0, 1]);
+      });
+    });
+
+    describe("on each key Settings offers", () => {
+      const MODIFIER_KEYS = {
+        leftCommand: KEY.leftCommand, rightCommand: KEY.rightCommand, leftOption: KEY.leftOption,
+        rightOption: KEY.rightOption, leftControl: KEY.leftControl, rightControl: KEY.rightControl,
+      };
+      const CHOICES = { left: "leftCommand", right: "rightCommand", leftOption: "leftOption", rightOption: "rightOption", leftControl: "leftControl", rightControl: "rightControl" } as const;
+      const twice = (key: number) => [...tap(0, key), ...tap(0.18, key)];
+
+      for (const [doubleTapKey, chosen] of Object.entries(CHOICES)) {
+        it(`${doubleTapKey}: fires on two taps of ${chosen} and of no other modifier`, () => {
+          for (const [name, key] of Object.entries(MODIFIER_KEYS)) {
+            expect(doubleTaps(twice(key), { doubleTapKey }), `${name} twice`).toBe(name === chosen ? 1 : 0);
+          }
+        });
+      }
+
+      it("either: fires on two taps of either Command key and of no other modifier", () => {
+        for (const [name, key] of Object.entries(MODIFIER_KEYS)) {
+          expect(doubleTaps(twice(key), { doubleTapKey: "either" }), `${name} twice`).toBe(name.endsWith("Command") ? 1 : 0);
+        }
+      });
+
+      it("a tap of the same modifier on the other side between two taps ends the pair", () => {
+        const between = [...tap(0, KEY.rightControl), ...tap(0.12, KEY.leftControl), ...tap(0.24, KEY.rightControl)];
+        expect(doubleTaps(between, { doubleTapKey: "rightControl" })).toBe(0);
+        expect(doubleTaps([...between, ...tap(0.36, KEY.rightControl)], { doubleTapKey: "rightControl" })).toBe(1);
+      });
+
+      it("does not fire on Right Option held round a key, as typing an accent does", () => {
+        const accent = [
+          `flags 0 ${KEY.rightOption} ${RIGHT_OPTION}`, `down 0.03 ${KEY.c} ${RIGHT_OPTION}`, `up 0.04 ${KEY.c} ${RIGHT_OPTION}`,
+          `flags 0.06 ${KEY.rightOption} ${NONE}`,
+        ];
+        expect(doubleTaps([...accent, ...tap(0.18, KEY.rightOption)], { doubleTapKey: "rightOption" })).toBe(0);
       });
     });
 

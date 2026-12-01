@@ -4,7 +4,7 @@
  *   node apps/desktop/scripts/realm-keys-live.mjs taps       the helper alone, on real event taps
  *   node apps/desktop/scripts/realm-keys-live.mjs app        the built app: a double-tap opens the quick chat panel
  *   node apps/desktop/scripts/realm-keys-live.mjs settings   captures of Settings ▸ Keys ▸ From anywhere
- *   node apps/desktop/scripts/realm-keys-live.mjs sides      the built app: which Command key opens the quick chat
+ *   node apps/desktop/scripts/realm-keys-live.mjs sides      the built app: which modifier opens the quick chat
  *   node apps/desktop/scripts/realm-keys-live.mjs hold       the built app: Try it sees Right Control once it is chosen
  *
  * Whether a session tap delivers an event, whether returning nil keeps it from the next tap, and
@@ -135,7 +135,7 @@ async function tapsRun(title, steps, { swallow = false } = {}) {
         check(`${title}: ${step.as}`, JSON.stringify(installed) === JSON.stringify(step.installed), installed);
         continue;
       }
-      if (step.config) { child.stdin.write(`${JSON.stringify({ doubleTap: true, command: "either", maxHold: 0.25, maxGap: 0.3, hold: "fn", chords: [], reportHold: false, ...step.config })}\n`); await sleep(100); continue; }
+      if (step.config) { child.stdin.write(`${JSON.stringify({ doubleTap: true, doubleTapKey: "either", maxHold: 0.25, maxGap: 0.3, hold: "fn", chords: [], reportHold: false, ...step.config })}\n`); await sleep(100); continue; }
       const from = said.seen.length;
       const { reached, slowestMs } = await proofTool.run(step.scenario);
       const heard = said.seen.slice(from);
@@ -441,7 +441,7 @@ async function settingsPart() {
   }
 }
 
-/* ── sides: which Command key opens the quick chat ───────────────────────────────────────── */
+/* ── sides: which modifier opens the quick chat ──────────────────────────────────────────── */
 
 /**
  * The app's helper for `sides`: no tap. Each batch of events this script writes to `say`, ending in a
@@ -482,17 +482,26 @@ setInterval(() => {
 }, 100);
 `;
 
-const NO_FLAGS = 0x100, LEFT_FLAGS = 0x100008, RIGHT_FLAGS = 0x100010;
-const KEYCODE = { left: 55, right: 54 };
+const NO_FLAGS = 0x100;
+/** Each modifier's key code, and the flags it sets while it is down alone. */
+const MODIFIERS = {
+  leftCommand: [55, 0x100008], rightCommand: [54, 0x100010], leftOption: [58, 0x80020],
+  rightOption: [61, 0x80040], leftControl: [59, 0x40001], rightControl: [62, 0x42000],
+};
+const MODIFIER_NAME = {
+  leftCommand: "Left Command", rightCommand: "Right Command", leftOption: "Left Option",
+  rightOption: "Right Option", leftControl: "Left Control", rightControl: "Right Control",
+};
 /** Seconds on the decider's clock: each pair starts well clear of the last, so no two pair up. */
 let clock = 0;
-/** Two taps of `first` then `second` (left or right), 120 ms apart, as a keyboard sends them. */
+/** Two taps of `first` then `second` (MODIFIERS' names), 120 ms apart, as a keyboard sends them. */
 function pair(first, second = first) {
   clock += 10;
   const lines = [];
   for (const [i, key] of [first, second].entries()) {
     const t = clock + i * 0.18;
-    lines.push(`flags ${t.toFixed(3)} ${KEYCODE[key]} ${key === "left" ? LEFT_FLAGS : RIGHT_FLAGS}`, `flags ${(t + 0.06).toFixed(3)} ${KEYCODE[key]} ${NO_FLAGS}`);
+    const [code, flags] = MODIFIERS[key];
+    lines.push(`flags ${t.toFixed(3)} ${code} ${flags}`, `flags ${(t + 0.06).toFixed(3)} ${code} ${NO_FLAGS}`);
   }
   fs.appendFileSync(path.join(tools, "say"), `${lines.join("\n")}\nend\n`);
 }
@@ -501,13 +510,14 @@ const lastConfig = () => {
   const lines = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
   return lines.length ? JSON.parse(lines.at(-1)) : null;
 };
-const lastCommand = () => lastConfig()?.command ?? null;
+const lastDoubleTapKey = () => lastConfig()?.doubleTapKey ?? null;
 
-/** A pair, and whether it opened the panel. One that did is put away again by the same pair. */
-async function opens(app, first, second = first) {
+/** A pair, and whether it opened the panel. `whileOpen` runs with the panel up; the same pair puts it away again. */
+async function opens(app, first, second = first, whileOpen = null) {
   pair(first, second);
   const opened = await until(() => panelVisible(app), 15_000, "the quick chat panel").then(() => true, () => false);
   if (!opened) return false;
+  if (whileOpen) await whileOpen();
   pair(first, second);
   await until(async () => !(await panelVisible(app)), 5000, "the panel to be put away");
   return true;
@@ -519,10 +529,28 @@ async function staysShut(app, first, second = first) {
   return !(await panelVisible(app));
 }
 
-const sideRadio = (value) => `document.querySelector('input[name="settings-double-tap-side"][value="${value}"]')`;
-async function chooseSide(app, value) {
-  await app.page.eval(`${sideRadio(value)}.click(); true`);
-  await until(async () => lastCommand() === value, 5000, `main to send ${value}`);
+const keyMenu = `document.querySelector('select[aria-label="Key to double-tap"]')`;
+async function chooseKey(app, value) {
+  await app.page.eval(`(() => {
+    const menu = ${keyMenu};
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(menu, ${JSON.stringify(value)});
+    menu.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  })()`);
+  await until(async () => lastDoubleTapKey() === value, 5000, `main to send ${value}`);
+}
+
+/** The panel's own page, as a PNG: the window is see-through in quiet mode, its page is not. */
+async function shootPanel(app, file) {
+  // The inspector's require is not in scope inside a function, so it is handed in.
+  const size = await app.main.eval(`(async (require) => {
+    const panel = require("electron").BrowserWindow.getAllWindows().find((w) => !w.isResizable());
+    const image = await panel.webContents.capturePage();
+    require("node:fs").writeFileSync(${JSON.stringify(file)}, image.toPNG());
+    return image.getSize();
+  })(require)`);
+  console.log(`SHOT ${file} ${JSON.stringify(size)}`);
+  return file;
 }
 
 async function sidesPart() {
@@ -553,41 +581,48 @@ async function sidesPart() {
 
 async function sidesOnFreshHome(app) {
   await throughOnboarding(app.page);
-  await until(async () => lastCommand() !== null, 10_000, "main to configure the helper");
-  check("fresh home: main asks the helper for Left Command", lastCommand() === "left", { command: lastCommand() });
-  check("fresh home: a double-tap of Left Command opens the quick chat", await opens(app, "left"));
-  check("fresh home: a double-tap of Right Command opens nothing", await staysShut(app, "right"));
-  check("fresh home: Left then Right opens nothing", await staysShut(app, "left", "right"));
+  await until(async () => lastDoubleTapKey() !== null, 10_000, "main to configure the helper");
+  check("fresh home: main asks the helper for Left Command", lastDoubleTapKey() === "left", { doubleTapKey: lastDoubleTapKey() });
+  check("fresh home: a double-tap of Left Command opens the quick chat", await opens(app, "leftCommand"));
+  check("fresh home: a double-tap of Right Command opens nothing", await staysShut(app, "rightCommand"));
+  check("fresh home: Left then Right opens nothing", await staysShut(app, "leftCommand", "rightCommand"));
 
   await openKeysSettings(app);
-  check("Settings shows Left Command chosen", await app.page.eval(`${sideRadio("left")}.checked`));
-  const want = { left: { left: true, right: false }, right: { left: false, right: true }, either: { left: true, right: true } };
-  for (const side of ["right", "either", "left"]) {
-    await chooseSide(app, side);
-    for (const key of ["left", "right"]) {
+  check("Settings shows Left Command chosen", await app.page.eval(`${keyMenu}.value === "left"`));
+  /** Each choice in Settings, and the modifiers whose double-tap it opens the quick chat on. */
+  const opensOn = {
+    right: ["rightCommand"], either: ["leftCommand", "rightCommand"], leftOption: ["leftOption"], rightOption: ["rightOption"],
+    leftControl: ["leftControl"], rightControl: ["rightControl"], left: ["leftCommand"],
+  };
+  const glyph = (choice) => (choice.endsWith("Option") ? "⌥⌥" : choice.endsWith("Control") ? "⌃⌃" : "⌘⌘");
+  for (const [choice, keys] of Object.entries(opensOn)) {
+    await chooseKey(app, choice);
+    for (const key of Object.keys(MODIFIERS)) {
+      const want = keys.includes(key);
       const seenBefore = (await tryRow(app.page))[0];
-      const opened = want[side][key] ? await opens(app, key) : !(await staysShut(app, key));
+      const shot = want && choice === "rightControl" ? () => shootPanel(app, path.join(out, "panel-open-right-control.png")) : null;
+      const opened = want ? await opens(app, key, key, shot) : !(await staysShut(app, key));
       await sleep(300);
       const seenAfter = (await tryRow(app.page))[0];
-      check(`chosen ${side}: a double-tap of ${key === "left" ? "Left" : "Right"} Command ${want[side][key] ? "opens" : "does not open"} the quick chat, and Try it ${want[side][key] ? "shows it" : "shows nothing"}`,
-        opened === want[side][key] && seenAfter === (want[side][key] ? "⌘⌘Seen" : seenBefore), { opened, seenBefore, seenAfter });
+      check(`chosen ${choice}: a double-tap of ${MODIFIER_NAME[key]} ${want ? "opens" : "does not open"} the quick chat, and Try it ${want ? "shows it" : "shows nothing"}`,
+        opened === want && seenAfter === (want ? `${glyph(choice)}Seen` : seenBefore), { opened, seenBefore, seenAfter });
     }
-    if (side === "either") check("chosen either: Left then Right opens the quick chat", await opens(app, "left", "right"));
+    if (choice === "either") check("chosen either: Left then Right opens the quick chat", await opens(app, "leftCommand", "rightCommand"));
     const rows = await app.page.eval(`[...document.querySelectorAll('[data-setting="double-tap-side"], [data-setting="keys-try"]')].map((el) => el.innerText.replace(/\\s+/g, ' ').trim())`);
-    results.push({ name: `rows with ${side} chosen`, ok: true, detail: rows });
-    console.log(`ROWS ${side} ${JSON.stringify(rows)}`);
+    results.push({ name: `rows with ${choice} chosen`, ok: true, detail: rows });
+    console.log(`ROWS ${choice} ${JSON.stringify(rows)}`);
   }
 
   // The switch still turns the double-tap off and on, on the chosen key.
   await app.page.eval(`document.querySelector('[data-setting="double-tap-command"] input').click(); true`);
   await until(() => app.page.eval(`!document.querySelector('[data-setting="double-tap-command"] input').checked`), 3000, "the switch to read off");
   await sleep(300);
-  check("switch off: a double-tap of Left Command opens nothing", await staysShut(app, "left"));
+  check("switch off: a double-tap of Left Command opens nothing", await staysShut(app, "leftCommand"));
   await app.page.eval(`document.querySelector('[data-setting="double-tap-command"] input').click(); true`);
   await sleep(300);
-  check("switch on again: a double-tap of Left Command opens the quick chat", await opens(app, "left"));
+  check("switch on again: a double-tap of Left Command opens the quick chat", await opens(app, "leftCommand"));
 
-  // Captures of the new control: Plain and Glass, dark and light, on Left and on Either.
+  // Captures of the control: Plain and Glass, dark and light, on Left Command and on Right Control.
   const api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
   await app.page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
@@ -597,34 +632,39 @@ async function sidesOnFreshHome(app) {
     await until(() => app.page.eval(`!!document.querySelector('.composer, input[name="settings-page-tab"]')`), 20_000, "the window after a reload");
     await app.page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await openKeysSettings(app);
-    for (const side of ["left", "either"]) {
-      await chooseSide(app, side);
+    for (const choice of ["left", "rightControl"]) {
+      await chooseKey(app, choice);
       for (const mode of ["dark", "light"]) {
         await app.page.eval(`document.documentElement.dataset.mode = ${JSON.stringify(mode)}; true`);
         await sleep(350);
-        console.log(`SHOT ${await shoot(app, path.join(out, `double-tap-side-${side}-${look}-${mode}.png`), '[data-setting="double-tap-side"]', ".field")}`);
+        console.log(`SHOT ${await shoot(app, path.join(out, `double-tap-key-${choice}-${look}-${mode}.png`), '[data-setting="double-tap-side"]', ".field")}`);
       }
     }
   }
   api.close();
 }
 
-/** The migration on the built app: `home` as a home from before it, with the double-tap saved on. */
+/**
+ * The migration, then the built app: `home` as a home from before it, with the double-tap saved on.
+ * Migrations have landed since, and rewinding past them would run their ALTERs twice, so the
+ * migration's own statement is run here instead.
+ */
 async function sidesAfterMigration(home, env) {
   const { DatabaseSync } = await import("node:sqlite");
+  const { migrations } = await import(path.join(desktopRoot, "../server/src/db/migrations.ts"));
   const db = new DatabaseSync(path.join(home, "realm.db"));
-  db.exec(`DELETE FROM schema_version WHERE version = (SELECT MAX(version) FROM schema_version);
-    DELETE FROM settings WHERE key = 'keys.doubleTapSide';
+  db.exec(`DELETE FROM settings WHERE key = 'keys.doubleTapSide';
     INSERT INTO settings (key, value_json) VALUES ('keys.doubleTapCommand', 'true') ON CONFLICT(key) DO UPDATE SET value_json = 'true';`);
+  db.exec(migrations.find((m) => m.includes("'keys.doubleTapSide'")));
   db.close();
   fs.rmSync(path.join(tools, "configs"), { force: true });
   const again = await launchLiveApp({ name: "realm-keys-sides-again", inspect: true, env: { ...env, REALM_HOME: home } });
   try {
     await until(() => again.page.eval(`!!document.querySelector('.composer, input[name="settings-page-tab"]')`), 20_000, "the window");
-    await until(async () => lastCommand() !== null, 10_000, "main to configure the helper");
-    check("upgraded home that saved the double-tap on: main asks the helper for either key", lastCommand() === "either", { command: lastCommand() });
-    check("upgraded home: a double-tap of Right Command still opens the quick chat", await opens(again, "right"));
-    check("upgraded home: a double-tap of Left Command still opens the quick chat", await opens(again, "left"));
+    await until(async () => lastDoubleTapKey() !== null, 10_000, "main to configure the helper");
+    check("upgraded home that saved the double-tap on: main asks the helper for either key", lastDoubleTapKey() === "either", { doubleTapKey: lastDoubleTapKey() });
+    check("upgraded home: a double-tap of Right Command still opens the quick chat", await opens(again, "rightCommand"));
+    check("upgraded home: a double-tap of Left Command still opens the quick chat", await opens(again, "leftCommand"));
   } finally {
     await again.stop();
   }
