@@ -285,6 +285,55 @@ struct RealmMenuTests {
         #expect(shown.contains(delete.accessibilityFrame), "Delete at \(delete.accessibilityFrame), the card at \(shown)")
     }
 
+    /// Fork opened in a session's More grows the menu past its room, so the card goes over to its
+    /// scrolling copy of the rows: that copy shows Fork open too, with every agent under it.
+    @Test func aDisclosureStaysOpenWhenTheMenuOutgrowsItsRoom() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        window.rootViewController = UIViewController()
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; RealmMenuHost.shared.dismiss(fading: false) }
+        let agents = ["Claude", "Codex", "Cursor", "Gemini", "Grok", "Kimi", "Qwen", "Amp"]
+        RealmMenuHost.shared.haptic = {}
+        RealmMenuHost.shared.present(title: "More", anchor: CGRect(x: 350, y: 62, width: 44, height: 44), over: window) {
+            Section { Button("Find in session", systemImage: "text.magnifyingglass") {} }
+            Section {
+                Button("Changes", systemImage: "plusminus") {}
+                Button("Pull request", systemImage: "arrow.triangle.pull") {}
+            }
+            Section {
+                ForEach([RowAction.pin, .rename, .archive]) { action in
+                    Button(action.title, systemImage: action.symbol) {}
+                }
+                MenuDisclosure(title: "Fork", systemImage: RowAction.fork.symbol) {
+                    ForEach(agents, id: \.self) { Button("Fork onto \($0)") {} }
+                }
+                ForEach([RowAction.moveToSpace, .switchAgent]) { action in
+                    Button(action.title, systemImage: action.symbol) {}
+                }
+            }
+            Section { Button("Delete", systemImage: "trash", role: .destructive) {} }
+        }
+        let menu = try #require(RealmMenuHost.shared.window)
+        let controller = try #require(menu.rootViewController as? RealmMenuController)
+        controller.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        #expect(Self.scrollView(in: controller.host.view) == nil, "closed, the menu fits its room")
+
+        let fork = try #require(Self.elements(in: controller.host.view).first { $0.accessibilityLabel == "Fork" })
+        fork.accessibilityActivate()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        controller.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+
+        #expect(Self.scrollView(in: controller.host.view) != nil, "open, the menu outgrows its room and scrolls")
+        let labels = Self.elements(in: controller.host.view).compactMap(\.accessibilityLabel)
+        for agent in agents {
+            #expect(labels.contains("Fork onto \(agent)"), "\(agent) in \(labels)")
+        }
+    }
+
     static func scrollView(in view: UIView) -> UIScrollView? {
         if let scroll = view as? UIScrollView { return scroll }
         return view.subviews.lazy.compactMap { scrollView(in: $0) }.first

@@ -277,6 +277,9 @@ struct RealmMenuPanel<Content: View>: View {
     let close: MenuClose
     let content: Content
     @Environment(\.displayScale) private var displayScale
+    /// The rows opened under a disclosure. Kept here, above the fit, because the card draws its rows twice,
+    /// whole and scrolling: a row's own state would open only the copy that was tapped.
+    @State private var opened: Set<String> = []
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.menu, style: .continuous)
@@ -294,6 +297,7 @@ struct RealmMenuPanel<Content: View>: View {
         .toggleStyle(RealmMenuToggleStyle())
         .labelStyle(RealmMenuLabelStyle())
         .environment(\.realmMenuClose, close)
+        .environment(\.realmMenuOpened, $opened)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(title), menu")
         .accessibilityAddTraits(.isModal)
@@ -363,6 +367,8 @@ struct MenuColumn: Layout {
 extension EnvironmentValues {
     /// Puts away the menu a row is in; nil outside a Realm menu.
     @Entry var realmMenuClose: MenuClose?
+    /// The titles of the disclosures open in the menu a row is in; outside a Realm menu none opens.
+    @Entry var realmMenuOpened: Binding<Set<String>> = .constant([])
 }
 
 /// What puts one menu away. It is the same value for as long as the menu is up, so the rows that read it
@@ -505,13 +511,15 @@ struct MenuDisclosure<Rows: View>: View {
     let title: String
     let systemImage: String
     @ViewBuilder let rows: Rows
-    @State private var open = false
+    @Environment(\.realmMenuOpened) private var opened
     @ScaledMetric(relativeTo: .body) private var indent: CGFloat = 34
+
+    private var open: Bool { opened.wrappedValue.contains(title) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                open.toggle()
+                if open { opened.wrappedValue.remove(title) } else { opened.wrappedValue.insert(title) }
             } label: {
                 Label {
                     HStack {
