@@ -41,6 +41,7 @@ import { shareImage } from "./share-images";
 import { clearBrowserPartition, clearServiceWorkers, coverJpeg, createBrowserPane, governBrowserDownloads, shareSiteCookies, type BrowserPane, type DownloadPolicy } from "./browser-pane";
 import { labelAppProcesses, type AppProcessLabel } from "./app-metrics";
 import { refuseCapture } from "./capture-guard";
+import { sameOriginSimulatorInput } from "./simulator-origin";
 import { TranscriptHelper, VoiceHelper, voiceHelperPath } from "./voice-helper";
 import { viewNavigationAllowed } from "./app-views";
 import { BlockedDownloads, DownloadGovernor, SavedDownloads, retryBlockedDownload } from "./downloads";
@@ -2855,6 +2856,7 @@ app.whenReady().then(async () => {
     // phone's picture's (capture-guard.ts says why), and the browser partition refuses the same. The
     // microphone is dictation's, and only Realm's own page may ask for it.
     refuseCapture(session.defaultSession, isRealmPage);
+    sameOriginSimulatorInput(session.defaultSession, isRealmPage);
     installMenu();
     startBackdropState();
     // Before the first window, so the chosen icon is the one the Dock bounces.
