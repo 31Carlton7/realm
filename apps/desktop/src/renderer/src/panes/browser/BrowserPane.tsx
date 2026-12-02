@@ -821,11 +821,11 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       <div className="browser-chrome">
         <button className="icon-btn" aria-label="Back" title="Back — right-click for the pages behind this one"
           disabled={!state?.canGoBack} onClick={() => nav("back")} onContextMenu={historyMenu("back")}>
-          <Icon name="chevronLeft" size={14} />
+          <Icon name="chevronLeft" size={16} />
         </button>
         <button className="icon-btn" aria-label="Forward" title="Forward — right-click for the pages ahead of this one"
           disabled={!state?.canGoForward} onClick={() => nav("forward")} onContextMenu={historyMenu("forward")}>
-          <Icon name="chevronRight" size={14} />
+          <Icon name="chevronRight" size={16} />
         </button>
         {state?.loading ? (
           <button className="icon-btn" aria-label="Stop" title="Stop" onClick={() => nav("stop")}>
@@ -833,7 +833,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
           </button>
         ) : (
           <button className="icon-btn" aria-label="Reload" title="Reload" disabled={!hasUrl} onClick={() => nav("reload")}>
-            <Icon name="reload" size={14} />
+            <Icon name="reload" size={16} />
           </button>
         )}
         {/* Inline, like every other control here: the native view composites over this pane's
@@ -841,20 +841,21 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         <button className="icon-btn browser-pick" aria-label="Pick an element" aria-pressed={picker.mode === "pick"}
           title="Pick an element to send to the prompter"
           disabled={picker.mode === "design" || (!showsPage && !picker.armed)} onClick={() => { void picker.toggle(); }}>
-          <Icon name="target" size={14} />
+          <Icon name="targetOutline" size={16} />
         </button>
         <button className="icon-btn" type="button" aria-label="Design mode" title="Design mode"
           aria-pressed={!!design || picker.mode === "design"} disabled={!showsPage || picker.mode === "pick" || annotate.armed}
-          onClick={pickForDesign}><Icon name="select" size={14} /></button>
+          onClick={pickForDesign}><Icon name="designPick" size={16} /></button>
         {/* The picker kept armed: pins stay on the page until Send, and the page's own toolbar is
             where they are counted and sent — this button only says the mode is on, and ends it. */}
         <button className="icon-btn browser-annotate" aria-label="Annotate" aria-pressed={annotate.armed}
           title="Annotate: pin elements on the page, then send them together"
           disabled={!showsPage && !annotate.armed} onClick={() => { void annotate.toggle(); }}>
-          <Icon name="pin" size={14} />
+          <Icon name="pin" size={16} />
         </button>
         <form className="browser-address" data-loading={state?.loading || undefined}
           onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+          <Icon name="globe2" size={16} className="browser-address-icon" />
           <input ref={inputRef} aria-label="Address" placeholder="Enter a URL"
             role="combobox" aria-autocomplete="list" aria-expanded={suggest.rows.length > 0}
             aria-controls={suggest.rows.length > 0 ? suggestId : undefined}
@@ -892,7 +893,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         <button className="icon-btn browser-more" aria-label="More" data-on={menuOpen || undefined}
           title="More: find, print, zoom, screenshot, downloads, history"
           onClick={(e) => { void openMenu(e); }}>
-          <Icon name="more" size={14} />
+          <Icon name="more" size={16} />
         </button>
       </div>
       {/* Under the field it belongs to and ABOVE the view, pushing the page down while it is up —
@@ -914,7 +915,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
                 </>
               ) : (
                 <>
-                  <Icon name="search" size={12} />
+                  <Icon name="search" size={16} />
                   <span className="browser-suggest-title">Search the web for “{row.query}”</span>
                 </>
               )}

@@ -29,10 +29,10 @@ export const SETTINGS_GROUPS: readonly { label: string; tabs: readonly { id: Set
     { id: "devices", label: "Devices", icon: "simulator" },
     { id: "dictation", label: "Dictation", icon: "mic" },
   ] },
-  { label: "Engines", tabs: [{ id: "engines", label: "Engines", icon: "cpu" }, { id: "usage", label: "Usage", icon: "gauge" }, { id: "ram", label: "RAM", icon: "ram" }] },
+  { label: "Engines", tabs: [{ id: "engines", label: "Engines", icon: "cpu" }, { id: "usage", label: "Usage", icon: "settingsUsage" }, { id: "ram", label: "RAM", icon: "settingsRam" }] },
   { label: "Browser", tabs: [{ id: "signins", label: "Passwords", icon: "key" }] },
-  { label: "Computer", tabs: [{ id: "permissions", label: "Permissions", icon: "shield" }, { id: "computer-use", label: "Computer use", icon: "pointer" }] },
-  { label: "Data", tabs: [{ id: "import", label: "Import", icon: "inboxDownload" }, { id: "archived", label: "Archived", icon: "archive" }, { id: "storage", label: "Storage", icon: "database" }] },
+  { label: "Computer", tabs: [{ id: "permissions", label: "Permissions", icon: "shieldCheck" }, { id: "computer-use", label: "Computer use", icon: "pointer" }] },
+  { label: "Data", tabs: [{ id: "import", label: "Import", icon: "settingsImport" }, { id: "archived", label: "Archived", icon: "settingsArchived" }, { id: "storage", label: "Storage", icon: "settingsStorage" }] },
 ];
 
 /**
