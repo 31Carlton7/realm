@@ -446,7 +446,7 @@ private struct ReviewItemView: View {
             }
             if let title = item.title, !title.isEmpty {
                 Text(title)
-                    .font(.headline)
+                    .font(.body)
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
             }
@@ -596,8 +596,7 @@ private struct DecisionDock: View {
         .padding(Radius.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
-        .shadow(color: .black.opacity(floating ? 0.08 : 0), radius: 2, y: 1)
-        .shadow(color: .black.opacity(floating ? 0.12 : 0), radius: 18, y: 8)
+        .floatingLift(floating)
         .padding(.horizontal, floating ? 12 : 0)
         .padding(.bottom, floating ? 8 : 0)
     }

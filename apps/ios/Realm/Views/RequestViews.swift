@@ -50,7 +50,7 @@ struct RequestCard: View {
             }
             if let title = Self.title(request) {
                 Text(title)
-                    .font(.headline)
+                    .font(.body)
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
@@ -247,10 +247,7 @@ struct WaitingDock: View {
                 .clipShape(shape)
         }
         .background(Fill.card, in: shape)
-        // One shadow, the card's: without the group every pill and word on it casts its own.
-        .compositingGroup()
-        .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
-        .shadow(color: .black.opacity(0.12), radius: 18, y: 8)
+        .floatingLift()
         .sheet(isPresented: $answering) {
             let stored = model.store.drafts[request.requestId]
             QuestionSheet(draft: stored ?? QuestionDefaults.applied(to: model.store.draft(for: request, in: sessionId)),
@@ -288,7 +285,7 @@ struct WaitingDock: View {
             // Cut short at the ordinary sizes, where the card stays a few lines tall; whole at the
             // accessibility ones, where three lines hold a few words.
             Text(headline)
-                .font(.headline)
+                .font(.body)
                 .foregroundStyle(Palette.ink)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -622,7 +619,7 @@ private struct QuestionSection: View {
                         .foregroundStyle(Palette.ink2)
                 }
                 Text(question.question)
-                    .font(.headline)
+                    .font(.body)
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 if let detail = question.detail, !detail.isEmpty {

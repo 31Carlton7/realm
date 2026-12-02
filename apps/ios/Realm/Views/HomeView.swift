@@ -521,7 +521,7 @@ struct ProfileTitle: View {
         VStack(spacing: 1) {
             HStack(spacing: 4) {
                 Text(name)
-                    .font(.headline)
+                    .font(.body)
                     .foregroundStyle(Palette.ink)
                 Image(systemName: "chevron.down")
                     .font(.caption.weight(.bold))
@@ -805,7 +805,7 @@ struct SessionRowView: View {
                     HStack(spacing: 4) {
                         if row.pinned == true {
                             Image(systemName: "pin.fill")
-                                .font(.caption2)
+                                .font(.caption)
                                 .foregroundStyle(Palette.ink3)
                         }
                         TimelineView(.periodic(from: .now, by: 30)) { context in

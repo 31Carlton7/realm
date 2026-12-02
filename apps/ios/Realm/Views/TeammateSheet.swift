@@ -385,7 +385,7 @@ private struct ShapeChoices: View {
                 } label: {
                     TeammateMark(icon: TeammateIcon(shape: shape.rawValue, color: draft.color), size: 34)
                         .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(chosen ? Fill.bubble : Color.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(chosen ? Fill.bubble : Color.clear, in: RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

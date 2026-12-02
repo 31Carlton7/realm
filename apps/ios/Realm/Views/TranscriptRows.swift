@@ -306,7 +306,7 @@ private struct ToolGroupLine: View {
                 } label: {
                     Text(words)
                     Image(systemName: open ? "chevron.up" : "chevron.down")
-                        .font(.caption2.weight(.bold))
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(Palette.ink3)
                 }
             }
@@ -872,7 +872,7 @@ struct PlanCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Label("Plan", systemImage: "checklist")
-                    .font(.headline)
+                    .font(.body)
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: 8)
                 if !steps.isEmpty {
@@ -1171,7 +1171,7 @@ private struct FileTile: View {
                         .transition(.opacity)
                 } else {
                     Image(systemName: FileKind.symbol(file.path))
-                        .font(.title2)
+                        .font(.title3)
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(Palette.ink2)
                 }

@@ -64,7 +64,7 @@ struct PullRequestView: View {
                         .foregroundStyle(Palette.ink2)
                     HStack(spacing: 6) {
                         Text("\(pr.headOwner.map { "\($0):" } ?? "")\(pr.head)")
-                        Image(systemName: "arrow.right").font(.caption2).accessibilityLabel("into")
+                        Image(systemName: "arrow.right").font(.caption).accessibilityLabel("into")
                         Text(pr.base)
                     }
                     .mono(.caption)

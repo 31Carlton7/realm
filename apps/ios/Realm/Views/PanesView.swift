@@ -109,7 +109,7 @@ struct PaneRow: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: icon * 0.8, height: icon * 0.8)
-                        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.well, style: .continuous))
                 } else {
                     Image(systemName: glyph)
                         .symbolRenderingMode(.hierarchical)
@@ -244,7 +244,7 @@ struct BrowserViewer: View {
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: 1) {
                         Text(pane.name)
-                            .font(.headline)
+                            .font(.body)
                             .foregroundStyle(Palette.ink)
                         Text(PaneWords.browserLine(pane))
                             .font(.caption)
@@ -394,7 +394,7 @@ struct TerminalViewer: View {
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: 1) {
                         Text(pane.name)
-                            .font(.headline)
+                            .font(.body)
                             .foregroundStyle(Palette.ink)
                         Text(pane.detail)
                             .mono(.caption)

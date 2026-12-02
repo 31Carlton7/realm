@@ -421,7 +421,7 @@ private struct ChartChrome: ViewModifier {
                     AxisValueLabel {
                         if let number = value.as(Double.self) {
                             Text(unit.short(number))
-                                .font(.caption2)
+                                .font(.caption)
                                 .monospacedDigit()
                                 .foregroundStyle(Palette.ink3)
                         }
@@ -431,7 +431,7 @@ private struct ChartChrome: ViewModifier {
             .chartXAxis {
                 AxisMarks { _ in
                     AxisValueLabel()
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(Palette.ink2)
                 }
             }
@@ -593,7 +593,7 @@ struct CompareBlockView: View {
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(picked ? Palette.hover2 : Palette.hover, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(picked ? Palette.hover2 : Palette.hover, in: RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
                 .accessibilityElement(children: .combine)
             }
         }

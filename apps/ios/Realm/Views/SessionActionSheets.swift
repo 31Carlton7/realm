@@ -222,7 +222,7 @@ struct SwitchAgentSheet: View {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Switch to \(asking.name)?")
-                            .font(.headline)
+                            .font(.body)
                             .foregroundStyle(Palette.ink)
                         Text(note(for: asking))
                             .font(.subheadline)

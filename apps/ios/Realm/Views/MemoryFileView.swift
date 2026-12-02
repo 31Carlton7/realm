@@ -100,7 +100,7 @@ struct MemoryFileView: View {
     private func head(_ file: MemoryFile) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(file.title)
-                .font(.title2.weight(.semibold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
             Text("\(MemoryWords.place(source: file.source, folder: file.folder, index: file.index)) · Edited \(Ago.text(file.updatedAt, now: .now))")
@@ -249,7 +249,7 @@ private struct MemoryConfirm: View {
             }
         }
         .padding(14)
-        .background(Fill.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.menu, style: .continuous))
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
         .accessibilityElement(children: .contain)
@@ -303,7 +303,7 @@ struct MemoryEditor: View {
                     .padding(.horizontal, 16)
                     .accessibilityIdentifier("memory-editor-status")
                 TextEditor(text: $draft)
-                    .font(RealmType.mono(.callout))
+                    .font(RealmType.mono(.body))
                     .foregroundStyle(Palette.ink)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
@@ -465,7 +465,7 @@ struct NewMemorySheet: View {
             }
             Section(head: "Text") {
                 TextEditor(text: $text)
-                    .font(RealmType.mono(.callout))
+                    .font(RealmType.mono(.body))
                     .frame(minHeight: 180)
                     .scrollContentBackground(.hidden)
                     .listRowBackground(Fill.card)

@@ -16,16 +16,16 @@ enum RealmType {
     /// before the system scales it with the style.
     static func baseSize(_ style: Font.TextStyle) -> CGFloat {
         switch style {
-        case .largeTitle: 34
+        case .title: 34
         case .title: 28
-        case .title2: 22
+        case .title3: 22
         case .title3: 20
-        case .headline, .body: 17
-        case .callout: 16
+        case .body, .body: 17
+        case .body: 16
         case .subheadline: 15
         case .footnote: 13
         case .caption: 12
-        case .caption2: 11
+        case .caption: 11
         default: 17
         }
     }

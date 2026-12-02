@@ -9,9 +9,9 @@ struct SpeakerLabel: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            AgentMark(kind: session.agent, mark: session.agentMark, colored: true, size: 18, relativeTo: .headline)
+            AgentMark(kind: session.agent, mark: session.agentMark, colored: true, size: 18, relativeTo: .body)
             Text(session.agentDisplayName)
-                .font(.headline)
+                .font(.body)
                 .foregroundStyle(Palette.ink)
             if let model = session.modelDisplayName, !model.isEmpty {
                 Text(model)
@@ -227,7 +227,7 @@ struct WorkDock: View {
                         ProgressTrack(done: plan.done, total: plan.total)
                             .frame(width: 36)
                         Image(systemName: "chevron.down")
-                            .font(.caption2.weight(.semibold))
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(Palette.ink3)
                             .rotationEffect(.degrees(planOpen ? 180 : 0))
                     }
@@ -256,7 +256,7 @@ struct WorkDock: View {
                 .resizable()
                 .scaledToFill()
                 .frame(width: size.width, height: size.height)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Radius.well, style: .continuous))
                 .transition(.opacity)
                 .accessibilityHidden(true)
         } else {

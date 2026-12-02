@@ -120,9 +120,9 @@ private struct BlockView: View {
 
     static func headingStyle(_ level: Int) -> Font.TextStyle {
         switch level {
-        case 1: .title2
+        case 1: .title3
         case 2: .title3
-        case 3: .headline
+        case 3: .body
         default: .subheadline
         }
     }
@@ -139,7 +139,7 @@ private struct BlockView: View {
             let intent = run.inlinePresentationIntent ?? []
             if intent.contains(.code) {
                 // Mono reads a size larger than the face beside it, so it sits a step down.
-                let style: Font.TextStyle = base == .body ? .callout : base
+                let style: Font.TextStyle = base == .body ? .body : base
                 text[run.range].font = RealmType.mono(style, medium: legibilityWeight == .bold)
                 text[run.range].backgroundColor = ground.panel
             } else {

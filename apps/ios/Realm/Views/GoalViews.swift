@@ -232,7 +232,7 @@ struct GoalTurnLine: View {
                 Text(text)
                 if prompt != nil {
                     Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
+                        .font(.caption.weight(.semibold))
                         .rotationEffect(.degrees(showsPrompt ? 90 : 0))
                 }
             }

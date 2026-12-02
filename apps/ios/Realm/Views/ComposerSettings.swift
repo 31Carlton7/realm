@@ -227,7 +227,7 @@ struct ChipLabel<Icon: View>: View {
                     .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
             }
             Image(systemName: "chevron.down")
-                .font(.caption2.weight(.bold))
+                .font(.caption.weight(.bold))
                 .foregroundStyle(Palette.ink3)
         }
         .padding(.horizontal, 8)
@@ -378,9 +378,9 @@ struct SettingsSheetFrame<Content: View>: View {
                 .toolbar {
                     ToolbarItem(placement: .principal) {
                         HStack(spacing: 6) {
-                            if let kind { AgentMark(kind: kind, mark: mark, colored: true, size: 17, relativeTo: .headline) }
+                            if let kind { AgentMark(kind: kind, mark: mark, colored: true, size: 17, relativeTo: .body) }
                             Text(title)
-                                .font(.headline)
+                                .font(.body)
                                 .foregroundStyle(Palette.ink)
                         }
                         .accessibilityElement(children: .combine)

@@ -309,7 +309,7 @@ private struct AgentAtWork: View {
         HStack(spacing: 12) {
             AgentMark(kind: session.agent, mark: session.agentMark, colored: true, size: 18, relativeTo: .body)
                 .frame(width: 38, height: 38)
-                .background(Fill.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(session.agentDisplayName) is working")
                     .font(.subheadline.weight(.medium))

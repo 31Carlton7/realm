@@ -431,7 +431,7 @@ struct TeammateTitle: View {
             TeammateMark(icon: teammate.icon, size: 24, lead: teammate.lead)
             VStack(alignment: .leading, spacing: 1) {
                 Text(teammate.name)
-                    .font(.headline)
+                    .font(.body)
                     .foregroundStyle(Palette.ink)
                 Text(line)
                     .font(.caption)
@@ -458,7 +458,7 @@ struct TeammateSpeaker: View {
         HStack(spacing: 8) {
             TeammateMark(icon: teammate.icon, size: 20, lead: teammate.lead)
             Text(teammate.name)
-                .font(.headline)
+                .font(.body)
                 .foregroundStyle(Palette.ink)
         }
         .accessibilityElement(children: .combine)
@@ -533,7 +533,7 @@ private struct CallStanding: View {
             case .needsYou:
                 Circle().fill(standing.tone.agentColor).frame(width: 7, height: 7)
             case .done:
-                Image(systemName: "checkmark").font(.caption2.weight(.bold))
+                Image(systemName: "checkmark").font(.caption.weight(.bold))
             }
             Text(standing.word)
         }

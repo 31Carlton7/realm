@@ -87,7 +87,7 @@ struct TabChip: View {
             }
             if removable {
                 Image(systemName: "xmark")
-                    .font(.caption2.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(Palette.ink3)
             }
         }

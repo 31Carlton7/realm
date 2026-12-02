@@ -594,7 +594,7 @@ extension View {
         overlay(alignment: .bottomLeading) {
             if let duration {
                 Text(duration.formatted(.time(pattern: .minuteSecond)))
-                    .font(.caption2.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(.white)
                     .padding(.horizontal, 5)

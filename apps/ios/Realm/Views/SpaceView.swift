@@ -130,9 +130,9 @@ private struct SpaceTitle: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            SpaceGlyph(space: space, size: 18, relativeTo: .headline)
+            SpaceGlyph(space: space, size: 18, relativeTo: .body)
             Text(space.name)
-                .font(.headline)
+                .font(.body)
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1)
         }

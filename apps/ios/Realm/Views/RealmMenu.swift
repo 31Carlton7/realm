@@ -291,7 +291,6 @@ struct RealmMenuPanel<Content: View>: View {
         .background(Fill.card, in: shape)
         .clipShape(shape)
         .overlay(shape.strokeBorder(Palette.lineStrong, lineWidth: 1 / displayScale))
-        .shadow(color: .black.opacity(0.1), radius: 24, y: 10)
         .floatingLift()
         .buttonStyle(RealmMenuButtonStyle())
         .toggleStyle(RealmMenuToggleStyle())
