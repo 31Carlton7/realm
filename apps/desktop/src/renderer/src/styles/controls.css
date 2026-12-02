@@ -18,8 +18,7 @@
 :root[data-squircle] .composer-drop-hint,
 :root[data-squircle] .composer-todos,
 :root[data-squircle] .composer-goal,
-:root[data-squircle] .composer-overstrip,
-:root[data-squircle] .composer-understrip {
+:root[data-squircle] .composer-overstrip {
   border-radius: 0;
   background: paint(rl-squircle);
   --sq-radius-top: var(--r-squircle);
@@ -262,6 +261,11 @@
   --sq-fill: inherit; --sq-ring: inherit; --sq-ring-w: inherit; --sq-ring-open: inherit;
   --sq-radius-top: inherit; --sq-radius-bottom: inherit;
   background: paint(rl-squircle);
+}
+:root[data-squircle] .composer-dock[data-layout="lifted"] .composer:not([data-look], [data-dropping])::after {
+  border-radius: var(--composer-radius);
+  corner-shape: var(--composer-corner);
+  background: var(--sq-fill);
 }
 /* The prompter's glass, when it is chosen (Settings ▸ Appearance ▸ Controls, plain by default; the
    rest of the app's glass is under "Glass", further down). The layer sits over the card's face and
@@ -551,12 +555,7 @@
 :root[data-squircle] .composer-goal + .composer-todos,
 :root[data-squircle] .composer-goal + .composer-overstrip,
 :root[data-squircle] .composer-todos + .composer-overstrip { --sq-radius-top: 0px; --sq-ring-open: top; }
-/* The under-strip's top edge is hidden beneath the card, so only its bottom corners are drawn. */
-:root[data-squircle] .composer-understrip {
-  --sq-fill: var(--prompter-strip); --sq-ring: var(--line); --sq-ring-w: var(--hairline-w);
-  --sq-radius-top: 0px; --sq-radius-bottom: var(--r-squircle);
-}
 /* The prompter's hairline is drawn at the button's rung, not the card's: at the card's it all but
    vanished over a picture and on the light face, and the owner asked for the border back (11-18). */
-:root[data-squircle] :is(.composer, .composer-goal, .composer-todos, .composer-overstrip, .composer-understrip) {
+:root[data-squircle] :is(.composer, .composer-goal, .composer-todos, .composer-overstrip) {
   --sq-ring: var(--line); }

@@ -105,6 +105,7 @@ export function SessionBackdrop({ sessionId, hero, shown = true }: { sessionId: 
     {(hero || under) && <HeroBackdrop key="hero" backdrop={backdrop} held={!hero} underLoop={looping.hero} shown={shown} />}
     {loops && (hero || under) && <LoopBackdrop key="hero-loop" backdrop={backdrop} phase="hero" held={!hero} shown={shown}
       onShowing={(on) => setLooping((l) => ({ ...l, hero: on }))} />}
+    {(hero || under) && <div className="hero-wallpaper-gradient" data-settle={!hero || undefined} aria-hidden="true" />}
     {!hero && <ChatBackdrop key="chat" backdrop={backdrop} settle={under} onSettled={() => setUnder(false)} underLoop={looping.chat} />}
     {loops && !hero && <LoopBackdrop key="chat-loop" backdrop={backdrop} phase="chat" settle={under} shown={shown}
       onShowing={(on) => setLooping((l) => ({ ...l, chat: on }))} />}
@@ -226,16 +227,15 @@ function ShaderBackdrop({ backdrop, look: lookId, held, shown }: { backdrop: Bac
   return <canvas key={String(shown)} ref={ref} className="hero-backdrop" aria-hidden="true" data-look={backdrop.key} />;
 }
 
-/** Every run of text the picture could sit behind, with the ratio it needs: 3 for large text, 4.5
- *  otherwise. The prompter's own text stands on its surface, so only the greeting's is in the dock;
- *  its words are one group. Rects are in the pane's CSS px. */
+/** Text directly over the picture, measured in the pane's CSS pixels. The composer and its
+ * greeting have their own contrast surfaces. */
 function textRuns(pane: Element): TextRun[] {
   const box = pane.getBoundingClientRect();
   const runs: TextRun[] = [];
   const walker = document.createTreeWalker(pane, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const el = n.parentElement;
-    if (!n.textContent?.trim() || !el || (el.closest(".composer-dock") && !el.closest(".hero-greeting"))) continue;
+    if (!n.textContent?.trim() || !el || el.closest(".composer-dock")) continue;
     const cs = getComputedStyle(el);
     if (cs.visibility === "hidden" || cs.display === "none") continue;
     const size = parseFloat(cs.fontSize), weight = Number(cs.fontWeight) || 400;
@@ -244,7 +244,7 @@ function textRuns(pane: Element): TextRun[] {
     range.selectNodeContents(n);
     const alpha = Number(/rgba?\([^)]*,\s*([\d.]+)\)/.exec(cs.color)?.[1] ?? 1) * Number(cs.opacity);
     const [r, g, b] = resolveColor(cs.color);
-    const group = el.closest(".hero-greeting") ? "greeting" : String(runs.length);
+    const group = String(runs.length);
     for (const rect of range.getClientRects()) {
       if (rect.width < 1 || rect.height < 1) continue;
       runs.push({ rect: { x: rect.left - box.left, y: rect.top - box.top, w: rect.width, h: rect.height }, color: [r, g, b, alpha], need, group });

@@ -4,6 +4,7 @@ import { Icon, type IconName } from "@realm/ui";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { SpaceIcon } from "../../components/SpaceIcon";
+import { Spinner } from "../../components/Spinner";
 import { useFileDrop } from "../../components/use-file-drop";
 import { useItemDrop } from "../../components/use-item-drop";
 import type { AgentProbe, DraftTab, PickedAttachment, SessionOptions, SubmitKey } from "../../state/store";
@@ -27,6 +28,9 @@ import { sessionModelLabel } from "@realm/view";
 import { whenLabel } from "../schedules/SchedulesPage";
 import { TodoStrip } from "./TodoStrip";
 import { WhatChanged, hasChanges } from "./WhatChanged";
+import { DictationGlyph } from "./PrompterGlyphs";
+import { useElapsed } from "./use-elapsed";
+import { formatDuration } from "./tool-group";
 import { SessionUsage } from "./SessionUsage";
 import type { Usage } from "./transcript-model";
 import type { Todo } from "./rich/tool-view";
@@ -216,7 +220,7 @@ function PermissionWords({ id }: { id: string }) {
  *  the glyph the control then shows. A stored id this table does not know is drawn as `default`'s
  *  asking shield — the label beside it still prints whatever the id was. */
 const PERMISSION_ICON: Record<(typeof PERMISSION_MODES)[number]["id"], IconName> = {
-  default: "shieldQuestion", acceptEdits: "shieldCheck", bypassPermissions: "shieldAlert",
+  default: "shieldCheck", acceptEdits: "shieldValidated", bypassPermissions: "shieldAlert",
 };
 const permissionIcon = (id: string): IconName => PERMISSION_ICON[id as keyof typeof PERMISSION_ICON] ?? "shieldQuestion";
 const MODE_LABEL: Record<SessionMode, string> = { build: "Build", plan: "Plan", ask: "Ask" };
@@ -419,8 +423,19 @@ function modeMeaning(mode: Exclude<SessionMode, "build">, kind: AgentKind, acpMo
   return "Plan means the agent researches and proposes, but does not edit";
 }
 
-export function Composer({ session, status, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceTint, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalActive = false, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null }: {
+function WorkingPill({ since }: { since: number | null }) {
+  const elapsed = useElapsed(since ?? 0, since !== null);
+  return (
+    <div className="composer-status">
+      <Spinner size={12} />
+      Working{since !== null && <span className="composer-status-time">· {formatDuration(elapsed)}</span>}
+    </div>
+  );
+}
+
+export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalActive = false, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null }: {
   session: Session; status: SessionStatus; gitInfo: GitInfo | null;
+  workingSince?: number | null;
   /** The checkout's changed files (`workspace.diff`), for the pill over the card. */
   changes?: DiffSummary | null;
   /**
@@ -503,8 +518,8 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
   hero: boolean; spaceName: string;
   /** The space's icon (`Space.icon`), which the workspace chip wears for the space's own folder. */
   spaceIcon?: string;
-  /** The space's colour, as the face on screen can carry it, for the space chip's glyph (Plan 27). */
-  spaceTint?: string;
+  /** The space's colour for the workspace tile. */
+  spaceColor?: string;
   /**
    * The place the hero greeting names, and where it leads: the space's page. `name` is the space's own
    * name when the session runs in the space's folder, and the checkout's folder name when it runs
@@ -804,8 +819,8 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
   const [pickerAbove, setPickerAbove] = useState(false);
   const [modelPickerAbove, setModelPickerAbove] = useState(false);
   const rowAgents = useRowAgents(session.id);
-  // The over-strip: what the checkout changed, which a compact prompter does not carry, or who is working.
-  const showOverstrip = (!compact && hasChanges(changes)) || rowAgents.length > 0;
+  const showReview = !compact && hasChanges(changes);
+  const showWork = !compact && status === "running";
   const plusRef = useRef<HTMLButtonElement>(null);
   /** Token start Esc was pressed on: that token stays closed until it is left or retyped. */
   const [mentionDismissed, setMentionDismissed] = useState<number | null>(null);
@@ -1029,7 +1044,10 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
   const envLabel = currentEnv ? environmentLabel(currentEnv, spaceName) : (session.cwd.replace(/\/+$/, "").split("/").pop() ?? session.cwd);
   // The chip names the space, so it wears the space's icon, as the sidebar draws it; a worktree is
   // named by its branch, and wears the branch.
-  const spaceMark = spaceIcon ? <SpaceIcon icon={spaceIcon} size={12} /> : "folder";
+  // off-ladder: Direction D fits a 9px glyph inside the workspace strip's 14px tile.
+  const spaceMark = spaceIcon
+    ? <span className="composer-space-mark" style={{ backgroundColor: spaceColor }}><SpaceIcon icon={spaceIcon} size={9} /></span>
+    : "folder";
   const envIcon = currentEnv?.kind === "worktree" ? "branch" : spaceMark;
   // Before the first event a pick switches the checkout outright; ChipMenu with no items degrades to a
   // caret-less label. Same guard the agent switch reads; the server enforces it regardless, so this is
@@ -1262,9 +1280,11 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
         apply(m.id);
       },
     }));
-  const permissionItems = buildPermissionItems(session.permissionMode, (id) => onOptions({ permissionMode: id }));
-  const parked = planReturn ?? "default";
-  const parkedItems = buildPermissionItems(parked, (id) => onParkPermission?.(id));
+  const permission = inReadOnly ? planReturn ?? "default" : session.permissionMode;
+  const permissionItems = buildPermissionItems(permission, (id) => {
+    if (inReadOnly) onParkPermission?.(id);
+    else onOptions({ permissionMode: id });
+  });
   /* A picker the card opens grows up through the hero greeting, which sits 20px over the card: the
      list is up to 280px tall and the line is the one thing on the screen that is not the next
      action, so the line steps aside while one is up (`.hero-greeting[data-yield]`). Only while it is
@@ -1272,8 +1292,13 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
      model picker reports its own side, open or not. */
   const greetingYields = (pickerAbove && (slashOpen || mentionOpen || skillPickerOpen || subAgentOpen)) || modelPickerAbove;
 
+  const queue = (
+    <ComposerQueue kind={kind} queued={queued} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS} pendingMove={pendingMove}
+      run={{ model: session.model, effort: session.effort, fastMode: session.fastMode, turn: queueTurn, modelName: (m) => sessionModelLabel(kind, m, agentProbe) }} />
+  );
+
   return (
-    <div className="composer-dock">
+    <div className="composer-dock" data-layout={compact ? undefined : "lifted"}>
       {hero && (
         /* The place the line names is a link to the space's page: a real button, so the keyboard
            reaches it, drawn as a link in prose. Click the person's name instead and the line nods
@@ -1304,33 +1329,17 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
           </span>
         </div>
       )}
-      {/* The band of tabs above the card, outermost first: who is working, then what the plan is,
-          then what the checkout has changed. It reads down the page from the most live fact to the
-          least — agents come and go within a turn, a plan lasts a run, a branch lasts a session —
-          and each tab draws nothing at all when it has nothing to say.
-
-          Inside the dock, so the hero→docked move carries them and none is left behind
-          mid-transition. In flow, so they grow UPWARD into the transcript rather than pushing the
-          prompter's own controls off the bottom edge they sit on. */}
-      {/* Above the plan, because a goal outranks it: the plan is how this turn is going, the goal is
-          why there is a turn at all. */}
       {!compact && goal}
       {!compact && <TodoStrip todos={todos} />}
-      {/* Over-strip: what the checkout has changed, on a tab of its own above the card, and who is
-          working in the session after it. A diff was a chip among the workspace chips under the
-          prompter, and it is not that kind of fact — the row below reports where the session runs
-          and never changes, while this moves every time the agent writes a file. Centred, and drawn
-          only when something changed or some agent is on the row: an empty tab is a claim on space
-          with nothing to put in it.
-          Between the to-do strip and the card, so the two tabs stack into one frame band rather
-          than fighting over the same edge (the join is `.composer-todos + .composer-overstrip` in
-          styles.css) and the plan keeps its own top corners. */}
-      {showOverstrip && (
+      {(showWork || showReview || rowAgents.length > 0) && (
         <div className="composer-overstrip">
-          {!compact && <WhatChanged changes={changes} onOpen={onOpenDiff} />}
+          {showWork && <WorkingPill since={workingSince} />}
+          {showReview && <WhatChanged changes={changes} onOpen={onOpenDiff} />}
           <ActiveAgents sessionId={session.id} agents={rowAgents} onMessage={mentions ? addressAgent : undefined} />
         </div>
       )}
+      {!compact && <LimitRow limits={planLimits} />}
+      {!compact && queue}
       {/* The whole card is the drop target — aiming at a 44px textarea with a file in hand is a chore.
           §6 forbids animating during a drag, so the state change is a static ring, not a transition. */}
       {/* The card wears the MODE. Ask and Plan both mean "the agent will not change anything", and
@@ -1339,9 +1348,8 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
           neutral: a colour that is always on is a colour that says nothing. */}
       <div className="composer" data-mode={mode} data-look={glass ? "glass" : undefined} data-dropping={drop.dropping || itemDrop.dropping || undefined} {...bothDrops}>
         {glass && <PrompterGlass />}
-        <LimitRow limits={planLimits} />
-        <ComposerQueue kind={kind} queued={queued} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS} pendingMove={pendingMove}
-          run={{ model: session.model, effort: session.effort, fastMode: session.fastMode, turn: queueTurn, modelName: (m) => sessionModelLabel(kind, m, agentProbe) }} />
+        {compact && <LimitRow limits={planLimits} />}
+        {compact && queue}
         <AttachmentRow kind={kind} attachments={attachments} onRemove={onRemoveAttachment} />
         <DraftTabRow tabs={tabs} onRemove={onRemoveTab ?? (() => {})} />
         <SessionRefRow refs={sessionRefs} onRemove={onRemoveSessionRef ?? (() => {})} />
@@ -1446,7 +1454,7 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
               <span className="visually-hidden">Press Tab to fill in this suggested prompt.</span>
             </div>
           )}
-          <textarea ref={ta} className="composer-input" aria-label="Message" placeholder={hint ? "" : placeholder} rows={1}
+          <textarea ref={ta} className="composer-input" aria-label="Message" placeholder={hint ? "" : hero && placeholder === "Ask anything" ? "Ask anything, @ for files, / for skills" : placeholder} rows={1}
             value={dictating?.text ?? draft} readOnly={dictate.live !== null} onChange={(e) => { onDraftChange(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSelEnd(e.target.selectionEnd ?? e.target.value.length); setMentionActive(0); setSlashActive(0); setHotChip(null); }}
             onSelect={(e) => { setCaret(e.currentTarget.selectionStart ?? 0); setSelEnd(e.currentTarget.selectionEnd ?? 0); }}
             onClick={onClickChip} onMouseMove={onHoverChip} onMouseLeave={leaveChip}
@@ -1531,14 +1539,11 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
                 every chip on this row. Full access keeps its tone on the two of them and nowhere else
                 — the red wash it used to sit on read as a second warning about one setting. */}
             {canSetPermissionMode && !compact && (
-              inReadOnly
-                ? <ChipMenu ariaLabel="Permission mode" warning={parked === "bypassPermissions"} icon={permissionIcon(parked)} iconSize={14} caret={false}
-                    title={`${MODE_LABEL[mode]} is read-only — this is what returning to Build will restore`}
-                    label={<PermissionWords id={parked} />} items={parkedItems} />
-                : <ChipMenu ariaLabel="Permission mode" warning={session.permissionMode === "bypassPermissions"}
-                    icon={permissionIcon(session.permissionMode)} iconSize={14} caret={false}
-                    title={`Permission mode: ${permissionLabel(session.permissionMode)}`}
-                    label={<PermissionWords id={session.permissionMode} />} items={permissionItems} />
+              <ChipMenu ariaLabel="Permission mode" warning={permission === "bypassPermissions"}
+                icon={permissionIcon(permission)} iconSize={14} caret={false}
+                title={inReadOnly ? `${MODE_LABEL[mode]} is read-only — this is what returning to Build will restore`
+                  : `Permission mode: ${permissionLabel(permission)}`}
+                label={<PermissionWords id={permission} />} items={permissionItems} />
             )}
             {confirmBypass && (
               /* data-no-agent for PermissionCard's reason: this is the other live self-grant route.
@@ -1586,7 +1591,7 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
                 disabled={dictate.live?.cleaning}
                 onMouseDown={(e) => e.preventDefault() /* the box keeps its focus and its caret */}
                 onClick={() => (dictate.live ? dictate.stop() : dictate.start())}>
-                <Icon name="mic" size={16} className="dictate-mic" />
+                {compact ? <Icon name="mic" size={16} className="dictate-mic" /> : <DictationGlyph className="dictate-mic" />}
                 <span ref={micMeter} className="dictate-live" aria-hidden="true">
                   {MIC_BARS.map((_, i) => <span key={i} className="dictate-bar" />)}
                   <span className="dictate-stop" />
@@ -1620,17 +1625,13 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
           // Display only, deliberately: Realm runs agents on this Mac and no other. The selector
           // ships when remote execution does (roadmap: pairing) — no caret, no one-item dropdown.
           <span className="ghost-chip strip-machine" data-static title={`Agents run on this Mac — ${machineName}`}>
-            <Icon name="laptop" size={12} className="chip-brand" />
+            <Icon name="laptop" size={14} className="chip-brand" />
             <span className="chip-label">{machineName}</span>
           </span>
         )}
-        <ChipMenu ariaLabel="Workspace" icon={envIcon} tint={spaceTint} label={envLabel} items={envItems} pending={workspacePending}
+        <ChipMenu ariaLabel="Workspace" icon={envIcon} iconSize={14} label={envLabel} items={envItems} pending={workspacePending}
           title={`Workspace: ${envLabel}${gitInfo && currentEnv?.kind !== "worktree" ? ` on ${gitInfo.branch}` : ""}${canSwitchAgent || movable ? "" : " — a session's checkout can only change before its first message"}`} />
-        {/* The branch group is NOT here any more — it has the over-strip above the card (see there
-            for why). What is left is standing context: the machine, the workspace, and the meter.
-            None of it is user data of unbounded length now, so nothing on this row has to yield. */}
         <div className="understrip-end">
-          {status === "running" && <div className="composer-thinking"><span>Thinking…</span></div>}
           <SessionUsage usage={usage} contextWindow={contextWindow} />
         </div>
       </div>

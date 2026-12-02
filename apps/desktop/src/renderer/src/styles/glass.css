@@ -14,13 +14,10 @@
 .composer-dock, .cr-ask-where { --prompter-strip: color-mix(in srgb, var(--page) var(--prompter-alpha), transparent); }
 .composer-dock { --tuck: min(10px, calc((100% - var(--prompter-alpha)) * 1000 - 24px)); }
 .composer-goal, .composer-todos, .composer-overstrip { clip-path: inset(-24px -24px var(--tuck) -24px); }
-.composer-understrip { clip-path: inset(var(--tuck) -24px -24px -24px); }
 :root[data-squircle] .composer-goal:has(+ .composer),
 :root[data-squircle] .composer-todos:has(+ .composer),
 :root[data-squircle] .composer-overstrip:has(+ .composer) {
   clip-path: none; --sq-seat: bottom; --sq-seat-radius: var(--r-squircle); --sq-seat-inset: 10px; }
-:root[data-squircle] .composer + .composer-understrip {
-  clip-path: none; --sq-seat: top; --sq-seat-radius: var(--r-squircle); --sq-seat-inset: 10px; }
 /* The words hold by moving their ink, not by holding the fill (the way the chat does over a picture):
    as the prompter thins, the hints (the placeholder, the strips' labels) step toward the quiet ink,
    and the quiet ink steps toward body ink at half that rate. `--prompter-thin` is 0% while the card is opaque and
@@ -42,18 +39,15 @@
 :root .session-pane:has(> .hero-backdrop) .composer::before {
   inset: 0; opacity: 1; box-shadow: none; filter: none;
   border-radius: var(--r-xl); corner-shape: var(--corner-xl); backdrop-filter: var(--picture-ground); }
-:root .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip, .composer-understrip) { backdrop-filter: var(--picture-ground); }
+:root .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip) { backdrop-filter: var(--picture-ground); }
 :root .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip) {
   border-radius: var(--r-xl) var(--r-xl) 0 0; corner-shape: var(--corner-xl); clip-path: inset(-24px -24px var(--tuck) -24px); }
 :root .session-pane:has(> .hero-backdrop) :is(.composer-goal + .composer-todos, .composer-goal + .composer-overstrip, .composer-todos + .composer-overstrip) { border-radius: 0; }
-:root .session-pane:has(> .hero-backdrop) .composer-understrip {
-  border-radius: 0 0 var(--r-xl) var(--r-xl); corner-shape: var(--corner-xl); clip-path: inset(var(--tuck) -24px -24px -24px); }
 /* The blur needs a fitted corner on its own box. The seat ends where the
    card’s fitted corner reaches the strip’s inset, so the blurs meet once. */
 .composer-dock { --seat-drop: 7.08px; }
 .composer { --seat-top: 0px; --seat-bottom: 0px; }
 :is(.composer-goal, .composer-todos, .composer-overstrip) + .composer { --seat-top: var(--seat-drop); }
-.composer:has(+ .composer-understrip) { --seat-bottom: var(--seat-drop); }
 :root[data-squircle] .session-pane:has(> .hero-backdrop) .composer::before {
   border-radius: var(--r-squircle); corner-shape: var(--corner-xl); clip-path: inset(var(--seat-top) 0 var(--seat-bottom) 0); }
 :root[data-squircle][data-glass] .session-pane:has(> .hero-backdrop) .composer-glass { clip-path: inset(var(--seat-top) 0 var(--seat-bottom) 0); }
@@ -61,9 +55,6 @@
   border-radius: var(--sq-radius-top) var(--sq-radius-top) 0 0; corner-shape: var(--corner-xl); }
 :root[data-squircle] .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip):has(+ .composer) {
   clip-path: inset(-24px -24px calc(var(--tuck) - var(--seat-drop)) -24px); }
-:root[data-squircle] .session-pane:has(> .hero-backdrop) .composer + .composer-understrip {
-  border-radius: 0 0 var(--sq-radius-bottom) var(--sq-radius-bottom); corner-shape: var(--corner-xl);
-  clip-path: inset(calc(var(--tuck) - var(--seat-drop)) -24px -24px -24px); }
 
 /* ── Glass (Settings ▸ Appearance ▸ Controls, plain by default) ─────────────────────────────────
    One switch, `data-glass` on the root, set only while glass is chosen AND drawable (glass/look.ts:
@@ -87,7 +78,7 @@
   content: ""; position: absolute; inset: 0; z-index: var(--z-local-overlay); pointer-events: none; border-radius: inherit; corner-shape: inherit;
   padding: var(--glass-rim-w); background: var(--glass-specular);
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-:root[data-glass] .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip, .composer-understrip) { backdrop-filter: var(--glass-frost); }
+:root[data-glass] .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip) { backdrop-filter: var(--glass-frost); }
 /* A picker over a pane of words floods the pane's ground under them before it frosts, so they soften
    rather than reading through; over a picture the canvas is opaque already and the flood changes
    nothing. It lays no surface of its own either way. */

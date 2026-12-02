@@ -52,6 +52,8 @@ describe("the prompter's queue", () => {
 
   it("lists what is waiting, oldest first, each named by its place for a reader who cannot see the order", async () => {
     await mount([prompt("q1", "first"), prompt("q2", "second")]);
+    const editor = screen.getByRole("textbox", { name: "Message" }).closest(".composer");
+    expect(editor?.previousElementSibling).toBe(list());
     expect(rows().map((r) => r.querySelector(".queue-text")?.textContent)).toEqual(["first", "second"]);
     expect(screen.getByRole("button", { name: "Queued message 2 of 2: second" })).toBeTruthy();
   });
