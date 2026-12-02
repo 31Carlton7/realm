@@ -11,6 +11,25 @@
 .composer-dock { position: relative; z-index: var(--z-local-control); flex: none; width: min(var(--prompter-w), 100% - 48px);
   margin: 8px auto max(12px, env(safe-area-inset-bottom));
   transition: transform var(--dur-move) var(--ease-in-out-strong); }
+.composer-dock[data-layout="lifted"] {
+  --composer-gap: 6px;
+  --composer-dock-inset: 10px;
+  --composer-foot-height: 24px;
+  --composer-surface: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent);
+  --composer-chip-fill: var(--fill-2);
+  --composer-radius: calc(var(--r-xl) * 1.6);
+  --composer-tile-radius: calc(var(--r-sm) * 1.6);
+  --composer-corner: superellipse(1.78);
+  display: flex;
+  flex-direction: column;
+  gap: var(--composer-gap);
+  letter-spacing: var(--t-tracking-body);
+  margin-block-end: max(var(--composer-dock-inset), env(safe-area-inset-bottom));
+  transition-timing-function: var(--spring-smooth);
+}
+:root[data-mode="light"]:is([data-theme="realm"], [data-theme="codex"]) .composer-dock[data-layout="lifted"] {
+  --composer-chip-fill: color-mix(in srgb, var(--ink) 6.5%, transparent);
+}
 /* A peek's stand-in for the prompter (W11b): one quiet row on the prompter's column, what the tab is
    and the way to open it. No surface — it is not a place to type, and a card where the prompter
    stood would read as one waiting to be clicked into. */
@@ -28,22 +47,29 @@
 @media (prefers-reduced-motion: reduce) {
   .composer-dock { transition: none; } /* the global kill also covers this; explicit for clarity */
 }
-/* Two lines reserve the same space as one. A third grows upward, away from the prompter. */
-.hero-greeting { position: absolute; bottom: calc(100% + 20px); left: 0; right: 0;
-  display: flex; align-items: center; justify-content: center;
-  line-height: var(--t-display-line); min-height: 2lh; text-align: center;
-  font-size: var(--t-display); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); color: var(--ink); }
-@container (max-width: 540px) {
-  .hero-greeting { font-size: var(--t-title); line-height: var(--t-display-line); }
+/* The foot stays below the group that centres at 45% of the pane. */
+.session-pane[data-composer="hero"] .composer-dock[data-layout="lifted"] {
+  transform: translateY(max(
+    calc(-55cqh + 50% + max(var(--composer-dock-inset), env(safe-area-inset-bottom)) + (var(--composer-foot-height) + var(--composer-gap)) / 2),
+    calc(100% - 100cqh + 24px)
+  ));
+}
+.hero-greeting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-block-end: calc(var(--r-xl) - var(--composer-gap));
+  font-size: var(--t-title);
+  line-height: var(--t-title-line);
+  font-weight: var(--t-weight-semibold);
+  text-align: center;
+  color: var(--ink);
 }
 /* min-width: 0 — the span is a flex ITEM, so its automatic minimum is its longest unbreakable run,
    and a space named without spaces in it would push the line out past both edges of the pane rather
    than wrap. With the floor lifted, `overflow-wrap` can do its job on the one word that needs it. */
 .hero-greeting > span { min-width: 0; text-align: center; text-wrap: balance; overflow-wrap: break-word; }
-/* A short pane — a row of a stack — holds the card at the lift's floor, 60px under its top, and two
-   lines of greeting over that ran up past the pane's top and under its bar (measured, splits-live:
-   a third of a 1000px window). The card is the next action and the greeting is the one thing here
-   that is not, so it is the greeting that gives way. 380 is where the floor starts to win. */
+/* Short splits keep the field in view before giving space to the greeting. */
 @container (max-height: 380px) { .session-pane[data-composer="hero"] .hero-greeting { display: none; } }
 /* The same giving way, for a picker the card opens over the line (`/`, `@`, the + menu's skills and
    agents, while they sit above the card): drawn under the list, the line's last row was cut in half
@@ -68,13 +94,6 @@
    the inline <em> one would stop a long space name wrapping. */
 .hero-greeting[data-nod] { animation: rl-nod var(--dur-move) var(--ease-in-out-strong); transform-origin: 50% 100%; }
 @keyframes rl-nod { 45% { transform: rotate(-1.5deg) translateY(2px); } to { transform: none; } }
-
-/* Suggested prompts (Ara refresh §3): a single-column LIST at full prompter width under the card —
-   transparent rows, hover fill, one 14px title line behind a faint leading glyph. */
-/* The hero's suggestion chips are gone. They were four stock sentences under a box whose own
-   placeholder already offers a session-specific one, and the pair read as the app asking twice. */
-/* Stagger-in (§6): 220ms ease-out, 8px rise, 40ms steps — first render of a session's hero only
-   (the data-animate guard is set from a module-level seen-set, so tab-backs never replay). */
 
 /* The card (Plan 9 W3 — BUI PromptBar): a surface field on shadow-card (the hairline ring is part
    of the stack), --r-float, borderless. Focus is BUI's border-brighten — the ring steps to
@@ -563,3 +582,243 @@
 /* The same chip in the log wears the same mark and the same pill (`.msg-chip`). */
 .msg-chip-mark { flex: none; margin-right: 4px; }
 .msg-chip-app { width: 14px; height: 14px; }
+
+/* The session status and target sit outside the message card. */
+.composer-dock[data-layout="lifted"] .composer-overstrip {
+  gap: var(--composer-gap);
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  clip-path: none;
+  background: none;
+}
+.composer-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  max-width: 100%;
+  border: 0;
+  border-radius: var(--r-pill);
+  corner-shape: round;
+  background: var(--composer-surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--t-small);
+  line-height: var(--t-small-line);
+  white-space: nowrap;
+}
+.composer-status > :is(svg, .spinner) { flex: none; }
+.composer-status > svg { color: var(--ink-3); }
+.composer-status > .spinner { color: var(--accent); }
+.composer-status-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.composer-status-time { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.composer-review {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  margin-right: -9px;
+  font-size: var(--t-meta);
+  line-height: var(--t-meta-line);
+  font-weight: var(--t-weight-medium);
+  color: var(--ink);
+  background: var(--composer-chip-fill);
+  box-shadow: var(--shadow-control);
+  border-radius: var(--r-pill);
+}
+.what-changed:hover .composer-review { background: var(--fill-3); }
+
+.composer-dock[data-layout="lifted"] .composer-queue {
+  margin: 0;
+  padding: 6px 12px;
+  border-bottom: 0;
+  border-radius: var(--r-xl);
+  background: var(--fill-1);
+}
+.composer-dock[data-layout="lifted"] > .composer-limit { padding-top: 0; }
+.composer-dock[data-layout="lifted"] :is(.composer-goal, .composer-todos) {
+  margin-bottom: 0;
+  padding-bottom: 6px;
+}
+.composer-dock[data-layout="lifted"] .composer:not([data-dropping]) { box-shadow: var(--shadow-raised); }
+.composer-dock[data-layout="lifted"] .composer[data-look="glass"] { box-shadow: none; }
+:root[data-squircle] .composer-dock[data-layout="lifted"] .composer {
+  box-shadow: none;
+}
+:root[data-squircle] .composer-dock[data-layout="lifted"] .composer:not([data-dropping]) {
+  --sq-ring-w: 0px;
+}
+:root[data-squircle] .composer-dock[data-layout="lifted"] .composer::before {
+  box-shadow: var(--shadow-raised);
+  clip-path: none;
+}
+.composer-dock[data-layout="lifted"] .composer:not([data-look="glass"], [data-dropping]),
+:root[data-squircle] .composer-dock[data-layout="lifted"] .composer:not([data-look="glass"], [data-dropping])::before {
+  border-radius: var(--composer-radius);
+  corner-shape: var(--composer-corner);
+}
+:root[data-squircle] .composer-dock[data-layout="lifted"] .composer-glass { clip-path: none; }
+
+.composer-dock[data-layout="lifted"] .composer-editor {
+  --composer-text-top: 14px;
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--composer-text-top), #000 calc(100% - 4px), transparent);
+}
+.composer-dock[data-layout="lifted"] .composer-attachments { padding: 12px 12px 0; }
+.composer-dock[data-layout="lifted"] .composer-attachments ~ .composer-editor { --composer-text-top: 10px; }
+.composer-dock[data-layout="lifted"] :is(.composer-highlight, .composer-input, .composer-hint) {
+  padding: var(--composer-text-top) 18px 4px;
+}
+.composer-dock[data-layout="lifted"] .composer-hint { align-items: center; }
+.composer-dock[data-layout="lifted"] .composer-hint kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  background: var(--composer-chip-fill);
+  color: var(--ink-2);
+  font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui);
+  letter-spacing: var(--t-tracking-micro);
+}
+.session-pane .composer-dock[data-layout="lifted"] .composer-input { min-height: 0; }
+.composer-dock[data-layout="lifted"] .composer-bar {
+  min-height: 0;
+  gap: 2px;
+  padding: 6px 8px 8px;
+}
+.composer-dock[data-layout="lifted"] :is(.composer-opts, .composer-actions) { gap: 2px; }
+.composer-dock[data-layout="lifted"] .composer-opts .composer-attach {
+  width: 28px;
+  height: 28px;
+}
+.composer-dock[data-layout="lifted"] .composer-attach:not(:hover, [aria-pressed="true"]) { color: var(--ink-2); }
+.composer-dock[data-layout="lifted"] .composer-dictate[aria-pressed="false"] { grid-template-columns: minmax(0, 1fr); }
+.composer-dock[data-layout="lifted"] .composer-bar .ghost-chip {
+  gap: 6px;
+  font-size: var(--t-body);
+  line-height: var(--t-body-line);
+  font-weight: var(--t-weight-regular);
+}
+.composer-dock[data-layout="lifted"] .model-chip :is(.chip-effort, .chip-caret) { color: inherit; }
+.composer-dock[data-layout="lifted"] .model-chip .chip-caret { width: 14px; height: 14px; }
+@container (min-width: 441px) {
+  .composer-dock[data-layout="lifted"] .model-chip .chip-label:has(+ .chip-effort) { margin-inline-end: -6px; }
+}
+.composer-dock[data-layout="lifted"] .chip-effort::before { content: "\a0·\a0"; }
+.composer-dock[data-layout="lifted"] .composer-send:disabled {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+:root:is([data-theme="realm"], [data-theme="codex"]) .composer-dock[data-layout="lifted"] .composer-send[data-state="send"] { color: var(--on-media); }
+.composer-dock[data-layout="lifted"] :is(.composer-attach, .composer-send, .composer-status, .ghost-chip) svg [stroke-width] {
+  stroke-width: 1.5;
+}
+.composer-dock[data-layout="lifted"] .composer-send[data-state="stop"] {
+  background: var(--ink);
+  color: var(--canvas);
+}
+.composer-understrip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  user-select: none;
+  height: var(--composer-foot-height);
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  corner-shape: round;
+}
+.composer-understrip .understrip-end:empty { display: none; }
+.composer-understrip .ghost-chip {
+  height: 24px;
+  gap: 6px;
+  padding: 0 6px;
+  font-size: var(--t-meta);
+  line-height: var(--t-meta-line);
+  font-weight: var(--t-weight-regular);
+  color: var(--ink-2);
+  max-width: 260px;
+}
+.composer-understrip .ghost-chip > svg,
+.composer-understrip .composer-space-mark > svg { color: var(--ink-3); }
+.composer-space-mark {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: var(--composer-tile-radius);
+  corner-shape: var(--composer-corner);
+  background: var(--fill-2);
+  color: var(--on-media);
+}
+:root[data-squircle] .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] > .composer-overstrip,
+:root .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] > .composer-overstrip {
+  backdrop-filter: none;
+  clip-path: none;
+}
+:root[data-squircle] .composer-dock[data-layout="lifted"] .composer-overstrip { --sq-ring-w: 0px; --sq-fill: transparent; }
+:root .session-pane:has(> .hero-backdrop) .composer-status { backdrop-filter: var(--picture-ground); }
+:root .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer::before { box-shadow: none; }
+:root[data-squircle] .composer-dock[data-layout="lifted"] .composer {
+  --seat-top: 0px;
+  --seat-bottom: 0px;
+}
+
+.session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
+  --composer-picture-fill: color-mix(in srgb, var(--canvas) 96%, transparent);
+  --composer-picture-blur: blur(24px) saturate(1.4);
+}
+:root:not([data-clear-over-picture], [data-glass]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
+  --prompter-thin: 0%;
+}
+:root[data-mode="dark"] .session-pane[data-composer="docked"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
+  --composer-picture-fill: linear-gradient(var(--fill-1), var(--fill-1)), color-mix(in srgb, var(--canvas) 96%, transparent);
+}
+:root:not([data-clear-over-picture]) .session-pane[data-composer="docked"]:has(> .hero-backdrop) .composer-status {
+  background: var(--composer-picture-fill);
+  backdrop-filter: var(--composer-picture-blur);
+}
+
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
+  --composer-foot-height: 30px;
+  --composer-picture-fill: color-mix(in srgb, var(--canvas) 84%, transparent);
+  --composer-picture-blur: blur(32px) saturate(1.15);
+}
+:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.hero-greeting > span, .composer-understrip) {
+  background: var(--composer-picture-fill);
+  backdrop-filter: var(--composer-picture-blur);
+}
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .hero-greeting > span {
+  padding: 8px 18px;
+  border-radius: var(--r-pill);
+}
+.session-pane[data-composer="hero"] .composer-understrip { align-self: flex-start; }
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip .ghost-chip svg { color: var(--ink-2); }
+:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer:not([data-look="glass"])::before {
+  content: "";
+  position: absolute;
+  z-index: var(--z-local-underlay);
+  pointer-events: none;
+  background: var(--composer-picture-fill);
+  backdrop-filter: var(--composer-picture-blur);
+  box-shadow: var(--shadow-raised);
+}
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-input::placeholder,
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-hint {
+  color: var(--ink-2);
+  -webkit-text-fill-color: var(--ink-2);
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root .session-pane[data-composer]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"],
+  :root[data-mode="dark"] .session-pane[data-composer="docked"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
+    --composer-picture-fill: var(--canvas);
+    --composer-picture-blur: none;
+  }
+}

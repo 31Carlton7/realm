@@ -151,31 +151,26 @@ const PICTURE = ":root[data-squircle] .session-pane:has(> .hero-backdrop) ";
 describe("the prompter's blurs over a picture", () => {
   const px = (v: string) => Number(/^([\d.]+)px$/.exec(v.trim())?.[1] ?? NaN);
   const R = px(/--r-xl:\s*([^;]+);/.exec(tokensCss)![1]!);
-  const INSET = px(/--sq-seat-inset:\s*([^;]+);/.exec(bodiesFor(":root[data-squircle] .composer + .composer-understrip").join(" "))![1]!);
+  const INSET = px(/--sq-seat-inset:\s*([^;]+);/.exec(bodiesFor(":root[data-squircle] .composer-todos:has(+ .composer)").join(" "))![1]!);
   const DROP = px(/--seat-drop:\s*([^;]+);/.exec(bodiesFor(".composer-dock").join(" "))![1]!);
 
-  it("rounds the card's blur, its glass and the strip's foot on the painter's curve", () => {
+  it("rounds the card’s blur and glass on the painter’s curve", () => {
     for (const sel of [`${PICTURE}.composer::before`, ":root[data-squircle] .composer-glass"]) {
       const body = bodiesFor(sel).join(" ");
       expect(body, sel).toMatch(/border-radius: var\(--r-squircle\);/);
       expect(body, sel).toContain("corner-shape: var(--corner-xl)");
     }
-    const strip = bodiesFor(`${PICTURE}.composer + .composer-understrip`).join(" ");
-    expect(strip).toMatch(/border-radius: 0 0 var\(--sq-radius-bottom\) var\(--sq-radius-bottom\);/);
-    expect(strip).toContain("corner-shape: var(--corner-xl)");
   });
 
   it("hands each seated strip the card's corner from where the card's curve crosses the strip's sides", () => {
     const exponent = 2 ** Number(/--corner-xl: superellipse\(([\d.]+)\)/.exec(tokensCss)![1]);
     const crossing = R - R * (1 - ((R - INSET) / R) ** exponent) ** (1 / exponent);
     expect(Math.abs(DROP - crossing)).toBeLessThan(0.05);
-    // The card stops short of whichever edge a strip tucks under, the band above as the strip below.
+    // The card stops short of whichever edge a strip tucks under, where a band sits above it.
     expect(bodiesFor(".composer").join(" ")).toContain("--seat-top: 0px; --seat-bottom: 0px;");
     expect(bodiesFor(":is(.composer-goal, .composer-todos, .composer-overstrip) + .composer").join(" ")).toContain("--seat-top: var(--seat-drop);");
-    expect(bodiesFor(".composer:has(+ .composer-understrip)").join(" ")).toContain("--seat-bottom: var(--seat-drop);");
     for (const sel of [`${PICTURE}.composer::before`, ":root[data-squircle][data-glass] .session-pane:has(> .hero-backdrop) .composer-glass"])
       expect(bodiesFor(sel).join(" "), sel).toContain("clip-path: inset(var(--seat-top) 0 var(--seat-bottom) 0);");
-    expect(bodiesFor(`${PICTURE}.composer + .composer-understrip`).join(" ")).toContain("clip-path: inset(calc(var(--tuck) - var(--seat-drop)) -24px -24px -24px);");
     expect(bodiesFor(`${PICTURE}:is(.composer-goal, .composer-todos, .composer-overstrip):has(+ .composer)`).join(" "))
       .toContain("clip-path: inset(-24px -24px calc(var(--tuck) - var(--seat-drop)) -24px);");
   });
@@ -188,16 +183,16 @@ describe("the prompter's blurs over a picture", () => {
    object, so they wear one corner: the painter's, at the prompter's rung, in every look. */
 describe("the prompter's squircle edge", () => {
   const BAND = [".composer-goal", ".composer-todos", ".composer-overstrip"];
-  const PROMPTER = /\.composer(-glass|-goal|-todos|-overstrip|-understrip)?\b(?!-)/;
+  const PROMPTER = /\.composer(-glass|-goal|-todos|-overstrip)?\b(?!-)/;
 
   it("draws its hairline on the painted curve, plain or glass, with a picture or without", () => {
     // Plain: the face paints the card's ring, and nothing under the painter takes it away.
     expect(bodiesFor(":root[data-squircle] .composer").join(" ")).toContain("--sq-ring-w: var(--hairline-w);");
     // At the button's rung, so it reads as clearly as New's; the card's rung all but vanished.
-    const PROMPTER_RING = ":root[data-squircle] :is(.composer, .composer-goal, .composer-todos, .composer-overstrip, .composer-understrip)";
+    const PROMPTER_RING = ":root[data-squircle] :is(.composer, .composer-goal, .composer-todos, .composer-overstrip)";
     expect(bodiesFor(PROMPTER_RING).join(" ")).toContain("--sq-ring: var(--line);");
     const lastAt = (sel: string) => RULES.findLastIndex((r) => r.selectors.includes(sel));
-    for (const sel of [".composer", ".composer-goal", ".composer-todos", ".composer-overstrip", ".composer-understrip"])
+    for (const sel of [".composer", ".composer-goal", ".composer-todos", ".composer-overstrip"])
       expect(lastAt(PROMPTER_RING), sel).toBeGreaterThan(lastAt(`:root[data-squircle] ${sel}`));
     const face = bodiesFor(":root[data-squircle] .composer::after").join(" ");
     expect(face).toContain("background: paint(rl-squircle);");
@@ -219,23 +214,19 @@ describe("the prompter's squircle edge", () => {
     // circle of half the radius the fallback keeps.
     const cut = RULES.filter((r) => r.selectors.some((s) => s.startsWith(":root[data-squircle]") && PROMPTER.test(s) && /hero-backdrop|composer-glass/.test(s)))
       .filter((r) => /border-radius:/.test(r.body));
-    expect(cut.length).toBeGreaterThanOrEqual(4);
+    expect(cut.length).toBeGreaterThanOrEqual(3);
     for (const r of cut) {
       expect(r.body, r.selectors.join(", ")).not.toMatch(/\/ 2\)/);
       expect(r.body, r.selectors.join(", ")).toContain("corner-shape: var(--corner-xl)");
     }
   });
 
-  it("gives the card, the band above it and the strip below one corner", () => {
-    // The painted card and its strips share a radius.
+  it("gives the card and its plan or goal band the shared squircle radius", () => {
     const paint = RULES.find((r) => r.selectors.includes(":root[data-squircle] .composer") && r.body.includes("paint(rl-squircle)"))!;
-    for (const sel of [".composer", ...BAND, ".composer-understrip"]) expect(paint.selectors, sel).toContain(`:root[data-squircle] ${sel}`);
+    for (const sel of [".composer", ...BAND]) expect(paint.selectors, sel).toContain(`:root[data-squircle] ${sel}`);
     expect(paint.body).toContain("--sq-radius-top: var(--r-squircle); --sq-radius-bottom: var(--r-squircle);");
-    expect(bodiesFor(":root[data-squircle] .composer-understrip").join(" ")).toContain("--sq-radius-bottom: var(--r-squircle);");
-    const exponent = RULES.filter((r) => r.selectors.some((s) => /^:root\[data-squircle\] \.composer(-goal|-todos|-overstrip|-understrip)?$/.test(s)) && /--sq-n:/.test(r.body));
-    expect(exponent.map((r) => r.selectors.join(", "))).toEqual([]);
-    for (const seat of [":root[data-squircle] .composer-goal:has(+ .composer)", ":root[data-squircle] .composer + .composer-understrip"])
-      expect(bodiesFor(seat).join(" "), seat).toContain("--sq-seat-radius: var(--r-squircle); --sq-seat-inset: 10px;");
+    expect(bodiesFor(":root[data-squircle] .composer-goal:has(+ .composer)").join(" "))
+      .toContain("--sq-seat-radius: var(--r-squircle); --sq-seat-inset: 10px;");
     // Over a picture the band's blur takes the painted radius it stands on (the card's and the strip's
     // are held above).
     expect(bodiesFor(`${PICTURE}:is(${BAND.join(", ")})`).join(" ")).toContain("border-radius: var(--sq-radius-top) var(--sq-radius-top) 0 0; corner-shape: var(--corner-xl);");
@@ -920,13 +911,10 @@ describe("Ara refresh §3/§4 geometry", () => {
     expect(bodiesFor(".hero-greeting").join(" ")).toContain("transition: opacity var(--dur-swap) var(--ease-fade)");
   });
 
-  it("uses the title rung in narrow panes and leaves room for a third greeting line", () => {
+  it("lets long greetings wrap and gives the message a 28px gap", () => {
     const hero = bodiesFor(".hero-greeting").join(" ");
-    expect(hero).toContain("font-size: var(--t-display)");
-    expect(hero).toContain("min-height: 2lh");
-    expect(hero).not.toMatch(/[^-]height:\s*2lh/);
-    expect(css).toMatch(/@container \(max-width: 540px\) \{\s*\.hero-greeting \{ font-size: var\(--t-title\)/);
-    expect(bodiesFor(".session-pane").join(" ")).toContain("container-type: size");
+    expect(hero).toContain("margin-block-end: calc(var(--r-xl) - var(--composer-gap))");
+    expect(hero).not.toMatch(/(?:^|[;{])\s*height\s*:/);
     const span = bodiesFor(".hero-greeting > span").join(" ");
     expect(span).toContain("min-width: 0");
     expect(span).toContain("overflow-wrap: break-word");
@@ -1363,7 +1351,13 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        or a shared lens, so the whole material is one set of numbers. */
     const glass = (sel: string) => sel.startsWith(":root[data-glass] ");
     const overThumbnail = new Set([".library-items .ft.thumb .play", ".library-items .gi .glass-more", ".library-items .pv .play", ".library-items .th > .dur"]);
-    expect([...new Set(filtering.filter((sel) => !overPicture(sel) && !glass(sel) && !overThumbnail.has(sel)))].sort()).toEqual([]);
+    const prompterPicture = (sel: string) => sel.includes(":has(> .hero-backdrop)") && (
+      sel.includes('[data-layout="lifted"]') || sel.endsWith(" .composer-status")
+    );
+    expect([...new Set(filtering.filter((sel) => !overPicture(sel) && !glass(sel) && !overThumbnail.has(sel) && !prompterPicture(sel)))].sort()).toEqual([]);
+    for (const rule of RULES.filter((r) => !partsOf(r).some(overPicture) && partsOf(r).some(prompterPicture) && /backdrop-filter:/.test(r.body))) {
+      expect(rule.body).toContain("backdrop-filter: var(--composer-picture-blur)");
+    }
     const glassRules = RULES.filter((r) => partsOf(r).some(glass) && /backdrop-filter:/.test(r.body));
     expect(glassRules.length).toBeGreaterThanOrEqual(5);
     for (const r of glassRules) expect(r.body).toMatch(/backdrop-filter: (var\(--glass-|url\(#rl-glass-)/);
@@ -1373,7 +1367,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       const shadow = /box-shadow:\s*([^;]+)/.exec(r.body)?.[1];
       if (shadow) expect(shadow.trim()).toMatch(/^(none|var\(--glass-(panel-)?rim\))$/);
     }
-    const picture = RULES.filter((r) => partsOf(r).some(overPicture) && /backdrop-filter:/.test(r.body));
+    const picture = RULES.filter((r) => partsOf(r).some(overPicture) && /backdrop-filter:\s*var\(/.test(r.body));
     expect(picture.length).toBeGreaterThanOrEqual(2);
     for (const r of picture) {
       expect(r.body).toMatch(/backdrop-filter: var\(--picture-ground\)/);
@@ -2483,17 +2477,9 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(TOOLBAR_CHROME).toBe(2 * pad + 1 + 2 * margin + button + 2 * gap);
   });
 
-  it("the prompter's strips are edged alike — every tab above the card wears the ring the under-strip does", () => {
-    /* They are one object seen twice: same fill, same corner, same inset, mirrored. Only the lower
-       one was edged, which read as a prompter with a bottom and no top — and edging the over-strip
-       alone left the same hole whenever the goal, plan or agents strip was the one on top. A MIDDLE
-       tab gives up its top corners and the top of its ring — a ring across it would trace a hairline
-       through the band where two strips meet — but never its sides. It once gave up the whole ring,
-       and the git footer under the plan strip read as an open-sided box down both edges, right where
-       the card tucks over it: its fill is the pane's own ground, so the ring is the only edge it has.
-       THE mutant: `--sq-ring-w: 0` back on a stacked tab. */
+  it("preserves the band’s outer edge when its goal and plan strips stack", () => {
     const ring = "--sq-ring-w: var(--hairline-w)";
-    for (const sel of [".composer-goal", ".composer-todos", ".composer-overstrip", ".composer-understrip"])
+    for (const sel of [".composer-goal", ".composer-todos", ".composer-overstrip"])
       expect(bodiesFor(`:root[data-squircle] ${sel}`).join(" "), sel).toContain(ring);
     // Every pair the band can actually stack, in DOM order: goal, plan, over-strip.
     const STACKED = [".composer-goal + .composer-todos", ".composer-goal + .composer-overstrip", ".composer-todos + .composer-overstrip"];
@@ -2734,13 +2720,6 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(row).toContain("align-items: flex-end");
     // Not inside the bubble: the tiles are a list of their own, and the bubble is a sibling.
     expect(bodiesFor(".msg-user-files").join(" ")).toContain("list-style: none");
-  });
-
-  it("the Thinking strip shimmers on the shared shimmer-text gradient — no opacity pulse", () => {
-    expect(bodiesFor(".composer-thinking span").join(" ")).not.toContain("rl-pulse");
-    // one shimmer rule serves all three surfaces; membership is the pin
-    const shimmer = RULES.find((r) => r.selectors.includes(".shimmer-text"));
-    expect(shimmer?.selectors).toContain(".composer-thinking span");
   });
 
   it("the bypass pills speak a tone PAIR (StatusPill), not a hand-rolled color-mix", () => {
@@ -3539,7 +3518,7 @@ describe("squircle surfaces", () => {
   const tokens = readTokens();
   const worklet = readFileSync(repoFile("apps/desktop/src/renderer/public/squircle-paint.js"), "utf8");
   const registrar = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/squircle.ts"), "utf8");
-  const SURFACES = [".composer", ".composer-drop-hint", ".composer-todos", ".composer-overstrip", ".composer-understrip", ".install-card", ".commit-card"];
+  const SURFACES = [".composer", ".composer-drop-hint", ".composer-todos", ".composer-overstrip", ".install-card", ".commit-card"];
   /** The cards that cast a lift from a layer of their own. */
   const LIFTED = [".composer", ".install-card", ".commit-card"];
 
@@ -4662,47 +4641,22 @@ describe("Plan 24 W1: inline UI in the transcript", () => {
     expect(bodiesFor('.todo-list li[data-status="completed"] .todo-text').join(" ")).toContain("line-through");
   });
 
-  it("the to-do strip is the under-strip mirrored: same inset, same overlap, radii swapped end for end", () => {
-    // The prompter is one card with a narrower tab at each end. A strip at the card's own width, or
-    // at the under-strip's width but nudged off its centre, is a different object.
-    const strip = bodiesFor(".composer-todos").join(" ");
-    const under = bodiesFor(".composer-understrip").join(" ");
-    // Three values, not four: the shorthand itself is what makes the two insets equal, so a strip
-    // that is the right width can never also be off-centre.
-    const margin = (body: string) => /margin:\s*(-?\d+(?:px)?) (-?\d+(?:px)?) (-?\d+(?:px)?)\s*[;}]/.exec(body);
-    const s = margin(strip), u = margin(under);
-    expect(s, ".composer-todos needs a three-value margin").not.toBeNull();
-    expect(u, ".composer-understrip needs a three-value margin").not.toBeNull();
-    expect(s![2], "the strip's side inset is the under-strip's").toBe(u![2]);
-    // Mirrored overlap: the under-strip slides up behind the card, this one slides down behind it.
-    expect(s![3]).toBe(u![1]);
-    expect(s![1], "the strip adds no gap above itself").toBe("0");
-    expect(strip).toContain("border-radius: var(--r-squircle) var(--r-squircle) 0 0");
-    // Under the gate the corner is the painter's, and the swap has to go with it — the under-strip
-    // zeroes its TOP, so this one zeroes its bottom.
-    expect(bodiesFor(":root[data-squircle] .composer-todos").join(" ")).toContain("--sq-radius-bottom: 0px");
-    expect(bodiesFor(":root[data-squircle] .composer-understrip").join(" ")).toContain("--sq-radius-top: 0px");
-  });
-
-  it("the over-strip is the to-do strip's geometry, and centres where the under-strip is a row", () => {
-    // Same tab, same inset, same overlap — the prompter has ONE tab height at each end, not three.
-    const over = bodiesFor(".composer-overstrip").join(" ");
-    const todos = bodiesFor(".composer-todos").join(" ");
-    const under = bodiesFor(".composer-understrip").join(" ");
-    const margin = (body: string) => /margin:\s*(-?\d+(?:px)?) (-?\d+(?:px)?) (-?\d+(?:px)?)\s*[;}]/.exec(body);
-    const o = margin(over), t = margin(todos), u = margin(under);
-    expect(o, ".composer-overstrip needs a three-value margin").not.toBeNull();
-    // Three values, so the two side insets cannot differ: a strip of the right width that is off the
-    // card's centre is the failure a four-value shorthand allows and this one does not.
-    expect(o![2], "the over-strip's side inset is the other two strips'").toBe(u![2]);
-    expect(o![1], "the over-strip adds no gap above itself").toBe(t![1]);
-    expect(o![3], "the over-strip slides down behind the card, like the plan above it").toBe(t![3]);
-    expect(over).toContain("border-radius: var(--r-squircle) var(--r-squircle) 0 0");
-    expect(bodiesFor(":root[data-squircle] .composer-overstrip").join(" ")).toContain("--sq-radius-bottom: 0px");
-    // The centring IS the design difference from the row below, so it is pinned rather than left to
-    // a default: one object on a strip sits on the card's centre line.
-    expect(over).toContain("justify-content: center");
-    expect(under).not.toContain("justify-content: center");
+  it("places the status and target outside the raised message card", () => {
+    const dock = bodiesFor('.composer-dock[data-layout="lifted"]').join(" ");
+    const over = bodiesFor('.composer-dock[data-layout="lifted"] .composer-overstrip').join(" ");
+    const foot = bodiesFor(".composer-understrip").join(" ");
+    expect(dock).toContain("gap: var(--composer-gap)");
+    expect(over).toContain("margin: 0");
+    expect(over).toContain("background: none");
+    expect(over).toContain("clip-path: none");
+    const overPicture = '.session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] > .composer-overstrip';
+    for (const root of [":root", ":root[data-squircle]"]) {
+      expect(bodiesFor(`${root} ${overPicture}`).join(" ")).toContain("clip-path: none");
+    }
+    expect(foot).not.toMatch(/margin\s*:\s*-/);
+    expect(foot).not.toMatch(/background\s*:/);
+    expect(bodiesFor(".composer-understrip .understrip-end:empty").join(" ")).toContain("display: none");
+    expect(bodiesFor(".composer-status").join(" ")).toContain("border-radius: var(--r-pill)");
   });
 
   it("stacked above the plan, the over-strip gives up its top corners rather than reaching up for them", () => {

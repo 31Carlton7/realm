@@ -53,6 +53,7 @@ describe("the prompter's suggested prompt", () => {
     expect(box().placeholder).toBe("");
     // …and the textarea points at it, so the offer is not a sighted-only affordance.
     expect(box().getAttribute("aria-describedby")).toBe(hint()!.id);
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   });
 
   it("fills the draft on ⇥, with the caret at the end and nothing sent", async () => {
@@ -60,6 +61,7 @@ describe("the prompter's suggested prompt", () => {
     tab();
     await waitFor(() => expect(store.getState().drafts.se1).toBe(HINT));
     expect(box().value).toBe(HINT);
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
     // Ready to keep typing, not parked at 0 — the prompt is a starting point, not a finished message.
     expect(box().selectionStart).toBe(HINT.length);
     // ⇥ fills; Enter sends. Accepting a suggestion must never be the thing that talks to the agent.
@@ -96,7 +98,7 @@ describe("the prompter's suggested prompt", () => {
     it("keeps the plain placeholder, and ⇥ promises nothing", async () => {
       await mount(null); // not a git checkout
       expect(hint()).toBeNull();
-      expect(box().placeholder).toBe("Ask anything");
+      expect(box().placeholder).toBe("Ask anything, @ for files, / for skills");
       tab();
       await act(async () => { await new Promise((res) => setTimeout(res, 1)); });
       expect(box().value).toBe("");
