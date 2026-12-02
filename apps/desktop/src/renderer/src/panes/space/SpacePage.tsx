@@ -516,7 +516,7 @@ function RunDetail({ run: r, spaceId, onJump }: { run: Run; spaceId: string; onJ
   );
 }
 
-const CP_KIND_LABEL: Record<Checkpoint["kind"], string> = { turn: "Turn", "pre-restore": "Undo point", manual: "Manual" };
+const CP_KIND_LABEL: Record<Checkpoint["kind"], string> = { turn: "Turn", "pre-restore": "Undo point", manual: "Manual", design: "Design edit" };
 
 /** The push leg's outcome as row copy. Verbatim from the log — a row must never say more than the
  *  push actually did (a rejected push saying "pushed" is the named W1 mutant, on the write side). */

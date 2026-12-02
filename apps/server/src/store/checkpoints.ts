@@ -8,6 +8,7 @@ type Row = {
   ref: string; commit_sha: string; worktree_tree: string; index_tree: string;
   head_sha: string | null; head_ref: string | null;
   session_seq: number | null; provider_cursor: string | null; created_at: number;
+  design_after: string | null; design_applied: number | null;
 };
 
 /** The wire shape: everything a client can act on. The trees stay server-side — they are how `restore`
@@ -24,7 +25,7 @@ const toState = (r: Row): CapturedState => ({
   headSha: r.head_sha, headRef: r.head_ref,
 });
 
-export type CheckpointRecord = Checkpoint & { state: CapturedState };
+export type CheckpointRecord = Checkpoint & { state: CapturedState; designAfter?: CapturedState };
 
 /**
  * Rows indexing the hidden refs (Plan 7 W4).
@@ -47,9 +48,35 @@ export class CheckpointsStore {
     return (rows as Row[]).map(toCheckpoint);
   }
 
+  designVersions(environmentId: string, sessionId: string) {
+    const rows = this.db.prepare(`SELECT * FROM checkpoints
+      WHERE environment_id = ? AND session_id = ? AND design_applied IS NOT NULL
+      ORDER BY created_at DESC, rowid DESC`).all(environmentId, sessionId) as Row[];
+    return rows.map((r) => ({
+      id: r.id, label: r.label, createdAt: r.created_at, applied: r.design_applied === 1,
+      before: toState(r), after: JSON.parse(r.design_after!) as CapturedState,
+    }));
+  }
+
+  finishDesign(id: string, environmentId: string, after: CapturedState): void {
+    this.db.exec("BEGIN");
+    try {
+      this.db.prepare("UPDATE checkpoints SET design_applied = NULL WHERE environment_id = ? AND design_applied = 0").run(environmentId);
+      this.db.prepare("UPDATE checkpoints SET design_after = ?, design_applied = 1 WHERE id = ?").run(JSON.stringify(after), id);
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  setDesignApplied(id: string, applied: boolean): void {
+    this.db.prepare("UPDATE checkpoints SET design_applied = ? WHERE id = ?").run(Number(applied), id);
+  }
+
   get(id: string): CheckpointRecord | null {
     const r = this.db.prepare("SELECT * FROM checkpoints WHERE id = ?").get(id) as Row | undefined;
-    return r ? { ...toCheckpoint(r), state: toState(r) } : null;
+    return r ? { ...toCheckpoint(r), state: toState(r), ...(r.design_after ? { designAfter: JSON.parse(r.design_after) as CapturedState } : {}) } : null;
   }
   require(id: string): CheckpointRecord {
     const r = this.get(id); if (!r) throw new NotFoundError("checkpoint", id);

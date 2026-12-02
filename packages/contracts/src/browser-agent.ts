@@ -1,3 +1,4 @@
+import type { BrowserInspection } from "./browser-design";
 import { z } from "zod";
 import { KEY_MODIFIERS } from "./key-chord";
 import { bareToolName } from "./library";
@@ -655,6 +656,7 @@ export const SCREENSHOT_DIRNAME = "screenshots";
  * `browser_act` can address the element the user pointed at without re-snapshotting.
  */
 export type BrowserPickedElement = {
+  inspection?: BrowserInspection;
   ref: number;
   url: string;
   title: string;
