@@ -11,13 +11,9 @@
  *   it dissolves into whatever it happens to sit on — which for Realm matters,
  *   because the same `--line` runs across the vibrant sidebar, the opaque panel
  *   and the floating composer.
- * - Type carries its own tracking PER SIZE. One global letter-spacing is always
- *   wrong at one end of the scale: 11px wants -.2px, 16px wants -.1px.
  * - Shadows separate the RING from the LIFT, and the lift is several soft layers
  *   rather than one hard drop — the difference between "has a shadow" and "is
  *   floating".
- * - The weight ladder sits lower (450 where most systems use 500), which is what
- *   keeps dense UI text from reading as bolded.
  */
 
 :root {
@@ -141,7 +137,6 @@
  * from utility classes. Without it, half of the scale below is documentation that
  * never reaches the browser — `var(--radius-card)` would resolve to nothing. */
 @theme static {
-  --font-weight-medium: 450;
 
 }
 

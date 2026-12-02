@@ -43,7 +43,7 @@
    resampling, and `pixelated` over a resampled image is a claim about sharpness that is not true. */
 .machine-screen[data-scale="actual"] .machine-host canvas { image-rendering: pixelated; }
 .machine-starting { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px;
-  color: var(--terminal-ink-dim); font-size: 13px; pointer-events: none; }
+  color: var(--terminal-ink-dim); font-size: var(--t-small); pointer-events: none; }
 /* Each session's cursor over the screen: the browser pane's per-session cursor, drawn as DOM because
    the screen is a canvas here (`MachineCursors.tsx`). Laid over the canvas's own box, so a framebuffer
    point times the fit's scale is the pixel the input went to. The numbers are `main/agent-cursor.ts`'s,
@@ -73,21 +73,21 @@
 @keyframes rl-agent-press { 50% { scale: 0.82; } }
 .machine-cursor-pill { position: absolute; display: flex; align-items: center; gap: 4px; padding: 2px 6px; max-width: 180px;
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--cursor-fill); color: var(--cursor-ink);
-  font-size: 12px; line-height: 16px; font-weight: var(--fw-label); white-space: nowrap; box-shadow: var(--shadow-pill); }
+  font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); white-space: nowrap; box-shadow: var(--shadow-pill); }
 .machine-cursor-mark { flex: none; width: 12px; height: 12px; fill: currentColor; }
 .machine-cursor-name { overflow: hidden; text-overflow: ellipsis; }
 
 .machine-body { flex: 1; min-height: 0; overflow-y: auto; display: grid; place-items: center; padding: 24px; --fade-h: 24px; --fade-top-h: 24px; }
 .machine-rest, .machine-connect { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 380px; }
-.machine-title { margin: 0; font-size: 18px; font-weight: var(--fw-title); letter-spacing: -0.01em; color: var(--ink); }
+.machine-title { margin: 0; font-size: var(--t-title-s); line-height: var(--t-title-s-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); color: var(--ink); }
 /* Mono, because it is machine state: an address and a port. */
-.machine-facts { margin: 0; font: 12px var(--font-mono); color: var(--ink-2); }
-.machine-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink-3); }
-.machine-reason { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink); }
-.machine-detail { margin: 0; font: 12px var(--font-mono); line-height: 1.5; color: var(--ink-2);
+.machine-facts { margin: 0; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-2); }
+.machine-hint { margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
+.machine-reason { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
+.machine-detail { margin: 0; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); line-height: var(--t-read-line); color: var(--ink-2);
   padding: 8px 10px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--fill-1); overflow-wrap: anywhere; }
-.machine-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--orange); }
-.machine-optional { color: var(--ink-3); font-weight: var(--fw-medium); }
+.machine-note { margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--orange); }
+.machine-optional { color: var(--ink-3); font-weight: var(--t-weight-medium); }
 /* ── What kind of machine is on the other end ─────────────────────────────
    A grid of CARDS, not a row of pills. These were 32px pills sized by `flex: 1`, and the labels are
    three and four words long — so "A Linux VM here" wrapped inside a fixed-height box and spilled out
@@ -116,18 +116,18 @@
 /* "…and others", after the vendors it could name. Quieter than a mark, because it is not one — it
    says the list is open, which is a different claim from "this vendor is supported". */
 .machine-route-more { color: var(--ink-3); }
-.machine-route-label { font-size: 13px; font-weight: var(--fw-label); color: var(--ink); overflow-wrap: anywhere; }
-.machine-route-what { font-size: 12px; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
-.machine-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); }
+.machine-route-label { font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink); overflow-wrap: anywhere; }
+.machine-route-what { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); text-wrap: pretty; }
+.machine-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-meta); color: var(--ink-2); }
 .machine-field input { height: 32px; padding: 0 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line);
-  background: var(--fill-2); color: var(--ink); outline: none; font-size: 13px; }
+  background: var(--fill-2); color: var(--ink); outline: none; font-size: var(--t-small); }
 .machine-field-port input { width: 120px; font-variant-numeric: tabular-nums; }
 /* What Realm resolved the paste to, in the units it will be dialled in. Mono, because it is machine
    state — a host, a port, a scheme — and the whole point is that it can be read character by
    character against what the provider printed. */
 .machine-resolved { margin: 0; display: flex; flex-direction: column; gap: 2px; }
-.machine-resolved-target { font: 12px var(--font-mono); color: var(--accent); overflow-wrap: anywhere; }
-.machine-resolved-why { font-size: 11px; line-height: 1.5; color: var(--ink-3); }
+.machine-resolved-target { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--accent); overflow-wrap: anywhere; }
+.machine-resolved-why { font-size: var(--t-micro); line-height: var(--t-micro-line); color: var(--ink-3); }
 /* The one determinate meter in the pane, and the only place a fraction is real. `booting` draws
    nothing at all rather than an empty bar, which design.md calls a claim in itself. */
 .machine-meter { height: 4px; border-radius: var(--r-xs); background: var(--fill-1); overflow: hidden; }
@@ -140,18 +140,18 @@
   transition: background-color var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out); }
 .machine-guest:hover { background: var(--fill-2); }
 .machine-guest[data-on] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.machine-guest-name { font-size: 13px; font-weight: var(--fw-label); color: var(--ink); }
-.machine-guest-facts { font-size: 12px; line-height: 1.5; color: var(--ink-2); }
-.machine-guest-size { font: 11px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.machine-guest-name { font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink); }
+.machine-guest-facts { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.machine-guest-size { font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3); }
 .machine-actions { display: flex; gap: 8px; }
 .machine-primary { height: 34px; padding: 0 14px; border: none;
   border-radius: var(--r-sm); corner-shape: var(--corner-sm);
-  background: var(--accent-fill); color: var(--on-accent); font-size: 13px; font-weight: var(--fw-label);
+  background: var(--accent-fill); color: var(--on-accent); font-size: var(--t-small); font-weight: var(--t-weight-medium);
   transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .machine-primary:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--accent-fill-press); }
 .machine-primary:disabled { opacity: 0.6; }
-.machine-bar-meta { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+.machine-bar-meta { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-meta); color: var(--ink-2); }
 /* A terminal pane says "Replayed" or "Not running" and otherwise says nothing — same quiet register
    as the machine's state word, and deliberately the same size and colour as it. */
-.terminal-bar-meta { font-size: 12px; color: var(--ink-2); }
-.machine-bar-size { font: 11px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.terminal-bar-meta { font-size: var(--t-meta); color: var(--ink-2); }
+.machine-bar-size { font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3); }

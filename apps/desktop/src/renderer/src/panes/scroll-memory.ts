@@ -37,6 +37,8 @@ export type ScrollMark = { top: number; atEnd: boolean;
   /** Where a long transcript's drawn window started (Transcript's `start`), so an offset is put back
    *  into the same column it was measured in. Absent for every other scroller. */
   from?: number;
+  /** Prompt row that still needs room below it to restore this offset. */
+  landedPrompt?: string;
   /** CodeMirror's own record of the place (`EditorView.scrollSnapshot()`): a line and the distance from
    *  it, which it puts back once its lines are measured. An offset cannot be put back before then —
    *  CodeMirror guesses a line's height until it has drawn one, and the real heights carry an offset

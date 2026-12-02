@@ -18,7 +18,7 @@
 /* No rule under the search: the list below is a flex sibling that clips at its own edge and dissolves
    there, so nothing ever passes under this bar. */
 .mp-search { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px; color: var(--ink-3); }
-.mp-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 13px; color: var(--ink); }
+.mp-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: var(--t-small); color: var(--ink); }
 .mp-search input::placeholder { color: var(--ink-3); }
 /* The list scrolls on its own and dissolves at both ends; it pads its foot by the band's depth, so
    the last row under the band is still a row you can click. */
@@ -33,18 +33,18 @@
 .mp-group + .mp-group { margin-top: 2px; }
 /* Section headings for the harness groups: the quietest thing on the surface, because they label
    rows rather than competing with them. */
-.mp-group-label { padding: 8px 8px 4px; font-size: 12px; font-weight: var(--fw-label); color: var(--ink-3); }
+.mp-group-label { padding: 8px 8px 4px; font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-3); }
 /* One line per model. The name is the row's one unbounded item and takes the slack; everything at
    the end is fixed and drawn only when it has something to say. */
 .mp-row { display: flex; align-items: center; gap: 9px; height: var(--picker-row-h); padding: 0 6px 0 8px; --btn-h: var(--picker-row-h); border-radius: var(--r-md); corner-shape: var(--corner-md);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .mp-row[data-active] { background: var(--fill-2); }
 .mp-row-mark { flex: none; }
-.mp-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: var(--fw-medium); }
+.mp-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); font-weight: var(--t-weight-medium); }
 /* The model in use reads at the label weight beside its tick — the current choice, found without
    reading the tick column. */
-.mp-row[aria-selected="true"] .mp-row-name { font-weight: var(--fw-label); }
-.mp-row-hint { flex: none; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.mp-row[aria-selected="true"] .mp-row-name { font-weight: var(--t-weight-medium); }
+.mp-row-hint { flex: none; font-size: var(--t-meta); color: var(--ink-3); white-space: nowrap; }
 .mp-row-hint[data-tone="warning"] { color: var(--orange); }
 .mp-row-end { margin-left: auto; flex: none; display: flex; align-items: center; gap: 4px; }
 .mp-check { flex: none; color: var(--accent); }
@@ -57,38 +57,38 @@
 .mp-way[aria-pressed="true"] { background: var(--fill-1); box-shadow: var(--shadow-hairline); }
 /* The ⌘-digit badge on a favourite. */
 .mp-kbd { flex: none; padding: 1px 5px; border-radius: var(--r-xs); background: var(--fill-3); color: var(--ink-3);
-  font-size: 11px; font-family: inherit; letter-spacing: .02em; }
+  font-size: var(--t-micro); font-family: inherit; letter-spacing: var(--t-tracking-micro); }
 .mp-star { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
   background: none; color: var(--ink-3); transition: color var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .mp-star:hover { background: var(--fill-3); color: var(--ink); }
 .mp-star[aria-pressed="true"] { color: var(--accent); }
 /* Hugeicons ships stroke-only glyphs, so "starred" is the same star with its path filled. */
 .mp-star[aria-pressed="true"] svg * { fill: currentColor; }
-.mp-empty { padding: 14px 10px; text-align: center; font-size: 12px; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
-.mp-locked { margin: 8px 8px 0; font-size: 12px; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
+.mp-empty { padding: 14px 10px; text-align: center; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); text-wrap: pretty; }
+.mp-locked { margin: 8px 8px 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); text-wrap: pretty; }
 
 /* The highlighted model's line: two lines of note and one of specs, at a FIXED height. The popover
    grows upward from the chip, so a strip that took one more line for one model than the next would
    move every row above it — and the row under the pointer with them. */
 .mp-about { flex: none; box-sizing: border-box; height: calc(17px * 3 + 16px); padding: 6px 14px 10px; display: flex; flex-direction: column; }
-.mp-about-note { margin: 0; font-size: 12px; line-height: 17px; color: var(--ink-2);
+.mp-about-note { margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.mp-about-name { margin-right: 6px; color: var(--ink); font-weight: var(--fw-label); }
+.mp-about-name { margin-right: 6px; color: var(--ink); font-weight: var(--t-weight-medium); }
 .mp-about-note[data-tone="warning"] { color: var(--orange); }
 .mp-about-note svg { display: inline-block; vertical-align: -1px; margin-right: 5px; }
-.mp-about code { font-family: var(--font-mono); font-size: 11px; }
+.mp-about code { font-family: var(--font-mono); font-size: var(--t-micro); }
 /* A setup command takes the specs' line, at that line's size so the strip keeps its fixed height,
    and stands on the well tint as the account well does, never the solid frame. */
 .mp-about .install-cmd { flex: none; height: 20px; margin: auto -6px -3px; padding: 0 0 0 6px; background: var(--fill-2); }
-.mp-about .install-cmd code { font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
-.mp-about-specs { margin: auto 0 0; font-size: 12px; line-height: 17px; color: var(--ink-3); font-variant-numeric: tabular-nums;
+.mp-about .install-cmd code { font-size: var(--t-micro); overflow: hidden; text-overflow: ellipsis; }
+.mp-about-specs { margin: auto 0 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); font-variant-numeric: tabular-nums;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* The question a switch of agents asks, in the place of the picked model's card: what happens, then
    the two answers at the trailing edge, where a sheet's decision sits. */
 .mp-switch { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 10px 14px 12px; border-top: var(--hairline-w) solid var(--line); }
-.mp-switch-title { margin: 0; font-size: 13px; line-height: 18px; font-weight: var(--fw-label); color: var(--ink); }
-.mp-switch-note { margin: 0; min-height: 34px; font-size: 12px; line-height: 17px; color: var(--ink-2); text-wrap: pretty; }
+.mp-switch-title { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-medium); color: var(--ink); }
+.mp-switch-note { margin: 0; min-height: 34px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); text-wrap: pretty; }
 .mp-switch-note[data-tone="warning"] { color: var(--orange); }
 .mp-switch-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 
@@ -99,29 +99,29 @@
 .mp-account { display: flex; flex-direction: column; gap: 4px; }
 .mp-account-well { display: grid; grid-template-columns: 62px minmax(0, 1fr); column-gap: 8px; align-items: start; min-width: 0;
   --seg-h: 32px; padding: var(--seg-pad) var(--seg-pad) var(--seg-pad) 10px; border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); }
-.mp-account-well > .mp-seg-label { width: auto; line-height: 28px; }
+.mp-account-well > .mp-seg-label { width: auto; line-height: var(--t-title-line); }
 /* Opened, the list is the well's whole width, its rows' words on the label's edge. */
 .mp-account-list { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; margin-left: -8px; }
 .mp-account-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; height: 28px; padding: 0 8px; border: 0; background: none;
   font: inherit; color: var(--ink); text-align: left; border-radius: var(--r-sm); corner-shape: var(--corner-sm); }
 .mp-account-row:hover { background: var(--row-tint); }
 .mp-account-row:focus-visible { outline-offset: -2px; }
-.mp-account-name { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: var(--fw-label); color: var(--ink); }
-.mp-account-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ink-2); }
+.mp-account-name { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink); }
+.mp-account-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); color: var(--ink-2); }
 .mp-account-caret { margin-left: auto; flex: none; color: var(--ink-3); }
 .mp-account-row .mp-check { margin-left: auto; }
 /* Adding is a step after the choices, not one of them: a seam above it and the quiet ink. */
-.mp-account-add { position: relative; margin-top: 2px; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.mp-account-add { position: relative; margin-top: 2px; gap: 6px; font-size: var(--t-small); color: var(--ink-2); }
 .mp-account-add::before { content: ""; position: absolute; top: -3px; left: 8px; right: 8px; border-top: var(--hairline-w) solid var(--line); }
 .mp-account-add:hover { color: var(--ink); }
-.mp-account-note { margin: 0; padding: 0 10px; font-size: 12px; line-height: 17px; color: var(--ink-2); text-wrap: pretty; }
+.mp-account-note { margin: 0; padding: 0 10px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); text-wrap: pretty; }
 .mp-account-note[data-tone="warning"] { color: var(--orange); }
 
 /* An account's sign-in while it runs, wherever it is followed — the picker's foot, an engine's card:
    one panel on the hover fill, its field and buttons on the control rung inside it. */
 .account-signin { --pad: 10px; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: var(--pad);
   border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); }
-.account-signin-step { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink); text-wrap: pretty; }
+.account-signin-step { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); text-wrap: pretty; }
 .account-signin .account-signin-code { flex: none; width: 100%; box-sizing: border-box; background: var(--fill-1); }
 /* The placeholder is a sentence; only what is pasted is the code. */
 .account-signin-code::placeholder { font-family: var(--font-ui); color: var(--ink-3); }
@@ -134,12 +134,12 @@
 .mp-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-top: var(--hairline-w) solid var(--line); }
 /* A label column, then the control: one width for every group, so the segments start on one edge. */
 .mp-seg-group { display: flex; align-items: center; gap: 10px; }
-.mp-seg-label { flex: none; width: 72px; font-size: 12px; font-weight: var(--fw-label); color: var(--ink-2); }
+.mp-seg-label { flex: none; width: 72px; font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 /* One row, always, in equal columns: the widest label sets the width and nothing wraps. */
 .mp-seg { flex: 1; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px;
   --seg-h: 30px; min-height: var(--seg-h); padding: var(--seg-pad); border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); }
 .mp-seg-opt { padding: 3px 2px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); border: 0; background: none; font: inherit;
-  font-size: 11px; color: var(--ink-2); white-space: nowrap; transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
+  font-size: var(--t-micro); color: var(--ink-2); white-space: nowrap; transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .mp-seg-opt:hover { color: var(--ink); }
 .mp-seg-opt[aria-pressed="true"] { background: var(--fill-1); color: var(--ink); box-shadow: var(--shadow-hairline); }
 /* How the answer runs, as Codex draws it: the bolt at one end, the level by name over the model it is
@@ -149,9 +149,9 @@
 .mp-run-gap { width: 28px; height: 28px; }
 .mp-run-title { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; }
 /* The level in the accent: it is the value this control holds, the one thing on the card in colour. */
-.mp-run-level { font-size: 14px; line-height: 18px; font-weight: var(--fw-label); color: var(--accent); }
+.mp-run-level { font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--accent); }
 .mp-run-level[data-unset] { color: var(--ink-2); }
-.mp-run-model { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--ink-3); }
+.mp-run-model { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
 .mp-bolt, .mp-run-reset { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; --btn-h: 28px;
   border-radius: var(--r-sm); corner-shape: var(--corner-sm); background: transparent; color: var(--ink-2);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
@@ -174,7 +174,7 @@
   transition: left var(--dur-hover) var(--ease-out-strong); }
 /* One line, always the same height (ModelPicker's note on why): a sentence too long for it ends in an
    ellipsis, and the whole of it is the line's tooltip. */
-.mp-fast-note { margin: -3px 0 0; height: 16px; font-size: 12px; line-height: 16px; color: var(--ink-3); text-align: center;
+.mp-fast-note { margin: -3px 0 0; height: 16px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); text-align: center;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mp-fast-note[data-tone="warning"] { color: var(--orange); }
 
@@ -335,13 +335,13 @@
 /* ── Quiet: what the app stops doing when nobody is looking ──────────────────
    Measured rather than reasoned about (`scripts/power-audit.mjs`, against the built app with an
    agent streaming into it): every CSS animation stopped takes the window from about half a core PER
-   PANE to one percent of one. Almost all of the cost is decoration that never stops — the spinner's
-   forty dots and the status pings run for as long as an agent is working, which for someone who
+   PANE to one percent of one. Almost all of the cost is decoration that never stops — the loader
+   and the status pings run for as long as an agent is working, which for someone who
    leaves agents running is all day.
 
    So it pauses, rather than being taken away. `animation-play-state` freezes an animation where it
    stands and resumes it on the next frame after the attribute goes; nothing jumps, nothing restarts,
-   and a person who alt-tabs back sees the orb carry on from where it was.
+   and a person who alt-tabs back sees the Orbit carry on from where it was.
 
    The list is written out rather than being `*`, and it has to be: a blanket pause also catches the
    animations that run ONCE to bring something in — `rl-msg-in`, `rl-fade-in` — and those begin at
@@ -354,7 +354,7 @@
    `data-quiet` is set for three reasons — the window is not focused, nobody has touched it for half
    a minute (`idle`), or Low power is on — and the stylesheet treats them the same. The difference is
    only how long it lasts. */
-:root[data-quiet] .spinner-dot,
+:root[data-quiet] .spinner-cell,
 :root[data-quiet] .shimmer-text,
 :root[data-quiet] .tool-group[data-working] .tool-group-summary,
 :root[data-quiet] .composer-thinking span,

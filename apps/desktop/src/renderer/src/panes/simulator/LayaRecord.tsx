@@ -106,7 +106,7 @@ export function LayaRecordSheet({ simulatorId, onClose }: { simulatorId: string;
       footer={<>
         <button type="button" className="btn" onClick={onClose}>Cancel</button>
         <button type="button" className="btn primary" disabled={starting} onClick={() => void start()}>
-          {starting ? <><Spinner size={14} /> Starting…</> : "Start recording"}
+          {starting ? <><Spinner size={16} /> Starting…</> : "Start recording"}
         </button>
       </>}>
       <p className="sheet-lede">

@@ -1,6 +1,6 @@
 import { Icon, type IconName } from "@realm/ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
-import { AGENT_META, AGENT_SKILL_SUPPORT, MAC_SKILL_ID, PLAN_PERMISSION_MODE, basenameOf, defaultAccountId, defaultModelKey, hasAccounts, offeredModes, sessionModeOf, type Item, type LinkChip, type MentionRef, type UnlabelledRef, type SessionMode, type TabEntry, type Skill, runnableCommands, type UserCommand, type TurnChanges } from "@realm/contracts";
+import { AGENT_META, AGENT_SKILL_SUPPORT, MAC_SKILL_ID, PLAN_PERMISSION_MODE, basenameOf, defaultAccountId, defaultModelKey, expandLinkChips, hasAccounts, keepLiveRefs, offeredModes, sessionModeOf, type Item, type LinkChip, type MentionRef, type UnlabelledRef, type SessionMode, type TabEntry, type Skill, runnableCommands, sessionEvent, type UserCommand, type TurnChanges } from "@realm/contracts";
 
 /** A stable empty list for the commands selector. A fresh `[]` in the selector is a new reference on
  *  every render, which is how a zustand subscription turns into a render loop. */
@@ -19,7 +19,7 @@ import { useFileDrop } from "../../components/use-file-drop";
 import { InstallCard } from "./InstallCard";
 import { Transcript } from "./Transcript";
 import { TerminalDock } from "./TerminalDock";
-import { emptyTranscript } from "./transcript-model";
+import { blockKey, emptyTranscript, reduceTranscript, type UserBlock } from "./transcript-model";
 import { promptHint } from "./prompt-hint";
 import { latestTodos } from "./session-todos";
 import { SessionSummaryHost, useSummaryLive } from "./SessionSummary";
@@ -465,11 +465,22 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const easterEggs = useApp((s) => s.easterEggs);
   // Stable across renders: InstallCard registers it as a window "focus" listener.
   const reprobe = useCallback(() => { run(() => probeAgents(true)); }, [probeAgents, run]);
-  // Sends from THIS prompter, counted so the transcript can pin to the bottom on each one. Counted
-  // here rather than off the transcript's own growth because only the prompter's send carries the
-  // intent: ⌘⇧↩ dispatches the draft into a NEW session (store.dispatchDraft, bound in the keymap, keys/)
-  // and must leave this scroller exactly where the reader parked it.
   const [sends, setSends] = useState(0);
+  const [pendingPrompt, setPendingPrompt] = useState<{ block: UserBlock; after: number } | null>(null);
+  const base = transcript.base ?? 0;
+  let landing: { prompt: UserBlock; key: string } | undefined;
+  let shownTranscript = transcript;
+  if (pendingPrompt) {
+    const { block, after } = pendingPrompt;
+    const echoed = transcript.blocks.findIndex((b) =>
+      b.kind === "user" && (b.seq ?? 0) > after && !b.from && !b.goal && !b.scheduled && b.text === block.text);
+    if (echoed < 0) {
+      shownTranscript = reduceTranscript(transcript, sessionEvent("user_message", {
+        text: block.text, attachments: block.attachments ?? [], refs: block.refs, tabs: block.tabs,
+      }, block.ts));
+    }
+    landing = { prompt: block, key: blockKey(block, base + (echoed < 0 ? shownTranscript.blocks.length - 1 : echoed)) };
+  }
   /* A passage quoted out of the transcript, on its way to the prompter. Held HERE because the two
      components that need it are siblings — the bar that reads the selection and the card that owns
      the caret — and a counter rather than a bare string so that quoting the same sentence twice is
@@ -629,7 +640,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   // A transcript not read yet is empty too, so the row's seq says whether there is a log on its way:
   // a session with history opens docked rather than greeting and then jumping when the page lands.
   const unread = !entry && session.lastEventSeq > 0;
-  const hero = !unread && transcript.blocks.length === 0 && (status !== "waiting_permission" || transcript.pendingPermissions.length === 0);
+  const hero = !unread && shownTranscript.blocks.length === 0 && (status !== "waiting_permission" || transcript.pendingPermissions.length === 0);
   // The agent is switchable only until the session's first event (W3; the server is the authority —
   // sessions.setAgent refuses after that). Both halves matter: the row's own seq covers a session
   // whose transcript has not been fetched yet, the transcript's covers events that arrived since.
@@ -734,7 +745,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       data-peek={peek || undefined}
       data-dropping={fileDrop.dropping || undefined} {...(peek ? {} : fileDrop.handlers)}>
       {!peek && <SessionBackdrop sessionId={id} hero={hero} shown={visible} />}
-      <Transcript transcript={transcript} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
+      <Transcript transcript={shownTranscript} landing={landing} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
         saved={savedSeqs} onSave={onSaveTurn} reveal={promptFor} onRevealed={promptTaken} onEarlier={onEarlier}
         onExpandPlan={(planId) => openSheet({ kind: "session-plan", sessionId: id, planId })}
         // A plan, or an answer, handed to other models: this session's Agents tab, with it as the work.
@@ -791,8 +802,22 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             }}
             delegationGroups={delegationGroups}
             onSend={(text, afterGroupId) => {
-              if (!afterGroupId) setSends((n) => n + 1);
-              run(() => sendMessage(id, text, afterGroupId));
+              if (afterGroupId || pendingPrompt || status === "running" || status === "waiting_permission") {
+                run(() => sendMessage(id, text, afterGroupId));
+                return;
+              }
+              const block: UserBlock = {
+                kind: "user", ts: Date.now(), text: expandLinkChips(text, draftLinks),
+                attachments: attachments.length ? attachments : undefined,
+                refs: keepLiveRefs(text, draftRefs),
+                tabs: draftTabs.flatMap(({ card }) => card ? [card] : []),
+              };
+              const pending = { block, after: entry?.lastSeq ?? session.lastEventSeq };
+              setPendingPrompt(pending);
+              run(async () => {
+                try { await sendMessage(id, text); }
+                finally { setPendingPrompt((now) => now === pending ? null : now); }
+              });
             }}
             onStop={() => run(() => interruptSession(id))}
             dictation={dictation}

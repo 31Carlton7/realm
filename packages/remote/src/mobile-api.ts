@@ -91,6 +91,8 @@ export const SessionRowSchema = z.object({
   /** The goal it pursues, as the desktop's strip names it: its status and its objective. Absent for
    *  a session with none, and from a Mac before goals reached the phone. */
   goal: z.object({ status: GoalStatusSchema, objective: z.string() }).optional(),
+  teammateId: Id.optional(),
+  teammateHome: z.literal(true).optional(),
 });
 export type SessionRow = z.infer<typeof SessionRowSchema>;
 
@@ -546,6 +548,10 @@ export const SESSION_OPEN_MAX = 1000;
 /** The most sessions `home.get`'s `recent` holds. */
 export const RECENT_LIMIT = 40;
 
+const WorkSectionSchema = z.enum(["needsYou", "newResults", "working", "recent"]);
+export type WorkSection = z.infer<typeof WorkSectionSchema>;
+const SessionPageSchema = z.object({ sessions: z.array(SessionRowSchema), more: z.boolean() });
+
 export const HomeSchema = z.object({
   mac: z.object({ name: z.string() }),
   needsYou: z.array(SessionRowSchema),
@@ -564,6 +570,9 @@ export const HomeSchema = z.object({
   profileId: Id.nullable().optional(),
   /** The listed sessions active most recently in that profile, newest first, at most `RECENT_LIMIT`. */
   recent: z.array(SessionRowSchema).optional(),
+  forYou: z.array(z.object({
+    section: WorkSectionSchema, count: z.number().int().nonnegative(), sessions: z.array(SessionRowSchema),
+  })).optional(),
 });
 export type Home = z.infer<typeof HomeSchema>;
 
@@ -916,7 +925,14 @@ export const MobileCalls = {
   /** One page of a space's listed sessions, most recently active first: what Home's few leave out. */
   "space.sessions": {
     params: z.object({ id: Id, offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(100).default(50) }),
-    result: z.object({ sessions: z.array(SessionRowSchema), more: z.boolean() }),
+    result: SessionPageSchema,
+  },
+  "work.sessions": {
+    params: z.object({
+      profileId: Id.optional(), spaceId: Id.optional(), section: WorkSectionSchema.optional(),
+      offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(100).default(50),
+    }),
+    result: SessionPageSchema,
   },
   "session.open": {
     params: z.object({
@@ -1213,6 +1229,7 @@ export const MobileCalls = {
   "documents.list": {
     params: z.object({
       spaceId: Id, dir: z.string().max(4096).default(""), offset: z.number().int().min(0).default(0),
+      kind: z.enum(["doc", "code", "pdf", "preview"]).optional(), nameDescending: z.boolean().optional(),
       limit: z.number().int().min(1).max(DOCUMENTS_PAGE_MAX).default(DOCUMENTS_PAGE),
     }),
     result: z.object({ folder: z.string(), entries: z.array(DocumentRowSchema), total: z.number().int(), next: z.number().int().nullable() }),
@@ -1237,6 +1254,7 @@ export const MobileCalls = {
   "library.files": {
     params: z.object({
       profileId: Id.optional(), spaceId: Id.optional(), origin: z.enum(["output", "upload", "added"]).optional(),
+      oldestFirst: z.boolean().optional(),
       query: z.string().trim().max(200).default(""), before: z.object({ ts: z.number(), id: z.string() }).optional(),
       limit: z.number().int().min(1).max(LIBRARY_FILES_PAGE_MAX).default(LIBRARY_FILES_PAGE),
     }),

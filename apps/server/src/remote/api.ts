@@ -9,7 +9,7 @@ import {
 import { givenAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
 import {
   MobileCalls, RECENT_LIMIT, SEND_LIMITS, SESSION_OPEN_MAX, type Goal as PhoneGoal, type Home, type MentionRef, type MobileErrorCode, type MobileMethod, type MobileParams, type MobileResult, type MoveOptions, type QueuedMessage,
-  type ScheduledTask, type Screen, type ScreenFrame, type SearchHit, type SessionOptions, type SessionRow, type Subagent, type Teammate as PhoneTeammate,
+  type ScheduledTask, type Screen, type ScreenFrame, type SearchHit, type SessionOptions, type SessionRow, type Subagent, type Teammate as PhoneTeammate, type WorkSection,
 } from "@realm/remote";
 import {
   agentsAtWork, cadenceSentence, FALLBACK_AGENT, isChild, isLive, LAST_AGENT_SETTING, LAST_MODELS_SETTING, needsYou, nestChildren, QUICK_CHAT_SETTING, quickChatIdOf, subagentState, upcomingOrder, type NeedsYouState,
@@ -96,6 +96,8 @@ const PROBE_WAIT_MS = 50;
 const AGENT_PROBE_WAIT_MS = 1_500;
 /** How many of each space's sessions Home lists; `space.sessions` pages through the rest. */
 const HOME_PER_SPACE = 5;
+const WORK_SECTIONS: readonly WorkSection[] = ["needsYou", "newResults", "working", "recent"];
+
 /** The most a space's picture may weigh to be sent (`space.icon`). */
 export const ICON_MAX_BYTES = 256 * 1024;
 
@@ -290,6 +292,7 @@ export class MobileApi {
         case "ping": return { at: Date.now() };
         case "home.get": return await this.home(rpc, (p.profileId as string | undefined) ?? null);
         case "space.sessions": return await this.spaceSessions(rpc, p.id as string, p.offset as number, p.limit as number);
+        case "work.sessions": return await this.workSessions(rpc, p as MobileParams<"work.sessions">);
         case "session.open": return await this.open(ctx, p.id as string, p.limit as number, p.from as number | undefined);
         case "search.query": return await this.search(rpc, p.query as string, (p.profileId as string | undefined) ?? null);
         case "session.close": ctx.sessions.delete(p.id as string); return { ok: true };
@@ -530,6 +533,8 @@ export class MobileApi {
       ...(isChild(s) && s.dispatchedBy?.sessionId ? { leadId: s.dispatchedBy.sessionId } : {}),
       ...(s.dispatchedBy?.kind === "run" ? { scheduled: true } : {}),
       ...(s.status === "moving" ? { moving: true } : {}),
+      ...(s.teammateId ? { teammateId: s.teammateId } : {}),
+      ...(s.teammateHome ? { teammateHome: true as const } : {}),
       ...(goal ? { goal: { status: goal.status, objective: goal.objective } } : {}),
     };
   }
@@ -551,23 +556,42 @@ export class MobileApi {
     // its own — a waiting one is still in Needs you.
     const nested = nestChildren(lists.sessions.filter((s) => rows.has(s.id)).map((s) => ({ id: s.id, spaceId: s.spaceId, session: s, createdAt: s.createdAt })));
     const listed = nested.map((n) => n.row.session).sort(newestFirst);
-    const agentsOf = new Map(nested.filter((n) => n.agents.length > 0).map((n) => [n.row.id, n.agents.map((a) => a.session)]));
+    const agentsOf = new Map(nested.filter((n) => n.agents.length > 0)
+      .map((n) => [n.row.id, subagentsOn(n.agents.map((a) => a.session))]));
     const row = (s: Session, title?: string, spaceId = s.spaceId) => {
       const item = rows.get(s.id);
       const own = this.row(s, title === undefined ? item : { title, pinned: item?.pinned ?? false }, spaceById.get(spaceId), need, atWork, probe, goalOf.get(s.id));
       const agents = agentsOf.get(s.id);
-      return agents ? { ...own, ...subagentsOn(agents) } : own;
+      return agents ? { ...own, ...agents } : own;
     };
-    return { spaces: lists.spaces, spaceById, waiting, listed, row, sessions: lists.sessions, items: lists.items };
+    const listedIds = new Set(listed.map((s) => s.id));
+    const workUnread = (s: Session) => (s.teammateId ? s.lastEventSeq > s.seenSeq : isUnread(s)) && !atWork.has(s.id);
+    const workRow = (s: Session) => s.teammateId
+      ? { ...this.row(s, rows.get(s.id), spaceById.get(s.spaceId), need, atWork, probe, goalOf.get(s.id)), unread: workUnread(s) }
+      : row(s);
+    const work = (includes: (session: Session) => boolean) => {
+      const groups = new Map(WORK_SECTIONS.map((section) => [section, [] as Session[]]));
+      const sessions = lists.sessions.filter((s) => includes(s) && (listedIds.has(s.id) || need.has(s.id) || (s.teammateId && rows.has(s.id))));
+      for (const s of sessions.sort(newestFirst)) {
+        const section = need.has(s.id) || s.status === "waiting_permission" || s.status === "error" || (!s.teammateId && agentsOf.get(s.id)?.subagentsWaiting)
+          ? "needsYou" : mobileStatus(s.status) === "running" ? "working"
+          : workUnread(s) ? "newResults" : "recent";
+        if (section !== "recent" || !s.teammateHome) groups.get(section)!.push(s);
+      }
+      groups.get("needsYou")!.sort((a, b) => Number(a.status === "error") - Number(b.status === "error"));
+      return groups;
+    };
+    return { spaces: lists.spaces, spaceById, waiting, listed, row, work, workRow, sessions: lists.sessions, items: lists.items };
   }
 
   /** Every space's newest few and Needs you, across every profile; `recent` in the profile asked for.
    *  A profile the Mac no longer has gathers `recent` from every profile, and says so (`profileId: null`). */
   async home(rpc: RpcPort, profileId: string | null): Promise<Home> {
-    const [{ spaces, spaceById, waiting, listed, row, sessions }, profiles] = await Promise.all([this.listing(rpc), rpc.call("profiles.list", {})]);
+    const [{ spaces, spaceById, waiting, listed, row, sessions, work, workRow }, profiles] = await Promise.all([this.listing(rpc), rpc.call("profiles.list", {})]);
     const whole = new Map(sessions.map((s) => [s.id, s]));
     const profileOf = (spaceId: string) => spaceById.get(spaceId)?.profileId;
     const scope = profiles.some((pr) => pr.id === profileId) ? profileId : null;
+    const inProfile = (s: Session) => scope === null || profileOf(s.spaceId) === scope;
     return {
       mac: { name: this.o.macName() },
       needsYou: waiting.flatMap((r) => { const s = whole.get(r.session.id); return s ? [row(s, r.title, r.spaceId)] : []; }),
@@ -583,7 +607,9 @@ export class MobileApi {
         needsYou: waiting.filter((r) => profileOf(r.spaceId) === pr.id).length,
       })),
       profileId: scope,
-      recent: listed.filter((s) => scope === null || profileOf(s.spaceId) === scope).slice(0, RECENT_LIMIT).map((s) => row(s)),
+      recent: listed.filter(inProfile).slice(0, RECENT_LIMIT).map((s) => row(s)),
+      forYou: [...work(inProfile)].map(([section, sessions]) =>
+        ({ section, count: sessions.length, sessions: sessions.slice(0, 2).map(workRow) })),
     };
   }
 
@@ -624,6 +650,15 @@ export class MobileApi {
     if (!spaceById.has(id)) throw new MobileError("NOT_FOUND", "No such space.");
     const mine = listed.filter((s) => s.spaceId === id);
     return { sessions: mine.slice(offset, offset + limit).map((s) => row(s)), more: mine.length > offset + limit };
+  }
+
+  private async workSessions(rpc: RpcPort, p: MobileParams<"work.sessions">): Promise<MobileResult<"work.sessions">> {
+    const { spaceById, work, workRow } = await this.listing(rpc);
+    const sections = work((s) => (!p.spaceId || s.spaceId === p.spaceId)
+      && (!p.profileId || spaceById.get(s.spaceId)?.profileId === p.profileId));
+    const matched = p.section ? sections.get(p.section)! : [...sections.values()].flat();
+    const end = p.offset + p.limit;
+    return { sessions: matched.slice(p.offset, end).map(workRow), more: matched.length > end };
   }
 
   /** Everything a session's options are read from: the session, its agent's probe, its own handshake,
@@ -940,7 +975,11 @@ export class MobileApi {
     const { root } = await rpc.call("documents.spaceRoot", { spaceId: p.spaceId });
     await this.read(() => checkSpacePath(root, p.dir));
     const { entries } = await rpc.call("documents.listInSpace", { spaceId: p.spaceId, dir: p.dir });
-    const listed = entries.filter((e) => !isSecretPath(e.path));
+    const listed = entries.filter((e) => !isSecretPath(e.path)
+      && (!p.kind || (!e.isDir && documentKindFor(e.path) === p.kind)));
+    if (p.nameDescending) {
+      listed.reverse().sort((a, b) => Number(b.isDir) - Number(a.isDir));
+    }
     const end = p.offset + p.limit;
     const page = await Promise.all(listed.slice(p.offset, end).map((e) => documentRow(root, e.path, e.isDir)));
     return { folder: basename(root), entries: page.filter((r) => r !== null), total: listed.length, next: end < listed.length ? end : null };
@@ -967,6 +1006,7 @@ export class MobileApi {
   private async libraryFiles(rpc: RpcPort, p: MobileParams<"library.files">): Promise<MobileResult<"library.files">> {
     const { entries } = await rpc.call("library.artifacts", {
       perFile: true, limit: p.limit, query: p.query, profileId: p.profileId ?? null, spaceId: p.spaceId ?? null, kind: p.origin ?? null, before: p.before ?? null,
+      ...(p.oldestFirst ? { oldestFirst: true } : {}),
     });
     const last = entries.at(-1);
     return {

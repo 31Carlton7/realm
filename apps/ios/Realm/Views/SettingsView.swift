@@ -4,6 +4,7 @@ import UserNotifications
 
 /// Where Settings goes from inside its own sheet.
 enum SettingsRoute: Hashable {
+    case pairedMac
     case diagnostics
     case licences
 }
@@ -20,13 +21,16 @@ struct SettingsSheet: View {
         NavigationStack(path: $path) {
             SettingsView(open: { path.append($0) })
                 .navigationDestination(for: SettingsRoute.self) { route in
-                    Group {
-                        switch route {
-                        case .diagnostics: DiagnosticsView()
-                        case .licences: LicencesView()
+                    switch route {
+                    case .pairedMac:
+                        if let mac = model.store.pairedMac {
+                            PairedMacPage(mac: mac)
                         }
+                    case .diagnostics:
+                        DiagnosticsView().backOnGround()
+                    case .licences:
+                        LicencesView().backOnGround()
                     }
-                    .backOnGround()
                 }
                 // The Mac's pages open in the sheet, as Fonts and Diagnostics do; a session Usage
                 // lists opens on Home.
@@ -46,11 +50,10 @@ struct SettingsSheet: View {
                     .backOnGround()
                 }
                 .toolbar {
-                    // Manus's close, at the trailing corner.
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Close", systemImage: "xmark") { dismiss() }
                     }
-                    .sharedBackgroundVisibility(.hidden)
+                    .sharedBackgroundVisibility(.visible)
                 }
         }
     }
@@ -60,7 +63,7 @@ struct SettingsView: View {
     /// Pushes one of the Mac's pages onto the sheet's own stack.
     let open: (Route) -> Void
     @Environment(AppModel.self) private var model
-    @State private var confirmingForget = false
+    @State private var addingDevice = false
     @AppStorage(ListOptions.Key.style) private var style = ListOptions().style
     @AppStorage(ListOptions.Key.spaceOrder) private var spaceOrder = ListOptions().spaceOrder
     @AppStorage(ListOptions.Key.needsYouFirst) private var needsYouFirst = ListOptions().needsYouFirst
@@ -70,24 +73,21 @@ struct SettingsView: View {
         Form {
             if let mac = model.store.pairedMac {
                 Section {
-                    MacHeader(name: mac.macName, status: model.linkStatus)
-                        .profileRow()
-                }
-                // The Mac's link on a card of its own, as Manus puts the plan under the profile.
-                Section {
-                    LabeledContent("Relay") {
-                        RelayHost(host: mac.relay.host() ?? mac.relay.absoluteString)
+                    NavigationLink(value: SettingsRoute.pairedMac) {
+                        MacHeader(name: mac.macName, status: model.linkStatus)
                     }
-                    .listRowBackground(Fill.card)
-                    LabeledContent("Paired") {
-                        Text(mac.pairedAt.formatted(date: .abbreviated, time: .shortened))
-                            .foregroundStyle(Palette.ink2)
+                    .settingsRow()
+                    Button {
+                        addingDevice = true
+                    } label: {
+                        Label("Add a device", systemImage: "plus")
                     }
-                    .listRowBackground(Fill.card)
+                    .settingsRow()
+                } header: {
+                    Text("This Mac").foregroundStyle(Palette.ink2)
                 }
             }
 
-            // The Mac's pages Home does not show.
             if !model.work.unsupported {
                 Section {
                     ForEach(WorkPage.inSettings, id: \.self) { page in
@@ -96,10 +96,10 @@ struct SettingsView: View {
                         } label: {
                             SettingsPageRow(page: page, note: page.note(reviews: model.work.reviews, schedules: model.work.schedules))
                         }
-                        .profileRow()
+                        .settingsRow()
                     }
                 } header: {
-                    Text("Realm").foregroundStyle(Palette.ink2)
+                    Text("Activity").foregroundStyle(Palette.ink2)
                 }
             }
 
@@ -112,7 +112,7 @@ struct SettingsView: View {
                     Label("List", systemImage: "list.bullet")
                 }
                 .modifier(ChoiceStyle())
-                .profileRow()
+                .settingsRow()
                 if style == .bySpace {
                     Picker(selection: $spaceOrder) {
                         ForEach(SpaceOrder.allCases) { order in
@@ -122,13 +122,13 @@ struct SettingsView: View {
                         Label("Order spaces", systemImage: "arrow.up.arrow.down")
                     }
                     .modifier(ChoiceStyle())
-                    .profileRow()
+                    .settingsRow()
                 }
                 Toggle(isOn: $needsYouFirst) {
                     Label("Needs you first", systemImage: "hand.raised")
                 }
                 .tint(Palette.accent)
-                .profileRow()
+                .settingsRow()
             } header: {
                 Text("Session list").foregroundStyle(Palette.ink2)
             } footer: {
@@ -142,18 +142,18 @@ struct SettingsView: View {
                 } label: {
                     Label("Notifications", systemImage: "bell")
                 }
-                .profileRow()
+                .settingsRow()
                 switch model.notificationStatus {
                 case .notDetermined:
                     Button("Allow notifications") { model.allowNotifications() }
                         .tint(Palette.accentInk)
-                        .profileRow()
+                        .settingsRow()
                 case .denied:
                     Button("Turn them on in Settings") {
                         if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                     }
                     .tint(Palette.accentInk)
-                    .profileRow()
+                    .settingsRow()
                 default:
                     EmptyView()
                 }
@@ -161,12 +161,12 @@ struct SettingsView: View {
                     Label("Show on Lock Screen", systemImage: "platter.filled.bottom.iphone")
                 }
                 .tint(Palette.accent)
-                .profileRow()
+                .settingsRow()
                 .onChange(of: showOnLockScreen) { _, on in
                     if !on { model.activities.endAll() }
                 }
             } header: {
-                Text("General").foregroundStyle(Palette.ink2)
+                Text("Preferences").foregroundStyle(Palette.ink2)
             } footer: {
                 Text("Your Mac sends a notification when a session waits on you, finishes or fails, and holds it back while you are at the Mac. A session you start here stays on the Lock Screen while it works, for as long as Realm is open or was just closed.")
                     .foregroundStyle(Palette.ink2)
@@ -176,54 +176,29 @@ struct SettingsView: View {
                 NavigationLink(value: SettingsRoute.licences) {
                     Label("Fonts", systemImage: "textformat")
                 }
-                .profileRow()
+                .settingsRow()
                 NavigationLink(value: SettingsRoute.diagnostics) {
                     Label("Diagnostics", systemImage: "stethoscope")
                 }
-                .profileRow()
-                if let mac = model.store.pairedMac {
-                    Button(role: .destructive) {
-                        confirmingForget = true
-                    } label: {
-                        Label("Forget \(mac.macName)…", systemImage: "minus.circle")
-                            .foregroundStyle(DestructiveInk.color)
-                    }
-                    .profileRow()
-                }
+                .settingsRow()
             } header: {
-                Text("Other").foregroundStyle(Palette.ink2)
+                Text("Support").foregroundStyle(Palette.ink2)
             } footer: {
-                // The version at the foot, as Manus signs its own.
-                VStack(spacing: Spacing.eight) {
-                    if model.store.pairedMac != nil {
-                        Text("Forgets it on this iPhone only. Your Mac lists this iPhone until you remove it in Settings ▸ Devices there.")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    Text("Realm \(DeviceInfo.appVersion)")
-                        .monospacedDigit()
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 12)
-                }
-                .foregroundStyle(Palette.ink2)
+                Text("Realm \(DeviceInfo.appVersion)")
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, Spacing.twelve)
+                    .foregroundStyle(Palette.ink2)
             }
         }
-        // A group's note belongs to the group over it, not to the head under it.
-        .listSectionSpacing(28)
-        .scrollContentBackground(.hidden)
-        .background(Ground.grouped)
-        .softEdges(ground: Ground.grouped)
-        .contentMargins(.top, 12, for: .scrollContent)
+        .settingsForm()
         .navigationTitle("Settings")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .task { await model.refreshNotificationStatus() }
-        .sheet(isPresented: $confirmingForget) {
-            let mac = model.store.pairedMac?.macName ?? "this Mac"
-            ConfirmSheet(title: "Forget \(mac)?",
-                         message: "This iPhone stops showing its sessions and deletes what it kept of them. To pair again, scan a new code.",
-                         button: "Forget \(mac)", role: .destructive) {
-                confirmingForget = false
-                model.forgetMac()
-            }
+        .sheet(isPresented: $addingDevice, onDismiss: {
+            if case .failed = model.pairing { model.pairing = .idle }
+        }) {
+            PairView(presentation: .settings)
         }
     }
 
@@ -239,11 +214,116 @@ struct SettingsView: View {
     }
 }
 
-extension View {
-    /// A row of the profile sheet as Manus draws one: on the sheet's own ground, no card and no line,
-    /// its glyph and its words starting together.
-    func profileRow() -> some View {
-        listRowBackground(Color.clear).listRowSeparator(.hidden)
+private struct PairedMacPage: View {
+    let mac: PairedMac
+    @Environment(AppModel.self) private var model
+    @State private var confirmingForget = false
+
+    var body: some View {
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: Spacing.sixteen) {
+                    MacHeader(name: mac.macName, status: model.linkStatus, isTitle: true)
+                    VStack(alignment: .leading, spacing: Spacing.four) {
+                        LabeledContent {
+                            RelayHost(host: relayAddress)
+                        } label: {
+                            Text("Relay").foregroundStyle(Palette.ink2)
+                        }
+                        Text("Paired \(mac.pairedAt.formatted(date: .abbreviated, time: .shortened))")
+                            .foregroundStyle(Palette.ink2)
+                    }
+                    .font(.subheadline)
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(.vertical, Spacing.eight)
+            }
+            Section {
+                NavigationLink(value: SettingsRoute.diagnostics) {
+                    Label("Diagnostics", systemImage: "stethoscope")
+                }
+                .settingsRow()
+            } header: {
+                Text("Connection").foregroundStyle(Palette.ink2)
+            }
+            Section {
+                Button(role: .destructive) {
+                    confirmingForget = true
+                } label: {
+                    Label("Forget this Mac…", systemImage: "trash")
+                        .foregroundStyle(DestructiveInk.color)
+                }
+                .settingsRow()
+            } footer: {
+                Text("Your Mac still lists this iPhone until you remove it in Settings ▸ Devices.")
+                    .foregroundStyle(Palette.ink2)
+            }
+        }
+        .settingsForm()
+        .navigationTitle("Paired Mac")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $confirmingForget) {
+            ForgetMacSheet(name: mac.macName, status: model.linkStatus) {
+                confirmingForget = false
+                model.forgetMac()
+            }
+        }
+    }
+
+    private var relayAddress: String {
+        let host = mac.relay.host(percentEncoded: true) ?? mac.relay.absoluteString
+        if let port = mac.relay.port { return "\(host):\(port)" }
+        return host
+    }
+}
+
+private struct ForgetMacSheet: View {
+    let name: String
+    let status: LinkStatus
+    let forget: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.sixteen) {
+            MacHeader(name: name, status: status)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Spacing.twelve)
+                .surface()
+            VStack(alignment: .leading, spacing: Spacing.four) {
+                Text("Forget \(name)?")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text("This removes the pairing and cached sessions from this iPhone. Your work stays on your Mac.")
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.ink2)
+            }
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: Spacing.eight))
+                : AnyLayout(HStackLayout(spacing: Spacing.eight))
+            layout {
+                Button("Cancel") { dismiss() }
+                    .buttonStyle(DeviceSheetButtonStyle())
+                Button("Forget Mac", role: .destructive, action: forget)
+                    .buttonStyle(DeviceSheetButtonStyle(fill: Palette.dangerFill, ink: .white))
+            }
+        }
+        .fittedSheet(systemBackground: true)
+    }
+}
+
+private extension View {
+    func settingsRow() -> some View {
+        listRowBackground(Fill.card)
+    }
+
+    func settingsForm() -> some View {
+        environment(\.defaultMinListRowHeight, 60)
+            .listSectionSpacing(Spacing.twentyFour)
+            .scrollContentBackground(.hidden)
+            .background(Ground.grouped)
+            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
     }
 }
 
@@ -302,39 +382,35 @@ private struct ChoiceStyle: ViewModifier {
 private struct MacHeader: View {
     let name: String
     let status: LinkStatus
+    var isTitle = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        // At the accessibility sizes the glyph goes above the words, which keep the row's width: beside
-        // it, "Connected" was hyphenated.
         let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: Spacing.sixteen))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.eight))
+            : AnyLayout(HStackLayout(spacing: Spacing.twelve))
         layout {
-            // A round avatar, as Manus heads its profile with the person's: the glyph in ink on the
-            // pill's grey, as a row's tile is.
             Image(systemName: "laptopcomputer")
-                .font(.title3.weight(.medium))
+                .font(.body)
                 .foregroundStyle(Palette.ink)
-                .frame(width: 56, height: 56)
-                .background(Fill.pill, in: Circle())
+                .frame(width: isTitle ? 40 : 24, height: isTitle ? 40 : 24)
+                .surface(isTitle ? Fill.card : .clear, radius: Radius.small)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Spacing.four) {
                 Text(name)
-                    .font(.title3.weight(.semibold))
+                    .font(isTitle ? .title.weight(.semibold) : .body.weight(.medium))
                     .foregroundStyle(Palette.ink)
-                // Not a Label: a list sets a label's glyph in a column of its own, and starts its
-                // separator there.
                 HStack(spacing: Spacing.four) {
                     Image(systemName: status.symbol)
                         .foregroundStyle(status.kind.tone.agentColor)
                     Text(status.words)
                         .foregroundStyle(Palette.ink2)
                 }
-                .font(.subheadline)
+                .font(.footnote)
             }
         }
-        .padding(.vertical, 6)
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isTitle ? .isHeader : [])
     }
 }
 

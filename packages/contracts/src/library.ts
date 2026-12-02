@@ -89,6 +89,7 @@ export const LibraryQuerySchema = z.object({
    *  runs over the collapsed list, so a page boundary never surfaces an older row of a file already
    *  shown. */
   perFile: z.boolean().default(false),
+  oldestFirst: z.boolean().optional(),
   kind: z.enum(ARTIFACT_KINDS).nullable().default(null),
   /** The broad type a file reads as (`artifactTypeOf`), answered from the stored extension — so a type
    *  narrows the whole index, never only the page already in the renderer. Null is every type. */
@@ -225,7 +226,7 @@ const TYPE_BY_EXT: Record<string, ArtifactType> = {
   css: "code", scss: "code", html: "code", sql: "code", toml: "code", ini: "code", xml: "code",
 };
 
-export const artifactTypeOf = (ext: string): ArtifactType => TYPE_BY_EXT[ext] ?? "other";
+export const artifactTypeOf = (ext: string): ArtifactType => Object.hasOwn(TYPE_BY_EXT, ext) ? TYPE_BY_EXT[ext]! : "other";
 
 /** Every extension that reads as `type`, for a query that narrows by type: the stored `ext` column is
  *  an indexed equality, so a type is an `IN` over these. `other` has no list of its own — it is every
@@ -241,7 +242,7 @@ export const KNOWN_EXTS: readonly string[] = Object.keys(TYPE_BY_EXT);
  * Pure and total: every event type that carries none returns `[]`, so the writer can call it on
  * every append without a type switch of its own and the backfill can call it on every row it walks.
  *
- * Three provenances, and only three:
+ * Three provenances:
  *
  *  - a `tool_call` naming a WRITE. Written on the CALL, not on the result, even though the summary's
  *    renderer-side version waits for a non-error result. The result is a separate event with only a
@@ -250,8 +251,7 @@ export const KNOWN_EXTS: readonly string[] = Object.keys(TYPE_BY_EXT);
  *    listed that a failed Write never created, which the browser discovers the moment it tries to
  *    open it. A row that might not be on disk is a better trade than a stateful indexer.
  *  - a `user_message`'s attachments, which are files already on disk by the time the event exists.
- *  - a `files_made` event: the media a turn left on disk that no write tool named, which the server
- *    found by looking when the turn settled.
+ *  - the files the server found when a turn settled, from `turn_deliverables` and `files_made`.
  */
 export function artifactsFromEvent(
   { sessionId, spaceId, seq, ts, type, payload }:
@@ -280,7 +280,7 @@ export function artifactsFromEvent(
     return out;
   }
 
-  if (type === "files_made") {
+  if (type === "files_made" || type === "turn_deliverables") {
     const p = payload as { files?: unknown };
     if (!Array.isArray(p?.files)) return [];
     return (p.files as { path?: unknown }[])

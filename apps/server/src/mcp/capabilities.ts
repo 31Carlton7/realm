@@ -277,15 +277,19 @@ const DRAWN =
   '{"title": "Where the store lives", "options": ["Postgres", "SQLite"], "rows": [{"label": "Setup", "values": ["A server", "A file"]}], "pick": "SQLite"}. ' +
   "One value per option; pick sets the recommended column apart.";
 
+export const DELIVERABLE_GUIDANCE =
+  "If you made or changed files the user should see, end your reply with a Markdown code fence labeled realm-file. List only the main outputs, one workspace-relative or absolute path per line.";
+
 /** The preamble for a session that can see `providers`: Realm's own tools it has, then what Realm draws. */
 export function capabilitiesContext(providers: readonly string[]): string {
   const have = new Set(providers);
   const blocks = ORDER.filter((name) => have.has(name)).map((name) => BLOCKS[name]!);
-  if (blocks.length === 0) return `${HEADER}\n\n${DRAWN}`;
+  const replies = `${DRAWN}\n\n${DELIVERABLE_GUIDANCE}`;
+  if (blocks.length === 0) return `${HEADER}\n\n${replies}`;
   const finish = FINISH.filter(([name]) => have.has(name)).map(([, line]) => `- ${line}.`);
   const stop = have.has("realm-browser") ? `${FINISH_STOP} ${FINISH_SIGNINS}` : FINISH_STOP;
   const finishing = finish.length > 0 ? [`${FINISH_HEAD} ${FINISH_CHECK}`, ...finish, stop].join("\n") : `${FINISH_HEAD} ${stop}`;
-  return `${HEADER} ${TOOLS}\n\n${blocks.join("\n\n")}\n\n${finishing}\n\n${DRAWN}`;
+  return `${HEADER} ${TOOLS}\n\n${blocks.join("\n\n")}\n\n${finishing}\n\n${replies}`;
 }
 
 /** The names this module knows how to describe — `capabilities.test.ts`'s drift guard reads it. */

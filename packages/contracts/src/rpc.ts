@@ -34,7 +34,7 @@ import {
 } from "./code-review";
 import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationGroupSchema, DelegationOutcomeSchema, SubagentIdSchema } from "./delegation";
 import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX, SEARCH_QUERY_MAX, SearchResultsSchema } from "./search";
-import { ImportResultSchema, ImportScanSchema } from "./import";
+import { ImportResultSchema, ImportScanSchema, SessionImportProgressSchema, SessionImportStatusSchema } from "./import";
 import { GuideProgressSchema, GuideStorageSchema } from "./documents";
 import { UsageBucketSchema, UsageBudgetSchema, UsageDaySchema, UsageRecordsSchema, UsageSummarySchema } from "./usage";
 import { PlanLimitsSchema } from "./plan-limits";
@@ -599,7 +599,7 @@ export const Methods = {
    * argued with. Filtering flags (`fromRealm`, `scratch`, `imported`) ride on every candidate so the
    * client can default them off and still show what it hid.
    *
-   * `apply` is the only writer, and only for the keys it is handed. A key not produced by a scan
+   * `apply` writes only for the keys it is handed. A key not produced by a scan
    * resolves to nothing and comes back `skipped` — this is not a "read any path on this machine"
    * call. Space targets are the CLIENT's, taken verbatim: the matcher does not get to overrule what
    * the user re-pointed. `profileId` with a null `spaceId` means "the catch-all space of that
@@ -614,6 +614,13 @@ export const Methods = {
     }),
     result: ImportResultSchema,
   },
+
+  /** Starts discovery and import in the daemon. Returns the active job if one already exists. */
+  "import.sessions.start": { params: z.object({ profileId: IdSchema.optional() }), result: SessionImportProgressSchema },
+  /** The latest job, including project counts, for a modal that has opened again or reconnected. */
+  "import.sessions.status": { params: z.object({}), result: SessionImportStatusSchema.nullable() },
+  /** Stops between transcripts and keeps committed sessions. The terminal phase arrives in progress. */
+  "import.sessions.cancel": { params: z.object({ jobId: IdSchema }), result: z.object({ ok: z.boolean() }) },
 
   /** The space's items, ARCHIVED ONES INCLUDED — the sidebar's "Archived" section is drawn from this
    *  same list, and a listing that hid them would leave nothing to unarchive from. Every caller that
@@ -2521,6 +2528,7 @@ export const Events = {
   "documents.fileChanged": z.object({ environmentId: IdSchema, path: z.string(), hash: z.string().nullable() }),
   /** Where `meetings.saveNotes` has got to with one meeting's file. */
   "meetings.notesProgress": MeetingNotesProgressSchema,
+  "import.sessions.progress": SessionImportProgressSchema,
   /** `documents.openPath` ran (Plan 22): a mounted pane over this workspace opens the tab, and the
    *  store puts the item on screen if the space is active. Carries the item so the store need not
    *  re-list. `openedBy` is the session whose agent asked, which is the session whose side pane the

@@ -13,34 +13,33 @@ function repoFile(rel: string): string {
 const one = (css: string) => scaleTextSizes(css).replace(/\s+/g, " ").trim();
 
 describe("scaling the stylesheet's text sizes", () => {
-  it("multiplies a px size by the element's scale, floored at 11px", () => {
-    // THE literal mutant: leave the size alone, and the preference reaches nothing.
-    expect(one(".a { font-size: 13px; }")).toBe(".a { font-size: max(11px, calc(13px * var(--text-scale, 1))); }");
+  it("scales a ladder size and keeps the micro floor", () => {
+    expect(one(".a { font-size: var(--t-small); }"))
+      .toBe(".a { font-size: max(var(--t-micro), calc(var(--t-small) * var(--text-scale, 1))); }");
   });
 
-  it("leaves a size under the floor as written, with the line-height it was boxed against", () => {
-    // The named exceptions — text in a box whose height is fixed by something else. THE mutant:
-    // scale them, and a 12px calendar cell holds 13px of weekday.
-    expect(one(".cal { height: 12px; font-size: 10px; line-height: 12px; }")).toBe(".cal { height: 12px; font-size: 10px; line-height: 12px; }");
+  it("keeps a superscript relative to its line", () => {
+    expect(one(".md-cite { font-size: 0.6em; }")).toBe(".md-cite { font-size: 0.6em; }");
   });
 
-  it("scales the size and px line-height of a font shorthand, and leaves relative units relative", () => {
-    expect(one("html { font: var(--fw-body) 14px/20px var(--font-ui); }"))
-      .toBe("html { --text-scale: var(--ui-text-scale, 1); font: var(--fw-body) max(11px, calc(14px * var(--text-scale, 1)))/calc(20px * var(--text-scale, 1)) var(--font-ui); }");
-    expect(one(".x { font-size: 0.9em; line-height: 1.5; }")).toBe(".x { font-size: 0.9em; line-height: 1.5; }");
+  it("scales both parts of a font shorthand and preserves line spacing preferences", () => {
+    expect(one("html { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }"))
+      .toBe("html { --text-scale: var(--ui-text-scale, 1); font: var(--t-weight-regular) max(var(--t-micro), calc(var(--t-body) * var(--text-scale, 1)))/calc(var(--t-body-line) * var(--text-scale, 1)) var(--font-ui); }");
+    expect(one(".a { line-height: calc(var(--t-read-line) + 1em * var(--lh-shift)); }"))
+      .toBe(".a { line-height: calc(calc(var(--t-read-line) * var(--text-scale, 1)) + 1em * var(--lh-shift)); }");
   });
 
   it("gives a rule that sets the code face the code scale, and one that sets the UI or content face the UI scale", () => {
     // THE one-scale mutant: every size on one multiplier, so "Code font size" moves the prose.
-    expect(one(".md code { font: 12px var(--font-mono); }")).toContain("--text-scale: var(--code-text-scale, 1);");
-    expect(one(".k { font-family: var(--font-mono); font-size: 11px; }")).toContain("--text-scale: var(--code-text-scale, 1);");
+    expect(one(".md code { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); }")).toContain("--text-scale: var(--code-text-scale, 1);");
+    expect(one(".k { font-family: var(--font-mono); font-size: var(--t-micro); }")).toContain("--text-scale: var(--code-text-scale, 1);");
     expect(one(".p { font-family: var(--font-content); }")).toContain("--text-scale: var(--ui-text-scale, 1);");
     // A rule that sets no face declares nothing, and inherits the scale with the face.
-    expect(one(".r { font-size: 12px; }")).not.toContain("--text-scale:");
+    expect(one(".r { font-size: var(--t-meta); }")).not.toContain("--text-scale:");
   });
 
   it("rewrites rules inside at-rules, and never the comments that quote them", () => {
-    expect(one("@container (max-width: 640px) { .e { font-size: 12px; } }")).toContain("max(11px, calc(12px * var(--text-scale, 1)))");
+    expect(one("@container (max-width: 640px) { .e { font-size: var(--t-meta); } }")).toContain("max(var(--t-micro), calc(var(--t-meta) * var(--text-scale, 1)))");
     const quoted = "/* `.x { font-size: 13px }` reads as one rule */ .y { color: red; }";
     expect(one(quoted)).toBe(quoted);
   });
@@ -56,14 +55,13 @@ describe("the real stylesheet, as the build serves it", () => {
     expect((code(built).match(/\}/g) ?? []).length).toBe((code(source).match(/\}/g) ?? []).length);
   });
 
-  it("leaves no px text size at or over the floor unscaled", () => {
-    /* Completeness, against the file rather than a sample: a size the transform's patterns miss is
-       a size the preference silently does not reach. */
-    const left = [...code(built).matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1])).filter((n) => n >= 11);
-    expect(left).toEqual([]);
-    const shorthand = [...code(built).matchAll(/(?:^|[;\s{])font:\s*[^;]*?(?<!\()(\d+(?:\.\d+)?)px/g)]
-      .map((m) => Number(m[1])).filter((n) => n >= 11);
-    expect(shorthand).toEqual([]);
+  it("scales every ladder size and line box in the stylesheet", () => {
+    const steps = /var\(--t-(?:micro|meta|small|body|read|title-s|title|display)(?:-line)?\)/g;
+    for (const [, property, value] of code(built).matchAll(/(?:[{;])\s*(font-size|font|line-height):\s*([^;}]+)/g)) {
+      const unscaled = value!.replace(/calc\(var\(--t-[\w-]+\) \* var\(--text-scale, 1\)\)/g, "scaled")
+        .replaceAll("max(var(--t-micro), scaled)", "scaled");
+      expect(unscaled, `${property}: ${value}`).not.toMatch(steps);
+    }
   });
 
   it("puts the window's base text on the UI scale and inline code on the code scale", () => {
