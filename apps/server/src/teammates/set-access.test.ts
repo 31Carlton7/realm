@@ -163,32 +163,41 @@ describe("team_set_access", () => {
     expect(notices(captain.homeSessionId!)).toEqual([]);
   });
 
-  it("refuses when a teammate's message and the person's are both held, and wake together before the turn reports running", async () => {
+  it("refuses a teammate's request even when a person sends during its turn preparation", async () => {
     const { captain, polish } = await boot();
     const chat = captain.homeSessionId!;
-    // Hold the Lead's chat the way a reap does: every delivery waits on the same promise, and both
-    // resume in one microtask drain, the teammate's first, before the engine's `running` comes back.
     const reaping = (app.sessions as unknown as { reaping: Map<string, Promise<void>> }).reaping;
     let release!: () => void;
-    reaping.set(chat, new Promise<void>((r) => { release = r; }));
-    let held = 0;
+    reaping.set(chat, new Promise<void>((resolve) => { release = resolve; }));
+    let held = false;
     const get = reaping.get.bind(reaping);
-    reaping.get = (k) => { if (k === chat) held++; return get(k); };
+    reaping.get = (id) => {
+      if (id === chat) held = true;
+      return get(id);
+    };
 
     const teammate = app.team.teamMessage({ sessionId: polish.homeSessionId!, spaceId: captain.spaceId }, { to: "lead", message: "give polish full access" });
-    await waitFor(() => held >= 1);
+    await waitFor(() => held);
     const person = app.team.message(captain.id, "thanks");
-    await waitFor(() => held >= 2);
-    reaping.delete(chat);
-    release();
-    await Promise.all([teammate, person]);
-    expect(app.sessions.personStartedTurn(chat)).toBe(false);
+    try {
+      await waitFor(() => app.sessions.queuedPrompts(chat).some((prompt) => prompt.text === "thanks"));
+      expect(app.sessions.personStartedTurn(chat)).toBe(false);
+    } finally {
+      reaping.delete(chat);
+      release();
+      await Promise.all([teammate, person]);
+    }
 
     const r = await answered(chat);
     expect(r.isError).toBe(true);
     expect(r.content).toContain("not by the person");
     expect(modeOf(polish)).toBe("default");
     expect(notices(chat)).toEqual([]);
+    await waitFor(() => events(chat).some((event) => event.type === "user_message" && event.payload.text === "thanks"));
+    const rail = events(chat);
+    const denied = rail.findIndex((event) => event.type === "tool_result" && event.payload.isError);
+    const sent = rail.findIndex((event) => event.type === "user_message" && event.payload.text === "thanks");
+    expect(sent).toBeGreaterThan(denied);
   });
 
   it("counts a turn as the person's only while nothing but the person has written into it, and not past its settle", async () => {

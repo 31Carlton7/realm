@@ -156,6 +156,7 @@ export class SessionProjector {
         this.hinted = null;
         // A turn the goal sent itself is the desktop's one attributed line, never a bubble the person
         // would believe they typed; the prompt behind it waits under a tap, as it does there.
+        if (ev.payload.delegation?.kind === "reports") return [];
         if (ev.payload.goal) {
           return put({ key: `u:${seq}`, seq, kind: "notice", text: goalTurnLabel(ev.payload.goal), detail: ev.payload.text, goal: ev.payload.goal });
         }
@@ -219,6 +220,12 @@ export class SessionProjector {
         const prev = this.rows.get(`r:${ev.payload.requestId}`);
         if (prev?.kind !== "request") return [];
         return put({ ...prev, seq, state: ev.payload.decision === "deny" ? "denied" : "allowed", ...(ev.payload.answers ? { answers: ev.payload.answers } : {}) });
+      }
+      case "delegation_completed": {
+        const count = ev.payload.members.length;
+        return put({ key: `dg:${ev.payload.id}`, seq, kind: "notice",
+          text: `${count} sub-agent${count === 1 ? "" : "s"} finished`,
+          detail: ev.payload.members.map((m) => `${m.title} (${m.outcome})${m.summary ? `\n${m.summary}` : ""}`).join("\n\n") });
       }
       case "error": return put({ key: `e:${seq}`, seq, kind: "error", text: ev.payload.message, hint: ev.payload.fix?.hint ?? ev.payload.fix?.title ?? null });
       case "handoff": return put({ key: `e:${seq}`, seq, kind: "notice", text: `Handed over from ${ev.payload.from} to ${ev.payload.to}` });

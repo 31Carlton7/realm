@@ -32,7 +32,7 @@ import {
   GhStatusSchema, PrDetailSchema, PrFilesSchema, PrPageSchema, PrPlaceSchema, PrRefSchema, PrReviewSchema, PrSectionSchema, PrSummarySchema,
   PR_PATCHES_PER_CALL, ReviewInstructionsSchema, ReviewerPickSchema, SubmitReviewSchema, SubmittedReviewSchema,
 } from "./code-review";
-import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationOutcomeSchema, SubagentIdSchema } from "./delegation";
+import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationGroupSchema, DelegationOutcomeSchema, SubagentIdSchema } from "./delegation";
 import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX, SEARCH_QUERY_MAX, SearchResultsSchema } from "./search";
 import { ImportResultSchema, ImportScanSchema } from "./import";
 import { GuideProgressSchema, GuideStorageSchema } from "./documents";
@@ -1985,10 +1985,11 @@ export const Methods = {
     /** Files the person attached in the prompter, beside the request's own. */
     attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]) }), result: z.object({ sessionId: IdSchema, itemId: IdSchema.nullable() }) },
 
-  /** The delegated runs this session is waiting on right now. The registry is in memory and dies
-   *  with the process, so this is a read of live state, not of a table — a pane opened after a run
-   *  began has no other way to learn about it, and `delegation.changed` carries it from then on. */
-  "delegation.running": { params: z.object({ sessionId: IdSchema }), result: z.object({ running: z.array(DelegatedRunSchema) }) },
+  /** Live runs and durable groups still waiting to deliver their report turn. Delivered reports
+   *  remain in the session log as `delegation_completed` events. */
+  "delegation.running": { params: z.object({ sessionId: IdSchema }), result: z.object({ running: z.array(DelegatedRunSchema), groups: z.array(DelegationGroupSchema).optional() }) },
+  /** Requeue a report turn whose last delivery could not be confirmed. */
+  "delegation.retry": { params: z.object({ sessionId: IdSchema, groupId: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /** The sessions this one delegated to — its sub-agents, settled ones included, newest first. A read
    *  of tables, not of the engine: it answers for runs the registry has already let go, and after a
    *  relaunch. A page of `limit` (CHILDREN_PAGE when absent; `null` is every one) started before
@@ -2006,7 +2007,7 @@ export const Methods = {
   "delegation.child": { params: z.object({ sessionId: IdSchema, childId: IdSchema }), result: z.object({ child: DelegatedChildSchema.nullable() }) },
   /** Add a teammate from the prompter's "+": started as this session's sub-agent through `agent_start`'s
    *  own path, and the session's agent told about it on its next message. */
-  "delegation.addTeammate": { params: AddTeammateSchema, result: z.object({ childId: IdSchema }) },
+  "delegation.addTeammate": { params: AddTeammateSchema, result: z.object({ childId: IdSchema, groupId: IdSchema.optional() }) },
   /** Take one of a session's sub-agents off its prompter's row. It keeps running if it was, and stays in
    *  the Agents tab; the row is the only thing that forgets it. */
   "delegation.dismiss": { params: z.object({ sessionId: IdSchema, id: SubagentIdSchema }), result: z.object({ dismissed: z.array(SubagentIdSchema) }) },
@@ -2246,8 +2247,9 @@ export const Methods = {
    *
    *  `elements` is OPTIONAL rather than defaulted, and the prompter omits the key outright when the
    *  draft has no element chips — so a message that never touched a browser pane puts exactly the
-   *  bytes on this wire that it always has. */
-  "sessions.send":   { params: z.object({ id: IdSchema, text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]), mentions: z.array(SkillIdSchema).max(32).default([]), elements: z.array(ElementChipSchema).max(MAX_ELEMENT_CHIPS).optional(), sessionRefs: z.array(SessionRefSchema).max(MAX_SESSION_REFS).optional(), mentionRefs: z.array(MentionRefSchema).max(MAX_MENTION_REFS).optional(), tabs: z.array(TabRefSchema).max(MAX_TAB_REFS).optional(), delivery: z.enum(["auto", "queue", "steer"]).default("auto") })
+   *  bytes on this wire that it always has. With `afterGroupId`, persist the prompt until the report
+   *  turn settles. A client may reuse its `deliveryId` when retrying the RPC to avoid another prompt. */
+  "sessions.send":   { params: z.object({ id: IdSchema, text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]), mentions: z.array(SkillIdSchema).max(32).default([]), elements: z.array(ElementChipSchema).max(MAX_ELEMENT_CHIPS).optional(), sessionRefs: z.array(SessionRefSchema).max(MAX_SESSION_REFS).optional(), mentionRefs: z.array(MentionRefSchema).max(MAX_MENTION_REFS).optional(), tabs: z.array(TabRefSchema).max(MAX_TAB_REFS).optional(), delivery: z.enum(["auto", "queue", "steer"]).default("auto"), afterGroupId: IdSchema.optional(), deliveryId: IdSchema.optional() })
     .refine((p) => p.text.length > 0 || p.attachments.length > 0 || (p.tabs?.length ?? 0) > 0, { message: "a message needs text, an attachment or a tab" }), result: z.object({ ok: z.literal(true) }) },
   /** Drop one message off the queue before its turn comes. `queuedId` rather than an index: the queue
    *  drains on its own as turns settle, so an index the prompter read a moment ago may already name a
@@ -2642,7 +2644,7 @@ export const Events = {
     /** The sub-agent whose run began, detached or settled, when the change is one run's: a window holding
      *  the lead's list reads that one row (`delegation.child`) rather than the whole list again. Absent
      *  when the whole set moved at once (the lead released, a teammate dismissed). */
-    childId: IdSchema.optional() }),
+    childId: IdSchema.optional(), group: DelegationGroupSchema.optional() }),
   /** A mutating browser tool call SETTLED on this browser (Plan 11 W4) — the pane chrome's action
    *  ticker appends it. `text` is the same attributed description the permission card showed (page
    *  text only ever inside the `the page labels "…"` framing — never laundered into Realm's voice);

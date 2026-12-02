@@ -350,6 +350,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
   const blocks = t.blocks.slice(); const last = blocks.at(-1);
   if (markUnseen && !blocks.some((b) => b.kind === "unseen-mark")) blocks.push({ kind: "unseen-mark", ts: e.ts });
   switch (e.type) {
+    case "delegation_completed": return t;
     /* The hint is cleared here, and that is the whole of how a stale suggestion is prevented: it was
        written about the turn that had just ended, and the moment the user sends anything it is a
        suggestion about a turn that is no longer the last one. The prompter shows the deterministic

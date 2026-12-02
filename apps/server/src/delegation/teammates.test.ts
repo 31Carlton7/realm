@@ -45,6 +45,10 @@ const SCRIPT: FakeScript = [
   { on: "You are a delegated agent.", emit: [{ kind: "text", text: "partial: reading" }, { kind: "text", text: "FINAL: tests written" }] },
 ];
 
+const WORKING_TEAMMATE: FakeScript = [{ on: "You are a delegated agent.", emit: [
+  { kind: "tool", name: "Bash", input: { command: "check" }, needsPermission: true, result: "ok" },
+] }];
+
 async function boot(opts: { leadMode?: string; script?: FakeScript; delayMs?: number; claudeModels?: AgentModel[] } = {}) {
   const home = tempDir("realm-tm-");
   const fake = new WireFake({ script: opts.script ?? SCRIPT, delayMs: opts.delayMs ?? 5 });
@@ -162,35 +166,34 @@ describe("adding a teammate", () => {
 
 describe("the lead's agent is told on its next message", () => {
   it("says the handle and how to coordinate once, on the wire only — the transcript keeps what the user typed", async () => {
-    const b = await boot();
+    const b = await boot({ script: WORKING_TEAMMATE });
     const { childId } = await b.call<{ childId: string }>("delegation.addTeammate", { sessionId: b.leadId, agentKind: "fake", brief: "Write the tests" });
-    await waitFor(settled(childId));
+    await waitFor(() => app.sessions.get(childId).status === "waiting_permission");
     await b.call("sessions.send", { id: b.leadId, text: "Plan the release" });
     await waitFor(() => b.fake.wire.some((w) => w.text.startsWith("Plan the release")));
     const told = b.fake.wire.filter((w) => w.text.startsWith("Plan the release"))[0]!.text;
     expect(told).toContain(`"Write the tests" (handle ${childId})`);
     expect(told).toContain("asked to: Write the tests");
-    expect(told).toContain("It has already finished: collect its report with agent_wait.");
-    expect(told).toMatch(/agent_status lists it and agent_wait collects its report/);
+    expect(told).toContain("It is working now.");
+    expect(told).toMatch(/agent_status lists it and Realm delivers its report when it finishes/);
     const said = app.sessions.events(b.leadId, 0, 500).find((e) => e.event.type === "user_message")!.event;
     expect(said.type === "user_message" && said.payload.text).toBe("Plan the release");
     // Spent: the next message says nothing more about it.
     await waitFor(() => app.sessions.get(b.leadId).status === "idle");
     await b.call("sessions.send", { id: b.leadId, text: "Plan the release again" });
     await waitFor(() => b.fake.wire.some((w) => w.text.startsWith("Plan the release again")));
-    // Its report is still uncollected, so the handle rides on the uncollected-agents line instead.
     const again = b.fake.wire.find((w) => w.text.startsWith("Plan the release again"))!.text;
     expect(again).not.toContain("asked to: Write the tests");
-    expect(again).toContain(`Your agents not yet collected: ${childId} (`);
+    expect(again).not.toContain(childId);
     b.close();
   });
 
   it("names the model a teammate with none pinned runs as its CLI's default", async () => {
-    const b = await boot({ claudeModels: [{ id: "claude-fable-5-1", label: "Claude Fable 5.1" }, { id: "claude-opus-5-5", label: "Claude Opus 5.5", isDefault: true }] });
+    const b = await boot({ script: WORKING_TEAMMATE, claudeModels: [{ id: "claude-fable-5-1", label: "Claude Fable 5.1" }, { id: "claude-opus-5-5", label: "Claude Opus 5.5", isDefault: true }] });
     await app.sessions.probe();
     const { childId } = await b.call<{ childId: string }>("delegation.addTeammate", { sessionId: b.leadId, agentKind: "claude", brief: "Write the tests" });
     expect(app.sessions.get(childId).model).toBeNull();
-    await waitFor(settled(childId));
+    await waitFor(() => app.sessions.get(childId).status === "waiting_permission");
     await b.call("sessions.send", { id: b.leadId, text: "Plan the release" });
     await waitFor(() => b.fake.wire.some((w) => w.text.startsWith("Plan the release")));
     const told = b.fake.wire.filter((w) => w.text.startsWith("Plan the release"))[0]!.text;

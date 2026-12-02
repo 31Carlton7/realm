@@ -1349,4 +1349,33 @@ export const migrations: string[] = [
   // nothing to backfill, every query it serves returns the same rows without it, and it is built in
   // under two seconds on an 800k-event home. `IF NOT EXISTS`: safe to meet twice.
   `CREATE INDEX IF NOT EXISTS session_events_type ON session_events(session_id, type, seq);`,
+  `
+  CREATE TABLE IF NOT EXISTS delegation_groups (
+    id TEXT PRIMARY KEY,
+    lead_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    member_key TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    completed_at INTEGER,
+    full_report INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'waiting',
+    UNIQUE(lead_id, member_key));
+  CREATE TABLE IF NOT EXISTS delegation_group_members (
+    group_id TEXT NOT NULL REFERENCES delegation_groups(id) ON DELETE CASCADE,
+    child_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    outcome TEXT,
+    settled_at INTEGER,
+    summary TEXT,
+    report TEXT,
+    PRIMARY KEY(group_id, child_id));
+  CREATE INDEX IF NOT EXISTS delegation_group_members_child ON delegation_group_members(child_id);
+  CREATE TABLE IF NOT EXISTS delegation_follow_ups (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES delegation_groups(id) ON DELETE CASCADE,
+    message_json TEXT,
+    created_at INTEGER NOT NULL,
+    send_now INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending');
+  CREATE INDEX IF NOT EXISTS delegation_follow_ups_group ON delegation_follow_ups(group_id);
+  `,
 ];

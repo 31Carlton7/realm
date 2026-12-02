@@ -40,7 +40,7 @@ const BLOCKS: Record<string, string> = {
     "- **Sub-agents — you are the orchestrator.** When the work has parts that do not depend on each other — " +
     "areas to survey, features to change separately, a review beside the next step — start them as " +
     "sub-agents with `agent_start`, one per part, each in its own `constraints.newWorktree` when it edits; keep " +
-    "working or `agent_wait` (`agent_status` says which are done), then integrate their reports. `agent_run` hands " +
+    "working, or call `agent_wait` with `deferred: true` to receive the reports in a new turn. `agent_status` lists their state. Use a blocking wait if you need the results now. `agent_run` hands " +
     "over one task and blocks; `agent_review` puts a read-only reviewer over finished work; `browser_agent_run` " +
     "hands one web goal to an agent that only browses. Each is a real session the user can watch, answer and stop. " +
     "Sub-agents run in your permission mode and cannot start sub-agents of their own. Keep the work here when a " +

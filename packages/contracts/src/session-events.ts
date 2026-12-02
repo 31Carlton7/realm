@@ -5,8 +5,11 @@ import { MAX_TAB_REFS, TabCardSchema } from "./tab-context";
 import { AskAnswersSchema, AskCardSchema } from "./ui-ask";
 import { AppViewRefSchema } from "./mcp-apps";
 import { MoveConversationSchema, MovePlaceSchema, MoveStepSchema } from "./session-move";
+import { IdSchema } from "./ids";
+import { DelegationGroupSchema } from "./delegation";
 
 const P = {
+  delegation_completed: z.lazy(() => DelegationGroupSchema),
   /** `from` is present ONLY when another session delivered this message (Plan 20's interjection).
    *  Absent means the user typed it, and absence is the ordinary case — the same polarity
    *  `dispatchedBy` uses. Optional so every row ever written still parses; no migration, no backfill.
@@ -14,6 +17,8 @@ const P = {
    *  lie by omission, and the user would believe they had typed it. */
   user_message: z.object({
     text: z.string(),
+    /** The server's delivery identity. A reports turn carries Realm's text; a follow-up carries the person's. */
+    delegation: z.object({ groupId: IdSchema, deliveryId: IdSchema, kind: z.enum(["reports", "follow-up"]) }).optional(),
     attachments: z.array(z.object({ path: z.string(), mime: z.string() })),
     /** Another session's agent wrote it. `teammateId` when that session is a teammate's
      *  (`team_message`), so the transcript can draw who sent it. */
@@ -514,6 +519,7 @@ const variant = <T extends SessionEventType>(t: T) => z.object({ type: z.literal
 
 export const SessionEventSchema = z.discriminatedUnion("type", [
   variant("user_message"),
+  variant("delegation_completed"),
   variant("assistant_text"),
   variant("assistant_delta"),
   variant("thinking"),
@@ -570,7 +576,7 @@ export function sessionEvent<T extends SessionEventType>(type: T, payload: Sessi
 }
 
 /** Event types the server persists; the rest (assistant_delta) are ephemeral. */
-export const PERSISTED_EVENT_TYPES: SessionEventType[] = ["user_message", "assistant_text", "thinking", "tool_call", "tool_result", "background_task", "permission_request", "permission_response", "status", "error", "usage", "init", "plan", "feedback", "handoff", "compacted", "context_reset", "access_changed", "space_made", "signin_filled", "moving", "moved", "move_failed", "summary", "prompt_hint", "turn_changes", "files_made"];
+export const PERSISTED_EVENT_TYPES: SessionEventType[] = ["user_message", "delegation_completed", "assistant_text", "thinking", "tool_call", "tool_result", "background_task", "permission_request", "permission_response", "status", "error", "usage", "init", "plan", "feedback", "handoff", "compacted", "context_reset", "access_changed", "space_made", "signin_filled", "moving", "moved", "move_failed", "summary", "prompt_hint", "turn_changes", "files_made"];
 
 /**
  * `text` with `delta` joined on, where the delta starts at `at` in it. A delta the text already

@@ -83,6 +83,21 @@ export const MAX_DELEGATION_DEPTH = 1;
 export const DelegationOutcomeSchema = z.enum(["done", "stopped", "interrupted", "timeout", "failed", "gone"]);
 export type DelegationOutcome = z.infer<typeof DelegationOutcomeSchema>;
 
+export const DelegationGroupSchema = z.object({
+  id: IdSchema,
+  status: z.enum(["waiting", "ready", "delivering", "retry", "delivered"]),
+  startedAt: z.number().int(),
+  completedAt: z.number().int().nullable(),
+  elapsedMs: z.number().int().nonnegative(),
+  members: z.array(z.object({
+    sessionId: IdSchema,
+    title: z.string(),
+    outcome: DelegationOutcomeSchema.nullable(),
+    summary: z.string().nullable(),
+  })),
+});
+export type DelegationGroup = z.infer<typeof DelegationGroupSchema>;
+
 /**
  * A run the delegation engine is holding open for a parent session, as the renderer reads it.
  *
