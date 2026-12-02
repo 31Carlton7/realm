@@ -14,12 +14,12 @@
    and no shadow: it carried `.pane-dock` and nothing styled that, so it read as a bare rectangle
    hovering over the transcript. A fourth panel would have hit the same wall. */
 .pane-dock {
-  z-index: 100; display: flex; flex-direction: column;
+  z-index: var(--z-popover); display: flex; flex-direction: column;
   background: var(--surface); color: var(--rl-text-bright);
   /* Inset from the pane on all four sides and rounded all the way round: this one IS a card over a
      page, so the gap around it is what says so. It is where the sidebar's inset belonged. */
   margin: var(--sidebar-inset); border-radius: var(--r-float); corner-shape: var(--corner-xl);
-  box-shadow: var(--shadow-overlay);
+  box-shadow: var(--shadow-float);
   /* --dur-base: the panel arrives by changing where a box is, which is the rung that names. */
   animation: rl-summary-in var(--dur-base) var(--ease-out-strong);
 }

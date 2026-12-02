@@ -15,7 +15,7 @@ import { GLASS_CONTROLS, GlassRoot } from "./GlassDefs";
 import { ROW_TINT } from "./glass-dim";
 import { reduceAll } from "../panes/session/transcript-model";
 import { LOOK_SETTING, PLAIN_REASON_TEXT, plainReason, shownLook, type GlassConditions } from "./look";
-import { readStyles, readTokens } from "../test-utils/read-styles";
+import { readStyles, readTokens, zIndexOf } from "../test-utils/read-styles";
 
 const stylesCss = readStyles();
 const cssRules = [...stylesCss.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, sel, body]) => ({ sel: sel!.trim(), body: body! }));
@@ -219,13 +219,13 @@ describe("the tint under the glass", () => {
       // The rim's ring is drawn over the face, not in place of it.
       if (sel.endsWith(")::before")) continue;
       // THE mutants: glass clearing the face's fill, or hiding the face it bends.
-      expect(body, sel).not.toMatch(/--sq-fill|background|--prompter-alpha|opacity/);
+      expect(body, sel).not.toMatch(/(?:--sq-fill|background(?:-color)?|--prompter-alpha|opacity)\s*:/);
       if (sel.includes("::after")) expect(body, sel).not.toMatch(/display:\s*none/);
     }
   });
 
   it("is in the backdrop the glass bends: the layer stacks over the face and under the content", () => {
-    const z = (sel: RegExp) => Number(/z-index:\s*(-?\d+)/.exec(glassRules.find((r) => sel.test(r.sel))!.body)![1]);
+    const z = (sel: RegExp) => zIndexOf(glassRules.find((r) => sel.test(r.sel))!.body, readTokens());
     const face = z(/data-look="glass"\]::after/);
     const layer = z(/^\.composer-glass$/);
     expect(layer).toBeGreaterThan(face);

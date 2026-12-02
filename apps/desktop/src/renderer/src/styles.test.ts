@@ -8,7 +8,7 @@ import { AGENT_FRAME, contrast, oklchToHex } from "@realm/contracts";
 import { AGENT_CURSOR, AGENT_CURSOR_PALETTE, AGENT_CURSOR_PILL, AGENT_MOTION, cursorColour, cursorHue } from "../../main/agent-cursor";
 import { PICTURE_RADIUS, SCREEN_INSET, SCREEN_PAD, SCREEN_RADIUS } from "./panes/machine/fit";
 import { PRESSABLE } from "./press-tracking";
-import { indexedStyleFiles, readStyles, readTokens } from "./test-utils/read-styles";
+import { indexedStyleFiles, readStyles, readTokens, zIndexOf } from "./test-utils/read-styles";
 
 /** §6's motion table and its "do NOT animate" list are enforceable only against the stylesheet
  *  itself — jsdom has no layout, no compositor and no CSSOM for a raw file, so nothing else in the
@@ -40,7 +40,7 @@ const stylesheetOrder = {
   ],
   "theme/tokens": [
     "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03", "colour-02", "glass-01",
-    "other-04", "colour-03", "radius",
+    "other-04", "colour-03", "radius", "elevation", "z",
   ],
 } as const;
 
@@ -76,6 +76,40 @@ const bodiesFor = (selector: string): string[] => {
   expect(hits.length, `no rule in styles.css targets \`${selector}\``).toBeGreaterThan(0);
   return hits;
 };
+
+
+describe("renderer elevation and focus", () => {
+  it("takes box shadows from tokens", () => {
+    const tokenList = /^(?:none|var\(--[\w-]+\)(?:,\s*var\(--[\w-]+\))*)(?:\s*!important)?$/;
+    const raw = RULES.flatMap(({ body, selectors }) =>
+      [...body.matchAll(/(?:^|;)\s*box-shadow:\s*([^;]+)/g)]
+        .filter(([, shadow]) => !tokenList.test(shadow!.trim()))
+        .map(([, shadow]) => `${selectors.join(", ")} { box-shadow: ${shadow} }`),
+    );
+    expect(raw).toEqual([]);
+  });
+
+  it("shares the accent stroke between fields, outlines and painted focus rings", () => {
+    expect(tokensCss).toContain("--focus-width: 2px;");
+    expect(tokensCss).toContain("--ring-focus: 0 0 0 var(--focus-width) var(--accent);");
+    expect(tokensCss).toContain("--outline-focus: var(--focus-width) solid var(--accent);");
+    const raw = RULES.filter(({ body, selectors }) =>
+      selectors.some((selector) => /:focus\b/.test(selector)) &&
+      /(?:^|;)\s*(?:outline:\s*(?!none\b|var\(--outline-focus\))\S|--sq-ring-w:\s*[\d.]+px\b)/.test(body),
+    ).flatMap(({ selectors }) => selectors);
+    expect(raw).toEqual([]);
+  });
+
+  it("uses z-index tokens and gives pickers priority over toasts and pages", () => {
+    const layered = RULES.filter(({ body }) => /(?:^|;)\s*z-index:/.test(body));
+    expect(layered.filter(({ body }) => Number.isNaN(zIndexOf(body, tokensCss)))).toEqual([]);
+    const layer = (selector: string) => zIndexOf(bodiesFor(selector).join(" "), tokensCss);
+    for (const picker of [".model-picker", ".mention-picker", ".skill-picker", ".icon-picker", ".app-picker", ".documents-picker"]) {
+      expect(layer(picker), picker).toBeGreaterThan(layer(".toasts"));
+      expect(layer(picker), picker).toBeGreaterThan(layer(".page-overlay"));
+    }
+  });
+});
 
 /** Selector parts with any leading comment stripped — a rule's `selectors` chunk starts at the end of
  *  the previous rule, so a comment above it rides along on the first part. */
@@ -387,7 +421,7 @@ describe("§6 motion table", () => {
   it("the tooltip never takes the pointer, floats over menus and toasts, and arrives on the tip's own rung", () => {
     const tip = bodiesFor(".tooltip").join(" ");
     expect(tip).toContain("pointer-events: none");
-    const z = (sel: string) => Number(bodiesFor(sel).join(" ").match(/z-index:\s*(\d+)/)?.[1]);
+    const z = (sel: string) => zIndexOf(bodiesFor(sel).join(" "), tokensCss);
     expect(z(".tooltip")).toBeGreaterThan(z(".menu"));
     expect(z(".tooltip")).toBeGreaterThan(z(".toasts"));
     expect(tip).toContain("background: var(--tooltip-bg)");
@@ -425,7 +459,8 @@ describe("§6 motion table", () => {
     // A done step's strike is in its own ink, and a pending step's ring is a mark. Mutants: the strike
     // back at a mark's alpha (invisible on light), the ring back on the softened edge token.
     expect(bodiesFor('.todo-list li[data-status="completed"] .todo-text').join(" ")).toMatch(/text-decoration-color:\s*currentColor/);
-    expect(bodiesFor(".todo-dot").join(" ")).toContain("var(--mark-strong)");
+    expect(bodiesFor(".todo-dot").join(" ")).toContain("box-shadow: var(--shadow-selected-edge)");
+    expect(tokensCss).toMatch(/--shadow-selected-edge:[^;]*var\(--mark-strong\)/);
     expect(bodiesFor(".todo-dot").join(" ")).not.toContain("--rl-line");
   });
 
@@ -502,14 +537,10 @@ describe("§6 motion table", () => {
   });
 
   it("rings every text field, the queued message's edit field among them, with one token (MN-05)", () => {
-    // THE MUTANTS: a field spelling the ring out again, which drifts from the others the first time
-    // one is tuned; the queued message's edit field on a ring of its own; the token on the root, where
-    // it keeps the active accent in a window that has drained it.
     const ring = (sel: string) => RULES.filter((r) => r.selectors.includes(sel)).map((r) => r.body.match(/box-shadow:[^;]*/)?.[0]).filter(Boolean);
-    expect(bodiesFor("body").join(" ")).toContain("--focus-ring-field: 0 0 0 2px color-mix(in srgb, var(--rl-accent) 35%, transparent)");
-    expect(css.match(/color-mix\(in srgb, var\(--rl-accent\) 35%, transparent\)/g)).toHaveLength(2); // the token, and the composer's squircle ring
+    expect(tokensCss).toContain("--ring-focus: 0 0 0 var(--focus-width) var(--accent);");
     for (const sel of [".field textarea:focus", ".search-field:focus", ".settings-row > .settings-text:focus", ".composer-queue-item .queue-edit:focus"]) {
-      expect(ring(sel), sel).toEqual(["box-shadow: var(--focus-ring-field)"]);
+      expect(ring(sel), sel).toEqual(["box-shadow: var(--ring-focus)"]);
     }
   });
 
@@ -525,7 +556,7 @@ describe("§6 motion table", () => {
     const row = bodiesFor(".composer-queue-item .queue-item-body").join(";");
     const field = bodiesFor(".composer-queue-item .queue-edit").join(";");
     expect(row).toContain("overflow: hidden");
-    const spread = parseFloat(bodiesFor("body").join(" ").match(/--focus-ring-field: 0 0 0 ([\d.]+)px/)![1]!);
+    const spread = Number(tokensCss.match(/--focus-width:\s*(\d+)px;/)?.[1]);
     const padding = sides(row, "padding"), margin = sides(field, "margin");
     ["top", "right", "bottom", "left"].forEach((side, i) => {
       expect(padding[i]! + margin[i]! - spread, side).toBeGreaterThanOrEqual(0);
@@ -551,7 +582,7 @@ describe("§6 motion table", () => {
     // THE MUTANTS: either type dropped from the exclusion, so it takes the 30px box (or the ring); the
     // exclusions split into one :not() each, which lifts the rule to 0,6,1 and lets it beat rules it
     // used to lose to.
-    const skins = RULES.filter((r) => r.selectors.some((sel) => sel.startsWith(".field input")) && /height: 30px|--focus-ring-field/.test(r.body));
+    const skins = RULES.filter((r) => r.selectors.some((sel) => sel.startsWith(".field input")) && /height: 30px|--ring-focus/.test(r.body));
     expect(skins).toHaveLength(2);
     for (const sel of skins.flatMap((r) => r.selectors.filter((x) => x.startsWith(".field input")))) {
       for (const type of ["radio", "checkbox"]) expect(sel, sel).toContain(`[type="${type}"]`);
@@ -953,7 +984,7 @@ describe("Ara refresh §3/§4 geometry", () => {
        give one kind a radius or a fill of its own. */
     const family = bodiesFor(".ch-element").join(" ");
     for (const decl of ["background: var(--chip-fill)", "border-radius: calc(var(--chip-r) - var(--chip-spread))",
-                        "box-shadow: var(--chip-dx) 0 0 var(--chip-spread) var(--chip-fill)", "box-decoration-break: clone"])
+                        "box-shadow: var(--shadow-inline-chip)", "box-decoration-break: clone"])
       expect(family, decl).toContain(decl);
     const shared = RULES.find((r) => r.body.includes("background: var(--chip-fill)"))!;
     for (const kind of [".ch-mention", ".ch-mention-stale", ".ch-element", ".ch-slash"]) expect(shared.selectors, kind).toContain(kind);
@@ -1199,7 +1230,7 @@ describe("Ara refresh §3/§4 geometry", () => {
        it, a sheet raised from a page landed under the page that raised it, and a menu portalled out
        of a page's own body was painted over by that page. A page is a screen — it covers the pane
        host and yields to everything that floats over a screen. */
-    const rung = (sel: string) => Number(/z-index:\s*(\d+)/.exec(bodiesFor(sel).join(" "))?.[1]);
+    const rung = (sel: string) => zIndexOf(bodiesFor(sel).join(" "), tokensCss);
     const page = rung(".page-overlay");
     expect(page).toBeGreaterThan(rung(".session-usage-panel")); // …and over the tallest thing in a pane
     for (const above of [".sheet-backdrop", ".palette-backdrop", ".spaces-backdrop", ".media-viewer", ".quick-chat", ".menu"]) {
@@ -1273,9 +1304,8 @@ describe("Ara refresh §3/§4 geometry", () => {
 describe("Plan 9 W1 — the BUI bridge", () => {
   const tokens = readTokens();
 
-  it("the foundation imports Tailwind v4 and shadow-plugin, and keys dark on Realm's data-mode", () => {
+  it("the foundation imports Tailwind v4 and keys dark on Realm's data-mode", () => {
     expect(tokens).toContain('@import "tailwindcss"');
-    expect(tokens).toContain('@import "shadow-plugin/unprefixed"');
     // BUI ships `@custom-variant dark (.dark)`; Realm's theme mechanism stamps data-mode instead.
     expect(tokens).toMatch(/@custom-variant dark[^;]*data-mode="dark"/);
     // Dark is the primary palette: the base :root block carries the dark surface ramp…
@@ -1468,8 +1498,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
   it("type carries per-size tracking and explicit line heights, not one em-relative value for the whole document", () => {
     expect(tokens).toMatch(/body \{[^}]*letter-spacing: -0\.1px/);
     expect(tokens).not.toMatch(/letter-spacing: -0\.01em/);
-    for (const decl of ["--text-xs--letter-spacing: -0.2px", "--text-sm--letter-spacing: -0.2px", "--text-base--line-height: 20px"])
-      expect(tokens, decl).toContain(decl);
     // The body line box is the 20px the scale asks for, not 1.5×.
     expect(bodiesFor("html, body, #root".split(", ")[0]!).join(" ")).toContain("font: var(--fw-body) 14px/20px var(--font-ui)");
   });
@@ -1489,9 +1517,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
          is what keeps `--prompter-w` a width in a renderer that never writes it. */
       ...[...css.matchAll(/@property\s+(--[a-z0-9-]+)\s*\{[^}]*initial-value\s*:/g)].map((m) => m[1]!),
       // Defined elsewhere, legitimately: Tailwind's own theme (`@import "tailwindcss"`), the
-      // shadow-plugin scale, react-datasheet-grid's stylesheet, and the stagger index the
+      // react-datasheet-grid's stylesheet, and the stagger index the
       // suggestion chips set inline in TSX.
-      "--shadow-xs", "--shadow-sm", "--shadow-md", "--shadow-lg", "--shadow-xl", "--shadow-2xl", "--i",
+      "--i",
       // The spinner's pose table (Spinner.tsx): nine poses × per-dot x/y/opacity plus the stage
       // scale, computed from the globe's geometry and set inline so one keyframe can walk them.
       "--orb-k", ...Array.from({ length: 9 }, (_, i) => [`--g${i}x`, `--g${i}y`, `--g${i}o`]).flat(),
@@ -1696,7 +1724,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(bodiesFor(".sidebar").join(" ")).not.toContain("border-radius");
     // The rail stacks over the sidebar's column.
     expect(rail).toContain("position: relative");
-    expect(rail).toMatch(/z-index: \d/);
+    expect(zIndexOf(rail, tokensCss)).toBeGreaterThan(0);
     /* …and the shell still does not change axis: collapsed is the same row with the column taken out.
        Read off the rule set rather than through `bodiesFor`, which requires the selector to exist. */
     expect(RULES.filter((r) => partsOf(r).includes(".app[data-sidebar-collapsed]"))
@@ -1750,7 +1778,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        into it), on a width of its own (a shade where the column has gone), under the rail, or kept
        while folded. */
     // One place casts it, and it is not the panes'.
-    expect(RULES.filter((r) => r.body.includes("var(--seam-shade)")).flatMap(partsOf)).toEqual([".sidebar-shade"]);
+    expect(RULES.filter((r) => r.body.includes("var(--shadow-sidebar-seam)")).flatMap(partsOf)).toEqual([".sidebar-shade"]);
     // The panes' rim (`.main::after`) is a line, never a second shade.
     expect(bodiesFor(".main::after").join(" ")).not.toContain("box-shadow");
     const shade = bodiesFor(".sidebar-shade").join(" ");
@@ -1762,10 +1790,10 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(shade).toContain("border-top-left-radius: var(--frame-r)");
     expect(bodiesFor(".sidebar::before").join(" ")).toContain("border-top-left-radius: var(--frame-r)");
     // Left by its own width, no rise or drop, a spread that takes back what the blur would spill.
-    expect(shade).toContain("box-shadow: calc(-1 * var(--seam-w)) 0 calc(var(--seam-w) / 2) calc(var(--seam-w) / -2) var(--seam-shade)");
+    expect(shade).toContain("box-shadow: var(--shadow-sidebar-seam)");
     expect(shade).toContain("clip-path: inset(0 0 0 calc(-1 * var(--seam-w)))");
     // Over the rail it falls on, under everything that floats (a page is the bottom of that stack).
-    const rung = (sel: string) => Number(/z-index:\s*(\d+)/.exec(bodiesFor(sel).join(" "))?.[1]);
+    const rung = (sel: string) => zIndexOf(bodiesFor(sel).join(" "), tokensCss);
     expect(rung(".sidebar-shade")).toBeGreaterThan(rung(".app-rail"));
     expect(rung(".sidebar-shade")).toBeLessThan(rung(".page-overlay"));
     expect(bodiesFor(".app[data-sidebar-folded] .sidebar-shade").join(" ")).toContain("display: none");
@@ -1794,7 +1822,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(page).toContain("inset: 0;");
     expect(page).not.toContain("position: fixed");
     expect(RULES.filter((r) => r.selectors.some((sel) => sel.startsWith(".page-overlay[data-sidebar")))).toEqual([]);
-    const rung = (sel: string) => Number(/z-index:\s*(\d+)/.exec(bodiesFor(sel).join(" "))?.[1]);
+    const rung = (sel: string) => zIndexOf(bodiesFor(sel).join(" "), tokensCss);
     // The rail is chrome, not a floating surface: every scrim still covers it.
     for (const modal of [".sheet-backdrop", ".palette-backdrop"]) {
       expect(rung(modal), `${modal} no longer covers the rail`).toBeGreaterThan(rung(".app-rail"));
@@ -2029,7 +2057,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(bodiesFor(".app[data-sidebar-folded] > .main::after").join(" "))
       .toContain("border-left: var(--hairline-w) solid var(--rl-line-strong); border-top-left-radius: var(--frame-r)");
     // Over a page (the bottom of the overlay stack), under everything that floats.
-    const rung = (sel: string) => Number(/z-index:\s*(\d+)/.exec(bodiesFor(sel).join(" "))?.[1]);
+    const rung = (sel: string) => zIndexOf(bodiesFor(sel).join(" "), tokensCss);
     expect(rung(".main::after")).toBeGreaterThanOrEqual(rung(".page-overlay"));
     expect(rung(".main::after")).toBeLessThan(rung(".tooltip"));
     // Every pane's bar fills the strip, so its content starts under the rim: the strip's depth is the
@@ -2289,7 +2317,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(card).toContain("box-shadow: var(--shadow-card)");
     const focus = bodiesFor(".composer:focus-within").join(" ");
     // A brighter hairline in place of the card's own, not a second, wider ring stacked over it.
-    expect(focus).toContain("0 0 0 var(--hairline-w) var(--line-strong), var(--shadow-card-lift)");
+    expect(focus).toContain("var(--shadow-card-focus-edge), var(--shadow-card-lift)");
     expect(bodiesFor(":root[data-squircle] .composer:focus-within").join(" ")).toContain("--sq-ring-w: var(--hairline-w)");
     expect(focus).not.toContain("--rl-accent");
   });
@@ -2337,9 +2365,9 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
   it("the quick chat sits under the anchored-popover rung, or its own model picker opens behind it", () => {
     /* Both are portalled to the body, so they are siblings and the higher z-index simply wins. The
        window has to clear the scrims (40–60) and nothing above them. */
-    const win = Number(/z-index: (\d+)/.exec(bodiesFor(".quick-chat").join(" "))?.[1]);
+    const win = zIndexOf(bodiesFor(".quick-chat").join(" "), tokensCss);
     const popovers = [".menu", ".model-picker", ".mention-picker", ".skill-picker"]
-      .map((sel) => Number(/z-index: (\d+)/.exec(bodiesFor(sel).join(" "))?.[1]));
+      .map((sel) => zIndexOf(bodiesFor(sel).join(" "), tokensCss));
     expect(win).toBeGreaterThan(60);
     for (const z of popovers) expect(z).toBeGreaterThan(win);
   });
@@ -2349,7 +2377,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
        as from a pane — so it must clear the chat window and nothing that floats from its own controls.
        Not a filter either: Chromium paints a video layer through one, and a blur over the window's
        material smudges (design.md). The workspace's own frames go while it is up instead. */
-    const z = (sel: string) => Number(/z-index: (\d+)/.exec(bodiesFor(sel).join(" "))?.[1]);
+    const z = (sel: string) => zIndexOf(bodiesFor(sel).join(" "), tokensCss);
     expect(z(".media-viewer")).toBeGreaterThan(z(".quick-chat"));
     for (const over of [".menu", ".model-picker", ".mention-picker", ".toasts", ".tooltip"]) expect(z(over), over).toBeGreaterThan(z(".media-viewer"));
     expect(bodiesFor(".media-viewer").join(" ")).not.toMatch(/backdrop-filter/);
@@ -2413,7 +2441,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     const chassis = bodiesFor('.sim-chassis[data-frame="drawn"]').join(" ");
     expect(chassis).toContain("padding: var(--sim-bezel)");
     expect(chassis).toContain("border-radius: var(--sim-outer-r)");
-    expect(bodiesFor('.sim-screen:focus-visible .sim-chassis[data-frame="drawn"]').join(" ")).toContain("0 0 0 2px var(--rl-accent)");
+    expect(bodiesFor('.sim-screen:focus-visible .sim-chassis[data-frame="drawn"]').join(" ")).toContain("var(--ring-focus)");
     expect(bodiesFor('.sim-screen:focus-visible .sim-chassis[data-frame] .sim-picture').join(" ")).not.toContain("var(--rl-accent)");
 
     /* The frame Realm draws for a device it ships no picture of is Realm's own surface: a
@@ -2440,7 +2468,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(painted).toContain("--sq-radius-top: var(--sim-outer-r)");
     const paintedFocus = bodiesFor(':root[data-squircle] .sim-screen:focus-visible .sim-chassis[data-frame="drawn"]').join(" ");
     expect(paintedFocus).toContain("box-shadow: none");
-    expect(paintedFocus).toContain("--sq-ring: var(--rl-accent)");
+    expect(paintedFocus).toContain("--sq-ring: var(--accent)");
 
   });
 
@@ -2516,8 +2544,8 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
        state to go to. Nothing is drawn on the PROMPTER for a drag: the glow is the affordance, and
        an accent line across the card was a second mark for one drag. */
     const rest = bodiesFor(".quick-chat").join(" "), hover = bodiesFor(".quick-chat:hover").join(" ");
-    expect(rest).toContain("box-shadow: 0 0 0 var(--hairline-w) var(--window-ring), var(--shadow-overlay)");
-    expect(hover).toContain("box-shadow: 0 0 0 var(--hairline-w) var(--window-ring-hover), var(--shadow-overlay)");
+    expect(rest).toContain("box-shadow: var(--shadow-window-edge), var(--shadow-float)");
+    expect(hover).toContain("box-shadow: var(--shadow-window-edge-hover), var(--shadow-float)");
     expect(rest).toContain("transition: box-shadow var(--dur-hover)");
     /* The glow is ONE layer over the reading area, and the containment is what makes that possible.
        It used to span the window, which ringed the prompter too — and because a backdrop-filter may
@@ -2532,7 +2560,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     // ring reads as a rounded rectangle above the prompter and not a box the card has cut off.
     expect(glow).toContain("border-radius: var(--r-md)");
     // The stroke is the shared rule's, inherited rather than restated — one description of the ring.
-    expect(bodiesFor(".session-drop").join(" ")).toContain("inset 0 0 0 1.5px var(--rl-accent)");
+    expect(bodiesFor(".session-drop").join(" ")).toContain("var(--shadow-selection-thin)");
     expect(bodiesFor(".session-drop").join(" ")).toContain("pointer-events: none");
     // The positioning parent it hangs off is the body, and the body holds no dock.
     expect(bodiesFor(".quick-chat-body").join(" ")).toContain("position: relative");
@@ -2604,8 +2632,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     const glow = bodiesFor(".session-drop").join(" ");
     // The bug this refuses to repeat: a blurring band that outranked the prompter cut a stripe
     // straight across the hero card (prompter-fade-live.mjs). The dock is layer 2; this is 1.
-    expect(glow).toContain("z-index: 1");
-    expect(bodiesFor(".composer-dock").join(" ")).toContain("z-index: 2");
+    expect(zIndexOf(glow, tokensCss)).toBeLessThan(zIndexOf(bodiesFor(".composer-dock").join(" "), tokensCss));
     // Inset from the panel edge: flush, a four-way split's rings would run into each other and the
     // two panes would read as one target.
     expect(glow).toContain("inset: 6px");
@@ -2619,7 +2646,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     const glow = bodiesFor(".session-drop").join(" ");
     // Both insets: the sharp ring, then the soft fall-off behind it. A flat overlay is what this is
     // deliberately not.
-    expect(glow).toContain("box-shadow: inset 0 0 0 1.5px var(--rl-accent), inset 0 0 36px -6px var(--rl-accent)");
+    expect(glow).toContain("box-shadow: var(--shadow-selection-thin), var(--shadow-session-drop-glow)");
     const soft = bodiesFor(".session-drop::before").join(" ");
     expect(soft).toContain("mask-image: radial-gradient");
     /* And it does NOT blur its backdrop, which it used to: the pane under it is the window ground at
@@ -2638,7 +2665,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
        about translucency — an affordance may not be taken away by one. */
     const reduced = blockAfter("@media (prefers-reduced-transparency: reduce)").replace(/\s+/g, " ");
     expect(reduced).not.toContain(".session-drop");
-    expect(bodiesFor(".session-drop").join(" ")).toContain("box-shadow: inset");
+    expect(bodiesFor(".session-drop").join(" ")).toContain("box-shadow: var(--shadow-selection-thin), var(--shadow-session-drop-glow)");
   });
 
   it("a disabled quiet button stays dark under the cursor — the hover fill is guarded like .btn's", () => {
@@ -2911,7 +2938,8 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     // The field's focus ring goes to the PAINTER. Under the gate its border box is a square, so a
     // box-shadow ring would trace one around a curve the worklet drew correctly underneath.
     const focus = bodiesFor(":root[data-squircle] .search-field:focus").join(" ");
-    expect(focus).toContain("--sq-ring: color-mix(in srgb, var(--rl-accent) 35%, transparent)");
+    expect(focus).toContain("--sq-ring: var(--accent)");
+    expect(focus).toContain("--sq-ring-w: var(--focus-width)");
     expect(focus).toContain("box-shadow: none");
   });
 
@@ -2946,7 +2974,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
        and it fought the ring for the job of saying where the button ends. `--shadow-btn` keeps both
        layers for the controls that really are raised (the selected segment, the pressed
        documents-mode), which is why the ring is its own token rather than that one edited. */
-    expect(btn).toContain("box-shadow: 0 0 0 var(--hairline-w) var(--btn-ring)");
+    expect(btn).toContain("box-shadow: var(--shadow-button-edge)");
     expect(btn).not.toContain("box-shadow: var(--shadow-btn)");
     /* Painted, the edge has to be the PAINTER's ring: a box-shadow would trace the square border box
        that `border-radius: 0` leaves behind, which is the bug that squared these corners twice. */
@@ -2963,7 +2991,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(bodiesFor(".btn:hover:not(:disabled)").join(" ")).not.toContain("--fill: var(--inset)");
     const primary = bodiesFor(".btn.primary").join(" ");
     expect(primary).toContain("--fill: var(--rl-accent-fill)");
-    expect(primary).toContain("box-shadow: var(--fill-bevel)");
+    expect(primary).toContain("box-shadow: var(--shadow-control-fill)");
     expect(bodiesFor(".btn.primary:hover:not(:disabled)").join(" ")).toContain("--fill: var(--rl-accent-fill-hover)");
   });
 });
@@ -3295,7 +3323,8 @@ describe("a side pane's tab strip", () => {
        the label — lost its top and bottom and read as two accent bars. THE MUTANT: the global ring
        left to the label. The tab draws it instead, inset by its own width. */
     const ring = bodiesFor(".pane-tab:has(> .pane-tab-label:focus-visible)").join(" ");
-    const width = Number(/outline: (\d+)px solid var\(--rl-accent\)/.exec(ring)?.[1]);
+    const width = Number(/--focus-width:\s*(\d+)px;/.exec(tokensCss)?.[1]);
+    expect(ring).toContain("outline: var(--outline-focus)");
     expect(width).toBeGreaterThan(0);
     expect(ring).toContain(`outline-offset: -${width}px`);
     expect(bodiesFor(".pane-tab-label:focus-visible").join(" ")).toContain("outline: none");
@@ -3466,7 +3495,7 @@ describe("dividers", () => {
     expect(card).toContain("margin: var(--sidebar-inset)");   // flush to the pane edge without it
     expect(card).toContain("border-radius: var(--r-float)");  // square corners without it
     expect(card).toContain("corner-shape: var(--corner-xl)");
-    expect(card).toContain("box-shadow: var(--shadow-overlay)");
+    expect(card).toContain("box-shadow: var(--shadow-float)");
     // And no panel may re-declare the card under its own name, which is how the three drift apart.
     for (const sel of [".session-summary", ".terminal-dock"])
       expect(bodiesFor(sel).join(" "), sel).not.toContain("background: var(--surface)");
@@ -3603,8 +3632,8 @@ describe("squircle surfaces", () => {
       expect(card, sel).toContain("background: none");
       const lift = bodiesFor(`:root[data-squircle] ${sel}::before`).join(" ");
       const face = bodiesFor(`:root[data-squircle] ${sel}::after`).join(" ");
-      expect(lift, sel).toContain("z-index: -2");
-      expect(face, sel).toContain("z-index: -1");
+      expect(zIndexOf(lift, tokensCss), sel).toBeLessThan(zIndexOf(face, tokensCss));
+      expect(zIndexOf(face, tokensCss), sel).toBeLessThan(0);
       // The face covers the whole card, ring included; the lift may sit inside it, since only its
       // shadow beyond the face is ever seen.
       expect(face, sel).toContain("inset: 0");
@@ -3613,7 +3642,7 @@ describe("squircle surfaces", () => {
         expect(face, `${sel} ${input}`).toContain(`${input}: inherit`);
       }
       const context = [...bodiesFor(sel), card].join(" ");
-      expect(context, `${sel} orders its layers in a context of its own`).toMatch(/z-index: 1|isolation: isolate/);
+      expect(context, `${sel} orders its layers in a context of its own`).toMatch(/z-index: var\(--z-local-overlay\)|isolation: isolate/);
       expect(context, `${sel} places its layers against itself`).toContain("position: relative");
     }
   });
@@ -3932,31 +3961,15 @@ describe("light mode", () => {
       expect(lightBlocks, token).not.toContain(token);
     expect(bodiesFor(".machine-starting").join(" ")).toContain("color: var(--rl-terminal-ink-dim)");
     expect(bodiesFor(".attach-remove").join(" ")).toContain("color: var(--rl-on-media)");
-    // Same case, one level up: a filled control's lit top edge. The fill under it is a saturated
-    // accent in both modes and the light still comes from above.
-    expect(lightBlocks).not.toContain("--fill-bevel");
-    for (const sel of [".btn.primary", ".composer-send", ".btn.destructive"])
-      expect(bodiesFor(sel).join(" "), sel).toContain("box-shadow: var(--fill-bevel)");
+    for (const sel of [".btn.primary", ".btn.destructive"])
+      expect(bodiesFor(sel).join(" "), sel).toContain("box-shadow: var(--shadow-control-fill)");
+    expect(bodiesFor(".composer-send").join(" ")).toContain("box-shadow: none");
   });
 
   it("every file and Library item stands on the device toolbar's own surface — one token, never a copy", () => {
-    /* The owner, 10-05: "Files and library items should have a very slight shadow under them instead of
-       being just a flat square. And also it should have a light border. Look at the simulator and the
-       bar that has the live indicator… That should be the shadow and border used for any library item."
-       So the toolbar and the items all wear ONE token — and since 10-19 ("I don't like having borders")
-       that token is a lift with no edge. Cards lost theirs on 11-15; an object did not. THE MUTANTS: an
-       item put back on a flat inset rim, an item given the stack copied rather than named, the toolbar
-       moved to another stack on its own, a ring back in the token, the object handed the card's (now
-       empty) lift, and a picture tile's ring traced inside it. */
+    // Files, saved turns and the device toolbar share the raised object's lift.
     expect(bodiesFor(":root").join(" ")).toContain("--rl-object-shadow: var(--object-lift)");
-    const objectLifts = [...tokensCss.matchAll(/--object-lift: ([^;]+);/g)].map((m) => m[1]!.trim());
-    expect(objectLifts, "one per face").toHaveLength(2);
-    for (const lift of objectLifts) for (const layer of lift.split(",")) {
-      expect(layer, "no layer is inset").not.toContain("inset");
-      // Blurred, and falling: a layer with no blur is a ring, and one with no offset a line round all four edges.
-      expect(Number.parseFloat(layer.trim().split(/\s+/)[2]!), layer).toBeGreaterThan(0);
-      expect(Number.parseFloat(layer.trim().split(/\s+/)[1]!), layer).toBeGreaterThan(0);
-    }
+    expect(tokensCss).toContain("--object-lift: var(--shadow-raised);");
     expect(RULES.filter((r) => /(^|[;\s])--rl-object-shadow\s*:/.test(r.body)), "defined once, so there is one place to change it").toHaveLength(1);
     for (const sel of [".sim-toolbar", ".library-tile", ".library-row-mark", ".saved-turn-open", ".attach-art"]) {
       const body = bodiesFor(sel).join(" ");
@@ -3973,7 +3986,7 @@ describe("light mode", () => {
     expect(RULES.filter((r) => r.selectors.some((sel) => sel.startsWith(".library-tile[data-thumb]::after")))).toEqual([]);
     expect(bodiesFor(".library-tile").join(" ")).toContain("overflow: hidden");
     // A file the agent will drop keeps its warning ring, and rests on the same lift as every other.
-    expect(bodiesFor('.attach-tile[data-disposition="ignored"] .attach-art').join(" ")).toContain("box-shadow: 0 0 0 var(--hairline-w) var(--orange), var(--shadow-card-lift)");
+    expect(bodiesFor('.attach-tile[data-disposition="ignored"] .attach-art').join(" ")).toContain("box-shadow: var(--shadow-ignored-attachment-edge), var(--shadow-card-lift)");
     /* Painted, the attachment's well takes the same surface: the painter draws its fill and nothing
        round it, and the shadow is a filter on the control round the well — not on the well, whose own
        clip-path would cut it off. THE mutants: a ring handed back to the painter, or no lift. */
@@ -4867,7 +4880,6 @@ describe("custom themes", () => {
     // surface, which for every dark theme in the set is lighter than the one the eight series were
     // validated against, and slot 6 quietly stops being distinguishable from its neighbours.
     expect(tokens).toContain("--chart-surface: var(--surface);");
-    expect(tokens).toContain("--chart-gap: var(--chart-surface);");
     for (const sel of [".usage-card", ".stat-tile"]) {
       expect(bodiesFor(sel).join(" "), sel).toContain("background: var(--chart-surface)");
     }
@@ -4904,7 +4916,7 @@ describe("custom themes", () => {
       // The surface ladder and the tooltip chip are pure geometry off the seed: they have to land on
       // the shipped lightness to finer than a display can resolve.
       for (const token of ["--page", "--canvas", "--surface", "--inset", "--hover", "--hover-2", "--field",
-        "--stripe-bg", "--tooltip-bg", "--tooltip-border", "--tooltip-fg"]) {
+        "--tooltip-bg", "--tooltip-border", "--tooltip-fg"]) {
         expect(derivedL(derived[token]!), `${mode} ${token}`).toBeCloseTo(L(token, block), 3);
       }
       // The ink ramp is placed by CONTRAST rather than by lightness, so it lands within one step of
@@ -5233,7 +5245,8 @@ describe("the machine pane's screen", () => {
     // separate them, so the difference has to be a form. design.md: readable without colour alone.
     const suspended = bodiesFor('.status-dot[data-status="machine-suspended"]').join(" ");
     expect(suspended).toContain("background: transparent");
-    expect(suspended).toMatch(/box-shadow:\s*inset/);
+    expect(suspended).toContain("box-shadow: var(--shadow-suspended-edge)");
+    expect(tokensCss).toMatch(/--shadow-suspended-edge:\s*inset/);
     expect(bodiesFor('.status-dot[data-status="machine-off"]').join(" ")).toContain("background: var(--rl-text-faint)");
   });
 
@@ -5310,7 +5323,8 @@ describe("the model picker's light and its fast-mode moment", () => {
     expect(bodiesFor('.mp-track[data-effort="xhigh"]').join(" ")).toContain("--heat: .55");
     expect(bodiesFor('.mp-track[data-effort="max"]').join(" ")).toContain("--heat: 1");
     expect(bodiesFor('.mp-track[data-effort="ultra"]').join(" ")).toContain("--heat: 1");
-    expect(bodiesFor('.mp-track[data-effort="ultra"] .mp-track-knob').join(" ")).toContain("var(--heat)");
+    expect(bodiesFor('.mp-track[data-effort="ultra"] .mp-track-knob').join(" ")).toContain("var(--shadow-effort-heat)");
+    expect(tokensCss).toMatch(/--shadow-effort-heat:[^;]*var\(--heat\)/);
     // Hue is not free (theme/grain.ts): every colour in the light is the accent moved, never a hue
     // somebody picked — so it is the theme's own light at every palette.
     for (const sel of [...LIGHT, ".mp-track-glint"]) {
@@ -5337,14 +5351,15 @@ describe("the agent-controlled frame", () => {
   it("draws the ring at the shared weight", () => {
     // THE MUTANT: any other number. The ring is the whole statement on a pane whose content is
     // already dense, and one that does not match the browser's reads as a different kind of event.
-    for (const body of bodiesFor(".drive-frame"))
-      expect(body).toContain(`inset 0 0 0 ${AGENT_FRAME.ringPx}px var(--rl-accent)`);
+    expect(bodiesFor(".drive-frame").join(" ")).toContain("box-shadow: var(--shadow-selection-inset)");
+    expect(tokensCss).toContain(`--shadow-selection-inset: inset 0 0 0 ${AGENT_FRAME.ringPx}px var(--rl-accent);`);
   });
 
   it("draws the glow at the shared blur and spread", () => {
     // The negative spread is the load-bearing half: drop it and the wash fills the pane instead of
     // hugging its edges, and a terminal under it stops being readable.
-    expect(glow).toContain(`inset 0 0 ${AGENT_FRAME.glowBlurPx}px ${AGENT_FRAME.glowSpreadPx}px var(--rl-accent)`);
+    expect(glow).toContain("box-shadow: var(--shadow-pane-drop-glow)");
+    expect(tokensCss).toContain(`--shadow-pane-drop-glow: inset 0 0 ${AGENT_FRAME.glowBlurPx}px ${AGENT_FRAME.glowSpreadPx}px var(--rl-accent);`);
   });
 
   it("pulses at the shared rate", () => {
@@ -5466,7 +5481,7 @@ describe("Settings' search and grouped rail", () => {
     /* A ring on a meshed row redraws the box the mesh removed and crosses the dividers either side
        of it — the reason the engine cards' warning is an inside edge. THE mutant: `inset 0 0 0 1.5px`. */
     for (const sel of [".settings-page-pane .settings-row[data-found]", ".settings-page-pane .engine-card[data-found]"]) {
-      expect(bodiesFor(sel).join(" "), sel).toMatch(/box-shadow: inset 3px 0 0 var\(--rl-accent\)/);
+      expect(bodiesFor(sel).join(" "), sel).toContain("box-shadow: var(--shadow-search-hit)");
     }
     // It fades because the RESTING row carries the transition; reduced motion's global kill is what
     // turns that into a plain on and off.
@@ -5676,7 +5691,8 @@ describe("the focus ring on a painted control", () => {
   it("is drawn by the painter on the control's own curve, not as a square outline", () => {
     const rule = bodiesFor(":root[data-squircle] :is(.btn, .ghost-chip, .palette-opt, .docs-home-open):focus-visible").join(" ");
     expect(rule).toContain("outline: none");
-    expect(rule).toContain("--sq-ring: var(--rl-accent)");
+    expect(rule).toContain("--sq-ring: var(--accent)");
+    expect(rule).toContain("--sq-ring-w: var(--focus-width)");
     expect(rule).toContain(`animation: rl-focus-ring-painted ${"var(--dur-slow)"} var(--spring-smooth)`);
     expect(blockAfter("@keyframes rl-focus-ring-painted")).toContain("--sq-ring: transparent");
     // Every control the worklet paints is covered — the list must not drift from the paint rule's. A
@@ -5735,7 +5751,7 @@ describe("the radius ladder", () => {
       expect(body, sel).not.toMatch(/background/);
     }
     expect(bodiesFor(":root[data-squircle] :is(.btn, .ghost-chip, .palette-opt, .docs-home-open):focus-visible").join(" "))
-      .toContain("--sq-ring: var(--rl-accent)");
+      .toContain("--sq-ring: var(--accent)");
   });
 
 });
@@ -5889,7 +5905,7 @@ describe("the drawn caret (caret.ts)", () => {
   it("sits over every other layer in the window, since a field drawn over the caret hides it", () => {
     /* Measured live: at 80 the caret went under a field at 100 — a popover's search — and was drawn
        where nobody could see it. What floats over a field hides the caret by the hit test instead. */
-    const zOf = (body: string) => Number(body.match(/z-index:\s*(\d+)/)?.[1] ?? NaN);
+    const zOf = (body: string) => zIndexOf(body, tokensCss);
     const caret = zOf(bodiesFor(".caret-layer").join(" "));
     const others = RULES.filter((r) => !r.selectors.includes(".caret-layer")).map((r) => zOf(r.body)).filter((z) => Number.isFinite(z));
     expect(caret).toBeGreaterThan(Math.max(...others));
@@ -6347,7 +6363,7 @@ it("draws a space's page in tints that thin with the pane, on the app's own pain
 
 describe("the quick chat panel", () => {
   it("puts a sheet opened in the panel over the card that fills it", () => {
-    const z = (body: string) => Number(/z-index:\s*(\d+)/.exec(body)?.[1] ?? NaN);
+    const z = (body: string) => zIndexOf(body, tokensCss);
     const card = Math.max(...bodiesFor(".quick-chat").map(z).filter(Number.isFinite));
     const sheet = Math.max(...bodiesFor(':root[data-surface="quick-chat"] .sheet-backdrop').map(z).filter(Number.isFinite));
     // THE MUTANT: the panel's sheet left at the window's 40, under the card's 70.

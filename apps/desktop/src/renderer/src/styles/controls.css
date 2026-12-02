@@ -84,7 +84,7 @@
   --sq-radius-bottom: var(--sim-outer-r);
 }
 :root[data-squircle] .sim-screen:focus-visible .sim-chassis[data-frame="drawn"] {
-  box-shadow: none; --sq-ring: var(--rl-accent); --sq-ring-w: 2px;
+  box-shadow: none; --sq-ring: var(--accent); --sq-ring-w: var(--focus-width);
 }
 /* The buttons inside the device's pills (Stop, Show live). Painted like every other `.btn`, but PILLS:
    the list above hands each button the control rung derived from `--btn-h`, and half the height is
@@ -145,7 +145,7 @@
    drop, and both were drawn on the border box — which is a square here. The ring goes to the
    painter, the drop becomes a filter that follows the painted alpha.
 
-   The variants that carried --fill-bevel (primary, destructive) lose it. A bevel is an INSET
+   The variants with a filled bevel (primary, destructive) lose it. A bevel is an INSET
    shadow, clipped to the padding box, so its 1px top line runs the full width including the corner
    the fill does not reach — a bright nub hanging outside the button. There is no painter input for
    a one-edge highlight, and a nub is worse than no bevel.
@@ -168,7 +168,7 @@
    control takes the ring in its label's colour, because an accent ring inside an accent fill is no
    ring at all. */
 :root[data-squircle] :is(.btn, .ghost-chip, .palette-opt, .docs-home-open):focus-visible {
-  outline: none; --sq-ring: var(--rl-accent); --sq-ring-w: 2px;
+  outline: none; --sq-ring: var(--accent); --sq-ring-w: var(--focus-width);
   animation: rl-focus-ring-painted var(--dur-slow) var(--spring-smooth); }
 :root[data-squircle] .btn.primary:focus-visible { --sq-ring: color-mix(in srgb, var(--rl-accent-contrast) 75%, transparent); }
 @keyframes rl-focus-ring-painted { from { --sq-ring: transparent; --sq-ring-w: 6px; } }
@@ -236,7 +236,7 @@
 :root[data-squircle] .composer::before,
 :root[data-squircle] .install-card::before,
 :root[data-squircle] .commit-card::before {
-  content: ""; position: absolute; inset: 2px; z-index: -2; pointer-events: none;
+  content: ""; position: absolute; inset: 2px; z-index: var(--z-local-underlay); pointer-events: none;
   --sq-fill: var(--surface); --sq-radius-top: var(--r-squircle); --sq-radius-bottom: var(--r-squircle);
   background: paint(rl-squircle);
   filter: var(--shadow-card-lift-filter);
@@ -258,7 +258,7 @@
 :root[data-squircle] .composer::after,
 :root[data-squircle] .install-card::after,
 :root[data-squircle] .commit-card::after {
-  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  content: ""; position: absolute; inset: 0; z-index: var(--z-local-background); pointer-events: none;
   --sq-fill: inherit; --sq-ring: inherit; --sq-ring-w: inherit; --sq-ring-open: inherit;
   --sq-radius-top: inherit; --sq-radius-bottom: inherit;
   background: paint(rl-squircle);
@@ -272,13 +272,13 @@
    which sits on the painted curve, so the glass never reaches past the card. No lift under it: a
    shadow round glass reads as a slab. The lens is fitted to the card (glass/fitted-lens.ts reads the prompter's bezel,
    bend and frost here and names its filter as `--glass-lens`); until it exists the CSS frost stands in. */
-.composer-glass { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+.composer-glass { position: absolute; inset: 0; z-index: var(--z-local-background); pointer-events: none;
   border-radius: inherit; corner-shape: inherit; }
 .composer-glass > svg { position: absolute; width: 0; height: 0; }
 .composer[data-look="glass"] { --shadow-card: none; --shadow-card-lift: none; }
 :root[data-squircle] .composer-glass { border-radius: var(--r-squircle); corner-shape: var(--corner-xl); }
 :root[data-squircle] .composer[data-look="glass"]::before { display: none; }
-:root[data-squircle] .composer[data-look="glass"]::after { z-index: -2; }
+:root[data-squircle] .composer[data-look="glass"]::after { z-index: var(--z-local-underlay); }
 :root[data-glass] .composer-glass {
   --glass-bezel: var(--glass-prompter-bezel); --glass-bend: var(--glass-prompter-bend); --glass-frost-px: var(--glass-blur);
   backdrop-filter: var(--glass-lens, blur(var(--glass-blur))) saturate(var(--glass-saturate)); }
@@ -381,7 +381,7 @@
   box-shadow: none;
 }
 :root[data-squircle] .search-field:focus {
-  --sq-ring: color-mix(in srgb, var(--rl-accent) 35%, transparent); --sq-ring-w: 2px;
+  --sq-ring: var(--accent); --sq-ring-w: var(--focus-width);
   box-shadow: none;
 }
 /* Cards paint their fill on the shared curve. The box uses the CSS fit for
@@ -455,13 +455,13 @@
   box-shadow: var(--doc-card-edge), var(--doc-card-lift-hover); }
 :root[data-squircle] .docs-card:is([data-pressed], :active:focus-visible) { --sq-fill: var(--doc-card-fill-press); background: var(--doc-card-sheen), paint(rl-squircle);
   box-shadow: var(--doc-card-edge), var(--doc-card-lift); }
-:root[data-squircle] .docs-card:focus-visible { outline: none; --sq-ring: var(--rl-accent); --sq-ring-w: 2px; }
+:root[data-squircle] .docs-card:focus-visible { outline: none; --sq-ring: var(--accent); --sq-ring-w: var(--focus-width); }
 /* The marketplace's card is a well the page is cut into, not a card standing on it: the curve, with
    no lift. */
 :root[data-squircle] .market-card { --sq-fill: var(--rl-frame); box-shadow: none; }
 /* A chosen card, and keyboard focus in one, are the only edges a card shows — on the curve, inside it. */
 :root[data-squircle] .agent-card[data-selected] { --sq-ring: var(--rl-accent); --sq-ring-w: 1.5px; box-shadow: var(--card-lift); }
-:root[data-squircle] .agent-card:has(.agent-card-pick > input:focus-visible) { --sq-ring: var(--rl-accent); --sq-ring-w: 2px; box-shadow: var(--card-lift); }
+:root[data-squircle] .agent-card:has(.agent-card-pick > input:focus-visible) { --sq-ring: var(--accent); --sq-ring-w: var(--focus-width); box-shadow: var(--card-lift); }
 /* A sub-agent's card is its summary until it opens, so the summary's focus ring is the card's shape. */
 :root[data-squircle] .subagent-summary { border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
 /* A run of settings rows is one card, painted a row at a time: the first row takes the top corners,
@@ -496,7 +496,7 @@
 :root[data-mode="light"] .mode-card:not([data-selected]) { --sq-fill: var(--rl-tile-press); }
 :root[data-mode="light"]:not([data-squircle]) .mode-card:not([data-selected]) { background: var(--rl-tile-press); }
 :root[data-squircle] .scope-doc-row:has(.memory-doc:focus) {
-  --sq-ring: color-mix(in srgb, var(--rl-accent) 55%, transparent); --sq-ring-w: 1px; box-shadow: none; }
+  --sq-ring: var(--accent); --sq-ring-w: var(--focus-width); box-shadow: none; }
 /*
  * Buttons declare the curve but are NOT painted, and that is deliberate.
  *

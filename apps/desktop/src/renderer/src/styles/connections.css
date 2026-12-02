@@ -13,7 +13,7 @@
    aubergine or Sentry's violet on a dark surface is a mark you cannot see. A tile is the one place
    a colour that is not Realm's belongs, and it is 40px. */
 .market-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-md); corner-shape: var(--corner-md);
-  background: oklch(0.985 0.002 250); color: oklch(0.25 0.01 260); box-shadow: 0 0 0 1px oklch(0 0 0 / 0.08); }
+  background: oklch(0.985 0.002 250); color: oklch(0.25 0.01 260); box-shadow: var(--shadow-app-icon-edge); }
 .market-text { display: flex; flex-direction: column; gap: 3px; flex: 1; }
 .market-name { font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
 .market-blurb { font-size: 12px; line-height: 1.45; color: var(--rl-text-dim); }
@@ -172,7 +172,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 /* Drop target (§4 focus-ring formula, at full strength so it reads through a dragged file's ghost).
    §6 forbids animating during an active drag, so this is a static swap — no transition here, and the
    card declares none. The hint is a label, not a scrim: pointer-events off, so the drop still lands. */
-.composer[data-dropping] { box-shadow: 0 0 0 2px var(--rl-accent), var(--shadow-card); }
+.composer[data-dropping] { box-shadow: var(--shadow-selection), var(--shadow-card); }
 .composer-drop-hint { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
   border-radius: var(--r-squircle); corner-shape: var(--corner-xl); background: var(--rl-raised);
   font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
@@ -181,7 +181,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    Plan 9 W3: the circle wears BUI Button's accent treatment — inset top highlight, accent-ink on
    hover — and PromptBar's disabled send (line-strong fill, ink-2 glyph) replaces the bare fade. */
 .composer-send { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-pill); corner-shape: round;
-  background: var(--rl-accent-fill); color: var(--rl-accent-contrast); box-shadow: var(--fill-bevel); flex: none; }
+  background: var(--rl-accent-fill); color: var(--rl-accent-contrast); box-shadow: none; flex: none; }
 .composer-send:hover:not(:disabled) { background: var(--rl-accent-fill-hover); }
 .composer-send:disabled { background: var(--mark-strong); color: var(--ink-2); box-shadow: none; opacity: 1; }
 
@@ -314,8 +314,8 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 /* ── "+ → Add sub-agent…" ──
    A popover off the "+", in the code review sheet's anatomy at the prompter's scale: a title, the
    model picker's own chip, one line for the brief, where it works, and the action. */
-.subagent-pop { z-index: 100; width: 360px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; gap: 12px; padding: 16px;
-  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-lg); corner-shape: var(--corner-lg); box-shadow: var(--shadow-overlay);
+.subagent-pop { z-index: var(--z-popover); width: 360px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; gap: 12px; padding: 16px;
+  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-lg); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float);
   animation: rl-menu-in var(--dur-picker-legacy) var(--spring-smooth); }
 .subagent-pop[data-closing] { animation: rl-menu-out var(--dur-press) var(--ease-out-strong) forwards; pointer-events: none; }
 .subagent-pop-title { margin: 0; font-size: 14px; line-height: 20px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
@@ -401,9 +401,9 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 @media (prefers-reduced-motion: reduce) { .usage-ring-fill { transition: none; } }
 /* Opens UPWARD and right-aligned, like every other popover on this row: below it is the window edge.
    A menu surface with the shared layered shadow — never a single heavy drop shadow. */
-.session-usage-panel { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 30; min-width: 168px;
+.session-usage-panel { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: var(--z-pane-popover); min-width: 168px;
   display: flex; flex-direction: column; gap: 3px; padding: 8px 10px;
-  background: var(--surface); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-raised);
+  background: var(--surface); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float);
   font-size: 11px;
   /* §6's popover rung, unfolding out of its trigger — the same enter every other popover in the app
      uses, and the origin says which control it came from. */
@@ -431,7 +431,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 /* ── Install card (§5 floating card) — what stands in for the prompter when the CLI can't run ── */
 /* It rides the prompter's own rails (.composer-dock), so hero vs docked positioning is already right. */
 .install-card { width: 100%; border-radius: var(--r-squircle); corner-shape: var(--corner-xl); background: var(--rl-raised);
-  box-shadow: var(--rl-edge), var(--rl-shadow); padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 10px; position: relative; z-index: 1; }
+  box-shadow: var(--shadow-float); padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 10px; position: relative; z-index: var(--z-local-overlay); }
 .install-head { display: flex; align-items: center; gap: 8px; }
 .install-head h3 { margin: 0; font-size: 14px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
 /* Colour = state (§2.4): amber for a signed-out CLI that is present, neutral for one that is simply absent. */

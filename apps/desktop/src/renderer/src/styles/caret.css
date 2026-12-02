@@ -65,7 +65,7 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
    a field drawn over the caret would hide it from the person typing in it. What floats over a field
    hides its caret the other way: caret.ts asks the window what is at the caret's spot, and draws
    nothing under a toast, a menu or a sheet that covers it. */
-.caret-layer { position: fixed; inset: 0; z-index: 130; pointer-events: none; overflow: hidden; contain: strict; }
+.caret-layer { position: fixed; inset: 0; z-index: var(--z-caret); pointer-events: none; overflow: hidden; contain: strict; }
 .caret-layer:not([data-shown]) { display: none; }
 .caret-clip { position: absolute; left: 0; top: 0; overflow: hidden; }
 .caret-layer .caret { position: absolute; left: 0; top: 0; background: var(--caret); animation: var(--caret-motion); }
@@ -75,7 +75,7 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
 :root[data-caret="beam"] .caret-layer .caret { background: linear-gradient(transparent, var(--caret) 24%, var(--caret) 76%, transparent); }
 :root[data-caret^="block"] .caret-layer .caret { border-radius: var(--r-xs); }
 :root[data-caret="block-soft"] .caret-layer .caret { background: color-mix(in oklab, var(--caret) 34%, transparent); }
-:root[data-caret="block-outline"] .caret-layer .caret { background: none; box-shadow: inset 0 0 0 1px var(--caret); }
+:root[data-caret="block-outline"] .caret-layer .caret { background: none; box-shadow: var(--shadow-caret); }
 .caret-glyph { display: none; }
 :root[data-caret="block"] .caret-glyph { display: block; white-space: pre; color: var(--caret-ink); }
 :root[data-caret="block"][data-caret-animation="expand"]:not([data-quiet="always"]) .caret-glyph {
@@ -102,7 +102,7 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
 /* The text's ink, in a terminal, is the terminal's own (terminal-palette.ts, on the host as `--term-fg`). */
 :root[data-caret-colour="text"] .terminal-host[data-caret] { --caret: var(--term-fg, var(--rl-text-bright)); }
 .terminal-host[data-caret] .xterm .xterm-rows.xterm-focus .xterm-cursor:is(.xterm-cursor-bar, .xterm-cursor-underline) {
-  position: relative; z-index: 0; box-shadow: none !important; border-bottom-style: none !important; animation: none !important; }
+  position: relative; z-index: var(--z-local-base); box-shadow: none !important; border-bottom-style: none !important; animation: none !important; }
 .terminal-host[data-caret] .xterm .xterm-rows.xterm-focus .xterm-cursor:is(.xterm-cursor-bar, .xterm-cursor-underline)::before {
   content: ""; position: absolute; pointer-events: none; background: var(--caret); }
 .terminal-host[data-caret] .xterm .xterm-rows.xterm-focus .xterm-cursor.xterm-cursor-bar::before { left: 0; top: 0; bottom: 0; width: 2px; }
@@ -116,9 +116,9 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
   right: 0; width: auto; border-radius: var(--r-xs); }
 /* Behind the character, which keeps its own colour: the cell is its own stacking context above. */
 .terminal-host[data-caret="block-soft"]:not([data-caret-program]) .xterm .xterm-rows.xterm-focus .xterm-cursor.xterm-cursor-bar::before {
-  z-index: -1; background: color-mix(in oklab, var(--caret) 34%, transparent); }
+  z-index: var(--z-local-background); background: color-mix(in oklab, var(--caret) 34%, transparent); }
 .terminal-host[data-caret="block-outline"]:not([data-caret-program]) .xterm .xterm-rows.xterm-focus .xterm-cursor.xterm-cursor-bar::before {
-  background: none; box-shadow: inset 0 0 0 1px var(--caret); }
+  background: none; box-shadow: var(--shadow-caret); }
 .terminal-host[data-caret="underline-thin"]:not([data-caret-program]) .xterm .xterm-rows.xterm-focus .xterm-cursor.xterm-cursor-underline::before { height: 1px; }
 .terminal-host[data-caret] .xterm .xterm-rows .xterm-cursor.xterm-cursor-block { background-color: var(--caret); color: var(--caret-ink); }
 .terminal-host[data-caret] .xterm .xterm-rows .xterm-cursor.xterm-cursor-block:not(.xterm-cursor-blink) { background-color: var(--caret) !important; color: var(--caret-ink) !important; }
@@ -148,9 +148,9 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
 .caret-shapes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; margin: 0; padding: 0; border: 0; }
 .caret-shape { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); }
 .caret-shape:hover { background: var(--rl-hover); }
-.caret-shape[data-selected] { background: var(--rl-hover); box-shadow: inset 0 0 0 2px var(--rl-accent); }
+.caret-shape[data-selected] { background: var(--rl-hover); box-shadow: var(--shadow-selection-inset); }
 .caret-shape input { position: absolute; opacity: 0; pointer-events: none; }
-.caret-shape:has(input:focus-visible) { outline: 2px solid var(--rl-accent); outline-offset: 2px; }
+.caret-shape:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: 2px; }
 .caret-sample { font: var(--fw-medium) 15px/20px var(--font-ui); color: var(--rl-text-dim); white-space: pre; }
 .caret-shapes[data-mono] .caret-sample { font: 13px/20px var(--font-mono); }
 /* Untracked, as every surface in the code face is (the list at the top of this sheet says why). */
@@ -167,9 +167,9 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
 .caret-sample-at[data-shape="underline-thin"]::before { height: 1px; }
 .caret-sample-at[data-shape="block"] { background: var(--caret); color: var(--caret-ink); }
 .caret-sample-at[data-shape="block-soft"] { background: color-mix(in oklab, var(--caret) 34%, transparent); }
-.caret-sample-at[data-shape="block-outline"] { box-shadow: inset 0 0 0 1px var(--caret); }
+.caret-sample-at[data-shape="block-outline"] { box-shadow: var(--shadow-caret); }
 /* The preview, in the prompter's own type, so the caret is tried where it is most often seen. */
 .caret-preview { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 10px 12px; resize: none;
   border: var(--hairline-w) solid var(--rl-line); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--field); color: var(--rl-text-bright);
   font: var(--fw-medium) 15px/1.55 var(--font-ui); }
-.caret-preview:focus { outline: none; box-shadow: var(--focus-ring-field); }
+.caret-preview:focus { outline: none; box-shadow: var(--ring-focus); }

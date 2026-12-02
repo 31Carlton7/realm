@@ -6,8 +6,8 @@
    adds is a group header per source directory and a switch per row, because unlike a model a skill has
    an on/off that persists past this message. */
 
-.skill-picker { z-index: 100; width: min(420px, 88vw); display: flex; flex-direction: column; overflow: hidden;
-  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-raised); }
+.skill-picker { z-index: var(--z-popover); width: min(420px, 88vw); display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float); }
 .skill-picker-search { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-bottom: var(--hairline-w) solid var(--rl-hairline); color: var(--rl-text-faint); }
 .skill-picker-search-glyph { flex: none; }
 .skill-picker-input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 13px; color: var(--rl-text-bright); }

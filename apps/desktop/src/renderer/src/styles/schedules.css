@@ -95,10 +95,10 @@
    button and opens OVER the run — a floating panel now, so it takes the overlay's shadow. A task with
    no runs has nothing to cover, and stands its card above its one line instead. */
 @container sched-main (max-width: 760px) {
-  .sched-details-toggle { display: grid; position: absolute; top: 8px; right: 8px; z-index: 2; }
-  .sched-view:not([data-task]) .sched-card { position: absolute; z-index: 2; top: 44px; right: 8px; margin: 0;
+  .sched-details-toggle { display: grid; position: absolute; top: 8px; right: 8px; z-index: var(--z-local-control); }
+  .sched-view:not([data-task]) .sched-card { position: absolute; z-index: var(--z-local-control); top: 44px; right: 8px; margin: 0;
     width: min(300px, calc(100% - 16px)); max-height: calc(100% - 56px);
-    background: var(--surface); border-color: transparent; box-shadow: var(--shadow-overlay); }
+    background: var(--surface); border-color: transparent; box-shadow: var(--shadow-float); }
   .sched-view:not([data-task]):not([data-details]) .sched-card { display: none; }
   .sched-view[data-task] { flex-direction: column-reverse; justify-content: flex-end; }
   .sched-view[data-task] .sched-card { width: auto; margin: 12px; }

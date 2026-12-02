@@ -52,9 +52,9 @@ const COLOR_TOKENS: Record<string, string> = {
   "--font-sans": "--font-sans",
   "--font-mono": "--font-mono",
   "--shadow-hairline": "--shadow-hairline",
-  "--shadow-sm": "--shadow-pill",
-  "--shadow-md": "--shadow-card",
-  "--shadow-lg": "--shadow-overlay",
+  "--shadow-sm": "--shadow-sm",
+  "--shadow-md": "--shadow-md",
+  "--shadow-lg": "--shadow-lg",
 };
 
 /** The type ladder and radii as values — Realm's rungs (design.md: nine sizes, the radius ladder),

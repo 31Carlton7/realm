@@ -103,9 +103,9 @@
 .space-sessions-row { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; border-radius: var(--r-row); corner-shape: var(--corner-md); }
 .space-sessions-row[data-child] { height: 36px; }
 .space-sessions-row:hover, .space-sessions-row[data-hit] { background: var(--rl-hover); }
-.space-sessions-row:has(.space-sessions-open:focus-visible) { outline: 1.5px solid var(--rl-accent); outline-offset: -1.5px; }
+.space-sessions-row:has(.space-sessions-open:focus-visible) { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
 .space-sessions-gutter { flex: none; width: 16px; display: grid; place-items: center; color: var(--rl-text-faint); }
-.space-sessions-caret { position: relative; z-index: 1; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: none; background: none; color: inherit; }
+.space-sessions-caret { position: relative; z-index: var(--z-local-overlay); display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: none; background: none; color: inherit; }
 .space-sessions-open { flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 8px; padding: 0;
   border: none; background: none; color: inherit; font: inherit; text-align: left; outline: none; }
 .space-sessions-open::before { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; }
@@ -118,7 +118,7 @@
   font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
 .space-sessions-snippet[data-tone="warning"] { color: var(--rl-warning); }
 .space-sessions-snippet[data-tone="danger"] { color: var(--rl-danger); }
-.space-sessions-agents { position: relative; z-index: 1; flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px;
+.space-sessions-agents { position: relative; z-index: var(--z-local-overlay); flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px;
   border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: none; color: var(--rl-text-dim); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
 .space-sessions-agents:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
 .space-sessions-time { flex: none; width: 64px; text-align: right; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
@@ -127,7 +127,7 @@
    every ink tier has to clear (design.md, "Quiet text is text"). */
 /* A row's own controls, under the pointer or the keyboard (or while a delete waits on its second
    ask): they take the mark's place at the far end, and the time stays. The state words give way. */
-.space-sessions-actions { position: relative; z-index: 1; flex: none; display: none; align-items: center; gap: 2px; margin-right: -4px; }
+.space-sessions-actions { position: relative; z-index: var(--z-local-overlay); flex: none; display: none; align-items: center; gap: 2px; margin-right: -4px; }
 .space-sessions-actions .btn { --btn-h: 28px; padding: 0 10px; }
 .space-sessions-row:is(:hover, :has(:focus-visible), [data-armed]) .space-sessions-actions { display: flex; }
 .space-sessions-row:is(:hover, :has(:focus-visible), [data-armed]):has(.space-sessions-actions) .space-sessions-dot { display: none; }

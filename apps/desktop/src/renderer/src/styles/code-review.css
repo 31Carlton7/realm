@@ -231,7 +231,7 @@ button.cr-finding-where:hover { text-decoration: underline; }
   background: var(--rl-card); color: var(--rl-text-bright); font: inherit; font-size: 14px; line-height: 20px; resize: vertical; outline: none;
   transition: box-shadow var(--dur-hover) var(--ease-out); }
 .cr-field::placeholder { color: var(--rl-text-faint); }
-.cr-field:focus { box-shadow: var(--focus-ring-field); }
+.cr-field:focus { box-shadow: var(--ring-focus); }
 
 .cr-tree { flex: 0 0 var(--cr-tree-w); min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 4px 12px 0 4px; }
 .cr-tree-filter { position: relative; flex: none; }
@@ -251,10 +251,10 @@ button.cr-finding-where:hover { text-decoration: underline; }
    the diffs and leaves the tree whole: the tree is a list to be read to its last row. */
 .cr-view:has(.cr-tree) { --cr-aside: var(--cr-tree-w); }
 @container cr-main (max-width: 760px) { .cr-view:has(.cr-tree) { --cr-aside: 0px; } }
-.cr-ask { position: absolute; left: calc((100% - var(--cr-aside, 0px)) / 2); bottom: 0; z-index: 2; transform: translateX(-50%);
+.cr-ask { position: absolute; left: calc((100% - var(--cr-aside, 0px)) / 2); bottom: 0; z-index: var(--z-local-control); transform: translateX(-50%);
   width: min(var(--prompter-w), calc(100% - var(--cr-aside, 0px) - 32px)); display: flex; flex-direction: column; min-height: 0; max-height: 70%; }
 .cr-ask-thread { display: flex; min-height: 0; max-height: 30vh; margin-bottom: 6px; border-radius: var(--r-float); corner-shape: var(--corner-xl);
-  background: var(--surface); box-shadow: var(--shadow-overlay); overflow: hidden; }
+  background: var(--surface); box-shadow: var(--shadow-float); overflow: hidden; }
 .cr-ask .transcript { padding: 14px 4px 16px; }
 .cr-ask .transcript-wrap { --fade-top-h: 16px; --fade-h: 18px; }
 .cr-ask .transcript-col { max-width: none; }
@@ -265,7 +265,7 @@ button.cr-finding-where:hover { text-decoration: underline; }
 .cr-ask-where { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0;
   margin: 0 10px -10px; padding: 6px 10px 16px; background: var(--prompter-strip); font-size: 12px; color: var(--rl-text-faint);
   border-radius: var(--r-squircle) var(--r-squircle) 0 0; corner-shape: var(--corner-xl); user-select: none; -webkit-user-select: none; }
-.cr-ask .composer-dock { position: relative; z-index: 1; }
+.cr-ask .composer-dock { position: relative; z-index: var(--z-local-overlay); }
 .cr-ask-place { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 60%; padding: 2px 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
   font-size: 12px; color: var(--rl-text-dim); }
 .cr-ask-place:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
@@ -280,8 +280,8 @@ button.cr-finding-where:hover { text-decoration: underline; }
 
 /* The two sheets off the bar: how to review (the chevron) and Submit review. Popovers, so they grow out
    of their control on the spring and leave the way they came (the model picker's rule). */
-.cr-pop { z-index: 100; width: 420px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; gap: 12px; padding: 16px;
-  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-lg); corner-shape: var(--corner-lg); box-shadow: var(--shadow-overlay);
+.cr-pop { z-index: var(--z-popover); width: 420px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; gap: 12px; padding: 16px;
+  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-lg); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float);
   animation: rl-menu-in var(--dur-picker-legacy) var(--spring-smooth); }
 .cr-pop[data-closing] { animation: rl-menu-out var(--dur-press) var(--ease-out-strong) forwards; pointer-events: none; }
 .cr-pop-title { margin: 0; padding: 0; font-size: 14px; line-height: 20px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
@@ -317,7 +317,7 @@ button.cr-finding-where:hover { text-decoration: underline; }
 .sched-modal-name { height: 44px; }
 .sched-modal-goal { display: block; min-height: 120px; padding: 12px 14px; line-height: 20px; resize: vertical; }
 .sched-modal-name::placeholder, .sched-modal-goal::placeholder { color: var(--rl-text-faint); }
-.sched-modal-name:focus, .sched-modal-goal:focus { box-shadow: var(--focus-ring-field); }
+.sched-modal-name:focus, .sched-modal-goal:focus { box-shadow: var(--ring-focus); }
 .sched-modal .settings-row { min-height: 48px; padding: 8px 12px 8px 16px; }
 /* A setting's value, as Codex sets it: quiet text at the row's end that is a menu, the control's ring
    only under the pointer. Still a native select — a Mac menu, type-to-select and all. */
@@ -331,7 +331,7 @@ button.cr-finding-where:hover { text-decoration: underline; }
   background: var(--field); color: var(--rl-text-bright); outline: none; }
 .sched-cron { width: 168px; font-family: var(--font-mono); font-size: 13px; }
 .sched-date { font: inherit; font-size: 13px; }
-.sched-cron:focus, .sched-date:focus { box-shadow: var(--focus-ring-field); }
+.sched-cron:focus, .sched-date:focus { box-shadow: var(--ring-focus); }
 .sched-modal-when { margin: -4px 4px 0; font-size: 12px; line-height: 16px; color: var(--rl-text-faint); }
 .sched-modal-when[data-invalid] { color: var(--rl-warning); }
 .sched-modal-advanced { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; margin: 0 0 -4px 10px; padding: 2px 4px;

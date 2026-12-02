@@ -142,9 +142,9 @@ button.files-crumb:hover { color: var(--rl-text-bright); background: var(--rl-ho
 .app-icon-opt { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px 6px;
   border-radius: var(--r-panel); corner-shape: var(--corner-lg); transition: background-color var(--dur-hover) var(--ease-out); }
 .app-icon-opt:hover { background: var(--rl-hover); }
-.app-icon-opt[data-selected] { background: var(--rl-hover); box-shadow: inset 0 0 0 2px var(--rl-accent); }
+.app-icon-opt[data-selected] { background: var(--rl-hover); box-shadow: var(--shadow-selection-inset); }
 .app-icon-opt input { position: absolute; opacity: 0; pointer-events: none; }
-.app-icon-opt:has(input:focus-visible) { outline: 2px solid var(--rl-accent); outline-offset: 2px; }
+.app-icon-opt:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: 2px; }
 .app-icon-opt img { width: 56px; height: 56px; }
 .app-icon-name { font-size: 12px; color: var(--rl-text-dim); }
 .app-icon-opt[data-selected] .app-icon-name { color: var(--rl-text-bright); }
@@ -156,12 +156,12 @@ button.files-crumb:hover { color: var(--rl-text-bright); background: var(--rl-ho
 .backdrop-opt { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 6px;
   border-radius: var(--r-panel); corner-shape: var(--corner-lg); color: inherit; background: none; font: inherit; text-align: left; transition: background-color var(--dur-hover) var(--ease-out); }
 .backdrop-opt:hover { background: var(--rl-hover); }
-.backdrop-opt[data-selected] { background: var(--rl-hover); box-shadow: inset 0 0 0 2px var(--rl-accent); }
+.backdrop-opt[data-selected] { background: var(--rl-hover); box-shadow: var(--shadow-selection-inset); }
 .backdrop-opt input { position: absolute; opacity: 0; pointer-events: none; }
-.backdrop-opt:has(input:focus-visible), .backdrop-add:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: 2px; }
+.backdrop-opt:has(input:focus-visible), .backdrop-add:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
 .backdrop-thumb { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 10; overflow: hidden;
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--canvas); color: var(--rl-text-dim); }
-.backdrop-thumb::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; box-shadow: inset 0 0 0 1px var(--picture-outline); pointer-events: none; }
+.backdrop-thumb::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; box-shadow: var(--shadow-picture-edge-thick); pointer-events: none; }
 .backdrop-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .backdrop-mosaic { display: grid; grid-template-columns: 1fr 1fr; width: 100%; height: 100%; }
 .backdrop-mosaic img { min-height: 0; }
@@ -172,7 +172,7 @@ button.files-crumb:hover { color: var(--rl-text-bright); background: var(--rl-ho
 .backdrop-name { font-size: 12px; color: var(--rl-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .backdrop-opt[data-selected] .backdrop-name { color: var(--rl-text-bright); }
 .backdrop-drop { border-radius: var(--r-panel); corner-shape: var(--corner-lg); }
-.backdrop-drop[data-dropping] { box-shadow: inset 0 0 0 2px var(--rl-accent); }
+.backdrop-drop[data-dropping] { box-shadow: var(--shadow-selection-inset); }
 
 /* The prompter grows with what is typed (`field-sizing: content` on .composer-input, between its min-
    and max-height) — but not with its placeholder. A sized-to-content box makes room for the

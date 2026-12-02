@@ -15,9 +15,6 @@
  *   Realm's equivalents (`:root[data-theme-switching] *` and the accent outline). */
 
 @import "tailwindcss";
-/* shadow-plugin (flornkm, MIT) — smooth, layered shadow stacks. The unprefixed entry maps them onto
- * Tailwind's --shadow-xs…2xl scale; the semantic tokens below build on those values. */
-@import "shadow-plugin/unprefixed";
 
 /* BUI keys dark on a `.dark` class; Realm's theme mechanism writes `data-mode` on <html>. */
 @custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
@@ -51,7 +48,6 @@
    * foot of this file, which redraws it as alpha overlays. */
   --field: oklch(0.293 0.006 271.223);
   --stripe: oklch(1 0 0 / 0.055);
-  --stripe-bg: oklch(0.226 0.004 264.485);
 
   /* accent */
   --accent: oklch(0.68 0.173 253.301);
@@ -114,14 +110,6 @@
    * dashing reads as "projected" or "threshold" when it is only a grid. */
   --chart-grid: oklch(1 0 0 / 0.08);
   --chart-axis: oklch(1 0 0 / 0.14);
-  /* The 2px gap and ring that separate touching marks. It is the CHART SURFACE showing through, not
-   * a stroke: a border around a mark adds ink that is not data. */
-  --chart-gap: var(--chart-surface);
-
-  /* shadows — hairline ring + layered stacks. Elevation rings go to a subtle *light* hairline in
-   * dark mode: the ring paints over the surface behind the element, so a low-alpha white edge
-   * dissolves into the shadow as one continuous stroke, graduated by how far the surface floats.
-   * The stacks themselves are restated in the TEMBO ALIGNMENT block at the foot of this file. */
 }
 
 /* BUI's light-first `:root` values — Realm's secondary mode.
@@ -161,7 +149,6 @@
 
   --field: oklch(0.975 0.002 264);
   --stripe: oklch(0.405 0 0 / 0.075);
-  --stripe-bg: oklch(0.983 0 0);
 
   /* The accent is Apple's own blue's weight. A white label on it read only 4.0 : 1, so a filled
      control takes --accent-fill instead: the same hue 0.054 deeper, 5.0 : 1 (hover 5.9, press 7.3).
@@ -212,49 +199,12 @@
   --series-8: #e34948;
   --chart-grid: oklch(0 0 0 / 0.07);
   --chart-axis: oklch(0 0 0 / 0.13);
-  --chart-gap: var(--chart-surface);
-
-  /* Light-mode shadow stacks are restated in the TEMBO ALIGNMENT block below. */
 }
 
 @theme inline {
-  /* colors */
-  --color-page: var(--page);
-  --color-canvas: var(--canvas);
-  --color-surface: var(--surface);
-  --color-inset: var(--inset);
-  --color-ink: var(--ink);
-  --color-ink-2: var(--ink-2);
-  --color-ink-3: var(--ink-3);
-  --color-hover: var(--hover);
-  --color-hover-2: var(--hover-2);
-  --color-field: var(--field);
-  --color-line: var(--line);
-  --color-line-strong: var(--line-strong);
-  --color-accent: var(--accent);
-  --color-accent-ink: var(--accent-ink);
-  --color-accent-tint: var(--accent-tint);
-  --color-green: var(--green);
-  --color-green-tint: var(--green-tint);
-  --color-orange: var(--orange);
-  --color-orange-tint: var(--orange-tint);
-  --color-red: var(--red);
-  --color-red-tint: var(--red-tint);
-
-  /* shadows */
-  --shadow-hairline: var(--shadow-hairline);
-  --shadow-btn: var(--shadow-btn);
-  --shadow-inset-field: var(--shadow-inset-field);
-  --shadow-card: var(--shadow-card);
-  --shadow-raised: var(--shadow-raised);
-  --shadow-overlay: var(--shadow-overlay);
-
-  /* type — self-hosted faces (@font-face in styles.css), same fallbacks as BUI's layout.tsx */
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
 
-  /* radii and the type scale live in the TEMBO ALIGNMENT block at the foot of
-     this file, which is the one place either ladder is written. */
 }
 
 /* ── base (BUI interface hygiene; ground/color/font-size stay in styles.css) ── */

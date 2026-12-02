@@ -42,7 +42,7 @@
    not watched through its controls. Chrome over a picture answers to the picture, so its ink is white
    on a dark scrim on both faces. */
 .video-player { outline: none; }
-.video-player:focus-visible { box-shadow: var(--shadow-hairline), 0 0 0 2px var(--rl-accent); }
+.video-player:focus-visible { box-shadow: var(--shadow-hairline), var(--ring-focus); }
 .video-controls {
   position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 2px;
   padding: 18px 10px 6px; color: #fff;
@@ -64,7 +64,7 @@
 }
 .video-btn:hover { background: rgb(255 255 255 / .18); transition: none; }
 .video-btn[aria-pressed="true"] { background: rgb(255 255 255 / .24); }
-.video-btn:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: 0; }
+.video-btn:focus-visible { outline: var(--outline-focus); outline-offset: 0; }
 .video-time { flex: none; margin-left: 4px; font: 12px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .video-time-total { opacity: .7; }
 .video-copy-note { flex: none; margin-left: 6px; font-size: 11px; opacity: .8; white-space: nowrap; }
@@ -138,7 +138,7 @@
    filtered overlay however it is stacked (scripts/media-live.mjs measured it). Over the quick chat
    (70) and under the toasts and menus, which it raises: its prompter's model list opens over it. */
 .media-viewer {
-  position: fixed; inset: 0; z-index: 75; display: flex; flex-direction: column; outline: none;
+  position: fixed; inset: 0; z-index: var(--z-media-viewer); display: flex; flex-direction: column; outline: none;
   background: var(--canvas); color: var(--rl-text-bright);
   animation: rl-fade-in var(--dur-swap) var(--ease-out-strong);
 }
@@ -217,9 +217,9 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-player .media-audio { width: min(560px, 100%); background: var(--surface); }
 
 /* Previous and next, on the stage's two edges, while there is more than one file to walk. */
-.media-viewer-step { position: absolute; top: 50%; translate: 0 -50%; z-index: 1; display: grid; place-items: center;
+.media-viewer-step { position: absolute; top: 50%; translate: 0 -50%; z-index: var(--z-local-overlay); display: grid; place-items: center;
   width: 36px; height: 36px; border: none; border-radius: var(--r-pill); corner-shape: round; background: var(--surface); color: var(--rl-text-dim);
-  box-shadow: var(--shadow-overlay); transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
+  box-shadow: var(--shadow-float); transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .media-viewer-step[data-dir="prev"] { left: 0; }
 .media-viewer-step[data-dir="next"] { right: 0; }
 .media-viewer-step:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-text-bright); transition: none; }
@@ -249,7 +249,7 @@ button.media-viewer-owner-name:hover { color: var(--rl-text-bright); text-decora
 .media-viewer .composer-dock { width: 100%; margin: 0 0 max(14px, env(safe-area-inset-bottom)); }
 /* A file held over the viewer: the pane's own glow round the whole window, naming the gesture in the
    middle of it, as the quick chat's does — over the file and the prompter alike, since both take it. */
-.media-viewer .media-viewer-drop { inset: 8px; z-index: 3; display: grid; place-items: center; border-radius: var(--r-float); corner-shape: var(--corner-xl); }
+.media-viewer .media-viewer-drop { inset: 8px; z-index: var(--z-local-floating); display: grid; place-items: center; border-radius: var(--r-float); corner-shape: var(--corner-xl); }
 
 /* The workspace's own frames are hidden while the viewer is up. A <video> is composited on its own
    layer, and Chromium painted that layer OVER the lightbox's 97% ground — translateZ, isolation,
@@ -340,19 +340,19 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
 .slider-row input[type="range"]::-webkit-slider-runnable-track {
   height: 6px; border-radius: var(--r-pill); corner-shape: round;
   background: linear-gradient(to right, var(--rl-accent) 0 var(--fill, 0%), var(--rl-line) var(--fill, 0%) 100%);
-  box-shadow: inset 0 0 0 var(--hairline-w) var(--rl-line-strong);
+  box-shadow: var(--shadow-hairline-inset-strong);
 }
 /* The same knob the switch wears, for the same reason: two round controls a few rows apart that
    disagreed about what a handle looks like read as two different apps. */
 .slider-row input[type="range"]::-webkit-slider-thumb {
   appearance: none; -webkit-appearance: none;
   width: 16px; height: 16px; margin-top: -5px; border-radius: var(--r-pill); corner-shape: round;
-  background: #fff; box-shadow: 0 1px 2px #0000003d;
+  background: #fff; box-shadow: var(--shadow-knob);
   transition: background-color var(--dur-press) var(--ease-out-strong);
 }
 /* Held, the knob dims the way an NSSlider's does rather than growing — the Press rule, for a knob. */
 .slider-row input[type="range"]:active::-webkit-slider-thumb { background: oklch(0.9 0 0); transition-duration: 0s; }
-.slider-row input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 1.5px solid var(--rl-accent); outline-offset: 2px; }
+.slider-row input[type="range"]:focus-visible::-webkit-slider-thumb { outline: var(--outline-focus); outline-offset: 2px; }
 .slider-row input:disabled { cursor: default; opacity: .45; }
 /* Tabular so the readout does not shuffle the thumb sideways while it is being dragged. */
 .slider-value { font-size: 13px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
@@ -391,7 +391,7 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
 .mode-card input { position: absolute; opacity: 0; pointer-events: none; }
 .mode-card[data-selected] { background: var(--accent-tint); }
 .mode-card[data-selected] .mode-card-name { color: var(--accent-ink); }
-.mode-card:has(input:focus-visible) { outline: 2px solid var(--rl-accent); outline-offset: 2px; }
+.mode-card:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: 2px; }
 .mode-card-name { font-size: 13px; font-weight: var(--fw-label); text-align: center; }
 /* The System card shows both faces side by side, each clipped to half the frame — the choice cannot
    promise which one you will get, so the card does not pretend to either. */
@@ -420,8 +420,8 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
 .cp-line { display: block; padding: 0 10px; }
 /* The tint, not the hue: a diff band is a ground, and painting the line in --green would make the
    added code itself unreadable in every palette whose green is near its surface. */
-.cp-line[data-diff="add"] { background: var(--green-tint); box-shadow: inset 2px 0 0 var(--green); }
-.cp-line[data-diff="del"] { background: var(--red-tint); box-shadow: inset 2px 0 0 var(--red); }
+.cp-line[data-diff="add"] { background: var(--green-tint); box-shadow: var(--shadow-diff-added); }
+.cp-line[data-diff="del"] { background: var(--red-tint); box-shadow: var(--shadow-diff-removed); }
 
 /* ——— Settings → Appearance: the palette picker ——————————————————————————————————————
    Each card is painted in the theme it names, so the row is a set of previews rather than a list of
@@ -436,8 +436,8 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
 .theme-card input { position: absolute; opacity: 0; pointer-events: none; }
 /* The selection ring is the APP's accent, not the card's: it belongs to the control the user is
    operating, and a card whose own accent happened to match its ground would show no ring at all. */
-.theme-card[data-selected] { box-shadow: 0 0 0 2px var(--rl-accent), var(--shadow-card-lift); }
-.theme-card:has(input:focus-visible) { outline: 2px solid var(--rl-accent); outline-offset: 2px; }
+.theme-card[data-selected] { box-shadow: var(--shadow-selection), var(--shadow-card-lift); }
+.theme-card:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: 2px; }
 .theme-card-swatches { display: flex; gap: 4px; }
 /* The ring is drawn in the THEME's own hint ink, inline: the card is painted in the palette it
    names, so every light palette's --surface dot sits on a --page within a step of it and would
