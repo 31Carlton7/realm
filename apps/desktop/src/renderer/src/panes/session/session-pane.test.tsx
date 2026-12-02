@@ -2633,7 +2633,12 @@ describe("under-strip (Plan 12 W1)", () => {
 
   it("selecting an environment sends EXACTLY that id and the chip re-labels from the server's answer", async () => {
     const { api } = await mountStrip();
-    fireEvent.click(screen.getByRole("button", { name: "Workspace" }));
+    const chip = screen.getByRole("button", { name: "Workspace" });
+    const caret = chip.querySelector("svg.chip-caret");
+    expect(caret).toHaveAttribute("width", "12");
+    expect(caret).toHaveAttribute("height", "12");
+    expect(caret?.querySelector("use")).toHaveAttribute("href", expect.stringMatching(/#ArrowDown01$/));
+    fireEvent.click(chip);
     const menu = screen.getByRole("menu", { name: "Workspace" });
     // Both environments listed, the current one checked.
     expect(within(menu).getByRole("menuitemcheckbox", { name: "Versed" })).toHaveAttribute("aria-checked", "true");
@@ -2747,7 +2752,9 @@ describe("under-strip (Plan 12 W1)", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Workspace" })).toBeNull());
     const strip = document.querySelector(".composer-understrip")!;
     expect(strip).toHaveTextContent("Versed"); // still names where the session runs
-    expect(within(strip as HTMLElement).getByTitle(/can only change before its first message/)).toHaveAttribute("data-static");
+    const chip = within(strip as HTMLElement).getByTitle(/can only change before its first message/);
+    expect(chip).toHaveAttribute("data-static");
+    expect(chip.querySelector(".chip-caret")).toBeNull();
   });
 
   it("the strip lives INSIDE the dock, so the hero→docked transform moves it with the card", async () => {

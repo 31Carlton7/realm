@@ -99,7 +99,7 @@ export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, i
         data-warning={warning || undefined} onClick={() => setOpen((v) => !v)}>
         {glyph}
         <span className="chip-label">{label}</span>
-        {caret && <Icon name="chevronDown" size={12} className="chip-caret" />}
+        {caret && <OnboardingIcon name="ArrowDown01" size={12} className="chip-caret" />}
       </button>
       {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement={placement} label={ariaLabel} />}
     </>

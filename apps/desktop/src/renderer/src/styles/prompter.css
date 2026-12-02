@@ -955,7 +955,7 @@
   border-radius: var(--r-pill);
 }
 .session-pane[data-composer="hero"] .composer-understrip { align-self: flex-start; }
-.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip .ghost-chip > svg { color: var(--ink-2); }
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip .ghost-chip > svg.chip-brand { color: var(--ink-2); }
 :root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer:not([data-look="glass"])::before {
   content: "";
   position: absolute;
