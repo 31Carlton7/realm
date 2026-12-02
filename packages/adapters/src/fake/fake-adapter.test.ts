@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import type { SessionEvent } from "@realm/contracts";
-import { FakeAdapter } from "./fake-adapter";
+import { FakeAdapter, fakeStandIn } from "./fake-adapter";
 describe("FakeAdapter", () => {
   it("scripts a turn: text, tool call needing permission, result", async () => {
     const a = new FakeAdapter({ script: [
@@ -247,6 +247,36 @@ describe("FakeAdapter lifecycle", () => {
     await h.send({ text: "boom", attachments: [] }); await h.send({ text: "ok", attachments: [] }); await c;
     expect(errMsg).toBe("kaboom"); expect(got.filter((t) => t === "error")).toHaveLength(1);
     await h.dispose();
+  });
+});
+
+describe("the fake standing in for Claude", () => {
+  it("answers about Ultra as Claude Code does: by the model in force, applied only where it can run", async () => {
+    const claude = fakeStandIn(new FakeAdapter(), "claude", null, (model) => model !== "claude-haiku-4-5");
+    const h = claude.start({ cwd: "/tmp", mcpServers: [], model: "claude-opus-5-5" });
+    const said: unknown[] = [];
+    const collect = (async () => { for await (const e of h.events) if (e.type === "init") said.push([e.payload.model, e.payload.ultracodeAvailable, e.payload.ultracodeApplied]); })();
+    await h.setOptions({ effort: "ultra" });
+    await h.setOptions({ model: "claude-haiku-4-5" });
+    await h.setOptions({ permissionMode: "acceptEdits" });
+    await h.setOptions({ model: "claude-opus-5-5" });
+    await h.setOptions({ effort: "max" });
+    await h.dispose(); await collect;
+    // The handshake's own model throughout, as the real adapter restates it.
+    expect(said).toEqual([
+      ["claude-opus-5-5", true, false], ["claude-opus-5-5", true, true], ["claude-opus-5-5", false, false],
+      ["claude-opus-5-5", true, true], ["claude-opus-5-5", true, false],
+    ]);
+  });
+
+  it("says nothing about Ultra for any other session", async () => {
+    const h = new FakeAdapter().start({ cwd: "/tmp", mcpServers: [], effort: "ultra" });
+    const inits: SessionEvent[] = [];
+    const collect = (async () => { for await (const e of h.events) if (e.type === "init") inits.push(e); })();
+    await h.setOptions({ effort: "max" });
+    await h.dispose(); await collect;
+    expect(inits).toHaveLength(1);
+    expect(inits[0]!.payload).not.toHaveProperty("ultracodeAvailable");
   });
 });
 
