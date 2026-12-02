@@ -1130,7 +1130,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const canDefer = !onboardingInstall && (!!draft.trim() || deliverable) && !slashCall;
   const resultsRows: MenuItem[] = waitingGroups.map((group) => ({
     label: waitingGroups.length === 1 ? "When results land" : group.members.map((member) => member.title).join(", "),
-    detail: waitingGroups.length === 1 ? `After ${delegationGroupSize(group)} finish` : delegationGroupSize(group),
+    detail: waitingGroups.length === 1 ? `After ${delegationGroupSize(group.members.length)} finish` : delegationGroupSize(group.members.length),
     icon: <Icon name="clock" size={16} />,
     disabled: !canDefer,
     onSelect: () => send(group.id),

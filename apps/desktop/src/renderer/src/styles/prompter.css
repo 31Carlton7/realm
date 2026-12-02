@@ -824,20 +824,15 @@
   }
 }
 
-/* The wait sits 22px under the lifted field's edge, with 6px of room between its siblings. */
-.composer-wait {
-  --wait-gap: 6px;
-  --wait-inset: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--wait-gap);
-  margin: 0 var(--wait-inset) calc(var(--wait-gap) - var(--composer-gap));
-}
+/* Only the tray next to the composer tucks under its edge. */
+.composer-wait { display: flex; flex-direction: column; }
 .composer-wait:has(> .delegation-wait:last-child[data-expanded]) {
-  margin-block-end: calc(var(--wait-gap) - 22px - var(--composer-gap));
+  margin-block-end: calc(-1 * var(--composer-gap));
 }
 .composer-wait-queue:empty { display: none; }
-.composer-wait-queue { display: flex; margin-block-end: 2px; }
+.composer-wait-queue { display: flex; flex-direction: column; }
+.composer-wait > .delegation-wait { margin-inline: 16px; }
+.composer-wait > .delegation-wait + .delegation-wait { margin-block-start: 6px; }
 
 .delegation-wait {
   position: relative;
@@ -848,14 +843,18 @@
   corner-shape: superellipse(var(--sq-k));
   box-shadow: var(--shadow-raised);
 }
+.delegation-wait, .deferred-prompt-pill {
+  --ink-2: var(--ink-2-base);
+  --ink-3: var(--ink-3-base);
+}
 .composer-wait > .delegation-wait:last-child[data-expanded] {
-  padding-block-end: 28px;
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
+  margin-bottom: -22px;
+  padding: 4px 6px 28px;
+  border-radius: var(--sq-lg) var(--sq-lg) 0 0;
 }
 .delegation-wait:not([data-expanded]) {
   width: fit-content;
-  max-width: 100%;
+  max-width: calc(100% - 32px);
   border-radius: var(--r-pill);
   corner-shape: round;
 }
@@ -876,13 +875,11 @@
   min-width: 0;
   font-weight: var(--t-weight-medium);
   color: var(--ink);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 .delegation-wait-meta, .delegation-wait-time { flex: none; color: var(--ink-3); }
 .delegation-wait-meta { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.delegation-wait-toggle { margin-inline-start: auto; color: var(--ink-2); }
+.delegation-wait-end { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.delegation-wait-end .delegation-wait-button { color: var(--ink-2); }
 .delegation-wait-button {
   display: inline-grid;
   flex: none;
@@ -937,6 +934,9 @@
 }
 .delegation-wait-step {
   flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
   color: var(--ink-2);
 }
@@ -946,14 +946,25 @@
 .delegation-wait-step code {
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono);
   line-height: 1;
+  background: none;
+  padding: 0;
+  color: var(--ink-2);
 }
 .delegation-wait-step code { letter-spacing: normal; }
 .delegation-wait-row[data-state="done"] .delegation-wait-step svg { color: var(--green); }
 .delegation-wait-row:is([data-state="failed"], [data-state="timeout"]) .delegation-wait-step svg { color: var(--red); }
 .delegation-wait-clip { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.delegation-wait-track { overflow: hidden; width: 72px; height: 4px; flex: none; border-radius: var(--r-pill); background: var(--fill-3); }
-.delegation-wait-track > i { display: block; height: 100%; min-width: 2px; border-radius: inherit; background: var(--accent); }
-.delegation-wait-row[data-state="done"] .delegation-wait-track > i { background: var(--green); }
+.delegation-wait-track {
+  --track-radius: 2px;
+  overflow: hidden;
+  width: 72px;
+  height: 4px;
+  flex: none;
+  border-radius: var(--track-radius);
+  background: var(--fill-3);
+}
+.delegation-wait-track > i { display: block; height: 100%; border-radius: var(--track-radius); background: var(--accent); }
+.delegation-wait-row[data-state="done"] .delegation-wait-track > i { width: 100%; background: var(--green); }
 .delegation-wait-track > .delegation-wait-indeterminate { width: 40%; margin-inline-start: 30%; }
 @media (prefers-reduced-motion: no-preference) {
   .delegation-wait-track > .delegation-wait-indeterminate {
@@ -973,21 +984,22 @@
 .delegation-wait-row:is(:hover, :focus-within) .delegation-wait-open { color: var(--ink); }
 
 .deferred-prompt-pill {
+  align-self: flex-start;
+  margin: 0 16px 2px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  max-width: 100%;
+  max-width: calc(100% - 32px);
   min-width: 0;
   height: 30px;
   padding: 0 6px 0 12px;
   white-space: nowrap;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
   color: var(--ink-2);
-  background: linear-gradient(var(--fill-1), var(--fill-1)), color-mix(in srgb, var(--canvas) 96%, transparent);
+  background: var(--prompter-fill);
   box-shadow: var(--shadow-raised);
   border-radius: var(--r-pill);
 }
-:root[data-mode="light"] .deferred-prompt-pill { background: color-mix(in srgb, var(--canvas) 96%, transparent); }
 .deferred-prompt-pill > svg { flex: none; color: var(--accent); }
 .deferred-prompt-text {
   min-width: 0;
@@ -1013,9 +1025,8 @@
   border: 0;
   border-radius: var(--r-pill);
   background: none;
-  color: var(--accent);
+  color: var(--ink-3);
 }
-.deferred-prompt-remove:hover { background: var(--fill-2); color: var(--ink); }
 @container (max-width: 540px) {
   .delegation-wait-track { display: none; }
   .delegation-wait-who { width: min(150px, 40%); }

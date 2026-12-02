@@ -372,7 +372,6 @@ a.msg-chip:hover { background: color-mix(in oklab, var(--accent-tint), var(--acc
 .msg-user-row[data-from] { gap: 3px; }
 .msg-user-row[data-from] .msg-user { box-shadow: var(--shadow-delivered-message-edge); }
 .msg-user-from { font-size: var(--t-micro); font-weight: var(--t-weight-medium); color: var(--ink-3); padding-right: 2px; }
-.msg-user-after-results { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); }
 /* Another teammate's message: on the agents' side, as prose, under a head with its icon and name. Its
    time is the person's message's, shown to the pointer at the row's own edge. */
 .msg-teammate-row { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 16px; }
@@ -1882,17 +1881,31 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   letter-spacing: normal;
 }
 
+.delegation-transcript-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
+  color: var(--ink-2);
+  margin-bottom: 4px;
+}
+.delegation-transcript-note svg { flex: none; color: var(--ink-3); }
+.delegation-starts > summary { list-style: none; }
+.delegation-starts > summary::-webkit-details-marker { display: none; }
+.delegation-starts[open] > summary svg { transform: rotate(90deg); }
+.msg-user-row > .delegation-transcript-note { align-self: flex-start; }
+
 .delegation-group {
   min-width: 0;
-  padding: 8px 12px;
+  padding: 6px;
+  margin: 4px 0 18px;
   border-radius: var(--r-squircle-card);
   corner-shape: var(--corner-lg);
   background: var(--fill-1);
   box-shadow: var(--card-lift);
-  font-size: var(--t-small);
 }
 .delegation-group-head,
-.delegation-group-member,
 .delegation-group-name,
 .delegation-group-retry {
   display: flex;
@@ -1900,28 +1913,75 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   gap: 8px;
   min-width: 0;
 }
-.delegation-group-head { min-height: 32px; list-style: none; }
-.delegation-group-head::-webkit-details-marker { display: none; }
-.delegation-group-head strong { font-weight: var(--t-weight-medium); }
-.delegation-group-chevron { margin-inline-start: auto; flex: none; color: var(--ink-2); }
-.delegation-group[open] .delegation-group-chevron { transform: rotate(180deg); }
-.delegation-group-time { color: var(--ink-2); font-size: var(--t-meta); font-variant-numeric: tabular-nums; }
-.delegation-group-members { list-style: none; margin: 0; padding: 0; }
-.delegation-group-member { min-height: 32px; padding-block: 4px; }
-.delegation-group-text { flex: 1; min-width: 0; }
-.delegation-group-name [data-tip] { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.delegation-group-state { color: var(--ink-2); font-size: var(--t-meta); flex: none; }
-.delegation-group-report {
-  display: -webkit-box;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.delegation-group-head {
+  height: 36px;
+  padding: 0 10px 0 12px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
   color: var(--ink-2);
-  font-size: var(--t-meta);
 }
+.delegation-group-head strong { color: var(--ink); font-weight: var(--t-weight-medium); }
+.delegation-group-time { margin-left: auto; color: var(--ink-3); }
+.delegation-group-members { list-style: none; margin: 0; padding: 0; }
+.delegation-group-member {
+  display: flex;
+  gap: 10px;
+  padding: 9px 10px 9px 12px;
+  border-radius: var(--sq-md);
+  corner-shape: superellipse(var(--sq-k));
+}
+.delegation-group-member + .delegation-group-member { margin-top: 2px; }
+.delegation-group-text { flex: 1; min-width: 0; }
+.delegation-group-name {
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
+  color: var(--ink);
+}
+.delegation-group-name [data-tip] { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.delegation-group-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 20px;
+  padding: 0 7px;
+  font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-ui);
+  border-radius: var(--r-pill);
+  color: var(--ink-2);
+  background: var(--fill-2);
+}
+.delegation-group-report {
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
+  color: var(--ink-2);
+  margin-top: 2px;
+  overflow-wrap: break-word;
+}
+.delegation-group-report strong { color: var(--ink); font-weight: var(--t-weight-medium); }
+.delegation-group-report code {
+  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-mono);
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: var(--r-xs);
+  background: var(--fill-2);
+}
+.delegation-group-report code { letter-spacing: normal; }
 .delegation-group-done { color: var(--green); }
-.delegation-group-warning, .delegation-group-state[data-state="waiting"] { color: var(--orange); }
-.delegation-group-state:is([data-state="failed"], [data-state="timeout"]) { color: var(--red); }
-.delegation-group-open { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.delegation-group-state[data-state="done"] { color: var(--green); background: var(--green-tint); }
+.delegation-group-state:is([data-state="warning"], [data-state="waiting"]) { color: var(--orange); background: var(--orange-tint); }
+.delegation-group-state:is([data-state="failed"], [data-state="timeout"]) { color: var(--red); background: var(--red-tint); }
+.delegation-group-end { display: flex; align-items: flex-start; }
+.delegation-group-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
+  color: var(--ink-2);
+  background: none;
+  border: 0;
+  white-space: nowrap;
+  border-radius: var(--sq-sm);
+  corner-shape: superellipse(var(--sq-k));
+}
+.delegation-group-open:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
 .delegation-group-retry { justify-content: space-between; color: var(--ink-2); }
