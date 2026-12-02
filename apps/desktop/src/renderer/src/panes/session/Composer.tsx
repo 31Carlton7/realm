@@ -1044,6 +1044,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const envLabel = currentEnv ? environmentLabel(currentEnv, spaceName) : (session.cwd.replace(/\/+$/, "").split("/").pop() ?? session.cwd);
   // The chip names the space, so it wears the space's icon, as the sidebar draws it; a worktree is
   // named by its branch, and wears the branch.
+  // off-ladder: Direction D fits a 9px glyph inside the workspace strip's 14px tile.
   const spaceMark = spaceIcon
     ? <span className="composer-space-mark" style={{ backgroundColor: spaceColor }}><SpaceIcon icon={spaceIcon} size={9} /></span>
     : "folder";

@@ -651,11 +651,6 @@
 :root[data-squircle] .composer-dock[data-layout="lifted"] .composer:not([data-dropping]) {
   --sq-ring-w: 0px;
 }
-:root[data-squircle] .composer-dock[data-layout="lifted"] .composer:not([data-look="glass"], [data-dropping])::after {
-  border-radius: var(--composer-radius);
-  corner-shape: var(--composer-corner);
-  background: var(--sq-fill);
-}
 :root[data-squircle] .composer-dock[data-layout="lifted"] .composer::before {
   box-shadow: var(--shadow-raised);
   clip-path: none;

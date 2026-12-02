@@ -262,6 +262,11 @@
   --sq-radius-top: inherit; --sq-radius-bottom: inherit;
   background: paint(rl-squircle);
 }
+:root[data-squircle] .composer-dock[data-layout="lifted"] .composer:not([data-look], [data-dropping])::after {
+  border-radius: var(--composer-radius);
+  corner-shape: var(--composer-corner);
+  background: var(--sq-fill);
+}
 /* The prompter's glass, when it is chosen (Settings ▸ Appearance ▸ Controls, plain by default; the
    rest of the app's glass is under "Glass", further down). The layer sits over the card's face and
    under its content. On a plain pane the face's tint is in the backdrop it bends, so the lens never
