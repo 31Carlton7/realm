@@ -84,7 +84,7 @@ it("loads the live group, updates member state, and keeps ordinary send availabl
 });
 
 it.each([
-  ["Security review", "shieldCheck"], ["Audit dependency usage", "shieldCheck"], ["Check AUTH", "shieldCheck"],
+  ["Security review", "delegationSecurity"], ["Audit dependency usage", "delegationSecurity"], ["Check AUTH", "delegationSecurity"],
   ["Review test coverage", "testTube"], ["Spec check", "testTube"],
   ["Review the docs", "library-page"], ["Update the README", "library-page"], ["Changelog", "library-page"],
   ["Explore the checkout", "search"], ["Fix the bug", "bug"], ["Implement the picker", "tool"],

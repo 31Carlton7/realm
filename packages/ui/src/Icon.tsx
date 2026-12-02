@@ -1,28 +1,24 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Add01Icon, Cancel01Icon, Folder01Icon, CubeIcon, Briefcase01Icon, MortarboardIcon, Home01Icon, Home09Icon, UserIcon,
-  ComputerTerminal01Icon, GlobeIcon, SmartPhone01Icon, File01Icon, BrainIcon, LayoutGridIcon,
-  Settings01Icon, MoreHorizontalIcon, ChatIcon, Search01Icon, PinIcon, PinOffIcon, ArrowLeft01Icon, ArrowRight01Icon,
-  Tick01Icon, Delete02Icon, PencilEdit02Icon, Sun03Icon, Moon02Icon, RefreshIcon,
+  CubeIcon, Briefcase01Icon, MortarboardIcon, Home01Icon, ChatIcon, GlobeIcon,
+  File01Icon, BrainIcon, LayoutGridIcon,
+  Search01Icon, PinIcon, PinOffIcon, ArrowLeft01Icon, ArrowRight01Icon,
+  Tick01Icon, PencilEdit02Icon, Sun03Icon, Moon02Icon, RefreshIcon,
   SentIcon, StopIcon, SparklesIcon, ArrowDown01Icon, ArrowUp01Icon, ArrowDown02Icon, ArrowUp02Icon, ArrowRight02Icon, CheckmarkCircle02Icon, CancelCircleIcon,
-  Alert02Icon, BotIcon, Wrench01Icon, Bug01Icon, TestTube01Icon, CodeIcon, IdeaIcon, Copy01Icon, Attachment01Icon, Image01Icon,
-  Task01Icon, GitBranchIcon, GitCompareIcon, GitCommitIcon, GitPullRequestIcon, LaptopIcon, PlugSocketIcon, Plug01Icon, QuoteUpIcon,
-  Layout2ColumnIcon, Layout2RowIcon, BookOpen01Icon, Book02Icon, Download04Icon, ComputerActivityIcon,
+  Alert02Icon, BotIcon, Wrench01Icon, Bug01Icon, CodeIcon, IdeaIcon, Attachment01Icon, Image01Icon,
+  GitBranchIcon, GitCompareIcon, GitCommitIcon, GitPullRequestIcon, LaptopIcon, PlugSocketIcon, Plug01Icon, QuoteUpIcon,
+  Book02Icon, Download04Icon, ComputerActivityIcon,
   // Space icon picker's "Default" section (SPACE_ICONS, packages/contracts/src/presets.ts) — every
   // name there must have a matching key below.
-  Rocket01Icon, StarIcon, Book01Icon, Camera01Icon, MusicNote01Icon, Shield01Icon, Flag01Icon, Coffee01Icon, RadioButtonIcon, Target01Icon, Compass01Icon,
+  Rocket01Icon, Book01Icon, Camera01Icon, MusicNote01Icon, Shield01Icon, Flag01Icon, Coffee01Icon, RadioButtonIcon, Target01Icon, Compass01Icon,
   CrownIcon, Calendar01Icon, Clock01Icon, GameController01Icon, PaintBrush01Icon, MagicWand01Icon, Tree01Icon, Building01Icon, ZapIcon, DiamondIcon,
   FireIcon, Leaf01Icon, MountainIcon, FlowerIcon, RainbowIcon, UmbrellaIcon, CloudIcon, AnchorIcon, PuzzleIcon, GiftIcon,
-  Award01Icon, BulbIcon, Key01Icon, LockIcon, Notification01Icon, Mic01Icon, HeadphonesIcon, Video01Icon, DiceIcon, Store01Icon,
+  Award01Icon, BulbIcon, Key01Icon, LockIcon, Notification01Icon, HeadphonesIcon, Video01Icon, DiceIcon, Store01Icon,
   House01Icon, PlaneIcon, Train01Icon, BicycleIcon, Globe02Icon, PaintBucketIcon, Pen01Icon, RulerIcon, PenTool01Icon, StartUp01Icon,
   Bookmark01Icon, BookOpen02Icon, FavouriteIcon, HeartbreakIcon, CameraAiIcon, FireworksIcon, DiceFaces01Icon, GameboyIcon, PentagonIcon, MicroscopeIcon,
-  ArrowExpand01Icon, Minimize01Icon, LayoutTable01Icon, SidebarLeft01Icon, Archive02Icon, ArchiveArrowUpIcon,
+  Minimize01Icon, LayoutTable01Icon, SidebarLeft01Icon, Archive02Icon, ArchiveArrowUpIcon,
   // Inline media playback (MediaView.tsx), and the rest of the video player's transport (VideoPlayer.tsx).
   PlayIcon, PauseIcon, VolumeHighIcon, VolumeOffIcon, RepeatIcon, PictureInPictureOnIcon, PictureInPictureExitIcon, FullScreenIcon,
-  // The reader's verdict on an assistant message (MessageActions.tsx).
-  ThumbsUpIcon, ThumbsDownIcon,
-  // The session's summary panel (SessionSummary.tsx).
-  InformationCircleIcon,
   ComputerIcon,
   // The sidebar's switch to its activity reading (SidebarLens.tsx), and a session summary's Usage.
   Pulse01Icon,
@@ -34,8 +30,6 @@ import {
   GridViewIcon,
   // A peek: a session looked at, not opened (the side pane's transient tab, a notification row's eye).
   ViewIcon,
-  // The page about you (YouPage.tsx).
-  UserCircleIcon,
   // Settings' pages, each beside its glyph in the column (settings-index.ts), and the Library's toolbar.
   CpuIcon, DashboardSpeed02Icon, Cursor01Icon, CommandIcon, InboxDownloadIcon, FilterHorizontalIcon, LeftToRightListBulletIcon,
   SquareLockPasswordIcon,
@@ -62,7 +56,7 @@ import {
   MinusSignIcon,
   // Teams: the team, its records, a message draft, a run's clock, a report, the social accounts a
   // record names (TeamPages.tsx, ReviewPane.tsx).
-  UserGroupIcon, UserAccountIcon, Mail01Icon, Timer01Icon, AlarmClockIcon, Note01Icon, Analytics01Icon,
+  UserAccountIcon, Mail01Icon, Timer01Icon, AlarmClockIcon, Note01Icon, Analytics01Icon,
   TiktokIcon, InstagramIcon, YoutubeIcon,
   // Code review: a request's state, a fold of unchanged lines, a link to copy, a check still running.
   GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, UnfoldMoreIcon, Link01Icon, Comment01Icon, ViewOffIcon, DashedLineCircleIcon,
@@ -76,6 +70,15 @@ import {
   // The App pane: a window with a pointer in it, an app Realm runs hidden and you can drive.
   CursorInWindowIcon,
 } from "#hugeicons";
+import {
+  Add01Icon, ArchiveIcon, ArrowExpand01Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
+  Cancel01Icon, ComputerTerminal01Icon, Copy01Icon, CursorMagicSelection02Icon, DashboardSpeed01Icon, Database01Icon,
+  Delete02Icon, Download01Icon, Folder01Icon, GitForkIcon, Home09Icon,
+  InformationCircleIcon, LayoutTwoColumnIcon, LayoutTwoRowIcon, ListViewIcon, Mic01Icon,
+  MoreHorizontalIcon, RamMemoryIcon, Settings01Icon, ShieldCheckIcon, SmartPhone01Icon,
+  SourceCodeIcon, StarIcon, Target02Icon, Task01Icon, TestTube01Icon,
+  ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserGroupIcon, UserIcon,
+} from "@hugeicons/core-free-icons-v4";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";
 
@@ -121,7 +124,7 @@ export const icons = {
   quote: QuoteUpIcon,
   thumbsUp: ThumbsUpIcon, thumbsDown: ThumbsDownIcon, info: InformationCircleIcon,
   branch: GitBranchIcon, diff: GitCompareIcon, commit: GitCommitIcon, pullRequest: GitPullRequestIcon,
-  splitRight: Layout2ColumnIcon, splitDown: Layout2RowIcon,
+  splitRight: LayoutTwoColumnIcon, splitDown: LayoutTwoRowIcon,
   /* Pane focus (zoom one pane to the whole host) and its inverse; `group` is a pane group's tab.
      Focus is the two-arrow diagonal — the corner-to-corner expand every window control in every OS
      draws. The pack's `Maximize01` is a PINCH GESTURE: a hand with a thumb and finger and two small
@@ -265,6 +268,12 @@ export const icons = {
   review: InboxDownloadIcon, team: UserGroupIcon, records: UserAccountIcon, mail: Mail01Icon, timer: Timer01Icon,
   alarm: AlarmClockIcon, note: Note01Icon, report: Analytics01Icon,
   tiktok: TiktokIcon, instagram: InstagramIcon, youtube: YoutubeIcon,
+  targetOutline: Target02Icon, designPick: CursorMagicSelection02Icon,
+  browserWindow: BrowserIcon, chat: BubbleChatIcon, fork: GitForkIcon, sourceCode: SourceCodeIcon,
+  listView: ListViewIcon,
+  settingsUsage: DashboardSpeed01Icon, settingsRam: RamMemoryIcon, settingsStorage: Database01Icon,
+  settingsImport: Download01Icon, settingsArchived: ArchiveIcon,
+  delegationSecurity: ShieldCheckIcon,
 } as const;
 /** Hugeicons names plus the vendored provider marks — one namespace, so callers (and `AGENT_META`)
  *  never have to know which pack a glyph came from. */
@@ -320,38 +329,23 @@ export function Icon({ name, size = 16, className, colored = false }: { name: Ic
     );
   }
   const icon = Object.prototype.hasOwnProperty.call(icons, name) ? icons[name as keyof typeof icons] : icons.folder;
-  return <HugeiconsIcon icon={icon} size={size} className={className} strokeWidth={iconStroke(size)} absoluteStrokeWidth />;
+  return <HugeiconsIcon icon={icon} size={size} className={className} aria-hidden="true" />;
 }
 
 /**
  * The glyph `Icon` draws, as markup — for the one renderer that writes HTML rather than React:
  * assistant markdown, where a file the agent names is drawn as a link wearing its file type's mark.
- * The same data and the same stroke rule, so the string and the component cannot draw two glyphs.
+ * Both renderers use the stroke data in the glyph's 24-unit viewBox.
  * Stroke glyphs only; a brand mark has its own string form beside it (`brandMarks`).
  */
 export function iconSvg(name: IconName | (string & {}), size: number, className = ""): string {
-  const stroke = (iconStroke(size) * 24) / size;
   const kebab = (k: string) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
   // The same fallback `Icon` takes for a name it does not hold.
   const icon = Object.prototype.hasOwnProperty.call(icons, name) ? icons[name as keyof typeof icons] : icons.folder;
   const parts = icon.map(([tag, attrs]) => {
     const list = Object.entries(attrs).filter(([k]) => k !== "key")
-      .map(([k, v]) => `${kebab(k)}="${k === "strokeWidth" ? stroke : String(v)}"`);
+      .map(([k, v]) => `${kebab(k)}="${String(v)}"`);
     return `<${tag} ${list.join(" ")}/>`;
   });
   return `<svg class="${className}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">${parts.join("")}</svg>`;
-}
-
-/**
- * The stroke a glyph is drawn with, in CSS px, for the rung it sits on.
- *
- * The pack's 1.5 is in its own 24-unit grid, so left alone it SCALES with the glyph: 0.75px at the
- * 12 rung, 0.875 at 14 — a hairline that greys out beside 13px text, which is most of why Realm's
- * icons read fainter than the label next to them. A Mac's symbols do the opposite: a small symbol is
- * drawn relatively HEAVIER so it holds the same weight as the text it sits in. So the stroke has a
- * floor at the small rungs and a ceiling at the large ones, and rises between: 1.125 at 12, 1.17 at 14,
- * 1.33 at 16, 1.5 from 18 up.
- */
-export function iconStroke(size: number): number {
-  return Math.min(1.5, Math.max(1.125, size / 12));
 }

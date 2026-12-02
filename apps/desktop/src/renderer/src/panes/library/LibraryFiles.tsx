@@ -304,12 +304,12 @@ export function LibraryFiles({ spaceId, head, ref }: { spaceId: string;
                 <label key={v} className="seg-opt" data-selected={view === v || undefined} title={v === "grid" ? "Tiles" : "Rows"}>
                   <input type="radio" name="library-view" value={v} checked={view === v}
                     onChange={() => run(() => setLibraryView(v))} aria-label={v === "grid" ? "Tiles" : "Rows"} />
-                  <Icon name={v} size={14} />
+                  <Icon name={v === "grid" ? "grid" : "listView"} size={16} />
                 </label>
               ))}
             </fieldset>
             <label className="library-search">
-              <Icon name="search" size={14} />
+              <Icon name="search" size={16} />
               <input className="search-field" type="search" aria-label="Search files" placeholder="Search files"
                 value={query} onChange={(e) => setQuery(e.target.value)} />
             </label>
@@ -317,7 +317,7 @@ export function LibraryFiles({ spaceId, head, ref }: { spaceId: string;
                 way in for the person's own. */}
             <button type="button" className="btn library-add" onClick={addFromPicker} disabled={adding} aria-busy={adding || undefined}
               title="Add files from this Mac to the Library. Realm keeps its own copy of each.">
-              <Icon name="add" size={14} />Add
+              <Icon name="add" size={16} />Add
             </button>
           </div>
         </div>

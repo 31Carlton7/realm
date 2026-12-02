@@ -57,12 +57,8 @@ const NO_CITATIONS: readonly string[] = [];
 /** How long the copy button holds its ✓ before cross-fading back (matches ToolCard's COPIED_MS). */
 const COPIED_MS = 1400;
 
-/* The copy button's two glyphs (BUI CodeBlock's copy/check pair). Static markup injected AFTER
- * sanitize — never derived from the markdown itself — and classed .tool-copy so the §6 icon swap
- * is the same rule ToolCard's copy buttons use. */
-const COPY_BUTTON_HTML =
-  '<svg class="copy-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>' +
-  '<svg class="copied-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>';
+const COPY_BUTTON_HTML = iconSvg("copy", 14, "copy-icon") + iconSvg("check", 14, "copied-icon");
+const SOURCE_CODE_HTML = iconSvg("sourceCode", 14, "md-code-mark");
 
 /** GitHub's admonition syntax: a blockquote whose first line is `[!NOTE]` (or TIP / IMPORTANT /
  *  WARNING / CAUTION). Agents write these constantly and a plain grey bar throws away the one thing
@@ -197,6 +193,7 @@ function decorate(html: string, cite: readonly string[]): string {
     copy.setAttribute("aria-label", "Copy code");
     copy.title = "Copy";
     copy.innerHTML = COPY_BUTTON_HTML;
+    head.innerHTML = SOURCE_CODE_HTML;
     head.append(label, copy);
     pre.replaceWith(wrap);
     wrap.append(head, pre);
