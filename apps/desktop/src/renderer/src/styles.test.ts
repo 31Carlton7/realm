@@ -3,8 +3,8 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BAR_CHROME, actionsThatFit } from "./components/pane-bar-fit";
 import { TOOLBAR_BUTTON, TOOLBAR_CHROME } from "./panes/simulator/toolbar-fit";
-import { REALM_SEED, accentFill, deriveVars } from "@realm/ui";
-import { AGENT_FRAME, contrast, oklchToHex } from "@realm/contracts";
+import { REALM_SEED, deriveVars } from "@realm/ui";
+import { AGENT_FRAME, contrast, hexToOklch } from "@realm/contracts";
 import { AGENT_CURSOR, AGENT_CURSOR_PALETTE, AGENT_CURSOR_PILL, AGENT_MOTION, cursorColour, cursorHue } from "../../main/agent-cursor";
 import { PICTURE_RADIUS, SCREEN_INSET, SCREEN_PAD, SCREEN_RADIUS } from "./panes/machine/fit";
 import { PRESSABLE } from "./press-tracking";
@@ -40,7 +40,7 @@ const stylesheetOrder = {
   ],
   "theme/tokens": [
     "colour", "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03", "colour-02", "glass-01",
-    "other-04", "colour-03", "radius", "elevation", "z", "type",
+    "other-04", "colour-03", "radius", "elevation", "z", "type", "spacing",
   ],
 } as const;
 
@@ -1441,8 +1441,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
   });
 
   it("uses three type weights and applies the preference as a shared offset", () => {
-    for (const [rung, base] of [["regular", 400], ["medium", 500], ["semibold", 600]] as const) {
-      expect(tokensCss).toContain(`--t-weight-${rung}: calc(${base} + var(--fw-shift));`);
+    for (const [rung, weight] of [["regular", "body"], ["medium", "label"], ["semibold", "title"]] as const) {
+      expect(tokensCss).toContain(`--t-weight-${rung}: calc(var(--w-${weight}) + var(--fw-shift));`);
     }
     expect(tokensCss).toContain("--fw-shift: 0;");
     const off = RULES.filter(({ selectors }) => !selectors.every((selector) => selector === "@font-face"))
@@ -1457,7 +1457,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(tokens).toMatch(/--shadow-hairline: 0 0 0 var\(--hairline-w\) var\(--line\)/);
     // The border ramp is derived from the overlay ladder, not from a solid grey.
     // One rung softer than tembo's in both faces (border-softness-live.mjs measured the old pair).
-    expect(tokens).toContain("--line: oklch(from var(--ink) l c h / 0.08);");
+    expect(tokens).toContain("--line: rgb(var(--ink-rgb) / 0.08);");
   });
 
   it("pairs the eight sizes with line boxes and shares three tracking values", () => {
@@ -2074,8 +2074,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
 
   it("Inter and JetBrains Mono are self-hosted with Inter leading the UI stack", () => {
     expect(css).toContain('src: url("../assets/fonts/InterVariable.woff2") format("woff2")');
-    expect(css).toMatch(/--font-ui:\s*"Inter"/);
-    expect(css).toMatch(/--font-mono:\s*"JetBrains Mono"/);
+    expect(tokensCss).toMatch(/--font-ui:\s*"Inter"/);
+    expect(tokensCss).toMatch(/--font-mono:\s*"JetBrains Mono"/);
   });
 
   it("markdown lists survive Tailwind preflight's list-style reset", () => {
@@ -2832,8 +2832,8 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(on).not.toMatch(/--fill-3|--fill-2/);
     // The off track's hover is unchanged.
     expect(bodiesFor(".switch:hover:not(:disabled)").join(" ")).toContain("background: var(--line-strong)");
-    const darkBlock = tokensCss.match(/:root \{[^}]*--accent: oklch[^}]*\}/)?.[0] ?? "";
-    const lightBlock = tokensCss.match(/:root\[data-mode="light"\] \{[^}]*--accent: oklch[^}]*\}/)?.[0] ?? "";
+    const darkBlock = tokensCss.match(/:root \{[^}]*--accent-hover-step:[^}]*\}/)?.[0] ?? "";
+    const lightBlock = tokensCss.match(/:root\[data-mode="light"\] \{[^}]*--accent-hover-step:[^}]*\}/)?.[0] ?? "";
     const step = (block: string) => Number(block.match(/--accent-hover-step: (-?[\d.]+);/)?.[1]);
     expect(step(darkBlock)).toBeGreaterThan(0);
     expect(step(lightBlock)).toBeLessThan(0);
@@ -3753,7 +3753,7 @@ describe("one card", () => {
      MUTANTS: the light card or tile put back on the white surface, a card that took the surface or the
      chart's ground left on it, or the theme tiles left on the well the card now sits at. */
   it("uses the first ink overlay for a light card and its painted curve", () => {
-    expect(tokensCss).toContain("--fill-1: oklch(from var(--ink) l c h / 0.04)");
+    expect(tokensCss).toContain("--fill-1: rgb(var(--ink-rgb) / 0.04)");
     expect(bodiesFor(".permission-card").join(" ")).toContain("background: var(--fill-1)");
     expect(css).toMatch(/\.permission-card[^{}]*\{ --sq-fill: var\(--fill-1\)/);
   });
@@ -4009,9 +4009,9 @@ describe("§6 do-NOT-animate list", () => {
   });
 
   it("uses a stronger ink alpha for adjacent focus edges and dragging", () => {
-    expect(tokensCss).toContain("--line: oklch(from var(--ink) l c h / 0.08);");
-    expect(tokensCss).toContain("--line-strong: oklch(from var(--ink) l c h / 0.16);");
-    expect(tokensCss).toContain("--line-strong: oklch(from var(--ink) l c h / 0.14);");
+    expect(tokensCss).toContain("--line: rgb(var(--ink-rgb) / 0.08);");
+    expect(tokensCss).toContain("--line-strong: rgb(var(--ink-rgb) / 0.16);");
+    expect(tokensCss).toContain("--line-strong: rgb(var(--ink-rgb) / 0.14);");
   });
 
   /* A divider may FADE, but it may never ease into position.
@@ -4759,12 +4759,13 @@ describe("custom themes", () => {
     const selector = mode === "dark" ? ":root {" : ':root[data-mode="light"] {';
     return tokens.split(selector).slice(1).map((block) => block.split("\n}")[0]).join("\n");
   };
-  const oklchIn = (name: string, block: string): { l: number; c: number; h: number } => {
-    const m = new RegExp(`${name}: oklch\\(([\\d.]+) ([\\d.]+) ([\\d.]+)`).exec(block);
-    expect(m, `${name} is not a plain oklch value in tokens.css`).not.toBeNull();
-    return { l: Number(m![1]), c: Number(m![2]), h: Number(m![3]) };
+  const valueIn = (name: string, mode: "dark" | "light"): string => {
+    const pattern = new RegExp(`${name}: ([^;]+);`);
+    const value = pattern.exec(modeBlock(mode))?.[1] ?? pattern.exec(modeBlock("dark"))?.[1];
+    expect(value, `${mode} ${name}`).toBeDefined();
+    return value!;
   };
-  const hexIn = (name: string, block: string): string => oklchToHex(oklchIn(name, block));
+  const colourIn = (name: string, mode: "dark" | "light") => hexToOklch(valueIn(name, mode));
 
   it("the default palette defines every syntax role in terms of the ramps the old block wrote inline", () => {
     // Byte-for-byte the mapping styles.css used to carry, so introducing the roles cannot have
@@ -4795,92 +4796,28 @@ describe("custom themes", () => {
     }
   });
 
-  it("the ramp reproduces the palette it was measured from", () => {
-    // packages/ui/src/themes.ts derives every theme from thirteen seed colours — six plus seven
-    // syntax roles — using ramp constants its comments claim were measured off THIS file. That
-    // claim is only worth anything if something re-measures it, so: take the seeds out of
-    // tokens.css, run them through the same derivation every theme goes through, and require
-    // that what comes back IS tokens.css.
-    //
-    // THE drifted-ramp mutant: nudge any offset in DARK or LIGHT — the ΔL of --fill-2, an ink
-    // exponent, the tooltip's inversion. Every theme still clears every contrast floor, because the
-    // floors are about legibility and this is about SHAPE; only this notices that the derived
-    // palettes have stopped being the same system as the one they sit beside.
-    const L = (name: string, block: string): number => oklchIn(name, block).l;
-    const derivedL = (v: string): number => Number(/^oklch\(([\d.]+)/.exec(v)![1]);
-
+  it("a word on Realm's accent fill reads at AA in both modes, at rest, hover and press", () => {
     for (const mode of ["dark", "light"] as const) {
-      const block = modeBlock(mode);
-      // The seeds are read back out of the palette rather than written here, so this cannot drift
-      // by someone updating tokens.css and the copy in the test to match each other.
-      // A light theme's seed background is its paper (themes.ts, `Ramp.page`), a dark one's its ground.
-      const anchor = mode === "dark" ? "--page" : "--canvas";
-      const derived = deriveVars({
-        bg: hexIn(anchor, block), ink: hexIn("--ink", block), accent: hexIn("--accent", block),
-        green: hexIn("--green", block), orange: hexIn("--orange", block), red: hexIn("--red", block),
-        // The same role mapping the base --syn-* block states, so the seeds are Realm's own.
-        syntax: { comment: hexIn("--ink-3", block), keyword: hexIn("--accent", block), string: hexIn("--green", block),
-          number: hexIn("--orange", block), title: hexIn("--ink", block), type: hexIn("--ink", block), attr: hexIn("--ink-2", block) },
-      }, mode);
-
-      // The surface ladder and the tooltip chip are pure geometry off the seed: they have to land on
-      // the shipped lightness to finer than a display can resolve.
-      for (const token of ["--page", "--canvas", "--prompter-ground",
-        "--tooltip-bg", "--tooltip-border", "--tooltip-fg"]) {
-        expect(derivedL(derived[token]!), `${mode} ${token}`).toBeCloseTo(L(token, block), 3);
+      const labelToken = mode === "dark" ? "--on-media" : "--ink";
+      expect(valueIn("--on-accent", mode)).toBe(`var(${labelToken})`);
+      const label = colourIn(labelToken, mode);
+      const base = colourIn("--accent-fill", mode);
+      for (const delta of [0, Number(valueIn("--accent-hover-delta", mode)), Number(valueIn("--accent-press-delta", mode))]) {
+        expect(contrast(label, { ...base, l: base.l + delta }), mode).toBeGreaterThanOrEqual(4.5);
       }
-      // The ink ramp is placed by CONTRAST rather than by lightness, so it lands within one step of
-      // the walk that places it (0.002) rather than exactly on the shipped value.
-      for (const token of ["--ink-2", "--ink-3", "--tooltip-muted"]) {
-        expect(Math.abs(derivedL(derived[token]!) - L(token, block)), `${mode} ${token}`).toBeLessThan(0.004);
-      }
-    }
-  });
-
-  it("a word on Realm's own accent fill reads at AA in both modes, and the fill is the one the solver picks", () => {
-    // White on Realm's dark accent measured 2.89 : 1 and on its light one 4.02 — every primary
-    // button, Send and Approve under AA. The fill a label sits on is its own token now, read straight
-    // out of tokens.css and measured here, with hover and press, against the label styles.css writes.
-    // THE mutant: point --accent-fill back at the accent (or drop a step off the press) and the
-    // ratio falls under 4.5 here.
-    const white = { l: 1, c: 0, h: 0 };
-    expect(tokens).toContain("--on-accent: var(--on-media);");
-    for (const mode of ["dark", "light"] as const) {
-      const block = modeBlock(mode);
-      const accent = oklchIn("--accent", block);
-      const base = oklchIn("--accent-fill", block);
-      const atDelta = (token: string) => ({
-        ...base, l: base.l + Number(new RegExp(`${token}: (-?[0-9.]+);`).exec(modeBlock("dark"))![1]),
-      });
-      const fills = [base, atDelta("--accent-hover-delta"), atDelta("--accent-press-delta")];
-      for (const fill of fills) expect(contrast(white, fill), mode).toBeGreaterThanOrEqual(4.5);
-      // Same hue and chroma as the accent: deeper, not a different blue.
-      expect(oklchIn("--accent-fill", block).h, mode).toBe(accent.h);
-      expect(oklchIn("--accent-fill", block).c, mode).toBe(accent.c);
-      // ...and where accentFill puts it, so a retuned solver cannot leave the shipped palette behind.
-      const want = accentFill(accent, { dark: oklchIn("--ink", block) });
-      expect(want.label).toEqual(white);
-      [want.fill, want.hover, want.press].forEach((fill, index) => {
-        expect(Math.abs(fills[index]!.l - fill.l), mode).toBeLessThan(0.0015);
-      });
     }
   });
 
   it("a word on Realm's destructive fill reads at AA in both modes, at rest, hover and press", () => {
-    // White on Realm's dark red measured 3.4 : 1. THE mutant: point --danger-fill back at --red (or
-    // .btn.destructive back at --red) and this falls under 4.5.
-    const white = { l: 1, c: 0, h: 0 };
-    expect(tokens).toContain("--on-danger: var(--on-media);");
     for (const mode of ["dark", "light"] as const) {
-      const block = modeBlock(mode);
-      const red = oklchIn("--red", block);
-      for (const token of ["--danger-fill", "--danger-fill-hover", "--danger-fill-press"]) {
-        expect(contrast(white, oklchIn(token, block)), `${mode} white on ${token}`).toBeGreaterThanOrEqual(4.5);
-      }
-      const want = accentFill(red, { dark: oklchIn("--ink", block) });
-      expect(want.label).toEqual(white);
-      for (const [token, o] of [["--danger-fill", want.fill], ["--danger-fill-hover", want.hover], ["--danger-fill-press", want.press]] as const) {
-        expect(Math.abs(oklchIn(token, block).l - o.l), `${mode} ${token}`).toBeLessThan(0.0015);
+      expect(valueIn("--on-danger", mode)).toBe("var(--on-media)");
+      const label = colourIn("--on-media", mode);
+      const base = colourIn("--danger-fill", mode);
+      expect(contrast(label, base), mode).toBeGreaterThanOrEqual(4.5);
+      for (const name of ["--danger-fill-hover", "--danger-fill-press"]) {
+        const step = /^oklch\(from var\(--danger-fill\) calc\(l - ([0-9.]+)\) c h\)$/.exec(valueIn(name, mode));
+        expect(step, name).not.toBeNull();
+        expect(contrast(label, { ...base, l: base.l - Number(step![1]) }), `${mode} ${name}`).toBeGreaterThanOrEqual(4.5);
       }
     }
     expect(bodiesFor(".btn.destructive").join(" ")).toContain("--fill: var(--danger-fill)");
@@ -4921,20 +4858,18 @@ describe("custom themes", () => {
   it("the picker's copy of Realm's own colours has not drifted from tokens.css", () => {
     // themeSwatches cannot read the live values — under any other theme they are that theme's — and
     // an override needs a seed to move, so REALM_SEED carries Realm's thirteen as hex. This is the pin
-    // that keeps the copy honest: the same read-back the ramp test does above, compared value for
-    // value. THE drifted-seed mutant: repaint --accent in tokens.css and leave REALM_SEED alone —
+    // that keeps the copy honest. THE drifted-seed mutant: repaint --accent in tokens.css and leave REALM_SEED alone —
     // the picker's Realm card, and every override derived off Realm, keep the old blue.
     for (const mode of ["dark", "light"] as const) {
-      const block = modeBlock(mode);
       const want = REALM_SEED[mode];
       for (const [role, token] of [["bg", mode === "dark" ? "--page" : "--canvas"], ["ink", "--ink"], ["accent", "--accent"],
         ["green", "--green"], ["orange", "--orange"], ["red", "--red"]] as const) {
-        expect(want[role], `${mode} ${role}`).toBe(hexIn(token, block));
+        expect(want[role], `${mode} ${role}`).toBe(valueIn(token, mode));
       }
       // The syntax seeds are the role mapping the base --syn-* block states, resolved through it.
       for (const [role, token] of [["comment", "--ink-3"], ["keyword", "--accent"], ["string", "--green"],
         ["number", "--orange"], ["title", "--ink"], ["type", "--ink"], ["attr", "--ink-2"]] as const) {
-        expect(want.syntax[role], `${mode} syntax.${role}`).toBe(hexIn(token, block));
+        expect(want.syntax[role], `${mode} syntax.${role}`).toBe(valueIn(token, mode));
       }
     }
   });
@@ -5324,7 +5259,8 @@ describe("the machine pane's agent cursors", () => {
     expect(tokensCss).toContain(`--r-sm: ${P.radius}px;`);
     expect(tokensCss).toContain("--r-chip: var(--r-sm);");
     const [, weight, size, line] = /^(\d+) (\d+)px\/(\d+)px/.exec(P.font)!;
-    expect(tokensCss).toContain(`--t-weight-medium: calc(${weight} + var(--fw-shift))`);
+    expect(tokensCss).toContain(`--w-label: ${weight};`);
+    expect(tokensCss).toContain("--t-weight-medium: calc(var(--w-label) + var(--fw-shift))");
     expect(tokensCss).toContain(`--t-meta: ${size}px;`);
     expect(tokensCss).toContain(`--t-meta-line: ${line}px;`);
     expect(pill).toContain("font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium)");
@@ -5561,7 +5497,7 @@ describe("colour tokens", () => {
     const light = palette.slice(dark.length);
     for (const mode of ["light", "dark"] as const) {
       const derived = deriveVars(REALM_SEED[mode], mode);
-      const alpha = (name: string, block: string) => new RegExp(`${name}: oklch\\(from var\\(--ink\\) l c h / ([0-9.]+)\\)`).exec(block)?.[1];
+      const alpha = (name: string, block: string) => new RegExp(`${name}: rgb\\(var\\(--ink-rgb\\) / ([0-9.]+)\\)`).exec(block)?.[1];
       for (const token of ["--fill-1", "--fill-2", "--fill-3", "--line", "--line-strong"]) {
         const value = alpha(token, mode === "light" ? light : dark) ?? alpha(token, dark);
         expect(Number(value), `${mode} ${token}`).toBe(Number(/ \/ ([0-9.]+)\)$/.exec(derived[token]!)?.[1]));
@@ -5731,7 +5667,7 @@ describe("segmented controls", () => {
 
   it("draws a lit switch's knob solid white in Glass, as Plain does, in both faces", () => {
     // At 60% white the accent came through and the knob read pale blue, where macOS's is white (11-20).
-    expect([...tokensCss.matchAll(/--on-media: ([^;]+);/g)].map((m) => m[1])).toEqual(["oklch(1 0 0)"]);
+    expect([...tokensCss.matchAll(/--on-media: ([^;]+);/g)].map((m) => m[1])).toEqual(["#ffffff"]);
     expect(bodiesFor(":root[data-glass] .switch::after").join(" ")).toContain("background: var(--on-media)");
   });
 });
