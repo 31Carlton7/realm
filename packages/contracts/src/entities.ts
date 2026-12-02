@@ -287,7 +287,7 @@ export const CheckpointSchema = z.object({
   label: z.string(),
   /** `refs/realm/checkpoints/<environmentId>/<id>`. Invisible to `git branch`, `git log` and `git status`. */
   ref: z.string(),
-  /** The checkpoint commit. `restore` refuses if the ref no longer resolves to exactly this. */
+  /** The captured state. A design checkpoint’s ref also pins the edit’s after state. */
   commitSha: z.string(),
   /** Commit HEAD was on; null in a repository with no commits yet. */
   headSha: z.string().nullable(),

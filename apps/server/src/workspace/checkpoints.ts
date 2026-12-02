@@ -86,7 +86,7 @@ export function checkpointRef(environmentId: string, checkpointId: string): stri
 
 /** The git facts a checkpoint row stores. Everything here is a sha or null. */
 export type CapturedState = {
-  /** The checkpoint commit the ref points at. */
+  /** The commit that holds this captured state. */
   commitSha: string;
   /** Tree of the working tree, untracked files folded in. */
   worktreeTree: string;
