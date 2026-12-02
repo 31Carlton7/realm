@@ -315,7 +315,11 @@ export async function launchLiveApp({ name = "app", env = {}, args = [], inspect
   for (const f of [mainEntry, serverEntry]) if (!fs.existsSync(f)) throw new Error(`${f} is missing — run \`pnpm build\` first (a live check runs the BUILT app)`);
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), `realm-${name}-live-`));
   const home = path.join(scratch, "home");
-  const ports = { server: await freePort(), cdp: await freePort(), inspect: inspect ? await freePort() : null };
+  const ports = {
+    server: env.REALM_PORT === undefined ? await freePort() : Number(env.REALM_PORT),
+    cdp: env.REALM_DEVTOOLS_PORT === undefined ? await freePort() : Number(env.REALM_DEVTOOLS_PORT),
+    inspect: inspect ? await freePort() : null,
+  };
   const wrapper = path.join(scratch, "wrapper.mjs");
   fs.writeFileSync(wrapper, [
     'import { app } from "electron";',

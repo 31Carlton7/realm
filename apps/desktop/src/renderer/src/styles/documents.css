@@ -32,7 +32,7 @@
 .documents-tab[data-active] { --fill: var(--fill-3); }
 .documents-tab-label {
   display: flex; align-items: center; gap: 6px; padding: 5px 4px 5px 9px; max-width: 200px;
-  min-width: 0; font-size: 13px; color: var(--ink-2);
+  min-width: 0; font-size: var(--t-small); color: var(--ink-2);
 }
 .documents-tab[data-active] .documents-tab-label { color: var(--ink); }
 .documents-tab-label > svg { flex: none; color: var(--ink-3); }
@@ -57,7 +57,7 @@
    without looking like a control at rest. */
 .documents-name {
   min-width: 0; max-width: 340px; padding: 2px 6px; margin-left: -6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
-  font-size: 13px; font-weight: var(--fw-label); color: var(--ink);
+  font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
@@ -66,7 +66,7 @@
 .documents-name-input {
   min-width: 0; flex: 0 1 340px; height: 24px; padding: 0 6px; margin-left: -6px;
   border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--fill-2); color: var(--ink);
-  font-size: 13px; font-weight: var(--fw-label); outline: none; box-shadow: var(--ring-focus);
+  font-size: var(--t-small); font-weight: var(--t-weight-medium); outline: none; box-shadow: var(--ring-focus);
 }
 .documents-state { flex: none; }
 .documents-state[data-state="conflict"], .documents-state[data-state="missing"] { color: var(--orange); }
@@ -75,7 +75,7 @@
 .documents-modes { --seg-h: 30px; display: inline-flex; gap: 2px; flex: none; margin-left: auto; min-height: var(--seg-h); padding: var(--seg-pad);
   border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); box-shadow: var(--shadow-hairline); }
 .documents-modes button {
-  padding: 3px 9px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: 12px; color: var(--ink-2);
+  padding: 3px 9px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: var(--t-meta); color: var(--ink-2);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 .documents-modes button:hover { color: var(--ink); }
@@ -87,7 +87,7 @@
 .documents-state + .documents-reveal { margin-left: auto; }
 
 .documents-bar {
-  display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: 12px;
+  display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: var(--t-meta);
   border-bottom: var(--hairline-w) solid var(--line); flex: 0 0 auto; color: var(--orange); background: var(--orange-tint);
 }
 .documents-bar > svg { flex: none; }
@@ -96,7 +96,7 @@
 /* A file from outside the space: a quiet line, not a warning — nothing is wrong, the pane only reads
    it. Where it lives yields first (it is the unbounded part); what it is and the way out keep theirs. */
 .documents-outside {
-  display: flex; align-items: center; gap: 8px; flex: 0 0 auto; padding: 5px 12px; font-size: 12px;
+  display: flex; align-items: center; gap: 8px; flex: 0 0 auto; padding: 5px 12px; font-size: var(--t-meta);
   border-bottom: var(--hairline-w) solid var(--line); color: var(--ink-2);
 }
 .documents-outside > svg { flex: none; color: var(--ink-3); }
@@ -105,7 +105,7 @@
 .documents-outside .btn-quiet { flex: none; }
 /* Outside the space the name is not the rename affordance, so it does not answer the pointer. */
 span.documents-name:hover { background: none; }
-.documents-error { padding: 8px 12px; font-size: 12px; color: var(--red); background: var(--red-tint); }
+.documents-error { padding: 8px 12px; font-size: var(--t-meta); color: var(--red); background: var(--red-tint); }
 
 .documents-editor { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 /* `minmax(0, 1fr)`, not `1fr`: a bare fraction's floor is its content's min-content width, so a file
@@ -115,7 +115,7 @@ span.documents-name:hover { background: none; }
 .documents-source {
   width: 100%; height: 100%; resize: none; border: 0; outline: none; padding: 14px 18px;
   background: transparent; color: var(--ink); font-family: var(--font-mono);
-  font-size: 13px; line-height: 1.65; tab-size: 2;
+  font-size: var(--t-small); line-height: var(--t-small-line); tab-size: 2;
 }
 
 /* The code editor's host. It carries a height for one specific reason: `code-theme.ts` sets the
@@ -141,7 +141,7 @@ span.documents-name:hover { background: none; }
   flex: 1 1 auto; min-height: 0; overflow-y: auto; --fade-h: 24px; --fade-top-h: 24px; scroll-padding-block: 24px; }
 .documents-picker-list button {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; text-align: left;
-  border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--ink); font-size: 13px;
+  border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--ink); font-size: var(--t-small);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 .documents-picker-list button > svg { flex: none; color: var(--ink-3); }
@@ -180,12 +180,12 @@ span.documents-name:hover { background: none; }
 .docs-home-section { flex: none; }
 .docs-home-section + .docs-home-section, .docs-home-section + .docs-home-create, .docs-home-section + .docs-home-none { margin-top: 14px; }
 .docs-home-section-head { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 2px 2px 8px; }
-.docs-home-section-head h3 { flex: 1; min-width: 0; margin: 0; font-size: 12px; line-height: 16px; font-weight: var(--fw-title); color: var(--ink-2); }
+.docs-home-section-head h3 { flex: 1; min-width: 0; margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-semibold); color: var(--ink-2); }
 .docs-home-rows { flex: none; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .docs-home-row { position: relative; display: flex; align-items: center; min-width: 0; }
 .docs-home-open {
   --btn-h: 32px; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: var(--btn-h); padding: 0 8px;
-  text-align: left; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: 13px; color: var(--ink);
+  text-align: left; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: var(--t-small); color: var(--ink);
   --fill: transparent; background: var(--fill);
   transition: background-color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
 }
@@ -199,20 +199,20 @@ span.documents-name:hover { background: none; }
 .docs-home-glyph[data-type="image"] { color: var(--green); }
 .docs-home-glyph[data-type="data"] { color: var(--orange); }
 .docs-home-glyph[data-type="code"] { color: var(--ink); }
-.docs-home-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-medium); }
-.docs-home-name mark { background: transparent; color: inherit; font-weight: var(--fw-strong); }
+.docs-home-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--t-weight-medium); }
+.docs-home-name mark { background: transparent; color: inherit; font-weight: var(--t-weight-semibold); }
 /* Basis zero: the folder takes only what the name leaves, so it is the first thing to go. */
-.docs-home-detail { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ink-3); }
+.docs-home-detail { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); color: var(--ink-3); }
 /* The time keeps a column as wide as the row's own control, flush with the section head's action, and
    that control comes up IN it — under the pointer, and for as long as the file is in the next message
    — so nothing else on the line moves, and there is no empty gutter at rest. */
-.docs-home-time { flex: none; min-width: 28px; margin-left: auto; text-align: right; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.docs-home-time { flex: none; min-width: 28px; margin-left: auto; text-align: right; font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .docs-home-attach { position: absolute; right: 4px; top: 50%; translate: 0 -50%; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .docs-home-row:is(:hover, :focus-within) > .docs-home-attach, .docs-home-attach[aria-pressed="true"] { opacity: 1; transition-duration: 0s; }
 .docs-home-row:has(> .docs-home-attach):is(:hover, :focus-within) .docs-home-time,
 .docs-home-row:has(> .docs-home-attach[aria-pressed="true"]) .docs-home-time { visibility: hidden; }
 .docs-home-attach[aria-pressed="true"] { color: var(--accent); }
-.docs-home-note { margin: 0; padding: 2px 8px 6px; font-size: 13px; line-height: 18px; color: var(--ink-2); text-wrap: pretty; }
+.docs-home-note { margin: 0; padding: 2px 8px 6px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: pretty; }
 .docs-home-more { margin: 2px 0 0 4px; }
 /* The home's view: rows or cards, beside the search. Icon-only segments, as the Library's are. */
 .docs-home-view { flex: none; }
@@ -268,17 +268,17 @@ span.documents-name:hover { background: none; }
    here, so it is zoomed out as a whole rather than set in a size off the ladder. */
 .docs-card-page {
   position: absolute; inset: 0; overflow: hidden; padding: 12px 14px; zoom: 0.5; color: var(--ink);
-  font-size: 13px; line-height: 18px; pointer-events: none; user-select: none;
+  font-size: var(--t-small); line-height: var(--t-small-line); pointer-events: none; user-select: none;
 }
 .docs-card-page.md > :first-child { margin-top: 0; }
-.docs-card-source { white-space: pre; font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
+.docs-card-source { white-space: pre; font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink-2); }
 .docs-card-source { letter-spacing: normal; }
 .docs-card-name {
   flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
-  min-height: calc(2 * 18px); padding: 0 4px; font-size: 13px; line-height: 18px; font-weight: var(--fw-medium);
+  min-height: calc(2 * 18px); padding: 0 4px; font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-medium);
 }
-.docs-card-name mark { background: transparent; color: inherit; font-weight: var(--fw-strong); }
-.docs-card-line { flex: none; display: flex; align-items: baseline; gap: 6px; min-width: 0; padding: 0 4px; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.docs-card-name mark { background: transparent; color: inherit; font-weight: var(--t-weight-semibold); }
+.docs-card-line { flex: none; display: flex; align-items: baseline; gap: 6px; min-width: 0; padding: 0 4px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .docs-card-detail { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .docs-card-time { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
 /* The card's "add to the next message" sits over the preview's corner, shown on the pointer or the
@@ -297,16 +297,16 @@ span.documents-name:hover { background: none; }
 /* "Code file…": a name, the languages that set its extension, and what the name will open as. */
 .code-file-prompt { width: 300px; max-width: calc(100vw - 24px); padding: 6px; }
 .code-file-name { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 4px 4px 8px; }
-.code-file-head { font-size: 12px; line-height: 16px; font-weight: var(--fw-title); color: var(--ink-2); }
+.code-file-head { font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-semibold); color: var(--ink-2); }
 .code-file-name > .search-field { --search-h: 30px; }
 .code-file-languages { flex: 0 1 auto; min-height: 0; max-height: 224px; overflow-y: auto; --fade-h: 24px; --fade-top-h: 24px; }
-.code-file-language { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-size: 13px; color: var(--ink); }
+.code-file-language { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-size: var(--t-small); color: var(--ink); }
 .code-file-language:hover { background: var(--fill-2); }
 .code-file-language[aria-selected="true"] { background: var(--fill-3); }
 .code-file-language-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.code-file-language-ext { flex: none; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.code-file-language-ext { flex: none; font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .code-file-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 4px 2px; }
-.code-file-says { flex: 1; min-width: 0; margin: 0; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.code-file-says { flex: 1; min-width: 0; margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .code-file-says[data-tone="warning"] { color: var(--orange); }
 
 /* ── Rich markdown editor (Plan 17 W2) ───────────────────────────────────── */
@@ -316,7 +316,7 @@ span.documents-name:hover { background: none; }
   border-bottom: var(--hairline-w) solid var(--line);
 }
 .documents-rich-sep { width: 1px; height: 16px; margin: 0 5px; background: var(--line); }
-.documents-h { font-size: 11px; font-weight: var(--fw-title); padding: 2px 6px; }
+.documents-h { font-size: var(--t-micro); font-weight: var(--t-weight-semibold); padding: 2px 6px; }
 /* The scroller. `EditorContent`'s own wrapper, which used to have no sizing at all — so the surface
    inside it grew to its content and the pane scrolled nothing. `min-height: 0` is the half that
    matters: a flex item's default `min-height: auto` refuses to shrink below its content, which is
@@ -327,12 +327,12 @@ span.documents-name:hover { background: none; }
 .documents-surface > * { min-height: 0; }
 .documents-rich .tiptap, .documents-rich-surface { outline: none; padding: 18px 22px; }
 /* Soft line breaks are preserved as real newlines in the model, so they must render as breaks. */
-.documents-rich-surface { white-space: pre-wrap; font-family: var(--font-content); line-height: calc(1.65 + var(--lh-shift)); font-size: 14px; }
+.documents-rich-surface { white-space: pre-wrap; font-family: var(--font-content); line-height: calc(var(--t-read-line) + 1em * var(--lh-shift)); font-size: var(--t-read); }
 .documents-rich-surface > * + * { margin-top: 0.7em; }
 .documents-rich-surface :is(h1, h2, h3) { text-wrap: balance; color: var(--ink); }
-.documents-rich-surface h1 { font-size: 1.55em; font-weight: var(--fw-title); letter-spacing: -1.5%; }
-.documents-rich-surface h2 { font-size: 1.3em; font-weight: var(--fw-title); letter-spacing: -1.5%; }
-.documents-rich-surface h3 { font-size: 1.12em; font-weight: var(--fw-title); letter-spacing: -1.5%; }
+.documents-rich-surface h1 { font-size: var(--t-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); }
+.documents-rich-surface h2 { font-size: var(--t-title-s); line-height: var(--t-title-s-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); }
+.documents-rich-surface h3 { font-size: var(--t-read); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-body); }
 .documents-rich-surface ul, .documents-rich-surface ol { padding-left: 1.4em; }
 /* The markers, which the base reset takes off every list: a numbered step read as an indented
    paragraph with nothing to say it was the first of two. */
@@ -342,11 +342,11 @@ span.documents-name:hover { background: none; }
 .documents-rich-surface li::marker { color: var(--ink-3); }
 .documents-rich-surface blockquote { border-left: 2px solid var(--line-strong); padding-left: 0.9em; color: var(--ink-2); }
 /* A link is the transcript's: colour and weight, the underline on hover. */
-.documents-rich-surface a { color: var(--accent); font-weight: var(--fw-label); text-decoration: none; }
+.documents-rich-surface a { color: var(--accent); font-weight: var(--t-weight-medium); text-decoration: none; }
 .documents-rich-surface a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .documents-rich-surface hr { margin: 1.4em 0; border: 0; border-top: var(--hairline-w) solid var(--line-strong); }
 /* The transcript's inline code: the ink's tint, on the chip rung. */
-.documents-rich-surface code { font-family: var(--font-mono); font-size: 0.9em; background: var(--fill-1); padding: 0.1em 0.3em; border-radius: var(--r-xs); }
+.documents-rich-surface code { font-family: var(--font-mono); font-size: var(--t-small); background: var(--fill-1); padding: 0.1em 0.3em; border-radius: var(--r-xs); }
 /* The surface wraps (`pre-wrap`) and a fence must not: code is columns, so a wide block scrolls sideways
    inside itself while the prose around it keeps wrapping. */
 .documents-rich-surface pre { background: var(--fill-1); padding: 10px 12px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); overflow: auto; tab-size: 2; }
@@ -358,7 +358,7 @@ span.documents-name:hover { background: none; }
 /* A fence drawn as the transcript's panel (documents/UiBlockNode.tsx): the panel is the ground, and
    the code inside it sits on the panel's own inset. */
 .documents-rich-surface .md-code { margin: 0.9em 0; }
-.documents-rich-surface .md-code pre { margin: 0 18px; padding: 4px 0 12px; border-radius: 0; background: none; font-size: 13px; line-height: calc(1.65 + var(--lh-shift)); }
+.documents-rich-surface .md-code pre { margin: 0 18px; padding: 4px 0 12px; border-radius: 0; background: none; font-size: var(--t-small); line-height: calc(var(--t-small-line) + 1em * var(--lh-shift)); }
 /* Through the editor's own root: ProseMirror's stylesheet sets `pre-wrap` on every `pre` at this
    rule's weight, and loads after it. */
 .documents-rich .documents-rich-surface pre { white-space: pre; overflow-wrap: normal; }
@@ -369,7 +369,7 @@ span.documents-name:hover { background: none; }
 /* Separate borders, because a collapsed table cannot round its corners: the rules are drawn INSIDE
    the table, under and between cells, and its edge is the curve of its tint. */
 .documents-rich-surface table {
-  width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; margin: 0.9em 0; font-size: 13px;
+  width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; margin: 0.9em 0; font-size: var(--t-small);
   border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--fill-1); overflow: hidden;
 }
 .documents-rich-surface th, .documents-rich-surface td {
@@ -386,7 +386,7 @@ span.documents-name:hover { background: none; }
 .documents-rich-surface tr:last-child > :last-child { border-bottom-right-radius: var(--r-sm); corner-shape: var(--corner-sm); }
 /* The header row is the table's own label, so it carries the weight and the tint — a rule alone
    leaves a reader counting rows to find out which one names the columns. */
-.documents-rich-surface th { background: var(--fill-1); font-weight: var(--fw-label); color: var(--ink); }
+.documents-rich-surface th { background: var(--fill-1); font-weight: var(--t-weight-medium); color: var(--ink); }
 .documents-rich-surface th > p, .documents-rich-surface td > p { margin: 0; }
 /* ProseMirror's own cell-selection overlay, tinted to the theme rather than its default blue. */
 .documents-rich-surface .selectedCell::after {
@@ -397,7 +397,7 @@ span.documents-name:hover { background: none; }
 /* Content the schema cannot represent (tables, HTML, front-matter): shown as its exact source, and
    preserved byte-for-byte on save rather than edited here. */
 .documents-raw {
-  font-family: var(--font-mono); font-size: 12px; white-space: pre;
+  font-family: var(--font-mono); font-size: var(--t-meta); white-space: pre;
   overflow-x: auto; padding: 8px 10px; border: 1px dashed var(--line);
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); color: var(--ink-2); background: var(--fill-1);
 }
@@ -407,18 +407,18 @@ span.documents-name:hover { background: none; }
 .sheet-editor { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
 .sheet-formula-bar {
   display: flex; align-items: center; gap: 10px; padding: 6px 12px; flex: 0 0 auto;
-  border-bottom: var(--hairline-w) solid var(--line); font-size: 12px;
+  border-bottom: var(--hairline-w) solid var(--line); font-size: var(--t-meta);
 }
 .sheet-cellref { min-width: 40px; font-family: var(--font-mono); color: var(--ink-2); }
 .sheet-rawvalue { flex: 1; font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-addcol { flex: none; }
 .sheet-grid { flex: 1; min-height: 0; }
-.sheet-cell { padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; font-size: 13px; }
+.sheet-cell { padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; font-size: var(--t-small); }
 .sheet-cell[data-formula] { color: var(--accent); }
 .sheet-cell[data-error] { color: var(--red); }
 .sheet-cell-input {
   width: 100%; height: 100%; border: 0; outline: none; padding: 0 8px; background: transparent;
-  color: var(--ink); font: inherit; font-size: 13px; font-family: var(--font-mono);
+  color: var(--ink); font: inherit; font-size: var(--t-small); font-family: var(--font-mono);
 }
 /* Re-skin the grid onto the flat token set. DESCENDANT selectors, not `.sheet-grid.dsg-container`:
    the library's className lands on a wrapper, so the compound form matched nothing and the grid
@@ -441,7 +441,7 @@ span.documents-name:hover { background: none; }
 }
 .sheet-editor .dsg-add-row button, .sheet-editor .dsg-add-row input {
   background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-hairline);
-  border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font: inherit; font-size: 11px;
+  border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font: inherit; font-size: var(--t-micro);
 }
 .sheet-editor .dsg-input { background: transparent; color: var(--ink); }
 
@@ -520,12 +520,12 @@ span.documents-name:hover { background: none; }
 /* The page being read is the selection, and selection is the accent: a ring outside the sheet,
    changing at once as the reader moves. */
 .pdf-thumb[aria-current="page"] .pdf-thumb-page { box-shadow: var(--shadow-selection); }
-.pdf-thumb-number { font-size: 11px; line-height: 14px; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.pdf-thumb-number { font-size: var(--t-micro); line-height: var(--t-micro-line); font-variant-numeric: tabular-nums; color: var(--ink-3); }
 .pdf-thumb[aria-current="page"] .pdf-thumb-number { color: var(--ink); }
 .pdf-thumb:focus-visible { outline: none; }
 .pdf-thumb:focus-visible .pdf-thumb-page { outline: var(--outline-focus); outline-offset: 2px; }
 .pdf-message { display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center;
-  font-size: 13px; color: var(--ink-2); background: var(--canvas); }
+  font-size: var(--t-small); color: var(--ink-2); background: var(--canvas); }
 .pdf-message p { margin: 0; max-width: 52ch; }
 
 /* The viewer's controls, in the document's own head row where other kinds keep Rich | Source. */
@@ -533,17 +533,17 @@ span.documents-name:hover { background: none; }
 .documents-head:has(.pdf-tools) { padding-block: 4px; }
 .pdf-tools { display: flex; align-items: center; gap: 8px; }
 .pdf-tools-page, .pdf-tools-zoom, .pdf-find { display: flex; align-items: center; gap: 2px; }
-.pdf-tools-of { padding: 0 4px 0 2px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
+.pdf-tools-of { padding: 0 4px 0 2px; font-size: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
 .pdf-page-field, .pdf-find-field {
   height: 24px; padding: 0 6px; border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--fill-2);
-  box-shadow: var(--shadow-hairline); color: var(--ink); font: inherit; font-size: 12px; outline: none; }
+  box-shadow: var(--shadow-hairline); color: var(--ink); font: inherit; font-size: var(--t-meta); outline: none; }
 .pdf-page-field { width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
 .pdf-page-field:focus, .pdf-find-field:focus { box-shadow: var(--ring-focus); }
 .pdf-find-glyph { flex: none; margin-right: 4px; color: var(--ink-3); }
 .pdf-find-field { width: 160px; }
-.pdf-find-count { padding: 0 6px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
+.pdf-find-count { padding: 0 6px; font-size: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
 .pdf-tools-fit { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
-  font-size: 12px; color: var(--ink-2); white-space: nowrap;
+  font-size: var(--t-meta); color: var(--ink-2); white-space: nowrap;
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .pdf-tools-fit:hover { background: var(--fill-2); color: var(--ink); transition: none; }
 /* ── Quick Look renders (QuickLookView.tsx) ──────────────────────────────
@@ -570,52 +570,52 @@ span.documents-name:hover { background: none; }
    edge against a ground of the same tone. */
 .ql-page { max-width: min(100%, 900px); height: auto; border-radius: var(--r-xs);
   outline: 1px solid var(--picture-outline); outline-offset: -1px; }
-.ql-note { margin: 0; max-width: 62ch; text-align: center; font-size: 12px; line-height: 1.5;
+.ql-note { margin: 0; max-width: 62ch; text-align: center; font-size: var(--t-meta); line-height: var(--t-meta-line);
   color: var(--ink-3); }
-.sheet-lede { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.5; }
-.sheet-lede code { font-size: 12px; }
+.sheet-lede { margin: 0; font-size: var(--t-small); color: var(--ink-2); line-height: var(--t-small-line); }
+.sheet-lede code { font-size: var(--t-meta); }
 /* Share as web page (ShareSheet): the switches as one settings card under the lede, the file's size
    at the far end of the foot from Save, read before it is pressed. */
 .share-sheet-options { margin-top: 16px; }
-.share-sheet-reading { display: flex; align-items: center; gap: 8px; margin: 16px 0 0; font-size: 13px; line-height: 18px; color: var(--ink-2); }
-.share-sheet-note { margin: 12px 0 0; font-size: 13px; line-height: 18px; color: var(--ink-2); text-wrap: pretty; }
+.share-sheet-reading { display: flex; align-items: center; gap: 8px; margin: 16px 0 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.share-sheet-note { margin: 12px 0 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: pretty; }
 .share-sheet-note[data-tone="danger"] { color: var(--red); }
 /* Move this session (MoveSheet): the two ends as a pair of labelled lines, then what goes and what
    stays as quiet lists under caption heads, then the one switch as a settings card. */
 .move-sheet { display: flex; flex-direction: column; gap: 16px; }
 .move-ends { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; align-items: baseline; margin: 0; }
-.move-ends dt { font-size: 12px; line-height: 16px; color: var(--ink-2); }
-.move-ends dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; margin: 0; font-size: 14px; line-height: 20px; }
-.move-name { color: var(--ink); font-weight: var(--fw-label); }
-.move-path { flex-basis: 100%; min-width: 0; font-family: var(--font-mono); font-size: 12px; line-height: 16px; color: var(--ink-2);
+.move-ends dt { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.move-ends dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); }
+.move-name { color: var(--ink); font-weight: var(--t-weight-medium); }
+.move-path { flex-basis: 100%; min-width: 0; font-family: var(--font-mono); font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.move-branch { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
-.move-new { color: var(--ink); font-weight: var(--fw-label); }
-.move-group-head { margin: 0 0 6px; font-size: 12px; line-height: 16px; font-weight: var(--fw-label); color: var(--ink-2); }
+.move-branch { font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink-2); }
+.move-new { color: var(--ink); font-weight: var(--t-weight-medium); }
+.move-group-head { margin: 0 0 6px; font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .move-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.move-list li { display: flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 18px; color: var(--ink); text-wrap: pretty; }
+.move-list li { display: flex; align-items: baseline; gap: 8px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); text-wrap: pretty; }
 .move-list li > svg { flex: none; align-self: center; color: var(--ink-3); }
 .move-list[data-stays] li { color: var(--ink-2); }
-.move-list code { font-size: 12px; }
+.move-list code { font-size: var(--t-meta); }
 .move-sheet .share-sheet-note { margin: 0; }
 .move-pending { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.share-sheet-status { flex: 1; min-width: 0; align-self: center; margin: 0 8px 0 0; font-size: 13px; line-height: 18px; color: var(--ink-2);
+.share-sheet-status { flex: 1; min-width: 0; align-self: center; margin: 0 8px 0 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2);
   font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* What's new (WhatsNewSheet): the app's icon and the version over the notes, then the notes as a
    list, read at the body size in the secondary ink with each bold lead in the primary. */
 .whats-new-hero { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0 6px; text-align: center; }
 .whats-new-icon { width: 64px; height: 64px; margin-bottom: 8px; }
-.whats-new-version { margin: 0; font-size: 20px; line-height: 28px; font-weight: var(--fw-title); color: var(--ink); }
-.whats-new-date { margin: 0; font-size: 12px; line-height: 16px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.whats-new-version { margin: 0; font-size: var(--t-title); letter-spacing: var(--t-tracking-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
+.whats-new-date { margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .whats-new-group { margin-top: 16px; }
-.whats-new-group h4 { margin: 0 0 6px; font-size: 13px; line-height: 16px; font-weight: var(--fw-title); color: var(--ink); }
+.whats-new-group h4 { margin: 0 0 6px; font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
 .whats-new-group ul { margin: 0; padding-left: 18px; list-style: disc; }
-.whats-new-group li { font-size: 14px; line-height: 20px; color: var(--ink-2); text-wrap: pretty; }
+.whats-new-group li { font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); text-wrap: pretty; }
 .whats-new-group li + li { margin-top: 6px; }
 .whats-new-group li::marker { color: var(--ink-3); }
-.whats-new-group strong { font-weight: var(--fw-strong); color: var(--ink); }
-.whats-new-group code { font-family: var(--font-mono); font-size: 13px; }
-.whats-new-none { margin: 16px 0 0; font-size: 14px; line-height: 20px; color: var(--ink-2); text-align: center; text-wrap: balance; }
+.whats-new-group strong { font-weight: var(--t-weight-semibold); color: var(--ink); }
+.whats-new-group code { font-family: var(--font-mono); font-size: var(--t-small); }
+.whats-new-none { margin: 16px 0 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); text-align: center; text-wrap: balance; }
 .lecture-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow: auto; --fade-h: 24px; --fade-top-h: 24px; }
 .lecture-row {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
@@ -626,7 +626,7 @@ span.documents-name:hover { background: none; }
 .lecture-row:disabled { opacity: 0.6; cursor: default; }
 .lecture-row[data-imported] .lecture-title { color: var(--ink-2); }
 .lecture-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lecture-meta { flex: 0 0 auto; font-size: 11px; }
-.lecture-action { flex: 0 0 auto; font-size: 11px; color: var(--accent); }
-.plynn-result p { margin: 0 0 8px; font-size: 13px; }
-.plynn-paths { margin: 0 0 8px; padding-left: 18px; font-size: 12px; }
+.lecture-meta { flex: 0 0 auto; font-size: var(--t-micro); }
+.lecture-action { flex: 0 0 auto; font-size: var(--t-micro); color: var(--accent); }
+.plynn-result p { margin: 0 0 8px; font-size: var(--t-small); }
+.plynn-paths { margin: 0 0 8px; padding-left: 18px; font-size: var(--t-meta); }

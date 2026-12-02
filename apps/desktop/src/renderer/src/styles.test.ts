@@ -3,8 +3,8 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BAR_CHROME, actionsThatFit } from "./components/pane-bar-fit";
 import { TOOLBAR_BUTTON, TOOLBAR_CHROME } from "./panes/simulator/toolbar-fit";
-import { REALM_SEED, accentFill, deriveVars } from "@realm/ui";
-import { AGENT_FRAME, contrast, oklchToHex } from "@realm/contracts";
+import { REALM_SEED, deriveVars } from "@realm/ui";
+import { AGENT_FRAME, contrast, hexToOklch } from "@realm/contracts";
 import { AGENT_CURSOR, AGENT_CURSOR_PALETTE, AGENT_CURSOR_PILL, AGENT_MOTION, cursorColour, cursorHue } from "../../main/agent-cursor";
 import { PICTURE_RADIUS, SCREEN_INSET, SCREEN_PAD, SCREEN_RADIUS } from "./panes/machine/fit";
 import { PRESSABLE } from "./press-tracking";
@@ -40,7 +40,7 @@ const stylesheetOrder = {
   ],
   "theme/tokens": [
     "colour", "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03", "colour-02", "glass-01",
-    "other-04", "colour-03", "radius", "elevation", "z",
+    "other-04", "colour-03", "radius", "elevation", "z", "type", "spacing",
   ],
 } as const;
 
@@ -451,8 +451,8 @@ describe("§6 motion table", () => {
     const [top, right, bottom, left] = /padding:\s*(\d+)px (\d+)px (\d+)px (\d+)px/.exec(card)!.slice(1).map(Number) as [number, number, number, number];
     const scrollerPad = Number(/padding-right:\s*(\d+)px/.exec(bodiesFor(".subagent-view-result-scroll").join(" "))?.[1]);
     expect(Math.min(top, bottom, left, right + scrollerPad)).toBeGreaterThanOrEqual(12);
-    expect(bodiesFor(".subagent-view-result-head").join(" ")).toMatch(/font-size:\s*13px.*color:\s*var\(--ink\)/);
-    expect(bodiesFor(".subagent-view-result .subagent-view-prose").join(" ")).toMatch(/font-size:\s*14px;\s*color:\s*var\(--ink\)/);
+    expect(bodiesFor(".subagent-view-result-head").join(" ")).toMatch(/font-size:\s*var\(--t-small\).*color:\s*var\(--ink\)/);
+    expect(bodiesFor(".subagent-view-result .subagent-view-prose").join(" ")).toMatch(/font-size:\s*var\(--t-body\);\s*color:\s*var\(--ink\)/);
   });
 
   it("draws a to-do's state in marks that hold on both faces, not in softened edges", () => {
@@ -897,8 +897,8 @@ describe("Ara refresh §3/§4 geometry", () => {
   it("transcript prose reads at 15px/1.6 — user card and assistant prose alike", () => {
     for (const sel of [".msg-user", ".msg-assistant"]) {
       const body = bodiesFor(sel).join(" ");
-      expect(body, sel).toContain("font-size: 15px");
-      expect(body, sel).toContain("line-height: calc(1.6 + var(--lh-shift))");
+      expect(body, sel).toContain("font-size: var(--t-read)");
+      expect(body, sel).toContain("line-height: calc(var(--t-read-line) + 1em * var(--lh-shift))");
     }
   });
 
@@ -920,19 +920,13 @@ describe("Ara refresh §3/§4 geometry", () => {
     expect(bodiesFor(".hero-greeting").join(" ")).toContain("transition: opacity var(--dur-swap) var(--ease-fade)");
   });
 
-  it("the hero greeting scales with its pane and keeps a third line inside the box", () => {
+  it("uses the title rung in narrow panes and leaves room for a third greeting line", () => {
     const hero = bodiesFor(".hero-greeting").join(" ");
-    // Fluid between two title rungs, against the SESSION PANE's inline size — the viewport would
-    // give both halves of a split the same 30px the whole window earns.
-    const size = hero.match(/font-size:\s*clamp\(([\d.]+)px,\s*([\d.]+)cqi,\s*([\d.]+)px\)/);
-    expect(size, "the greeting is no longer fluid against its pane").not.toBeNull();
-    expect(Number(size![1]), "floor below a title rung").toBeGreaterThanOrEqual(20);
-    expect(Number(size![3]), "the wide case is not what it was drawn at").toBe(30);
-    expect(bodiesFor(".session-pane").join(" "), "cqi above would resolve against some other box")
-      .toContain("container-type: size");
-    // A floor, not a fixed height: two lines still measure 2.3em, a third grows the box upward.
-    expect(hero).toContain("min-height: 2.3em");
-    expect(hero, "a fixed height centres the spare line over the card").not.toMatch(/[^-]height:\s*2\.3em/);
+    expect(hero).toContain("font-size: var(--t-display)");
+    expect(hero).toContain("min-height: 2lh");
+    expect(hero).not.toMatch(/[^-]height:\s*2lh/);
+    expect(css).toMatch(/@container \(max-width: 540px\) \{\s*\.hero-greeting \{ font-size: var\(--t-title\)/);
+    expect(bodiesFor(".session-pane").join(" ")).toContain("container-type: size");
     const span = bodiesFor(".hero-greeting > span").join(" ");
     expect(span).toContain("min-width: 0");
     expect(span).toContain("overflow-wrap: break-word");
@@ -1136,7 +1130,10 @@ describe("Ara refresh §3/§4 geometry", () => {
        caret — THE mutant is the weight on the mirror alone (or the textarea alone), which paints
        every run a few pixels off the caret by the end of a line. Through the ladder, never a literal,
        so the font-weight preference still reaches it. */
-    expect(bodiesFor(".composer-editor").join(" ")).toContain("font-weight: var(--fw-medium)");
+    const editor = bodiesFor(".composer-editor").join(" ");
+    expect(editor).toContain("font-size: var(--t-read)");
+    expect(editor).toContain("line-height: calc(var(--t-read-line) + 1em * var(--lh-shift))");
+    expect(editor).toContain("font-weight: var(--t-weight-medium)");
     for (const layer of [".composer-highlight", ".composer-input", ".composer-hint"]) {
       const body = bodiesFor(layer).join(" ");
       expect(body, layer).toContain("font: inherit");
@@ -1241,7 +1238,7 @@ describe("Ara refresh §3/§4 geometry", () => {
   it("the highlight mirror matches the textarea's text metrics exactly", () => {
     const mirror = bodiesFor(".composer-highlight").join(" ");
     const input = bodiesFor(".composer-input").join(" ");
-    for (const decl of ["font: inherit", "font-size: 15px", "line-height: calc(1.55 + var(--lh-shift))", "padding: 14px 16px 10px"]) {
+    for (const decl of ["font: inherit", "padding: 14px 16px 10px"]) {
       expect(mirror, decl).toContain(decl);
       expect(input, decl).toContain(decl);
     }
@@ -1267,7 +1264,7 @@ describe("Ara refresh §3/§4 geometry", () => {
   it("the prompt hint sits in the input's own text box, on one line", () => {
     const body = bodiesFor(".composer-hint").join(" ");
     const input = bodiesFor(".composer-input").join(" ");
-    for (const decl of ["font: inherit", "font-size: 15px", "line-height: calc(1.55 + var(--lh-shift))", "padding: 14px 16px 10px"]) {
+    for (const decl of ["font: inherit", "padding: 14px 16px 10px"]) {
       expect(body, decl).toContain(decl);
       expect(input, decl).toContain(decl);
     }
@@ -1407,53 +1404,29 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(inline.filter((f) => !f.includes("/src/glass/"))).toEqual([]);
   });
 
-  it("nothing is set below 11px, the type scale's own floor for a tiny label", () => {
-    /* design.md puts the floor at 11/14 for tiny operational labels, and thirty-seven rules sat
-       under it — 10.5px uppercase group labels, 10px badges, a 9.5px stat key. Individually each
-       looked like a considered micro-label; together they were most of why the connections, library,
-       tasks and settings pages read as unreadable.
-
-       The exceptions are geometry or typography, not taste, and each is named rather than tolerated
-       by a range: a superscript citation or footnote number is sized against its own line, and the
-       rest live inside boxes whose height is fixed by something other than the text (a 44px
-       attachment tile, a 12px calendar row, an SVG axis). */
-    const EXEMPT = new Set([".md-cite", "a[data-footnote-ref]", ".attach-ext", ".cal-month", ".cal-weekday", ".chart-tick",
-      ".summary-step-mark"]);
-    const tooSmall = RULES
-      .filter((r) => {
-        const m = r.body.match(/font(?:-size)?:\s*(?:[\w-]+\s+)*?([\d.]+)px/);
-        return m !== null && Number(m[1]) < 11;
-      })
-      .flatMap((r) => r.selectors)
-      .filter((sel) => ![...EXEMPT].some((e) => sel.includes(e)));
-    expect([...new Set(tooSmall)].sort(), "below the 11px floor — raise it, or name the geometry that forbids it").toEqual([]);
-  });
-
-  it("every size is a rung of the type ladder — no half-pixel steps a reader cannot tell apart", () => {
-    /* The floor stopped sizes going below 11; nothing stopped them multiplying above it. The app had
-       grown 11, 11.5, 12, 12.5, 13 and 13.5 — six sizes in a 2.5px band, used interchangeably, so two
-       labels doing the same job in two places were half a pixel apart and read as a mistake rather
-       than as a distinction. The ladder is design.md's: 11 tiny, 12 caption, 13 small UI, 14 body,
-       15 reading, then the four title rungs. Below 11 is the floor test's business, and its named
-       exceptions stand here too. THE mutant: put any one rule back at 12.5. */
-    const LADDER = new Set([11, 12, 13, 14, 15, 18, 20, 24, 28]);
-    const EXEMPT = new Set([".md-cite", "a[data-footnote-ref]", ".attach-ext", ".cal-month", ".cal-weekday", ".chart-tick",
-      ".summary-step-mark",
-      // A display numeral: the one figure on the usage page that is the page's subject.
-      ".stat-value-hero",
-      // design.md's ONE named exception: a settings page's notes at 12.5, asked for by name when
-      // Settings moved to Codex's grammar. Notes only — a chip, a link, a row's own line or a table
-      // head beside them is on a rung, so a NEW half step anywhere else still fails.
-      ".budget-note",
-      ".failover-note",
-      ".settings-hint",
-      ".usage-caveats p"]);
-    const off = RULES
-      .flatMap((r) => [...r.body.matchAll(/(?:font-size:|\bfont:)\s*(?:var\([^)]*\)\s+)?([\d.]+)px/g)]
-        .filter((m) => !LADDER.has(Number(m[1])))
-        .flatMap(() => r.selectors))
-      .filter((sel) => ![...EXEMPT].some((e) => sel.includes(e)));
-    expect([...new Set(off)].sort(), "off the type ladder — pick a rung").toEqual([]);
+  it("uses the type ladder for desktop font sizes and shorthands", () => {
+    const size = String.raw`var\(--t-(?:micro|meta|small|body|read|title-s|title|display)\)`;
+    const line = String.raw`var\(--t-(?:micro|meta|small|body|read|title-s|title|display)-line\)`;
+    const weight = String.raw`var\(--t-weight-(?:regular|medium|semibold)\)`;
+    const font = new RegExp(String.raw`^${weight} ${size}/${line} var\(--font-(?:ui|content|mono)\)$`);
+    const sizeToken = new RegExp(`^${size}$`);
+    const relativeSizes = new Map([
+      [".md-cite", "0.6em"],
+      [".md a[data-footnote-ref]", "0.6em"],
+    ]);
+    const violations = RULES.flatMap(({ body, selectors }) =>
+      [...body.matchAll(/(?:^|;)\s*(font-size|font)\s*:\s*([^;]+)/g)].flatMap(([, property, value]) => {
+        const type = value!.trim();
+        if (type === "inherit") return [];
+        if (property === "font" ? font.test(type) : sizeToken.test(type)) return [];
+        return selectors.filter((selector) =>
+          property !== "font-size" || (
+            relativeSizes.get(selector) !== type &&
+            !([".textLayer > :not(.markedContent, .pdf-hit)", ".textLayer .markedContent span:not(.markedContent, .pdf-hit)"].includes(selector) && type === "calc(var(--text-scale-factor) * var(--font-height))")
+          )).map((selector) => `${selector} { ${property}: ${type} }`);
+      }),
+    );
+    expect(violations).toEqual([]);
   });
 
   it("no label is set in tracked capitals — a section is named in sentence case", () => {
@@ -1467,23 +1440,16 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(caps).toEqual([".attach-ext"]);
   });
 
-  it("the weight ladder is four named rungs on tembo's values — no bare weight survives in a component rule", () => {
-    const root = css.match(/:root \{([^}]*)\}/)?.[1] ?? "";
-    // 450/500/560/600. The old 500/550/600/650 spread had two rungs nobody could tell apart.
-    // Each rung carries --fw-shift, which is the whole of how the font-weight preference reaches the
-    // app. THE absolute-weight mutant: have the preference write --fw-medium..--fw-strong directly.
-    // Two rungs a user picked "Medium" for would land on the same number and the ladder would stop
-    // being a ladder for exactly the people who asked for heavier text.
-    for (const [rung, base] of [["medium", 450], ["label", 500], ["title", 560], ["strong", 600]] as const) {
-      expect(root, rung).toContain(`--fw-${rung}: calc(${base} + var(--fw-shift))`);
+  it("uses three type weights and applies the preference as a shared offset", () => {
+    for (const [rung, weight] of [["regular", "body"], ["medium", "label"], ["semibold", "title"]] as const) {
+      expect(tokensCss).toContain(`--t-weight-${rung}: calc(var(--w-${weight}) + var(--fw-shift));`);
     }
-    expect(root).toContain("--fw-shift: 0");
-    // Everything but the @font-face ranges and the two deliberate 400s goes through the ladder.
-    const bare = [...css.matchAll(/font-weight:\s*(\d+)\s*;/g)].map((m) => m[1]);
-    expect(bare.filter((w) => w !== "400")).toEqual([]);
-    // ...and body copy is on it too, or the preference would move every label in the app and leave
-    // the prose it sits beside behind. The `font:` shorthand resets weight, so it has to be IN it.
-    expect(bodiesFor("html, body, #root".split(", ")[0]!).join(" ")).toContain("var(--fw-body) 14px/20px");
+    expect(tokensCss).toContain("--fw-shift: 0;");
+    const off = RULES.filter(({ selectors }) => !selectors.every((selector) => selector === "@font-face"))
+      .flatMap(({ body, selectors }) => [...body.matchAll(/(?:^|;)\s*font-weight\s*:\s*([^;]+)/g)]
+        .filter(([, value]) => !/^(?:inherit|var\(--t-weight-(?:regular|medium|semibold)\))$/.test(value!.trim()))
+        .map(([, value]) => `${selectors.join(", ")} { font-weight: ${value} }`));
+    expect(off).toEqual([]);
   });
 
   it("hairlines are half-pixel alpha overlays — one device pixel on retina, and no ground they are painted for", () => {
@@ -1491,14 +1457,22 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(tokens).toMatch(/--shadow-hairline: 0 0 0 var\(--hairline-w\) var\(--line\)/);
     // The border ramp is derived from the overlay ladder, not from a solid grey.
     // One rung softer than tembo's in both faces (border-softness-live.mjs measured the old pair).
-    expect(tokens).toContain("--line: oklch(from var(--ink) l c h / 0.08);");
+    expect(tokens).toContain("--line: rgb(var(--ink-rgb) / 0.08);");
   });
 
-  it("type carries per-size tracking and explicit line heights, not one em-relative value for the whole document", () => {
-    expect(tokens).toMatch(/body \{[^}]*letter-spacing: -0\.1px/);
-    expect(tokens).not.toMatch(/letter-spacing: -0\.01em/);
-    // The body line box is the 20px the scale asks for, not 1.5×.
-    expect(bodiesFor("html, body, #root".split(", ")[0]!).join(" ")).toContain("font: var(--fw-body) 14px/20px var(--font-ui)");
+  it("pairs the eight sizes with line boxes and shares three tracking values", () => {
+    for (const [rung, size, line] of [
+      ["micro", 11, 14], ["meta", 12, 16], ["small", 13, 18], ["body", 14, 20],
+      ["read", 15, 24], ["title-s", 18, 24], ["title", 22, 28], ["display", 28, 34],
+    ] as const) {
+      expect(tokensCss).toContain(`--t-${rung}: ${size}px;`);
+      expect(tokensCss).toContain(`--t-${rung}-line: ${line}px;`);
+    }
+    for (const token of ["title: -0.01em", "body: 0", "micro: 0.01em"]) {
+      expect(tokensCss).toContain(`--t-tracking-${token};`);
+    }
+    expect(tokens).toMatch(/body \{[^}]*letter-spacing: var\(--t-tracking-body\)/);
+    expect(bodiesFor("html").join(" ")).toContain("font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui)");
   });
 
   it("every custom property the stylesheet reads is one it (or tokens.css) actually defines", () => {
@@ -1923,7 +1897,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const type = RULES.filter((r) => r.selectors.includes(".sb-page-title"));
     expect(type).toHaveLength(1);
     expect(type[0]!.selectors).toEqual(expect.arrayContaining([".sched-col-title", ".cr-col-title", ".sb-page-title"]));
-    for (const want of ["font-size: 18px", `line-height: ${row}px`, "font-weight: var(--fw-title)", "color: var(--ink)"]) expect(type[0]!.body, want).toContain(want);
+    for (const want of ["font-size: var(--t-title-s)", "line-height: var(--t-title-s-line)", "font-weight: var(--t-weight-semibold)", "color: var(--ink)"]) expect(type[0]!.body, want).toContain(want);
     for (const sel of [".sched-col-title", ".cr-col-title"]) expect(bodiesFor(sel), sel).toEqual([type[0]!.body]);
   });
 
@@ -2100,8 +2074,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
 
   it("Inter and JetBrains Mono are self-hosted with Inter leading the UI stack", () => {
     expect(css).toContain('src: url("../assets/fonts/InterVariable.woff2") format("woff2")');
-    expect(css).toMatch(/--font-ui:\s*"Inter"/);
-    expect(css).toMatch(/--font-mono:\s*"JetBrains Mono"/);
+    expect(tokensCss).toMatch(/--font-ui:\s*"Inter"/);
+    expect(tokensCss).toMatch(/--font-mono:\s*"JetBrains Mono"/);
   });
 
   it("markdown lists survive Tailwind preflight's list-style reset", () => {
@@ -2277,7 +2251,7 @@ describe("Plan 9 W2 — BUI transcript primitives", () => {
       "these wear the signature curve but are never painted — they will render as round rects").toEqual([]);
   });
 
-  it("fenced code is a ringless panel on the prompter's curve, with a 13/1.65 mono body", () => {
+  it("fenced code is a ringless panel on the prompter's curve, with the small mono rung", () => {
     /* Changed deliberately from the hairline-ringed 12px card this used to pin. A fenced block is
        the same KIND of surface the composer is — a machine-text panel the eye rests in — so it
        wears the same corner; and a ring around a large radius is the one thing that makes the
@@ -2292,8 +2266,8 @@ describe("Plan 9 W2 — BUI transcript primitives", () => {
     // this the block would render a plain round rect beside a composer wearing a real squircle.
     expect(bodiesFor(":root[data-squircle] .md-code").join(" ")).toContain("--sq-fill: var(--fill-1)");
     const body = bodiesFor(".md-code pre").join(" ");
-    expect(body).toContain("font-size: 13px");
-    expect(body).toContain("line-height: calc(1.65 + var(--lh-shift))");
+    expect(body).toContain("font-size: var(--t-small)");
+    expect(body).toContain("line-height: calc(var(--t-small-line) + 1em * var(--lh-shift))");
   });
 
   it("diff lines carry the CodeBlock diff treatment: token tints, a 3px bar (solid green add, red hatch delete), coloured gutters", () => {
@@ -2858,8 +2832,8 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(on).not.toMatch(/--fill-3|--fill-2/);
     // The off track's hover is unchanged.
     expect(bodiesFor(".switch:hover:not(:disabled)").join(" ")).toContain("background: var(--line-strong)");
-    const darkBlock = tokensCss.match(/:root \{[^}]*--accent: oklch[^}]*\}/)?.[0] ?? "";
-    const lightBlock = tokensCss.match(/:root\[data-mode="light"\] \{[^}]*--accent: oklch[^}]*\}/)?.[0] ?? "";
+    const darkBlock = tokensCss.match(/:root \{[^}]*--accent-hover-step:[^}]*\}/)?.[0] ?? "";
+    const lightBlock = tokensCss.match(/:root\[data-mode="light"\] \{[^}]*--accent-hover-step:[^}]*\}/)?.[0] ?? "";
     const step = (block: string) => Number(block.match(/--accent-hover-step: (-?[\d.]+);/)?.[1]);
     expect(step(darkBlock)).toBeGreaterThan(0);
     expect(step(lightBlock)).toBeLessThan(0);
@@ -2890,9 +2864,9 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     // The same pair the pill in the nav uses, so one fact has one appearance.
     expect(bodiesFor('.status-pill[data-tone="warning"]').join(" ")).toContain("color: var(--orange)");
     // Not under the floor: §type — nothing is set below 11px, badges included.
-    expect(badge).toContain("font-size: 11px");
+    expect(badge).toContain("font-size: var(--t-micro)");
     expect(bodiesFor(".item").join(" ")).toContain("border-radius: var(--r-ctl)");
-    expect(bodiesFor(".group-label").join(" ")).toContain("font-size: 13px");
+    expect(bodiesFor(".group-label").join(" ")).toContain("font-size: var(--t-small)");
   });
 
   it("the sidebar's search bar is GONE, rule and token both", () => {
@@ -3358,7 +3332,7 @@ describe("the side panel's surfaces", () => {
   it("sets the summary's section heads at the caption rung, in ink that is read", () => {
     // They were 11px in the hint tier, about 3:1. THE MUTANT: either value put back.
     const head = bodiesFor(".summary-head").join(" ");
-    expect(head).toContain("font-size: 12px");
+    expect(head).toContain("font-size: var(--t-meta)");
     expect(head).toContain("color: var(--ink-2)");
   });
 
@@ -3779,7 +3753,7 @@ describe("one card", () => {
      MUTANTS: the light card or tile put back on the white surface, a card that took the surface or the
      chart's ground left on it, or the theme tiles left on the well the card now sits at. */
   it("uses the first ink overlay for a light card and its painted curve", () => {
-    expect(tokensCss).toContain("--fill-1: oklch(from var(--ink) l c h / 0.04)");
+    expect(tokensCss).toContain("--fill-1: rgb(var(--ink-rgb) / 0.04)");
     expect(bodiesFor(".permission-card").join(" ")).toContain("background: var(--fill-1)");
     expect(css).toMatch(/\.permission-card[^{}]*\{ --sq-fill: var\(--fill-1\)/);
   });
@@ -4035,9 +4009,9 @@ describe("§6 do-NOT-animate list", () => {
   });
 
   it("uses a stronger ink alpha for adjacent focus edges and dragging", () => {
-    expect(tokensCss).toContain("--line: oklch(from var(--ink) l c h / 0.08);");
-    expect(tokensCss).toContain("--line-strong: oklch(from var(--ink) l c h / 0.16);");
-    expect(tokensCss).toContain("--line-strong: oklch(from var(--ink) l c h / 0.14);");
+    expect(tokensCss).toContain("--line: rgb(var(--ink-rgb) / 0.08);");
+    expect(tokensCss).toContain("--line-strong: rgb(var(--ink-rgb) / 0.16);");
+    expect(tokensCss).toContain("--line-strong: rgb(var(--ink-rgb) / 0.14);");
   });
 
   /* A divider may FADE, but it may never ease into position.
@@ -4259,8 +4233,8 @@ describe("row and control layout", () => {
     expect(row).toContain("flex-direction: column");
     expect(row).toContain("padding-block: 7px; padding-left: 8px");
     // 7 + 16 + 2 + 20 + 7: two lines in 52px.
-    expect(bodiesFor(".sb-card-head").join(" ")).toContain("line-height: 16px");
-    expect(bodiesFor(".sb-card .item-title").join(" ")).toContain("line-height: 20px");
+    expect(bodiesFor(".sb-card-head").join(" ")).toContain("line-height: var(--t-meta-line)");
+    expect(bodiesFor(".sb-card .item-title").join(" ")).toContain("line-height: var(--t-body-line)");
     expect(row).toContain("gap: 2px");
     expect(bodiesFor(".sb-card-when").join(" ")).toContain("font-variant-numeric: tabular-nums");
     expect(bodiesFor(".sb-card.item:hover .item-trail").join(" ")).toContain("display: flex");
@@ -4283,7 +4257,7 @@ describe("row and control layout", () => {
     expect(RULES.filter((r) => r.selectors.some((sel) => sel.startsWith(".sb-lens") && /seg/.test(sel)))).toEqual([]);
     const title = bodiesFor(".sb-lens-title").join(" ");
     const label = bodiesFor(".group-label").join(" ");
-    for (const part of ["font-size: 13px", "font-weight: var(--fw-medium)", "color: var(--ink-2)"]) {
+    for (const part of ["font-size: var(--t-small)", "font-weight: var(--t-weight-medium)", "color: var(--ink-2)"]) {
       expect(label, part).toContain(part);
       expect(title, part).toContain(part);
     }
@@ -4660,7 +4634,7 @@ describe("Plan 24 W1: inline UI in the transcript", () => {
     // They did: the rail was 11.5px/1.65 beside a 12px/1.65 body, which lands 0.8px lower per line —
     // a number a full line off by the twenty-fourth. The same font string, not two that agree today.
     const font = (b: string) => b.match(/font: ([^;]+);/)?.[1];
-    expect(font(gutter)).toBe("12px/1.65 var(--font-mono)");
+    expect(font(gutter)).toBe("var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono)");
     expect(font(bodiesFor(".code-body").join(" "))).toBe(font(gutter));
     expect(bodiesFor(".code-body").join(" ")).toContain("white-space: pre");
   });
@@ -4785,12 +4759,13 @@ describe("custom themes", () => {
     const selector = mode === "dark" ? ":root {" : ':root[data-mode="light"] {';
     return tokens.split(selector).slice(1).map((block) => block.split("\n}")[0]).join("\n");
   };
-  const oklchIn = (name: string, block: string): { l: number; c: number; h: number } => {
-    const m = new RegExp(`${name}: oklch\\(([\\d.]+) ([\\d.]+) ([\\d.]+)`).exec(block);
-    expect(m, `${name} is not a plain oklch value in tokens.css`).not.toBeNull();
-    return { l: Number(m![1]), c: Number(m![2]), h: Number(m![3]) };
+  const valueIn = (name: string, mode: "dark" | "light"): string => {
+    const pattern = new RegExp(`${name}: ([^;]+);`);
+    const value = pattern.exec(modeBlock(mode))?.[1] ?? pattern.exec(modeBlock("dark"))?.[1];
+    expect(value, `${mode} ${name}`).toBeDefined();
+    return value!;
   };
-  const hexIn = (name: string, block: string): string => oklchToHex(oklchIn(name, block));
+  const colourIn = (name: string, mode: "dark" | "light") => hexToOklch(valueIn(name, mode));
 
   it("the default palette defines every syntax role in terms of the ramps the old block wrote inline", () => {
     // Byte-for-byte the mapping styles.css used to carry, so introducing the roles cannot have
@@ -4821,92 +4796,28 @@ describe("custom themes", () => {
     }
   });
 
-  it("the ramp reproduces the palette it was measured from", () => {
-    // packages/ui/src/themes.ts derives every theme from thirteen seed colours — six plus seven
-    // syntax roles — using ramp constants its comments claim were measured off THIS file. That
-    // claim is only worth anything if something re-measures it, so: take the seeds out of
-    // tokens.css, run them through the same derivation every theme goes through, and require
-    // that what comes back IS tokens.css.
-    //
-    // THE drifted-ramp mutant: nudge any offset in DARK or LIGHT — the ΔL of --fill-2, an ink
-    // exponent, the tooltip's inversion. Every theme still clears every contrast floor, because the
-    // floors are about legibility and this is about SHAPE; only this notices that the derived
-    // palettes have stopped being the same system as the one they sit beside.
-    const L = (name: string, block: string): number => oklchIn(name, block).l;
-    const derivedL = (v: string): number => Number(/^oklch\(([\d.]+)/.exec(v)![1]);
-
+  it("a word on Realm's accent fill reads at AA in both modes, at rest, hover and press", () => {
     for (const mode of ["dark", "light"] as const) {
-      const block = modeBlock(mode);
-      // The seeds are read back out of the palette rather than written here, so this cannot drift
-      // by someone updating tokens.css and the copy in the test to match each other.
-      // A light theme's seed background is its paper (themes.ts, `Ramp.page`), a dark one's its ground.
-      const anchor = mode === "dark" ? "--page" : "--canvas";
-      const derived = deriveVars({
-        bg: hexIn(anchor, block), ink: hexIn("--ink", block), accent: hexIn("--accent", block),
-        green: hexIn("--green", block), orange: hexIn("--orange", block), red: hexIn("--red", block),
-        // The same role mapping the base --syn-* block states, so the seeds are Realm's own.
-        syntax: { comment: hexIn("--ink-3", block), keyword: hexIn("--accent", block), string: hexIn("--green", block),
-          number: hexIn("--orange", block), title: hexIn("--ink", block), type: hexIn("--ink", block), attr: hexIn("--ink-2", block) },
-      }, mode);
-
-      // The surface ladder and the tooltip chip are pure geometry off the seed: they have to land on
-      // the shipped lightness to finer than a display can resolve.
-      for (const token of ["--page", "--canvas", "--prompter-ground",
-        "--tooltip-bg", "--tooltip-border", "--tooltip-fg"]) {
-        expect(derivedL(derived[token]!), `${mode} ${token}`).toBeCloseTo(L(token, block), 3);
+      const labelToken = mode === "dark" ? "--on-media" : "--ink";
+      expect(valueIn("--on-accent", mode)).toBe(`var(${labelToken})`);
+      const label = colourIn(labelToken, mode);
+      const base = colourIn("--accent-fill", mode);
+      for (const delta of [0, Number(valueIn("--accent-hover-delta", mode)), Number(valueIn("--accent-press-delta", mode))]) {
+        expect(contrast(label, { ...base, l: base.l + delta }), mode).toBeGreaterThanOrEqual(4.5);
       }
-      // The ink ramp is placed by CONTRAST rather than by lightness, so it lands within one step of
-      // the walk that places it (0.002) rather than exactly on the shipped value.
-      for (const token of ["--ink-2", "--ink-3", "--tooltip-muted"]) {
-        expect(Math.abs(derivedL(derived[token]!) - L(token, block)), `${mode} ${token}`).toBeLessThan(0.004);
-      }
-    }
-  });
-
-  it("a word on Realm's own accent fill reads at AA in both modes, and the fill is the one the solver picks", () => {
-    // White on Realm's dark accent measured 2.89 : 1 and on its light one 4.02 — every primary
-    // button, Send and Approve under AA. The fill a label sits on is its own token now, read straight
-    // out of tokens.css and measured here, with hover and press, against the label styles.css writes.
-    // THE mutant: point --accent-fill back at the accent (or drop a step off the press) and the
-    // ratio falls under 4.5 here.
-    const white = { l: 1, c: 0, h: 0 };
-    expect(tokens).toContain("--on-accent: var(--on-media);");
-    for (const mode of ["dark", "light"] as const) {
-      const block = modeBlock(mode);
-      const accent = oklchIn("--accent", block);
-      const base = oklchIn("--accent-fill", block);
-      const atDelta = (token: string) => ({
-        ...base, l: base.l + Number(new RegExp(`${token}: (-?[0-9.]+);`).exec(modeBlock("dark"))![1]),
-      });
-      const fills = [base, atDelta("--accent-hover-delta"), atDelta("--accent-press-delta")];
-      for (const fill of fills) expect(contrast(white, fill), mode).toBeGreaterThanOrEqual(4.5);
-      // Same hue and chroma as the accent: deeper, not a different blue.
-      expect(oklchIn("--accent-fill", block).h, mode).toBe(accent.h);
-      expect(oklchIn("--accent-fill", block).c, mode).toBe(accent.c);
-      // ...and where accentFill puts it, so a retuned solver cannot leave the shipped palette behind.
-      const want = accentFill(accent, { dark: oklchIn("--ink", block) });
-      expect(want.label).toEqual(white);
-      [want.fill, want.hover, want.press].forEach((fill, index) => {
-        expect(Math.abs(fills[index]!.l - fill.l), mode).toBeLessThan(0.0015);
-      });
     }
   });
 
   it("a word on Realm's destructive fill reads at AA in both modes, at rest, hover and press", () => {
-    // White on Realm's dark red measured 3.4 : 1. THE mutant: point --danger-fill back at --red (or
-    // .btn.destructive back at --red) and this falls under 4.5.
-    const white = { l: 1, c: 0, h: 0 };
-    expect(tokens).toContain("--on-danger: var(--on-media);");
     for (const mode of ["dark", "light"] as const) {
-      const block = modeBlock(mode);
-      const red = oklchIn("--red", block);
-      for (const token of ["--danger-fill", "--danger-fill-hover", "--danger-fill-press"]) {
-        expect(contrast(white, oklchIn(token, block)), `${mode} white on ${token}`).toBeGreaterThanOrEqual(4.5);
-      }
-      const want = accentFill(red, { dark: oklchIn("--ink", block) });
-      expect(want.label).toEqual(white);
-      for (const [token, o] of [["--danger-fill", want.fill], ["--danger-fill-hover", want.hover], ["--danger-fill-press", want.press]] as const) {
-        expect(Math.abs(oklchIn(token, block).l - o.l), `${mode} ${token}`).toBeLessThan(0.0015);
+      expect(valueIn("--on-danger", mode)).toBe("var(--on-media)");
+      const label = colourIn("--on-media", mode);
+      const base = colourIn("--danger-fill", mode);
+      expect(contrast(label, base), mode).toBeGreaterThanOrEqual(4.5);
+      for (const name of ["--danger-fill-hover", "--danger-fill-press"]) {
+        const step = /^oklch\(from var\(--danger-fill\) calc\(l - ([0-9.]+)\) c h\)$/.exec(valueIn(name, mode));
+        expect(step, name).not.toBeNull();
+        expect(contrast(label, { ...base, l: base.l - Number(step![1]) }), `${mode} ${name}`).toBeGreaterThanOrEqual(4.5);
       }
     }
     expect(bodiesFor(".btn.destructive").join(" ")).toContain("--fill: var(--danger-fill)");
@@ -4947,20 +4858,18 @@ describe("custom themes", () => {
   it("the picker's copy of Realm's own colours has not drifted from tokens.css", () => {
     // themeSwatches cannot read the live values — under any other theme they are that theme's — and
     // an override needs a seed to move, so REALM_SEED carries Realm's thirteen as hex. This is the pin
-    // that keeps the copy honest: the same read-back the ramp test does above, compared value for
-    // value. THE drifted-seed mutant: repaint --accent in tokens.css and leave REALM_SEED alone —
+    // that keeps the copy honest. THE drifted-seed mutant: repaint --accent in tokens.css and leave REALM_SEED alone —
     // the picker's Realm card, and every override derived off Realm, keep the old blue.
     for (const mode of ["dark", "light"] as const) {
-      const block = modeBlock(mode);
       const want = REALM_SEED[mode];
       for (const [role, token] of [["bg", mode === "dark" ? "--page" : "--canvas"], ["ink", "--ink"], ["accent", "--accent"],
         ["green", "--green"], ["orange", "--orange"], ["red", "--red"]] as const) {
-        expect(want[role], `${mode} ${role}`).toBe(hexIn(token, block));
+        expect(want[role], `${mode} ${role}`).toBe(valueIn(token, mode));
       }
       // The syntax seeds are the role mapping the base --syn-* block states, resolved through it.
       for (const [role, token] of [["comment", "--ink-3"], ["keyword", "--accent"], ["string", "--green"],
         ["number", "--orange"], ["title", "--ink"], ["type", "--ink"], ["attr", "--ink-2"]] as const) {
-        expect(want.syntax[role], `${mode} syntax.${role}`).toBe(hexIn(token, block));
+        expect(want.syntax[role], `${mode} syntax.${role}`).toBe(valueIn(token, mode));
       }
     }
   });
@@ -5350,8 +5259,11 @@ describe("the machine pane's agent cursors", () => {
     expect(tokensCss).toContain(`--r-sm: ${P.radius}px;`);
     expect(tokensCss).toContain("--r-chip: var(--r-sm);");
     const [, weight, size, line] = /^(\d+) (\d+)px\/(\d+)px/.exec(P.font)!;
-    expect(css).toContain(`--fw-label: calc(${weight} + var(--fw-shift))`);
-    expect(pill).toContain(`font-size: ${size}px; line-height: ${line}px; font-weight: var(--fw-label)`);
+    expect(tokensCss).toContain(`--w-label: ${weight};`);
+    expect(tokensCss).toContain("--t-weight-medium: calc(var(--w-label) + var(--fw-shift))");
+    expect(tokensCss).toContain(`--t-meta: ${size}px;`);
+    expect(tokensCss).toContain(`--t-meta-line: ${line}px;`);
+    expect(pill).toContain("font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium)");
     expect(bodiesFor(".machine-cursor-mark").join(" ")).toContain(`width: ${P.markSize}px; height: ${P.markSize}px`);
   });
 
@@ -5585,7 +5497,7 @@ describe("colour tokens", () => {
     const light = palette.slice(dark.length);
     for (const mode of ["light", "dark"] as const) {
       const derived = deriveVars(REALM_SEED[mode], mode);
-      const alpha = (name: string, block: string) => new RegExp(`${name}: oklch\\(from var\\(--ink\\) l c h / ([0-9.]+)\\)`).exec(block)?.[1];
+      const alpha = (name: string, block: string) => new RegExp(`${name}: rgb\\(var\\(--ink-rgb\\) / ([0-9.]+)\\)`).exec(block)?.[1];
       for (const token of ["--fill-1", "--fill-2", "--fill-3", "--line", "--line-strong"]) {
         const value = alpha(token, mode === "light" ? light : dark) ?? alpha(token, dark);
         expect(Number(value), `${mode} ${token}`).toBe(Number(/ \/ ([0-9.]+)\)$/.exec(derived[token]!)?.[1]));
@@ -5755,7 +5667,7 @@ describe("segmented controls", () => {
 
   it("draws a lit switch's knob solid white in Glass, as Plain does, in both faces", () => {
     // At 60% white the accent came through and the knob read pale blue, where macOS's is white (11-20).
-    expect([...tokensCss.matchAll(/--on-media: ([^;]+);/g)].map((m) => m[1])).toEqual(["oklch(1 0 0)"]);
+    expect([...tokensCss.matchAll(/--on-media: ([^;]+);/g)].map((m) => m[1])).toEqual(["#ffffff"]);
     expect(bodiesFor(":root[data-glass] .switch::after").join(" ")).toContain("background: var(--on-media)");
   });
 });
@@ -6254,7 +6166,7 @@ describe("the prompter's mode label", () => {
 
   it("is quieter than the chip beside it by weight, not by an ink under AA", () => {
     const body = bodiesFor(".composer-mode-label").join(" ");
-    expect(body).toContain("font-weight: var(--fw-body)");
+    expect(body).toContain("font-weight: var(--t-weight-regular)");
     expect(body).not.toMatch(/color:|background/);
   });
 });

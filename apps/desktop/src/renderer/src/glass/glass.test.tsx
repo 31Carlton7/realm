@@ -411,7 +411,7 @@ describe("inside a glass picker", () => {
     const lit = inside().find((r) => /\.mp-row\[data-active\]/.test(r.sel) && /\.mp-account-row:hover/.test(r.sel))!;
     expect(lit.body).toMatch(/background:\s*var\(--row-tint\)/);
     for (const r of inside()) expect(r.body, r.sel).not.toMatch(/background:[^;]*var\(--(hover|hover-2|surface|inset)\)/);
-    expect(tokensCss).toMatch(/--fill-2: oklch\(from var\(--ink\) l c h \/ 0\.0(8|65)\)/);
+    expect(tokensCss).toMatch(/--fill-2: rgb\(var\(--ink-rgb\) \/ 0\.0(8|65)\)/);
     expect(faces("row-tint")).toEqual(["fill-3"]);
   });
 
@@ -469,7 +469,7 @@ describe("the account switcher in Plain", () => {
 
   it("divides Add account from the accounts with the ordinary hairline, itself a tint", () => {
     expect(rule(".mp-account-add::before").body).toMatch(/border-top:[^;]*var\(--line\)/);
-    expect(tokensCss).toContain("--line: oklch(from var(--ink) l c h / 0.08)");
+    expect(tokensCss).toContain("--line: rgb(var(--ink-rgb) / 0.08)");
   });
 
   it("over a picture stands the whole picker on the picture, blurred and dimmed, and its wells and lit row on tints", () => {

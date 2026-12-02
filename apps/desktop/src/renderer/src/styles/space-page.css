@@ -19,7 +19,7 @@
   --space-icon-fill: color-mix(in srgb, color-mix(in srgb, var(--space-tint) var(--space-head-tint), transparent) var(--prompter-alpha), transparent); background: var(--space-icon-fill); }
 :root[data-squircle] .space-page-icon { border-radius: 0; background: paint(rl-squircle); --sq-fill: var(--space-icon-fill);
   --sq-radius-top: var(--r-md); --sq-radius-bottom: var(--r-md); }
-.space-page-section { margin: 0; font-size: 14px; line-height: 20px; font-weight: var(--fw-label); color: var(--ink-2); }
+.space-page-section { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .space-general { display: flex; flex-direction: column; gap: 24px; }
 .space-general { --space-card: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent);
   --space-field: color-mix(in srgb, var(--fill-2) var(--prompter-alpha), transparent); }
@@ -27,10 +27,10 @@
 :root[data-squircle] .space-general .settings-row { --sq-fill: var(--space-card); }
 /* A label column of one width, so the four controls start on one edge down the card. */
 .space-row > .settings-row-main { flex: 0 0 112px; }
-.space-general .search-field { --search-h: 36px; flex: 1; font-size: 14px; background: var(--space-field); }
+.space-general .search-field { --search-h: 36px; flex: 1; font-size: var(--t-body); background: var(--space-field); }
 :root[data-squircle] .space-general .search-field { --sq-fill: var(--space-field); }
 .space-row-control { flex: 1; min-width: 0; display: flex; }
-.space-general .btn { --btn-h: 36px; padding: 0 14px; font-size: 14px;
+.space-general .btn { --btn-h: 36px; padding: 0 14px; font-size: var(--t-body);
   --fill: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
 .space-general .btn:hover:not(:disabled) { --fill: color-mix(in srgb, var(--fill-2) var(--prompter-alpha), transparent); }
 .space-general .btn.danger { --fill: transparent; }
@@ -43,7 +43,7 @@
 /* The selected colour is ringed a step off the swatch, so the ring reads on any hue and the gap is the
    card itself rather than a fill of ours. */
 .space-general .swatch[data-selected] { border-color: transparent; outline: 2px solid var(--ink); outline-offset: 2px; }
-.space-general .hex { flex: none; width: 116px; font: 13px var(--font-mono); }
+.space-general .hex { flex: none; width: 116px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); }
 .space-general .hex { letter-spacing: normal; }
 /* The profile's select lies clear over the field's painted shape, its chevron drawn by the field. */
 .space-general .space-select { position: relative; display: flex; align-items: center; padding: 0; }
@@ -60,10 +60,10 @@
 @container (max-width: 440px) { .space-row > .settings-row-main { flex-basis: 100%; } }
 /* The checkouts on the same page: the same tint for each card. */
 .space-page-pane .env-row { background: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
-.page-lede { margin: 0; font-size: 14px; line-height: 1.55; color: var(--ink-2); }
+.page-lede { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); }
 .page-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .page-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; text-align: left;
-  border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: none; color: var(--ink-2); font-size: 13px; }
+  border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: none; color: var(--ink-2); font-size: var(--t-small); }
 .page-row:hover { background: var(--fill-2); }
 /* The TITLE is the row's elastic column — it claims the free space and ellipsises, and everything
    after it packs against the right edge. It used to size to its content while `.page-row-dim` and
@@ -72,7 +72,7 @@
    margin, or none plus a growing title; never two. */
 .page-row > svg { flex: none; }
 .page-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-.page-row-dim { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--ink-3); }
+.page-row-dim { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: var(--t-meta); color: var(--ink-3); }
 .page-row-dim + .page-row-dim { margin-left: 2px; } /* + the row's own 8px gap = the 10px these want */
 /* The Tasks lens's parent-session link (Plan 13 W2): a dim inline link inside the row button. */
 .page-row-link { text-decoration: underline; text-underline-offset: 2px; }
@@ -83,7 +83,7 @@
 .ship-row { cursor: default; }
 .ship-row:hover { background: none; }
 .ship-kind { display: inline-flex; align-items: center; gap: 4px; }
-.ship-sha { font-size: 11px; }
+.ship-sha { font-size: var(--t-micro); }
 .ship-row a { display: inline-flex; align-items: center; gap: 3px; color: var(--accent); text-decoration: none; }
 .ship-row a:hover { text-decoration: underline; }
 /* ——— A space's Sessions page. One-line rows on the canvas, 40px tall: the title is the row's
@@ -96,7 +96,7 @@
 .page:has(.page-rail):has(.page-content[data-wide] .space-sessions) { --page-measure: 1348px; }
 .space-sessions-toolbar .space-sessions-new { margin-left: auto; }
 .space-sessions-count { margin-left: 4px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.space-sessions-head { margin: 20px 0 6px; padding-left: 32px; font-size: 12px; line-height: 16px; font-weight: var(--fw-label); color: var(--ink-2); }
+.space-sessions-head { margin: 20px 0 6px; padding-left: 32px; font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .space-sessions-group:first-of-type .space-sessions-head { margin-top: 6px; }
 .space-sessions-list, .space-sessions-children { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .space-sessions-children { margin-top: 2px; }
@@ -111,17 +111,17 @@
 .space-sessions-open::before { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; }
 .space-sessions-open > svg { flex: none; }
 .space-sessions-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 14px; line-height: 20px; font-weight: var(--fw-medium); color: var(--ink); }
-.space-sessions-row[data-unread] .space-sessions-title { font-weight: var(--fw-title); }
+  font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink); }
+.space-sessions-row[data-unread] .space-sessions-title { font-weight: var(--t-weight-semibold); }
 .space-sessions-row[data-empty] .space-sessions-title { color: var(--ink-2); }
 .space-sessions-snippet { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 13px; line-height: 18px; color: var(--ink-2); }
+  font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 .space-sessions-snippet[data-tone="warning"] { color: var(--orange); }
 .space-sessions-snippet[data-tone="danger"] { color: var(--red); }
 .space-sessions-agents { position: relative; z-index: var(--z-local-overlay); flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px;
-  border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: none; color: var(--ink-2); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
+  border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: none; color: var(--ink-2); font: inherit; font-size: var(--t-small); font-variant-numeric: tabular-nums; }
 .space-sessions-agents:hover { background: var(--fill-2); color: var(--ink); }
-.space-sessions-time { flex: none; width: 64px; text-align: right; font-size: 12px; line-height: 16px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.space-sessions-time { flex: none; width: 64px; text-align: right; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .space-sessions-dot { flex: none; width: 12px; display: grid; place-items: center; }
 /* The time is in the secondary ink: the tertiary measured 3.35:1 on the dark canvas, under the floor
    every ink tier has to clear (design.md, "Quiet text is text"). */

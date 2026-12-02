@@ -42,7 +42,7 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     --travel: 0;
-    --dur-land: var(--dur-instant);
+    --dur-land: 0ms;
     --dur-move: var(--dur-pop);
   }
 }

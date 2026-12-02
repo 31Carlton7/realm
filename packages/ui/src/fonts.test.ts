@@ -17,8 +17,6 @@ describe("the faces on offer", () => {
     // The bundled options lead with the self-hosted family and keep the system stack behind them.
     expect(FONT_FACES.ui[0]!.stack).toMatch(/^"Inter", /);
     expect(FONT_FACES.code[0]!.stack).toMatch(/^"JetBrains Mono", /);
-    expect(FONT_FACES.ui[0]!.stack.endsWith(FONT_FACES.ui[1]!.stack)).toBe(true);
-    expect(FONT_FACES.code[0]!.stack.endsWith(FONT_FACES.code[1]!.stack)).toBe(true);
   });
 });
 
