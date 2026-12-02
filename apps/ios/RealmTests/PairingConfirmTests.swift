@@ -58,6 +58,24 @@ struct PairingConfirmTests {
         #expect(model.pairing == .idle)
     }
 
+    @Test func cancellingReplacementFromSettingsKeepsTheCurrentMacAndSettingsOpen() async {
+        let model = Self.model()
+        let current = PairedMac(macId: "current", macName: "MacBook Pro", relay: URL(string: "wss://relay.example")!,
+                                macKey: Data(count: 32), phoneId: "p", windowId: "w", pairedAt: Date())
+        model.store.pairedMac = current
+        model.settingsShown = true
+
+        model.open(pairingText: Self.link(), keepSettingsOpen: true)
+        #expect(model.confirmingPairLink == Self.link())
+        #expect(model.settingsShown)
+
+        model.confirmingPairLink = nil
+        await Self.settle(model)
+        #expect(model.store.pairedMac == current)
+        #expect(model.pairing == .idle)
+        #expect(model.settingsShown)
+    }
+
     @Test func theConfirmNamesTheMacAndItsRelay() throws {
         let link = try PairingLink.decode(Self.link())
         let first = PairConfirmation(link, replacing: nil)

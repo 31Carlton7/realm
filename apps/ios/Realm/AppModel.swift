@@ -393,15 +393,14 @@ final class AppModel {
 
     /// A link from outside the app could name anyone's Mac, so a new Mac is always asked about. The
     /// scanner reads the person's own Mac's screen, and asks only before it replaces another Mac.
-    func open(pairingText text: String, fromScanner: Bool = false) {
+    func open(pairingText text: String, fromScanner: Bool = false, keepSettingsOpen: Bool = false) {
         guard let link = try? PairingLink.decode(text) else {
             show(toast: "That is not a Realm pairing link.")
             return
         }
         if let paired = store.pairedMac {
             if paired.macId == link.macId && paired.windowId == link.windowId { return }
-            // Settings makes way: what comes next is asked over Home.
-            settingsShown = false
+            if !keepSettingsOpen { settingsShown = false }
         }
         let newMac = store.pairedMac?.macId != link.macId
         if newMac && (!fromScanner || store.pairedMac != nil) {
