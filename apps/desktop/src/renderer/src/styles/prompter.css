@@ -825,14 +825,10 @@
 }
 
 /* Only the tray next to the composer tucks under its edge. */
-.composer-wait { display: flex; flex-direction: column; }
-.composer-wait:has(> .delegation-wait:last-child[data-expanded]) {
-  margin-block-end: calc(-1 * var(--composer-gap));
-}
+.composer-wait { display: flex; flex-direction: column; gap: 6px; }
 .composer-wait-queue:empty { display: none; }
 .composer-wait-queue { display: flex; flex-direction: column; }
 .composer-wait > .delegation-wait { margin-inline: 16px; }
-.composer-wait > .delegation-wait + .delegation-wait { margin-block-start: 6px; }
 
 .delegation-wait {
   position: relative;
@@ -1000,7 +996,7 @@
   box-shadow: var(--shadow-raised);
   border-radius: var(--r-pill);
 }
-.deferred-prompt-pill > svg { flex: none; color: var(--accent); }
+.deferred-prompt-pill svg { flex: none; color: var(--accent); }
 .deferred-prompt-text {
   min-width: 0;
   padding: 0;

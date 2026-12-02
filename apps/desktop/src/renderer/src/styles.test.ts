@@ -3457,7 +3457,7 @@ describe("squircle surfaces", () => {
  *  in the composited window is cards-live.mjs's to measure; this pins what the stylesheet promises. */
 describe("one card", () => {
   /** The card family. A new card joins it here, or the fill check below names it. */
-  const CARDS = [".delegation-group", ".subagent-card", ".subagent-view-result", ".subagent-view-brief",
+  const CARDS = [".subagent-card", ".subagent-view-result", ".subagent-view-brief",
     ".edit-summary", ".permission-card", ".question-card", ".question-answered", ".plan-card", ".plan-decision", ".app-view-request",
     ".settings-row", ".sched-card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader",
     ".stat-tile", ".usage-card", ".usage-figures", ".plan-account", ".market-card", ".tm-card", ".machine-route", ".sim-device"];
@@ -3469,7 +3469,7 @@ describe("one card", () => {
 
   it("draws no edge round any card, at rest", () => {
     // THE MUTANT: a hairline border, or the ring of the old card stack, put back on any one of them.
-    for (const sel of CARDS) expect(bodiesFor(sel).join(" "), sel).not.toMatch(EDGE);
+    for (const sel of [".delegation-group", ...CARDS]) expect(bodiesFor(sel).join(" "), sel).not.toMatch(EDGE);
   });
 
   it("gives each card its depth and the card's curve, declared for the Chromium that will draw it", () => {
@@ -3496,6 +3496,15 @@ describe("one card", () => {
     }
     const shared = bodiesFor(":root[data-squircle] .subagent-card").join(" ");
     expect(shared).toContain("box-shadow: var(--card-lift)");
+  });
+
+  it("draws the delegation results on the mockup's native curve", () => {
+    const card = bodiesFor(".delegation-group").join(" ");
+    expect(card).toContain("border-radius: var(--sq-lg)");
+    expect(card).toContain("corner-shape: superellipse(var(--sq-k))");
+    expect(card).toContain("background: var(--fill-1)");
+    expect(card).not.toContain("box-shadow");
+    expect(RULES.some(({ selectors }) => selectors.includes(":root[data-squircle] .delegation-group"))).toBe(false);
   });
 
   it("fits the box of a painted card to the card rung", () => {
