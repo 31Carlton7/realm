@@ -23,11 +23,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--composer-gap);
-  letter-spacing: normal;
+  letter-spacing: var(--t-tracking-body);
   margin-block-end: max(var(--composer-dock-inset), env(safe-area-inset-bottom));
   transition-timing-function: var(--spring-smooth);
 }
-:root[data-theme="realm"][data-mode="light"] .composer-dock[data-layout="lifted"] {
+:root[data-mode="light"]:is([data-theme="realm"], [data-theme="codex"]) .composer-dock[data-layout="lifted"] {
   --composer-chip-fill: color-mix(in srgb, var(--ink) 6.5%, transparent);
 }
 /* A peek's stand-in for the prompter (W11b): one quiet row on the prompter's column, what the tab is
@@ -35,7 +35,7 @@
    stood would read as one waiting to be clicked into. */
 .peek-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   width: min(var(--prompter-w), 100% - 48px); margin: 8px auto 12px; }
-.peek-where { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; color: var(--ink-2); }
+.peek-where { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--t-small); color: var(--ink-2); }
 .peek-where > svg { flex: none; }
 .peek-where-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .peek-bar .btn { flex: none; }
@@ -59,9 +59,9 @@
   align-items: center;
   justify-content: center;
   margin-block-end: calc(var(--r-xl) - var(--composer-gap));
-  font-size: 22px;
-  line-height: 28px;
-  font-weight: var(--fw-strong);
+  font-size: var(--t-title);
+  line-height: var(--t-title-line);
+  font-weight: var(--t-weight-semibold);
   text-align: center;
   color: var(--ink);
 }
@@ -138,7 +138,7 @@
    served at all, which outranks what is already waiting to go. Wears the attachment note's shape
    rather than a card — it is one sentence, and a bordered box for it would shout. */
 .composer-limit { display: flex; align-items: baseline; gap: 5px; margin: 0; padding: 10px 12px 0;
-  font-size: 12px; line-height: 1.45; color: var(--orange); }
+  font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--orange); }
 .composer-limit[data-alert="exceeded"] { color: var(--red); }
 
 /* Row 0 — the queue: messages typed during a turn that are waiting for it to end. Above the
@@ -153,9 +153,9 @@
 .composer-queue { margin: 0 12px; padding: 10px 0 8px; border-bottom: var(--hairline-w) solid var(--line);
   animation: rl-fade-in var(--dur-enter) var(--ease-out-strong); }
 .composer-queue .queue-head { display: flex; align-items: center; gap: 6px; min-width: 0; height: 22px; padding: 0 2px 0 4px;
-  font-size: 12px; line-height: 16px; color: var(--ink-2); }
+  font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .composer-queue .queue-head-glyph { flex: none; color: var(--ink-3); }
-.composer-queue .queue-head-title { flex: none; font-weight: var(--fw-label); color: var(--ink); }
+.composer-queue .queue-head-title { flex: none; font-weight: var(--t-weight-medium); color: var(--ink); }
 .composer-queue :is(.queue-head-when, .queue-head-next) { display: flex; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-queue .queue-head-next { display: block; flex: 1; }
 .composer-queue .queue-head-sep { color: var(--ink-3); margin-right: 6px; }
@@ -163,7 +163,7 @@
 .composer-queue .queue-head-held { flex: none; color: var(--ink-3); white-space: nowrap; }
 /* Show all / Show less: a word and its chevron at the head's far end, never a second header. */
 .composer-queue .queue-fold { flex: none; display: flex; align-items: center; gap: 3px; margin-left: auto; height: 22px; padding: 0 6px 0 8px;
-  border: 0; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: transparent; font: inherit; font-size: 12px; color: var(--ink-2);
+  border: 0; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: transparent; font: inherit; font-size: var(--t-meta); color: var(--ink-2);
   transition: background var(--dur-hover) var(--ease-out-strong), color var(--dur-hover) var(--ease-out-strong); }
 .composer-queue .queue-fold:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); transition-duration: 0s; }
 .composer-queue .queue-fold:disabled { opacity: .45; }
@@ -201,7 +201,7 @@
    — all of it: it is the user's own message, and they asked. A button, so the keyboard reaches it and ⌥↑ / ⌥↓ have a place
    in the row to start from. */
 .composer-queue-item .queue-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
-  margin: 0; padding: 0; border: 0; background: none; text-align: left; font: inherit; font-size: 13px; line-height: 18px;
+  margin: 0; padding: 0; border: 0; background: none; text-align: left; font: inherit; font-size: var(--t-small); line-height: var(--t-small-line);
   color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--r-xs); }
 .composer-queue-item .queue-text[data-long] { display: block; -webkit-line-clamp: none; }
 .composer-queue-item .queue-text:hover { color: var(--ink); }
@@ -211,12 +211,12 @@
 /* The model, level or fast mode the message runs on where the session has moved off them since it
    was queued: the held line's rung in the message's own ink, one line, and the first thing in the row
    to give way — it ends in an ellipsis rather than taking width from the words or the actions. */
-.composer-queue-item .queue-runs { display: flex; min-width: 0; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.composer-queue-item .queue-runs { display: flex; min-width: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .composer-queue-item .queue-runs > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Says why Send now is off — the message is being written, not waiting — and, for the field open
    here, the two keys that close it. */
-.composer-queue-item .queue-held { display: flex; align-items: center; gap: 5px; font-size: 12px; line-height: 16px; color: var(--ink-3); }
+.composer-queue-item .queue-held { display: flex; align-items: center; gap: 5px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
 .composer-queue-item[data-editing] .queue-held { color: var(--ink-2); }
 .composer-queue-item .queue-held-keys { color: var(--ink-3); }
 
@@ -225,7 +225,7 @@
 .composer-queue-item .queue-files { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 0; padding: 0; list-style: none; }
 .composer-queue-item .queue-file { display: inline-flex; align-items: center; gap: 6px; max-width: 200px; min-width: 0;
   padding: 2px 8px 2px 2px; --btn-h: 24px; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
-  background: var(--fill-2); box-shadow: var(--shadow-hairline); font-size: 12px; line-height: 16px; color: var(--ink-2); }
+  background: var(--fill-2); box-shadow: var(--shadow-hairline); font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .composer-queue-item .queue-file .attach-tile { --attach-tile: 20px; }
 .composer-queue-item .queue-file :is(.attach-ext, .attach-tip) { display: none; }
 .composer-queue-item .queue-file .attach-glyph, .composer-queue-item .queue-file .attach-glyph img { width: 12px; height: 12px; }
@@ -246,7 +246,7 @@
   color: var(--ink-3); transition: background var(--dur-hover) var(--ease-out-strong), color var(--dur-hover) var(--ease-out-strong); }
 .composer-queue-item .queue-icon:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); transition-duration: 0s; }
 .composer-queue-item .queue-send { flex: none; display: flex; align-items: center; height: 22px; padding: 0 8px; border: 0; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
-  background: transparent; color: var(--ink-2); font-size: 12px; font-weight: var(--fw-label);
+  background: transparent; color: var(--ink-2); font-size: var(--t-meta); font-weight: var(--t-weight-medium);
   transition: background var(--dur-hover) var(--ease-out-strong), color var(--dur-hover) var(--ease-out-strong); }
 .composer-queue-item .queue-send:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); transition-duration: 0s; }
 .composer-queue-item .queue-send-glyph { display: none; }
@@ -271,7 +271,7 @@
    text still would grow the row's held fill past the head's edge. */
 .composer-queue-item .queue-edit { min-width: 0; margin: -2px 0 0 -2px; padding: 2px 6px; resize: none;
   field-sizing: content; min-height: 22px; max-height: calc(6 * 18px + 4px);
-  font: inherit; font-size: 13px; line-height: 18px; color: var(--ink);
+  font: inherit; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink);
   background: var(--fill-1); border: 0; border-radius: var(--r-xs); /* concentric with the row's 2px inset */
   box-shadow: var(--shadow-hairline); outline: none; }
 /* Focused, it is a field like the others: their ring, not a hairline in the accent. */
@@ -289,7 +289,7 @@
 .composer-refs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 10px 16px 0; list-style: none; }
 .composer-ref { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; min-width: 0;
   padding: 4px 4px 4px 8px; --btn-h: 26px; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
-  background: var(--fill-2); box-shadow: var(--shadow-hairline); font-size: 12px; color: var(--ink); }
+  background: var(--fill-2); box-shadow: var(--shadow-hairline); font-size: var(--t-meta); color: var(--ink); }
 /* The agent's own mark in the agent's own colour — a session is recognised by which agent is running
    it before anyone reads the title. `flex: none` so the title is what truncates, never the mark. */
 .composer-ref-mark { flex: none; }
@@ -352,7 +352,7 @@
  * 8px glyph is what makes small type on a photograph read as pasted on; a glow in the type's own
  * colour is the one that reads as the type being lit rather than laid over. */
 .attach-ext { position: absolute; left: 0; right: 0; bottom: 0; padding: 7px 2px 1px; text-align: center;
-  font-size: 8px; line-height: 1.25; font-weight: var(--fw-title); letter-spacing: .02em; text-transform: uppercase;
+  font-size: var(--t-micro); line-height: var(--t-micro-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-micro); text-transform: uppercase;
   color: var(--ink-2);
   background: linear-gradient(to top, color-mix(in srgb, var(--fill-1) 88%, transparent), transparent);
   text-shadow: 0 0 4px color-mix(in srgb, currentColor 38%, transparent); }
@@ -373,8 +373,8 @@
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--tooltip-bg); color: var(--tooltip-fg);
   box-shadow: var(--shadow-float); pointer-events: none; opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-out-strong), transform var(--dur-fast) var(--ease-out-strong); }
-.attach-tip-name { font-size: 12px; line-height: 1.35; font-weight: var(--fw-medium); overflow-wrap: anywhere; }
-.attach-tip-detail { font-size: 11px; line-height: 1.35; color: var(--tooltip-muted); }
+.attach-tip-name { font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); overflow-wrap: anywhere; }
+.attach-tip-detail { font-size: var(--t-micro); line-height: var(--t-micro-line); color: var(--tooltip-muted); }
 .attach-tile:hover .attach-tip, .attach-tile:focus-within .attach-tip {
   opacity: 1; transform: translateX(-50%) translateY(0); }
 /* Remove rides the corner and only exists while the pointer is on the tile — at rest the tile is the
@@ -400,9 +400,9 @@
 .attach-card-mark { flex: none; display: grid; place-items: center; }
 .attach-card-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .attach-card-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 13px; line-height: 16px; font-weight: var(--fw-medium); color: var(--ink); }
+  font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-medium); color: var(--ink); }
 .attach-card-kind { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 12px; line-height: 16px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 /* Remove hangs off the card's corner rather than inside it: inside, it would sit on the name. */
 .attach-tile[data-layout="card"] .attach-remove { top: -6px; right: -6px; }
 /* A file this agent will discard says so on the card's own edge, as the square's well does. */
@@ -418,7 +418,7 @@
 /* No flex `gap`. The sentence carries a real trailing space for what is read and copied
    (Composer.tsx), but a flex item drops the space at its end from what is drawn, so the names take a
    space's width of margin instead. The glyph keeps its separation as a margin of its own. */
-.composer-attach-note { display: flex; align-items: baseline; margin: 6px 0 0; padding: 0 12px; font-size: 11px; line-height: 1.45; color: var(--ink-3); }
+.composer-attach-note { display: flex; align-items: baseline; margin: 6px 0 0; padding: 0 12px; font-size: var(--t-micro); line-height: var(--t-micro-line); color: var(--ink-3); }
 .composer-attach-note[data-disposition="ignored"] { color: var(--orange); }
 .composer-attach-note .attach-note-glyph { flex: none; align-self: center; margin-right: 5px; }
 /* The sentence keeps its line and the file names take what is left: the names are the part of
@@ -430,12 +430,12 @@
 .composer-attach-note .composer-mention-allow { flex: none; align-self: center; margin-left: 8px; white-space: nowrap; }
 /* The names a person picked, in the interface face: a file's name here is what they called it, not a
    path to type, and mono beside the sentence read as two kinds of text on one line. */
-.composer-attach-note .attach-note-files { color: var(--ink-3); font-size: 11px;
+.composer-attach-note .attach-note-files { color: var(--ink-3); font-size: var(--t-micro);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* After a clean-up, the one way back to exactly what was heard, on the note's own quiet line:
    "Cleaned · Undo", and a × to put it away. It goes the moment the draft is edited or sent. */
 .composer-dictation-note { align-items: center; gap: 4px; padding: 0 16px; }
-.composer-dictation-note .composer-dictation-undo { --btn-h: 20px; padding: 0 5px; font-size: 11px; }
+.composer-dictation-note .composer-dictation-undo { --btn-h: 20px; padding: 0 5px; font-size: var(--t-micro); }
 .composer-dictation-note .composer-dictation-dismiss { width: 16px; height: 16px; margin-left: 2px; }
 
 /* Row 2 — input: 15px/1.55 (Ara refresh §1: placeholder and prose read at 15), 16px inline padding
@@ -460,15 +460,16 @@
      is the thing the card exists for. Declared HERE, on the box, and on neither layer: the mirror,
      the textarea and the hint all take `font: inherit`, so a weight on one of them alone would be the
      glyph drift this block forbids, and on the box they cannot disagree. */
-  font-weight: var(--fw-medium); }
+  font-size: var(--t-read); line-height: calc(var(--t-read-line) + 1em * var(--lh-shift));
+  font-weight: var(--t-weight-medium); }
 /* EVERY metric here must equal .composer-input's below — font, size, line-height, padding, wrapping —
    or the painted glyphs slide off the caret sitting above them. `pre-wrap` + `break-word` is exactly
    the UA's own textarea wrapping. Runs may change colour, background and underline, and nothing else
    (a word being dictated also fades in: see `.ch-heard`). */
 .composer-highlight { position: absolute; inset: 0; overflow: hidden; pointer-events: none;
-  font: inherit; font-size: 15px; line-height: calc(1.55 + var(--lh-shift)); padding: 14px 16px 10px;
+  font: inherit; padding: 14px 16px 10px;
   white-space: pre-wrap; overflow-wrap: break-word; color: var(--ink); }
-.composer-input { border: none; outline: none; resize: none; background: transparent; color: transparent; font: inherit; font-size: 15px; line-height: calc(1.55 + var(--lh-shift)); padding: 14px 16px 10px; min-height: 44px; max-height: 186px; field-sizing: content; caret-color: var(--caret); position: relative; z-index: var(--z-local-overlay); }
+.composer-input { border: none; outline: none; resize: none; background: transparent; color: transparent; font: inherit; padding: 14px 16px 10px; min-height: 44px; max-height: 186px; field-sizing: content; caret-color: var(--caret); position: relative; z-index: var(--z-local-overlay); }
 /* The glyphs are the mirror's job. `-webkit-text-fill-color` is what actually hides them in Chromium;
    `color` alone still paints the text on some platforms. The placeholder has to opt back IN, since it
    has no mirror behind it — the mirror is empty in exactly the state the placeholder shows. */
@@ -480,7 +481,7 @@
    on purpose: pressing ⇥ is the gesture, and a click here must still just place the caret. */
 .composer-hint { position: absolute; inset: 0; overflow: hidden; pointer-events: none;
   display: flex; align-items: baseline; gap: 8px;
-  font: inherit; font-size: 15px; line-height: calc(1.55 + var(--lh-shift)); padding: 14px 16px 10px; color: var(--ink-3); }
+  font: inherit; padding: 14px 16px 10px; color: var(--ink-3); }
 .composer-hint-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-hint kbd { flex: none; padding: 1px 5px; border: var(--hairline-w) solid var(--line-strong); border-radius: var(--r-xs); color: var(--ink-3); }
 /* No scrollbar past the 10-line cap: a classic (non-overlay) scrollbar takes width from the textarea's
@@ -605,8 +606,8 @@
   box-shadow: var(--shadow-raised);
   color: var(--ink-2);
   font: inherit;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--t-small);
+  line-height: var(--t-small-line);
   white-space: nowrap;
 }
 .composer-status > :is(svg, .spinner) { flex: none; }
@@ -620,9 +621,9 @@
   height: 22px;
   padding: 0 8px;
   margin-right: -9px;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: var(--fw-label);
+  font-size: var(--t-meta);
+  line-height: var(--t-meta-line);
+  font-weight: var(--t-weight-medium);
   color: var(--ink);
   background: var(--composer-chip-fill);
   box-shadow: var(--shadow-control);
@@ -668,13 +669,11 @@
 
 .composer-dock[data-layout="lifted"] .composer-editor {
   --composer-text-top: 14px;
-  font-weight: var(--fw-label);
   mask-image: linear-gradient(to bottom, transparent, #000 var(--composer-text-top), #000 calc(100% - 4px), transparent);
 }
 .composer-dock[data-layout="lifted"] .composer-attachments { padding: 12px 12px 0; }
 .composer-dock[data-layout="lifted"] .composer-attachments ~ .composer-editor { --composer-text-top: 10px; }
 .composer-dock[data-layout="lifted"] :is(.composer-highlight, .composer-input, .composer-hint) {
-  line-height: calc(24px + 15px * var(--lh-shift, 0));
   padding: var(--composer-text-top) 18px 4px;
 }
 .composer-dock[data-layout="lifted"] .composer-hint { align-items: center; }
@@ -688,8 +687,8 @@
   border: 0;
   background: var(--composer-chip-fill);
   color: var(--ink-2);
-  font: var(--fw-label) 11px/14px var(--font-ui);
-  letter-spacing: 0.01em;
+  font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui);
+  letter-spacing: var(--t-tracking-micro);
 }
 .session-pane .composer-dock[data-layout="lifted"] .composer-input { min-height: 0; }
 .composer-dock[data-layout="lifted"] .composer-bar {
@@ -706,9 +705,9 @@
 .composer-dock[data-layout="lifted"] .composer-dictate[aria-pressed="false"] { grid-template-columns: minmax(0, 1fr); }
 .composer-dock[data-layout="lifted"] .composer-bar .ghost-chip {
   gap: 6px;
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: var(--fw-body);
+  font-size: var(--t-body);
+  line-height: var(--t-body-line);
+  font-weight: var(--t-weight-regular);
 }
 .composer-dock[data-layout="lifted"] .model-chip :is(.chip-effort, .chip-caret) { color: inherit; }
 .composer-dock[data-layout="lifted"] .model-chip .chip-caret { width: 14px; height: 14px; }
@@ -720,7 +719,7 @@
   background: var(--accent-fill);
   color: var(--on-accent);
 }
-:root[data-theme="realm"] .composer-dock[data-layout="lifted"] .composer-send[data-state="send"] { color: var(--on-media); }
+:root:is([data-theme="realm"], [data-theme="codex"]) .composer-dock[data-layout="lifted"] .composer-send[data-state="send"] { color: var(--on-media); }
 .composer-dock[data-layout="lifted"] :is(.composer-attach, .composer-send, .composer-status, .ghost-chip) svg [stroke-width] {
   stroke-width: 1.5;
 }
@@ -744,9 +743,9 @@
   height: 24px;
   gap: 6px;
   padding: 0 6px;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: var(--fw-body);
+  font-size: var(--t-meta);
+  line-height: var(--t-meta-line);
+  font-weight: var(--t-weight-regular);
   color: var(--ink-2);
   max-width: 260px;
 }
