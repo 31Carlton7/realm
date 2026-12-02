@@ -4,8 +4,8 @@ import { sessionEvent } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, session } from "../../state/store.test-fakes";
 import { SessionPane } from "./SessionPane";
-import { reduceAll } from "./transcript-model";
-import { SETTLE_MS } from "../scroll-memory";
+import { reduceAll, reduceTranscript } from "./transcript-model";
+import { forgetAllScroll, SETTLE_MS } from "../scroll-memory";
 
 /**
  * jsdom lays nothing out, so `scrollHeight` and `clientHeight` are 0 on every element and the
@@ -63,6 +63,8 @@ function stageObserver() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  forgetAllScroll();
   for (const k of ["scrollHeight", "clientHeight", "scrollTop"]) {
     delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
   }
@@ -109,28 +111,113 @@ describe("stick-to-bottom", () => {
     expect(scroller.top).toBe(1200);
   });
 
-  it("sending goes to the bottom even from halfway up, and stays there until the message lands", async () => {
-    const scroller = stageTranscript({ height: 4000, view: 600 });
-    const { api, store } = await mountPane();
-    const sent: string[] = [];
-    api.sendMessage = async (_id, text) => { sent.push(text); };
+});
 
-    scroller.readerScrollsTo(1200);
-    fireEvent.change(box(), { target: { value: "and what about the server" } });
-    fireEvent.keyDown(box(), { key: "Enter" });
+describe("sending from the session pane", () => {
+  const prompt = "and what about the server";
+  const echo = (store: Awaited<ReturnType<typeof mountPane>>["store"]) => {
+    const t = store.getState().transcripts.se1!.t;
+    store.setState({ transcripts: { se1: { lastSeq: 3,
+      t: reduceTranscript(t, sessionEvent("user_message", { text: prompt, attachments: [] }), false, 3),
+    } } });
+  };
 
-    await waitFor(() => expect(sent).toEqual(["and what about the server"]));
-    expect(scroller.top).toBe(4000);
-    expect(screen.queryByRole("button", { name: /New messages/ })).toBeNull();
+  function stageLanding(reduced = false) {
+    const scroller = stageTranscript({ height: 4000, view: 600, clamp: true });
+    const frames = new Map<number, FrameRequestCallback>();
+    let frameId = 0;
+    let progress = 0;
+    let rowTop = 3850;
+    const timed = vi.fn();
+    const style = document.createElement("style");
+    style.textContent = ".transcript { padding-bottom: 72px; --dur-land: 360ms; --ease-land: cubic-bezier(0.22, 1, 0.36, 1); }";
+    document.head.append(style);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.matches(".transcript > [aria-hidden]")) return DOMRect.fromRect({ y: 3928 - scroller.top });
+      if (this.matches(".msg-user-row")) return DOMRect.fromRect({ y: rowTop - scroller.top, height: 50 });
+      return DOMRect.fromRect();
+    });
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: reduced && query.includes("prefers-reduced-motion"), addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => { frames.set(++frameId, cb); return frameId; });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+    vi.stubGlobal("KeyframeEffect", class {
+      constructor(_target: unknown, _frames: unknown, options: KeyframeEffectOptions) { timed(options); }
+      getComputedTiming() { return { progress }; }
+    });
+    vi.stubGlobal("Animation", class { play() {} cancel() {} });
+    return { scroller, timed, style, moveRowBy(delta: number) { rowTop += delta; }, frame(at: number) {
+      progress = at;
+      const callbacks = [...frames.values()];
+      frames.clear();
+      act(() => { for (const cb of callbacks) cb(at * 360); });
+    } };
+  }
 
-    // The send is a round trip: the block itself only exists once the server has echoed it back, and
-    // the pin has to still be in force then — the pill here would mean the user was shown a notice
-    // about their own message.
-    arrives(store, "the server is a Fastify app");
-    await waitFor(() => expect(scroller.top).toBe(4000));
-    expect(screen.queryByRole("button", { name: /New messages/ })).toBeNull();
+  it("shows the prompt before the echo, then holds it while the response grows", async () => {
+    const { scroller, timed, style, frame } = stageLanding();
+    try {
+      const { api, store } = await mountPane();
+      let finish!: () => void;
+      api.sendMessage = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+      scroller.readerScrollsTo(1200);
+      fireEvent.change(box(), { target: { value: prompt } });
+      fireEvent.keyDown(box(), { key: "Enter" });
+
+      expect(api.sendMessage).toHaveBeenCalledOnce();
+      const row = screen.getByText(prompt).closest(".msg-user-row");
+      expect(row).toHaveAttribute("data-land");
+      expect(scroller.top).toBe(3372);
+      expect(timed).toHaveBeenCalledWith(expect.objectContaining({ duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }));
+      scroller.contentGrowsTo(4430);
+      frame(0.5);
+      expect(scroller.top).toBe(3601);
+      await act(async () => {
+        echo(store);
+        finish();
+      });
+      expect(screen.getByText(prompt).closest(".msg-user-row")).toBe(row);
+      expect(timed).toHaveBeenCalledOnce();
+      frame(1);
+      expect(scroller.top).toBe(3830);
+
+      act(() => {
+        const t = store.getState().transcripts.se1!.t;
+        store.setState({ transcripts: { se1: { lastSeq: 4,
+          t: reduceTranscript(t, sessionEvent("assistant_text", { messageId: "m2", text: "the server is a Fastify app" }), false, 4),
+        } } });
+      });
+      expect(screen.getByText("the server is a Fastify app")).toBeInTheDocument();
+      expect(scroller.top).toBe(3830);
+      expect(screen.queryByRole("button", { name: /New messages/ })).toBeNull();
+    } finally { style.remove(); }
   });
 
+  it("jumps with reduced motion and restores that exact offset with room after remount", async () => {
+    const { scroller, timed, style, moveRowBy } = stageLanding(true);
+    try {
+      const { api, store, unmount } = await mountPane();
+      api.sendMessage = async () => {
+        echo(store);
+      };
+      scroller.contentGrowsTo(4430);
+      fireEvent.change(box(), { target: { value: prompt } });
+      await act(async () => { fireEvent.keyDown(box(), { key: "Enter" }); });
+
+      expect(scroller.top).toBe(3830);
+      expect(timed).not.toHaveBeenCalled();
+      moveRowBy(-24);
+      act(() => store.setState({ sessionStatus: { se1: "running" } }));
+      expect(scroller.top).toBe(3806);
+      unmount();
+      scroller.reborn();
+      render(pane(store));
+
+      expect(scroller.top).toBe(3806);
+      expect(screen.getByText(prompt).closest(".msg-user-row")).not.toHaveAttribute("data-land");
+      expect(screen.getByRole("log").lastElementChild).toHaveStyle({ height: "406px" });
+      expect(screen.queryByRole("button", { name: /New messages/ })).toBeNull();
+    } finally { style.remove(); }
+  });
 });
 
 /**
