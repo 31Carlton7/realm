@@ -55,7 +55,7 @@ struct PairView: View {
     private var welcome: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: Spacing.twenty) {
                     Image("RealmMarkShaded")
                         .resizable()
                         .scaledToFit()
@@ -89,13 +89,13 @@ struct PairView: View {
                             .foregroundStyle(Tone.failed.agentColor)
                     }
                     .font(.subheadline.weight(.medium))
-                    .padding(Radius.cardPadding)
+                    .padding(Spacing.sixteen)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .surface()
                     .transition(.opacity)
                 }
                 if let cameraProblem {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: Spacing.eight) {
                         Text(cameraProblem)
                             .font(.subheadline)
                             .foregroundStyle(Palette.ink2)
@@ -205,7 +205,7 @@ private struct Step: View {
     @ScaledMetric(relativeTo: .body) private var disc: CGFloat = 28
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.sixteen) {
             Text("\(number)")
                 .font(.subheadline.weight(.bold))
                 .monospacedDigit()
@@ -248,9 +248,9 @@ private struct ConfirmOnMac: View {
     @State private var arrived = false
 
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: Spacing.twenty) {
             Image(systemName: "laptopcomputer.and.iphone")
-                .font(.system(size: 64, weight: .light))
+                .font(.title.weight(.light))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(Palette.accent)
                 .symbolEffect(.bounce, value: arrived)
@@ -362,8 +362,8 @@ struct ScannerScreen: View {
                     .font(.body.weight(.medium))
                     .foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 14)
+                    .padding(.horizontal, Spacing.twenty)
+                    .padding(.vertical, Spacing.sixteen)
                     .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
                     .floatingLift()
                     .contentTransition(.opacity)

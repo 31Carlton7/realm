@@ -417,7 +417,7 @@ private struct ReviewDrafts: View {
                         .foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(Radius.cardPadding)
+                .padding(Spacing.sixteen)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .surface()
             }
@@ -450,7 +450,7 @@ private struct ReviewItemView: View {
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
             }
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Spacing.sixteen) {
                 if !item.body.isEmpty {
                     MarkdownView(item.body)
                         .environment(\.proseGround, .card)
@@ -459,7 +459,7 @@ private struct ReviewItemView: View {
                     ReviewPictures(files: item.files, reviewId: reviewId)
                 }
             }
-            .padding(Radius.cardPadding)
+            .padding(Spacing.sixteen)
             .frame(maxWidth: .infinity, alignment: .leading)
             .surface()
         }
@@ -581,10 +581,10 @@ private struct DecisionDock: View {
             }
             .buttonStyle(InkButtonStyle())
             ViewThatFits(in: .horizontal) {
-                EqualWidths(spacing: 10) {
+                EqualWidths(spacing: Spacing.eight) {
                     secondary
                 }
-                VStack(spacing: 10) {
+                VStack(spacing: Spacing.eight) {
                     secondary
                 }
             }
@@ -593,7 +593,7 @@ private struct DecisionDock: View {
         .buttonBorderShape(.capsule)
         .font(.body.weight(.semibold))
         .disabled(deciding)
-        .padding(Radius.cardPadding)
+        .padding(Spacing.sixteen)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
         .floatingLift(floating)

@@ -29,7 +29,7 @@ struct GoalSheet: View {
             ScrollView {
                 if let goal = model.store.transcript(sessionId).goal {
                     VStack(alignment: .leading, spacing: 16) {
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: Spacing.eight) {
                             Label(goal.status.label, systemImage: goal.status.symbol)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(goal.status.tone.agentColor)
@@ -46,7 +46,7 @@ struct GoalSheet: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
-                        .padding(Radius.cardPadding)
+                        .padding(Spacing.sixteen)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .surface()
                         GoalHistory(goal: goal)
@@ -99,7 +99,7 @@ private struct GoalHistory: View {
             Divider().overlay(Palette.divider)
             line("Last changed", Ago.text(goal.updatedAt, now: Date()))
         }
-        .padding(.horizontal, Radius.cardPadding)
+        .padding(.horizontal, Spacing.sixteen)
         .surface()
     }
 
@@ -110,7 +110,7 @@ private struct GoalHistory: View {
             Text(value).foregroundStyle(Palette.ink).monospacedDigit()
         }
         .font(.subheadline)
-        .padding(.vertical, 11)
+        .padding(.vertical, Spacing.twelve)
         .accessibilityElement(children: .combine)
     }
 }
@@ -124,7 +124,7 @@ private struct GoalControls: View {
     let edit: () -> Void
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: Spacing.eight) {
             if goal.status == .active {
                 control(.pause, "Pause", "pause.fill")
             }
@@ -188,7 +188,7 @@ struct TodoLine: View {
 
     var body: some View {
         // A spinner has no baseline of its own, and would sit below the words on theirs.
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: Spacing.eight) {
             Group {
                 switch item.status {
                 case .inProgress: ProgressView().controlSize(.mini)
@@ -204,7 +204,7 @@ struct TodoLine: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.footnote)
-        .padding(.vertical, 5)
+        .padding(.vertical, Spacing.four)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(item.content), \(Self.spokenState(item.status))")
     }
@@ -227,7 +227,7 @@ struct GoalTurnLine: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 5) {
+            HStack(spacing: Spacing.four) {
                 Image(systemName: "target")
                 Text(text)
                 if prompt != nil {
@@ -271,7 +271,7 @@ struct RowGoal: View {
     var body: some View {
         HStack(spacing: 6) {
             if dotted { Text("·").foregroundStyle(Palette.ink2) }
-            HStack(spacing: 3) {
+            HStack(spacing: Spacing.four) {
                 Image(systemName: goal.status == .blocked ? GoalStatus.blocked.symbol : "target")
                     .font(.caption)
                 Text(goal.status.label)

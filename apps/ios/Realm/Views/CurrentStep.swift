@@ -84,16 +84,16 @@ struct WorkDock: View {
         let now = step != nil || !screens.isEmpty
         if now || goal != nil || plan != nil {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 10) {
+                HStack(spacing: Spacing.eight) {
                     if now { tile(step: step, screens: screens, live: live) }
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: Spacing.four) {
                         if now { headline(step: step, plan: plan, screens: screens, live: live) }
                         if goal != nil || plan != nil { context(goal: goal, plan: plan, alone: !now) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+                .padding(.vertical, Spacing.eight)
                 if planOpen, let plan {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
@@ -101,7 +101,7 @@ struct WorkDock: View {
                                 TodoLine(item: item)
                             }
                         }
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, Spacing.sixteen)
                         .padding(.bottom, 8)
                     }
                     .scrollBounceBehavior(.basedOnSize)
@@ -184,7 +184,7 @@ struct WorkDock: View {
         HStack(spacing: 8) {
             if let goal {
                 Button { goalShown = true } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: Spacing.four) {
                         Image(systemName: goal.status.symbol)
                             .foregroundStyle(goal.status.tone.agentColor)
                         // Pursuing goes without saying while the turn's spinner says it.

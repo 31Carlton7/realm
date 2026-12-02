@@ -244,7 +244,7 @@ private struct GalleryPage: View {
         if let problem {
             EmptyState(file.name, systemImage: FileKind.symbol(file.name), description: problem)
         } else {
-            VStack(spacing: 14) {
+            VStack(spacing: Spacing.sixteen) {
                 Image(systemName: FileKind.symbol(file.name))
                     .font(.title)
                     .symbolRenderingMode(.hierarchical)

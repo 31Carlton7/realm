@@ -63,7 +63,7 @@ struct RequestCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(Radius.cardPadding)
+        .padding(Spacing.sixteen)
         .frame(maxWidth: .infinity, alignment: .leading)
         .surface()
         .environment(\.proseGround, .card)
@@ -185,7 +185,7 @@ private struct RequestSubject: View {
                 }
             }
         case .questions(let questions):
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Spacing.eight) {
                 if let message = request.message, !message.isEmpty {
                     Text(message)
                         .font(.subheadline)
@@ -260,7 +260,7 @@ struct WaitingDock: View {
     }
 
     private func card(_ request: TranscriptRow.Request, session: SessionRow?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.eight) {
             HStack(alignment: .center, spacing: 6) {
                 HStack(spacing: 6) {
                     AgentMark(kind: session?.agent ?? "", mark: session?.agentMark, colored: true, size: 14, relativeTo: .footnote)
@@ -302,7 +302,7 @@ struct WaitingDock: View {
                 actions
             }
         }
-        .padding(Radius.cardPadding)
+        .padding(Spacing.sixteen)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -348,7 +348,7 @@ struct WaitingDock: View {
     /// one the asker suggests is the filled one. Skip, and words of the person's own where the asker
     /// takes them, go on a row under.
     private func oneTap(_ question: Question, request: TranscriptRow.Request) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: Spacing.eight) {
             ForEach(question.options, id: \.label) { option in
                 Button {
                     model.submit(OneTapQuestion.answer(option, to: question, of: request, in: sessionId))
@@ -362,7 +362,7 @@ struct WaitingDock: View {
                 .buttonStyle(ChoiceButtonStyle(suggested: OneTapQuestion.suggests(option, in: question)))
                 .accessibilityHint(option.description ?? "Sends this answer")
             }
-            HStack(spacing: 10) {
+            HStack(spacing: Spacing.eight) {
                 quiet("Skip") { model.answer(.deny, to: request, in: sessionId) }
                 if question.takesText {
                     quiet("Other answer") { answering = true }
@@ -413,12 +413,12 @@ struct AnswerButtons: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            EqualWidths(spacing: 10) {
+            EqualWidths(spacing: Spacing.eight) {
                 declineButton(lines: 1)
                 acceptButton(lines: 1)
             }
             // Stacked, a label still too long for the width wraps.
-            VStack(spacing: 10) {
+            VStack(spacing: Spacing.eight) {
                 acceptButton(lines: nil)
                 declineButton(lines: nil)
             }
@@ -577,7 +577,7 @@ struct QuestionSheet: View {
                 .background(Ground.grouped, in: Capsule())
                 .disabled(!draft.isComplete)
                 .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.vertical, Spacing.eight)
             }
         }
         .presentationDetents([.large])
@@ -744,15 +744,15 @@ struct PlanSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: Spacing.twenty) {
                     if let steps = request.plan?.steps, !steps.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: Spacing.eight) {
                             Text(PlanSteps.progress(steps))
                                 .font(.footnote)
                                 .foregroundStyle(Palette.ink2)
                             PlanSteps(steps: steps)
                         }
-                        .padding(Radius.cardPadding)
+                        .padding(Spacing.sixteen)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .surface()
                     }
@@ -783,7 +783,7 @@ struct PlanSheet: View {
                                   dismiss()
                               })
                 .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.vertical, Spacing.eight)
             }
         }
     }

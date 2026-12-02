@@ -168,7 +168,7 @@ struct FileLine: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, Spacing.four)
         .padding(.top, leadsSection ? Self.fadeRoom : 0)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)

@@ -231,7 +231,7 @@ private struct SavedLine: View {
     var leadsSection = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: Spacing.four) {
             Text(turn.text.isEmpty ? turn.attachments.joined(separator: ", ") : turn.text)
                 .font(.body)
                 .foregroundStyle(Palette.ink)
@@ -242,7 +242,7 @@ private struct SavedLine: View {
                 .foregroundStyle(Palette.ink2)
                 .lineLimit(1)
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, Spacing.four)
         .padding(.top, leadsSection ? FileLine.fadeRoom : 0)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)

@@ -224,7 +224,7 @@ struct ScreenControls: View {
             if let picture {
                 ShareLink(item: Image(uiImage: picture), preview: SharePreview(screen.name, image: Image(uiImage: picture))) {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Palette.ink)
                         .frame(width: 44, height: 44)
                         .background(Fill.card, in: Circle())
@@ -257,7 +257,7 @@ private struct ScreenStage: View {
                 }
                 .font(.footnote)
                 .foregroundStyle(Palette.ink2)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, Spacing.sixteen)
                 .frame(maxWidth: .infinity, minHeight: 40)
                 .accessibilityElement(children: .combine)
                 Rectangle()

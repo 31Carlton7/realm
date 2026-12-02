@@ -74,7 +74,7 @@ struct MemoryFileView: View {
 
     private func reading(_ file: MemoryFile) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: Spacing.twenty) {
                 head(file)
                 properties(file)
                 if let note = file.note {
@@ -248,7 +248,7 @@ private struct MemoryConfirm: View {
                     .accessibilityIdentifier("memory-confirm-go")
             }
         }
-        .padding(14)
+        .padding(Spacing.sixteen)
         .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.menu, style: .continuous))
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
@@ -309,7 +309,7 @@ struct MemoryEditor: View {
                     .textInputAutocapitalization(.never)
                     .scrollContentBackground(.hidden)
                     .focused($focused)
-                    .padding(.horizontal, 11)
+                    .padding(.horizontal, Spacing.twelve)
                     .disabled(saving)
                     .accessibilityIdentifier("memory-editor")
             }

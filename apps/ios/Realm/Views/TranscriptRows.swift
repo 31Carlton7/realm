@@ -89,8 +89,8 @@ struct UserBubble: View {
             Text(findMark?.marked(Self.named(text)) ?? Self.named(text))
                 .font(.body)
                 .foregroundStyle(Palette.ink)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .padding(.horizontal, Spacing.sixteen)
+                .padding(.vertical, Spacing.eight)
                 .background(Fill.bubble, in: RoundedRectangle(cornerRadius: Radius.bubble, style: .continuous))
                 .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: Radius.bubble, style: .continuous))
                 .contextMenu {
@@ -177,7 +177,7 @@ struct OutgoingStatusView: View {
         case .failed(let reason):
             VStack(alignment: alignment, spacing: 8) {
                 label(reason, symbol: "exclamationmark.triangle.fill", tone: .failed)
-                HStack(spacing: 10) {
+                HStack(spacing: Spacing.eight) {
                     Button("Delete", role: .destructive) { model.discard(item) }
                     Button("Try again") { model.retry(item) }
                         .tint(Palette.ink)
@@ -190,7 +190,7 @@ struct OutgoingStatusView: View {
     }
 
     private func label(_ text: String, symbol: String?, tone: Tone) -> some View {
-        HStack(spacing: 5) {
+        HStack(spacing: Spacing.four) {
             if let symbol {
                 Image(systemName: symbol)
             } else {
@@ -351,7 +351,7 @@ struct FoldedWork: View {
             .accessibilityValue(open ? "Open" : "Folded")
             if open {
                 // Under the step's words, as Manus sets a step's work under its title.
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: Spacing.sixteen) {
                     ForEach(TranscriptLayout.items(rows, settled: false)) { item in
                         TranscriptItemView(item: item, sessionId: sessionId, checkpointAfter: checkpointAfter)
                     }
@@ -643,9 +643,9 @@ struct WorkPill<Glyph: View, Label: View>: View {
     @Environment(\.pillPressed) private var pressed
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.eight) {
             glyph
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.eight) {
                 label
             }
             .font(.subheadline.weight(.medium))
@@ -653,8 +653,8 @@ struct WorkPill<Glyph: View, Label: View>: View {
             .lineLimit(1)
             .shimmer(when: running)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.horizontal, Spacing.eight)
+        .padding(.vertical, Spacing.eight)
         .background(pressed ? Palette.hover2 : Fill.pill, in: RoundedRectangle(cornerRadius: Radius.well + 2, style: .continuous))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -890,7 +890,7 @@ struct PlanCard: View {
                     .environment(\.proseGround, .card)
             }
         }
-        .padding(Radius.cardPadding)
+        .padding(Spacing.sixteen)
         .frame(maxWidth: .infinity, alignment: .leading)
         .surface()
     }
@@ -901,9 +901,9 @@ struct PlanSteps: View {
     let steps: [PlanStep]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: Spacing.eight) {
             ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.eight) {
                     Image(systemName: Self.symbol(step.status))
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(Self.tone(step.status).agentColor)
@@ -979,7 +979,7 @@ struct ChangesCard: View {
         return Button {
             reviewing = true
         } label: {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Spacing.eight) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "plusminus")
                         .font(.footnote.weight(.semibold))
@@ -1024,7 +1024,7 @@ struct ChangesCard: View {
                     .padding(.leading, 24)
                 }
             }
-            .padding(Radius.cardPadding)
+            .padding(Spacing.sixteen)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
@@ -1119,7 +1119,7 @@ struct MadeFilesRow: View {
                 .font(.footnote)
                 .foregroundStyle(Palette.ink2)
             ScrollView(.horizontal) {
-                HStack(spacing: 10) {
+                HStack(spacing: Spacing.eight) {
                     ForEach(files, id: \.path) { file in
                         Button {
                             previewing = file
@@ -1289,7 +1289,7 @@ private struct ErrorCard: View {
     let hint: String?
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.eight) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(Tone.failed.agentColor)
             VStack(alignment: .leading, spacing: 4) {
@@ -1304,7 +1304,7 @@ private struct ErrorCard: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(Radius.cardPadding)
+        .padding(Spacing.sixteen)
         .frame(maxWidth: .infinity, alignment: .leading)
         .surface()
         .accessibilityElement(children: .combine)

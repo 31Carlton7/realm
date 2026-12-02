@@ -164,7 +164,7 @@ private struct StatePill: View {
         Label(state.word, systemImage: state.symbol)
             .font(.caption.weight(.semibold))
             .foregroundStyle(Palette.ink)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, Spacing.eight)
             .padding(.vertical, 4)
             .background(Palette.mark, in: Capsule())
     }
@@ -200,7 +200,7 @@ private struct CheckRow: View {
 
     var body: some View {
         let failed = check.state == "failure"
-        HStack(spacing: 10) {
+        HStack(spacing: Spacing.eight) {
             Image(systemName: Self.symbol(check.state))
                 .foregroundStyle(failed ? Tone.failed.agentColor : Palette.ink3)
                 .frame(width: 24)

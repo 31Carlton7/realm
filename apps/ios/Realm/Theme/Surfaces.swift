@@ -10,8 +10,6 @@ enum Radius {
     static let row: CGFloat = 14
     /// A well inside a card: a command, a tool's output.
     static let well: CGFloat = 6
-    /// The padding between a card's edge and a well inside it.
-    static let cardPadding: CGFloat = 14
     /// A request, a run of tool calls, a fenced block, a table: panels the eye rests in.
     static let card: CGFloat = 20
     /// What the person sent.
@@ -31,7 +29,10 @@ enum Spacing {
     static let eight: CGFloat = 8
     static let twelve: CGFloat = 12
     static let sixteen: CGFloat = 16
+    static let twenty: CGFloat = 20
     static let twentyFour: CGFloat = 24
+    static let thirtyTwo: CGFloat = 32
+    static let fortyEight: CGFloat = 48
 }
 
 /// The grounds things stand on. Both faces keep one depth order — the ground, then a card a step

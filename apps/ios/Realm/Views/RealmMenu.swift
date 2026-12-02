@@ -313,7 +313,7 @@ struct RealmMenuPanel<Content: View>: View {
                             .fill(Palette.divider)
                             .frame(height: 1 / displayScale)
                             .padding(.horizontal, 6)
-                            .padding(.vertical, 5)
+                            .padding(.vertical, Spacing.four)
                             .accessibilityHidden(true)
                     }
                     if !section.header.isEmpty {
@@ -473,7 +473,7 @@ private struct MenuLabel: View {
     @ScaledMetric(relativeTo: .body) private var glyph: CGFloat = 24
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Spacing.eight) {
             configuration.icon
                 .frame(width: glyph)
             configuration.title
@@ -492,7 +492,7 @@ struct MenuRowWords: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: Spacing.two) {
             Text(title)
             if let line {
                 Text(line)

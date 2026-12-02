@@ -402,7 +402,7 @@ private struct ColorChoices: View {
     @Binding var draft: TeammateDraft
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 10) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: Spacing.eight) {
             ForEach(TeammatePalette.colors, id: \.name) { color in
                 let chosen = color.name == draft.color
                 Button {
@@ -411,7 +411,7 @@ private struct ColorChoices: View {
                     Circle()
                         .fill(TeammatePalette.body(color.name))
                         .frame(width: 30, height: 30)
-                        .padding(3)
+                        .padding(Spacing.four)
                         .overlay {
                             if chosen { Circle().strokeBorder(Palette.ink, lineWidth: 2) }
                         }

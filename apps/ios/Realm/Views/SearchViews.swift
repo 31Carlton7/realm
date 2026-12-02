@@ -268,8 +268,8 @@ struct FindBar: View {
             }
             .font(.body)
             .tint(Palette.ink)
-            .padding(.leading, 14)
-            .padding(.trailing, typed ? 2 : 14)
+            .padding(.leading, Spacing.sixteen)
+            .padding(.trailing, typed ? Spacing.two : Spacing.sixteen)
             .frame(minHeight: 48)
             .background(Fill.card, in: Capsule())
             .floatingLift()

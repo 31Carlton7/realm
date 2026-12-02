@@ -95,7 +95,7 @@ private struct CommandRow: View {
     var body: some View {
         SuggestionLine(active: active, detail: command.hint) {
             Image(systemName: Self.symbol(command.action))
-                .font(.system(size: 15, weight: .medium))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(Palette.ink2)
         } name: {
             Text("/\(command.id)").mono(.body, medium: true)
@@ -125,13 +125,13 @@ private struct MentionRowView: View {
             case .teammate(let teammate):
                 TeammateMark(icon: teammate.icon, size: markSide, lead: teammate.lead)
             case .mac:
-                Image(systemName: "apple.logo").font(.system(size: 15)).foregroundStyle(Palette.ink2)
+                Image(systemName: "apple.logo").font(.subheadline).foregroundStyle(Palette.ink2)
             case .skill:
-                Image(systemName: "sparkles").font(.system(size: 15)).foregroundStyle(Palette.ink2)
+                Image(systemName: "sparkles").font(.subheadline).foregroundStyle(Palette.ink2)
             case .tab(let tab):
-                Image(systemName: TabWords.glyph(tab.kind)).font(.system(size: 15)).foregroundStyle(Palette.ink2)
+                Image(systemName: TabWords.glyph(tab.kind)).font(.subheadline).foregroundStyle(Palette.ink2)
             case .file(let file):
-                Image(systemName: FileKind.symbol(file.rel)).font(.system(size: 15)).foregroundStyle(Palette.ink2)
+                Image(systemName: FileKind.symbol(file.rel)).font(.subheadline).foregroundStyle(Palette.ink2)
             }
         } name: {
             Text(row.name).font(.body.weight(.medium))

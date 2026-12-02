@@ -352,7 +352,7 @@ struct SectionHead<Glyph: View>: View {
     @ViewBuilder let glyph: Glyph
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: Spacing.eight) {
             glyph
                 .accessibilityHidden(true)
             Text(title)
@@ -369,7 +369,7 @@ struct SectionHead<Glyph: View>: View {
         .foregroundStyle(Palette.ink)
         .textCase(nil)
         .padding(.horizontal, 16)
-        .padding(.top, 14)
+        .padding(.top, Spacing.sixteen)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .pinnedOnGround()
@@ -518,7 +518,7 @@ struct ProfileTitle: View {
     let subtitle: Text
 
     var body: some View {
-        VStack(spacing: 1) {
+        VStack(spacing: Spacing.two) {
             HStack(spacing: 4) {
                 Text(name)
                     .font(.body)
@@ -711,7 +711,7 @@ struct SearchBar: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Spacing.eight) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(Palette.ink2)
@@ -738,7 +738,7 @@ struct SearchBar: View {
                     close()
                 }
                 .labelStyle(.iconOnly)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
                 .frame(width: 48, height: 48)
                 .background(Fill.card, in: Circle())
@@ -792,7 +792,7 @@ struct SessionRowView: View {
         let state = RowState(row)
         HStack(alignment: .center, spacing: 12) {
             RowTile(row: row, space: space, state: state)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Spacing.four) {
                 let line = dynamicTypeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
                     : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
@@ -934,7 +934,7 @@ private struct ScheduledRunMark: View {
     var body: some View {
         HStack(spacing: 6) {
             if dotted { Text("·") }
-            HStack(spacing: 3) {
+            HStack(spacing: Spacing.four) {
                 Image(systemName: "clock")
                     .font(.caption)
                 Text("Scheduled run")
@@ -958,7 +958,7 @@ private struct SubagentCount: View {
     var body: some View {
         HStack(spacing: 6) {
             if dotted { Text("·") }
-            HStack(spacing: 3) {
+            HStack(spacing: Spacing.four) {
                 Image(systemName: "person.2")
                     .font(.caption)
                 Text(words)

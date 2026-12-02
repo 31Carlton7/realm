@@ -19,7 +19,7 @@ struct BlockPanel<Content: View, Accessory: View>: View {
     @State private var copied = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.eight) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(title)
                     .font(.footnote.weight(.semibold))
@@ -31,7 +31,7 @@ struct BlockPanel<Content: View, Accessory: View>: View {
                 }
             }
             .lineLimit(2)
-            .padding(.leading, 14)
+            .padding(.leading, Spacing.sixteen)
             .padding(.trailing, 92)
             .padding(.top, 12)
             content
@@ -59,7 +59,7 @@ struct BlockPanel<Content: View, Accessory: View>: View {
                     copied = false
                 }
             }
-            .padding(.top, 1)
+            .padding(.top, Spacing.two)
             .padding(.trailing, 2)
         }
         .surface(ground.panel)
@@ -205,8 +205,8 @@ struct DiagramBlockView: View {
                 .resizable()
                 .interpolation(.high)
                 .frame(width: shown, height: natural.height * shown / natural.width)
-                .padding(.horizontal, 14)
-                .padding(.bottom, 14)
+                .padding(.horizontal, Spacing.sixteen)
+                .padding(.bottom, Spacing.sixteen)
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
@@ -275,10 +275,10 @@ struct ChartBlockView: View {
                     ChartValuesTable(chart: chart)
                 } else {
                     ChartPlot(chart: chart)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, Spacing.sixteen)
                 }
             }
-            .padding(.bottom, 14)
+            .padding(.bottom, Spacing.sixteen)
         }
     }
 }
@@ -378,7 +378,7 @@ private struct ChartPlot: View {
     }
 
     private var sparklines: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.eight) {
             ForEach(Array(chart.series.enumerated()), id: \.offset) { slot, series in
                 let seen = series.values.compactMap { $0 }
                 HStack(spacing: 12) {
@@ -442,7 +442,7 @@ private struct ChartChrome: ViewModifier {
             .chartXVisibleDomain(length: min(labels.count, 8))
             // Opened at the present end: the recent part is what the reader came for.
             .chartScrollPosition(initialX: labels[max(0, labels.count - 8)])
-            .chartLegend(position: .bottom, alignment: .leading, spacing: 10)
+            .chartLegend(position: .bottom, alignment: .leading, spacing: Spacing.eight)
     }
 }
 
@@ -458,7 +458,7 @@ private struct ChartValuesTable: View {
                 GridRow {
                     Color.clear.frame(width: 1, height: 1)
                     ForEach(Array(chart.series.enumerated()), id: \.offset) { slot, series in
-                        HStack(spacing: 5) {
+                        HStack(spacing: Spacing.four) {
                             if chart.series.count > 1 {
                                 Circle().fill(SeriesPalette.color(slot)).frame(width: 7, height: 7)
                             }
@@ -489,7 +489,7 @@ private struct ChartValuesTable: View {
                     .monospacedDigit()
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Spacing.sixteen)
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
@@ -513,8 +513,8 @@ struct CompareBlockView: View {
                 table
                 cards
             }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 14)
+            .padding(.horizontal, Spacing.sixteen)
+            .padding(.bottom, Spacing.sixteen)
         }
         .accessibilityLabel(compare.pick.map { "\(compare.heading), recommended: \($0)" } ?? compare.heading)
     }
@@ -546,7 +546,7 @@ struct CompareBlockView: View {
                                 .foregroundStyle(Palette.ink2)
                                 .frame(minWidth: 84, maxWidth: 140, alignment: .leading)
                                 .fixedSize(horizontal: false, vertical: true)
-                                .padding(.vertical, 9)
+                                .padding(.vertical, Spacing.eight)
                                 .padding(.trailing, 6)
                             ForEach(Array(row.values.enumerated()), id: \.offset) { i, value in
                                 Text(value ?? "—")
@@ -610,8 +610,8 @@ private struct CompareCell: ViewModifier {
             .monospacedDigit()
             .frame(minWidth: 96, maxWidth: 180, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
+            .padding(.horizontal, Spacing.eight)
+            .padding(.vertical, Spacing.eight)
             .frame(maxHeight: .infinity, alignment: edge == .top ? .bottomLeading : .topLeading)
             .background {
                 if picked {

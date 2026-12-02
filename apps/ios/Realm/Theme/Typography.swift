@@ -12,20 +12,14 @@ enum RealmType {
     static let monoName = "JetBrainsMono-Regular"
     static let monoMediumName = "JetBrainsMono-Medium"
 
-    /// A text style's size at the default Dynamic Type setting: what a bundled face is drawn at
-    /// before the system scales it with the style.
     static func baseSize(_ style: Font.TextStyle) -> CGFloat {
         switch style {
-        case .title: 34
         case .title: 28
-        case .title3: 22
         case .title3: 20
-        case .body, .body: 17
-        case .body: 16
+        case .body: 17
         case .subheadline: 15
         case .footnote: 13
         case .caption: 12
-        case .caption: 11
         default: 17
         }
     }

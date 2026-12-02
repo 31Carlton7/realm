@@ -145,7 +145,7 @@ struct NewSessionSheet: View {
                             .foregroundStyle(Palette.ink)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2...6 : 4...12)
                             .focused($focused)
-                            .padding(.vertical, 11)
+                            .padding(.vertical, Spacing.twelve)
                             .accessibilityLabel("Message")
                             .layoutValue(key: ComposerPart.self, value: .field)
                         if let list {

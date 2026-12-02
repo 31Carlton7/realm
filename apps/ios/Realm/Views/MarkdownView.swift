@@ -178,8 +178,8 @@ struct CodeBlockView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.leading, 14)
-            .padding(.trailing, reason == nil ? 14 : 48)
+            .padding(.leading, Spacing.sixteen)
+            .padding(.trailing, reason == nil ? Spacing.sixteen : 48)
             .padding(.top, 12)
             ScrollView(.horizontal) {
                 Text(text)
@@ -188,8 +188,8 @@ struct CodeBlockView: View {
                     .lineSpacing(2)
                     .textSelection(.enabled)
                     .fixedSize()
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 14)
+                    .padding(.horizontal, Spacing.sixteen)
+                    .padding(.bottom, Spacing.sixteen)
             }
             .scrollIndicators(.hidden)
         }
@@ -207,7 +207,7 @@ struct CodeBlockView: View {
                     .touchTarget()
             }
             .buttonStyle(.plain)
-            .padding(.top, 1)
+            .padding(.top, Spacing.two)
             .padding(.trailing, 2)
             .accessibilityLabel(copied ? "Copied" : "Copy code")
             .sensoryFeedback(.impact(weight: .light), trigger: copied) { _, new in new }
@@ -290,7 +290,7 @@ private struct TableBlockView: View {
                     }
                 }
             }
-            .padding(14)
+            .padding(Spacing.sixteen)
         }
         .scrollIndicators(.hidden)
         .surface(ground.panel)

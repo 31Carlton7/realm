@@ -167,7 +167,7 @@ struct SpaceGlyph: View {
             switch icon {
             case .emoji(let emoji):
                 Text(emoji)
-                    .font(.system(size: size * 0.9))
+                    .font(.title3)
             case .picture:
                 if let picture = model.spacePictures[spaceId] {
                     Image(uiImage: picture)
