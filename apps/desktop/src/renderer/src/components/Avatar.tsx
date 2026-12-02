@@ -2,6 +2,7 @@ import { mediaUrl } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useState } from "react";
 import { useApp } from "../state/store";
+import { ShellGlyph } from "./ShellGlyph";
 
 /**
  * Your face, wherever Realm shows it: the picture you chose, or until then a person in a circle —
@@ -25,7 +26,7 @@ export function Avatar({ size }: { size: 16 | 28 | 56 }) {
   }
   return (
     <span className="avatar avatar-placeholder" data-size={size} aria-hidden="true">
-      <Icon name="user" size={size === 56 ? 20 : size === 28 ? 16 : 12} />
+      {size === 28 ? <ShellGlyph name="user" size={16} /> : <Icon name="user" size={size === 56 ? 20 : 12} />}
     </span>
   );
 }

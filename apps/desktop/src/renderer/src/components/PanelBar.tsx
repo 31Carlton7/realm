@@ -10,6 +10,7 @@ import { useActionBudget } from "./pane-bar-fit";
 import { RenameInput } from "./RenameInput";
 import { ItemIcon } from "./PageIcon";
 import { useItemTitle } from "./ProgramMark";
+import { ShellGlyph } from "./ShellGlyph";
 import { SpaceIcon } from "./SpaceIcon";
 import { useOpenSpacePage, useSpaceTint } from "./sidebar/use-sidebar-model";
 
@@ -131,7 +132,7 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
             <>
               <button type="button" className="panel-crumb" aria-label={`Open ${space.name}`} title="Open the space's page"
                 onClick={() => openSpacePage(space.id)}>
-                <span className="panel-crumb-icon" style={{ color: tint }}><SpaceIcon icon={space.icon} size={12} /></span>
+                <span className="panel-crumb-icon" style={{ color: tint, backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={12} shell /></span>
                 <span className="panel-crumb-name">{space.name}</span>
               </button>
               <span className="panel-crumb-sep">
@@ -139,7 +140,7 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
                 <span className="visually-hidden">›</span>
               </span>
             </>
-          ) : <span className="panel-icon"><ItemIcon item={item} size={14} /></span>)}
+          ) : <span className="panel-icon"><ItemIcon item={item} size={isBrowser ? 16 : 14} fallback={isBrowser ? "globe2" : undefined} /></span>)}
           {(renaming || renameArmed)
             ? <span className="panel-rename"><RenameInput item={item} onDone={() => { setRenaming(false); if (renameArmed) requestRename(null); }} /></span>
             : tabs ? <PaneTabs leafId={leafId} tabs={tabs} activeId={item.id} owners={owners} onRename={() => setRenaming(true)} />
@@ -162,9 +163,9 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
             {onSplit && (
               <>
                 <button className="icon-btn" aria-label={`Split ${item.title} right`} title={whyRow ?? "Split right (⌘\\)"}
-                  disabled={!!whyRow} onClick={() => onSplit("row")}><Icon name="splitRight" size={14} /></button>
+                  disabled={!!whyRow} onClick={() => onSplit("row")}><ShellGlyph name="splitRight" size={16} /></button>
                 <button className="icon-btn" aria-label={`Split ${item.title} down`} title={whyCol ?? "Split down (⌘⇧\\)"}
-                  disabled={!!whyCol} onClick={() => onSplit("col")}><Icon name="splitDown" size={14} /></button>
+                  disabled={!!whyCol} onClick={() => onSplit("col")}><ShellGlyph name="splitDown" size={16} /></button>
               </>
             )}
           </>
@@ -172,7 +173,7 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
           <>
           <button ref={menuBtn} className="icon-btn" aria-label={`Pane menu for ${item.title}`} aria-haspopup="menu"
             aria-expanded={menuOpen} title="Pane menu" onClick={() => { setConfirmingDelete(false); setMenuOpen((v) => !v); }}>
-            <Icon name="more" size={14} />
+            <ShellGlyph name="more" size={16} />
           </button>
           </>
         )}
@@ -188,7 +189,9 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
         ) : (
           <button className="icon-btn danger" aria-label={`Delete ${item.title}`}
             title="Delete — removes it from the space, not just this pane"
-            onClick={() => (confirmFirst ? setConfirmingDelete(true) : deleteNow())}><Icon name="trash" size={14} /></button>
+            onClick={() => (confirmFirst ? setConfirmingDelete(true) : deleteNow())}>
+            {isBrowser ? <ShellGlyph name="trash" size={16} /> : <Icon name="trash" size={14} />}
+          </button>
         )}
       </span>
       {!isBrowser && menuOpen && (

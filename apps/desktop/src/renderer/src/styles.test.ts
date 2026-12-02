@@ -1661,7 +1661,10 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const root = RULES.filter((r) => r.selectors.includes(":root")).map((r) => r.body).join(" ");
     expect(root).toContain("--rail-w: 52px; --rail-btn: 40px");
     expect(rail).toContain("width: var(--rail-w)");
-    expect(rail).toContain("padding: calc(var(--frame-top) + 12px) 0 12px");
+    expect(rail).toContain("position: absolute");
+    expect(rail).toContain("inset: var(--frame-top) auto 0 0");
+    expect(rail).toContain("padding: 12px 0");
+    expect(bodiesFor(".app-rail + .workspace-frame").join(" ")).toContain("margin-left: var(--rail-w)");
     expect(bodiesFor(".rail-btn").join(" ")).toContain("width: var(--rail-btn); height: var(--rail-btn)");
     const spaceMark = '.rail-btn:is([aria-pressed="true"], [aria-current="page"])::before';
     const destinationMark = spaceMark.replace(".rail-btn", ".rail-destination");
@@ -1856,14 +1859,15 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const rim = bodiesFor(".workspace-frame::after").join(" ");
     expect(rim).toContain("inset: var(--frame-top) 0 0");
     expect(rim).toContain("border: var(--frame-border) solid var(--line-strong); border-bottom: 0");
-    expect(rim).toContain("border-radius: var(--r-frame) var(--r-frame) 0 0");
+    expect(rim).toContain("border-radius: var(--sq-frame) var(--sq-frame) 0 0");
+    expect(rim).toContain("corner-shape: superellipse(var(--sq-k))");
     expect(rim).toContain("box-shadow: var(--shadow-frame)");
     expect(rim).toContain("pointer-events: none");
     expect(bodiesFor(".sidebar::before").join(" ")).toContain("border-right: var(--frame-border) solid var(--line)");
     expect(bodiesFor(".panel-bar").join(" ")).toContain("height: var(--frame-top)");
     expect(bodiesFor(".page-overlay-bar").join(" ")).toContain("min-height: calc(var(--frame-top) + var(--frame-border))");
-    expect(bodiesFor(".panel[data-top-right]:not([data-tabbed]) > .panel-body").join(" ")).toContain("border-top-right-radius: var(--r-frame)");
-    expect(bodiesFor(".app[data-sidebar-folded] .panel[data-first-leaf]:not([data-tabbed]) > .panel-body").join(" ")).toContain("border-top-left-radius: var(--r-frame)");
+    expect(bodiesFor(".panel[data-top-right]:not([data-tabbed]) > .panel-body").join(" ")).toContain("border-top-right-radius: var(--sq-frame)");
+    expect(bodiesFor(".app[data-sidebar-folded] .panel[data-first-leaf]:not([data-tabbed]) > .panel-body").join(" ")).toContain("border-top-left-radius: var(--sq-frame)");
     for (const selector of [".resize-handle[data-top]", ".panel-edge"]) {
       expect(bodiesFor(selector).join(" ")).toContain("clip-path: inset(var(--frame-top) -4px 0 -4px)");
     }
@@ -3065,34 +3069,25 @@ describe("a side pane's tab strip", () => {
   });
 
   it("gives a tab's close a hit target that ends at the tab, so a strip that fits has nothing to scroll", () => {
-    /* Every icon button reaches 6px past itself, and the close sits 3px in from its tab's end: the
-       last tab's reached 3px past the strip, which the strip measured as slack and dissolved its far
-       end over. The reach may be no more than the gap between the close and its tab's edges. */
     const close = bodiesFor(".pane-tab .pane-tab-close").join(" ");
-    const tab = bodiesFor(".pane-tab").join(" ");
-    const size = Number(/--tab-close: (\d+)px/.exec(tab)?.[1]);
-    const inset = Number(/--tab-close-in: (\d+)px/.exec(tab)?.[1]);
-    expect(inset).toBe(3);
-    expect(close).toContain("top: var(--tab-close-in); right: var(--tab-close-in)");
-    expect(close).toContain("--btn-h: var(--tab-close)");
-    expect((Number(/height: (\d+)px/.exec(tab)?.[1]) - size) / 2).toBe(inset);
-    expect(bodiesFor(".pane-tab > .icon-btn::after").join(" ")).toContain("inset: calc(var(--tab-close-in) * -1)");
+    expect(close).toContain("width: 12px; height: 12px");
+    expect(bodiesFor(".pane-tab-close::after").join(" ")).toContain("inset: -8px -6px");
+    expect(bodiesFor(".pane-tab").join(" ")).toContain("padding: 0 6px 0 10px");
+    expect(bodiesFor(".pane-tab:not([data-active]) .pane-tab-close").join(" ")).toContain("right: 6px");
   });
 
-  it("gives up the bar's meta first, then a tab's title, and never a tab's glyph", () => {
-    /* The order a crowded strip yields in. Four tabs sat at an 88px floor while "● not connected"
-       kept 93px of the bar, and a strip past the bar's width scrolled its first tab under the
-       dissolve as a bare "…". THE MUTANTS: the meta shrinking at the tabs' rate; a tab's floor above
-       its glyph; a hidden tab's close taking width in the row, which is the title's. */
+  it("sizes tabs by their labels, yielding the title ahead of the glyph and close", () => {
     const shrink = (sel: string) => Number(/flex: \d+ (\d+) /.exec(bodiesFor(sel).join(" "))?.[1]);
     expect(shrink(".pane-strip ~ .panel-meta")).toBeGreaterThan(shrink(".pane-tab") * 100);
-    // The floor is the label's padding either side of its 14px glyph, and nothing else.
-    expect(bodiesFor(".pane-tab").join(" ")).toContain("min-width: calc(var(--tab-pad) * 2 + 14px)");
-    expect(bodiesFor(".pane-tab-label").join(" ")).toContain("padding: 0 var(--tab-pad)");
-    expect(bodiesFor(".pane-tab .pane-tab-close").join(" ")).toContain("position: absolute");
-    // The tab showing keeps its close and the start of its name, so it reserves both.
-    expect(bodiesFor(".pane-tab[data-active]").join(" ")).toContain("min-width: 88px");
-    expect(bodiesFor(".pane-tab[data-active] .pane-tab-label").join(" ")).toContain("padding-right: calc(var(--tab-close) + var(--tab-close-in) * 2)");
+    const tab = bodiesFor(".pane-tab").join(" ");
+    expect(tab).not.toMatch(/(?:^|;)\s*width:/);
+    expect(tab).toContain("min-width: 50px; max-width: 220px");
+    expect(bodiesFor(".pane-tab-label").join(" ")).toContain("flex: 1; min-width: 0");
+    expect(bodiesFor(".pane-tab-label > svg").join(" ")).toContain("flex: none");
+    expect(bodiesFor(".pane-tab .pane-tab-close").join(" ")).toContain("position: relative");
+    expect(bodiesFor(".pane-tab:not([data-active]) .pane-tab-close").join(" ")).toContain("position: absolute");
+    const bar = bodiesFor(".panel[data-tabbed] > .panel-bar").join(" ");
+    expect(bar).toContain("border-bottom: var(--frame-border) solid var(--line)");
   });
 
   it("draws a focused tab's ring inside the tab, where the strip's clip cannot cut it", () => {

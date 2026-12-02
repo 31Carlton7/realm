@@ -52,7 +52,7 @@ function SpaceSessions({ space, rows, onChanged }: { space: Space; rows: Session
         {shown.map((r) => <ListRowView key={r.id} row={r} onChanged={onChanged} />)}
       </div>
       {all.length > SECTION_ROWS && (
-        <button type="button" className="agents-more sb-more" aria-expanded={expanded}
+        <button type="button" className="sb-more" aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}>{expanded ? "Show fewer" : `Show all ${all.length}`}</button>
       )}
     </div>
