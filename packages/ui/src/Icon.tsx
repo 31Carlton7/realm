@@ -1,13 +1,13 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Add01Icon, Cancel01Icon, Folder01Icon, CubeIcon, Briefcase01Icon, MortarboardIcon, Home01Icon, UserIcon,
+  Add01Icon, Cancel01Icon, Folder01Icon, CubeIcon, Briefcase01Icon, MortarboardIcon, Home01Icon, Home09Icon, UserIcon,
   ComputerTerminal01Icon, GlobeIcon, SmartPhone01Icon, File01Icon, BrainIcon, LayoutGridIcon,
   Settings01Icon, MoreHorizontalIcon, ChatIcon, Search01Icon, PinIcon, PinOffIcon, ArrowLeft01Icon, ArrowRight01Icon,
   Tick01Icon, Delete02Icon, PencilEdit02Icon, Sun03Icon, Moon02Icon, RefreshIcon,
   SentIcon, StopIcon, SparklesIcon, ArrowDown01Icon, ArrowUp01Icon, ArrowDown02Icon, ArrowUp02Icon, ArrowRight02Icon, CheckmarkCircle02Icon, CancelCircleIcon,
   Alert02Icon, BotIcon, Wrench01Icon, CodeIcon, IdeaIcon, Copy01Icon, Attachment01Icon, Image01Icon,
-  Task01Icon, GitBranchIcon, GitCompareIcon, GitCommitIcon, GitPullRequestIcon, LaptopIcon, PlugSocketIcon, QuoteUpIcon,
-  Layout2ColumnIcon, Layout2RowIcon, BookOpen01Icon, Download04Icon, ComputerActivityIcon,
+  Task01Icon, GitBranchIcon, GitCompareIcon, GitCommitIcon, GitPullRequestIcon, LaptopIcon, PlugSocketIcon, Plug01Icon, QuoteUpIcon,
+  Layout2ColumnIcon, Layout2RowIcon, BookOpen01Icon, Book02Icon, Download04Icon, ComputerActivityIcon,
   // Space icon picker's "Default" section (SPACE_ICONS, packages/contracts/src/presets.ts) — every
   // name there must have a matching key below.
   Rocket01Icon, StarIcon, Book01Icon, Camera01Icon, MusicNote01Icon, Shield01Icon, Flag01Icon, Coffee01Icon, RadioButtonIcon, Target01Icon, Compass01Icon,
@@ -98,7 +98,7 @@ const ShieldAlertIcon: IconSvgElement = [
 
 export const icons = {
   add: Add01Icon, close: Cancel01Icon, folder: Folder01Icon, cube: CubeIcon, briefcase: Briefcase01Icon, cap: MortarboardIcon,
-  home: Home01Icon, user: UserIcon, terminal: ComputerTerminal01Icon, browser: GlobeIcon, simulator: SmartPhone01Icon,
+  home: Home01Icon, "home-09": Home09Icon, user: UserIcon, terminal: ComputerTerminal01Icon, browser: GlobeIcon, simulator: SmartPhone01Icon,
   artifact: File01Icon, documents: File01Icon, context: BrainIcon, layout: LayoutGridIcon, settings: Settings01Icon, more: MoreHorizontalIcon,
   sidebar: SidebarLeft01Icon,
   session: ChatIcon, search: Search01Icon, pin: PinIcon, unpin: PinOffIcon, chevronLeft: ArrowLeft01Icon, chevronRight: ArrowRight01Icon,
@@ -171,8 +171,8 @@ export const icons = {
   // Item-kind keyed (ItemList/PanelBar render `Icon name={item.kind}`): the space page (Plan 12 W3)
   // and the sidebar destinations (W4).
   "space-page": Home01Icon,
-  "library-page": BookOpen01Icon,
-  "connections-page": PlugSocketIcon,
+  "library-page": BookOpen01Icon, "book-02": Book02Icon,
+  "connections-page": PlugSocketIcon, "plug-01": Plug01Icon,
   /* Code review: the pull-request mark Codex and GitHub both draw — two commits on a line and the
      arrow bringing a third across — in this set's own stroke, so it sits in the rail at its weight. */
   "code-review-page": GitPullRequestIcon,

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, act, within, cleanup } from "@testing-library/react";
 import { allItems, findLeafOfItem, type Item, type Layout, type Session } from "@realm/contracts";
-import { spaceColor } from "@realm/ui";
 import { Sidebar } from "./Sidebar";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, iconAsset, item, profile, session, space, type FakeData } from "../../state/store.test-fakes";
@@ -74,7 +73,7 @@ describe("the list", () => {
     expect(screen.queryByRole("region", { name: "Homework" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Lectures" })).toBeNull();
     // What left the sidebar, by name.
-    expect(container.querySelector(".space-strip, .swiper, .space-page, .sb-section-head, .sb-profile")).toBeNull();
+    expect(container.querySelector(".space-strip, .swiper, .space-page, .sb-profile")).toBeNull();
     for (const gone of [/^Open$/, /^Other spaces$/, /^Archived$/]) expect(within(body as HTMLElement).queryByText(gone)).toBeNull();
     expect(screen.queryByRole("button", { name: /New split/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Switch to space/ })).toBeNull();
@@ -98,17 +97,7 @@ describe("the list", () => {
     expect(container.querySelector(".sb-space-title .sb-space-icon circle")).not.toBeNull();
   });
 
-  it("carries its own shade, outside the slide, so it is the column's width on every frame and leaves with it", async () => {
-    // The column casts it over the rail (styles.css, `.sidebar-shade`), reading the column's own
-    // `--sidebar-open`. THE MUTANTS: the shade drawn by the rail or the panes, which cannot read that
-    // number and would stand still beside a column folding away — or put on the slide, which travels.
-    const { container } = await mount(home());
-    const shade = container.querySelector(".sidebar-shade")!;
-    expect(shade.parentElement).toBe(document.getElementById("app-sidebar"));
-    expect(shade.closest(".sidebar-slide")).toBeNull();
-    expect(shade).toHaveAttribute("aria-hidden", "true");
-    expect(shade.childNodes).toHaveLength(0);
-  });
+
 });
 
 describe("the column's title", () => {
@@ -123,7 +112,7 @@ describe("the column's title", () => {
     const { container } = await mount(home());
     screen.getByRole("heading", { name: "Versed" });
     const head = container.querySelector(".sb-title")!;
-    expect(head.querySelector(".sb-space-icon")!.getAttribute("style")).toContain(hexToRgb(spaceColor("#7c6cff", "light")));
+    expect(head.querySelector(".sb-space-icon")!.getAttribute("style")).toContain(hexToRgb("#7c6cff"));
     expect([...head.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))).toEqual(["Open Versed", "More for Versed"]);
     expect(head.querySelector("[data-icon='chevronDown'], .sb-caret")).toBeNull();
     expect(head.querySelector("[aria-haspopup='listbox']")).toBeNull();
@@ -305,9 +294,9 @@ describe("the space's sessions", () => {
     expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
   });
 
-  it("offers a new session in an empty space as its one row", async () => {
+  it("offers a new session in an empty space from the Sessions header", async () => {
     const { api, store } = await mount(home({ items: { s1: [], s2: [] }, sessions: [] }));
-    fireEvent.click(within(section("Versed")).getByRole("button", { name: "New session" }));
+    fireEvent.click(within(section("Versed")).getByRole("button", { name: "New session in this space" }));
     await waitFor(() => expect(api.calls).toContain("createSession:claude"));
     expect(store.getState().activeSpaceId).toBe("s1");
   });
@@ -342,8 +331,9 @@ describe("a session's row", () => {
     expect(trail().querySelector(".status-dot")).toBeNull();
     expect(trail().textContent).toBe("");
     expect(row()).toHaveAccessibleName("Alpha — working");
-    // Needs you: the amber dot, the only dot there is.
+    // Needs you: the amber dot, with a stronger title even when the session has been read.
     act(() => store.getState().applySessionStatus("a", "waiting_permission"));
+    expect(row().closest(".sb-row")).toHaveAttribute("data-needs-you");
     expect(trail().querySelector(".status-dot")).toHaveAttribute("data-status", "waiting_permission");
     expect(trail().querySelector(".spinner")).toBeNull();
     expect(row()).toHaveAccessibleName("Alpha — needs you");
@@ -386,7 +376,7 @@ describe("a session's row", () => {
   it("puts its session away from its shelf", async () => {
     const { api } = await mount(home({ items: { s1: [sessionItem("a", "s1", "Alpha")], s2: [sessionItem("b", "s2", "Wants a yes")] } }));
     fireEvent.click(await within(section("Versed")).findByRole("button", { name: "Archive Alpha" }));
-    await waitFor(() => expect(rowsIn("Versed")).toEqual(["New session", "Add a teammate"])); // an empty space's two ways in
+    await waitFor(() => expect(rowsIn("Versed")).toEqual([]));
     expect(api.data.items.s1![0]!.archived).toBe(true);
   });
 
@@ -608,6 +598,8 @@ describe("a fan-out", () => {
     }));
     const row = await within(section("Versed")).findByRole("button", { name: /^Fan-out: Migrate the API/ });
     expect(row).toHaveAccessibleName("Fan-out: Migrate the API — 3 sessions, 1 waiting on you, 2 running");
+    expect(row.querySelector(".item-trail")?.textContent).toBe("3");
+    expect(row.querySelector(".item-trail > :last-child")).toHaveAttribute("data-status", "waiting_permission");
     expect(within(section("Versed")).queryAllByRole("button", { name: /^Migrate the API/ })).toHaveLength(0);
     fireEvent.click(row);
     expect(row).toHaveAttribute("aria-expanded", "true");

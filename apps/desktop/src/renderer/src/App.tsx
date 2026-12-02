@@ -89,21 +89,23 @@ export function AppShell() {
       style={{ "--sidebar-w": `${width}px` } as CSSProperties}>
       {!firstRun && !readySpace && <Rail />}
       {readySpace && <OnboardingChrome space={readySpace} ready />}
-      {/* Mounted whether or not it is showing, so collapsing is a MOVE rather than an unmount —
-          there is no exit animation for an element React has already removed. `inert` is what makes
-          that safe: a hidden sidebar must not answer the keyboard or a screen reader just because it
-          is still in the tree. The cost is that a collapsed sidebar keeps its store subscriptions
-          live, which is a list of a few rows re-rendering in the background and the price of the
-          thing sliding instead of vanishing. */}
-      {!firstRun && !readySpace && <Sidebar collapsed={collapsed} />}
-      {readySpace && <OnboardingSidebar space={readySpace} />}
-      {/* App-level pages, over the workspace and never inside it — but inside the column the panes
-          are in, so the page's box IS the panes' box: it cannot be a frame behind or ahead of them
-          while the sidebar moves, which it was as a window-fixed layer with an inset of its own. */}
-      <main className="main">
-        <OnboardingArtContext.Provider value={onboardingArt}><Main /></OnboardingArtContext.Provider>
-        <PageOverlay />
-      </main>
+      <div className="workspace-frame">
+        {/* Mounted whether or not it is showing, so collapsing is a MOVE rather than an unmount —
+            there is no exit animation for an element React has already removed. `inert` is what makes
+            that safe: a hidden sidebar must not answer the keyboard or a screen reader just because it
+            is still in the tree. The cost is that a collapsed sidebar keeps its store subscriptions
+            live, which is a list of a few rows re-rendering in the background and the price of the
+            thing sliding instead of vanishing. */}
+        {!firstRun && !readySpace && <Sidebar collapsed={collapsed} />}
+        {readySpace && <OnboardingSidebar space={readySpace} />}
+        {/* App-level pages, over the workspace and never inside it — but inside the column the panes
+            are in, so the page's box IS the panes' box: it cannot be a frame behind or ahead of them
+            while the sidebar moves, which it was as a window-fixed layer with an inset of its own. */}
+        <main className="main">
+          <OnboardingArtContext.Provider value={onboardingArt}><Main /></OnboardingArtContext.Provider>
+          <PageOverlay />
+        </main>
+      </div>
       {/* After the panes: see WindowLead on why document order is what keeps its buttons clickable. */}
       {!firstRun && !readySpace && <WindowLead folded={folded} />}
       {!firstRun && !readySpace && <SidePaneToggle />}
@@ -139,10 +141,7 @@ function useSidebarCut(collapsed: boolean): boolean {
 /**
  * Whether the sidebar has finished folding away, not just been asked to.
  *
- * Two things change hands at that moment rather than at the click: the frame's rim and its corner,
- * which are the column's while any of it is on screen and the panes' once none is
- * (`data-sidebar-folded`), and the toggle, which the column's own head row carries out and the
- * window's lead takes over once the column is gone. Opening hands both back at once. The wait is the
+ * The window lead shows the toggle once the sidebar is gone. The wait is the
  * column's own transition, read off it, so under reduced motion — which has none — and on a cut
  * (`useSidebarCut`), it folds at once, before the frame is drawn.
  */
@@ -540,11 +539,9 @@ export function Main() {
   // profile switched); `teammates.changed` keeps each one current after that.
   const refreshTeammates = useApp((s) => s.refreshTeammates);
   const hydrateTeamGroupFolds = useApp((s) => s.hydrateTeamGroupFolds);
-  const hydrateTeamAccessClosed = useApp((s) => s.hydrateTeamAccessClosed);
   const spaceIds = spaces.map((sp) => sp.id).join(" ");
   useEffect(() => { if (booted) run(() => refreshTeammates()); }, [booted, spaceIds, run, refreshTeammates]);
   useEffect(() => { if (booted) run(() => hydrateTeamGroupFolds()); }, [booted, run, hydrateTeamGroupFolds]);
-  useEffect(() => { if (booted) run(() => hydrateTeamAccessClosed()); }, [booted, run, hydrateTeamAccessClosed]);
   if (booted && onboardingPending) return <Onboarding />;
   if (!spaceId) return <div className="pane-placeholder muted">Create a space with the + in the sidebar.</div>;
   return (

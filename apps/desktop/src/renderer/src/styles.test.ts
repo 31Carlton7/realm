@@ -1631,7 +1631,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const resets = RULES.filter((r) => r.body.includes("-webkit-app-region") && partsOf(r).includes("*"));
     expect(resets.map((r) => r.body)).toEqual(["-webkit-app-region: initial;"]);
     expect(partsOf(resets[0]!)).toEqual(["*", "::before", "::after"]);
-    expect(RULES.filter((r) => partsOf(r).some((s) => s.includes(".sidebar-shade")) && r.body.includes("app-region"))).toEqual([]);
+    expect(RULES.filter((r) => partsOf(r).some((s) => s.includes(".workspace-frame::after")) && r.body.includes("app-region"))).toEqual([]);
   });
 
   it("a window in native full screen has no drag regions at all", () => {
@@ -1655,51 +1655,20 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(bodiesFor(".sb-page-nav").join(" ")).toContain("-webkit-app-region: no-drag");
   });
 
-  it("the rail is as narrow as its icons, an even margin round each, and the lights run on across the top row", () => {
-    /* The owner, 10-04: the rail was wider than it should be, with more room either side of its icons
-       than between them. It is Codex's now: 36px buttons with the same 8px beside them as between and
-       above them, which makes it narrower than the traffic lights (main places them at x:12, y:14; they
-       run to ~66px). So the lights cross into the top row, which is the WINDOW's — back and forward sit
-       just past them (`.window-lead`), and whatever the row holds under them makes room (the next test).
-       THE mutants: the old 76px rail, uneven margins, or a lead that starts under the lights. */
+  it("places 40px rail slots in a 52px rail below the title bar", () => {
     const rail = bodiesFor(".app-rail").join(" ");
-    expect(rail).toContain("width: var(--rail-w)");
     const root = RULES.filter((r) => r.selectors.includes(":root")).map((r) => r.body).join(" ");
-    const px = (name: string) => Number(new RegExp(`${name}: (\\d+)px`).exec(root)?.[1]);
-    const railW = px("--rail-w");
-    const tile = px("--rail-btn");
-    expect(tile).toBe(36);
+    expect(root).toContain("--rail-w: 52px; --rail-btn: 40px");
+    expect(rail).toContain("width: var(--rail-w)");
+    expect(rail).toContain("padding: calc(var(--frame-top) + 12px) 0 12px");
     expect(bodiesFor(".rail-btn").join(" ")).toContain("width: var(--rail-btn); height: var(--rail-btn)");
-    const gap = Number(/gap: (\d+)px/.exec(bodiesFor(".rail-group").join(" "))?.[1]);
-    expect((railW - tile) / 2, "the margin beside an icon is the gap between two").toBe(gap);
-    /* SB-05: the press reaches the 40 × 40 floor through an overhang, and the tile stays 36. THE
-       mutant: drop the ::after, or shrink it, and the target is the tile. The overhang stays inside
-       the gap, so two neighbours' targets never overlap. */
-    const after = bodiesFor(".rail-btn::after").join(" ");
-    expect(after).toContain('content: ""');
-    expect(after).toContain("position: absolute");
-    expect(after).toContain("inset: calc((var(--rail-btn) - var(--hit-min)) / 2)");
-    const hit = px("--hit-min");
-    expect(hit).toBeGreaterThanOrEqual(40);
-    expect(hit - tile).toBeLessThanOrEqual(gap);
-    // The first destination sits the same step below the head row.
-    expect(rail).toContain(`padding: calc(var(--frame-top) + ${gap}px) 0 ${gap}px`);
-    expect(railW).toBeLessThan(px("--lights-end"));
-    expect(root).toContain("--lead-x: calc(var(--lights-end) + 10px)");
+    const spaceMark = '.rail-btn:is([aria-pressed="true"], [aria-current="page"])::before';
+    const destinationMark = spaceMark.replace(".rail-btn", ".rail-destination");
+    expect(bodiesFor(spaceMark).join(" ")).toContain("width: 3px; height: 20px");
+    expect(bodiesFor(spaceMark).join(" ")).toContain("left: calc((var(--rail-btn) - var(--rail-w)) / 2)");
+    expect(bodiesFor(destinationMark).join(" ")).toContain("height: 14px; background: var(--ink-3)");
     expect(bodiesFor(".window-lead").join(" ")).toContain("left: var(--lead-x)");
-    // The window is still draggable by its own left edge, and the rail's buttons still clickable.
-    expect(rail).toContain("-webkit-app-region: drag");
     expect(bodiesFor(".app-rail button").join(" ")).toContain("-webkit-app-region: no-drag");
-    // The rail wears the window's rounded corners now; the sidebar beside it is square.
-    expect(rail).toContain("border-radius: var(--r-float) 0 0 var(--r-float)");
-    expect(bodiesFor(".sidebar").join(" ")).not.toContain("border-radius");
-    // The rail stacks over the sidebar's column.
-    expect(rail).toContain("position: relative");
-    expect(zIndexOf(rail, tokensCss)).toBeGreaterThan(0);
-    /* …and the shell still does not change axis: collapsed is the same row with the column taken out.
-       Read off the rule set rather than through `bodiesFor`, which requires the selector to exist. */
-    expect(RULES.filter((r) => partsOf(r).includes(".app[data-sidebar-collapsed]"))
-      .every((r) => !r.body.includes("flex-direction"))).toBe(true);
   });
 
   it("the sidebar opens and closes as ONE box: its width, its slide and its head row's clip read one number", () => {
@@ -1737,51 +1706,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(bodiesFor(":root:has(.page-overlay) .main .resize-handle").join(" ")).toContain("visibility: hidden");
   });
 
-  it("the column stands a hair above the rail: its LEFT edge casts a light shade over the rail, and the panes' edge takes none", () => {
-    /* The owner, 10-05, circling the shade at the column's right edge: "I want that to be on the left
-       side instead, on the outside of it. This will make it feel a little bit elevated." So the column
-       casts it, outward over the rail, from a box of its own shape: below the 40px head row (chrome
-       across the window, casting nothing and taking nothing), its corner rounded as the rim's is, and
-       cast to the LEFT only — offset that way, pulled in by its spread so nothing reaches above the
-       rim, and clipped to its left side. Its width is the column's on every frame of the fold, and
-       folded away there is none. `sidebar-shade-live.mjs` measures the pixels. THE MUTANTS: the shade
-       back on the panes' edge, cast up into the head row or down, square at the corner (a band drawn
-       into it), on a width of its own (a shade where the column has gone), under the rail, or kept
-       while folded. */
-    // One place casts it, and it is not the panes'.
-    expect(RULES.filter((r) => r.body.includes("var(--shadow-sidebar-seam)")).flatMap(partsOf)).toEqual([".sidebar-shade"]);
-    // The panes' rim (`.main::after`) is a line, never a second shade.
-    expect(bodiesFor(".main::after").join(" ")).not.toContain("box-shadow");
-    const shade = bodiesFor(".sidebar-shade").join(" ");
-    // Out of the column's clip (it lies outside the column) and against the window, the column's box.
-    expect(shade).toContain("position: fixed");
-    expect(shade).toContain("pointer-events: none");
-    expect(shade).toContain("top: var(--frame-top); bottom: 0; left: var(--rail-w)");
-    expect(shade).toContain(`width: ${/width: (calc\([^;]+\))/.exec(bodiesFor(".sidebar").join(" "))?.[1]}`);
-    expect(shade).toContain("border-top-left-radius: var(--frame-r)");
-    expect(bodiesFor(".sidebar::before").join(" ")).toContain("border-top-left-radius: var(--frame-r)");
-    // Left by its own width, no rise or drop, a spread that takes back what the blur would spill.
-    expect(shade).toContain("box-shadow: var(--shadow-sidebar-seam)");
-    expect(shade).toContain("clip-path: inset(0 0 0 calc(-1 * var(--seam-w)))");
-    // Over the rail it falls on, under everything that floats (a page is the bottom of that stack).
-    const rung = (sel: string) => zIndexOf(bodiesFor(sel).join(" "), tokensCss);
-    expect(rung(".sidebar-shade")).toBeGreaterThan(rung(".app-rail"));
-    expect(rung(".sidebar-shade")).toBeLessThan(rung(".page-overlay"));
-    expect(bodiesFor(".app[data-sidebar-folded] .sidebar-shade").join(" ")).toContain("display: none");
-    // Its own alpha per face: the same black reads far heavier on the light ground.
-    const alpha = (block: string) => Number(/--seam-shade: oklch\(0 0 0 \/ ([\d.]+)\)/.exec(block)?.[1]);
-    const dark = alpha(bodiesFor(":root").join(" "));
-    const light = alpha(bodiesFor(':root[data-mode="light"]').join(" "));
-    expect(dark).toBeGreaterThan(0);
-    expect(light).toBeGreaterThan(0);
-    expect(light).toBeLessThan(dark);
-    /* Very light means very light: the depth the panes' shade had once the owner found the first cut a
-       touch heavy (10-04) — 0.062 dark and 0.0095 light there — matched on the rail, which in dark is
-       a step lighter than the panes, so it takes less. THE mutant: the panes' alpha carried over. */
-    expect(dark).toBeLessThan(0.062);
-    expect(light).toBeLessThanOrEqual(0.0095);
-  });
-
   it("an app-level page is laid out in the panes' column: it moves with them and never covers the rail", () => {
     /* THE BUG this pins (reported 10-04, with a video): the page was a window-fixed layer inset by
        numbers of its own, so at a sidebar toggle it jumped to its final edge on the first frame while
@@ -1811,9 +1735,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        padding moves on the column's own duration and curve, so a title travels with the edge instead
        of jumping to its final place at the click. THE mutants: no room made (a title under the lead),
        or room made on a different timeline (the title arrives before or after the edge). */
-    expect(bodiesFor(".sb-header").join(" ")).toContain("clip-path: inset(0 0 0 calc(var(--lead-nav-end) - var(--rail-w) + var(--sidebar-w) * (1 - var(--sidebar-open))))");
-    for (const bar of [".app[data-sidebar-collapsed] .panel[data-first-leaf] > .panel-bar", ".app[data-sidebar-collapsed] .page-overlay-bar"]) {
-      expect(bodiesFor(bar).join(" "), bar).toContain("padding-left: calc(var(--lead-end) - var(--rail-w))");
+    expect(bodiesFor(".sb-header").join(" ")).toContain("clip-path: inset(0 0 0 calc(var(--lead-nav-end) - var(--rail-w) - var(--frame-border) + var(--sidebar-w) * (1 - var(--sidebar-open))))");
+    for (const bar of [".app[data-sidebar-collapsed] .panel[data-first-leaf]:not([data-tabbed]) > .panel-bar", ".app[data-sidebar-collapsed] .page-overlay-bar"]) {
+      expect(bodiesFor(bar).join(" "), bar).toContain("padding-left: calc(var(--lead-end) - var(--rail-w) - var(--frame-border))");
     }
     const column = bodiesFor(".sidebar").join(" ");
     const timing = /transition: --sidebar-open (var\(--dur-move\) var\(--ease-in-out-strong\))/.exec(column)?.[1];
@@ -1864,25 +1788,17 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     }
   });
 
-  it("every column's first row stands one depth under the rim, from one token, where a title's caps stand as far down as in", () => {
-    /* The owner, 10-06: "make sure we have the title of the page for the library here … increase the top
-       padding … so it looks more even", then "add some top padding to the profile switcher and where the
-       back button is". Measured on the ink (page-heads-live.mjs), a title 6px under the rim had its caps
-       14px down and its first glyph 25px in; at 17px, in the column's 30px first row, the caps are 25px
-       down. Every column's first row takes that one depth and is that one row — Home's profile, a Back,
-       the Library's name drawn by the column, and the heads Scheduled's and Code review's columns bring,
-       in the sidebar's slot and standing in the page — so going from Home to a page moves nothing, and
-       the names share one type. THE MUTANTS: the token back at 6px (the cramped heads); a head with a
-       literal top of its own (the first row jumping between Home and that page); a title's line off the
-       row's 30px (its name off the profile's line, and with no control beside it, a row shorter than the
-       others); the Library's title in a type of its own. */
+  it("draws the space title one step larger than the page navigation rows", () => {
+    expect(bodiesFor(".sb-space-title").join(" ")).toContain("height: 40px");
+    expect(bodiesFor(".sb-space-icon").join(" ")).toContain("width: 24px; height: 24px");
+    expect(bodiesFor(".sb-space-name").join(" ")).toContain("font: var(--t-weight-semibold) var(--t-read)/var(--t-body-line)");
+  });
+
+  it("aligns the page navigation headers under the title bar", () => {
     const px = (body: string, re: RegExp) => Number(re.exec(body)?.[1]);
     const root = RULES.filter((r) => r.selectors.includes(":root") && r.body.includes("--col-head-top")).map((r) => r.body).join(" ");
     expect(root).toContain("--col-head-top: 17px");
-    // The space's title and the Back: a 30px row each, at the token's depth.
-    const row = px(bodiesFor(".sb-space-title").join(" "), /height: (\d+)px/);
-    expect(px(bodiesFor(".sb-page-back").join(" "), /height: (\d+)px/)).toBe(row);
-    expect(bodiesFor(".sb-title").join(" ")).toContain("padding-top: var(--col-head-top)");
+    const row = px(bodiesFor(".sb-page-back").join(" "), /height: (\d+)px/);
     expect(bodiesFor(".sb-page-head").join(" ")).toContain("padding: var(--col-head-top) 16px 0");
     // A page's name at the same depth, its first glyph where every row's glyph starts — the list's inset
     // and a row's own — and standing in the page with the column's own bottom kept.
@@ -1935,128 +1851,32 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(bodiesFor(".page-overlay").join(" ")).toContain("animation: rl-page-in");
   });
 
-  it("the left chrome's edge is a BORDER on .main, in both states", () => {
-    /* Measured live (`sidebar-edge-live.mjs`): as an inset box-shadow this line computed perfectly
-       and painted nothing at all. An inset shadow sits below the element's children, and `.main`'s
-       children — `.panehost` and every `.panel` — carry --canvas edge to edge, so the pane covered
-       it. A border is box decoration on `.main` itself and cannot be covered by a child laid out in
-       its padding box. This test is the cheap half; the pixels are the real one. */
-    const edge = RULES.filter((r) => r.selectors.some((sel) => /(^|\s)\.main$/.test(sel.trim())) && r.body.includes("border-left"))
-      .flatMap((r) => r.selectors);
-    // Beside the sidebar it is the seam; folded, the rail is beside the panes (Plan 27) and the line
-    // there is the rim's (`.main::after`), so the border keeps its width and gives up its colour.
-    // First run has neither the rail nor the sidebar beside it (`.app[data-first-run]`), so there is
-    // nothing for the line to stand between and it goes with them.
-    expect(edge).toEqual([".app > .main", ".app[data-sidebar-folded] > .main", ".app[data-first-run] > .main"]);
-    expect(bodiesFor(".app[data-first-run] > .main").join(" ")).toContain("border-left: 0");
-    const seam = bodiesFor(".app > .main").join(" ");
-    expect(seam).toContain("border-left: var(--hairline-w) solid var(--line)");
-    // From the rim down: the head row above it is one strip of chrome across the window.
-    expect(seam).toContain("border-image: linear-gradient(transparent var(--frame-top), var(--line) 0) 0 0 0 1");
-    expect(bodiesFor(".app[data-sidebar-folded] > .main").join(" ")).toContain("border-image: none; border-left-color: transparent");
-    // And no inset shadow creeps back onto .main to say the same thing twice, invisibly.
-    expect(bodiesFor(".main").join(" ")).not.toContain("box-shadow: inset");
-  });
-
-  it("the sidebar keeps its vibrancy, and it is the app's ONE adjustable ground", () => {
-    // The intent this pins moved: the sidebar used to be --page at a literal 82%, and is now the
-    // composed --sidebar-ground, because the number is the user's. What has NOT moved is which
-    // surface is translucent — exactly one, so text on a pane never renders over the desktop.
-    // Its own ground under the head band's chrome and the panes' shade at the seam (both below).
-    expect(bodiesFor(".sidebar").join(" ")).toMatch(/background:[^;]*var\(--sidebar-ground\);/);
-    // The rail is the window's chrome: the sidebar's ground, a step off it (the window's frame).
-    expect(bodiesFor(".app-rail").join(" ")).toContain("background: linear-gradient(var(--chrome-tint), var(--chrome-tint)), var(--sidebar-ground)");
-    // The old per-mode rgba override is gone — --page flips with data-mode on its own.
-    expect(css).not.toContain("rgba(244,244,244,.82)");
-    // THE second-ground mutant: give .main or a pane a color-mix over --page too. The window looks
-    // better on a nice wallpaper and every pane's body text starts depending on it.
-    const translucent = RULES.filter((r) => /background:[^;]*var\(--sidebar-ground\)/.test(r.body)).flatMap((r) => r.selectors);
-    // The frame's chrome only: the rail, the sidebar, and the strip `.main` lays over the panes' top
-    // row (the owner, 11-11). Never the panes themselves: under the strip they are --pane-ground,
-    // painted once by `.main` through its sheet, and every layer of the sidebar's ground on `.main`
-    // is the strip or a corner's outside.
-    expect(translucent.sort()).toEqual([".app-rail", ".main", ".sidebar"].sort());
-    const main = bodiesFor(".main").join(" ");
-    expect(main).toContain("--sheet-fill: var(--pane-ground)");
-    const grounds = splitSelectors(/(?:^|; )background: ([^;]+)/.exec(main)?.[1] ?? "").filter((l) => l.includes("var(--sidebar-ground)"));
-    expect(grounds.length).toBe(3);
-    for (const layer of grounds) expect(layer).toMatch(/\/ (100% var\(--frame-top\)|var\(--sheet-l\) var\(--sheet-l\)|var\(--frame-r\) var\(--frame-r\)) no-repeat/);
-  });
-
-  it("the frame runs across the top of the panes and the side panel, and they sit in it as sheets like the sidebar's list", () => {
-    /* The owner, 11-11: the sidebar's outer colour "should also go around the top of the right panels".
-       One strip of chrome across the window's top row, the same two layers the sidebar's head band is;
-       under it the panes' ground with its top corners rounded off, a rim along the top that is the
-       sidebar's rim, and every pane's content starting under it. Measured on the built app by
-       `.proof/shoot.mjs` in the PR. THE MUTANTS: the strip a different ground from the sidebar's band,
-       the rim or a corner on a radius of its own, a sheet that starts above or below the rim, the side
-       panel's strip painted by the panel (a band that stays behind when it closes), a line through
-       the strip, or the drag region taken off the strip or put on its controls. */
-    const main = bodiesFor(".main").join(" ");
-    const layers = splitSelectors(/(?:^|; )background: ([^;]+)/.exec(main)?.[1] ?? "").map((l) => l.trim());
-    // The strip is the sidebar's own band, layer for layer.
-    const band = splitSelectors(/background: ([^;]+)/.exec(bodiesFor(".sidebar").join(" "))?.[1] ?? "").map((l) => l.trim());
-    expect(band[0]).toBe("linear-gradient(var(--chrome-tint), var(--chrome-tint)) top / 100% var(--frame-top) no-repeat");
-    expect(layers).toContain(band[0]);
-    expect(layers).toContain("linear-gradient(var(--sidebar-ground), var(--sidebar-ground)) top / 100% var(--frame-top) no-repeat");
-    // The corners' outside is the chrome the sidebar's corner is, on the sidebar's radius: the right
-    // one at the window's edge, on `.main` rather than on the side panel, so it is there whichever
-    // pane reaches the edge and nothing stays behind when the panel closes.
-    const corner = /radial-gradient\(circle at 100% 100%, transparent calc\(var\(--frame-r\) - 0\.5px\), var\(--chrome-tint\) var\(--frame-r\)\)/;
-    expect(bodiesFor(".sidebar::after").join(" ")).toMatch(corner);
-    expect(layers.filter((l) => corner.test(l))).toEqual(["radial-gradient(circle at 100% 100%, transparent calc(var(--frame-r) - 0.5px), var(--chrome-tint) var(--frame-r)) left 0 top var(--frame-top) / var(--sheet-l) var(--sheet-l) no-repeat"]);
-    expect(layers).toContain("radial-gradient(circle at 0 100%, transparent calc(var(--frame-r) - 0.5px), var(--chrome-tint) var(--frame-r)) right 0 top var(--frame-top) / var(--frame-r) var(--frame-r) no-repeat");
-    expect(main).toContain("--sheet-l: 0px");
-    expect(bodiesFor(".app[data-sidebar-folded] > .main").join(" ")).toContain("--sheet-l: var(--frame-r)");
-    // The sheet starts at the rim, and a page stands on this same sheet rather than painting its own.
-    expect(layers.at(-1)).toBe("var(--sheet)");
-    const sheet = RULES.filter((r) => r.body.includes("--sheet:"));
-    expect(sheet.map((r) => r.selectors)).toEqual([[".main"]]);
-    const sheetLayers = splitSelectors(sheet[0]!.body.replace(/^--sheet:\s*/, "").replace(/;$/, ""));
-    expect(sheetLayers.length).toBe(4);
-    for (const l of sheetLayers) expect(l).toMatch(/top var\(--frame-top\)|calc\(100% - var\(--frame-top\) - var\(--frame-r\)\)/);
-    expect(bodiesFor(".page-overlay").join(" ")).toContain("background: none");
-    // The rim: the sidebar's line and radius, along the top from the strip's foot, turning at the
-    // right edge; folded, down the left edge beside the rail and round that corner too.
-    const rim = bodiesFor(".main::after").join(" ");
-    const sbRim = bodiesFor(".sidebar::before").join(" ");
-    expect(sbRim).toContain("top: var(--frame-top)");
-    expect(sbRim).toContain("border-top: var(--hairline-w) solid var(--line-strong)");
-    expect(rim).toContain("inset: var(--frame-top) 0 0 0");
-    expect(rim).toContain("border-top: var(--hairline-w) solid var(--line-strong); border-top-right-radius: var(--frame-r)");
+  it("lifts the whole workspace frame below the title bar", () => {
+    const rim = bodiesFor(".workspace-frame::after").join(" ");
+    expect(rim).toContain("inset: var(--frame-top) 0 0");
+    expect(rim).toContain("border: var(--frame-border) solid var(--line-strong); border-bottom: 0");
+    expect(rim).toContain("border-radius: var(--r-frame) var(--r-frame) 0 0");
+    expect(rim).toContain("box-shadow: var(--shadow-frame)");
     expect(rim).toContain("pointer-events: none");
-    expect(bodiesFor(".app[data-sidebar-folded] > .main::after").join(" "))
-      .toContain("border-left: var(--hairline-w) solid var(--line-strong); border-top-left-radius: var(--frame-r)");
-    // Over a page (the bottom of the overlay stack), under everything that floats.
-    const rung = (sel: string) => zIndexOf(bodiesFor(sel).join(" "), tokensCss);
-    expect(rung(".main::after")).toBeGreaterThanOrEqual(rung(".page-overlay"));
-    expect(rung(".main::after")).toBeLessThan(rung(".tooltip"));
-    // Every pane's bar fills the strip, so its content starts under the rim: the strip's depth is the
-    // sheets' gap, the sidebar's list's, and the page's bar stands in it the same way.
+    expect(bodiesFor(".sidebar::before").join(" ")).toContain("border-right: var(--frame-border) solid var(--line)");
     expect(bodiesFor(".panel-bar").join(" ")).toContain("height: var(--frame-top)");
-    expect(bodiesFor(".page-overlay-bar").join(" ")).toContain("min-height: var(--frame-top)");
-    // The pane in each rounded corner rounds its content to it, without becoming a scroll container.
-    expect(bodiesFor(".panel[data-top-right] > .panel-body").join(" ")).toBe("border-top-right-radius: var(--frame-r); corner-shape: var(--corner-frame); overflow: clip;");
-    expect(bodiesFor(".app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body").join(" ")).toBe("border-top-left-radius: var(--frame-r); corner-shape: var(--corner-frame); overflow: clip;");
-    // No line through the strip: the dividers along the top row and the side panel's edge start at
-    // the rim, as the sidebar's seam does.
-    expect(bodiesFor(".resize-handle[data-top]").join(" ")).toContain("clip-path: inset(var(--frame-top) -4px 0 -4px)");
-    expect(bodiesFor(".panel-edge").join(" ")).toContain("clip-path: inset(var(--frame-top) -4px 0 -4px)");
-    // Nothing in the pane host paints a ground of its own, so a panel that closes leaves no band: the
-    // strip, the corner and the sheet are all `.main`'s.
-    for (const sel of [".panehost", ".view-main", ".view-panel", ".panel", ".panel-bar"]) {
-      const own = RULES.filter((r) => partsOf(r).includes(sel)).map((r) => r.body).join(" ");
-      expect(own, sel).not.toMatch(/background(-color|-image)?:\s*(?!\s|transparent|none)/);
+    expect(bodiesFor(".page-overlay-bar").join(" ")).toContain("min-height: calc(var(--frame-top) + var(--frame-border))");
+    expect(bodiesFor(".panel[data-top-right]:not([data-tabbed]) > .panel-body").join(" ")).toContain("border-top-right-radius: var(--r-frame)");
+    expect(bodiesFor(".app[data-sidebar-folded] .panel[data-first-leaf]:not([data-tabbed]) > .panel-body").join(" ")).toContain("border-top-left-radius: var(--r-frame)");
+    for (const selector of [".resize-handle[data-top]", ".panel-edge"]) {
+      expect(bodiesFor(selector).join(" ")).toContain("clip-path: inset(var(--frame-top) -4px 0 -4px)");
     }
-    expect(bodiesFor(".view-panel[hidden]").join(" ")).toContain("display: none");
-    // The strip moves the window; what is pressed in it does not.
-    expect(bodiesFor(".panel-bar").join(" ")).toContain("-webkit-app-region: drag");
-    expect(bodiesFor(".panel-bar button").join(" ")).toContain("-webkit-app-region: no-drag");
-    expect(bodiesFor(".panel-bar input").join(" ")).toContain("-webkit-app-region: no-drag");
-    expect(bodiesFor(".page-overlay-bar").join(" ")).toContain("-webkit-app-region: drag");
-    expect(bodiesFor(".page-overlay-bar button").join(" ")).toContain("-webkit-app-region: no-drag");
-    expect(bodiesFor(".window-trail button").join(" ")).toContain("-webkit-app-region: no-drag");
-    expect(bodiesFor(".window-lead button").join(" ")).toContain("-webkit-app-region: no-drag");
+  });
+
+  it("gives the panes their own translucent ground below the title bar", () => {
+    for (const selector of [".app::before", ".sidebar::before", ".app-rail"]) {
+      expect(bodiesFor(selector).join(" ")).toContain("var(--sidebar-ground)");
+    }
+    expect(bodiesFor(".main::before").join(" ")).toContain("background: var(--pane-ground)");
+    for (const selector of [".app", ".main", ".panehost", ".view-main", ".view-panel", ".panel", ".page-overlay"]) {
+      const body = RULES.filter((r) => partsOf(r).includes(selector)).map((r) => r.body).join(" ");
+      expect(body, selector).not.toMatch(/background(-color|-image)?:\s*(?!\s|transparent|none)/);
+    }
   });
 
   it("the ground's alpha is driven, defaulted opaque in CSS, and overridden by reduced transparency", () => {
@@ -2576,7 +2396,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
        static ramp back on the scroller, or the band's depth back in its top padding. */
     const body = bodiesFor(".space-body").join(" ");
     expect(body).not.toContain("mask-image");
-    expect(body).toContain("padding-top: 4px");
+    expect(bodiesFor(".sb-title").join(" ")).toContain("margin-bottom: 4px");
     // The depths the shared mask reads are still declared once, on the list, for the scroller to inherit.
     expect(bodiesFor(".sb-list").join(" ")).toContain("--fade-h: 44px");
     expect(bodiesFor(".sb-list").join(" ")).toContain("--fade-top-h: 12px");
@@ -3288,12 +3108,14 @@ describe("a side pane's tab strip", () => {
 });
 
 describe("the side panel's surfaces", () => {
-  it("marks the panel's focus on the tab showing with its ink, never an accent glyph", () => {
+  it("lifts the selected tab and draws its label in ink", () => {
     /* An accent glyph on the tab showing read as an agent's colour, which is the only colour a strip
        of tabs carries. THE MUTANT: any rule that paints a tab's label or glyph in the accent. */
     const accentOnTab = RULES.filter((r) => r.selectors.some((x) => x.includes(".pane-tab-label")) && /(^|[ ;])color: var\(--accent\)/.test(r.body));
     expect(accentOnTab.map((r) => r.selectors.join(", "))).toEqual([]);
-    expect(bodiesFor(".panel[data-focused] .pane-tab[data-active] .pane-tab-label").join(" ")).toContain("color: var(--ink)");
+    expect(bodiesFor(".pane-tab[data-active] .pane-tab-label").join(" ")).toContain("color: var(--ink)");
+    expect(bodiesFor(".pane-tab[data-active]").join(" ")).toContain("box-shadow: var(--shadow-tab)");
+    expect(bodiesFor(".panel[data-tabbed] > .panel-bar").join(" ")).toContain("background: var(--tabs-ground)");
   });
 
   it("stands every row of a teammate's computer on one edge, in a card or on the ground", () => {
@@ -4114,6 +3936,10 @@ describe("§6 do-NOT-animate list", () => {
  *  invisible to the rest of the suite for the same reason §6's motion table is — jsdom has no
  *  layout — so the guard has to be against the declarations themselves. */
 describe("row and control layout", () => {
+  it("uses the body tracking in the space sidebar", () => {
+    expect(bodiesFor(".sb-list").join(" ")).toContain("letter-spacing: var(--t-tracking-body)");
+  });
+
   it("a button lays its glyph and label out as a centered row that cannot wrap or shrink", () => {
     // `.btn` was `display: block`: an icon-plus-label button ("+ New session", "Generate") put its
     // glyph on the baseline with only a JSX whitespace node for spacing, and shrank under its own
@@ -4200,12 +4026,12 @@ describe("row and control layout", () => {
        action to show, and W1's rule would still hide their state and pad their title for one. THE
        MUTANT is dropping this pair: the dot vanishes under the pointer for a slot with nothing in it. */
     expect(bodiesFor('.item[data-actions="0"]:hover .item-trail:not(:empty)').join(" ")).toContain("display: flex");
-    expect(bodiesFor('.item[data-actions="0"]:hover .item-row').join(" ")).toContain("padding-right: 8px");
+    expect(bodiesFor('.item[data-actions="0"]:hover .item-row').join(" ")).toContain("padding-right: var(--item-end-padding, 8px)");
     const focused = blockAfter("@container style(--item-focus: 1) {");
     expect(focused).toMatch(/\.item\[data-actions="0"\] \.item-trail:not\(:empty\) \{[^}]*display: flex/);
-    expect(focused).toMatch(/\.item\[data-actions="0"\] \.item-row \{[^}]*padding-right: 8px/);
-    // The resting inset is the same 8px, so a row with nothing to offer does not move at all.
-    expect(bodiesFor(".item-row").join(" ")).toContain("padding: 5px 8px");
+    expect(focused).toMatch(/\.item\[data-actions="0"\] \.item-row \{[^}]*padding-right: var\(--item-end-padding, 8px\)/);
+    // Keep the resting inset under the pointer and keyboard, including the space column’s wider inset.
+    expect(bodiesFor(".item-row").join(" ")).toContain("padding: 5px var(--item-end-padding, 8px) 5px 8px");
     // The disclosure is one of the row's own controls: the same box, the same hit area, the same hover.
     expect(bodiesFor(".item-disclose").join(" ")).toContain("width: 22px");
     expect(bodiesFor(".item-disclose::after").join(" ")).toContain("inset: -6px");
@@ -6162,7 +5988,6 @@ it("draws a space's page in tints that thin with the pane, on the app's own pain
   expect(tile).toContain("background: var(--space-icon-fill)");
   expect(tile).not.toMatch(/box-shadow|border:/);
   expect(bodiesFor(":root[data-squircle] .space-page-icon").join(" ")).toContain("--sq-fill: var(--space-icon-fill)");
-  expect(bodiesFor(".rail-space-tile").join(" ")).toContain("background: color-mix(in srgb, currentColor var(--space-tile-tint), transparent)");
   expect(tokensCss).toContain("--space-tile-tint: 16%;");
   expect(tokensCss).toContain("--space-head-tint: 28%;");
   // One checkout a row, through the fold's own wrapper: a two-column grid folds after six, not three.
