@@ -24,7 +24,7 @@ const lead = () => document.querySelector<HTMLElement>(".window-lead")!;
 describe("the rail", () => {
   it("holds the app's destinations as icon buttons, each with a name and a tooltip", async () => {
     await mount();
-    for (const name of ["Home", "Library", "Connections", "Scheduled tasks", "Code review"]) {
+    for (const name of ["Home", "Library", "Connections", "Schedules", "Changes"]) {
       const button = within(rail()).getByRole("button", { name });
       expect(button).toHaveAttribute("title");
       expect(button.textContent).toBe(""); // icon only: the name is the accessible name, not a label
@@ -38,16 +38,17 @@ describe("the rail", () => {
     await waitFor(() => expect(store.getState().pageOverlay?.kind).toBe("library-page"));
     expect(store.getState().pageOverlay).toMatchObject({ refId: PAGE_REF_IDS["library-page"] });
     expect(library()).toHaveAttribute("aria-pressed", "true");
+    expect(within(rail()).getByRole("button", { name: "Versed" })).toHaveAttribute("aria-pressed", "true");
     expect(api.calls.some((c) => c.startsWith("createItem:"))).toBe(false);
     fireEvent.click(library());
     await waitFor(() => expect(store.getState().pageOverlay).toBeNull());
-    fireEvent.click(within(rail()).getByRole("button", { name: "Scheduled tasks" }));
+    fireEvent.click(within(rail()).getByRole("button", { name: "Schedules" }));
     await waitFor(() => expect(store.getState().pageOverlay?.kind).toBe("schedules-page"));
   });
 
   it("opens Code review where Notifications was, as its own page", async () => {
     const { store } = await mount();
-    fireEvent.click(within(rail()).getByRole("button", { name: "Code review" }));
+    fireEvent.click(within(rail()).getByRole("button", { name: "Changes" }));
     await waitFor(() => expect(store.getState().pageOverlay).toMatchObject({ kind: "code-review-page", refId: PAGE_REF_IDS["code-review-page"] }));
     expect(within(rail()).queryByRole("button", { name: /notifications/i })).toBeNull();
   });
@@ -81,6 +82,7 @@ describe("the rail", () => {
         expect(store.getState().pageOverlay).not.toBeNull();
         fireEvent.click(home());
         await waitFor(() => expect(store.getState().pageOverlay).toBeNull());
+        expect(home()).toHaveAttribute("aria-current", "page");
         expect(inFront(store)).toBe("i-lead");
         expect(store.getState().activeSpaceId).toBe("s1");
       }
@@ -98,7 +100,7 @@ describe("the rail", () => {
       expect(store.getState().items.find((i) => i.id === inFront(store))?.kind).toBe("session");
     });
 
-    it("is never lit and carries no count — a session waiting on you says so on its own row", async () => {
+    it("carries no count when a session is waiting on you", async () => {
       // THE MUTANT: Home's old count of every session waiting on you, back at its shoulder.
       await mount({ sessions: [session("a", "s1", { status: "waiting_permission" }), session("b", "s2", { status: "waiting_permission" })] });
       expect(home()).not.toHaveAttribute("aria-pressed");
@@ -440,12 +442,11 @@ describe("the profile, at the rail's foot", () => {
 });
 
 describe("the rail's glyphs (SB-05)", () => {
-  it("draw every bare glyph at one size; only a disc holds a mark of its own", async () => {
-    // THE MUTANT: "New space"'s + back at 16 beside 18px destinations.
+  it("draws every bare glyph at one size", async () => {
     await mount({ spaces: [space("s1", "p1", "Versed"), space("s2", "p1", "Homework")] });
     const sizes = new Set([...document.querySelectorAll(".rail-btn svg")]
-      .filter((svg) => !svg.closest(".avatar, .rail-laya-disc, .rail-update-disc"))
+      .filter((svg) => !svg.closest(".avatar, .rail-laya-disc, .rail-update-disc, .rail-space-tile"))
       .map((svg) => svg.getAttribute("height")));
-    expect([...sizes]).toEqual(["18"]);
+    expect([...sizes]).toEqual(["20"]);
   });
 });

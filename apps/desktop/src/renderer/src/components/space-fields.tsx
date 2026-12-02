@@ -141,7 +141,7 @@ const ASK_AFTER_MS = 120;
 
 /** The folder `spaces.create` would make for this name, or null until there is a name to make one
  *  from. A failed ask draws nothing rather than a guess. */
-function useMadeFolder(profileId: string, name: string): string | null {
+export function useMadeFolder(profileId: string, name: string): string | null {
   const folderFor = useApp((s) => s.spaceFolderFor);
   const [made, setMade] = useState<string | null>(null);
   const n = name.trim();

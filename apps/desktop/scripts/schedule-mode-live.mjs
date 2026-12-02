@@ -14,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const OUT = process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-schedule-mode-live");
 fs.mkdirSync(OUT, { recursive: true });
@@ -47,13 +48,7 @@ const app = await launchLiveApp({ name: "schedule-mode", env: { REALM_HTML_MENUS
 const page = app.page;
 try {
   // Onboarding makes the space. Its first session runs a real engine, so nothing is typed there.
-  await until(() => page.eval(`!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
-  await page.eval(`(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Realm");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.closest("form").requestSubmit(); return true; })()`);
-  await until(() => page.eval(`!!document.querySelector('.composer')`), 30_000, "composer");
+  await setupLiveSpace(page, "Realm");
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   const api = rpc(app.ports.server, await daemonToken(app.home));

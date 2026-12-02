@@ -17,6 +17,7 @@ import { Composer } from "./Composer";
 import type { QueueActions } from "./ComposerQueue";
 import { useFileDrop } from "../../components/use-file-drop";
 import { InstallCard } from "./InstallCard";
+import { OnboardingArt } from "../../components/OnboardingArt";
 import { Transcript } from "./Transcript";
 import { TerminalDock } from "./TerminalDock";
 import { blockKey, emptyTranscript, reduceTranscript, type UserBlock } from "./transcript-model";
@@ -26,6 +27,7 @@ import { SessionSummaryHost, useSummaryLive } from "./SessionSummary";
 import { SessionFilesHost } from "./SessionFiles";
 import { GoalStrip } from "./GoalStrip";
 import { SessionBackdrop } from "./HeroBackdrop";
+import readyArt from "../../assets/onboarding/ready.jpg";
 import { useEarlierAgents, useSessionSubagents } from "./session-subagents";
 import { orchestratorOrder } from "../agents-tab/subagent-state";
 import { useAsSubagent } from "../agents-tab/SubagentViewer";
@@ -312,6 +314,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   // suggestion chip in the empty state can fill the draft without sending it. The pane only WRITES it;
   // the composer reads it (`DraftedComposer`), so a keystroke re-renders the composer and not this.
   const setDraft = useApp((s) => s.setDraft);
+  const onboardingSession = useApp((s) => s.onboardingSessionId === id);
+  const [firstRunSession] = useState(onboardingSession);
   /* `session` is not proven until the early return below, and a hook cannot move past it — hence the
      optional chain. The store refreshes this list when a session opens; the pane only reads it. */
   const sessionCommands = useApp((s) => s.sessionCommands[id] ?? EMPTY_COMMANDS);
@@ -738,11 +742,21 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       }),
     })),
   ];
+  const ready = onboardingSession && hero && !peek;
+  const install = blocked && isBlocked(availability) ? (
+    <InstallCard availability={availability} onRetry={reprobe}
+      onOpenInTerminal={(command) => run(() => prefillTerminal(id, command))}
+      offer={cliOffer} job={cliJob ?? null}
+      onInstall={() => run(() => runCliAction(session.agentKind, "install"))}
+      onSignIn={() => run(() => startSignIn(session.agentKind, session.spaceId, session.id))}
+      onDismissJob={() => dismissCliJob(session.agentKind)} />
+  ) : null;
   const body = (
     <div ref={setPane} className="session-pane" data-visible={visible || undefined} data-focused={focused || undefined} data-composer={hero ? "hero" : "docked"}
-      data-peek={peek || undefined}
+      data-peek={peek || undefined} data-onboarding-ready={ready || undefined} data-first-run-session={firstRunSession || undefined}
       data-dropping={fileDrop.dropping || undefined} {...(peek ? {} : fileDrop.handlers)}>
-      {!peek && <SessionBackdrop sessionId={id} hero={hero} shown={visible} />}
+      {ready ? <OnboardingArt src={readyArt} ready />
+        : !peek && <SessionBackdrop sessionId={id} hero={hero} shown={visible} />}
       <Transcript transcript={shownTranscript} landing={landing} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
         saved={savedSeqs} onSave={onSaveTurn} reveal={promptFor} onRevealed={promptTaken} onEarlier={onEarlier}
         onExpandPlan={(planId) => openSheet({ kind: "session-plan", sessionId: id, planId })}
@@ -770,14 +784,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         onCancelMove={peek ? undefined : () => run(() => cancelSessionMove(id))} />
       {peek
         ? <PeekBar spaceName={space?.name ?? "another space"} elsewhere={session.spaceId !== activeSpaceId} onOpen={() => run(() => openPeek())} />
-        : blocked && isBlocked(availability)
-        ? <InstallCard availability={availability} onRetry={reprobe}
-            onOpenInTerminal={(command) => run(() => prefillTerminal(id, command))}
-            offer={cliOffer} job={cliJob ?? null}
-            onInstall={() => run(() => runCliAction(session.agentKind, "install"))}
-            onSignIn={() => run(() => startSignIn(session.agentKind, session.spaceId, session.id))}
-            onDismissJob={() => dismissCliJob(session.agentKind)} />
-        : <DraftedComposer session={session} status={status} gitInfo={gitInfo} changes={changes} todos={todos} quote={quote}
+        : install && !ready ? install
+        : <DraftedComposer onboardingReady={ready} onboardingInstall={ready ? install : null} session={session} status={status} gitInfo={gitInfo} changes={changes} todos={todos} quote={quote}
             placeholder={teammate ? `Message ${teammate.name}` : waitingOnGroup ? "Ask anything. The sub-agents keep working." : undefined}
             onOpenDiff={() => run(() => openDiff(session.environmentId))}
             attachments={attachments}

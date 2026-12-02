@@ -20,7 +20,7 @@ export function SidebarToggle() {
   return (
     <button type="button" className="icon-btn" aria-label={label} title={label}
       aria-expanded={!hidden} aria-controls="app-sidebar" onClick={() => run(() => toggleSidebar())}>
-      <Icon name="panelLeft" size={14} />
+      <Icon name="panelLeft" size={16} />
     </button>
   );
 }

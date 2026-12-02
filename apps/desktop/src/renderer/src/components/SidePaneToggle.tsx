@@ -41,7 +41,7 @@ export function SidePaneToggle() {
       {/* `data-on` with a name that flips, the way the bar's other toggles that name their next action do. */}
       <button type="button" className="icon-btn" data-on={shown || undefined} aria-label={label} title={title}
         onClick={() => run(() => toggleSidePanes())}>
-        <Icon name="panelRight" size={14} />
+        <Icon name="panelRight" size={16} />
       </button>
     </div>
   );

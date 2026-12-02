@@ -4,6 +4,7 @@ import { useApp } from "../../state/store";
 import { AnswerHere } from "../../panes/session/AnswerHere";
 import { NEEDS_YOU_LABEL, needsYou, type NeedsYouRow } from "./model";
 import { useSidebarState } from "./use-sidebar-model";
+import { SessionGlyph } from "./SidebarGlyphs";
 
 /**
  * Needs you: the one list of what waits on an answer (Plan 27).
@@ -57,7 +58,7 @@ function NeedsYouItem({ row }: { row: NeedsYouRow }) {
       <div className="item" data-actions={waiting ? 1 : 0}>
         <button type="button" className="item-row" aria-label={`${row.title}${where ? ` in ${where}` : ""} — ${said}`}
           data-tip="clipped" onClick={() => run(() => revealSession(row.session.id, row.spaceId))}>
-          <Icon name={row.scheduled ? "clock" : "session"} size={16} />
+          {row.scheduled ? <Icon name="clock" size={16} /> : <SessionGlyph />}
           <span className="item-title" data-tip-text>{row.title}</span>
           {shownWhere && <span className="item-where">{shownWhere}</span>}
           {/* Amber for a failure too: the column's one dot means "needs you", and the words say which. */}

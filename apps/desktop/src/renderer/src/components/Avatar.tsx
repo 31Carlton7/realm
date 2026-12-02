@@ -16,7 +16,7 @@ import { useApp } from "../state/store";
  *
  * Three sizes, one per place it appears: the page's head, the foot of the rail, and a menu row.
  */
-export function Avatar({ size }: { size: 16 | 24 | 56 }) {
+export function Avatar({ size }: { size: 16 | 28 | 56 }) {
   const path = useApp((s) => s.avatarPath);
   const [failed, setFailed] = useState<string | null>(null);
   if (path && failed !== path) {
@@ -25,7 +25,7 @@ export function Avatar({ size }: { size: 16 | 24 | 56 }) {
   }
   return (
     <span className="avatar avatar-placeholder" data-size={size} aria-hidden="true">
-      <Icon name="user" size={size === 56 ? 20 : size === 24 ? 14 : 12} />
+      <Icon name="user" size={size === 56 ? 20 : size === 28 ? 16 : 12} />
     </span>
   );
 }

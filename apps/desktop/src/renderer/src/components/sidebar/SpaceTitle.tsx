@@ -1,10 +1,10 @@
-import { Icon } from "@realm/ui";
 import { useRef, useState, type MouseEvent } from "react";
 import { useApp } from "../../state/store";
 import { Menu } from "../Menu";
 import { SpaceIcon } from "../SpaceIcon";
+import { SpaceMoreGlyph } from "./SidebarGlyphs";
 import { useSpaceMenu } from "./space-menu";
-import { useOpenSpacePage, useSpaceTint } from "./use-sidebar-model";
+import { useOpenSpacePage } from "./use-sidebar-model";
 
 /**
  * The column's title: the space it shows, by name (direction A, the owner 11-03).
@@ -23,7 +23,6 @@ export function SpaceTitle() {
   const space = useApp((s) => s.spaces.find((sp) => sp.id === s.activeSpaceId));
   const renaming = useApp((s) => !!space && s.renamingSpaceId === space.id);
   const renameSpaceInColumn = useApp((s) => s.renameSpaceInColumn);
-  const tint = useSpaceTint(space?.color);
   const items = useSpaceMenu(space);
   const openSpacePage = useOpenSpacePage();
   const [menu, setMenu] = useState<{ at: { x: number; y: number } | null } | null>(null);
@@ -33,7 +32,8 @@ export function SpaceTitle() {
     e.preventDefault();
     setMenu({ at: e.clientX === 0 && e.clientY === 0 ? null : { x: e.clientX, y: e.clientY } });
   };
-  const icon = <span className="sb-space-icon" style={tint ? { color: tint } : undefined} aria-hidden="true"><SpaceIcon icon={space.icon} size={16} /></span>;
+  // off-ladder: The approved sidebar header uses a 15px glyph inside its 24px tile.
+  const icon = <span className="sb-space-icon" style={{ backgroundColor: space.color }} aria-hidden="true"><SpaceIcon icon={space.icon} size={15} /></span>;
   return (
     <div className="sb-space-title" onContextMenu={onContextMenu}>
       {renaming ? (
@@ -52,7 +52,7 @@ export function SpaceTitle() {
       )}
       <button ref={more} type="button" className="item-act sb-space-more" aria-label={`More for ${space.name}`} aria-haspopup="menu"
         aria-expanded={menu !== null} title="Space settings and more" onClick={() => setMenu((o) => (o ? null : { at: null }))}>
-        <Icon name="more" size={14} />
+        <SpaceMoreGlyph />
       </button>
       {menu && <Menu {...(menu.at ? { at: menu.at } : { anchorRef: more, align: "right" as const })} label={space.name}
         onClose={() => setMenu(null)} items={items} />}

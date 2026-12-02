@@ -146,6 +146,7 @@ interface Window {
       setDoubleTapSide(side: import("@realm/contracts").DoubleTapModifier): Promise<void>;
       setHold(key: import("@realm/contracts").HoldKey): Promise<void>;
       setAssistant(on: boolean): Promise<void>;
+      setAssistantTyping(on: boolean): Promise<void>;
       watch(on: boolean): void;
       onEvent(cb: (event: import("@realm/contracts").GlobalKeysEvent) => void): () => void;
       onState(cb: (state: import("@realm/contracts").GlobalKeysState) => void): () => void;

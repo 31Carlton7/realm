@@ -63,6 +63,15 @@ export const KEYS_ASSISTANT_KEY = "keys.assistantChords";
 export const KEYS_ASSISTANT_DEFAULT = true;
 
 /**
+ * Whether an assistant chord that opens the panel gives it the keyboard. On unless turned off: the
+ * panel is hidden from screen sharing, and a key typed while it is open would otherwise land in the
+ * app in front, where the call can see it. Off, Show, Listen and Answer leave typing with the app in
+ * front, as they once did; Type takes it either way.
+ */
+export const KEYS_ASSISTANT_TAKES_TYPING_KEY = "keys.assistantTakesTyping";
+export const KEYS_ASSISTANT_TAKES_TYPING_DEFAULT = true;
+
+/**
  * The assistant's chords: the held key (`KEYS_HOLD_KEY`) and one of these. The keys stay off the
  * letters macOS gives the Globe key (A C D E F H M N Q) and off Space, which a dictation app holds.
  * Fn S, read the screen and answer, comes with the screen reading it needs.

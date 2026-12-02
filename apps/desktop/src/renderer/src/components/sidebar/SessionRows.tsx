@@ -9,6 +9,7 @@ import { SpaceIcon } from "../SpaceIcon";
 import { Spinner } from "../Spinner";
 import { useItemContextMenu } from "./ItemContextMenu";
 import { ItemGlyph } from "./ItemList";
+import { FanOutChevron, SessionGlyph } from "./SidebarGlyphs";
 import { sameRow, tallyWords, type FanOutRow, type ListRow, type SessionRow, type Tally } from "./model";
 import { usePrefetchOnHover } from "./prefetch";
 import { useArchiveAnywhere, useNow, useSpaceTint } from "./use-sidebar-model";
@@ -104,7 +105,8 @@ export function SessionRowView({ row, where, pinned = false, onChanged }: {
   const prefetch = usePrefetchOnHover(row.id);
   return (
     // Every space of the profile is loaded, so any row can be dragged into the view or lit as its focus.
-    <div className="item sb-row" data-session={row.id} data-active={focused || undefined} data-unread={signal.unread || undefined} data-actions="1"
+    <div className="item sb-row" data-session={row.id} data-active={focused || undefined} data-unread={signal.unread || undefined}
+      data-needs-you={signal.needsYou || row.agentsWaiting > 0 || undefined} data-actions="1"
       data-dragging={dragging || undefined} draggable
       onDragStart={(e) => { e.dataTransfer.setData("application/x-realm-item", row.item.id); e.dataTransfer.effectAllowed = "move"; setDragging(true); }}
       onDragEnd={() => setDragging(false)} onContextMenu={onContextMenu(row.item)}>
@@ -113,7 +115,7 @@ export function SessionRowView({ row, where, pinned = false, onChanged }: {
           <button type="button" className="item-row" aria-label={said} data-tip="clipped" {...prefetch}
             onClick={(e) => run(() => (e.metaKey ? openItemBeside(row.item.id) : open()))}>
             {pinned ? <span className="sb-space-icon" style={tint ? { color: tint } : undefined}><SpaceIcon icon={space?.icon || "folder"} size={16} /></span>
-              : <Icon name={row.scheduled ? "clock" : "session"} size={16} />}
+              : row.scheduled ? <Icon name="clock" size={16} /> : <SessionGlyph />}
             <span className="item-title" data-tip-text>{row.title}</span>
             {where && !pinned && <span className="item-where">{where}</span>}
             <span className="item-trail">
@@ -155,21 +157,26 @@ export function UnpinButton({ item, onChanged }: { item: Item; onChanged: () => 
 
 /**
  * A fan-out — several agents on one brief — as ONE row that unfolds to its sessions, so twenty
- * siblings do not bury the space. It wears the batch's tally at its far end, and says the whole of
- * it in words.
+ * siblings do not bury the space. Its count is the number of child sessions. The marks and
+ * accessible name say how they are doing.
  */
 export function FanOutRowView({ row, where, onChanged }: { row: FanOutRow; where?: string; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
   const name = `Fan-out: ${row.title}`;
+  const needsYou = row.tally.waiting + row.tally.failed > 0;
   const said = [`${name} — ${row.sessions.length} sessions`, ...tallyWords(row.tally)].join(", ") + (where ? `, in ${where}` : "");
   return (
     <>
       <div className="item sb-row" data-actions="0">
         <button type="button" className="item-row" aria-expanded={open} aria-label={said} data-tip="clipped" onClick={() => setOpen((v) => !v)}>
-          <span className="sb-lead"><span className="sb-caret" data-open={open || undefined}><Icon name="chevronRight" size={12} /></span></span>
+          <span className="sb-lead sb-caret" data-open={open || undefined}><FanOutChevron /></span>
           <span className="item-title" data-tip-text>{name}</span>
           {where && <span className="item-where">{where}</span>}
-          <span className="item-trail"><TallyMarks tally={row.tally} /></span>
+          <span className="item-trail">
+            <span className="item-count">{row.sessions.length}</span>
+            {row.tally.running > 0 && <Spinner size={12} className="item-spinner" />}
+            {needsYou && <span className="status-dot item-status" data-status="waiting_permission" />}
+          </span>
         </button>
       </div>
       {open && (
