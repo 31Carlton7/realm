@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { basenameOf, formatAttachmentSize, isOpenableArtifact, isOpenablePath } from "@realm/contracts";
 import { useApp } from "../../state/store";
-import { VIEWER_SLOT, ownerOf, type FileProvenance, type ViewerState } from "../../state/viewer";
+import { VIEWER_SLOT, type FileProvenance, type ViewerState } from "../../state/viewer";
 import { Menu, type MenuItem } from "../Menu";
 import { canQuickLook, canShare, quickLook, shareFile } from "../file-actions";
 import { downloadPdfItems, removeFromLibraryItem } from "../file-menu";
@@ -183,14 +183,14 @@ function ViewerHead({ viewer, facts, onClose }: { viewer: ViewerState; facts: Fa
   const file = viewer.files[viewer.index]!;
   const name = file.name ?? basenameOf(file.path);
   const sessions = useApp((s) => s.sessions);
-  const sessionSpace = useApp((s) => s.sessionSpace);
   const openDocumentPath = useApp((s) => s.openDocumentPath);
   const removeLibraryFiles = useApp((s) => s.removeLibraryFiles);
   // An added file is its profile's, and the viewer is seen from the space whose page opened it.
   const profileId = useApp((s) => s.spaces.find((x) => x.id === viewer.spaceId)?.profileId ?? s.activeProfileId);
   const run = useApp((s) => s.run);
-  const ownerId = ownerOf(viewer, file, (id) => sessions[id] !== undefined || id in sessionSpace);
-  const environmentId = ownerId ? sessions[ownerId]?.environmentId ?? null : null;
+  // The checkout the file lives in is its maker's, whichever session the prompter asks.
+  const homeId = [file.from?.sessionId, viewer.sessionId, viewer.started].find((id) => id && sessions[id]);
+  const environmentId = homeId ? sessions[homeId]!.environmentId ?? null : null;
   const [menuOpen, setMenuOpen] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
 
