@@ -61,6 +61,7 @@ export function rasteriseIcon(svg: SVGSVGElement): Promise<string | undefined> {
   copy.setAttribute("height", "32");
   copy.setAttribute("style", "color:#000");
   copy.removeAttribute("class");
+  for (const path of copy.querySelectorAll('[fill^="var("]')) path.setAttribute("fill", "currentColor");
   const markup = new XMLSerializer().serializeToString(copy);
   let pending = iconCache.get(markup);
   if (!pending) {

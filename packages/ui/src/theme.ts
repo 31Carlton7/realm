@@ -36,11 +36,7 @@ export function hslToHex({ h, s, l }: Hsl): string {
  *  so flooring it would fabricate a colour the user never chose — achromatic input stays achromatic,
  *  relying on the lightness clamp alone for visibility. It marks a space's identity (Plan 27): its
  *  section icon in the sidebar, the composer's space chip and the pane bar's breadcrumb — never chrome.
- *
- *  Plan 9 W1: this is ALL the runtime palette that is left. The full design system — surfaces, ink
- *  ramp, borders, accent, semantic colours, shadows — is the Beautiful UI token set, static CSS in
- *  the renderer (theme/tokens.css, dark-first, flipped by `data-mode`), bridged onto the legacy
- *  `--rl-*` names in styles.css. This module no longer generates or writes any of those tokens. */
+ */
 export function spaceColor(hex: string, mode: Mode): string {
   const h = hexToHsl(hex);
   const s = h.s >= 8 ? Math.max(h.s, 25) : h.s;
@@ -136,7 +132,7 @@ export function applyTheme(
       fonts?: FontPref; groundAlpha?: number; paneAlpha?: number },
   root: HTMLElement = document.documentElement,
 ): void {
-  root.style.setProperty("--rl-space", spaceColor(space, mode));
+  root.style.setProperty("--space-identity", spaceColor(space, mode));
   /* Written on every apply, default included, and never cleared. Unlike a palette these are not a
      second skin over a hand-tuned one — the stylesheet's own values ARE the bundled stacks — so
      there is no static-CSS behaviour that staying silent would preserve. */

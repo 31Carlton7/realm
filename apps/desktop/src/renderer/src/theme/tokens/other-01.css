@@ -31,53 +31,6 @@
 :root {
   color-scheme: dark;
 
-  /* surfaces */
-  --page: oklch(0.209 0.004 264.477);
-  --canvas: oklch(0.231 0.004 264.487);
-  --surface: oklch(0.26 0.006 271.191);
-  --inset: oklch(0.243 0.004 264.492);
-  --hover: oklch(0.289 0.006 271.22);
-  --hover-2: oklch(0.318 0.007 274.747);
-
-  /* ink ramp */
-  --ink: oklch(0.964 0.002 247.839);
-  --ink-2: oklch(0.731 0.008 260.731);
-  --ink-3: oklch(0.541 0.01 264.484);
-
-  /* borders — the ramp itself now comes from the TEMBO ALIGNMENT block at the
-   * foot of this file, which redraws it as alpha overlays. */
-  --field: oklch(0.293 0.006 271.223);
-  --stripe: oklch(1 0 0 / 0.055);
-
-  /* accent */
-  --accent: oklch(0.68 0.173 253.301);
-  --accent-ink: oklch(0.788 0.113 248.33);
-  --accent-tint: oklch(0.68 0.173 253.301 / 0.16);
-  /* A filled control's ground: the accent's hue and chroma, 0.136 deeper, so its white label reads
-     5.0 : 1 where white on the accent itself read 2.9. Hover and press step further from the label
-     (5.9 and 7.3). Solved by accentFill (packages/ui/src/accent-fill.ts); styles.test re-solves it. */
-  --accent-fill: oklch(0.544 0.173 253.301);
-  --accent-fill-hover: oklch(0.504 0.173 253.301);
-  --accent-fill-press: oklch(0.454 0.173 253.301);
-  /* How far a lit mark that carries no word — a switch that is on — moves under the pointer: toward
-     the light on the dark face, into the page on the light one, so hovering an on switch stays the
-     accent rather than falling back to the neutral track it has when off. Applied in OKLCH's L, on
-     the element, so a theme's accent and a background window's drained one both take it. */
-  --accent-hover-step: 0.06;
-  /* A destructive button's ground, solved the same way: white on --red read 3.4 : 1, on this 5.0
-     (hover 6.0, press 7.4). */
-  --danger-fill: oklch(0.564 0.18 21.433);
-  --danger-fill-hover: oklch(0.524 0.18 21.433);
-  --danger-fill-press: oklch(0.474 0.18 21.433);
-
-  /* semantic */
-  --green: oklch(0.705 0.154 153.814);
-  --green-tint: oklch(0.705 0.154 153.814 / 0.14);
-  --orange: oklch(0.746 0.156 55.642);
-  --orange-tint: oklch(0.746 0.156 55.642 / 0.14);
-  --red: oklch(0.666 0.18 21.433);
-  --red-tint: oklch(0.666 0.18 21.433 / 0.14);
-
   /* chart overlays — neutral system colors with enough contrast on either theme */
   --tooltip-bg: oklch(0.182 0.004 264.459);
   --tooltip-fg: oklch(0.964 0.002 247.839);
@@ -108,72 +61,11 @@
   --series-8: #e66767;
   /* Gridlines and axis rules: one step off the surface, solid hairlines, recessive. Never dashed —
    * dashing reads as "projected" or "threshold" when it is only a grid. */
-  --chart-grid: oklch(1 0 0 / 0.08);
   --chart-axis: oklch(1 0 0 / 0.14);
 }
 
-/* BUI's light-first `:root` values — Realm's secondary mode.
- *
- * Redrawn so the light face keeps the dark face's DEPTH ORDER, which it had inverted. Dark mode reads
- * because its three grounds step one way: the frame (sidebar, wells) below the canvas, the surface
- * (cards, the composer, floating things) above it, each about one perceptible step apart. The light
- * values had the frame LIGHTER than the canvas — so the sidebar was the brightest, loudest region in
- * the window (design.md: navigation is never the loudest surface) and every well (tool output, a
- * command, a settings group) rendered as a bright patch where dark mode draws a recess. Now:
- * frame 0.949 < canvas 0.973 < surface 1.0, steps of 1.07:1 and 1.08:1 against dark's 1.05 and 1.08,
- * which is a sidebar a shade under the work like every Mac sidebar, and grey grouped boxes on light
- * paper like System Settings — by the same rule, not by a light-only exception. The ramp is the
- * LIGHT table in packages/ui/src/themes.ts, so every light theme takes the same order; a test
- * derives this block from its seeds and requires that it comes back.
- *
- * The ink was the other half. `--ink-3` measured 2.4–2.7:1 on every light ground and `--accent-ink`
- * 4.3:1 on the canvas: quiet text and links under the AA floor design.md sets ("quiet text is still
- * readable text"), and far weaker than the same tiers in dark. Every text tier here now clears 4.5:1
- * on every ground it sits on, the darkest (the frame) included; the semantic colours are stepped
- * down to do the same, since they are read as text ("Signed out", a failed run) as often as fills. */
 :root[data-mode="light"] {
   color-scheme: light;
-
-  /* surfaces — cool neutrals on the hue the dark face uses, in the dark face's order */
-  --page: oklch(0.968 0.004 264);
-  --canvas: oklch(0.985 0.002 264);
-  --surface: oklch(1 0 0);
-  --inset: oklch(0.998 0.002 264);
-  --hover: oklch(0.971 0.003 264);
-  --hover-2: oklch(0.938 0.004 264);
-
-  /* ink: 15.4 / 6.7 / 5.0 : 1 on the canvas; the quiet tier still 4.6 : 1 on the frame */
-  --ink: oklch(0.235 0.006 264);
-  --ink-2: oklch(0.459 0.01 264);
-  --ink-3: oklch(0.531 0.01 264);
-
-  --field: oklch(0.975 0.002 264);
-  --stripe: oklch(0.405 0 0 / 0.075);
-
-  /* The accent is Apple's own blue's weight. A white label on it read only 4.0 : 1, so a filled
-     control takes --accent-fill instead: the same hue 0.054 deeper, 5.0 : 1 (hover 5.9, press 7.3).
-     The ink is the link and prose colour, at 4.8 : 1 on the frame. */
-  --accent: oklch(0.6 0.2 256);
-  --accent-ink: oklch(0.52 0.19 257);
-  --accent-tint: oklch(0.959 0.021 256);
-  --accent-fill: oklch(0.546 0.2 256);
-  --accent-fill-hover: oklch(0.506 0.2 256);
-  --accent-fill-press: oklch(0.456 0.2 256);
-  --accent-hover-step: -0.06;
-  /* The light red already carries white at 5.5 : 1, so the destructive fill is the red itself and
-     only its hover and press step deeper (6.5, 7.9). */
-  --danger-fill: oklch(0.545 0.19 25);
-  --danger-fill-hover: oklch(0.505 0.19 25);
-  --danger-fill-press: oklch(0.455 0.19 25);
-
-  /* Tints are the hue at paper lightness with a tenth of its chroma — the rule packages/ui/src/themes.ts
-     derives every light theme's tints by, now a step under the canvas rather than level with it. */
-  --green: oklch(0.51 0.14 152);
-  --green-tint: oklch(0.959 0.015 151);
-  --orange: oklch(0.535 0.155 52);
-  --orange-tint: oklch(0.959 0.016 47);
-  --red: oklch(0.545 0.19 25);
-  --red-tint: oklch(0.959 0.02 25);
 
   /* The inverted chip, built off the ink as every light theme's is (themes.ts LIGHT.tooltip). */
   --tooltip-bg: oklch(0.26 0.008 271);
@@ -197,7 +89,6 @@
   --series-6: #008300;
   --series-7: #4a3aa7;
   --series-8: #e34948;
-  --chart-grid: oklch(0 0 0 / 0.07);
   --chart-axis: oklch(0 0 0 / 0.13);
 }
 

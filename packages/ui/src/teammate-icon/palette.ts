@@ -32,11 +32,11 @@ export const TEAMMATE_PALETTE: Record<TeammateColor, { label: string; hue: numbe
 
 export type Face = "dark" | "light";
 
-const LIGHTNESS: Record<Face, number> = { dark: 0.645, light: 0.605 };
+const LIGHTNESS: Record<Face, number> = { dark: 0.645, light: 0.591 };
 
 export function bodyOklch(color: TeammateColor, face: Face): Oklch {
   const { hue, chroma } = TEAMMATE_PALETTE[color];
-  return { l: LIGHTNESS[face], c: chroma, h: hue };
+  return { l: LIGHTNESS[face], c: face === "light" ? chroma * 0.94 : chroma, h: hue };
 }
 
 /** The eyes: white on the dark face, a near-white of the light face's own paper on the light one, so a

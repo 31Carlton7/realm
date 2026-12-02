@@ -4,22 +4,22 @@
 /* One column, Codex-compact, at the prompter pickers' shared width (tokens.css): a model's name, a
    second harness's mark beside it and the five effort levels each fit on one line. */
 .model-picker { z-index: var(--z-popover); width: var(--picker-w); display: flex; flex-direction: column; overflow: hidden;
-  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float); }
+  background: var(--canvas); color: var(--ink); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float); }
 /* Over a picture the picker stands on the picture as the prompter does: no fill or lift of ours, the
    picture blurred and dimmed (`--picture-ground`), its wells and lit row on the tints. With no picture
    it keeps its surface: a plain pane cannot blur, so the transcript would read through it. Reduce
    Transparency keeps the surface and its steps, as it does the prompter's. */
 @media (prefers-reduced-transparency: no-preference) {
   .model-picker[data-over-picture] { background: none; box-shadow: none; backdrop-filter: var(--picture-ground);
-    --rl-text-faint: color-mix(in oklab, var(--ink-2) 50%, var(--ink-3)); }
-  .model-picker[data-over-picture] :is(.mp-track, .mp-seg, .account-signin) { background: var(--well-tint); }
+    --ink-3: color-mix(in oklab, var(--ink-2) 50%, var(--ink-3-base)); }
+  .model-picker[data-over-picture] :is(.mp-track, .mp-seg, .account-signin) { background: var(--fill-2); }
   .model-picker[data-over-picture] :is(.mp-row[data-active], .mp-bolt:hover, .mp-run-reset:hover, .mp-seg-opt[aria-pressed="true"]) { background: var(--row-tint); }
 }
 /* No rule under the search: the list below is a flex sibling that clips at its own edge and dissolves
    there, so nothing ever passes under this bar. */
-.mp-search { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px; color: var(--rl-text-faint); }
-.mp-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 13px; color: var(--rl-text-bright); }
-.mp-search input::placeholder { color: var(--rl-text-faint); }
+.mp-search { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px; color: var(--ink-3); }
+.mp-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 13px; color: var(--ink); }
+.mp-search input::placeholder { color: var(--ink-3); }
 /* The list scrolls on its own and dissolves at both ends; it pads its foot by the band's depth, so
    the last row under the band is still a row you can click. */
 .mp-list-wrap { position: relative; display: flex; min-height: 0; --fade-h: 20px; --fade-top-h: 16px; }
@@ -33,63 +33,63 @@
 .mp-group + .mp-group { margin-top: 2px; }
 /* Section headings for the harness groups: the quietest thing on the surface, because they label
    rows rather than competing with them. */
-.mp-group-label { padding: 8px 8px 4px; font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-faint); }
+.mp-group-label { padding: 8px 8px 4px; font-size: 12px; font-weight: var(--fw-label); color: var(--ink-3); }
 /* One line per model. The name is the row's one unbounded item and takes the slack; everything at
    the end is fixed and drawn only when it has something to say. */
 .mp-row { display: flex; align-items: center; gap: 9px; height: var(--picker-row-h); padding: 0 6px 0 8px; --btn-h: var(--picker-row-h); border-radius: var(--r-md); corner-shape: var(--corner-md);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
-.mp-row[data-active] { background: var(--hover); }
+.mp-row[data-active] { background: var(--fill-2); }
 .mp-row-mark { flex: none; }
 .mp-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: var(--fw-medium); }
 /* The model in use reads at the label weight beside its tick — the current choice, found without
    reading the tick column. */
 .mp-row[aria-selected="true"] .mp-row-name { font-weight: var(--fw-label); }
-.mp-row-hint { flex: none; font-size: 12px; color: var(--rl-text-faint); white-space: nowrap; }
-.mp-row-hint[data-tone="warning"] { color: var(--rl-warning); }
+.mp-row-hint { flex: none; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.mp-row-hint[data-tone="warning"] { color: var(--orange); }
 .mp-row-end { margin-left: auto; flex: none; display: flex; align-items: center; gap: 4px; }
-.mp-check { flex: none; color: var(--rl-accent); }
+.mp-check { flex: none; color: var(--accent); }
 /* The other harnesses a model can run through, as a two- or three-segment control on the row under
    the pointer: the lit mark is the route a click or Enter takes, and pressing another runs it there. */
-.mp-ways { display: flex; gap: 2px; padding: 2px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--hover-2); }
+.mp-ways { display: flex; gap: 2px; padding: 2px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--fill-3); }
 .mp-way { display: grid; place-items: center; width: 24px; height: 20px; padding: 0; border: 0; border-radius: var(--r-xs); corner-shape: round;
   background: none; transition: background-color var(--dur-hover) var(--ease-out); }
-.mp-way:hover { background: var(--hover); }
-.mp-way[aria-pressed="true"] { background: var(--surface); box-shadow: var(--rl-edge); }
+.mp-way:hover { background: var(--fill-2); }
+.mp-way[aria-pressed="true"] { background: var(--fill-1); box-shadow: var(--shadow-hairline); }
 /* The ⌘-digit badge on a favourite. */
-.mp-kbd { flex: none; padding: 1px 5px; border-radius: var(--r-xs); background: var(--hover-2); color: var(--rl-text-faint);
+.mp-kbd { flex: none; padding: 1px 5px; border-radius: var(--r-xs); background: var(--fill-3); color: var(--ink-3);
   font-size: 11px; font-family: inherit; letter-spacing: .02em; }
 .mp-star { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
-  background: none; color: var(--rl-text-faint); transition: color var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
-.mp-star:hover { background: var(--hover-2); color: var(--rl-text-bright); }
-.mp-star[aria-pressed="true"] { color: var(--rl-accent); }
+  background: none; color: var(--ink-3); transition: color var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
+.mp-star:hover { background: var(--fill-3); color: var(--ink); }
+.mp-star[aria-pressed="true"] { color: var(--accent); }
 /* Hugeicons ships stroke-only glyphs, so "starred" is the same star with its path filled. */
 .mp-star[aria-pressed="true"] svg * { fill: currentColor; }
-.mp-empty { padding: 14px 10px; text-align: center; font-size: 12px; line-height: 1.45; color: var(--rl-text-dim); text-wrap: pretty; }
-.mp-locked { margin: 8px 8px 0; font-size: 12px; line-height: 1.45; color: var(--rl-text-dim); text-wrap: pretty; }
+.mp-empty { padding: 14px 10px; text-align: center; font-size: 12px; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
+.mp-locked { margin: 8px 8px 0; font-size: 12px; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
 
 /* The highlighted model's line: two lines of note and one of specs, at a FIXED height. The popover
    grows upward from the chip, so a strip that took one more line for one model than the next would
    move every row above it — and the row under the pointer with them. */
 .mp-about { flex: none; box-sizing: border-box; height: calc(17px * 3 + 16px); padding: 6px 14px 10px; display: flex; flex-direction: column; }
-.mp-about-note { margin: 0; font-size: 12px; line-height: 17px; color: var(--rl-text-dim);
+.mp-about-note { margin: 0; font-size: 12px; line-height: 17px; color: var(--ink-2);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.mp-about-name { margin-right: 6px; color: var(--rl-text-bright); font-weight: var(--fw-label); }
-.mp-about-note[data-tone="warning"] { color: var(--rl-warning); }
+.mp-about-name { margin-right: 6px; color: var(--ink); font-weight: var(--fw-label); }
+.mp-about-note[data-tone="warning"] { color: var(--orange); }
 .mp-about-note svg { display: inline-block; vertical-align: -1px; margin-right: 5px; }
 .mp-about code { font-family: var(--font-mono); font-size: 11px; }
 /* A setup command takes the specs' line, at that line's size so the strip keeps its fixed height,
    and stands on the well tint as the account well does, never the solid frame. */
-.mp-about .install-cmd { flex: none; height: 20px; margin: auto -6px -3px; padding: 0 0 0 6px; background: var(--well-tint); }
+.mp-about .install-cmd { flex: none; height: 20px; margin: auto -6px -3px; padding: 0 0 0 6px; background: var(--fill-2); }
 .mp-about .install-cmd code { font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
-.mp-about-specs { margin: auto 0 0; font-size: 12px; line-height: 17px; color: var(--rl-text-faint); font-variant-numeric: tabular-nums;
+.mp-about-specs { margin: auto 0 0; font-size: 12px; line-height: 17px; color: var(--ink-3); font-variant-numeric: tabular-nums;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* The question a switch of agents asks, in the place of the picked model's card: what happens, then
    the two answers at the trailing edge, where a sheet's decision sits. */
-.mp-switch { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 10px 14px 12px; border-top: var(--hairline-w) solid var(--rl-hairline); }
-.mp-switch-title { margin: 0; font-size: 13px; line-height: 18px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
-.mp-switch-note { margin: 0; min-height: 34px; font-size: 12px; line-height: 17px; color: var(--rl-text-dim); text-wrap: pretty; }
-.mp-switch-note[data-tone="warning"] { color: var(--rl-warning); }
+.mp-switch { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 10px 14px 12px; border-top: var(--hairline-w) solid var(--line); }
+.mp-switch-title { margin: 0; font-size: 13px; line-height: 18px; font-weight: var(--fw-label); color: var(--ink); }
+.mp-switch-note { margin: 0; min-height: 34px; font-size: 12px; line-height: 17px; color: var(--ink-2); text-wrap: pretty; }
+.mp-switch-note[data-tone="warning"] { color: var(--orange); }
 .mp-switch-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 
 /* Which login the agent runs on: one well on the segments' curve, holding the label and the account
@@ -98,50 +98,50 @@
    step of the theme's grey, so they show whatever the panel stands on (11-18). */
 .mp-account { display: flex; flex-direction: column; gap: 4px; }
 .mp-account-well { display: grid; grid-template-columns: 62px minmax(0, 1fr); column-gap: 8px; align-items: start; min-width: 0;
-  --seg-h: 32px; padding: var(--seg-pad) var(--seg-pad) var(--seg-pad) 10px; border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--well-tint); }
+  --seg-h: 32px; padding: var(--seg-pad) var(--seg-pad) var(--seg-pad) 10px; border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); }
 .mp-account-well > .mp-seg-label { width: auto; line-height: 28px; }
 /* Opened, the list is the well's whole width, its rows' words on the label's edge. */
 .mp-account-list { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; margin-left: -8px; }
 .mp-account-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; height: 28px; padding: 0 8px; border: 0; background: none;
-  font: inherit; color: var(--rl-text-bright); text-align: left; border-radius: var(--r-sm); corner-shape: var(--corner-sm); }
+  font: inherit; color: var(--ink); text-align: left; border-radius: var(--r-sm); corner-shape: var(--corner-sm); }
 .mp-account-row:hover { background: var(--row-tint); }
 .mp-account-row:focus-visible { outline-offset: -2px; }
-.mp-account-name { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
-.mp-account-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--rl-text-dim); }
-.mp-account-caret { margin-left: auto; flex: none; color: var(--rl-text-faint); }
+.mp-account-name { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: var(--fw-label); color: var(--ink); }
+.mp-account-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ink-2); }
+.mp-account-caret { margin-left: auto; flex: none; color: var(--ink-3); }
 .mp-account-row .mp-check { margin-left: auto; }
 /* Adding is a step after the choices, not one of them: a seam above it and the quiet ink. */
-.mp-account-add { position: relative; margin-top: 2px; gap: 6px; font-size: 13px; color: var(--rl-text-dim); }
-.mp-account-add::before { content: ""; position: absolute; top: -3px; left: 8px; right: 8px; border-top: var(--hairline-w) solid var(--rl-hairline); }
-.mp-account-add:hover { color: var(--rl-text-bright); }
-.mp-account-note { margin: 0; padding: 0 10px; font-size: 12px; line-height: 17px; color: var(--rl-text-dim); text-wrap: pretty; }
-.mp-account-note[data-tone="warning"] { color: var(--rl-warning); }
+.mp-account-add { position: relative; margin-top: 2px; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.mp-account-add::before { content: ""; position: absolute; top: -3px; left: 8px; right: 8px; border-top: var(--hairline-w) solid var(--line); }
+.mp-account-add:hover { color: var(--ink); }
+.mp-account-note { margin: 0; padding: 0 10px; font-size: 12px; line-height: 17px; color: var(--ink-2); text-wrap: pretty; }
+.mp-account-note[data-tone="warning"] { color: var(--orange); }
 
 /* An account's sign-in while it runs, wherever it is followed — the picker's foot, an engine's card:
    one panel on the hover fill, its field and buttons on the control rung inside it. */
 .account-signin { --pad: 10px; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: var(--pad);
-  border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--hover); }
-.account-signin-step { margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-bright); text-wrap: pretty; }
-.account-signin .account-signin-code { flex: none; width: 100%; box-sizing: border-box; background: var(--surface); }
+  border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); }
+.account-signin-step { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink); text-wrap: pretty; }
+.account-signin .account-signin-code { flex: none; width: 100%; box-sizing: border-box; background: var(--fill-1); }
 /* The placeholder is a sentence; only what is pasted is the code. */
-.account-signin-code::placeholder { font-family: var(--font-ui); color: var(--rl-text-faint); }
+.account-signin-code::placeholder { font-family: var(--font-ui); color: var(--ink-3); }
 .account-signin-actions { display: flex; align-items: center; gap: 6px; }
 .account-signin-actions > .btn-quiet { flex: none; white-space: nowrap; }
 .account-signin-actions > :first-child { margin-left: -7px; }
 .account-signin-actions > :first-child:not(:only-child) { margin-right: auto; }
 
 /* How the answer is produced: effort, fast mode, and whatever the control row could not fit. */
-.mp-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-top: var(--hairline-w) solid var(--rl-hairline); }
+.mp-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-top: var(--hairline-w) solid var(--line); }
 /* A label column, then the control: one width for every group, so the segments start on one edge. */
 .mp-seg-group { display: flex; align-items: center; gap: 10px; }
-.mp-seg-label { flex: none; width: 72px; font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-dim); }
+.mp-seg-label { flex: none; width: 72px; font-size: 12px; font-weight: var(--fw-label); color: var(--ink-2); }
 /* One row, always, in equal columns: the widest label sets the width and nothing wraps. */
 .mp-seg { flex: 1; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px;
-  --seg-h: 30px; min-height: var(--seg-h); padding: var(--seg-pad); border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--hover); }
+  --seg-h: 30px; min-height: var(--seg-h); padding: var(--seg-pad); border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); }
 .mp-seg-opt { padding: 3px 2px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); border: 0; background: none; font: inherit;
-  font-size: 11px; color: var(--rl-text-dim); white-space: nowrap; transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
-.mp-seg-opt:hover { color: var(--rl-text-bright); }
-.mp-seg-opt[aria-pressed="true"] { background: var(--surface); color: var(--rl-text-bright); box-shadow: var(--rl-edge); }
+  font-size: 11px; color: var(--ink-2); white-space: nowrap; transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
+.mp-seg-opt:hover { color: var(--ink); }
+.mp-seg-opt[aria-pressed="true"] { background: var(--fill-1); color: var(--ink); box-shadow: var(--shadow-hairline); }
 /* How the answer runs, as Codex draws it: the bolt at one end, the level by name over the model it is
    for in the middle, the way back to the default at the other end, and the track under all three. */
 .mp-run { display: flex; flex-direction: column; gap: 9px; }
@@ -149,34 +149,34 @@
 .mp-run-gap { width: 28px; height: 28px; }
 .mp-run-title { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; }
 /* The level in the accent: it is the value this control holds, the one thing on the card in colour. */
-.mp-run-level { font-size: 14px; line-height: 18px; font-weight: var(--fw-label); color: var(--rl-accent); }
-.mp-run-level[data-unset] { color: var(--rl-text-dim); }
-.mp-run-model { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--rl-text-faint); }
+.mp-run-level { font-size: 14px; line-height: 18px; font-weight: var(--fw-label); color: var(--accent); }
+.mp-run-level[data-unset] { color: var(--ink-2); }
+.mp-run-model { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--ink-3); }
 .mp-bolt, .mp-run-reset { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; --btn-h: 28px;
-  border-radius: var(--r-sm); corner-shape: var(--corner-sm); background: transparent; color: var(--rl-text-dim);
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm); background: transparent; color: var(--ink-2);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
-.mp-bolt:hover, .mp-run-reset:hover { background: var(--hover); color: var(--rl-text-bright); }
+.mp-bolt:hover, .mp-run-reset:hover { background: var(--fill-2); color: var(--ink); }
 /* Asked for: the bolt takes the accent the way a pressed segment would, on its own tint. */
-.mp-bolt[aria-pressed="true"] { background: var(--accent-tint); color: var(--rl-accent); }
-.mp-bolt[aria-disabled="true"] { color: var(--rl-text-faint); background: transparent; }
+.mp-bolt[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent); }
+.mp-bolt[aria-disabled="true"] { color: var(--ink-3); background: transparent; }
 /* The track: a well with a dot per level, the fill up to the knob in the accent. `--at` is a place on
    the run between the first dot and the last, inset by half the track's height so the knob at either
    end sits inside it. */
-.mp-track { --inset: 11px; position: relative; height: 22px; border-radius: var(--r-pill); corner-shape: round; background: var(--hover); touch-action: none; }
+.mp-track { --track-inset: 11px; position: relative; height: 22px; border-radius: var(--r-pill); corner-shape: round; background: var(--fill-2); touch-action: none; }
 .mp-track:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
-.mp-track-fill { position: absolute; inset: 0 auto 0 0; border-radius: var(--r-pill); corner-shape: round; background: var(--rl-accent);
-  width: calc(var(--inset) * 2 + (100% - var(--inset) * 2) * var(--at, 0)); transition: width var(--dur-hover) var(--ease-out-strong); }
-.mp-track-dot { position: absolute; top: 50%; left: calc(var(--inset) + (100% - var(--inset) * 2) * var(--at, 0)); width: 4px; height: 4px; margin: -2px 0 0 -2px;
-  border-radius: var(--r-pill); corner-shape: round; background: var(--mark-strong); pointer-events: none; }
-.mp-track-dot[data-passed] { background: color-mix(in oklab, var(--rl-accent-contrast) 55%, transparent); }
-.mp-track-knob { position: absolute; top: 50%; left: calc(var(--inset) + (100% - var(--inset) * 2) * var(--at, 0)); width: 18px; height: 18px; margin: -9px 0 0 -9px;
+.mp-track-fill { position: absolute; inset: 0 auto 0 0; border-radius: var(--r-pill); corner-shape: round; background: var(--accent);
+  width: calc(var(--track-inset) * 2 + (100% - var(--track-inset) * 2) * var(--at, 0)); transition: width var(--dur-hover) var(--ease-out-strong); }
+.mp-track-dot { position: absolute; top: 50%; left: calc(var(--track-inset) + (100% - var(--track-inset) * 2) * var(--at, 0)); width: 4px; height: 4px; margin: -2px 0 0 -2px;
+  border-radius: var(--r-pill); corner-shape: round; background: var(--line-strong); pointer-events: none; }
+.mp-track-dot[data-passed] { background: color-mix(in oklab, var(--on-accent) 55%, transparent); }
+.mp-track-knob { position: absolute; top: 50%; left: calc(var(--track-inset) + (100% - var(--track-inset) * 2) * var(--at, 0)); width: 18px; height: 18px; margin: -9px 0 0 -9px;
   border-radius: var(--r-pill); corner-shape: round; background: #fff; box-shadow: var(--shadow-knob), var(--shadow-knob-edge); pointer-events: none;
   transition: left var(--dur-hover) var(--ease-out-strong); }
 /* One line, always the same height (ModelPicker's note on why): a sentence too long for it ends in an
    ellipsis, and the whole of it is the line's tooltip. */
-.mp-fast-note { margin: -3px 0 0; height: 16px; font-size: 12px; line-height: 16px; color: var(--rl-text-faint); text-align: center;
+.mp-fast-note { margin: -3px 0 0; height: 16px; font-size: 12px; line-height: 16px; color: var(--ink-3); text-align: center;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mp-fast-note[data-tone="warning"] { color: var(--rl-warning); }
+.mp-fast-note[data-tone="warning"] { color: var(--orange); }
 
 /* ── The heavy levels: Realm's light in the track ──
    The landing page draws Realm's mark as glass with three streams of light in it — the accent, a
@@ -213,9 +213,9 @@
    to the middle of the pill, a beam inside the glass rather than a stripe across it. */
 .mp-track-flow { inset: 0; mix-blend-mode: plus-lighter;
   background-image:
-    linear-gradient(90deg, transparent 20%, oklch(from var(--rl-accent) calc(l + .16) calc(c * .7) calc(h - 6) / calc(.6 * var(--heat))) 50%, transparent 80%),
-    linear-gradient(90deg, transparent 38%, oklch(from var(--rl-accent) .96 .02 h / calc(.55 * var(--heat))) 50%, transparent 62%),
-    linear-gradient(90deg, transparent 25%, oklch(from var(--rl-accent) calc(l + .08) c calc(h + 8) / calc(.5 * var(--heat))) 50%, transparent 75%);
+    linear-gradient(90deg, transparent 20%, oklch(from var(--accent) calc(l + .16) calc(c * .7) calc(h - 6) / calc(.6 * var(--heat))) 50%, transparent 80%),
+    linear-gradient(90deg, transparent 38%, oklch(from var(--accent) .96 .02 h / calc(.55 * var(--heat))) 50%, transparent 62%),
+    linear-gradient(90deg, transparent 25%, oklch(from var(--accent) calc(l + .08) c calc(h + 8) / calc(.5 * var(--heat))) 50%, transparent 75%);
   background-size: 150px 100%, 230px 100%, 110px 100%;
   mask-image: linear-gradient(90deg, transparent, black 30%), linear-gradient(transparent, black 30% 70%, transparent);
   mask-composite: intersect;
@@ -223,11 +223,11 @@
 @keyframes rl-flow { from { background-position: 0 0, 0 0, 0 0; } to { background-position: 150px 0, 230px 0, 110px 0; } }
 /* The core: where the streams meet, under the knob — the white the hero's three run into — breathing
    on its own period, so the eye reads it as intensity rather than as one more thing moving sideways.
-   Centred on the knob, which sits `--inset` in from the fill's end; the fill clips the half past it. */
-.mp-track-core { top: 50%; right: calc(var(--inset) - 32px); width: 64px; height: 64px; margin-top: -32px; border-radius: var(--r-pill); corner-shape: round;
+   Centred on the knob, which sits `--track-inset` in from the fill's end; the fill clips the half past it. */
+.mp-track-core { top: 50%; right: calc(var(--track-inset) - 32px); width: 64px; height: 64px; margin-top: -32px; border-radius: var(--r-pill); corner-shape: round;
   mix-blend-mode: plus-lighter;
-  background: radial-gradient(closest-side, oklch(from var(--rl-accent) .98 .02 h / calc(.85 * var(--heat))),
-    oklch(from var(--rl-accent) calc(l + .14) calc(c * .8) calc(h - 6) / calc(.5 * var(--heat))) 45%, transparent);
+  background: radial-gradient(closest-side, oklch(from var(--accent) .98 .02 h / calc(.85 * var(--heat))),
+    oklch(from var(--accent) calc(l + .14) calc(c * .8) calc(h - 6) / calc(.5 * var(--heat))) 45%, transparent);
   animation: rl-core var(--mp-breath) var(--ease-fade) infinite alternate; }
 @keyframes rl-core { from { opacity: .55; transform: scale(.82); } to { opacity: 1; transform: scale(1.05); } }
 /* The knob: the core's glow spilling past it, and a light going round it — the shimmer at the thumb.
@@ -235,8 +235,8 @@
 .mp-track[data-effort="xhigh"] .mp-track-knob, .mp-track[data-effort="max"] .mp-track-knob, .mp-track[data-effort="ultra"] .mp-track-knob {
   box-shadow: var(--shadow-knob), var(--shadow-knob-edge), var(--shadow-effort-heat); }
 .mp-track-shine { position: absolute; inset: -3px; border-radius: var(--r-pill); corner-shape: round; pointer-events: none;
-  background: conic-gradient(transparent 0 52%, oklch(from var(--rl-accent) calc(l + .06) c h / var(--heat)) 74%,
-    oklch(from var(--rl-accent) .97 .04 h / var(--heat)) 86%, transparent 94%);
+  background: conic-gradient(transparent 0 52%, oklch(from var(--accent) calc(l + .06) c h / var(--heat)) 74%,
+    oklch(from var(--accent) .97 .04 h / var(--heat)) 86%, transparent 94%);
   mask-image: radial-gradient(closest-side, transparent 66%, black 72% 92%, transparent);
   animation: rl-shine var(--mp-turn) linear infinite; }
 @keyframes rl-shine { to { transform: rotate(1turn); } }
@@ -248,28 +248,28 @@
    the chip start and the animation's own end takes away (ModelPicker's `replay`), never a loop. */
 /* The moment's one length: half again the ladder's rung for something travelling across the pane, as
    the glint does, so the charge, the glint and the chip's pass all land together. */
-.model-chip, .mp-run { --mp-moment: calc(var(--dur-move) * 1.5); --spark: oklch(from var(--rl-accent) .98 .03 h); }
+.model-chip, .mp-run { --mp-moment: calc(var(--dur-move) * 1.5); --spark: oklch(from var(--accent) .98 .03 h); }
 /* A white spark on a light chip is the glyph vanishing for the length of it; there it is the accent. */
-:root[data-mode="light"] :is(.model-chip, .mp-run) { --spark: var(--rl-accent); }
+:root[data-mode="light"] :is(.model-chip, .mp-run) { --spark: var(--accent); }
 .mp-bolt[data-charge] { animation: rl-bolt-charge var(--mp-moment) var(--ease-out-strong); }
 .mp-bolt[data-charge] svg { animation: rl-bolt-spark var(--mp-moment) var(--ease-out); }
 /* The ring is the outline going out and fading, a line of light rather than a disc of tint. */
 @keyframes rl-bolt-charge {
-  0% { transform: scale(1); outline: 1.5px solid oklch(from var(--rl-accent) calc(l + .1) c h / .9); outline-offset: 0; }
+  0% { transform: scale(1); outline: 1.5px solid oklch(from var(--accent) calc(l + .1) c h / .9); outline-offset: 0; }
   30% { transform: scale(1.18) rotate(-8deg); }
   60% { transform: scale(.96) rotate(2deg); }
-  100% { transform: scale(1); outline: 1.5px solid oklch(from var(--rl-accent) calc(l + .1) c h / 0); outline-offset: 9px; }
+  100% { transform: scale(1); outline: 1.5px solid oklch(from var(--accent) calc(l + .1) c h / 0); outline-offset: 9px; }
 }
 @keyframes rl-bolt-spark {
   0%, 100% { filter: none; }
-  25% { color: var(--spark); filter: drop-shadow(0 0 3px oklch(from var(--rl-accent) calc(l + .15) c h)); }
+  25% { color: var(--spark); filter: drop-shadow(0 0 3px oklch(from var(--accent) calc(l + .15) c h)); }
 }
 /* The glint is mounted per switch-on and drawn by its animation alone: at rest — and with motion held
    still, when nothing runs — it is transparent, so a pass that never played leaves nothing behind. */
 .mp-track-glint { position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; pointer-events: none; opacity: 0;
   mix-blend-mode: plus-lighter;
-  background-image: linear-gradient(100deg, transparent 43%, oklch(from var(--rl-accent) calc(l + .16) calc(c * .7) calc(h - 6) / .5) 47.5%,
-    oklch(from var(--rl-accent) .99 .01 h / .95) 50%, oklch(from var(--rl-accent) calc(l + .16) calc(c * .7) calc(h - 6) / .5) 52.5%, transparent 57%);
+  background-image: linear-gradient(100deg, transparent 43%, oklch(from var(--accent) calc(l + .16) calc(c * .7) calc(h - 6) / .5) 47.5%,
+    oklch(from var(--accent) .99 .01 h / .95) 50%, oklch(from var(--accent) calc(l + .16) calc(c * .7) calc(h - 6) / .5) 52.5%, transparent 57%);
   background-size: 300% 100%; background-repeat: no-repeat;
   animation: rl-track-glint var(--mp-moment) var(--ease-out-strong) both; }
 @keyframes rl-track-glint {
@@ -291,9 +291,9 @@
    chips were painted — and the easter egg's pass had not been drawn since. `-webkit-text-fill-color`
    rather than `color`, so `currentColor` in the gradient is still the word's own ink either side of
    the light. */
-.model-chip { --glint-halo: oklch(from var(--rl-accent) calc(l + .14) calc(c * .8) calc(h - 6)); --glint-core: oklch(from var(--rl-accent) .98 .02 h); }
+.model-chip { --glint-halo: oklch(from var(--accent) calc(l + .14) calc(c * .8) calc(h - 6)); --glint-core: oklch(from var(--accent) .98 .02 h); }
 /* On a light chip a white core would vanish into the ground for its length; the light there is the accent. */
-:root[data-mode="light"] .model-chip { --glint-halo: oklch(from var(--rl-accent) calc(l + .1) c h); --glint-core: var(--rl-accent); }
+:root[data-mode="light"] .model-chip { --glint-halo: oklch(from var(--accent) calc(l + .1) c h); --glint-core: var(--accent); }
 .model-chip[data-sweep] :is(.chip-label, .chip-effort) {
   background-image: linear-gradient(100deg, currentColor 36%, var(--glint-halo) 45%, var(--glint-core) 50%, var(--glint-halo) 55%, currentColor 64%);
   background-size: 250% 100%; background-position: 100% 0;
@@ -313,9 +313,9 @@
    Max blooms past the track. */
 .model-picker[data-eggs] .mp-track-flow {
   background-image:
-    linear-gradient(90deg, transparent 20%, oklch(from var(--rl-accent) calc(l + .16) c calc(h - 34) / calc(.7 * var(--heat))) 50%, transparent 80%),
-    linear-gradient(90deg, transparent 38%, oklch(from var(--rl-accent) .96 .04 h / calc(.6 * var(--heat))) 50%, transparent 62%),
-    linear-gradient(90deg, transparent 25%, oklch(from var(--rl-accent) calc(l + .1) c calc(h + 30) / calc(.6 * var(--heat))) 50%, transparent 75%); }
+    linear-gradient(90deg, transparent 20%, oklch(from var(--accent) calc(l + .16) c calc(h - 34) / calc(.7 * var(--heat))) 50%, transparent 80%),
+    linear-gradient(90deg, transparent 38%, oklch(from var(--accent) .96 .04 h / calc(.6 * var(--heat))) 50%, transparent 62%),
+    linear-gradient(90deg, transparent 25%, oklch(from var(--accent) calc(l + .1) c calc(h + 30) / calc(.6 * var(--heat))) 50%, transparent 75%); }
 .model-picker[data-eggs] .mp-track-facets { opacity: calc(.8 * var(--heat)); animation-timing-function: steps(6, end); }
 .model-picker[data-eggs] .mp-track[data-effort="max"] .mp-track-fill,
 .model-picker[data-eggs] .mp-track[data-effort="ultra"] .mp-track-fill { animation: eggs-bloom 1.4s var(--ease-fade) infinite alternate; }
