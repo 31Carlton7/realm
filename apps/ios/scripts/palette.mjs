@@ -95,7 +95,8 @@ function derive(seed, mode) {
   const [line, lineStrong] = face.lines.map(tint);
   const [surface, inset, pressed] = face.fills.map(composite);
   const mixTint = (color, amount) => hex(mix(surfaceRGB, rgb(color), amount));
-  const state = (name) => mixTint(STATES[name], dark ? 0.22 : 0.14);
+  const stateInk = (color) => hex(legibleColor(rgb(color), rgb(pressed), dark ? WHITE : BLACK));
+  const stateTint = (color) => mixTint(color, dark ? 0.22 : 0.14);
   const accentFill = legibleColor(rgb(seed.accent), WHITE, BLACK);
   return {
     page: seed.surface,
@@ -111,9 +112,9 @@ function derive(seed, mode) {
     accentFill: hex(accentFill),
     accentFillPress: hex(mix(accentFill, BLACK, 0.14)),
     dangerFill: dark ? "#d8433e" : "#c6322e",
-    green: STATES.green, greenTint: state("green"),
-    orange: STATES.orange, orangeTint: state("orange"),
-    red: STATES.red, redTint: state("red"),
+    green: stateInk(STATES.green), greenTint: stateTint(STATES.green),
+    orange: stateInk(STATES.orange), orangeTint: stateTint(STATES.orange),
+    red: stateInk(STATES.red), redTint: stateTint(STATES.red),
     line,
     lineStrong,
     divider: lineStrong,

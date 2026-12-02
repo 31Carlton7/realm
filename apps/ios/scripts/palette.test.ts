@@ -8,6 +8,12 @@ const colorSet = (files: Map<string, string>, name: string) =>
 const components = (set: ReturnType<typeof colorSet>, dark: boolean) =>
   set.colors.find((entry: { appearances?: unknown[] }) => Boolean(entry.appearances) === dark).color.components;
 
+function luminance(files: Map<string, string>, name: string, dark: boolean): number {
+  const { red, green, blue } = components(colorSet(files, name), dark);
+  const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return 0.2289746 * linear(Number(red)) + 0.6917385 * linear(Number(green)) + 0.0792869 * linear(Number(blue));
+}
+
 describe("the iPhone palette", () => {
   it("matches the generated Swift palette and color sets", () => {
     expect(drift(), "run: node apps/ios/scripts/palette.mjs").toEqual([]);
@@ -36,11 +42,20 @@ describe("the iPhone palette", () => {
 
   it("deepens the accent until a white word reads on its fill", () => {
     const files = build();
-    const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
     for (const dark of [false, true]) {
-      const { red, green, blue } = components(colorSet(files, "AccentFill"), dark);
-      const luminance = 0.2289746 * linear(Number(red)) + 0.6917385 * linear(Number(green)) + 0.0792869 * linear(Number(blue));
-      expect(1.05 / (luminance + 0.05)).toBeGreaterThanOrEqual(4.5);
+      expect(1.05 / (luminance(files, "AccentFill", dark) + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keeps status and diff text readable on the strongest neutral fill", () => {
+    const files = build();
+    for (const dark of [false, true]) {
+      const ground = luminance(files, "Hover2", dark);
+      for (const name of ["Orange", "Green", "Red"]) {
+        const ink = luminance(files, name, dark);
+        const contrast = (Math.max(ground, ink) + 0.05) / (Math.min(ground, ink) + 0.05);
+        expect(contrast, name).toBeGreaterThanOrEqual(4.5);
+      }
     }
   });
 
