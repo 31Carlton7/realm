@@ -297,7 +297,9 @@ export function Icon({ name, size = 16, className, colored = false }: { name: Ic
   // glyph; everything else is still the Hugeicons stroke-standard set).
   if (isBrandName(name)) {
     const mark = brandMarks[name];
-    const fill = colored && "color" in mark ? mark.color : "currentColor";
+    const brandColor = name === "claude" ? "var(--claude, #d97757)"
+      : name === "openai" ? "var(--codex, #10a37f)" : "color" in mark ? mark.color : undefined;
+    const fill = colored ? brandColor ?? "currentColor" : "currentColor";
     const paths: readonly string[] = typeof mark.d === "string" ? [mark.d] : mark.d;
     const viewBox = ("viewBox" in mark && mark.viewBox) || "0 0 24 24";
     /* `size` is the glyph's HEIGHT, and the width follows the mark's own aspect.

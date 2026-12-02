@@ -179,7 +179,7 @@ describe("the in-page marks mirror the app's motion ladder", () => {
      viewport, and `styles.css` writes down why that difference decides the rate. */
   it("pulses at the in-flight ping's slow rate, not the 13px dot's", () => {
     expect(stylesCss).toContain(`--ring-rate: ${AGENT_MOTION.framePulseMs / 1000}s`);
-    expect(stylesCss).toMatch(/\.status-dot\[data-status="driving"\]::after \{ --ring: var\(--rl-accent\); --ring-rate: 0\.9s; \}/);
+    expect(stylesCss).toMatch(/\.status-dot\[data-status="driving"\]::after \{ --ring: var\(--accent\); --ring-rate: 0\.9s; \}/);
   });
 });
 

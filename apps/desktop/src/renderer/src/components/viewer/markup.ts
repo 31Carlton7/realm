@@ -20,7 +20,7 @@ export const MARK_SCREEN_WIDTH = 3;
  *  stage said. The fallback is Apple's system red, the colour every Mac markup tool draws with. */
 export function markInk(): string {
   if (typeof document === "undefined") return "#ff3b30";
-  return getComputedStyle(document.documentElement).getPropertyValue("--rl-danger").trim() || "#ff3b30";
+  return getComputedStyle(document.documentElement).getPropertyValue("--red").trim() || "#ff3b30";
 }
 
 /** `hero.png` → `hero-marked.png`: the copy's name says what it is and which file it is of. */

@@ -15,7 +15,7 @@
    hovering over the transcript. A fourth panel would have hit the same wall. */
 .pane-dock {
   z-index: var(--z-popover); display: flex; flex-direction: column;
-  background: var(--surface); color: var(--rl-text-bright);
+  background: var(--canvas); color: var(--ink);
   /* Inset from the pane on all four sides and rounded all the way round: this one IS a card over a
      page, so the gap around it is what says so. It is where the sidebar's inset belonged. */
   margin: var(--sidebar-inset); border-radius: var(--r-float); corner-shape: var(--corner-xl);
@@ -53,9 +53,9 @@
    it the pty could paint a square straight over them. */
 .terminal-dock { height: var(--terminal-dock-h); overflow: hidden; animation-name: rl-dock-up; }
 .terminal-dock-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 10px; }
-.terminal-dock-mark { flex: none; color: var(--rl-text-faint); }
+.terminal-dock-mark { flex: none; color: var(--ink-3); }
 .terminal-dock-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 12px; font-family: var(--font-mono); color: var(--rl-text-dim); }
+  font-size: 12px; font-family: var(--font-mono); color: var(--ink-2); }
 /* The terminal fills what the bar leaves. `min-height: 0` because xterm measures its own viewport
    and a flex child that refuses to shrink would report a height the dock does not have. */
 .terminal-dock .terminal-pane { flex: 1; min-height: 0; }
@@ -71,7 +71,7 @@
 .summary-panel-head {
   flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 8px 8px 14px;
 }
-.summary-panel-head h3 { flex: 1; margin: 0; font-size: 13px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
+.summary-panel-head h3 { flex: 1; margin: 0; font-size: 13px; font-weight: var(--fw-title); color: var(--ink); }
 /* Summary | Files takes the title's place (SessionSummary.tsx, DockViews), on the left edge the
    Files panel's own folder switch keeps under it. */
 .summary-panel-head:has(.dock-views) { padding-left: 8px; }
@@ -100,28 +100,28 @@
 .summary-recap { display: flex; flex-direction: column; gap: 4px; padding: 4px 8px 10px;
   animation: rl-msg-in var(--dur-enter) var(--ease-out-strong); }
 .summary-recap-asked {
-  margin: 0; padding-left: 8px; border-left: var(--hairline-w) solid var(--rl-line-strong);
-  font-size: 12px; line-height: 1.45; color: var(--rl-text-faint);
+  margin: 0; padding-left: 8px; border-left: var(--hairline-w) solid var(--line-strong);
+  font-size: 12px; line-height: 1.45; color: var(--ink-3);
 }
-.summary-recap-answered { margin: 0; font-size: 13px; line-height: 1.5; color: var(--rl-text-bright); }
+.summary-recap-answered { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink); }
 /* Spend, the first row of Usage. The one fact that is true from the first turn, which is what keeps
    the panel from opening onto nothing while the three lists are still empty — so it keeps the figure
    scale it had when it stood on its own, above the plan rows that qualify it. */
 .summary-spend {
   display: flex; align-items: baseline; gap: 8px; padding: 2px 8px 6px;
-  font-size: 15px; font-weight: var(--fw-title); color: var(--rl-text-bright);
+  font-size: 15px; font-weight: var(--fw-title); color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
-.summary-spend-turns { font-size: 12px; font-weight: var(--fw-medium); color: var(--rl-text-faint); }
+.summary-spend-turns { font-size: 12px; font-weight: var(--fw-medium); color: var(--ink-3); }
 /* The working tree's two numbers. Mono and tabular like every other fact's value, and tinted on top
    of the signs — a reader who cannot tell the hues apart still has the + and the −. */
 .summary-diff { display: flex; gap: 8px; font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
-.summary-diff [data-tone="add"] { color: var(--rl-success); }
-.summary-diff [data-tone="del"] { color: var(--rl-danger); }
+.summary-diff [data-tone="add"] { color: var(--green); }
+.summary-diff [data-tone="del"] { color: var(--red); }
 /* The provider's verdict on a window, where it gave one. It colours the VALUE, not the row: a tinted
    row would read as a warning about the whole session, and what is near a limit is the account. */
-.summary-row[data-tone="warning"] .summary-row-name { color: var(--rl-warning); }
-.summary-row[data-tone="danger"] .summary-row-name { color: var(--rl-danger); }
+.summary-row[data-tone="warning"] .summary-row-name { color: var(--orange); }
+.summary-row[data-tone="danger"] .summary-row-name { color: var(--red); }
 /* Spacing separates the sections, not a rule. Each one already announces itself with a heading, and
    a hairline over the top of that says the same thing twice — which is the app-wide divider rule
    styles.test.ts pins. */
@@ -132,21 +132,21 @@
 .summary-fact .summary-row-name[data-code] { font-family: var(--font-mono); font-size: 12px; }
 /* A section's name is read, so it is the caption rung in the secondary ink, never the hint tier. */
 .summary-head { display: flex; align-items: center; gap: 6px; margin: 0; padding: 4px 8px 5px;
-  font-size: 12px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+  font-size: 12px; font-weight: var(--fw-medium); color: var(--ink-2); }
 .summary-count { margin-left: auto; font-variant-numeric: tabular-nums; }
 .summary-rows { display: flex; flex-direction: column; }
 .summary-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 8px;
-  text-align: left; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); color: var(--rl-text-dim); font-size: 13px;
+  text-align: left; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); color: var(--ink-2); font-size: 13px;
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
-.summary-row:hover { background: var(--hover); color: var(--rl-text-bright); }
-.summary-row-glyph { flex: none; color: var(--rl-text-faint); }
+.summary-row:hover { background: var(--fill-2); color: var(--ink); }
+.summary-row-glyph { flex: none; color: var(--ink-3); }
 .summary-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
-.summary-row-meta { flex: none; font-size: 11px; color: var(--rl-text-dim); }
+.summary-row-meta { flex: none; font-size: 11px; color: var(--ink-2); }
 /* The path is machine state, so it reads in mono and wraps at any character — a long path must not
    push the sheet wider than the column it was centered over. */
 .summary-file-path { margin: 0 0 4px; font-family: var(--font-mono); font-size: 12px; line-height: 1.5;
-  color: var(--rl-text-dim); overflow-wrap: anywhere; }
-.summary-file-note { margin: 8px 0 0; font-size: 12px; color: var(--rl-warning); }
+  color: var(--ink-2); overflow-wrap: anywhere; }
+.summary-file-note { margin: 8px 0 0; font-size: 12px; color: var(--orange); }
 /* One slot for the whole menu, sized to the glyph so every label starts on the same left edge. */
 .menu-icon { flex: none; display: grid; place-items: center; width: 16px; height: 16px; }
 .menu-icon-img { width: 16px; height: 16px; object-fit: contain; }
@@ -172,19 +172,19 @@
 .program-tile-glyph { position: relative; color: oklch(1 0 0); }
 .summary-plan-prose { font-size: 14px; }
 .summary-plan-steps { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.summary-plan-steps li { display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--rl-text-dim); }
-.summary-step-mark { flex: none; color: var(--rl-text-faint); font-size: 10px; }
-.summary-plan-steps li[data-status="completed"] { color: var(--rl-text-faint); }
-.summary-plan-steps li[data-status="completed"] .summary-step-mark { color: var(--rl-success); }
-.summary-plan-steps li[data-status="in_progress"] { color: var(--rl-text-bright); }
-.summary-plan-steps li[data-status="in_progress"] .summary-step-mark { color: var(--rl-accent); }
-.mention-row-id { flex: none; font-family: var(--font-mono); font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
-.mention-row-desc { flex: 1; min-width: 0; font-size: 12px; color: var(--rl-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.summary-plan-steps li { display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--ink-2); }
+.summary-step-mark { flex: none; color: var(--ink-3); font-size: 10px; }
+.summary-plan-steps li[data-status="completed"] { color: var(--ink-3); }
+.summary-plan-steps li[data-status="completed"] .summary-step-mark { color: var(--green); }
+.summary-plan-steps li[data-status="in_progress"] { color: var(--ink); }
+.summary-plan-steps li[data-status="in_progress"] .summary-step-mark { color: var(--accent); }
+.mention-row-id { flex: none; font-family: var(--font-mono); font-size: 12px; font-weight: var(--fw-label); color: var(--ink); }
+.mention-row-desc { flex: 1; min-width: 0; font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The `/` command picker shares the mention picker's surface and rows outright — to the person
    typing, `@` and `/` are one gesture with two sigils, and giving them two looks would say they are
    two mechanisms. It differs by exactly one thing: a leading glyph, because a command is an ACTION
    and its verb is worth a mark where a skill's name is not. The same width as well: at 320px five of
    the nine built-in hints ended in an ellipsis. */
 /* The mark sits in the `@` row's 16px box at 14px, the size a glyph takes beside the row's text. */
-.slash-row .mention-row-mark { color: var(--rl-text-faint); }
-.slash-row[data-active] .mention-row-mark { color: var(--rl-text-dim); }
+.slash-row .mention-row-mark { color: var(--ink-3); }
+.slash-row[data-active] .mention-row-mark { color: var(--ink-2); }

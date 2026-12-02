@@ -1140,13 +1140,7 @@ function AppearanceTab() {
 
         <div className="settings-row" data-setting="contrast">
           <div className="settings-row-main"><span className="settings-row-name">Contrast</span></div>
-          {/* The ink ramp's SPREAD — how far the secondary and hint tiers fall below primary text. It
-              is the only thing in the palette that is a matter of eyes rather than of design: the hues
-              are the palette's identity and the surfaces are its structure, and a slider that moved
-              either would be a repaint wearing the word "contrast". It cannot make anything illegible
-              at any setting, because every tier is floored at WCAG before the ramp is walked — which
-              is why the whole of that is a title and none of it is a paragraph. */}
-          <div className="slider-row" title="How far labels and metadata sit below primary text. Every tier stays above the contrast Realm holds its palettes to, whatever this says — turning it down recedes them, it does not make them unreadable.">
+          <div className="slider-row" title="Adjusts the contrast of labels, metadata, fills, and borders.">
             <Slider aria-label="Contrast"
               min={CONTRAST_RANGE.min} max={CONTRAST_RANGE.max} step={1}
               value={contrast} onChange={(e) => run(() => setContrast(Number(e.target.value)))} />

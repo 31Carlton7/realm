@@ -12,7 +12,7 @@ import { bezelMap, type BezelShape } from "./bezel-lens";
  * result OVER the backdrop rather than in place of it. On a see-through pane the backdrop is clear
  * between the words, so a CSS blur of it was a faint haze laid over the same words still sharp under
  * it: the transcript read straight through a 30px blur (measured 11-18). Flooding the pane's ground
- * under the backdrop first (`--glass-ground`) gives the blur something to cover the words with; over
+ * under the backdrop first (`--canvas`) gives the blur something to cover the words with; over
  * a picture the canvas is opaque already and the flood changes nothing.
  *
  * How much ground goes under is the surface's too (`--glass-ground-share`): a picker over a pane of
@@ -93,7 +93,7 @@ function hold(f: Fit): string | null {
   if (f.ground > 0) {
     const ground = document.createElementNS(NS, "feFlood");
     // The ground's colour is a token, read as CSS so it follows the face without a redraw.
-    ground.setAttribute("style", `flood-color: var(--glass-ground); flood-opacity: ${f.ground}`);
+    ground.setAttribute("style", `flood-color: var(--canvas); flood-opacity: ${f.ground}`);
     set(ground, { result: "ground" });
     const solid = document.createElementNS(NS, "feComposite");
     set(solid, { in: "SourceGraphic", in2: "ground", operator: "over", result: "solid" });

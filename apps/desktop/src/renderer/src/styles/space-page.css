@@ -19,10 +19,10 @@
   --space-icon-fill: color-mix(in srgb, color-mix(in srgb, var(--space-tint) var(--space-head-tint), transparent) var(--prompter-alpha), transparent); background: var(--space-icon-fill); }
 :root[data-squircle] .space-page-icon { border-radius: 0; background: paint(rl-squircle); --sq-fill: var(--space-icon-fill);
   --sq-radius-top: var(--r-md); --sq-radius-bottom: var(--r-md); }
-.space-page-section { margin: 0; font-size: 14px; line-height: 20px; font-weight: var(--fw-label); color: var(--rl-text-dim); }
+.space-page-section { margin: 0; font-size: 14px; line-height: 20px; font-weight: var(--fw-label); color: var(--ink-2); }
 .space-general { display: flex; flex-direction: column; gap: 24px; }
-.space-general { --space-card: color-mix(in srgb, var(--rl-card) var(--prompter-alpha), transparent);
-  --space-field: color-mix(in srgb, var(--field) var(--prompter-alpha), transparent); }
+.space-general { --space-card: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent);
+  --space-field: color-mix(in srgb, var(--fill-2) var(--prompter-alpha), transparent); }
 .space-general .settings-row { min-height: 64px; padding: 14px 18px; background: var(--space-card); }
 :root[data-squircle] .space-general .settings-row { --sq-fill: var(--space-card); }
 /* A label column of one width, so the four controls start on one edge down the card. */
@@ -31,18 +31,18 @@
 :root[data-squircle] .space-general .search-field { --sq-fill: var(--space-field); }
 .space-row-control { flex: 1; min-width: 0; display: flex; }
 .space-general .btn { --btn-h: 36px; padding: 0 14px; font-size: 14px;
-  --fill: color-mix(in srgb, var(--surface) var(--prompter-alpha), transparent); }
-.space-general .btn:hover:not(:disabled) { --fill: color-mix(in srgb, var(--hover) var(--prompter-alpha), transparent); }
+  --fill: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
+.space-general .btn:hover:not(:disabled) { --fill: color-mix(in srgb, var(--fill-2) var(--prompter-alpha), transparent); }
 .space-general .btn.danger { --fill: transparent; }
-.space-general .btn.danger:hover:not(:disabled) { --fill: color-mix(in srgb, var(--hover) var(--prompter-alpha), transparent); }
+.space-general .btn.danger:hover:not(:disabled) { --fill: color-mix(in srgb, var(--fill-2) var(--prompter-alpha), transparent); }
 /* IconPicker's trigger is one of the page's buttons here (`buttonClass`); a file over it rings it. */
-.space-general .icon-picker-trigger:not([data-dropping]) { color: var(--rl-text-bright); }
-:root[data-squircle] .space-general .icon-picker-trigger[data-dropping] { --sq-ring: var(--rl-accent); --sq-ring-w: 1.5px; }
+.space-general .icon-picker-trigger:not([data-dropping]) { color: var(--ink); }
+:root[data-squircle] .space-general .icon-picker-trigger[data-dropping] { --sq-ring: var(--accent); --sq-ring-w: 1.5px; }
 .space-general .swatches { flex: 1; gap: 10px; }
 .space-general .swatch { width: 28px; height: 28px; }
 /* The selected colour is ringed a step off the swatch, so the ring reads on any hue and the gap is the
    card itself rather than a fill of ours. */
-.space-general .swatch[data-selected] { border-color: transparent; outline: 2px solid var(--rl-text-bright); outline-offset: 2px; }
+.space-general .swatch[data-selected] { border-color: transparent; outline: 2px solid var(--ink); outline-offset: 2px; }
 .space-general .hex { flex: none; width: 116px; font: 13px var(--font-mono); }
 .space-general .hex { letter-spacing: normal; }
 /* The profile's select lies clear over the field's painted shape, its chevron drawn by the field. */
@@ -50,7 +50,7 @@
 /* Its own corner, the field's, so the app's focus ring follows the field rather than a square. */
 .space-select > select { flex: 1; min-width: 0; height: 100%; padding: 0 36px 0 12px; border: none; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   background: none; color: inherit; font: inherit; appearance: none; outline: none; }
-.space-select > svg { position: absolute; right: 12px; color: var(--rl-text-faint); pointer-events: none; }
+.space-select > svg { position: absolute; right: 12px; color: var(--ink-3); pointer-events: none; }
 .space-general .danger-zone { margin: 0; justify-content: flex-start; }
 .space-general .danger-zone > .settings-row-main { flex: 1; }
 /* Under Glass the page's controls take the shared bead, as a selected segment does — the fill only:
@@ -59,24 +59,24 @@
 /* Narrow, a row's label goes over its control, which keeps the whole width. */
 @container (max-width: 440px) { .space-row > .settings-row-main { flex-basis: 100%; } }
 /* The checkouts on the same page: the same tint for each card. */
-.space-page-pane .env-row { background: color-mix(in srgb, var(--rl-card) var(--prompter-alpha), transparent); }
-.page-lede { margin: 0; font-size: 14px; line-height: 1.55; color: var(--rl-text-dim); }
+.space-page-pane .env-row { background: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
+.page-lede { margin: 0; font-size: 14px; line-height: 1.55; color: var(--ink-2); }
 .page-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .page-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; text-align: left;
-  border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: none; color: var(--rl-text-dim); font-size: 13px; }
-.page-row:hover { background: var(--rl-hover); }
+  border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: none; color: var(--ink-2); font-size: 13px; }
+.page-row:hover { background: var(--fill-2); }
 /* The TITLE is the row's elastic column — it claims the free space and ellipsises, and everything
    after it packs against the right edge. It used to size to its content while `.page-row-dim` and
    `.item-status` BOTH carried `margin-left: auto`, so the leftover space split evenly between them
    and every row parked its timestamp at a different x — a ragged column down the list. One auto
    margin, or none plus a growing title; never two. */
 .page-row > svg { flex: none; }
-.page-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-text-bright); }
-.page-row-dim { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--rl-text-faint); }
+.page-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.page-row-dim { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--ink-3); }
 .page-row-dim + .page-row-dim { margin-left: 2px; } /* + the row's own 8px gap = the 10px these want */
 /* The Tasks lens's parent-session link (Plan 13 W2): a dim inline link inside the row button. */
 .page-row-link { text-decoration: underline; text-underline-offset: 2px; }
-.page-row-link:hover { color: var(--rl-text-dim); }
+.page-row-link:hover { color: var(--ink-2); }
 .page-row .cp-kind { flex: none; }
 /* A ship row (Plan 14 W1) is a RECORD, not a door: no hover invitation, no pointer — only its PR
    link is interactive. The kind badge keeps cp-kind's metrics so the two treatments align. */
@@ -84,7 +84,7 @@
 .ship-row:hover { background: none; }
 .ship-kind { display: inline-flex; align-items: center; gap: 4px; }
 .ship-sha { font-size: 11px; }
-.ship-row a { display: inline-flex; align-items: center; gap: 3px; color: var(--rl-accent); text-decoration: none; }
+.ship-row a { display: inline-flex; align-items: center; gap: 3px; color: var(--accent); text-decoration: none; }
 .ship-row a:hover { text-decoration: underline; }
 /* ——— A space's Sessions page. One-line rows on the canvas, 40px tall: the title is the row's
    unbounded item, the state words beside it give way first, and the agents' count, the time and the
@@ -95,33 +95,33 @@
 .page:has(.page-content[data-wide] .space-sessions) { --page-measure: 1148px; }
 .page:has(.page-rail):has(.page-content[data-wide] .space-sessions) { --page-measure: 1348px; }
 .space-sessions-toolbar .space-sessions-new { margin-left: auto; }
-.space-sessions-count { margin-left: 4px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
-.space-sessions-head { margin: 20px 0 6px; padding-left: 32px; font-size: 12px; line-height: 16px; font-weight: var(--fw-label); color: var(--rl-text-dim); }
+.space-sessions-count { margin-left: 4px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.space-sessions-head { margin: 20px 0 6px; padding-left: 32px; font-size: 12px; line-height: 16px; font-weight: var(--fw-label); color: var(--ink-2); }
 .space-sessions-group:first-of-type .space-sessions-head { margin-top: 6px; }
 .space-sessions-list, .space-sessions-children { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .space-sessions-children { margin-top: 2px; }
 .space-sessions-row { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; border-radius: var(--r-row); corner-shape: var(--corner-md); }
 .space-sessions-row[data-child] { height: 36px; }
-.space-sessions-row:hover, .space-sessions-row[data-hit] { background: var(--rl-hover); }
+.space-sessions-row:hover, .space-sessions-row[data-hit] { background: var(--fill-2); }
 .space-sessions-row:has(.space-sessions-open:focus-visible) { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
-.space-sessions-gutter { flex: none; width: 16px; display: grid; place-items: center; color: var(--rl-text-faint); }
+.space-sessions-gutter { flex: none; width: 16px; display: grid; place-items: center; color: var(--ink-3); }
 .space-sessions-caret { position: relative; z-index: var(--z-local-overlay); display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: none; background: none; color: inherit; }
 .space-sessions-open { flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 8px; padding: 0;
   border: none; background: none; color: inherit; font: inherit; text-align: left; outline: none; }
 .space-sessions-open::before { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; }
 .space-sessions-open > svg { flex: none; }
 .space-sessions-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 14px; line-height: 20px; font-weight: var(--fw-medium); color: var(--rl-text-bright); }
+  font-size: 14px; line-height: 20px; font-weight: var(--fw-medium); color: var(--ink); }
 .space-sessions-row[data-unread] .space-sessions-title { font-weight: var(--fw-title); }
-.space-sessions-row[data-empty] .space-sessions-title { color: var(--rl-text-dim); }
+.space-sessions-row[data-empty] .space-sessions-title { color: var(--ink-2); }
 .space-sessions-snippet { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
-.space-sessions-snippet[data-tone="warning"] { color: var(--rl-warning); }
-.space-sessions-snippet[data-tone="danger"] { color: var(--rl-danger); }
+  font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.space-sessions-snippet[data-tone="warning"] { color: var(--orange); }
+.space-sessions-snippet[data-tone="danger"] { color: var(--red); }
 .space-sessions-agents { position: relative; z-index: var(--z-local-overlay); flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px;
-  border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: none; color: var(--rl-text-dim); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
-.space-sessions-agents:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
-.space-sessions-time { flex: none; width: 64px; text-align: right; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
+  border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: none; color: var(--ink-2); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
+.space-sessions-agents:hover { background: var(--fill-2); color: var(--ink); }
+.space-sessions-time { flex: none; width: 64px; text-align: right; font-size: 12px; line-height: 16px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .space-sessions-dot { flex: none; width: 12px; display: grid; place-items: center; }
 /* The time is in the secondary ink: the tertiary measured 3.35:1 on the dark canvas, under the floor
    every ink tier has to clear (design.md, "Quiet text is text"). */

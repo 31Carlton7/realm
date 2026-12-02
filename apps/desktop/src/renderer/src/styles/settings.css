@@ -2,46 +2,46 @@
 
 /* ── Worktree removal confirm (W3) ─────────────────────────────────────── */
 .wt-target { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.wt-path { font-family: var(--font-mono); font-size: 11px; color: var(--rl-text-faint); word-break: break-all; }
-.wt-hazard { margin: 0; font-size: 13px; color: var(--rl-text-dim); }
-.wt-hazard[data-risky] { color: var(--rl-danger); }
-.wt-note { margin: 0; font-size: 12px; color: var(--rl-text-faint); }
-.wt-stale, .wt-blocked { margin: 0; font-size: 12px; color: var(--rl-warning); }
-.wt-branch { font-family: var(--font-mono); font-size: 12px; color: var(--rl-text-bright); }
+.wt-path { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); word-break: break-all; }
+.wt-hazard { margin: 0; font-size: 13px; color: var(--ink-2); }
+.wt-hazard[data-risky] { color: var(--red); }
+.wt-note { margin: 0; font-size: 12px; color: var(--ink-3); }
+.wt-stale, .wt-blocked { margin: 0; font-size: 12px; color: var(--orange); }
+.wt-branch { font-family: var(--font-mono); font-size: 12px; color: var(--ink); }
 /* A choice that rides on the confirm: a box and the sentence it answers, the box on the text's first line. */
-.wt-choice { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
+.wt-choice { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 18px; color: var(--ink-2); }
 .wt-choice > .checkbox { margin-top: 2px; flex: none; }
 .wt-sessions { display: flex; flex-direction: column; gap: 8px; }
 .wt-session-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .wt-session { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 13px; }
-.wt-session-title { flex: 1; min-width: 0; color: var(--rl-text-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wt-session-state { flex: none; font-size: 12px; color: var(--rl-text-dim); }
+.wt-session-title { flex: 1; min-width: 0; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wt-session-state { flex: none; font-size: 12px; color: var(--ink-2); }
 /* The name a new worktree's branch will get, said as it is typed. */
-.wt-derived { margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
+.wt-derived { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-2); }
 
 /* Checkpoints (W4). Same vocabulary as the worktree sheet — hazard in danger ink, caveats in faint,
    the stale-count warning in amber — because they are the same question asked about a different
    destructive act, and two different-looking confirms would teach the user to stop reading. */
 .cp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; --fade-h: 24px; --fade-top-h: 24px; }
 .cp-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
-.cp-row:hover { background: var(--rl-hover); }
+.cp-row:hover { background: var(--fill-2); }
 /* The undo point is the one row whose meaning differs from its neighbours, so it is the one row that
    is allowed a colour. */
-.cp-row[data-kind="pre-restore"] .cp-kind { color: var(--rl-warning); }
-.cp-kind { flex: none; font-size: 12px; color: var(--rl-text-faint); width: 74px; }
-.cp-label { flex: 1; min-width: 0; font-size: 13px; color: var(--rl-text-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cp-when { flex: none; font-size: 11px; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
+.cp-row[data-kind="pre-restore"] .cp-kind { color: var(--orange); }
+.cp-kind { flex: none; font-size: 12px; color: var(--ink-3); width: 74px; }
+.cp-label { flex: 1; min-width: 0; font-size: 13px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-when { flex: none; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .cp-target { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.cp-hazard { margin: 0; font-size: 13px; color: var(--rl-text-dim); }
-.cp-hazard[data-risky] { color: var(--rl-danger); }
-.cp-note { margin: 0; font-size: 12px; color: var(--rl-text-faint); }
-.cp-report { margin: 0; font-size: 12px; color: var(--rl-text-dim); }
-.cp-stale, .cp-blocked { margin: 0; font-size: 12px; color: var(--rl-warning); }
+.cp-hazard { margin: 0; font-size: 13px; color: var(--ink-2); }
+.cp-hazard[data-risky] { color: var(--red); }
+.cp-note { margin: 0; font-size: 12px; color: var(--ink-3); }
+.cp-report { margin: 0; font-size: 12px; color: var(--ink-2); }
+.cp-stale, .cp-blocked { margin: 0; font-size: 12px; color: var(--orange); }
 .sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 /* §3: destructive confirms are the ONE place a red-filled button is allowed. */
-.btn.destructive { --fill: var(--rl-danger-fill); color: var(--rl-danger-contrast); box-shadow: var(--shadow-control-fill); }
-.btn.destructive:hover:not(:disabled) { --fill: var(--rl-danger-fill-hover); }
-.btn.destructive:is([data-pressed], :active:focus-visible):not(:disabled) { --fill: var(--rl-danger-press); }
+.btn.destructive { --fill: var(--danger-fill); color: var(--on-danger); box-shadow: var(--shadow-control-fill); }
+.btn.destructive:hover:not(:disabled) { --fill: var(--danger-fill-hover); }
+.btn.destructive:is([data-pressed], :active:focus-visible):not(:disabled) { --fill: var(--danger-fill-press); }
 .btn:disabled { opacity: .45; }
 /* A disabled primary must not wear the accent — 45% opacity on a filled blue button still reads as
    THE action (caught in the W4 visual pass: "Commit, push & PR" looked live over "Nothing staged"). */
@@ -51,17 +51,17 @@
    button on a Mac keeps its bezel and greys its title; here that is the plain button's ring. The faint
    label IS the dimming, so the opacity every other disabled button takes is put back to 1: both at
    once drew "Create" at about 1.5:1 on its sheet, a word that was barely there. */
-.btn.primary:disabled { --fill: var(--rl-raised); color: var(--rl-text-faint); opacity: 1; box-shadow: var(--shadow-button-edge); }
-:root[data-squircle] .btn.primary:disabled:not([aria-busy="true"]) { box-shadow: none; --sq-ring: var(--btn-ring); --sq-ring-w: var(--hairline-w); }
+.btn.primary:disabled { --fill: var(--fill-1); color: var(--ink-3); opacity: 1; box-shadow: var(--shadow-button-edge); }
+:root[data-squircle] .btn.primary:disabled:not([aria-busy="true"]) { box-shadow: none; --sq-ring: var(--line); --sq-ring-w: var(--hairline-w); }
 /* Disabled-because-WORKING is not disabled-because-nothing-to-do. The rule above is for the latter,
    and applied to a busy control it erased the button the user had just pressed — "Generating…" came
    back as unfilled grey text at 45%, which reads as a dead surface, not as work in flight. A busy
    button keeps its fill, one step down in emphasis. */
 .btn:disabled[aria-busy="true"] { opacity: .7; }
-.btn.primary:disabled[aria-busy="true"] { --fill: var(--rl-accent-fill); color: var(--rl-accent-contrast); }
+.btn.primary:disabled[aria-busy="true"] { --fill: var(--accent-fill); color: var(--on-accent); }
 
 /* ── Space settings: the space's checkouts (W1/W2 made visible in W3) ───── */
-.env-empty { margin: 0; font-size: 13px; color: var(--rl-text-dim); }
+.env-empty { margin: 0; font-size: 13px; color: var(--ink-2); }
 /* A GRID of cards, not a column of rows. A connections page is a set of things you scan for one you
    want, and a stack of flush rows makes that a wall — the same problem the engines page had. Two
    columns where there is room; one where there is not, so a narrow pane degrades to the list it
@@ -72,17 +72,17 @@
 }
 .env-row {
   display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 12px 14px;
-  background: var(--rl-frame); border-radius: var(--r-panel); corner-shape: var(--corner-lg);
+  background: var(--page); border-radius: var(--r-panel); corner-shape: var(--corner-lg);
 }
 /* A row that has unfolded something — an editor, a tool list, a circuit note — takes the whole
    width. Half a form in a half-width card is not a card, it is a squeeze. */
 .env-list > .env-row:has(.mcp-form), .env-list > .env-row:has(.mcp-tools) { grid-column: 1 / -1; }
-.env-main { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--rl-text-dim); }
-.env-name { font-size: 13px; color: var(--rl-text-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.env-main { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--ink-2); }
+.env-name { font-size: 13px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* One fixed word of boilerplate: it keeps its width and never breaks. "BUILT-IN" broke at its own hyphen
    the first time the column beside it needed room, and a kind is not the thing that should give. */
-.env-kind { flex: none; white-space: nowrap; font-size: 12px; color: var(--rl-text-faint); }
-.env-meta { grid-column: 1; display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: var(--rl-text-faint); }
+.env-kind { flex: none; white-space: nowrap; font-size: 12px; color: var(--ink-3); }
+.env-meta { grid-column: 1; display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: var(--ink-3); }
 .env-path { font-family: var(--font-mono); font-size: 11px; word-break: break-all; }
 .page .env-path { font-size: 12px; }
 .env-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; gap: 4px; }
@@ -93,8 +93,8 @@
    and half the column left both an ellipsis and a path broken over seven lines. */
 .env-field .env-list { grid-template-columns: minmax(0, 1fr); }
 /* What git says now: the branch in mono, then only the counts that are not zero. */
-.env-git { grid-column: 1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 12px; color: var(--rl-text-dim); }
-.env-branch { font-family: var(--font-mono); font-size: 12px; color: var(--rl-text-bright); overflow-wrap: anywhere; }
+.env-git { grid-column: 1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 12px; color: var(--ink-2); }
+.env-branch { font-family: var(--font-mono); font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
 .env-sync { font-variant-numeric: tabular-nums; }
 .env-when { font-variant-numeric: tabular-nums; }
 
@@ -107,22 +107,22 @@
 /* A server's views switch (MCP Apps), under its name like the tools list — the server's own setting,
    kept off the actions column, where Enabled is the space's. */
 .mcp-views { display: flex; align-items: center; gap: 14px; padding: 2px 0 0 15px; }
-.mcp-enable { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--rl-text-dim); }
+.mcp-enable { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-2); }
 /* What a provider cannot do on this Mac, where its switch would be. It is the one item on the row that
    runs long, so it is the one that yields: it wraps inside a measure of its own rather than taking the
    width the provider's name needs — which ellipsized to "realm-simula…" when it did. */
-.mcp-provider-state { max-width: 10em; text-align: right; font-size: 12px; line-height: 1.35; color: var(--rl-text-dim); }
+.mcp-provider-state { max-width: 10em; text-align: right; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
 /* §3 status pills: tinted fill + full-strength colored text — the one thing the hub status dot alone
    can't say (auth is a different axis from connectivity; see McpServerRow). */
 /* An MCP server's state is its word, as an engine's is. Connected is an ordinary state; a failed one
    (an error, a tripped breaker) adds the one amber dot. */
-.mcp-state { flex: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12px; color: var(--rl-text-dim); }
+.mcp-state { flex: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12px; color: var(--ink-2); }
 .mcp-state:is([data-state="error"], [data-state="circuit_open"])::before { content: ""; width: 6px; height: 6px;
-  border-radius: var(--r-pill); corner-shape: round; background: var(--rl-warning); }
+  border-radius: var(--r-pill); corner-shape: round; background: var(--orange); }
 .mcp-reauth-badge { font-size: 11px; padding: 1px 6px; border-radius: var(--r-xs); line-height: 1.5;
-  background: color-mix(in srgb, var(--rl-warning) 14%, transparent); color: var(--rl-warning); }
+  background: color-mix(in srgb, var(--orange) 14%, transparent); color: var(--orange); }
 .mcp-form { padding: 10px 0 2px; margin-top: 8px; gap: 10px; }
-.mcp-auth-choice { display: flex; gap: 12px; font-size: 12px; color: var(--rl-text-dim); }
+.mcp-auth-choice { display: flex; gap: 12px; font-size: 12px; color: var(--ink-2); }
 .mcp-auth-choice label { display: flex; align-items: center; gap: 5px; }
 
 /* The execution sandbox's posture picker. A column rather than the row `.mcp-auth-choice` uses,
@@ -135,9 +135,9 @@
 .sandbox-choice { display: flex; flex-direction: column; gap: 6px; }
 .sandbox-posture {
   display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: baseline;
-  padding: 10px 12px; background: var(--rl-frame); border-radius: var(--r-panel);
+  padding: 10px 12px; background: var(--page); border-radius: var(--r-panel);
   corner-shape: var(--corner-lg); }
-.sandbox-posture[data-selected] { background: var(--rl-raised); }
+.sandbox-posture[data-selected] { background: var(--fill-1); }
 .sandbox-posture input { grid-row: 1; }
 /* `.field input…` gives every input in a field the 30px text box, the radios here included, and a
    30px box set on the name's baseline stood each radio half a line above the name it belongs to. A
@@ -148,33 +148,33 @@
 .sandbox-network { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 /* Under the name, not under the radio: the sentence belongs to the choice, and indenting it past the
    control is what keeps three of them from reading as one paragraph. */
-.sandbox-posture-detail { grid-column: 2; font-size: 12px; line-height: 1.5; color: var(--rl-text-dim); }
+.sandbox-posture-detail { grid-column: 2; font-size: 12px; line-height: 1.5; color: var(--ink-2); }
 .sandbox-roots > ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; }
-.sandbox-roots code { font-size: 11px; color: var(--rl-text-dim); }
+.sandbox-roots code { font-size: 11px; color: var(--ink-2); }
 .mcp-secrets { gap: 6px; }
 .mcp-secret-row { display: flex; gap: 6px; }
 .mcp-secret-row input { flex: 1; min-width: 0; }
-.mcp-secret-hint, .mcp-secret-note { margin: 0; font-size: 11px; color: var(--rl-text-faint); line-height: 1.5; }
-.mcp-warning { margin: 0; font-size: 11px; color: var(--rl-warning); }
+.mcp-secret-hint, .mcp-secret-note { margin: 0; font-size: 11px; color: var(--ink-3); line-height: 1.5; }
+.mcp-warning { margin: 0; font-size: 11px; color: var(--orange); }
 /* W5's live-check result, on `.env-meta`'s wrapping flex row. A failure is the informative case and
    wears the danger tone; a success is deliberately quiet (§3: nothing routine wears a success color),
    which is also why "Testing…" and "reached" share the faint default. */
-.mcp-test { flex-basis: 100%; color: var(--rl-danger); }
-.mcp-test[data-reached="true"], .mcp-test[data-waiting] { color: var(--rl-text-faint); }
-.mcp-error { margin: 0; font-size: 11px; color: var(--rl-danger); }
-.mcp-hint { margin: 0; font-size: 11px; color: var(--rl-text-dim); }
-.mcp-circuit { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 11px; color: var(--rl-danger); }
+.mcp-test { flex-basis: 100%; color: var(--red); }
+.mcp-test[data-reached="true"], .mcp-test[data-waiting] { color: var(--ink-3); }
+.mcp-error { margin: 0; font-size: 11px; color: var(--red); }
+.mcp-hint { margin: 0; font-size: 11px; color: var(--ink-2); }
+.mcp-circuit { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 11px; color: var(--red); }
 .mcp-circuit span { flex: 1; }
 .mcp-tools { padding: 6px 0 2px 15px; display: flex; flex-direction: column; gap: 4px; } /* 15px ≈ status-dot + gap, so tools sit under the server name */
 .mcp-tools-head { display: flex; align-items: center; justify-content: space-between; }
 .mcp-tool-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.mcp-tool-list label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--rl-text-dim); }
+.mcp-tool-list label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
 .mcp-tool-name { font-family: var(--font-mono); font-size: 11px; }
 .mcp-agent-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
 /* The "MCP servers" label moved off `.field`'s direct child (a sibling "Activity" button joined it), so
    its own label styling has to be restated here rather than inherited from `.field > span`. */
 .mcp-section-head { display: flex; align-items: center; justify-content: space-between; }
-.mcp-section-head > span { font-size: 12px; color: var(--rl-text-dim); }
+.mcp-section-head > span { font-size: 12px; color: var(--ink-2); }
 .mcp-section-head > :only-child { margin-left: auto; }
 
 /* ── Activity: Realm's log of every proxied MCP call (W7) ───── */
@@ -182,31 +182,31 @@
 .activity-filter-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 /* `.chip-filter` rides `.btn-quiet`'s hover/press feel (see the §6 transition lists above); this only
    adds the toggled-on look, echoing `.icon-choice[data-selected]`'s accent-ring treatment. */
-.chip-filter[aria-pressed="true"] { color: var(--rl-accent); background: var(--rl-active); box-shadow: var(--shadow-selection-hairline); }
+.chip-filter[aria-pressed="true"] { color: var(--accent); background: var(--fill-3); box-shadow: var(--shadow-selection-hairline); }
 .activity-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 420px; overflow-y: auto; --fade-h: 24px; --fade-top-h: 24px; }
 /* `.activity-row-main` layers onto `.tool-row` (full-width pressable row, no press-scale — see the §6
    comment above `.tool-row` in the transitions block) with its own column grid. */
 .activity-row-main { display: grid; grid-template-columns: 56px 1fr auto 52px 18px; gap: 10px; }
-.activity-time, .activity-duration { font-family: var(--font-mono); font-size: 11px; color: var(--rl-text-faint); }
+.activity-time, .activity-duration { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
 .activity-duration { text-align: right; }
-.activity-session { font-size: 12px; color: var(--rl-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.activity-call { font-family: var(--font-mono); font-size: 12px; color: var(--rl-text-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity-session { font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity-call { font-family: var(--font-mono); font-size: 12px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Same language as `.tool-card[data-state]`'s status glyph (ToolCard.tsx): a settled ok is muted ink,
    never green (BUI: nothing routine wears a success color); only a real failure gets the danger tone. */
 .activity-status { display: grid; place-items: center; color: var(--ink-3); }
-.activity-status[data-ok="false"] { color: var(--rl-danger); }
+.activity-status[data-ok="false"] { color: var(--red); }
 .activity-detail { display: flex; flex-direction: column; gap: 8px; padding: 2px 4px 12px; }
 
 /* ── Space settings, W5: the skills / connections / memory tabs ───────────── */
 /* Tabs are native radios in segmented-control clothing (the onboarding idiom: arrows move, one tab
    stop, checked state for free). Selected ≠ outlined — §2.7's translucent fill + bright text. */
 .settings-tabs { --seg-h: 36px; display: flex; gap: 2px; margin: 0 0 12px; min-height: var(--seg-h); padding: var(--seg-pad); border: none;
-  border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--rl-hover); }
+  border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); }
 /* One line per option, always: a fieldset sizes to its min-content in a flex row, so a segment free to
    wrap broke "For 5 minutes" over two lines beside a label that had the room to give. */
-.settings-tab { flex: 1; text-align: center; padding: 6px 12px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: 13px; white-space: nowrap; color: var(--rl-text-dim); }
-.settings-tab:hover { color: var(--rl-text-bright); }
-.settings-tab[data-selected] { background: var(--rl-active); color: var(--rl-text-bright); font-weight: var(--fw-label); }
+.settings-tab { flex: 1; text-align: center; padding: 6px 12px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: 13px; white-space: nowrap; color: var(--ink-2); }
+.settings-tab:hover { color: var(--ink); }
+.settings-tab[data-selected] { background: var(--fill-3); color: var(--ink); font-weight: var(--fw-label); }
 .settings-tab input { position: absolute; opacity: 0; pointer-events: none; }
 .settings-tab:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -216,21 +216,21 @@
    (a double-tap, which is never held, for a moment), and the word beside it says the same.
    The chip's fill is a tint of its own ink: on a settings card the menus' `--hover-2` is the card's
    colour on the light face, and the key read as bare text there. */
-.keys-try { flex: none; display: flex; gap: 16px; font-size: 13px; color: var(--rl-text-dim); }
+.keys-try { flex: none; display: flex; gap: 16px; font-size: 13px; color: var(--ink-2); }
 .keys-try-key { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .keys-try kbd { background: color-mix(in srgb, currentColor 12%, transparent); }
-.keys-try-key[data-lit] { color: var(--rl-text-bright); }
-.keys-try-key[data-lit] kbd { background: color-mix(in srgb, currentColor 24%, transparent); color: var(--rl-text-bright); }
+.keys-try-key[data-lit] { color: var(--ink); }
+.keys-try-key[data-lit] kbd { background: color-mix(in srgb, currentColor 24%, transparent); color: var(--ink); }
 /* The two kinds of prose here: a NOTE is a disclosure the panel exists to make (always visible, dim,
    set off by a left tick); a HINT is auxiliary fine print (faint). */
-.settings-note { margin: 0; padding: 6px 10px; border-left: 2px solid var(--rl-line-strong); font-size: 13px; line-height: 1.5; color: var(--rl-text-dim); }
+.settings-note { margin: 0; padding: 6px 10px; border-left: 2px solid var(--line-strong); font-size: 13px; line-height: 1.5; color: var(--ink-2); }
 /* Browser origins (Plan 14 W4): the add form is one inline row inside the field. */
 .origin-add { display: flex; gap: 8px; }
 .origin-add input { flex: 1; }
 /* Sign-ins: one card per secret, with a lock to say what kind of thing it is. Single column —
    an origin is a long string and two of them side by side would both ellipsize. */
 .creds-list { grid-template-columns: 1fr; }
-.creds-mark { flex: none; display: inline-flex; margin-top: 1px; color: var(--rl-text-faint); }
+.creds-mark { flex: none; display: inline-flex; margin-top: 1px; color: var(--ink-3); }
 /* The app's own icon. No outline and no tile: a macOS app icon is already a finished picture with
    its own shape, and putting it in a box would be a frame around a frame. */
 .tcc-app-icon { flex: none; width: 22px; height: 22px; margin-top: 1px; }
@@ -248,11 +248,11 @@
 .passwords-unreadable p, .passwords-keychain p { flex: 1; margin: 0; overflow-wrap: anywhere; }
 /* Share with ▸'s receipt: the copy went elsewhere, so nothing in this list changes — the line beside
    the button is the only place that says it happened. Quiet, and on the button's own baseline. */
-.share-note { align-self: center; font-size: 12px; color: var(--rl-text-dim); white-space: nowrap; }
+.share-note { align-self: center; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
 /* The empty state is a row of the card it will fill — the card's shape is the promise of a list —
    carrying the ONE thing a person needs before saving a secret: what happens to it. Its label is a
    sentence about nothing yet, so it takes the secondary ink rather than a name's. */
-.creds-empty .settings-row-name { color: var(--rl-text-dim); font-weight: var(--fw-medium); }
+.creds-empty .settings-row-name { color: var(--ink-2); font-weight: var(--fw-medium); }
 .creds-form { gap: 12px; }
 /* ── Memory: a document that keeps itself, then how it travels ─────────────────────────────── */
 /* The document's card is a scope-grouped row (`.scope-doc-row`) holding the page you write on: a
@@ -266,8 +266,8 @@
 .scope-doc-row:has(.memory-doc:focus) { box-shadow: var(--ring-focus); }
 .memory-doc-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .memory-doc-head { display: flex; align-items: center; gap: 12px; min-height: 28px; }
-.memory-doc-status { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--rl-text-dim); }
-.memory-doc-status[data-tone="danger"], .memory-doc-count[data-tone="danger"] { color: var(--rl-danger); }
+.memory-doc-status { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-2); }
+.memory-doc-status[data-tone="danger"], .memory-doc-count[data-tone="danger"] { color: var(--red); }
 .memory-doc-view { flex: none; }
 /* The editor grows with the document (MemoryDoc measures it), so the PAGE scrolls rather than a box
    inside it — and it is prose, a person's standing instructions, so it is set as reading rather than
@@ -275,22 +275,22 @@
 .memory-doc {
   display: block; width: 100%; min-height: 220px; margin: 0; padding: 6px 0; border: none; background: none;
   resize: none; overflow: hidden; outline: none;
-  font: 14px/1.65 var(--font-content); color: var(--rl-text-bright);
+  font: 14px/1.65 var(--font-content); color: var(--ink);
 }
-.memory-doc::placeholder { color: var(--rl-text-faint); }
+.memory-doc::placeholder { color: var(--ink-3); }
 /* On a page that lists several documents, a short one is short: it starts at a few lines and grows,
    so an empty document is not the largest thing on the page. */
 .memory-page .memory-doc, .memory-page .memory-preview, .memory-page .memory-preview-empty { min-height: 96px; }
-.memory-preview { min-height: 220px; padding: 6px 0; font-size: 14px; color: var(--rl-text-bright); }
+.memory-preview { min-height: 220px; padding: 6px 0; font-size: 14px; color: var(--ink); }
 .memory-preview > :first-child { margin-top: 0; }
-.memory-preview-empty { margin: 0; min-height: 220px; padding: 6px 0; font-size: 14px; color: var(--rl-text-dim); }
+.memory-preview-empty { margin: 0; min-height: 220px; padding: 6px 0; font-size: 14px; color: var(--ink-2); }
 .memory-doc-foot { display: flex; align-items: center; gap: 12px; }
 /* The count recedes until it matters — it reports a limit almost nobody is near. */
-.memory-doc-count { font-size: 12px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
+.memory-doc-count { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 /* Settings ▸ RAM. A category is a row that opens onto its parts — shut, its name and its size; open,
    what it is made of, heaviest first, in the same card. Sizes are tabular, so a column of them reads
    down; in the total's own sentence the size is the sentence's ink. */
-.ram-size { flex: none; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ram-size { flex: none; font-size: 13px; line-height: 18px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .settings-row-name > .ram-size { font-size: inherit; line-height: inherit; color: inherit; }
 .settings-row.ram-category { display: block; padding: 0; }
 .ram-category > details { border-radius: inherit; corner-shape: inherit; }
@@ -298,28 +298,28 @@
 .ram-category > details:not([open]) > summary { border-radius: inherit; corner-shape: inherit; }
 .ram-category > details > summary::-webkit-details-marker { display: none; }
 .ram-category > details > summary > .settings-row-name { flex: 1; min-width: 0; }
-.ram-category > details > summary:hover { background: var(--rl-hover); }
+.ram-category > details > summary:hover { background: var(--fill-2); }
 .ram-category > details > summary:focus-visible { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
 .ram-parts { list-style: none; margin: 0; padding: 0 16px 8px 36px; }
 .ram-part { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 8px 0; }
-.ram-part + .ram-part { border-top: var(--hairline-w) solid var(--rl-line); }
+.ram-part + .ram-part { border-top: var(--hairline-w) solid var(--line); }
 .ram-part-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.ram-part-name { font-size: 14px; line-height: 20px; color: var(--rl-text-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ram-part-name { font-size: 14px; line-height: 20px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Settings ▸ Storage's confirm lists what it takes as the page lists a row's parts, flush with its sentence. */
 .storage-confirm .ram-parts { padding: 0; }
 /* A long path gives up its start, so the end that names the thing stays. */
-.storage-confirm .wt-path { font-size: 12px; line-height: 16px; color: var(--rl-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.storage-confirm .wt-path { font-size: 12px; line-height: 16px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .storage-confirm-total { margin: 0; font-variant-numeric: tabular-nums; }
 .memory-path-row .env-path { word-break: normal; overflow-wrap: anywhere; }
 /* The memory repo's rows. Its state is words, toned only where a save would be refused. */
 .memory-repo-actions { flex: none; display: flex; align-items: center; gap: 8px; }
-.memory-repo-status[data-tone="warning"] { color: var(--rl-warning); }
-.memory-repo-status[data-tone="danger"] { color: var(--rl-danger); }
-.memory-repo-head { flex: none; color: var(--rl-text-dim); }
+.memory-repo-status[data-tone="warning"] { color: var(--orange); }
+.memory-repo-status[data-tone="danger"] { color: var(--red); }
+.memory-repo-head { flex: none; color: var(--ink-2); }
 .memory-repo-log { margin: 0; list-style: none; gap: 6px; }
 .memory-repo-log li { display: flex; align-items: baseline; gap: 12px; font-size: 13px; line-height: 18px; }
-.memory-repo-log-subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-text-bright); }
-.memory-repo-log-when { flex: none; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
+.memory-repo-log-subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.memory-repo-log-when { flex: none; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 /* What Claude memory stays out: a long project name over its reason, which wraps rather than pushes. */
 .memory-left-out li { flex-direction: column; align-items: stretch; gap: 0; }
 .memory-left-out .memory-repo-log-when { white-space: normal; }
@@ -332,17 +332,17 @@
 /* Sync: the remote's URL typed in place, the privacy question asked in place, and the one command
    that resolves a diverged repo — copyable, never run by Realm. */
 .memory-repo .env-path { word-break: normal; overflow-wrap: anywhere; }
-.memory-sync-confirm { flex-basis: 100%; display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 13px; color: var(--rl-text-bright); }
+.memory-sync-confirm { flex-basis: 100%; display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 13px; color: var(--ink); }
 .memory-resolve-row .install-cmd { min-width: 0; max-width: 100%; margin-top: 8px; }
 /* A heading inside the folded diagnostic is a sub-heading, not a peer of the rows around it. */
-.memory-sub { font-size: 13px; color: var(--rl-text-dim); }
+.memory-sub { font-size: 13px; color: var(--ink-2); }
 .settings-note code, .settings-hint code, .settings-row-desc code { font: 12px var(--font-mono); }
 /* The foot note: separated by air and a rule above it rather than by a tinted box, which at the
    bottom of a page reads as a banner nobody put there on purpose. */
-.settings-note-foot { margin-top: 20px; padding-top: 14px; border-top: var(--hairline-w) solid var(--rl-hairline); }
+.settings-note-foot { margin-top: 20px; padding-top: 14px; border-top: var(--hairline-w) solid var(--line); }
 /* Settings → Sign-ins: a stacked label+input inside a `.field`. Its own label line rather than
    `.field > span`, which is already spoken for by the field's own heading. */
-.settings-input-label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--rl-text-dim); }
+.settings-input-label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--ink-2); }
 /* A Realm text field: a fill and a curve, no outline. These were hairline rectangles — the browser
    default with a colour on it — which in a sheet full of this app's own surfaces read as four bare
    boxes. The focus ring REPLACES the border rather than adding to it, so focus is a change of state
@@ -351,10 +351,10 @@
   --field-h: 34px;
   width: 100%; height: var(--field-h); padding: 0 12px;
   border: none; border-radius: var(--r-md); corner-shape: var(--corner-md);
-  background: var(--field); color: var(--rl-text-bright); font: inherit; font-size: 13px; outline: none;
+  background: var(--fill-2); color: var(--ink); font: inherit; font-size: 13px; outline: none;
   transition: box-shadow var(--dur-hover) var(--ease-out);
 }
-.settings-input-label input::placeholder { color: var(--rl-text-faint); }
+.settings-input-label input::placeholder { color: var(--ink-3); }
 /* The light face's default palette (Codex's) fills a control with the sheet's own white, so a fill
    alone left these fields invisible until focused. There they take the hairline every other field in
    a light sheet wears. */
@@ -362,8 +362,8 @@
 .settings-input-label input:focus { box-shadow: var(--ring-focus); }
 /* 12.5 in the secondary ink. It was 11px in the tertiary one, which measures 3.5:1 on the dark ground
    — under AA for text that size — and a page of it is what read as "small and hard to read". */
-.settings-hint { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--rl-text-dim); }
-.settings-hint[data-tone="danger"] { color: var(--rl-danger); }
+.settings-hint { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+.settings-hint[data-tone="danger"] { color: var(--red); }
 /* A choice the app has carried out and is reporting on, not one it refused — the contrast a moved
    colour actually landed at. Orange rather than red: the window still works.
    --orange is load-bearing here rather than decorative. This line's whole job is to be readable on a
@@ -380,20 +380,20 @@
 .settings-packs { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .settings-pack-field { display: flex; align-items: center; gap: 10px; }
 .settings-pack-field input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
-  border: var(--hairline-w) solid var(--rl-line); background: var(--field); color: var(--rl-text-bright);
+  border: var(--hairline-w) solid var(--line); background: var(--fill-2); color: var(--ink);
   font: inherit; font-size: 13px; }
-.settings-pack-field input:focus { outline: none; box-shadow: var(--ring-focus); border-color: var(--rl-accent); }
+.settings-pack-field input:focus { outline: none; box-shadow: var(--ring-focus); border-color: var(--accent); }
 
 /* ── Who made this ──
    Last thing on the last tab, above the fold of nothing. A rule rather than a surface: Settings is a
    page of controls someone sits on all day, and wash-surfaces.test.ts holds it undecorated — so the
    signature is a thing this row DOES, not a treatment the page wears. */
 .settings-attribution { display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
-  margin-top: 30px; padding-top: 18px; border-top: var(--hairline-w) solid var(--rl-line); }
-.settings-signature { display: block; width: 150px; height: auto; color: var(--rl-text-faint); }
-.settings-attribution-line { margin: 0; font-size: 11px; color: var(--rl-text-faint); }
-.settings-attribution-line a { color: var(--rl-text-dim); text-underline-offset: 2px; }
-.settings-attribution-line a:hover { color: var(--rl-text-bright); }
+  margin-top: 30px; padding-top: 18px; border-top: var(--hairline-w) solid var(--line); }
+.settings-signature { display: block; width: 150px; height: auto; color: var(--ink-3); }
+.settings-attribution-line { margin: 0; font-size: 11px; color: var(--ink-3); }
+.settings-attribution-line a { color: var(--ink-2); text-underline-offset: 2px; }
+.settings-attribution-line a:hover { color: var(--ink); }
 /* Ink at rest, written on hover: the strokes come up in the order he drew them, one 40ms step apart,
    which is the stagger a composed entrance gets everywhere else. `backwards` holds a stroke at zero
    through its own delay — without it every stroke would be visible for the wait and then blink.
@@ -426,7 +426,7 @@
 .settings-row {
   position: relative;
   display: flex; align-items: center; gap: 12px; padding: 14px 16px;
-  background: var(--rl-card); border-radius: 0; corner-shape: var(--corner-lg);
+  background: var(--fill-1); border-radius: 0; corner-shape: var(--corner-lg);
 }
 /* The run is ONE card, drawn as every card is: no edge round it, the curve at its four corners. A
    row under another hands its top to the divider, which is inset from both
@@ -439,7 +439,7 @@
 /* The divider, inset to the label's own edge. Drawn on the LOWER row, so a run's last row can never
    end on a rule with nothing under it. */
 .settings-row + .settings-row::before {
-  content: ""; position: absolute; inset: 0 16px auto 16px; height: var(--hairline-w); background: var(--rl-line);
+  content: ""; position: absolute; inset: 0 16px auto 16px; height: var(--hairline-w); background: var(--line);
 }
 /* A run of rows that are NOT peers — a theme grid, a slider, a pair of selects — so the container
    is a plain box rather than a list element claiming they are the same kind of thing. No gap, for
@@ -460,48 +460,48 @@
 .settings-row > .font-row, .settings-row > .slider-row { flex: none; }
 /* A text destination on a row: as wide as a URL needs, no wider than the row's control column. */
 .settings-row > .settings-text { flex: none; width: min(280px, 45%); height: 28px; padding: 0 9px; font: inherit; font-size: 13px;
-  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--rl-line); background: var(--field); color: var(--rl-text-bright); }
-.settings-row > .settings-text::placeholder { color: var(--rl-text-faint); }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line); background: var(--fill-2); color: var(--ink); }
+.settings-row > .settings-text::placeholder { color: var(--ink-3); }
 .settings-row > .settings-text:focus { outline: none; box-shadow: var(--ring-focus); }
 .settings-row > .settings-tabs { flex: none; margin: 0; }
 /* A segmented control too wide to stand beside its label goes under it at its own width, never
    stretched: a capped 340px with equal segments drew one control two ways on one page. */
 .settings-row[data-stack] > .settings-tabs { align-self: flex-start; }
 .settings-row-main { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
-.settings-row-name { font-size: 14px; line-height: 20px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
+.settings-row-name { font-size: 14px; line-height: 20px; font-weight: var(--fw-label); color: var(--ink); }
 /* 13/18 — reading copy, not a caption, in the ink that stays legible at that size: on the Library
    page it is three lines per card. A DETAIL is the same line by another name (a row's one sentence
    under its label), and it had no rule at all — it ran on beside the label at the label's size. */
-.backdrop-credits { display: flex; flex-direction: column; gap: 6px; margin: 0; padding-left: 0; list-style: none; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
-.backdrop-credits strong { font-weight: var(--fw-medium); color: var(--rl-text-bright); }
-.settings-row-desc, .settings-row-detail { flex-basis: 100%; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
+.backdrop-credits { display: flex; flex-direction: column; gap: 6px; margin: 0; padding-left: 0; list-style: none; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.backdrop-credits strong { font-weight: var(--fw-medium); color: var(--ink); }
+.settings-row-desc, .settings-row-detail { flex-basis: 100%; font-size: 13px; line-height: 18px; color: var(--ink-2); }
 /* A row that only leaves for a page (Settings ▸ General ▸ About). The link IS the row — it takes the
    row's padding, so the whole row is the target — and the row's fill answers the pointer the way a
    card that is a control does (`.saved-turn-open`). The arrow at its end says the page opens in the
    browser, not here. */
 .settings-link-row { padding: 0; transition: background-color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
-.settings-link-row:hover { background: var(--rl-card-hover); transition-duration: 0s; }
+.settings-link-row:hover { background: var(--fill-2); transition-duration: 0s; }
 .settings-row-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 14px 16px;
-  border-radius: inherit; corner-shape: inherit; color: var(--rl-text-faint); text-decoration: none; }
+  border-radius: inherit; corner-shape: inherit; color: var(--ink-3); text-decoration: none; }
 .settings-row-link > .settings-row-name { flex: 1; min-width: 0; }
 .settings-row-link:focus-visible { outline-offset: -2px; }
 /* An invalid skill is SHOWN, reason and all — the silence W1 designed against would start here. */
-.settings-row-problem { flex-basis: 100%; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--rl-warning); }
-.settings-chip { padding: 1px 7px; border-radius: var(--r-pill); corner-shape: round; font: 12px var(--font-mono); color: var(--rl-text-dim); background: var(--rl-hover); white-space: nowrap; }
+.settings-row-problem { flex-basis: 100%; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--orange); }
+.settings-chip { padding: 1px 7px; border-radius: var(--r-pill); corner-shape: round; font: 12px var(--font-mono); color: var(--ink-2); background: var(--fill-2); white-space: nowrap; }
 /* Laya's section (Settings ▸ Engines). The facts are machine state — a device, a checkpoint — so
    they are mono, and the numbers beside them are tabular so a latency that updates does not make
    the line jitter. A failure is the process's own words, verbatim, and reads as such. */
 .laya-facts { font-variant-numeric: tabular-nums; }
-.laya-facts code { font: 12px var(--font-mono); color: var(--rl-text-bright); }
-.laya-reason { font: 12px/1.5 var(--font-mono); color: var(--rl-text-bright); overflow-wrap: anywhere; }
+.laya-facts code { font: 12px var(--font-mono); color: var(--ink); }
+.laya-reason { font: 12px/1.5 var(--font-mono); color: var(--ink); overflow-wrap: anywhere; }
 .settings-row-main > .laya-meter { flex-basis: 100%; margin-top: 4px; }
 .settings-row-main > .install-cmd, .settings-row-main > .laya-output { flex-basis: 100%; }
-.laya-output > summary { font-size: 12px; color: var(--rl-text-dim); }
+.laya-output > summary { font-size: 12px; color: var(--ink-2); }
 .laya-output > pre { max-height: 180px; margin: 6px 0 0; }
 
 .settings-agent-row { display: flex; align-items: flex-start; gap: 8px; padding: 5px 0; }
 .settings-agent-row > svg { flex: none; margin-top: 1px; }
-.settings-agent-note { font-size: 13px; line-height: 1.5; color: var(--rl-text-dim); }
+.settings-agent-note { font-size: 13px; line-height: 1.5; color: var(--ink-2); }
 .settings-agent-note code { font: 12px var(--font-mono); }
 
 /* One switch idiom for every per-space toggle: a native checkbox drawn as a 30×17 pill. */
@@ -515,25 +515,25 @@
  */
 .switch {
   appearance: none; flex: none; width: 34px; height: 20px; margin: 0; border-radius: var(--r-pill); corner-shape: round;
-  background: var(--mark); box-shadow: var(--shadow-hairline-inset-strong);
+  background: var(--fill-3); box-shadow: var(--shadow-hairline-inset-strong);
   position: relative;
   /* Two rungs, because these are two different events: the TRACK's fill is hover feedback and rides
      the hover rung with every other fill in the app, while the knob below is a state change and
      stays on press. Both were on press, which is what made a hover read as a flick. */
   transition: background var(--dur-hover) var(--ease-out-strong), box-shadow var(--dur-hover) var(--ease-out);
 }
-.switch:hover:not(:disabled) { background: var(--mark-strong); }
+.switch:hover:not(:disabled) { background: var(--line-strong); }
 /* The knob carries its own small lift, which is what stops it reading as a hole in the track. */
 .switch::after {
   content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: var(--r-pill); corner-shape: round;
   background: #fff; box-shadow: var(--shadow-knob);
   transition: translate var(--dur-press) var(--ease-out-strong);
 }
-.switch:checked { background: var(--rl-accent); box-shadow: none; }
+.switch:checked { background: var(--accent); box-shadow: none; }
 /* On, the hover is the accent a step lighter in dark and deeper in light, never the off track's grey:
    `.switch:hover:not(:disabled)` outranks `:checked`, so without this a lit switch went grey under
    the pointer and read as switching itself off. */
-.switch:checked:hover:not(:disabled) { background: oklch(from var(--rl-accent) calc(l + var(--accent-hover-step)) c h); }
+.switch:checked:hover:not(:disabled) { background: oklch(from var(--accent) calc(l + var(--accent-hover-step)) c h); }
 .switch:checked::after { translate: 14px 0; }
 .switch:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
 /* A checked switch keeps the accent at full strength when disabled, so without this a dependent
@@ -557,22 +557,22 @@
      and the chip, and a control that invents one is how a ladder stops being one. At half the side
      the corner is a superellipse rather than a rounded square, which is the point. */
   appearance: none; flex: none; width: 16px; height: 16px; margin: 0;
-  border: 1.5px solid var(--rl-line-strong); border-radius: var(--r-chip); corner-shape: var(--corner-sm);
-  background: var(--field); position: relative;
+  border: 1.5px solid var(--line-strong); border-radius: var(--r-chip); corner-shape: var(--corner-sm);
+  background: var(--fill-2); position: relative;
   transition: background var(--dur-press) var(--ease-out-strong),
               border-color var(--dur-press) var(--ease-out-strong);
 }
-.checkbox:hover:not(:disabled) { border-color: var(--rl-accent); }
-.checkbox:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--hover-2); }
-.checkbox:checked:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--rl-accent-press); border-color: var(--rl-accent-press); }
-.checkbox:checked { background: var(--rl-accent-fill); border-color: var(--rl-accent-fill); }
+.checkbox:hover:not(:disabled) { border-color: var(--accent); }
+.checkbox:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--fill-3); }
+.checkbox:checked:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--accent-fill-press); border-color: var(--accent-fill-press); }
+.checkbox:checked { background: var(--accent-fill); border-color: var(--accent-fill); }
 /* The tick is drawn, not typed: a glyph would inherit the reader's font stack and land at a
    different size and baseline on every machine. Two borders of a rotated box is the same mark
    everywhere. `--rl-accent-contrast` is the theme's own partner for the accent fill — the same
    token `.btn.primary` sets its label in, so the tick can never go invisible on a light accent. */
 .checkbox::after {
   content: ""; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px;
-  border: solid var(--rl-accent-contrast); border-width: 0 1.5px 1.5px 0;
+  border: solid var(--on-accent); border-width: 0 1.5px 1.5px 0;
   rotate: 45deg; opacity: 0; scale: 0.25; filter: blur(4px);
   transition: opacity var(--dur-press) var(--ease-out-strong), scale var(--dur-press) var(--ease-out-strong),
               filter var(--dur-press) var(--ease-out-strong);
@@ -580,7 +580,7 @@
 .checkbox:checked::after { opacity: 1; scale: 1; filter: blur(0px); }
 /* Indeterminate is its own mark, not a half-drawn tick: a bar says "some of these", where a faded
    check says "we are not sure whether this is on". */
-.checkbox:indeterminate { background: var(--rl-accent-fill); border-color: var(--rl-accent-fill); }
+.checkbox:indeterminate { background: var(--accent-fill); border-color: var(--accent-fill); }
 .checkbox:indeterminate::after {
   left: 3px; top: 6.5px; width: 7px; height: 0; rotate: none;
   border-width: 0 0 1.5px 0; opacity: 1; scale: 1; filter: none;
@@ -595,7 +595,7 @@
 .memory-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .settings-inline-toggle { display: flex; align-items: flex-start; gap: 10px; }
 .settings-source-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 6px 0; }
-.settings-source-row[data-missing] .env-path { color: var(--rl-text-faint); }
+.settings-source-row[data-missing] .env-path { color: var(--ink-3); }
 
 /* ——— Page panes (Plan 12 W3). The space page is the first full "page" pane; Library, Notifications
    and Settings (W4/W5/W6) copy this pattern: `.page-head` header, `.page-rail` (~180px) of the
@@ -642,7 +642,7 @@
 /* The one fact a page's sub-title was carrying that the title does not: which space it is seen from,
    or how many of a thing it holds. Beside the title rather than under it, because it is an answer of
    a few words and a paragraph's worth of chrome for it was most of what made these headers heavy. */
-.page-vantage { flex: none; margin-right: auto; font-size: 13px; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
+.page-vantage { flex: none; margin-right: auto; font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 /* Nothing to the left of the actions? Then the title takes the slack. */
 .page-head > .page-title:last-of-type:not(:has(~ .page-vantage)) { margin-right: auto; }
 /* 22px, up from 17. The title is the only thing in the header now, so it carries the page on its
@@ -653,7 +653,7 @@
    Ellipsis needs the clip, so the clip stays on a child rule that only applies when there is
    something to ellipsize. */
 .page-title h1 { margin: 0; font-size: 24px; line-height: 1.3; font-weight: var(--fw-title);
-  letter-spacing: -0.02em; color: var(--rl-text-bright); white-space: nowrap;
+  letter-spacing: -0.02em; color: var(--ink); white-space: nowrap;
   text-overflow: ellipsis; min-width: 0; }
 .page-title { overflow: hidden; }
 /* `.page-sub` is gone with the glyph. Every one of them restated the page's own tab list in a
@@ -675,7 +675,7 @@
 .page-rail:has(.page-rail-list) { gap: 16px; }
 /* Aligned to the rows' own text, not to the rail's edge, so the heading sits over the column it
    names rather than 10px to the left of it. */
-.page-rail-head { padding: 0 10px 2px; font-size: 12px; font-weight: var(--fw-medium); color: var(--rl-text-faint); }
+.page-rail-head { padding: 0 10px 2px; font-size: 12px; font-weight: var(--fw-medium); color: var(--ink-3); }
 .page-rail-space { display: flex; align-items: center; gap: 7px; }
 .page-rail-space-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Settings' rail: the search, then the pages under their headings. The headed lists are wrapped in
@@ -695,11 +695,11 @@
    read 1.07. Dark keeps `--field`, a step up off its darker canvas. Under the painter `background`
    is spent on `paint()`, so the fill goes through `--sq-fill` there and through `background` only
    where nothing is painting it. */
-:root[data-mode="light"] .settings-page-pane .search-field { --sq-fill: var(--surface); }
-:root[data-mode="light"]:not([data-squircle]) .settings-page-pane .search-field { background: var(--surface); }
+:root[data-mode="light"] .settings-page-pane .search-field { --sq-fill: var(--fill-1); }
+:root[data-mode="light"]:not([data-squircle]) .settings-page-pane .search-field { background: var(--fill-1); }
 /* The Library's search stands on the same ground, so it takes the same step. */
-:root[data-mode="light"] .library-search > .search-field { --sq-fill: var(--surface); }
-:root[data-mode="light"]:not([data-squircle]) .library-search > .search-field { background: var(--surface); }
+:root[data-mode="light"] .library-search > .search-field { --sq-fill: var(--fill-1); }
+:root[data-mode="light"]:not([data-squircle]) .library-search > .search-field { background: var(--fill-1); }
 @container (max-width: 640px) {
   .page-rail.settings-rail { flex-direction: column; gap: 8px; overflow: visible; max-height: none; }
   .settings-rail-lists { flex-direction: row; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
@@ -717,9 +717,9 @@
   transition: background-color var(--dur-hover) var(--ease-out);
 }
 .settings-result-hit > .settings-row-name { flex: 1; min-width: 0; }
-.settings-result-hit:hover { background: var(--rl-hover); }
+.settings-result-hit:hover { background: var(--fill-2); }
 .settings-result-hit:focus-visible { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
-.settings-result-place { flex: none; font-size: 12px; color: var(--rl-text-dim); }
+.settings-result-place { flex: none; font-size: 12px; color: var(--ink-2); }
 /* The row a search landed on, for a moment: an accent edge down its inside, the shape the engine
    cards already use to make one row of a meshed list stand out. Not a ring — a ring on a meshed row
    redraws the box the mesh removed and crosses the dividers either side of it. The transition is on

@@ -119,7 +119,7 @@ describe("a fitted lens", () => {
     const filter = document.getElementById(lensOf(a.el)!)!;
     const steps = [...filter.children].map((n) => n.tagName);
     expect(steps).toEqual(["feFlood", "feComposite", "feGaussianBlur", "feImage", "feDisplacementMap", "feComposite"]);
-    expect(filter.querySelector("feFlood")!.getAttribute("style")).toContain("var(--glass-ground)");
+    expect(filter.querySelector("feFlood")!.getAttribute("style")).toContain("var(--canvas)");
     expect(filter.querySelector("feFlood")!.getAttribute("style")).toContain("flood-opacity: 0.6");
     const over = filter.querySelector("feComposite")!;
     expect([over.getAttribute("in"), over.getAttribute("in2"), over.getAttribute("operator")]).toEqual(["SourceGraphic", "ground", "over"]);

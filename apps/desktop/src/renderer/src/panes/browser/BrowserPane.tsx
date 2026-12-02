@@ -201,7 +201,7 @@ function useElementPicker(browserId: string, store: StoreApi<AppState> | null, s
       // The overlay wears the user's own accent. Read off the live document rather than from the
       // theme store, because the value that matters is the one the page will actually be painted
       // beside — the same resolved colour every other surface in the window is using.
-      const accent = getComputedStyle(document.documentElement).getPropertyValue("--rl-accent").trim();
+      const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
       picked = await getBrowserBridges().host.pickElement(browserId, accent || undefined);
     } catch {
       setNote("Realm could not take control of this page — is DevTools open on it?", "alert");
@@ -252,7 +252,7 @@ function useAnnotate(browserId: string, spaceId: string, store: StoreApi<AppStat
     say(null);
     let result: BrowserAnnotateResult = { outcome: "closed" };
     try {
-      const accent = getComputedStyle(document.documentElement).getPropertyValue("--rl-accent").trim();
+      const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
       const dir = await server.screenshotDir(spaceId).catch(() => null);
       result = await host.annotate(browserId, accent || undefined, dir);
     } catch {

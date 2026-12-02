@@ -124,11 +124,11 @@
 .btn, .icon-btn, .ghost-chip, .composer-send, .permission-option, .tool-copy, .msg-action {
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
 }
-.btn:is([data-pressed], :active:focus-visible):not(:disabled), .btn.danger:is([data-pressed], :active:focus-visible):not(:disabled), .ghost-chip:is([data-pressed], :active:focus-visible):not([data-static]) { --fill: var(--hover-2); }
-.btn.primary:is([data-pressed], :active:focus-visible):not(:disabled) { --fill: var(--rl-accent-press); }
+.btn:is([data-pressed], :active:focus-visible):not(:disabled), .btn.danger:is([data-pressed], :active:focus-visible):not(:disabled), .ghost-chip:is([data-pressed], :active:focus-visible):not([data-static]) { --fill: var(--fill-3); }
+.btn.primary:is([data-pressed], :active:focus-visible):not(:disabled) { --fill: var(--accent-fill-press); }
 .icon-btn:is([data-pressed], :active:focus-visible):not(:disabled), .permission-option:is([data-pressed], :active:focus-visible):not(:disabled), .tool-copy:is([data-pressed], :active:focus-visible):not(:disabled),
-.msg-action:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--hover-2); color: var(--rl-text-bright); }
-.composer-send:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--rl-accent-press); }
+.msg-action:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--fill-3); color: var(--ink); }
+.composer-send:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--accent-fill-press); }
 /* Arriving is instant; leaving fades — except during a tracked press, where leaving is instant too:
    a button the pointer was dragged off lets go of its highlight at once, as an NSButton does. A hover or a press that eases IN is the pointer waiting on the
    window, which is the latency a Mac control never shows — the highlight is on the frame the pointer
