@@ -9,10 +9,11 @@
    A hairline between dark chrome and a white document is a line drawn along an edge that is already
    the strongest tonal step in the window. */
 .browser-chrome { flex: none; display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 8px; }
-.browser-address { flex: 1; min-width: 0; display: flex; margin-left: 6px; }
+.browser-address { position: relative; flex: 1; min-width: 0; display: flex; margin-left: 6px; }
 /* Focused, the field wears the app's accent ring (the global `:focus-visible`), not a recoloured
    border: a 1px accent edge was one more way of drawing focus, and the only one in the window's chrome. */
-.browser-address input { flex: 1; min-width: 0; height: 28px; padding: 0 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line);
+.browser-address-icon { position: absolute; inset-inline-start: 10px; top: 50%; translate: 0 -50%; color: var(--ink-2); pointer-events: none; }
+.browser-address input { flex: 1; min-width: 0; height: 28px; padding: 0 10px 0 34px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line);
   background: var(--fill-2); color: var(--ink); font-size: var(--t-small); font-variant-numeric: tabular-nums; }
 .browser-address input::placeholder { color: var(--ink-3); }
 /* W4 action ticker: an inline strip in the chrome (never a dropdown — no-overlay rule). The text is

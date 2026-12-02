@@ -339,7 +339,7 @@ export function LibraryFiles({ spaceId, visible, onTab, ref }: {
                 <button key={mode} type="button" className={`v-${mode}${view === mode ? " on" : ""}`}
                   aria-label={mode === "list" ? "List" : "Grid"} title={mode === "list" ? "List" : "Grid"}
                   aria-pressed={view === mode} onClick={() => run(() => setLibraryView(mode))}>
-                  <Icon name={mode === "list" ? "libraryList" : "grid"} size={16} />
+                  <Icon name={mode === "list" ? "listView" : "grid"} size={16} />
                 </button>
               ))}
             </div>

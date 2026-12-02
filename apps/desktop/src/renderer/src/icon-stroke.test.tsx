@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render } from "@testing-library/react";
-import { Icon } from "@realm/ui";
+import { Icon, iconSvg } from "@realm/ui";
 
 afterEach(cleanup);
 
@@ -17,19 +17,21 @@ function drawnStroke(size: number): number {
 }
 
 describe("icon stroke", () => {
-  /* The pack's own 1.5 is in grid units, so at the small rungs it drew a hairline (0.75px at 12),
-     fainter than the 12-13px text it sits in. THE mutant is dropping `absoluteStrokeWidth`, which puts
-     the 12 rung back at 0.75 and fails the first line. */
-  it("holds a visible weight at the small rungs and never outgrows 1.5px at the large ones", () => {
-    expect(drawnStroke(12)).toBeCloseTo(1.125, 2);
-    expect(drawnStroke(14)).toBeCloseTo(14 / 12, 2);
-    expect(drawnStroke(16)).toBeCloseTo(16 / 12, 2);
-    expect(drawnStroke(18)).toBeCloseTo(1.5, 2);
-    expect(drawnStroke(20)).toBeCloseTo(1.5, 2);
+  it.each([
+    [9, 0.5625], [10, 0.625], [12, 0.75], [14, 0.875], [15, 0.9375],
+    [16, 1], [18, 1.125], [20, 1.25], [21, 1.3125],
+  ])("scales the approved 1.5-unit stroke at %ipx", (size, stroke) => {
+    expect(drawnStroke(size)).toBeCloseTo(stroke, 4);
   });
 
-  it("never gets lighter as the glyph gets larger", () => {
-    const rungs = [12, 14, 16, 18, 20].map(drawnStroke);
-    for (let i = 1; i < rungs.length; i++) expect(rungs[i]!).toBeGreaterThanOrEqual(rungs[i - 1]!);
+  it("gives inline HTML the same path data and stroke as React", () => {
+    const { container } = render(<Icon name="chat" size={12} />);
+    const markup = document.createElement("div");
+    markup.innerHTML = iconSvg("chat", 12);
+    const paths = (root: Element) => [...root.querySelectorAll("path")].map(
+      (path) => [path.getAttribute("d"), path.getAttribute("stroke-width")],
+    );
+    expect(paths(markup)).toEqual(paths(container));
+    expect(paths(markup).every(([, width]) => width === "1.5")).toBe(true);
   });
 });
