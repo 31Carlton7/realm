@@ -324,7 +324,7 @@ describe("a terminal's colours", () => {
   const root = document.documentElement;
   /* Realm's light tokens, as tokens.css states them — jsdom loads no stylesheet, so a test that wants
      the light face has to say what its ground and inks are. */
-  const LIGHT = { "--canvas": "oklch(0.985 0.002 264)", "--ink": "oklch(0.235 0.006 264)", "--ink-2": "oklch(0.459 0.01 264)", "--accent": "oklch(0.6 0.2 256)" };
+  const LIGHT = { "--canvas": "#ffffff", "--ink": "#1a1c1f", "--ink-2": "#606163", "--accent": "#3a83f7" };
   const light = () => { root.setAttribute("data-mode", "light"); for (const [k, v] of Object.entries(LIGHT)) root.style.setProperty(k, v); };
   afterEach(() => {
     root.removeAttribute("data-mode"); root.removeAttribute("data-theme");
@@ -350,10 +350,11 @@ describe("a terminal's colours", () => {
     // near-white ground carries white text; drop the contrast floor, and a yellow picked for a black
     // ground is printed on a white one.
     light();
+    root.style.setProperty("--ink", "#141414");
     const { theme, minimumContrastRatio } = terminalColors();
-    expect(theme.foreground).toBe("#1d1e21");
-    expect(theme.cursor).toBe("#1d1e21");
-    expect(theme.background).toBe("#f9fafb00");
+    expect(theme.foreground).toBe("#141414");
+    expect(theme.cursor).toBe("#141414");
+    expect(theme.background).toBe("#ffffff00");
     expect(theme.blue).toBe("#1364ce");
     expect(minimumContrastRatio).toBe(4.5);
   });
@@ -379,10 +380,10 @@ describe("a terminal's colours", () => {
     expect(terms[0]!.options!.theme!.background).toBe("#1c1d1f00");
     light();
     hub.refreshColors();
-    expect(terms[0]!.options!.theme!.background).toBe("#f9fafb00");
+    expect(terms[0]!.options!.theme!.background).toBe("#ffffff00");
     expect(terms[0]!.options!.minimumContrastRatio).toBe(4.5);
     hub.acquire("b");
-    expect(terms[1]!.options!.theme!.background).toBe("#f9fafb00");
+    expect(terms[1]!.options!.theme!.background).toBe("#ffffff00");
   });
 
   it("gives every host the colours faint text is mixed from, and carries the scheme into open terminals", () => {

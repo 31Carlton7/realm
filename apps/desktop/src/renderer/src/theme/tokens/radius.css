@@ -7,6 +7,13 @@
   --r-pill: 999px;
   --r-frame: 16px;
 
+  --sq-k: 1.78;
+  --sq-sm: calc(var(--r-sm) * 1.6);
+  --sq-md: calc(var(--r-md) * 1.6);
+  --sq-lg: calc(var(--r-lg) * 1.6);
+  --sq-xl: calc(var(--r-xl) * 1.6);
+  --sq-frame: calc(var(--r-frame) * 1.6);
+
   /* Fits for Chromium borders and backdrop clips. The painter uses the radius itself. */
   --corner-sm: superellipse(0.94);
   --corner-md: superellipse(0.95);

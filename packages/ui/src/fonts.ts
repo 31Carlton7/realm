@@ -36,19 +36,18 @@ export type FontFace = {
   id: FontId;
   label: string;
   /** The CSS font stack. Bundled families lead with the self-hosted name and keep the system stack
-   *  behind them, so a face that somehow fails to load degrades to the same thing "System" picks. */
+   *  behind them so the role stays readable if the bundled face fails to load. */
   stack: string;
 };
 
-/** Inter and JetBrains Mono are @font-face'd at the top of styles.css; the fallbacks after them are
- *  the stacks that block was written against. */
+/** The bundled stacks match the desktop type tokens. System stacks include platform fallbacks. */
 export const FONT_FACES: Record<FontRole, readonly FontFace[]> = {
   ui: [
-    { id: "bundled", label: "Inter", stack: '"Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
+    { id: "bundled", label: "Inter", stack: '"Inter", ui-sans-serif, system-ui, sans-serif' },
     { id: "system", label: "System default", stack: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
   ],
   code: [
-    { id: "bundled", label: "JetBrains Mono", stack: '"JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace' },
+    { id: "bundled", label: "JetBrains Mono", stack: '"JetBrains Mono", ui-monospace, "SF Mono", monospace' },
     { id: "system", label: "System default", stack: 'ui-monospace, "SF Mono", Menlo, monospace' },
   ],
   /* `bundled` here is "the UI face", whatever that has been set to: prose read in the chrome's own
