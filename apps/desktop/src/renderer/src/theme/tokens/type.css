@@ -1,4 +1,7 @@
 :root {
+  --font-ui: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+
   --t-micro: 11px;
   --t-micro-line: 14px;
   --t-meta: 12px;
@@ -16,10 +19,13 @@
   --t-display: 28px;
   --t-display-line: 34px;
 
+  --w-body: 400;
+  --w-label: 500;
+  --w-title: 600;
   --fw-shift: 0;
-  --t-weight-regular: calc(400 + var(--fw-shift));
-  --t-weight-medium: calc(500 + var(--fw-shift));
-  --t-weight-semibold: calc(600 + var(--fw-shift));
+  --t-weight-regular: calc(var(--w-body) + var(--fw-shift));
+  --t-weight-medium: calc(var(--w-label) + var(--fw-shift));
+  --t-weight-semibold: calc(var(--w-title) + var(--fw-shift));
 
   --t-tracking-title: -0.01em;
   --t-tracking-body: 0;

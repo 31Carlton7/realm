@@ -28,6 +28,7 @@ function readIndex(folder: StyleFolder): string {
 
 export const readStyles = () => readIndex("styles");
 export const readTokens = () => readIndex("theme/tokens");
+export const readTokenFixture = () => readFileSync(join(rendererDir(), "theme/fixtures/approved-tokens.css"), "utf8");
 
 export function indexedStyleFiles(folder: StyleFolder): { imports: string[]; files: string[] } {
   const { files, directory } = indexedFiles(folder);
