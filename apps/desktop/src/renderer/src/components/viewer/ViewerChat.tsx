@@ -19,10 +19,11 @@ const NOOP = () => {};
  *
  * In that session and not in a side thread, because that is where the file's context is: it is the
  * session on screen behind the viewer, so closing the viewer shows the question and its answer, and
- * "make the sky warmer" is a request about the work in hand. So the question and its answer are ordinary turns of that session, kept in its
- * transcript where the file's history already is, and the viewer draws only its own part of them —
- * from the first message it sent — above its prompter. The file goes with every message, as an
- * attachment through the prompter's own wire, until it is taken off.
+ * "make the sky warmer" is a request about the work in hand. So the question and its answer are
+ * ordinary turns of that session, kept in its transcript where the file's history already is, and
+ * the viewer draws only its own part of them — from the first message it sent — above its prompter.
+ * The file goes with every message, as an attachment through the prompter's own wire, until it is
+ * taken off.
  *
  * When the agent answers with a new version of the file — a picture it wrote, or one its answer
  * names — the viewer puts it on the stage beside the original, which ← brings back.
