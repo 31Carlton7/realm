@@ -23,9 +23,9 @@
    stagger: the rise rung, an 8px lift, 40ms steps. One shot, and gone under Reduce motion like
    every keyframe here. */
 .onboarding > * { animation: onboarding-rise var(--dur-rise) var(--spring-smooth) both; }
-.onboarding > :nth-child(2) { animation-delay: calc(40ms * 2); }
-.onboarding > :nth-child(3) { animation-delay: calc(40ms * 4); }
-.onboarding > :nth-child(4) { animation-delay: calc(40ms * 6); }
+.onboarding > :nth-child(2) { animation-delay: calc(var(--stagger) * 2); }
+.onboarding > :nth-child(3) { animation-delay: calc(var(--stagger) * 4); }
+.onboarding > :nth-child(4) { animation-delay: calc(var(--stagger) * 6); }
 @keyframes onboarding-rise { from { opacity: 0; translate: 0 8px; } }
 .onboarding-hero { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
 /* The three-plane mark, as drawn: its blues read on the light face and the dark one alike, so it takes
@@ -46,7 +46,7 @@
 .agent-card {
   display: flex; flex-direction: column; min-width: 0; border-radius: var(--r-squircle-card); corner-shape: squircle;
   background: var(--rl-tile); box-shadow: var(--card-lift);
-  transition: box-shadow var(--dur-hover) ease;
+  transition: box-shadow var(--dur-hover) var(--ease-out);
 }
 .agent-card[data-selected] { box-shadow: inset 0 0 0 1.5px var(--rl-accent); }
 .agent-card-pick { display: flex; align-items: center; gap: 12px; padding: 16px 16px 10px; }
@@ -77,7 +77,7 @@
 .onboarding-more { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-left: 28px; padding: 4px 8px;
   font-size: 13px; color: var(--rl-text-dim); border-radius: var(--r-chip); corner-shape: squircle; }
 .onboarding-more:hover { color: var(--rl-text-bright); background: var(--rl-hover); }
-.onboarding-more svg { transition: rotate var(--dur-hover) ease; }
+.onboarding-more svg { transition: rotate var(--dur-hover) var(--ease-out); }
 .onboarding-more[aria-expanded="true"] svg { rotate: 180deg; }
 /* Two columns at most, so an agent's name keeps its width beside its state: in three of 190px,
    "GitHub …" and "DeepS…" were cut while "Not installed" was drawn whole. */

@@ -92,27 +92,13 @@ const DESTINATIONS: [DestinationPageKind, string][] = [
   ["settings-page", "settings"],
 ];
 
-/** How long the closing palette stays mounted. Must match `--dur-drag` in the stylesheet, which is
- *  what the exit animation runs for; a shorter value cuts the animation off mid-frame and a longer
- *  one leaves a finished, invisible dialog holding focus. */
-export const PALETTE_EXIT_MS = 80;
-
 export function CommandPalette() {
   const open = useApp((s) => s.paletteOpen);
-  /* Kept mounted through the exit. Unmounting on `open === false` is why this had no close animation
-     to begin with — there was nothing left on screen to animate. */
-  const [mounted, setMounted] = useState(open);
-  useEffect(() => {
-    if (open) { setMounted(true); return; }
-    const t = setTimeout(() => setMounted(false), PALETTE_EXIT_MS);
-    return () => clearTimeout(t);
-  }, [open]);
-  if (!mounted) return null;
-  return <PaletteBody closing={!open} />;
+  return open ? <PaletteBody /> : null;
 }
 
 /** Search across every space's items (recency-sorted, disambiguated), plus actions and themes. */
-function PaletteBody({ closing }: { closing: boolean }) {
+function PaletteBody() {
   const spaces = useApp((s) => s.spaces);
   const activeSpaceId = useApp((s) => s.activeSpaceId);
   // A plain folder has no worktrees, so the palette offers no session in one (store.ts).
@@ -490,7 +476,7 @@ function PaletteBody({ closing }: { closing: boolean }) {
   };
 
   return (
-    <div className="palette-backdrop" data-closing={closing || undefined}
+    <div className="palette-backdrop"
       onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="palette" role="dialog" aria-label="Command palette" style={paletteStyle}>
         <div className="palette-input">
