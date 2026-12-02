@@ -9,7 +9,7 @@
  *      window-drag region from one end to the other, even at both ends, in both faces. Escape, the
  *      sidebar's Back and the rail's lit button each go back to the workspace as it was.
  *   2. The Library's Add copies what the picker chose (a picture, a PDF, a markdown file) into the
- *      home under the profile, and the files are listed with "Added", in All and in their kind's tab.
+ *      home under the profile, and the files are listed with "Added", in Recents and under their kind.
  *      The native dialog cannot be driven over CDP, so the store's `pickFiles` answers for it — the
  *      button, the copy and the page are the real ones.
  *   3. Files dropped on the page (a real CDP drag carrying paths): the page lights while they are held,
@@ -377,14 +377,15 @@ async function main() {
   // What the native dialog would have answered. Everything after it — the button, the copy, the page — is the app's.
   await evalIn(c, `(() => { const picked = ${JSON.stringify(picked)}; window.__liveStore.setState({ pickFiles: async () => picked }); return true; })()`);
   await press(c, `.library-add`);
-  await until(() => evalIn(c, `document.querySelectorAll('.library-tile').length >= 4`), 15_000, "the added tiles");
-  await until(() => evalIn(c, `[...document.querySelectorAll('.library-tile[data-thumb] img')].length >= 2 && [...document.querySelectorAll('.library-tile[data-thumb] img')].every((i) => i.complete)`), 10_000, "the pictures").catch(() => null);
+  await until(() => evalIn(c, `document.querySelectorAll('.libpage .gi').length >= 4`), 15_000, "the added tiles");
+  await until(() => evalIn(c, `[...document.querySelectorAll('.gi .th .pv[style*="background-image"]')].length >= 2 `), 10_000, "the pictures").catch(() => null);
   await sleep(400);
-  const grid = await evalIn(c, `[...document.querySelectorAll('.library-tile')].map((t) => ({ name: t.querySelector('.library-tile-name')?.textContent,
-    from: t.querySelector('.library-tile-session')?.textContent, said: t.querySelector('.library-tile-from .visually-hidden')?.textContent, thumb: t.hasAttribute('data-thumb'), title: t.title }))`);
+  const grid = await evalIn(c, `[...document.querySelectorAll('.libpage .gi')].map((t) => ({ name: t.querySelector('.nm')?.textContent,
+    said: t.querySelector('.library-open')?.getAttribute('aria-label'), thumb: Boolean(t.querySelector('.pv[style*="background-image"]')),
+    title: t.querySelector('.library-open')?.title }))`);
   note("grid", grid);
-  check("Add copies the chosen files in, and the Library lists each with a quiet Added",
-    ["hero.png", "palette.jpg", "brief.pdf", "notes.md"].every((n) => grid.some((g) => g.name === n && g.from === "Added" && g.said === "Added by you")), grid);
+  check("Add copies the chosen files in, and the Library lists each as Added by you",
+    ["hero.png", "palette.jpg", "brief.pdf", "notes.md"].every((n) => grid.some((g) => g.name === n && g.said === n + ", Added by you")), grid);
   check("…the pictures drawn as themselves", grid.filter((g) => g.thumb).map((g) => g.name).sort().join() === "hero.png,palette.jpg", grid.map((g) => [g.name, g.thumb]));
   const copies = fs.readdirSync(libraryDir).sort();
   check("…as COPIES, under the profile in the Realm home, the originals left where they were",
@@ -393,33 +394,34 @@ async function main() {
   const toasts = () => evalIn(c, `[...document.querySelectorAll('.toast')].map((t) => t.textContent.trim())`);
   note("toasts", await toasts());
   await shot(c, "2-library-added-dark");
-  const tileNames = `[...document.querySelectorAll('.library-tile .library-tile-name')].map((n) => n.textContent).sort().join()`;
+  const tileNames = `[...document.querySelectorAll('.gi .nm')].map((n) => n.textContent).sort().join()`;
   const tab = async (label, expect) => {
-    await press(c, `.library-types button[aria-pressed]:nth-child(${["All", "Images", "Documents"].indexOf(label) + 1})`);
+    await evalIn(c, `[...document.querySelectorAll('.library-sidebar .sb-row')].find((row) => row.querySelector('.t').textContent === ${JSON.stringify(label)}).click()`);
     return until(async () => { const names = await evalIn(c, tileNames); return names === expect ? names.split(",") : null; }, 5_000, label).catch(async () => (await evalIn(c, tileNames)).split(","));
   };
   const images = await tab("Images", "hero.png,palette.jpg");
-  const docs = await tab("Documents", "brief.pdf,notes.md");
-  check("…in their kind's tab: Images and Documents", images.join() === "hero.png,palette.jpg" && docs.join() === "brief.pdf,notes.md", { images, docs });
+  const docs = await tab("Documents", "notes.md");
+  const pdfs = await tab("PDFs", "brief.pdf");
+  check("…in their kind's sidebar filter", images.join() === "hero.png,palette.jpg" && docs.join() === "notes.md" && pdfs.join() === "brief.pdf", { images, docs, pdfs });
   await shot(c, "3-library-documents-tab-dark");
-  await tab("All", "brief.pdf,hero.png,notes.md,palette.jpg");
+  await tab("Recents", "brief.pdf,hero.png,notes.md,palette.jpg");
   // The same files as rows: the origin is the row's third column, quiet as a session's title is.
-  await press(c, `.library-view label[title="Rows"]`);
-  const rows = await until(() => evalIn(c, `(() => { const r = [...document.querySelectorAll('.library-row')]; return r.length === 4
-    ? r.map((x) => [x.querySelector('.library-row-name').textContent, x.querySelector('.library-tile-session')?.textContent ?? null]) : null; })()`), 5_000, "rows");
-  check("…and in rows, each with the same quiet Added", rows.every(([, from]) => from === "Added"), rows);
+  await press(c, `.library-view .v-list`);
+  const rows = await until(() => evalIn(c, `(() => { const r = [...document.querySelectorAll('.libpage .li')]; return r.length === 4
+    ? r.map((x) => [x.querySelector('.nm').textContent, x.querySelector('.library-open').getAttribute('aria-label')]) : null; })()`), 5_000, "rows");
+  check("…and in rows, each with the same quiet Added", rows.every(([name, from]) => from === name + ", Added by you"), rows);
   await shot(c, "3b-library-rows-dark");
-  await press(c, `.library-view label[title="Tiles"]`);
-  await until(() => evalIn(c, `document.querySelectorAll('.library-tile').length === 4`), 5_000, "tiles again");
+  await press(c, `.library-view .v-grid`);
+  await until(() => evalIn(c, `document.querySelectorAll('.libpage .gi').length === 4`), 5_000, "tiles again");
 
   // ── 3. Dropped on the page ─────────────────────────────────────────────────────────────────────
   let held = null;
-  await dropFiles(c, ".library-files", [path.join(desk, "other", "notes.md"), path.join(desk, "hero copy.png"), path.join(desk, "screen-recording.mov")], {
+  await dropFiles(c, ".library-body", [path.join(desk, "other", "notes.md"), path.join(desk, "hero copy.png"), path.join(desk, "screen-recording.mov")], {
     hold: async () => {
       await sleep(150);
       held = await evalIn(c, `(() => { const d = document.querySelector('.library-drop'); if (!d) return null;
         const g = d.getBoundingClientRect(), p = document.querySelector('.library-page-pane').getBoundingClientRect();
-        const content = [document.querySelector('.page-head h1'), document.querySelector('.library-add'), document.querySelector('.library-tile')].map((el) => el.getBoundingClientRect());
+        const content = [document.querySelector('.lp-head h1'), document.querySelector('.library-add'), document.querySelector('.libpage .gi')].map((el) => el.getBoundingClientRect());
         return { text: d.textContent, w: Math.round(g.width), inset: [g.left - p.left, g.top - p.top, p.right - g.right, p.bottom - g.bottom].map(Math.round),
           clear: content.every((r) => r.left >= g.left + 12 && r.right <= g.right - 12 && r.top >= g.top) }; })()`);
       await shot(c, "4-library-drop-held-dark");
@@ -427,9 +429,9 @@ async function main() {
   });
   check("files held over the page light it, naming the gesture", held?.text === "Drop to add to the Library" && held.w > 600, held);
   check("…its glow inset from the page's own edge, as a pane's is, and clear of the page's content", held?.inset?.every((v) => v === 6) && held.clear === true, held);
-  await until(() => evalIn(c, `[...document.querySelectorAll('.library-tile .library-tile-name')].some((n) => n.textContent === 'notes 2.md')`), 10_000, "notes 2.md");
+  await until(() => evalIn(c, `[...document.querySelectorAll('.gi .nm')].some((n) => n.textContent === 'notes 2.md')`), 10_000, "notes 2.md");
   await sleep(500);
-  const afterDrop = { names: await evalIn(c, `[...document.querySelectorAll('.library-tile .library-tile-name')].map((n) => n.textContent)`), toasts: await toasts(), copies: fs.readdirSync(libraryDir).sort() };
+  const afterDrop = { names: await evalIn(c, `[...document.querySelectorAll('.gi .nm')].map((n) => n.textContent)`), toasts: await toasts(), copies: fs.readdirSync(libraryDir).sort() };
   note("after the drop", afterDrop);
   check("a different notes.md is kept beside the first as notes 2.md, the first untouched",
     afterDrop.copies.includes("notes 2.md") && fs.readFileSync(path.join(libraryDir, "notes.md"), "utf8").startsWith("# Launch notes"), afterDrop.copies);
@@ -441,7 +443,7 @@ async function main() {
 
   // A folder: offered, and added only when told.
   await sleep(6000); // let the drop's toasts leave, so the offer is what the capture shows
-  await dropFiles(c, ".library-files", [path.join(desk, "shots")]);
+  await dropFiles(c, ".library-body", [path.join(desk, "shots")]);
   const offer = await until(() => evalIn(c, `(() => { const o = document.querySelector('.library-offer'); return o ? { text: o.querySelector('.library-offer-text').textContent,
     buttons: [...o.querySelectorAll('button')].map((b) => b.textContent) } : null; })()`), 10_000, "the folder's offer");
   check("a dropped folder is a question first: its own files, what is left out, and nothing copied yet",
@@ -449,7 +451,7 @@ async function main() {
       && offer.buttons.join() === "Not now,Add 2 files" && !fs.readdirSync(libraryDir).includes("ridge.png"), offer);
   await shot(c, "6-library-folder-offer-dark");
   await press(c, `.library-offer .btn.primary`);
-  await until(() => evalIn(c, `[...document.querySelectorAll('.library-tile .library-tile-name')].some((n) => n.textContent === 'ridge.png')`), 10_000, "the folder's files");
+  await until(() => evalIn(c, `[...document.querySelectorAll('.gi .nm')].some((n) => n.textContent === 'ridge.png')`), 10_000, "the folder's files");
   const folderCopies = fs.readdirSync(libraryDir).sort();
   check("…and told, it adds the folder's own files — not the hidden one, not the folder inside it",
     folderCopies.includes("ridge.png") && folderCopies.includes("bars.png") && !folderCopies.includes(".DS_Store") && !folderCopies.includes("first-draft.png"), folderCopies);
@@ -457,7 +459,7 @@ async function main() {
   await shot(c, "7-library-folder-added-dark");
 
   // ── 4. The viewer, from the Library ────────────────────────────────────────────────────────────
-  const openTile = (name) => evalIn(c, `(() => { [...document.querySelectorAll('.library-tile')].find((t) => t.title.endsWith('/' + ${JSON.stringify(name)}))?.click(); return true; })()`);
+  const openTile = (name) => evalIn(c, `(() => { [...document.querySelectorAll('.libpage .gi .library-open')].find((t) => t.title.endsWith('/' + ${JSON.stringify(name)}))?.click(); return true; })()`);
   const viewer = () => evalIn(c, `(() => { const v = document.querySelector('.media-viewer'); if (!v) return null;
     const img = v.querySelector('img.media-viewer-img');
     return { name: v.getAttribute('aria-label'), from: v.querySelector('.media-viewer-from')?.textContent ?? null, fromIsButton: v.querySelector('.media-viewer-from')?.tagName === 'BUTTON',
@@ -507,10 +509,10 @@ async function main() {
   await sleep(500);
   await shot(c, "11-documents-home-light");
   await press(c, `.app-rail .rail-btn[aria-label^="Library"]`);
-  await until(() => evalIn(c, `document.querySelectorAll('.library-tile').length >= 7`), 10_000, "the Library, light");
+  await until(() => evalIn(c, `document.querySelectorAll('.libpage .gi').length >= 7`), 10_000, "the Library, light");
   await sleep(600);
   await shot(c, "12-library-light");
-  await dropFiles(c, ".library-files", [path.join(desk, "shots")], { hold: () => shot(c, "13-library-drop-held-light") });
+  await dropFiles(c, ".library-body", [path.join(desk, "shots")], { hold: () => shot(c, "13-library-drop-held-light") });
   await until(() => evalIn(c, `!!document.querySelector('.toast')`), 10_000, "the duplicate folder's word").catch(() => null);
   await sleep(400);
   note("light drop of the same folder", await evalIn(c, `({ offer: !!document.querySelector('.library-offer'), toasts: [...document.querySelectorAll('.toast')].map((t) => t.textContent.trim()) })`));

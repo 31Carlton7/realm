@@ -135,7 +135,7 @@ export class LibraryFilesStore {
   private last: Promise<unknown> = Promise.resolve();
   private removals = new Map<string, Removal>();
 
-  constructor(private db: Db, private home: string) {}
+  constructor(private db: Db, private home: string, private indexDetails?: (path: string) => void) {}
 
   add(input: LibraryAddInput): Promise<LibraryAddResult> {
     return this.serially(() => this.addNow(input));
@@ -253,6 +253,7 @@ export class LibraryFilesStore {
     };
     this.db.prepare("INSERT INTO library_files (id, profile_id, path, name, ext, size, digest, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
       .run(entry.id, profileId, entry.path, entry.name, entry.ext, bytes.byteLength, existing.digest, ts);
+    this.indexDetails?.(entry.path);
     result.added.push(entry);
     if (stored !== wanted) result.renamed.push({ from: chosenName, to: stored });
   }
@@ -388,6 +389,7 @@ export class LibraryFilesStore {
       }
       r.files.shift();
       if (row.name !== f.row.name) result.renamed.push({ from: f.row.name, to: row.name });
+      this.indexDetails?.(row.path);
       result.restored.push(entryOf(row));
     }
     clearTimeout(r.timer);

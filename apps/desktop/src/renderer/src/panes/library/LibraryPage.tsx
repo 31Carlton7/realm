@@ -38,7 +38,7 @@ const LIBRARY_TABS: readonly { id: LibraryTab; label: string; icon: string }[] =
  *
  * The tab is the store's, per space, because Profile settings ▸ Memory lands the page on Memory.
  */
-export function LibraryPage({ item }: PaneProps) {
+export function LibraryPage({ item, visible }: PaneProps) {
   const spaceId = item.spaceId;
   const space = useApp((s) => s.spaces.find((x) => x.id === spaceId));
   /* Files and Memory span every space of the profile, so the head names the profile; Skills is a
@@ -132,22 +132,17 @@ export function LibraryPage({ item }: PaneProps) {
         </>
       ) : shown === "memory" ? (
         <MemoryLibrary spaceId={spaceId} rail={rail} source={memorySource} onSource={setMemorySource} />
+      ) : takesFiles ? (
+        <LibraryFiles ref={files} spaceId={spaceId} visible={visible} onTab={pick} />
       ) : (
-      <div className="page-body">
-        {/* In the sidebar's column, under the page's name, as Scheduled's and Code review's columns are
-            under theirs; the head beside it names the section, so the two never say the same word. */}
-        <PageRail label="Library" title="Library">{rail}</PageRail>
-        {/* Files brings its own scroller, because its toolbar rides in it under the head; the others
-            are reading columns. Both ends dissolve, but only when there is something under them — and
-            only over the column: a band on the body would be drawn over the rail above it. */}
-        {tab === "files" ? <LibraryFiles ref={files} spaceId={spaceId} head={head} /> : (
+        <div className="page-body">
+          <PageRail label="Library" title="Library">{rail}</PageRail>
           <PageScroll>
             {head}
             {tab === "skills" && <SkillsPanel spaceId={spaceId} onOpen={(id) => setLibrarySkill(spaceId, id)} />}
             {tab === "saved" && <LibrarySaved spaceId={spaceId} />}
           </PageScroll>
-        )}
-      </div>
+        </div>
       )}
       {takesFiles && drop.dropping && (
         <div className="session-drop library-drop" aria-hidden="true">

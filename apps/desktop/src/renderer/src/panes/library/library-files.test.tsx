@@ -78,22 +78,16 @@ describe("grouping files by day", () => {
 });
 
 describe("the Library's file browser", () => {
-  it("leads with Files, and lists what each file is and where it came from", async () => {
+  it("shows how each file reached the Library and where it came from", async () => {
     await mount({ artifacts: [
       file({ id: "report.md" }),
       file({ id: "shot.png", kind: "upload", ext: "png", sessionTitle: "Design review" }),
-    ] });
-    expect(await screen.findByText("report.md")).toBeTruthy();
-    // "Made" and "attached" are the same file to the filesystem and very different facts to a
-    // reader trying to remember where something came from. The sentence is the accessible name; the
-    // glyph beside the title is how it reads on screen.
-    expect(screen.getByText("Made in The parser rewrite")).toBeTruthy();
-    expect(screen.getByText("Attached to Design review")).toBeTruthy();
-    /* The mutant: put "Made in " back in the VISIBLE span. jsdom cannot measure the ellipsis, but it
-       can hold the rule that produced it — the session title is the row's only unbounded item and
-       nothing fixed-width may share its element and take the slack first. */
-    expect([...document.querySelectorAll(".library-tile-session")].map((e) => e.textContent))
-      .toEqual(["The parser rewrite", "Design review"]);
+    ], settings: { "ui.libraryView": "list" } });
+    expect(await screen.findByRole("button", { name: "report.md, Made in The parser rewrite" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "shot.png, Attached to Design review" })).toBeTruthy();
+    expect(screen.getByText("from The parser rewrite")).toBeTruthy();
+    expect(screen.getByText("from Design review")).toBeTruthy();
+    expect(screen.getByText("Space")).toBeTruthy();
   });
 
   it("tells an empty index apart from a search that matched nothing", async () => {
@@ -102,54 +96,41 @@ describe("the Library's file browser", () => {
     // "Nothing here yet" over a home with four hundred files is a lie about the app, not about the
     // search — so the two emptinesses get different words, decided by the unfiltered `total`.
     expect(await screen.findByText("No file here matches that.")).toBeTruthy();
-    expect(api.calls.some((c) => c.startsWith("libraryArtifacts:") && c.endsWith(":zzz"))).toBe(true);
+    expect(api.calls.some((c) => c.startsWith("browseLibrary:") && c.endsWith(":zzz"))).toBe(true);
   });
 
-  it("narrows by kind of file from the tabs, and asks the SERVER to do it", async () => {
-    /* The mutant: filter the loaded page in the renderer. That answers correctly only for the rows
-       already fetched, so a filter over a paged list would quietly show a page's worth of matches
-       and call it the whole answer. */
-    const { api } = await mount({ artifacts: [
-      file({ id: "report.md" }),
-      file({ id: "shot.png", ext: "png" }),
-    ] });
+  it("filters by kind, space, and provenance on the server", async () => {
+    const { api } = await mount({
+      spaces: [space("s1", "p1", "Versed"), space("s2", "p1", "Homework")],
+      artifacts: [file({ id: "report.md" }), file({ id: "shot.png", kind: "upload", ext: "png", spaceId: "s2" })],
+    });
     await screen.findByText("report.md");
-    const tabs = screen.getByRole("group", { name: "Kind of file" });
-    expect(within(tabs).getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(within(tabs).getByRole("button", { name: "Images" }));
-    await waitFor(() => expect(api.calls.some((c) => c.startsWith("libraryArtifacts:") && c.includes(":image:"))).toBe(true));
-    await waitFor(() => expect(screen.queryByText("report.md")).toBeNull());
-    expect(screen.getByText("shot.png")).toBeTruthy();
-    expect(within(tabs).getByRole("button", { name: "Images" })).toHaveAttribute("aria-pressed", "true");
+    const filters = screen.getByRole("navigation", { name: "Library filters" });
+    for (const [label, key] of [[/^Images 1$/, "kind:image"], [/^Homework 1$/, "space:s2"], [/^Added by you 1$/, "you"]] as const) {
+      const filter = within(filters).getByRole("button", { name: label });
+      fireEvent.click(filter);
+      await waitFor(() => expect(api.calls).toContain(`browseLibrary:p1:${key}:modified:`));
+      await waitFor(() => expect(screen.queryByText("report.md")).toBeNull());
+      expect(screen.getByText("shot.png")).toBeTruthy();
+      expect(filter).toHaveAttribute("aria-pressed", "true");
+    }
   });
 
-  it("narrows by space and by who made it from the filter menu, and says so where the tabs are", async () => {
-    /* The two rarer narrowings live behind one button — and a list that is shorter than it should be
-       has to say why. THE mutants: a narrowing with no chip (the list just shrinks), or a chip that
-       does not undo it. */
-    const { api } = await mount({ artifacts: [
-      file({ id: "report.md" }),
-      file({ id: "shot.png", kind: "upload" }),
-    ] });
+  it("sorts on the server and updates Starred when a file is starred or unstarred", async () => {
+    const { api } = await mount({ artifacts: [file({ id: "report.md" }), file({ id: "a.md", ts: 1 })] });
     await screen.findByText("report.md");
-    const filter = screen.getByRole("button", { name: "Filter files" });
-    expect(filter).not.toHaveAttribute("data-on");
-    fireEvent.click(filter);
-    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Attached by you" }));
-    await waitFor(() => expect(api.calls.some((c) => c.includes(":upload:"))).toBe(true));
-    // The menu leaves on a short fade (design.md: a menu has no entrance, and exits quietly).
-    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Filter files" }));
-    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "In this space" }));
-    await waitFor(() => expect(api.calls.some((c) => c.startsWith("libraryArtifacts:s1:upload:"))).toBe(true));
-    expect(screen.getByRole("button", { name: "Filter files" })).toHaveAttribute("data-on");
-    // Said where the tabs are, and undone from there.
-    const chip = screen.getByRole("button", { name: /In this space/ });
-    fireEvent.click(chip);
-    await waitFor(() => expect(api.calls.at(-1)).toMatch(/^libraryArtifacts:all:upload:/));
-    fireEvent.click(screen.getByRole("button", { name: /Attached by you/ }));
-    await waitFor(() => expect(api.calls.at(-1)).toMatch(/^libraryArtifacts:all:any:/));
-    expect(screen.getByRole("button", { name: "Filter files" })).not.toHaveAttribute("data-on");
+    fireEvent.click(screen.getByRole("button", { name: "Sort" }));
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Name" }));
+    await waitFor(() => expect(api.calls).toContain("browseLibrary:p1:recents:name:"));
+    await waitFor(() => expect([...document.querySelectorAll(".gi .nm")].map((name) => name.textContent)).toEqual(["a.md", "report.md"]));
+    fireEvent.click(screen.getByRole("button", { name: "More for report.md" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Star" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Starred 1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "More for report.md" }));
+    expect(screen.queryByText("a.md")).toBeNull();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Unstar" }));
+    await screen.findByRole("button", { name: "Starred 0" });
+    expect(screen.queryByText("report.md")).toBeNull();
   });
 
   it("means every space of the window's profile by every space, and no other profile's", async () => {
@@ -161,7 +142,7 @@ describe("the Library's file browser", () => {
     });
     expect(await screen.findByText("ours.md")).toBeTruthy();
     expect(screen.queryByText("theirs.md")).toBeNull();
-    expect(api.calls).toContain("libraryArtifactsProfile:p1");
+    expect(api.calls).toContain("browseLibrary:p1:recents:modified:");
   });
 
   it("lays the files out as tiles or as rows, and remembers which", async () => {
@@ -169,23 +150,24 @@ describe("the Library's file browser", () => {
     const { api, store } = await mount({ artifacts: [file({ id: "report.md" })] });
     await screen.findByText("report.md");
     expect(store.getState().libraryView).toBe("grid");
-    expect(document.querySelector(".library-tile")).not.toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "Rows" }));
-    await waitFor(() => expect(document.querySelector(".library-row")).not.toBeNull());
-    expect(document.querySelector(".library-tile")).toBeNull();
+    const card = document.querySelector(".gi")!;
+    expect(card.querySelector(".meta")).toHaveTextContent(/^Markdown$/);
+    expect(card.querySelector(".meta")).toHaveAttribute("title", "Markdown");
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    await waitFor(() => expect(document.querySelector(".li.wide")).not.toBeNull());
+    expect(document.querySelector(".gi")).toBeNull();
     expect(api.calls).toContain("setSetting:ui.libraryView=list");
-    // The row says what the tile says: the name, where it came from, and when.
-    const row = document.querySelector(".library-row")!;
-    expect(row.querySelector(".library-row-name")!.textContent).toBe("report.md");
-    expect(within(row as HTMLElement).getByText("Made in The parser rewrite")).toBeTruthy();
-    expect(row.querySelector(".library-row-time")!.textContent).not.toBe("");
+    const row = document.querySelector(".li.wide")!;
+    expect(row.querySelector(".nm")!.textContent).toBe("report.md");
+    expect(within(row as HTMLElement).getByText("from The parser rewrite")).toBeTruthy();
+    expect(row.querySelector(".when")!.textContent).not.toBe("");
   });
 
   it("opens on the view it was left in", async () => {
     await mount({ artifacts: [file({ id: "report.md" })], settings: { "ui.libraryView": "list" } });
     await screen.findByText("report.md");
-    expect(document.querySelector(".library-row")).not.toBeNull();
-    expect(screen.getByRole("radio", { name: "Rows" })).toBeChecked();
+    expect(document.querySelector(".li.wide")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("walks the tiles with the arrow keys, by where they are on screen", async () => {
@@ -195,7 +177,7 @@ describe("the Library's file browser", () => {
        into the next one. */
     await mount({ artifacts: ["a", "b", "c", "d", "e", "f"].map((id, i) => file({ id: `${id}.md`, ts: 1_700_000_000_000 - i })) });
     await screen.findByText("f.md");
-    const tiles = [...document.querySelectorAll<HTMLElement>(".library-tile")];
+    const tiles = [...document.querySelectorAll<HTMLElement>(".gi .library-open")];
     const boxes: [number, number][] = [[0, 0], [200, 0], [400, 0], [0, 200], [200, 200], [400, 200]];
     tiles.forEach((t, i) => {
       const [x, y] = boxes[i]!;
@@ -234,10 +216,7 @@ describe("the Library's file browser", () => {
     expect(realm.attachmentThumbnail.mock.calls.map((c) => c[0])).not.toContain("/tmp/theme.css");
   });
 
-  it("lays every file out on one square — the picture edge to edge, or the name over its glyph", async () => {
-    /* Codex's tile, with one improvement: the picture's name comes up over it rather than being lost.
-       THE mutants: a picture tile that keeps the glyph's layout (a thumbnail in a well under the
-       name), or a glyph tile with no name at its head. */
+  it("gives pictures and documents a separate thumbnail above their names with a space tile", async () => {
     bridge();
     allOnScreen();
     await mount({ artifacts: [
@@ -245,16 +224,27 @@ describe("the Library's file browser", () => {
       file({ id: "notes.md", ext: "md", path: "/tmp/notes.md" }),
     ] });
     await screen.findByText("notes.md");
-    const cards = [...document.querySelectorAll(".library-tile")];
-    expect(cards).toHaveLength(2);
-    await waitFor(() => expect(cards[0]).toHaveAttribute("data-thumb"));
-    expect(cards[0]!.children[0]).toHaveClass("library-tile-thumb");
-    expect(cards[0]!.querySelector(".library-tile-caption .library-tile-name")!.textContent).toBe("shot.png");
-    expect(cards[0]!.querySelector(".library-tile-mark")).toBeNull();
-    expect(cards[1]).not.toHaveAttribute("data-thumb");
-    expect(cards[1]!.children[0]).toHaveClass("library-tile-name");
-    expect(cards[1]!.children[1]).toHaveClass("library-tile-art");
-    expect(cards[1]!.querySelector(".library-tile-art .library-tile-mark")).not.toBeNull();
+    const shot = screen.getByText("shot.png").closest(".gi")!;
+    const notes = screen.getByText("notes.md").closest(".gi")!;
+    await waitFor(() => expect(shot.querySelector<HTMLElement>(".th .pv")?.style.backgroundImage).toContain("data:image/png"));
+    expect(shot.querySelector(".th .space-tile")).not.toBeNull();
+    expect(notes.querySelector(".th .pv-doc")).not.toBeNull();
+    expect(notes.querySelector(".tx .nm")!.textContent).toBe("notes.md");
+  });
+
+  it("previews a study guide's first question as inert text", async () => {
+    const html = '<section class="rg-quiz"><div class="rg-question" data-answer="b"><p>Which limit applies?</p>'
+      + '<ol class="rg-options"><li>Per key</li><li>Per route</li><li>Per IP</li></ol>'
+      + '<img src="https://example.invalid/preview"><script>throw Error("active guide")</script></div></section>';
+    const bytes = new TextEncoder().encode(html);
+    bridge({ files: { stat: async () => ({ size: bytes.length, mtimeMs: 1 }), readRange: async () => bytes } });
+    allOnScreen();
+    await mount({ artifacts: [file({ id: "limits.guide.html", ext: "html" })] });
+    expect(await screen.findByText("Which limit applies?")).toBeTruthy();
+    expect(screen.getByText("Per key")).not.toHaveClass("ok");
+    expect(screen.getByText("Per route")).toHaveClass("ok");
+    expect(screen.getByText("Per IP")).not.toHaveClass("ok");
+    expect(document.querySelector(".pv-guide :is(img, script)")).toBeNull();
   });
 
   it("wraps a long name between its words and keeps its extension whole", () => {
@@ -413,8 +403,8 @@ describe("previewing a file from the Library", () => {
     vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
     const { api } = await mount({ artifacts: many });
     await screen.findByText("f000.md");
-    expect(document.querySelectorAll(".library-tile")).toHaveLength(LIBRARY_PAGE_SIZE);
-    expect(api.calls.filter((c) => c.startsWith("libraryArtifacts:"))).toHaveLength(1);
+    expect(document.querySelectorAll(".gi")).toHaveLength(LIBRARY_PAGE_SIZE);
+    expect(api.calls.filter((c) => c.startsWith("browseLibrary:"))).toHaveLength(1);
     vi.unstubAllGlobals();
   });
 });
@@ -431,7 +421,7 @@ function dropOn(el: Element, files: File[]) {
 const toastTexts = (store: { getState(): { toasts: { text: string }[] } }) => store.getState().toasts.map((t) => t.text);
 
 describe("adding files to the Library", () => {
-  it("adds what the picker chose and lists it as any file is — with a quiet Added, in All and in its kind's tab", async () => {
+  it("adds what the picker chose and lists it as any file is — with its provenance in Recents and the matching kind", async () => {
     /* The owner, 10-05: "an add button so the user can upload files to realm". THE mutants: an Add
        that never reaches the server, a page that does not ask again once it has (the files are added
        and not shown), or a tile that names a session for a file no session holds. */
@@ -443,28 +433,25 @@ describe("adding files to the Library", () => {
       ],
     });
     await screen.findByText("plan.md");
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add files" }));
     await waitFor(() => expect(api.calls).toContain("addLibraryFiles:p1:/Users/me/Desktop/shot.png,/Users/me/Desktop/brief.pdf"));
-    const tile = (await screen.findByText("shot.png")).closest(".library-tile")!;
-    expect(tile.querySelector(".library-tile-session")!.textContent).toBe("Added");
-    expect(within(tile as HTMLElement).getByText("Added by you")).toHaveClass("visually-hidden");
+    expect(await screen.findByRole("button", { name: "shot.png, Added by you" })).toBeTruthy();
     expect(screen.getByText("brief.pdf")).toBeTruthy();
     expect(toastTexts(store)).toContain("Added 2 files to the Library.");
-    const tabs = screen.getByRole("group", { name: "Kind of file" });
-    fireEvent.click(within(tabs).getByRole("button", { name: "Images" }));
-    await waitFor(() => expect(screen.queryByText("plan.md")).toBeNull());
-    expect(screen.getByText("shot.png")).toBeTruthy();
+    const tabs = screen.getByRole("navigation", { name: "Library filters" });
+    fireEvent.click(within(tabs).getByRole("button", { name: /^Images/ }));
+    expect(await screen.findByText("shot.png")).toBeTruthy();
+    expect(screen.queryByText("plan.md")).toBeNull();
     expect(screen.queryByText("brief.pdf")).toBeNull();
     // And the filter has a name for them, beside the session's own two.
-    fireEvent.click(screen.getByRole("button", { name: "Filter files" }));
-    expect(await screen.findByRole("menuitemcheckbox", { name: "Added by you" })).toBeTruthy();
+    expect(within(tabs).getByRole("button", { name: "Added by you 2" })).toBeTruthy();
   });
 
   it("takes files dropped anywhere on the page, lit while they are held over it, and says which it cannot add", async () => {
     // THE mutants: no drop target (the files land nowhere), or a file with no place on disk dropped silently.
     const { api, store } = await mount({ artifacts: [file({ id: "plan.md", ts: 1 })] });
     await screen.findByText("plan.md");
-    const page = document.querySelector(".library-files")!;
+    const page = document.querySelector(".library-body")!;
     const dataTransfer = { types: ["Files"], files: [dropped("/Users/me/notes.md"), new File(["x"], "clip.png")], dropEffect: "none" };
     fireEvent.dragEnter(page, { dataTransfer });
     expect(document.querySelector(".library-drop")?.textContent).toBe("Drop to add to the Library");
@@ -483,7 +470,7 @@ describe("adding files to the Library", () => {
       addFolders: { "/Users/me/shots": { files: ["/Users/me/shots/a.png", "/Users/me/shots/b.png"], bytes: 2048, subfolders: 1 } },
     });
     await screen.findByText("No files yet");
-    dropOn(document.querySelector(".library-files")!, [dropped("/Users/me/shots")]);
+    dropOn(document.querySelector(".library-body")!, [dropped("/Users/me/shots")]);
     const offer = await screen.findByRole("group", { name: "Add the files in a folder" });
     expect(offer.textContent).toContain("“shots” is a folder of 2 files (2.0 KB). Add them to the Library? The folders inside it are left out.");
     expect(api.calls.filter((c) => c.startsWith("addLibraryFiles:"))).toEqual(["addLibraryFiles:p1:/Users/me/shots"]);
@@ -498,7 +485,7 @@ describe("adding files to the Library", () => {
   it("leaves a folder where it is on Not now", async () => {
     const { api } = await mount({ addFolders: { "/Users/me/shots": { files: ["/Users/me/shots/a.png"], bytes: 10, subfolders: 0 } } });
     await screen.findByText("No files yet");
-    dropOn(document.querySelector(".library-files")!, [dropped("/Users/me/shots")]);
+    dropOn(document.querySelector(".library-body")!, [dropped("/Users/me/shots")]);
     const offer = await screen.findByRole("group", { name: "Add the files in a folder" });
     expect(offer.textContent).toContain("“shots” is a folder of 1 file (10 B). Add it to the Library?");
     fireEvent.click(within(offer).getByRole("button", { name: "Not now" }));
@@ -506,24 +493,24 @@ describe("adding files to the Library", () => {
     expect(api.calls.filter((c) => c.startsWith("addLibraryFiles:"))).toEqual(["addLibraryFiles:p1:/Users/me/shots"]);
   });
 
-  it("lands on what came in: a tab that would hide a new file goes back to All", async () => {
+  it("lands on what came in: a tab that would hide a new file goes back to Recents", async () => {
     // Making a thing lands you in it (design.md). THE mutant: the file is added under the Images tab and
     // the page goes on showing only images, so the PDF just added is nowhere to be seen.
     await mount({ artifacts: [file({ id: "old.png", ext: "png", ts: 1 })],
       pickFiles: [{ path: "/Users/me/brief.pdf", mime: "application/pdf", name: "brief.pdf", size: 1 }] });
     await screen.findByText("old.png");
-    const tabs = screen.getByRole("group", { name: "Kind of file" });
-    fireEvent.click(within(tabs).getByRole("button", { name: "Images" }));
-    await waitFor(() => expect(within(tabs).getByRole("button", { name: "Images" })).toHaveAttribute("aria-pressed", "true"));
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    const tabs = screen.getByRole("navigation", { name: "Library filters" });
+    fireEvent.click(within(tabs).getByRole("button", { name: /^Images/ }));
+    await waitFor(() => expect(within(tabs).getByRole("button", { name: /^Images/ })).toHaveAttribute("aria-pressed", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Add files" }));
     expect(await screen.findByText("brief.pdf")).toBeTruthy();
-    expect(within(tabs).getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(tabs).getByRole("button", { name: /^Recents/ })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("says nothing and adds nothing when the picker is cancelled", async () => {
     const { api, store } = await mount({ artifacts: [file({ id: "plan.md" })] });
     await screen.findByText("plan.md");
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add files" }));
     await waitFor(() => expect(api.calls).toContain("pickFiles"));
     expect(api.calls.some((c) => c.startsWith("addLibraryFiles:"))).toBe(false);
     expect(store.getState().toasts).toEqual([]);
@@ -551,8 +538,8 @@ describe("taking a file back out of the Library", () => {
     );
     return { api, store };
   }
-  const names = () => [...document.querySelectorAll(".library-file .library-tile-name")].map((n) => n.textContent);
-  const tileOf = (name: string) => screen.getByText(name).closest<HTMLElement>(".library-tile")!;
+  const names = () => [...document.querySelectorAll(".gi .nm")].map((n) => n.textContent);
+  const tileOf = (name: string) => screen.getByRole("button", { name: `${name}, ${name === "plan.md" ? "Made in The parser rewrite" : "Added by you"}` });
   const rowsOf = (menu: HTMLElement) => within(menu).getAllByRole("menuitem").map((b) => b.querySelector(".menu-label")!.textContent);
   const toast = () => waitFor(() => { const t = document.querySelector<HTMLElement>(".toast"); expect(t).not.toBeNull(); return t!; });
   async function removeFromMenu(name: string) {
@@ -567,12 +554,12 @@ describe("taking a file back out of the Library", () => {
     await screen.findByText("hero.png");
     fireEvent.contextMenu(tileOf("hero.png"), { clientX: 40, clientY: 50 });
     const menu = await screen.findByRole("menu", { name: "hero.png" });
-    expect(rowsOf(menu)).toEqual(["Open", "Reveal in Finder", "Copy path", "Remove from Library"]);
+    expect(rowsOf(menu)).toEqual(["Star", "Open", "Reveal in Finder", "Copy path", "Remove from Library"]);
     expect(within(menu).getByRole("menuitem", { name: /^Remove from Library/ })).toHaveAttribute("title", "Deletes Realm's own copy. The file you added it from stays where it is.");
     fireEvent.keyDown(menu, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "More for plan.md" }));
-    expect(rowsOf(await screen.findByRole("menu", { name: "plan.md" }))).toEqual(["Open", "Reveal in Finder", "Copy path"]);
+    expect(rowsOf(await screen.findByRole("menu", { name: "plan.md" }))).toEqual(["Star", "Open", "Reveal in Finder", "Copy path"]);
   });
 
   it("takes it out at once — nothing asked — says so with an Undo, and the Undo puts it back where it was", async () => {
@@ -720,7 +707,7 @@ describe("taking a file back out of the Library", () => {
     await removeFromMenu("hero.png");
     await waitFor(() => expect(container.querySelector("img.library-tile-thumb")).toBeNull());
     realm.attachmentThumbnail.mockImplementation(async () => "data:image/png;base64,AGAIN");
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add files" }));
     await waitFor(() => expect(container.querySelector("img.library-tile-thumb")?.getAttribute("src")).toBe("data:image/png;base64,AGAIN"));
   });
 
@@ -753,7 +740,7 @@ describe("taking a file back out of the Library", () => {
     });
     await removeFromMenu("f062.md");
     await waitFor(() => expect(screen.queryByText("f062.md")).toBeNull());
-    expect(document.querySelectorAll(".library-tile")).toHaveLength(LIBRARY_PAGE_SIZE + 4);
+    expect(document.querySelectorAll(".gi")).toHaveLength(LIBRARY_PAGE_SIZE + 4);
     expect(screen.getByText("f064.md")).toBeTruthy();
     vi.unstubAllGlobals();
   });

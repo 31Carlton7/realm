@@ -95,7 +95,7 @@ describe("renderer elevation and focus", () => {
     expect(tokensCss).toContain("--outline-focus: var(--focus-width) solid var(--accent);");
     const raw = RULES.filter(({ body, selectors }) =>
       selectors.some((selector) => /:focus\b/.test(selector)) &&
-      /(?:^|;)\s*(?:outline:\s*(?!none\b|var\(--outline-focus\))\S|--sq-ring-w:\s*[\d.]+px\b)/.test(body),
+      /(?:^|;)\s*(?:outline:\s*(?!none\b|var\(--(?:library-)?outline-focus\))\S|--sq-ring-w:\s*[\d.]+px\b)/.test(body),
     ).flatMap(({ selectors }) => selectors);
     expect(raw).toEqual([]);
   });
@@ -1350,6 +1350,11 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        Appearance sets and Reduce Transparency and the Mac's Low Power Mode clear. Every one reads the glass tokens
        or a shared lens, so the whole material is one set of numbers. */
     const glass = (sel: string) => sel.startsWith(":root[data-glass] ");
+    const overThumbnail = new Set([
+      ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
+      ".library-items .pv .play", ".library-items .pv .dur",
+      ".libpage .search-glass", ".libpage .search-action",
+    ]);
     const wait = new Set([".composer-wait .delegation-wait", ".composer-wait .deferred-prompt-pill"]);
     const onboardingArt = new Set([
       ".onboarding-shell .onboarding",
@@ -1361,7 +1366,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const prompterPicture = (sel: string) => sel.includes(":has(> .hero-backdrop)") && (
       sel.includes('[data-layout="lifted"]') || sel.endsWith(" .composer-status")
     );
-    expect([...new Set(filtering.filter((sel) => !overPicture(sel) && !glass(sel) && !prompterPicture(sel) && !onboardingArt.has(sel) && !wait.has(sel)))].sort()).toEqual([]);
+    const unscoped = filtering.filter((sel) =>
+      !overPicture(sel) && !glass(sel) && !overThumbnail.has(sel) && !prompterPicture(sel) && !onboardingArt.has(sel) && !wait.has(sel));
+    expect([...new Set(unscoped)].sort()).toEqual([]);
     for (const rule of RULES.filter((r) => !partsOf(r).some(overPicture) && partsOf(r).some(prompterPicture) && /backdrop-filter:/.test(r.body))) {
       expect(rule.body).toContain("backdrop-filter: var(--composer-picture-blur)");
     }
@@ -1412,6 +1419,12 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const weight = String.raw`var\(--t-weight-(?:regular|medium|semibold)\)`;
     const font = new RegExp(String.raw`^${weight} ${size}/${line} var\(--font-(?:ui|content|mono)\)$`);
     const sizeToken = new RegExp(`^${size}$`);
+    const miniatureFonts = new Map([
+      [".library-items .who .mk", "600 9px/1 var(--font-ui)"],
+      [".library-items .pv .dur", "500 11px/1 var(--font-ui)"],
+      [".library-items .pv-guide .q b", "600 10px/13px var(--font-ui)"],
+      [".library-items .pv-guide .q span", "500 8px/1 var(--font-ui)"],
+    ]);
     const relativeSizes = new Map([
       [".md-cite", "0.6em"],
       [".md a[data-footnote-ref]", "0.6em"],
@@ -1422,7 +1435,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
         if (type === "inherit") return [];
         if (property === "font" ? font.test(type) : sizeToken.test(type)) return [];
         return selectors.filter((selector) =>
-          property !== "font-size" || (
+          property === "font" ? miniatureFonts.get(selector) !== type : (
             relativeSizes.get(selector) !== type &&
             !([".textLayer > :not(.markedContent, .pdf-hit)", ".textLayer .markedContent span:not(.markedContent, .pdf-hit)"].includes(selector) && type === "calc(var(--text-scale-factor) * var(--font-height))")
           )).map((selector) => `${selector} { ${property}: ${type} }`);
@@ -2071,8 +2084,7 @@ describe("Plan 9 W2 — BUI transcript primitives", () => {
       /* Nor is a card's preview, which takes the card's corner less its inset and clips a picture —
          a fill painted behind an image would be under it, so Chromium's own curve draws the clip. Nor
          are the controls in a file card's corners, cut from their ground's corner the same way. */
-      .filter((sel) => ![".docs-card-preview", ".docs-card-preview[data-shows=\"picture\"]::after", ".docs-card-cell > .docs-home-attach",
-        ".library-grid .library-file-more"].includes(sel));
+      .filter((sel) => ![".docs-card-preview", ".docs-card-preview[data-shows=\"picture\"]::after", ".docs-card-cell > .docs-home-attach"].includes(sel));
     expect(declared.filter((sel) => !painted.has(sel)).sort(),
       "these wear the signature curve but are never painted — they will render as round rects").toEqual([]);
   });
@@ -3521,8 +3533,7 @@ describe("one card", () => {
      a place to type), a mark the size of a glyph, and a hover state. THE MUTANT: a card added with a
      card's fill and a plain corner, which renders a round rect next to the strip's superellipse. */
   it("holds every rule that fills a box as a card to the family", () => {
-    const NOT_CARDS = [".cr-field", ".sched-modal-name", ".sched-modal-goal",
-      ".library-row-mark"];
+    const NOT_CARDS = [".cr-field", ".sched-modal-name", ".sched-modal-goal"];
     const filled = RULES.filter((r) => /background(-color)?: var\(--(rl-card|rl-tile|chart-surface)\)/.test(r.body))
       .flatMap(partsOf).filter((sel) => !sel.startsWith(":root"));
     expect(filled.filter((sel) => !CARDS.includes(sel) && !RUNS.includes(sel) && !NOT_CARDS.includes(sel)).sort()).toEqual([]);
@@ -3664,6 +3675,10 @@ describe("light mode", () => {
     [".attach-tile[data-image] .attach-ext", "on the attached picture"],
     // The Library tile's caption, which comes up over the file's own picture.
     [".library-tile-caption", "on the file's own picture"],
+    [":is(.library-sidebar, .library-items, .library-search-menu)", "approved paper, ink on previews, and media overlays"],
+    [':root[data-mode="dark"]:is(:not([data-theme]), [data-theme="realm"]) :is(.library-sidebar, .library-items, .library-search-menu)', "Library’s approved dark control edge"],
+    [".libpage .search-glass", "the search field’s glass highlight"],
+    [".libpage .search-action", "the search button’s glass highlight"],
     /* A switch knob is white in both modes, the way it is on every platform that has one. It used to
        take `--fill-1`, which flips — so in dark mode the OFF state was a dark dot on a light track,
        backwards from every switch a person has ever used, and the ON state was a dark dot on the
@@ -3739,12 +3754,12 @@ describe("light mode", () => {
     expect(bodiesFor(".composer-send").join(" ")).toContain("box-shadow: none");
   });
 
-  it("every file and Library item stands on the device toolbar's own surface — one token, never a copy", () => {
+  it("shares the device toolbar's lift with file tiles and saved turns", () => {
     // Files, saved turns and the device toolbar share the raised object's lift.
     expect(bodiesFor(":root").join(" ")).toContain("--rl-object-shadow: var(--object-lift)");
     expect(tokensCss).toContain("--object-lift: var(--shadow-raised);");
     expect(RULES.filter((r) => /(^|[;\s])--rl-object-shadow\s*:/.test(r.body)), "defined once, so there is one place to change it").toHaveLength(1);
-    for (const sel of [".sim-toolbar", ".library-tile", ".library-row-mark", ".saved-turn-open", ".attach-art"]) {
+    for (const sel of [".sim-toolbar", ".library-tile", ".saved-turn-open", ".attach-art"]) {
       const body = bodiesFor(sel).join(" ");
       expect(body, sel).toContain("box-shadow: var(--rl-object-shadow)");
       expect(body, `${sel} keeps a rim of its own as well`).not.toMatch(/border: var\(--hairline-w\) solid|inset 0 0 0 var\(--hairline-w\)/);
@@ -5426,7 +5441,7 @@ describe("segmented controls", () => {
   it("lets a track grow with its labels' text size", () => {
     // Segment labels scale with the UI text size (theme/text-scale.ts); a track fixed at its default
     // height kept its 26px at an 18px UI size while its labels grew to 26.6px, and they hung out of it.
-    for (const sel of [...TRACKS, ".page .seg", ".library-toolbar .library-view.seg", ".docs-home-view.seg"])
+    for (const sel of [...TRACKS, ".page .seg", ".docs-home-view.seg"])
       expect(bodiesFor(sel).join(" "), sel).not.toMatch(/(^|[ ;])(max-)?height:/);
     // A fieldset's min-height stops at the fieldset, so the segment holds the floor for an icon-only one.
     expect(bodiesFor(".seg-opt").join(" ")).toContain("min-height: calc(var(--seg-h) - 2 * var(--seg-pad));");
@@ -5475,7 +5490,7 @@ describe("file cards", () => {
   /** Each file card, the well inside it and its padding, and the control in the corner with its gap. */
   const CARDS = [
     { card: ".docs-card", well: ".docs-card-preview", corner: ".docs-card-cell > .docs-home-attach" },
-    { card: ".library-tile", corner: ".library-grid .library-file-more" },
+    { card: ".library-tile" },
     { card: ".saved-turn-open" },
   ];
   const esc = (s: string) => s.replace(/[.()]/g, "\\$&");
@@ -5495,6 +5510,16 @@ describe("file cards", () => {
     }
   });
 
+  it("keeps the approved Library preview colors and miniature type", () => {
+    const library = bodiesFor(":is(.library-sidebar, .library-items, .library-search-menu)").join(" ");
+    expect(library).toContain("--library-paper: #fff");
+    expect(library).toContain("--shadow-library-preview-paper: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.08)");
+    expect(bodiesFor(".library-items .pv-pdf .sheet").join(" ")).toContain("background: var(--library-paper)");
+    expect(bodiesFor(".library-items .pv-pdf .sheet .fig.warm").join(" ")).toContain("background: linear-gradient(135deg, #ffe9d6, #ffd9e2)");
+    expect(bodiesFor(".library-items .pv-html").join(" ")).toContain("--hero: linear-gradient(120deg, #e9a23b, #e5488f)");
+    expect(bodiesFor(".library-items .pv-guide .q span").join(" ")).toContain("font: 500 8px/1 var(--font-ui)");
+  });
+
   it("keeps nested file card corners concentric", () => {
     const radius = (token: string) => Number(new RegExp(`--r-${token}: (\\d+)px;`).exec(tokensCss)![1]);
     const inset = (box: string, token: string) => Number(new RegExp(`--${token}: (\\d+)px;`).exec(box)![1]);
@@ -5508,9 +5533,11 @@ describe("file cards", () => {
     expect(bodiesFor(".docs-card-cell:has(> .docs-card:hover:not([data-pressed], :active:focus-visible)) > .docs-home-attach").join(" "))
       .toContain("translate: 0 -1px");
 
-    const more = bodiesFor(".library-grid .library-file-more").join(" ");
-    expect(more).toContain("top: var(--more-gap); right: var(--more-gap);");
-    expect(more).toContain("border-radius: calc(var(--r-squircle-card) - var(--more-gap)); corner-shape: var(--corner-md)");
+    const libraryThumb = bodiesFor(".library-items .gi .th").join(" ");
+    const more = bodiesFor(".library-items .gi .glass-more").join(" ");
+    expect(libraryThumb).toContain("border-radius: var(--library-sq-md); corner-shape: var(--library-corner)");
+    expect(more).toContain("right: 6px; top: 6px");
+    expect(more).toContain("border-radius: var(--library-sq-sm); corner-shape: var(--library-corner)");
   });
 
   it("lets no state of a card redraw its corner or drop the painted fill", () => {

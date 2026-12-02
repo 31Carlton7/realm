@@ -1,7 +1,7 @@
 import { readdir, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import {
-  documentTemplate, isSecretPath, emptyGuideProgress, GuideProgressSchema, MEETINGS_DIR, newId, progressSidecarPath, recordGuideAttempt,
+  documentTemplate, isSecretPath, MEETINGS_DIR, newId, progressSidecarPath, recordGuideAttempt,
   type DocumentEntry, type DocumentKind, type DocumentWorkspace, type GuideProgress,
 } from "@realm/contracts";
 import type { DocumentPreviewServer } from "./preview";
@@ -13,6 +13,7 @@ import type { ItemsStore } from "../store/items";
 import type { SpacesStore } from "../store/spaces";
 import { NotFoundError, RpcError } from "../store/rows";
 import { hashText, readDocument, readIfExists, renameDocument, writeAtomic, writeDocument, type WriteOutcome } from "./files";
+import { readGuideProgress } from "./guide-progress";
 import { HIDDEN_DIRS, namedFile, relInRoot, resolveInRoot } from "./paths";
 import { DocumentWatcher } from "./watcher";
 
@@ -47,6 +48,7 @@ export class DocumentService {
      *  (`ArtifactsStore.records`): the files outside the root this pane may READ. Absent, it reads
      *  nothing outside the root, which is what every test that never lists a file wants. */
     recorded?: (abs: string) => boolean;
+    guideProgressChanged?: (guide: string) => void;
   }) {
     this.watcher = new DocumentWatcher((abs, hash) => this.onFileChanged(abs, hash));
   }
@@ -122,12 +124,7 @@ export class DocumentService {
   async progressRead(documentsId: string, path: string): Promise<GuideProgress> {
     const ws = this.get(documentsId);
     const abs = resolveInRoot(this.rootOf(ws), progressSidecarPath(path));
-    const cur = await readIfExists(abs);
-    if (!cur) return emptyGuideProgress();
-    try {
-      const parsed = GuideProgressSchema.safeParse(JSON.parse(cur.text));
-      return parsed.success ? parsed.data : emptyGuideProgress();
-    } catch { return emptyGuideProgress(); }
+    return readGuideProgress(abs);
   }
 
   /** Fold one attempt in and rewrite the sidecar. Last-writer-wins on the sidecar is fine: it is
@@ -162,6 +159,7 @@ export class DocumentService {
       const text = `${JSON.stringify(next, null, 2)}\n`;
       await writeAtomic(abs, text);
       this.watcher.noteWrite(abs, hashText(text));
+      this.d.guideProgressChanged?.(resolveInRoot(this.rootOf(ws), path));
       return next;
     });
     this.sidecarWrites.set(abs, run);
