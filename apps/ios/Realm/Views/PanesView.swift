@@ -167,10 +167,9 @@ private struct ViewOnlyNote: View {
             }
             Spacer(minLength: 8)
             if let trouble {
-                // Amber is the one status with a colour: the picture or output is late.
                 Label(trouble, systemImage: "circle.fill")
                     .labelStyle(PaneStatusLabel())
-                    .foregroundStyle(Tone.waiting.agentColor)
+                    .foregroundStyle(Tone.failed.agentColor)
             } else if let state {
                 Text(state)
                     .font(.footnote)

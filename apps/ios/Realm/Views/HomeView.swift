@@ -972,8 +972,6 @@ private struct SubagentCount: View {
     }
 }
 
-/// A row's state as its glyph and its word, bold: amber where it needs you or failed, else the quiet
-/// ink, and never colour alone.
 struct StateWord: View {
     let state: RowState
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize

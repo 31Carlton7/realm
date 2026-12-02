@@ -11,8 +11,7 @@ struct RealmActivityBundle: WidgetBundle {
 }
 
 /// A session at work, on the Lock Screen and in the Dynamic Island: who is working, on what, for how
-/// long and how far the plan has got. Amber is its one colour, for needs you and failed. A tap opens
-/// the session.
+/// long and how far the plan has got. A tap opens the session.
 struct WorkActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkActivityAttributes.self) { context in
@@ -64,7 +63,7 @@ struct WorkActivityWidget: Widget {
                     .island()
             } minimal: {
                 Group {
-                    if state.isAmber {
+                    if state.showsStatusGlyph {
                         StateGlyph(state: state)
                     } else {
                         ActivityMark(subject: subject, size: 16)
@@ -208,7 +207,6 @@ struct CompactState: View {
     }
 }
 
-/// Needs you's raised hand and Failed's mark in amber; Done's check in ink.
 struct StateGlyph: View {
     let state: WorkActivityContent
 
