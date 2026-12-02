@@ -222,6 +222,7 @@ describe("first-run onboarding", () => {
     await waitFor(() => expect(setupStep()).toHaveTextContent("Ready"));
     expect(container.querySelector(".onboarding-ready-art img")).toBe(art);
     expect(art).toHaveAttribute("src", expect.stringContaining("ready"));
+    expect(container.querySelector(".onboarding-ready-shell .model-chip > svg.hi")).toHaveAttribute("width", "14");
     const id = store.getState().onboardingSessionId!;
     await waitFor(() => expect(store.getState().transcripts[id]).toBeDefined());
     await act(() => store.getState().sendMessage(id, "First task"));

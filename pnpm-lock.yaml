@@ -347,6 +347,9 @@ importers:
       '@hugeicons/core-free-icons':
         specifier: ^1.2.1
         version: 1.2.1
+      '@hugeicons/core-free-icons-v4':
+        specifier: npm:@hugeicons/core-free-icons@4.4.0
+        version: '@hugeicons/core-free-icons@4.4.0'
       '@hugeicons/react':
         specifier: ^1.0.0
         version: 1.1.9(react@19.2.8)
@@ -1599,6 +1602,9 @@ packages:
 
   '@hugeicons/core-free-icons@1.2.1':
     resolution: {integrity: sha512-ho0QdGMkgL+kt+QsZocCsKvJou1rfyVQWARrxIhNLi+9tCKayUUtD9jlHgioaRphmskSl84TxrDm9Ae0G4Uu1g==}
+
+  '@hugeicons/core-free-icons@4.4.0':
+    resolution: {integrity: sha512-7Mz8bmGoY6tZ6l3C2TXwNMLVSr0I8HPwjjFIERAuJFj3rWwLxdF2ZLkDqdrVuEE1dx5b/VXyIsP4WoSU6Q40KQ==}
 
   '@hugeicons/react@1.1.9':
     resolution: {integrity: sha512-O+lWSWjbijoAvMCxn4K2bQWCGN5+mP1y5j+X99j23mXMj+s0X25fs71T6t9YJLaBodwmZdaewD27dzS/PiboQw==}
@@ -6454,6 +6460,8 @@ snapshots:
     optional: true
 
   '@hugeicons/core-free-icons@1.2.1': {}
+
+  '@hugeicons/core-free-icons@4.4.0': {}
 
   '@hugeicons/react@1.1.9(react@19.2.8)':
     dependencies:

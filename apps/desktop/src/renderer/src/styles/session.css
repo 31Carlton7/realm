@@ -570,6 +570,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    picture) instead of standing on it as a slab of the surface colour. */
 .md-code { margin: 6px 0 8px; padding-bottom: 6px; border-radius: var(--r-squircle); corner-shape: var(--corner-xl); background: var(--fill-1); overflow: hidden; }
 .md-code-head { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px 0 18px; }
+.md-code-mark { flex: none; color: var(--ink-3); }
 .md-code-lang { font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-mono); color: var(--ink-3); }
 /* 18px in, matching the head, because a 36px corner eats the first character of a line set at 12.
    The inset is the pre's margin, not its padding: the pre is what scrolls, and its bar runs the width

@@ -914,11 +914,9 @@ button's.
   look, to carry one bit. A lit toggle in the pane bar says it and undoes it in the same click. Ask
   what the banner is for before building it: if a control could wear the state instead, it should.
 - Prefer a familiar symbol from Realm's icon set over a new illustration.
-- A glyph holds the weight of the text beside it. The icon pack's stroke is in its 24-unit grid, so
-  left alone it thins as the glyph shrinks — 0.75px at the 12 rung, a hairline that greyed out beside
-  13px text and made every toolbar look faint. Small symbols are drawn relatively heavier, the way a
-  Mac's are: `Icon` gives each rung an absolute stroke (`iconStroke`), floored at the small rungs and
-  capped at 1.5px.
+- A ported glyph carries the approved drawing, size and stroke. The stroke scales with its viewBox.
+  Check the painted size because a CSS override can change the stroke on an SVG even when the glyph
+  data matches.
 - A disabled control is still a control. Greying the label is the state; losing the shape is a
   different claim. A primary whose fill matches the sheet under it keeps the plain button's ring.
 - An action with its options is ONE control with a second target on it, as Codex draws Review with
@@ -1183,9 +1181,9 @@ while it is unloaded loads at once, so the agent finds its panes there.
 
 ## Icons
 
-Every glyph is Hugeicons Pro (the owner, 12-01: Hugeicons for everything). Stroke Rounded is the
-set, its stroke held to the text beside it as Controls says, and Solid Rounded draws the few marks
-that are filled.
+Use Hugeicons Stroke Rounded for outline glyphs and Solid Rounded for filled glyphs. Where an
+approved mockup uses a different Hugeicons drawing, keep the mockup's artwork pinned so switching
+between Free and Pro installs cannot change it.
 
 - Play and pause are always filled, never outlined.
 - A space's icon is a filled tile in the space's colour holding a white solid glyph, so a space is

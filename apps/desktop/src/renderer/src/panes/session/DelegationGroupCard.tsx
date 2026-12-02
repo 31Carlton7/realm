@@ -44,7 +44,7 @@ export function DelegationGroupCard({ group, onOpen, onRetry }: {
               {onOpen && member.outcome !== "gone" && (
                 <button type="button" className="btn-quiet delegation-group-open" aria-label={`Open ${member.title}`}
                   onClick={() => onOpen(member.sessionId)}>
-                  Open <Icon name="external" size={12} />
+                  Open <Icon name="external" size={14} />
                 </button>
               )}
             </li>

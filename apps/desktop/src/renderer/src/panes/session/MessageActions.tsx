@@ -48,8 +48,8 @@ export function MessageActions({ text, onRetry, retryBusy = false, rating = null
           changes — a tick is a change of state, not a change of control. */}
       <button className="msg-action" aria-label="Copy message" title="Copy"
         data-copied={copied || undefined} onClick={copy}>
-        <Icon name="copy" size={14} className="copy-icon" />
-        <Icon name="check" size={14} className="copied-icon" />
+        <Icon name="copy" size={16} className="copy-icon" />
+        <Icon name="check" size={16} className="copied-icon" />
       </button>
       {/* "Retry", not "Regenerate": this asks the question again as a new turn. The answer above it
           stays where it is, because the agent's own context still holds it and a transcript that
@@ -57,7 +57,7 @@ export function MessageActions({ text, onRetry, retryBusy = false, rating = null
       {onRetry && (
         <button className="msg-action" aria-label="Retry" title="Ask the last message again"
           disabled={retryBusy} onClick={onRetry}>
-          <Icon name="reload" size={14} />
+          <Icon name="reload" size={16} />
         </button>
       )}
       {/* Pressing the verdict already showing takes it back, which is why these are `aria-pressed`
@@ -69,13 +69,13 @@ export function MessageActions({ text, onRetry, retryBusy = false, rating = null
       {onImplementWith && (
         <button className="msg-action msg-implement-with" data-no-agent="sub-agent launch" aria-label="Implement with other models" title="Implement with… — hand this to sub-agents on other models"
           onClick={onImplementWith}>
-          <Icon name="agents" size={14} />
+          <Icon name="fork" size={16} />
         </button>
       )}
       {onRate && ([["up", "thumbsUp", "Good response"], ["down", "thumbsDown", "Bad response"]] as const).map(([v, icon, label]) => (
         <button key={v} className="msg-action" aria-label={label} title={label}
           aria-pressed={rating === v} onClick={() => onRate(rating === v ? null : v)}>
-          <Icon name={icon} size={14} />
+          <Icon name={icon} size={16} />
         </button>
       ))}
     </div>
