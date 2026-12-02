@@ -120,7 +120,7 @@
 /* Opened, the account's well grows up out of the row that opened it, on the popovers' own entrance
    (Motion, below), in either look: its foot is where the row was. */
 .model-picker .mp-account-well[data-open] {
-  animation: rl-menu-in var(--dur-pop) var(--spring-smooth); transform-origin: 50% 100%; }
+  animation: rl-menu-in var(--dur-picker-legacy) var(--spring-smooth); transform-origin: 50% 100%; }
 /* The selected segment is a bead of glass on its track: it bends the track's edge under it and
    carries the highlight. The track stays the plain well it was. The settings rail's tabs are
    navigation, not a choice between values, and keep their fill. */

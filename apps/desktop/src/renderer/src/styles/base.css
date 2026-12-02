@@ -206,10 +206,6 @@
      bottom band has a whole card to hide behind, this one only has to soften a line of text passing
      an edge, and a tall one would blur the newest message the reader is scrolling toward. */
   --fade-top-h: 40px;
-  /* §6 easings — identical curves to BUI's @theme; --ease stays as the legacy alias. */
-  --ease-out-strong: cubic-bezier(.23,1,.32,1);
-  --ease-in-out-strong: cubic-bezier(.77,0,.175,1);
-  --ease: var(--ease-out-strong);
   /* The weight ladder, from tembo: 450 is "medium", 560 is the one title weight.
      Named rather than written per rule, so the ladder stays a ladder — the old
      500/550/600/650 spread had two rungs a reader could not tell apart.

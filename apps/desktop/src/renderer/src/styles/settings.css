@@ -352,7 +352,7 @@
   width: 100%; height: var(--field-h); padding: 0 12px;
   border: none; border-radius: var(--r-md); corner-shape: var(--corner-md);
   background: var(--field); color: var(--rl-text-bright); font: inherit; font-size: 13px; outline: none;
-  transition: box-shadow var(--dur-hover) ease;
+  transition: box-shadow var(--dur-hover) var(--ease-out);
 }
 .settings-input-label input::placeholder { color: var(--rl-text-faint); }
 /* The light face's default palette (Codex's) fills a control with the sheet's own white, so a fill
@@ -402,7 +402,7 @@
    animating, which is also what someone with reduced motion sees. */
 .settings-attribution:hover .settings-signature path {
   animation: eggs-ink var(--dur-slow) var(--ease-out-strong) backwards;
-  animation-delay: calc(var(--stroke, 0) * 40ms); }
+  animation-delay: calc(var(--stroke, 0) * var(--stagger)); }
 @keyframes eggs-ink { from { opacity: 0; } to { opacity: 1; } }
 
 /* Cards, not rows. The list used to be flush blocks of prose stacked with no separation — which on
@@ -479,7 +479,7 @@
    row's padding, so the whole row is the target — and the row's fill answers the pointer the way a
    card that is a control does (`.saved-turn-open`). The arrow at its end says the page opens in the
    browser, not here. */
-.settings-link-row { padding: 0; transition: background-color var(--dur-hover) ease, --sq-fill var(--dur-hover) ease; }
+.settings-link-row { padding: 0; transition: background-color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
 .settings-link-row:hover { background: var(--rl-card-hover); transition-duration: 0s; }
 .settings-row-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 14px 16px;
   border-radius: inherit; corner-shape: inherit; color: var(--rl-text-faint); text-decoration: none; }
@@ -520,7 +520,7 @@
   /* Two rungs, because these are two different events: the TRACK's fill is hover feedback and rides
      the hover rung with every other fill in the app, while the knob below is a state change and
      stays on press. Both were on press, which is what made a hover read as a flick. */
-  transition: background var(--dur-hover) var(--ease-out-strong), box-shadow var(--dur-hover) ease;
+  transition: background var(--dur-hover) var(--ease-out-strong), box-shadow var(--dur-hover) var(--ease-out);
 }
 .switch:hover:not(:disabled) { background: var(--mark-strong); }
 /* The knob carries its own small lift, which is what stops it reading as a hole in the track. */
@@ -714,7 +714,7 @@
 .settings-result-hit {
   flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; padding: 12px 14px;
   border: none; border-radius: inherit; corner-shape: inherit; background: none; color: inherit; font: inherit; text-align: left;
-  transition: background-color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
 .settings-result-hit > .settings-row-name { flex: 1; min-width: 0; }
 .settings-result-hit:hover { background: var(--rl-hover); }

@@ -39,7 +39,7 @@ const stylesheetOrder = {
     "teammates",
   ],
   "theme/tokens": [
-    "other-01", "motion-01", "other-02", "colour-01", "other-03", "colour-02", "glass-01",
+    "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03", "colour-02", "glass-01",
     "other-04", "colour-03", "radius",
   ],
 } as const;
@@ -248,9 +248,15 @@ const blockAfter = (prelude: string): string => blocksAfter(prelude).join("\n");
  *  through it rather than against literals, so each timing below is now two facts — the rule reaches
  *  for the right RUNG, and that rung is still the millisecond value §6 specified. Either one can
  *  break on its own, and they fail with different messages. */
-const LADDER: Record<string, number> = Object.fromEntries(
-  [...readTokens()
-    .matchAll(/(--dur-[a-z]+):\s*(\d+)ms/g)].map((m) => [m[1]!, Number(m[2])]),
+const motionTokens = new Map<string, string>();
+for (const [, name, value] of tokensCss.matchAll(/(--dur-[\w-]+):\s*([^;]+);/g)) {
+  if (!motionTokens.has(name!)) motionTokens.set(name!, value!);
+}
+const LADDER = Object.fromEntries(
+  [...motionTokens].map(([name, value]) => {
+    const alias = /^var\((--dur-[\w-]+)\)$/.exec(value)?.[1];
+    return [name, Number.parseFloat(alias ? motionTokens.get(alias)! : value)];
+  }),
 );
 /** `var(--dur-x)`, and a hard failure if the rung does not exist — a typo'd token in an assertion
  *  would otherwise quietly pin a string nothing in the stylesheet can ever match. */
@@ -324,7 +330,7 @@ describe("§6 motion table", () => {
 
   it("popovers grow out of their anchor on the spring and leave the way they arrived, holding nothing behind", () => {
     for (const sel of [".model-picker", ".icon-picker"]) {
-      expect(bodiesFor(sel).join(" "), sel).toContain(`animation: rl-menu-in ${dur("--dur-pop")} var(--spring-smooth)`);
+      expect(bodiesFor(sel).join(" "), sel).toContain(`animation: rl-menu-in ${dur("--dur-picker-legacy")} var(--spring-smooth)`);
       const body = bodiesFor(`${sel}[data-closing]`).join(" ");
       expect(body, sel).toContain(`animation: rl-menu-out ${dur("--dur-press")} var(--ease-out-strong) forwards`);
       expect(body, sel).toContain("pointer-events: none");
@@ -366,12 +372,12 @@ describe("§6 motion table", () => {
      fade, or a finished toast parked on screen), a leaving toast still catching clicks, and the line
      across its foot running on while the clock it draws is stopped. */
   it("toasts arrive on the spring, leave on a shorter fade the DOM waits out, and their line stops with their clock", () => {
-    expect(bodiesFor(".toast").join(" ")).toContain(`animation: rl-toast-rise ${dur("--dur-slow")} var(--spring-smooth)`);
+    expect(bodiesFor(".toast").join(" ")).toContain(`animation: rl-toast-rise ${dur("--dur-enter")} var(--spring-smooth)`);
     const leaving = bodiesFor(".toast[data-leaving]").join(" ");
-    expect(leaving).toContain(`opacity ${dur("--dur-swap")} var(--ease-fade)`);
+    expect(leaving).toContain(`opacity ${dur("--dur-exit")} var(--ease-fade)`);
     expect(leaving).toContain("pointer-events: none");
     const toasts = readFileSync(repoFile("apps/desktop/src/renderer/src/components/Toasts.tsx"), "utf8");
-    expect(Number(toasts.match(/export const TOAST_EXIT_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-swap"]);
+    expect(Number(toasts.match(/export const TOAST_EXIT_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-exit"]);
     expect(bodiesFor(".toast[data-paused] .toast-progress").join(" ")).toContain("animation-play-state: paused");
   });
 
@@ -479,7 +485,7 @@ describe("§6 motion table", () => {
   });
 
   it("a hover or press arrives on the frame the pointer does, and only the release fades", () => {
-    const instant = RULES.filter((r) => r.body === "transition-duration: 0s;" && r.selectors.some((s) => s.includes(":is(:hover, :active, [data-press-tracking])")));
+    const instant = RULES.filter((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.some((s) => s.includes(":is(:hover, :active, [data-press-tracking])")));
     expect(instant).toHaveLength(1);
     const sel = instant[0]!.selectors.join(", ");
     // A tracked press is instant BOTH ways: dragged off a held button, the highlight goes at once.
@@ -491,7 +497,7 @@ describe("§6 motion table", () => {
     // THE MUTANT: Search and New session left standing under the traffic lights at x −16 and 14.
     const folded = bodiesFor(".sidebar[data-collapsed] .sidebar-slide").join(" ");
     expect(folded).toContain("visibility: hidden");
-    expect(folded).toContain("transition: visibility 0s linear var(--dur-move)");
+    expect(folded).toContain("transition: visibility 0s var(--ease-linear) var(--dur-move)");
     expect(bodiesFor(".sidebar").join(" ")).toContain("transition: --sidebar-open var(--dur-move)");
   });
 
@@ -565,7 +571,7 @@ describe("§6 motion table", () => {
   /* A choice is never half-made: the rows a person picks from change instantly in BOTH directions,
      so the zero sits on their base rule, not only on their hovered state. */
   it("rows chosen from a list highlight and unhighlight instantly", () => {
-    const rows = RULES.find((r) => r.body === "transition-duration: 0s;" && r.selectors.includes(".palette-opt"));
+    const rows = RULES.find((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.includes(".palette-opt"));
     expect(rows, "no instant rule for list rows").toBeTruthy();
     for (const sel of [".palette-opt", '.menu [role^="menuitem"]', ".mp-row", ".mp-seg-opt", ".seg-opt", ".mention-row"])
       expect(rows!.selectors, sel).toContain(sel);
@@ -591,7 +597,7 @@ describe("§6 motion table", () => {
     expect(bodiesFor(".tool-body-wrap").join(" ")).toContain(`transition: grid-template-rows ${dur("--dur-base")} var(--ease-in-out-strong)`);
     expect(bodiesFor(".tool-body-wrap").join(" ")).toContain("grid-template-rows: 0fr");
     expect(bodiesFor(".tool-card[data-open] > .tool-body-wrap").join(" ")).toContain("grid-template-rows: 1fr");
-    expect(bodiesFor(".tool-body").join(" ")).toContain(`transition: opacity ${dur("--dur-press")} ease`);
+    expect(bodiesFor(".tool-body").join(" ")).toContain(`transition: opacity ${dur("--dur-press")} var(--ease-out)`);
   });
 
   it("every disclosure in the app opens the same way — one rule, never a second guess at max-height", () => {
@@ -702,7 +708,7 @@ describe("§6 motion table", () => {
     for (const prop of ["opacity", "transform", "filter"]) expect(swap, prop).toContain(`${prop} ${dur("--dur-swap")}`);
     expect(bodiesFor(".msg-action:not([data-copied]) .copied-icon").join(" ")).toContain("blur(4px)");
     const btn = bodiesFor(".msg-action").join(" ");
-    expect(btn).toContain(`background-color ${dur("--dur-hover")} ease`);
+    expect(btn).toContain(`background-color ${dur("--dur-hover")} var(--ease-out)`);
     expect(btn).not.toContain("transform");
     expect(bodiesFor(".msg-action:is([data-pressed], :active:focus-visible):not(:disabled)").join(" ")).toContain("background: var(--hover-2)");
     // A thumb's glyph is the same pressed or not, so the fill is the only thing saying which — one
@@ -2890,7 +2896,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
        stream, and token streams do not interpolate — so `--sq-fill` transitioning at all depends on
        theme/squircle.ts declaring it `<color>`. squircle-live.mjs measures the composited midpoint. */
     for (const sel of [".btn", ".ghost-chip", ".palette-opt"]) {
-      expect(bodiesFor(sel).join(" "), sel).toContain(`--sq-fill ${dur("--dur-hover")} ease`);
+      expect(bodiesFor(sel).join(" "), sel).toContain(`--sq-fill ${dur("--dur-hover")} var(--ease-out)`);
     }
     const registrar = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/squircle.ts"), "utf8");
     expect(registrar).toContain('{ name: "--sq-fill", syntax: "<color>"');
@@ -4017,34 +4023,31 @@ describe("light mode", () => {
 });
 
 describe("§6 do-NOT-animate list", () => {
-  it("never uses `transition: all` anywhere", () => {
-    expect(css).not.toMatch(/transition:\s*all\b/);
-    expect(css).not.toMatch(/transition-property:\s*all\b/);
+  it("names transition properties and uses motion tokens for easing", () => {
+    const transitions = css.match(/\btransition(?:-property|-timing-function)?\s*:[^;{}]+/g) ?? [];
+    const animations = css.match(/(?:\banimation(?:-timing-function)?|--caret-(?:motion(?:-x)?|block))\s*:[^;{}]+/g) ?? [];
+    const keyword = /(?<![\w-])(?:ease-in-out|ease-out|ease-in|ease)(?![\w-])/;
+    const implicitAll = /^transition\s*:\s*(?:[\d.]+m?s\b|var\(--dur-)/;
+    expect(transitions.filter((value) => /(?<![\w-])(?:all|linear)(?![\w(-])/.test(value) || implicitAll.test(value))).toEqual([]);
+    expect([...transitions, ...animations].filter((value) => keyword.test(value))).toEqual([]);
   });
 
-  it("the command palette opens and closes FAST — the ⌘K rule is about duration, not existence", () => {
-    /* This used to pin the palette as un-animated, on the reasoning that ⌘K is a hundred-times-a-day
-       action and nobody should wait on it. That reasoning was half right: the cost of an animation
-       is its DURATION. At 100ms in and 80ms out nobody reads a delay, and the palette reads as
-       arriving over the app rather than being teleported into it — which is what Raycast, the rule's
-       own source, does.
+  it("popovers travel only on entry and keep their fades under Reduce Motion", () => {
+    expect(LADDER["--dur-menu"]).toBe(90);
+    expect(LADDER["--dur-menu-exit"]).toBe(70);
+    expect(bodiesFor(".popover.enter").join(" ")).toContain("rl-popover-in var(--dur-menu) var(--ease-out)");
+    expect(bodiesFor(".popover.leave").join(" ")).toContain("rl-fade-out var(--dur-menu-exit) var(--ease-fade)");
+    expect(blockAfter("@keyframes rl-popover-in")).toContain("translateY(calc(-4px * var(--travel))) scale(calc(1 - 0.02 * var(--travel)))");
+    expect(blockAfter("@keyframes rl-fade-out").replace(/\s+/g, " ").trim()).toBe("to { opacity: 0; }");
+    const reduced = blockAfter("@media (prefers-reduced-motion: reduce)");
+    expect(reduced).toContain(".popover.enter { animation: rl-fade-in var(--dur-menu) var(--ease-fade)");
+    expect(reduced).toContain(".popover.leave { animation: rl-fade-out var(--dur-menu-exit) var(--ease-fade)");
+  });
 
-       So the invariant becomes the one that actually protects the user: it may animate, but not for
-       long, and the exit must be shorter than the enter (§6's rule for exits). */
-    // Through LADDER, so the assertion is two facts: the rule reaches for a rung, and that rung is
-    // still short. Pinning a literal here would make this the second place the number lives.
-    const ms = (body: string): number => {
-      const rung = body.match(/animation:\s*[a-z-]+\s+var\((--dur-[a-z]+)\)/)?.[1];
-      return rung ? LADDER[rung] ?? 0 : 0;
-    };
-    const enter = ms(bodiesFor(".palette").join(" "));
-    const exit = ms(bodiesFor(".palette-backdrop[data-closing]").join(" "));
-    expect(enter, "the palette must animate at all now").toBeGreaterThan(0);
-    expect(enter, "…but never long enough to be felt").toBeLessThanOrEqual(140);
-    expect(exit, "exits are softer and shorter than enters").toBeLessThan(enter);
-    // And the closing scrim stops taking clicks: it outlives its own state, and a click meant for
-    // what is behind it must not land on a dialog the app already considers gone.
-    expect(bodiesFor(".palette-backdrop[data-closing]").join(" ")).toContain("pointer-events: none");
+  it("draws the keyboard palette without an entrance", () => {
+    for (const selector of [".palette", ".palette-backdrop"]) {
+      expect(bodiesFor(selector).join(" ")).not.toMatch(/\b(?:animation|transition):/);
+    }
   });
 
   it("the prompter's drop target is instant — §6 does not animate anything during an active drag", () => {
@@ -4162,10 +4165,13 @@ describe("§6 do-NOT-animate list", () => {
     expect(bodiesFor(":root[data-theme-switching] *").join(" ")).toContain("transition: none !important");
   });
 
-  it("prefers-reduced-motion strips every animation and transition, and hides the spinner", () => {
+  it("prefers-reduced-motion stops travel and loops while preserving surface fades", () => {
     const reduced = blockAfter("@media (prefers-reduced-motion: reduce)");
     expect(reduced).toContain("animation: none !important");
     expect(reduced).toContain("transition: none !important");
+    expect(reduced).toContain(".toast:not([data-leaving]) { animation: rl-fade-in");
+    expect(reduced).toContain(".toast[data-leaving] { transition: opacity");
+    expect(reduced).toContain(".panel-body .pane-slot { animation: rl-fade-in");
     expect(reduced).toContain(".spinner { display: none; }");
   });
 
@@ -5295,7 +5301,7 @@ describe("the model picker's light and its fast-mode moment", () => {
     // THE MUTANT: a layer of the light left off the quiet list keeps a core busy in a window nobody is
     // looking at — and under Low power, which is supposed to still it.
     for (const sel of LIGHT) {
-      expect(bodiesFor(sel).join(" "), sel).toMatch(/animation: rl-[a-z]+ var\(--mp-[a-z]+\) [a-z-]+ infinite/);
+      expect(bodiesFor(sel).join(" "), sel).toMatch(/animation: rl-[a-z]+ var\(--mp-[a-z]+\) (?:linear|var\(--ease-fade\)) infinite/);
       expect(bodiesFor(`:root[data-quiet] ${sel}`).join(" "), sel).toContain("animation-play-state: paused");
     }
   });
@@ -5405,14 +5411,14 @@ describe("the machine pane's agent cursors", () => {
   it("moves on the motion rungs the injected cursor mirrors", () => {
     const body = bodiesFor(".machine-cursor").join(" ");
     expect(body).toContain("translate var(--dur-swap) var(--ease-out-strong)");
-    expect(body).toContain("opacity var(--dur-fast) linear");
+    expect(body).toContain("opacity var(--dur-fast) var(--ease-linear)");
     expect(body).toContain("rl-fade-in var(--dur-enter) var(--ease-out-strong)");
     const token = (name: string) => new RegExp(`--${name}:\\s*([^;]+);`).exec(tokensCss)![1]!.trim();
-    expect(token("dur-swap")).toBe(`${AGENT_MOTION.swapMs}ms`);
-    expect(token("dur-fast")).toBe(`${AGENT_MOTION.fastMs}ms`);
-    expect(token("dur-enter")).toBe(`${AGENT_MOTION.enterMs}ms`);
-    expect(token("dur-press")).toBe(`${AGENT_MOTION.pressMs}ms`);
-    expect(token("ease-out-strong")).toBe(AGENT_MOTION.easeOutStrong);
+    expect(LADDER["--dur-swap"]).toBe(AGENT_MOTION.swapMs);
+    expect(LADDER["--dur-fast"]).toBe(AGENT_MOTION.fastMs);
+    expect(LADDER["--dur-enter"]).toBe(AGENT_MOTION.enterMs);
+    expect(LADDER["--dur-press"]).toBe(AGENT_MOTION.pressMs);
+    expect(token("ease-out")).toBe(AGENT_MOTION.easeOutStrong);
   });
 });
 
@@ -5923,7 +5929,7 @@ describe("the drawn caret rests (the 2026-10-12 power audit)", () => {
     for (const a of ["blink", "smooth", "phase", "expand", "rest"]) {
       expect(bodiesFor(`:root[data-caret-animation="${a}"]`).join(" "), a).toMatch(/--caret-motion: rl-caret-\S+ var\(--caret-tempo\) \S+ var\(--caret-blinks\)/);
     }
-    expect(bodiesFor(':root[data-caret-animation="pulse"]').join(" ")).toContain("ease-in-out 4;");
+    expect(bodiesFor(':root[data-caret-animation="pulse"]').join(" ")).toContain("var(--ease-fade) 4;");
   });
 
   it("expands by `scale`, which the compositor runs, never by a clip that repaints every frame", () => {
@@ -5936,7 +5942,7 @@ describe("the drawn caret rests (the 2026-10-12 power audit)", () => {
     expect(bodiesFor(".caret-layer .caret[data-glide]").join(" ")).toMatch(/transition: translate /);
     // A block's character fades while its fill is narrow, and holds still with everything else.
     expect(bodiesFor(':root[data-caret="block"][data-caret-animation="expand"]:not([data-quiet="always"]) .caret-glyph').join(" "))
-      .toContain("animation: rl-caret-glyph-expand var(--caret-tempo) ease-in-out var(--caret-blinks)");
+      .toContain("animation: rl-caret-glyph-expand var(--caret-tempo) var(--ease-fade) var(--caret-blinks)");
     expect(bodiesFor(":root[data-caret-still] .caret-layer .caret-glyph").join(" ")).toContain("animation: none");
   });
 });

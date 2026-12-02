@@ -22,7 +22,7 @@
 .viewer-again, .viewer-run { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: none;
   border-radius: var(--r-sm); corner-shape: var(--corner-sm); background: var(--stripe);
   color: var(--rl-text-bright); font-size: 13px; font-weight: var(--fw-label);
-  transition: background-color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out); }
 .viewer-again:hover, .viewer-run:hover:not(:disabled) { background: var(--rl-hover); }
 .viewer-run { align-self: flex-start; }
 .viewer-run:disabled { color: var(--rl-text-dim); }
@@ -33,7 +33,7 @@
 /* Two lines each, so cards: a tint, no edge. */
 .viewer-apps { display: flex; flex-direction: column; gap: 6px; }
 .viewer-app { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; text-align: left; border: none;
-  border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--stripe); transition: background-color var(--dur-hover) ease; }
+  border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--stripe); transition: background-color var(--dur-hover) var(--ease-out); }
 .viewer-app:hover { background: var(--rl-hover); }
 .viewer-app-name { font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
 .viewer-app-pid { font: 12px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--rl-text-dim); }

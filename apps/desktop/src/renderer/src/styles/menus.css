@@ -75,7 +75,7 @@
 .mention-list { flex: 1; min-height: 0; max-height: min(40vh, 280px); overflow-y: auto; padding: 6px;
   --fade-h: 28px; --fade-top-h: 28px; scroll-padding-block: 28px; }
 .mention-row { display: flex; align-items: center; gap: 8px; min-height: var(--picker-row-h); padding: 0 8px; line-height: 16px; --btn-h: var(--picker-row-h); border-radius: var(--r-md); corner-shape: var(--corner-md);
-  transition: background-color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out); }
 .mention-row[data-active] { background: var(--hover); }
 /* The `@` list's rows (mention-sources.ts): a mark — an app's own icon, a file's type, a skill's
    spark, @Mac's Apple mark — then the name, then the quiet line, Codex's grammar for this list. The

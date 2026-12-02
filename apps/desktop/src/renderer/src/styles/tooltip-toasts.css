@@ -15,7 +15,7 @@
   box-shadow: 0 0 0 var(--hairline-w) var(--tooltip-border), var(--shadow-card-lift);
   font: var(--fw-medium) 12px/16px var(--font-ui); text-wrap: pretty; overflow-wrap: anywhere;
   opacity: 0; visibility: hidden; translate: 0 -2px;
-  transition: opacity var(--dur-press) var(--ease-fade), visibility 0s linear var(--dur-press); }
+  transition: opacity var(--dur-press) var(--ease-fade), visibility 0s var(--ease-linear) var(--dur-press); }
 .tooltip[data-side="above"] { translate: 0 2px; }
 .tooltip[data-side="right"] { translate: -2px 0; }
 .tooltip[data-side="left"] { translate: 2px 0; }
@@ -86,7 +86,7 @@
   height: var(--toast-h); transform: translateY(var(--toast-y)) scale(var(--toast-scale)); transform-origin: 50% 0;
   border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--surface); color: var(--rl-text-bright); box-shadow: var(--shadow-card);
   transition: transform var(--dur-move) var(--spring-smooth), height var(--dur-base) var(--ease-out-strong);
-  animation: rl-toast-rise var(--dur-slow) var(--spring-smooth); }
+  animation: rl-toast-rise var(--dur-enter) var(--spring-smooth); }
 /* The front one floats on the raised stack, as a menu does. The ones tucked behind it take the card's:
    three toasts each casting the raised stack's widest layer pooled into a dark cloud over the corner. */
 .toast[data-front] { box-shadow: var(--shadow-raised); }
@@ -118,8 +118,7 @@
   animation: rl-toast-progress var(--toast-life) linear forwards; }
 .toast[data-paused] .toast-progress { animation-play-state: paused; }
 @keyframes rl-toast-progress { to { transform: scaleX(1); } }
-/* It rises from the window's foot on the spring a surface arrives on, and leaves on a short fade with
-   a little drop — quieter than it came. Reduced motion takes both away, and the line with them. */
-@keyframes rl-toast-rise { from { opacity: 0; translate: 0 calc(100% + 16px); } }
-.toast[data-leaving] { opacity: 0; translate: 0 6px; pointer-events: none;
-  transition: opacity var(--dur-swap) var(--ease-fade), translate var(--dur-swap) var(--ease-fade); }
+@keyframes rl-toast-rise { from { opacity: 0; translate: 0 calc(16px * var(--travel)); } }
+.toast[data-leaving] { opacity: 0; translate: 0 calc(16px * var(--travel)); pointer-events: none;
+  animation: none;
+  transition: opacity var(--dur-exit) var(--ease-fade), translate var(--dur-exit) var(--ease-out); }

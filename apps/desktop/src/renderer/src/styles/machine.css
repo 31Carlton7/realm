@@ -54,7 +54,7 @@
    One value on both faces, the light face's body, because the pill's words are white on it. */
 .machine-cursor { --cursor: var(--rl-accent); --cursor-fill: var(--rl-accent-fill); --cursor-ink: var(--rl-accent-contrast);
   position: absolute; left: 0; top: 0;
-  transition: translate var(--dur-swap) var(--ease-out-strong), opacity var(--dur-fast) linear;
+  transition: translate var(--dur-swap) var(--ease-out-strong), opacity var(--dur-fast) var(--ease-linear);
   animation: rl-fade-in var(--dur-enter) var(--ease-out-strong); }
 .machine-cursor[data-hue] { --cursor-fill: var(--cursor); --cursor-ink: #fff; }
 .machine-cursor[data-hue="violet"] { --cursor: oklch(0.605 0.15 296); }
@@ -105,7 +105,7 @@
      a surface you read and choose from, not a row you count past. */
   padding: 12px 14px 13px; text-align: left; border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   border: 0; background: var(--rl-card); box-shadow: var(--card-lift);
-  transition: background-color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out); }
 .machine-route:hover { background: var(--rl-card-hover); }
 /* Chosen, it wears the accent on its edge and keeps its fill: a wash under the card is the accent used
    as a background, which it is not. */
@@ -131,13 +131,13 @@
 /* The one determinate meter in the pane, and the only place a fraction is real. `booting` draws
    nothing at all rather than an empty bar, which design.md calls a claim in itself. */
 .machine-meter { height: 4px; border-radius: var(--r-xs); background: var(--inset); overflow: hidden; }
-.machine-meter-fill { height: 100%; background: var(--rl-accent); transition: width var(--dur-fast) linear; }
+.machine-meter-fill { height: 100%; background: var(--rl-accent); transition: width var(--dur-fast) var(--ease-linear); }
 /* A list of images is a list of CARDS, not of rows: each carries three lines, and rows separated by
    nothing but a line break read as one block of prose. */
 .machine-guests { display: flex; flex-direction: column; gap: 6px; }
 .machine-guest { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; text-align: left;
   border-radius: var(--r-panel); corner-shape: var(--corner-lg); border: var(--hairline-w) solid var(--rl-line); background: transparent;
-  transition: background-color var(--dur-hover) ease, border-color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out); }
 .machine-guest:hover { background: var(--rl-hover); }
 .machine-guest[data-on] { border-color: var(--rl-accent); background: color-mix(in srgb, var(--rl-accent) 10%, transparent); }
 .machine-guest-name { font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
@@ -147,7 +147,7 @@
 .machine-primary { height: 34px; padding: 0 14px; border: none;
   border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   background: var(--rl-accent-fill); color: var(--rl-accent-contrast); font-size: 13px; font-weight: var(--fw-label);
-  transition: opacity var(--dur-hover) ease, background-color var(--dur-hover) ease; }
+  transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .machine-primary:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--rl-accent-press); }
 .machine-primary:disabled { opacity: 0.6; }
 .machine-bar-meta { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--rl-text-dim); }

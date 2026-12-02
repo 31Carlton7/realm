@@ -87,7 +87,7 @@
 .drive-frame-glow { position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit;
   --pulse-rate: 1800ms;
   box-shadow: inset 0 0 48px -12px var(--rl-accent);
-  animation: rl-drive-pulse var(--pulse-rate) ease-in-out infinite; }
+  animation: rl-drive-pulse var(--pulse-rate) var(--ease-fade) infinite; }
 /* The SLOW rung of the in-flight ping family, not the 0.9s the `driving` dot takes. The dot is
    seven pixels and this is a whole pane, and the reason that difference decides the rate is already
    written down beside the ping. */
@@ -296,7 +296,7 @@
     #000 calc(100% - var(--dissolve-bottom)), transparent);
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--dissolve-top),
     #000 calc(100% - var(--dissolve-bottom)), transparent);
-  transition: --dissolve-top var(--dur-fast) ease, --dissolve-bottom var(--dur-fast) ease;
+  transition: --dissolve-top var(--dur-fast) var(--ease-out), --dissolve-bottom var(--dur-fast) var(--ease-out);
 }
 [data-dissolve~="start"] { --dissolve-top: var(--fade-top-h, 40px); }
 [data-dissolve~="end"] { --dissolve-bottom: var(--fade-h, 68px); }
@@ -331,7 +331,7 @@
     #000 calc(100% - var(--dissolve-end)), transparent);
   -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--dissolve-start),
     #000 calc(100% - var(--dissolve-end)), transparent);
-  transition: --dissolve-start var(--dur-fast) ease, --dissolve-end var(--dur-fast) ease;
+  transition: --dissolve-start var(--dur-fast) var(--ease-out), --dissolve-end var(--dur-fast) var(--ease-out);
 }
 [data-dissolve-x~="start"] { --dissolve-start: var(--fade-w, 28px); }
 [data-dissolve-x~="end"] { --dissolve-end: var(--fade-w, 28px); }
@@ -344,8 +344,8 @@
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--dissolve-top), #000 calc(100% - var(--dissolve-bottom)), transparent),
     linear-gradient(to right, transparent 0, #000 var(--dissolve-start), #000 calc(100% - var(--dissolve-end)), transparent);
   mask-composite: intersect;
-  transition: --dissolve-top var(--dur-fast) ease, --dissolve-bottom var(--dur-fast) ease,
-    --dissolve-start var(--dur-fast) ease, --dissolve-end var(--dur-fast) ease;
+  transition: --dissolve-top var(--dur-fast) var(--ease-out), --dissolve-bottom var(--dur-fast) var(--ease-out),
+    --dissolve-start var(--dur-fast) var(--ease-out), --dissolve-end var(--dur-fast) var(--ease-out);
 }
 
 /* The thumb is held clear of the mask beside the scrollbar rules, where the reasoning about
@@ -407,7 +407,7 @@ a.msg-chip:hover { background: color-mix(in oklab, var(--accent-tint), var(--rl-
    in a quiet log. It keeps its line while hidden, so nothing moves as it appears; the hover lands at
    once and only the release fades. */
 .msg-user-at { padding-right: 2px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-size: 12px; line-height: 16px;
-  color: var(--rl-text-faint); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity var(--dur-hover) ease; }
+  color: var(--rl-text-faint); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
 .msg-user-row:hover .msg-user-at, .msg-user-at:focus-visible { opacity: 1; transition-duration: 0s; }
 /* The goal's own turns: the attribution IS the control that opens them. Right-aligned with the rest
    of the user column, and quiet — it is a label first and a disclosure second. */
@@ -469,7 +469,7 @@ a.msg-chip:hover { background: color-mix(in oklab, var(--accent-tint), var(--rl-
   user-select: none; }
 .selection-action { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px;
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: 12px; color: var(--rl-text-dim);
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .selection-action:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
 /* Quote is the primary, and it says so in WEIGHT and ink rather than in an accent fill: the bar is a
    small surface floating over prose, and a filled accent button on it reads as an alert. The accent
@@ -561,7 +561,7 @@ a.msg-chip:hover { background: color-mix(in oklab, var(--accent-tint), var(--rl-
 button.md-path { font: 12px var(--font-mono); padding: 1px 4px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
   background: var(--stripe); color: inherit; vertical-align: baseline; }
 .md .md-path { text-decoration: none;
-  transition: color var(--dur-hover) ease; }
+  transition: color var(--dur-hover) var(--ease-out); }
 .md .md-path:hover { color: var(--rl-accent); text-decoration: none; }
 .md .md-path:focus-visible { outline: 2px solid color-mix(in srgb, var(--rl-accent) 55%, transparent); outline-offset: 1px; }
 /* A file in the session's checkout, named in the prose (file-links.ts): Codex's file reference — the
@@ -806,7 +806,7 @@ button.md-path { font: 12px var(--font-mono); padding: 1px 4px; border-radius: v
    answer, the brief, what can be done — is part of the same card rather than a panel of its own. */
 .subagent-card { display: flex; flex-direction: column; min-width: 0;
   border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--rl-card); box-shadow: var(--card-lift); color: var(--ink);
-  transition: box-shadow var(--dur-slow) ease; }
+  transition: box-shadow var(--dur-slow) var(--ease-out); }
 .subagent-summary { display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; padding: 10px 12px 11px; text-align: left;
   border: none; border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: transparent; color: inherit; font: inherit; }
 .subagent-summary:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--rl-accent); }
@@ -838,7 +838,7 @@ button.md-path { font: 12px var(--font-mono); padding: 1px 4px; border-radius: v
 /* The agents a child runs inside its own harness, under it. */
 .subagent-inner { list-style: none; margin: -4px 0 0; padding: 0 12px 8px 28px; display: flex; flex-direction: column; gap: 2px; }
 .subagent-inner-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; height: 26px; padding: 0 6px; border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
-  background: transparent; color: var(--ink-2); font: inherit; font-size: 12px; text-align: left; transition: background-color var(--dur-hover) ease; }
+  background: transparent; color: var(--ink-2); font: inherit; font-size: 12px; text-align: left; transition: background-color var(--dur-hover) var(--ease-out); }
 .subagent-inner-row:hover { background: var(--rl-hover); transition: none; }
 .subagent-inner-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .subagent-inner-where { flex: none; color: var(--ink-3); }
@@ -854,7 +854,7 @@ button.md-path { font: 12px var(--font-mono); padding: 1px 4px; border-radius: v
 .subagents-pick { display: inline-flex; align-items: center; gap: 6px; height: 26px; max-width: 100%; padding: 0 9px; border: none;
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: transparent; box-shadow: inset 0 0 0 var(--hairline-w) var(--line-strong);
   font-size: 12px; font-weight: var(--fw-medium); color: var(--ink-2);
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .subagents-pick:hover:not(:disabled) { background: var(--rl-hover); color: var(--ink); transition: none; }
 .subagents-pick[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-ink); box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--rl-accent) 45%, transparent); }
 .subagents-pick > svg { flex: none; }
@@ -902,7 +902,7 @@ button.md-path { font: 12px var(--font-mono); padding: 1px 4px; border-radius: v
    segment is, and its mark keeps the state's shape, so the strip reads without colour. */
 .subagent-switch { flex: none; display: flex; gap: 2px; min-width: 0; padding: 10px 12px 0; overflow-x: auto; scrollbar-width: none; --fade-h: 24px; --fade-top-h: 24px; }
 .subagent-switch-tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; max-width: 200px; height: 28px; padding: 0 10px; border: none;
-  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; transition: background-color var(--dur-hover) ease; }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; transition: background-color var(--dur-hover) var(--ease-out); }
 .subagent-switch-tab:hover { background: var(--rl-hover); color: var(--ink); transition: none; }
 .subagent-switch-tab[aria-selected="true"] { background: var(--rl-active); color: var(--ink); transition: none; }
 .subagent-switch-tab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--rl-accent); }
@@ -1132,7 +1132,7 @@ button.edit-file:hover { background: var(--rl-hover); }
 :root[data-mode="light"] .scroll-track { --tick: var(--overlay-darken-500); }
 .track-tick { position: absolute; left: 0; width: 100%; pointer-events: auto; }
 .track-line { position: absolute; left: var(--track-x); width: 6px; height: 2px; margin-top: -1px; border-radius: var(--r-xs);
-  background: var(--tick); transition: width var(--dur-hover) ease, background-color var(--dur-hover) ease; }
+  background: var(--tick); transition: width var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .scroll-track[data-dense] .track-line { height: 1px; margin-top: -0.5px; }
 .track-tick[data-edited] .track-line::after { content: ""; position: absolute; left: calc(100% + 1px); top: 0;
   width: 2px; height: 100%; border-radius: var(--r-xs); background: inherit; }
@@ -1160,7 +1160,7 @@ button.edit-file:hover { background: var(--rl-hover); }
   display: flex; flex-direction: column; gap: 4px; padding: 10px 12px;
   background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-raised);
   pointer-events: none; opacity: 0; visibility: hidden; translate: -2px 0;
-  transition: opacity var(--dur-press) var(--ease-fade), visibility 0s linear var(--dur-press); }
+  transition: opacity var(--dur-press) var(--ease-fade), visibility 0s var(--ease-linear) var(--dur-press); }
 .track-card[data-open] { opacity: 1; visibility: visible; translate: 0 0; pointer-events: auto;
   transition: opacity var(--dur-fast) var(--ease-out-strong), translate var(--dur-fast) var(--ease-out-strong); }
 .track-card-head { display: flex; align-items: baseline; gap: 12px; }
@@ -1171,7 +1171,7 @@ button.edit-file:hover { background: var(--rl-hover); }
 /* Codex's bookmark: a glyph in the head's corner, quiet until it is pointed at or the turn is saved,
    when the ribbon fills in the accent. Its box overhangs the head row rather than growing it. */
 .track-card-save { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: -4px -7px -4px 0;
-  border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--rl-text-faint); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+  border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--rl-text-faint); transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .track-card-save:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
 .track-card-save[aria-pressed="true"] { color: var(--accent-ink); }
 .track-card-save[aria-pressed="true"] svg * { fill: currentColor; }
@@ -1312,7 +1312,7 @@ button.edit-file:hover { background: var(--rl-hover); }
 .tool-card[data-state="running"] > .tool-row .tool-status { color: var(--ink-2); } /* nothing running-related uses accent */
 /* The state in a word beside the glyph, so it never rests on colour or shape alone. Reserved: it
    keeps its width while the object gives way. */
-.tool-meta { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; animation: rl-fade-in var(--dur-fast) ease; }
+.tool-meta { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; animation: rl-fade-in var(--dur-fast) var(--ease-out); }
 /* A state word is read, not skipped: "Stopped" and a running call's time take the secondary ink, which
    clears 4.5:1 on both faces where the tertiary measured 3.35:1 on dark. */
 .tool-meta[data-tone="quiet"] { color: var(--ink-2); }
@@ -1320,11 +1320,11 @@ button.edit-file:hover { background: var(--rl-hover); }
 .tool-meta[data-tone="danger"] { color: var(--rl-danger); }
 /* Why a call failed, under its row and outside the expander, set from the verb column. */
 .tool-reason { padding: 0 var(--tool-inset) 4px calc(var(--tool-inset) + var(--tool-lead) + 8px); font-size: 12px; line-height: 16px; color: var(--ink-2);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: rl-fade-in var(--dur-fast) ease; }
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: rl-fade-in var(--dur-fast) var(--ease-out); }
 /* Under the verb column (the row's inset, its lead and its gap), with no rule and no fill of its own:
    the panels inside are the surfaces. */
 .tool-body { padding: 6px 0 10px calc(var(--tool-inset) + var(--tool-lead) + 8px); display: flex; flex-direction: column; gap: 8px;
-  opacity: 0; transition: opacity var(--dur-press) ease; }
+  opacity: 0; transition: opacity var(--dur-press) var(--ease-out); }
 /* One panel per call: the panel a fenced block is — the signature curve on the card rung, a fill and
    no ring, a head of what it shows and how to copy it, unruled from the body. */
 .tool-panel { display: flex; flex-direction: column; min-width: 0; border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
@@ -1681,7 +1681,7 @@ button.edit-file:hover { background: var(--rl-hover); }
 .permission-card { border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); padding: 14px; background: var(--surface); box-shadow: var(--card-lift); display: flex; flex-direction: column; gap: 8px; }
 .permission-from { flex: none; }
 .permission-head { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: var(--fw-label); color: var(--ink); }
-.permission-dot { width: 6px; height: 6px; border-radius: var(--r-pill); corner-shape: round; background: var(--rl-warning); flex: none; animation: rl-pulse 0.9s ease-in-out infinite; }
+.permission-dot { width: 6px; height: 6px; border-radius: var(--r-pill); corner-shape: round; background: var(--rl-warning); flex: none; animation: rl-pulse 0.9s var(--ease-fade) infinite; }
 .permission-tool { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .permission-tool code { font: 12px var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-text-dim); }
 .permission-details summary { font-size: 11px; color: var(--rl-text-dim); }
@@ -1808,7 +1808,7 @@ button.edit-file:hover { background: var(--rl-hover); }
 .question-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .question-tile { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 6px; border-radius: var(--r-panel); corner-shape: var(--corner-lg);
   text-align: left; font-size: 13px; color: var(--ink-2);
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .question-tile:hover { background: var(--hover); color: var(--ink); }
 .question-tile[data-selected] { background: var(--hover-2); color: var(--ink); }
 .question-tile[data-picked] { color: var(--ink); }
@@ -1846,7 +1846,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: transparent; color: var(--ink);
   box-shadow: inset 0 0 0 var(--hairline-w) var(--line-strong);
   font-size: 13px; font-weight: var(--fw-medium);
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .question-model-row[data-solo] .question-model-chip { max-width: 100%; }
 .question-model-chip:hover, .question-model-chip[aria-expanded="true"] { background: var(--rl-hover); }
 .question-model-chip > svg { flex: none; }

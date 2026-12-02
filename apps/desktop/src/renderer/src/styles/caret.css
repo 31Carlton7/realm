@@ -27,14 +27,14 @@
    caret as authored: solid, full size. */
 :root[data-caret-animation="blink"] { --caret-motion: rl-caret-blink var(--caret-tempo) step-end var(--caret-blinks);
   --caret-motion-x: var(--caret-motion); --caret-block: rl-caret-block-blink var(--caret-tempo) step-end var(--caret-blinks); }
-:root[data-caret-animation="smooth"] { --caret-motion: rl-caret-smooth var(--caret-tempo) ease-in-out var(--caret-blinks);
-  --caret-motion-x: var(--caret-motion); --caret-block: rl-caret-block-smooth var(--caret-tempo) ease-in-out var(--caret-blinks); }
-:root[data-caret-animation="phase"] { --caret-motion: rl-caret-phase var(--caret-tempo) ease-in-out var(--caret-blinks);
-  --caret-motion-x: var(--caret-motion); --caret-block: rl-caret-block-phase var(--caret-tempo) ease-in-out var(--caret-blinks); }
-:root[data-caret-animation="expand"] { --caret-motion: rl-caret-expand var(--caret-tempo) ease-in-out var(--caret-blinks);
-  --caret-motion-x: rl-caret-expand-x var(--caret-tempo) ease-in-out var(--caret-blinks); --caret-block: rl-caret-block-expand var(--caret-tempo) ease-in-out var(--caret-blinks); }
-:root[data-caret-animation="pulse"] { --caret-motion: rl-caret-pulse calc(var(--caret-tempo) * 2.4) ease-in-out 4;
-  --caret-motion-x: var(--caret-motion); --caret-block: rl-caret-block-pulse calc(var(--caret-tempo) * 2.4) ease-in-out 4; }
+:root[data-caret-animation="smooth"] { --caret-motion: rl-caret-smooth var(--caret-tempo) var(--ease-fade) var(--caret-blinks);
+  --caret-motion-x: var(--caret-motion); --caret-block: rl-caret-block-smooth var(--caret-tempo) var(--ease-fade) var(--caret-blinks); }
+:root[data-caret-animation="phase"] { --caret-motion: rl-caret-phase var(--caret-tempo) var(--ease-fade) var(--caret-blinks);
+  --caret-motion-x: var(--caret-motion); --caret-block: rl-caret-block-phase var(--caret-tempo) var(--ease-fade) var(--caret-blinks); }
+:root[data-caret-animation="expand"] { --caret-motion: rl-caret-expand var(--caret-tempo) var(--ease-fade) var(--caret-blinks);
+  --caret-motion-x: rl-caret-expand-x var(--caret-tempo) var(--ease-fade) var(--caret-blinks); --caret-block: rl-caret-block-expand var(--caret-tempo) var(--ease-fade) var(--caret-blinks); }
+:root[data-caret-animation="pulse"] { --caret-motion: rl-caret-pulse calc(var(--caret-tempo) * 2.4) var(--ease-fade) 4;
+  --caret-motion-x: var(--caret-motion); --caret-block: rl-caret-block-pulse calc(var(--caret-tempo) * 2.4) var(--ease-fade) 4; }
 /* Ten blinks after the caret last moved, then still — the first motion that rested, now what every
    motion above does. */
 :root[data-caret-animation="rest"] { --caret-motion: rl-caret-blink var(--caret-tempo) step-end var(--caret-blinks);
@@ -79,7 +79,7 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
 .caret-glyph { display: none; }
 :root[data-caret="block"] .caret-glyph { display: block; white-space: pre; color: var(--caret-ink); }
 :root[data-caret="block"][data-caret-animation="expand"]:not([data-quiet="always"]) .caret-glyph {
-  animation: rl-caret-glyph-expand var(--caret-tempo) ease-in-out var(--caret-blinks); }
+  animation: rl-caret-glyph-expand var(--caret-tempo) var(--ease-fade) var(--caret-blinks); }
 .caret-layer .caret[data-glide] { transition: translate var(--dur-drag) var(--ease-out-strong), width var(--dur-drag) var(--ease-out-strong), height var(--dur-drag) var(--ease-out-strong); }
 :root[data-caret-still] .caret-layer .caret, :root[data-caret-still] .caret-layer .caret-glyph { animation: none; transition: none; }
 /* Where a plain field is measured: a copy standing exactly on it, invisible and inert. */

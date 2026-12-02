@@ -37,7 +37,7 @@
 /* One line per model. The name is the row's one unbounded item and takes the slack; everything at
    the end is fixed and drawn only when it has something to say. */
 .mp-row { display: flex; align-items: center; gap: 9px; height: var(--picker-row-h); padding: 0 6px 0 8px; --btn-h: var(--picker-row-h); border-radius: var(--r-md); corner-shape: var(--corner-md);
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .mp-row[data-active] { background: var(--hover); }
 .mp-row-mark { flex: none; }
 .mp-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: var(--fw-medium); }
@@ -52,14 +52,14 @@
    the pointer: the lit mark is the route a click or Enter takes, and pressing another runs it there. */
 .mp-ways { display: flex; gap: 2px; padding: 2px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--hover-2); }
 .mp-way { display: grid; place-items: center; width: 24px; height: 20px; padding: 0; border: 0; border-radius: var(--r-xs); corner-shape: round;
-  background: none; transition: background-color var(--dur-hover) ease; }
+  background: none; transition: background-color var(--dur-hover) var(--ease-out); }
 .mp-way:hover { background: var(--hover); }
 .mp-way[aria-pressed="true"] { background: var(--surface); box-shadow: var(--rl-edge); }
 /* The ⌘-digit badge on a favourite. */
 .mp-kbd { flex: none; padding: 1px 5px; border-radius: var(--r-xs); background: var(--hover-2); color: var(--rl-text-faint);
   font-size: 11px; font-family: inherit; letter-spacing: .02em; }
 .mp-star { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
-  background: none; color: var(--rl-text-faint); transition: color var(--dur-hover) ease, background-color var(--dur-hover) ease; }
+  background: none; color: var(--rl-text-faint); transition: color var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .mp-star:hover { background: var(--hover-2); color: var(--rl-text-bright); }
 .mp-star[aria-pressed="true"] { color: var(--rl-accent); }
 /* Hugeicons ships stroke-only glyphs, so "starred" is the same star with its path filled. */
@@ -139,7 +139,7 @@
 .mp-seg { flex: 1; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px;
   --seg-h: 30px; min-height: var(--seg-h); padding: var(--seg-pad); border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--hover); }
 .mp-seg-opt { padding: 3px 2px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); border: 0; background: none; font: inherit;
-  font-size: 11px; color: var(--rl-text-dim); white-space: nowrap; transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+  font-size: 11px; color: var(--rl-text-dim); white-space: nowrap; transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .mp-seg-opt:hover { color: var(--rl-text-bright); }
 .mp-seg-opt[aria-pressed="true"] { background: var(--surface); color: var(--rl-text-bright); box-shadow: var(--rl-edge); }
 /* How the answer runs, as Codex draws it: the bolt at one end, the level by name over the model it is
@@ -154,7 +154,7 @@
 .mp-run-model { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--rl-text-faint); }
 .mp-bolt, .mp-run-reset { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; --btn-h: 28px;
   border-radius: var(--r-sm); corner-shape: var(--corner-sm); background: transparent; color: var(--rl-text-dim);
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .mp-bolt:hover, .mp-run-reset:hover { background: var(--hover); color: var(--rl-text-bright); }
 /* Asked for: the bolt takes the accent the way a pressed segment would, on its own tint. */
 .mp-bolt[aria-pressed="true"] { background: var(--accent-tint); color: var(--rl-accent); }
@@ -228,7 +228,7 @@
   mix-blend-mode: plus-lighter;
   background: radial-gradient(closest-side, oklch(from var(--rl-accent) .98 .02 h / calc(.85 * var(--heat))),
     oklch(from var(--rl-accent) calc(l + .14) calc(c * .8) calc(h - 6) / calc(.5 * var(--heat))) 45%, transparent);
-  animation: rl-core var(--mp-breath) ease-in-out infinite alternate; }
+  animation: rl-core var(--mp-breath) var(--ease-fade) infinite alternate; }
 @keyframes rl-core { from { opacity: .55; transform: scale(.82); } to { opacity: 1; transform: scale(1.05); } }
 /* The knob: the core's glow spilling past it, and a light going round it — the shimmer at the thumb.
    The ring is a conic arc masked to the knob's edge, so it turns as a `transform` and repaints nothing. */
@@ -253,7 +253,7 @@
 /* A white spark on a light chip is the glyph vanishing for the length of it; there it is the accent. */
 :root[data-mode="light"] :is(.model-chip, .mp-run) { --spark: var(--rl-accent); }
 .mp-bolt[data-charge] { animation: rl-bolt-charge var(--mp-moment) var(--ease-out-strong); }
-.mp-bolt[data-charge] svg { animation: rl-bolt-spark var(--mp-moment) ease-out; }
+.mp-bolt[data-charge] svg { animation: rl-bolt-spark var(--mp-moment) var(--ease-out); }
 /* The ring is the outline going out and fading, a line of light rather than a disc of tint. */
 @keyframes rl-bolt-charge {
   0% { transform: scale(1); outline: 1.5px solid oklch(from var(--rl-accent) calc(l + .1) c h / .9); outline-offset: 0; }
@@ -302,7 +302,7 @@
   animation: rl-chip-sweep var(--dur-move) var(--ease-out-strong); }
 .model-chip[data-sweep="max"] :is(.chip-label, .chip-effort), .model-chip[data-sweep="ultra"] :is(.chip-label, .chip-effort) { animation-iteration-count: 2; }
 .model-chip[data-sweep="fast"] :is(.chip-label, .chip-effort) { animation-duration: var(--mp-moment); }
-.model-chip[data-sweep="fast"] .chip-fast { animation: rl-bolt-spark var(--mp-moment) ease-out; }
+.model-chip[data-sweep="fast"] .chip-fast { animation: rl-bolt-spark var(--mp-moment) var(--ease-out); }
 @keyframes rl-chip-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
 
 /* ── Easter eggs: the same light, run hot ──
@@ -319,7 +319,7 @@
     linear-gradient(90deg, transparent 25%, oklch(from var(--rl-accent) calc(l + .1) c calc(h + 30) / calc(.6 * var(--heat))) 50%, transparent 75%); }
 .model-picker[data-eggs] .mp-track-facets { opacity: calc(.8 * var(--heat)); animation-timing-function: steps(6, end); }
 .model-picker[data-eggs] .mp-track[data-effort="max"] .mp-track-fill,
-.model-picker[data-eggs] .mp-track[data-effort="ultra"] .mp-track-fill { animation: eggs-bloom 1.4s ease-in-out infinite alternate; }
+.model-picker[data-eggs] .mp-track[data-effort="ultra"] .mp-track-fill { animation: eggs-bloom 1.4s var(--ease-fade) infinite alternate; }
 @keyframes eggs-bloom {
   from { box-shadow: 0 0 0 0 oklch(from var(--rl-accent) l c h / 0); }
   to { box-shadow: 0 0 14px 1px oklch(from var(--rl-accent) calc(l + .1) c h / .45); }

@@ -98,7 +98,7 @@
 .usage-panel { gap: 16px; }
 /* Refetch keeps the frame: the previous render holds at reduced opacity rather than collapsing to a
    skeleton, so nothing jumps and the reader never loses their place mid-comparison. */
-.usage-panel[data-loading] > * { opacity: .55; transition: opacity var(--dur-fast) ease; }
+.usage-panel[data-loading] > * { opacity: .55; transition: opacity var(--dur-fast) var(--ease-out); }
 
 .usage-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .usage-refresh { margin-left: auto; }
@@ -212,7 +212,7 @@
 /* The bar carries the series colour and nothing else: no stroke. Separation between touching
    segments is the 2px surface gap `stackSegments` subtracts, not a border — a border adds ink that
    is not data. */
-.chart-bar { transition: opacity var(--dur-hover) ease; }
+.chart-bar { transition: opacity var(--dur-hover) var(--ease-out); }
 .chart-crosshair { fill: var(--rl-hover); }
 [data-active] .chart-bar { opacity: 1; }
 .chart-empty { margin: 0; padding: 28px 0; text-align: center; font-size: 12px; color: var(--rl-text-faint); }
@@ -368,7 +368,7 @@
 .budget-thresholds legend { float: left; margin-right: 8px; padding: 0; font-size: 12px; color: var(--rl-text-dim); }
 .budget-threshold { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: 12px;
   color: var(--rl-text-dim); border: var(--hairline-w) solid var(--rl-line); border-radius: var(--r-pill); corner-shape: round;
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .budget-threshold input { position: absolute; opacity: 0; pointer-events: none; }
 .budget-threshold[data-selected] { background: var(--rl-hover); color: var(--rl-text-bright); }
 .budget-threshold:has(input:focus-visible) { outline: 2px solid var(--rl-accent); outline-offset: 1px; }
