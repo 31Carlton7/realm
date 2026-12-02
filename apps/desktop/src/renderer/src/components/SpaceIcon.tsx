@@ -3,6 +3,7 @@ import { parseSpaceIcon } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useMemo } from "react";
 import { useApp } from "../state/store";
+import { ShellGlyph } from "./ShellGlyph";
 
 /**
  * Renders a `Space.icon` string regardless of which of the four sources it names — built-in glyph,
@@ -14,7 +15,7 @@ import { useApp } from "../state/store";
  * that is the actual XSS boundary: a stored SVG is untrusted on the way back out just as much as it
  * was on the way in (see `validateGeneratedSvg` on the server, which is a sanity filter, not this).
  */
-export function SpaceIcon({ icon, size = 16, className }: { icon: string; size?: number; className?: string }) {
+export function SpaceIcon({ icon, size = 16, className, shell = false }: { icon: string; size?: number; className?: string; shell?: boolean }) {
   const ref = parseSpaceIcon(icon);
   // Looked up by id across every profile's fetched library, not just the active space's profile —
   // callers here (sidebar rows, the command palette) render spaces from any profile, and asset ids
@@ -24,6 +25,9 @@ export function SpaceIcon({ icon, size = 16, className }: { icon: string; size?:
   const iconAssets = useApp((s) => s.iconAssets);
   const asset = ref.kind === "asset" ? Object.values(iconAssets).flat().find((a) => a.id === ref.id) : undefined;
 
+  if (shell && ref.kind === "hugeicon" && ref.name === "home-09") {
+    return <ShellGlyph name={ref.name} size={size} className={className} />;
+  }
   if (ref.kind === "hugeicon") return <Icon name={ref.name} size={size} className={className} />;
   if (ref.kind === "emoji") return <span className={className} style={{ fontSize: size, lineHeight: 1 }} role="img" aria-label="icon">{ref.char}</span>;
 

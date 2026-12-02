@@ -1,4 +1,4 @@
-/** Check the built first-run flow at wide and narrow sizes on a scratch home. */
+/** Check the built first-run flow at wide, narrow and short sizes on a scratch home. */
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
@@ -10,42 +10,69 @@ const app = await launchLiveApp({ name: "onboarding", env: {
 }, args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"] });
 const { page } = app;
 const out = process.env.LIVE_OUT ?? os.tmpdir();
+const sizes = [["wide", 1440, 901], ["minimum", 900, 901], ["narrow", 520, 901], ["short", 1440, 520]];
+
+async function checkLayout(size, step) {
+  const geometry = await page.eval(`(() => {
+    const scroller = document.querySelector(".ob-stage, .onboarding-first-session");
+    const action = scroller.querySelector(".ob-controls, .composer-send");
+    const crumb = document.querySelector(".ob-crumb").getBoundingClientRect();
+    const overlap = [...document.querySelectorAll(".onboarding-chrome .tb")].some((button) => {
+      if (!button.getClientRects().length) return false;
+      const { left, right } = button.getBoundingClientRect();
+      return right > crumb.left && left < crumb.right;
+    });
+    const position = scroller.scrollTop;
+    scroller.scrollTop = scroller.scrollHeight;
+    const reachable = action.getBoundingClientRect().bottom <= scroller.getBoundingClientRect().bottom + 1;
+    scroller.scrollTop = position;
+    const dock = scroller.querySelector(".composer-dock");
+    const dockFillsViewport = dock?.getBoundingClientRect().height >= scroller.clientHeight;
+    return { overlap, reachable, dockFillsViewport: !!dockFillsViewport, clipped: scroller.scrollWidth > scroller.clientWidth + 1 };
+  })()`);
+  assert.equal(geometry.overlap, false, `${size} ${step} overlaps the breadcrumb`);
+  assert.equal(geometry.clipped, false, `${size} ${step} scrolls sideways`);
+  assert.equal(geometry.dockFillsViewport, false, `${size} ${step} reports the scroll area as the composer dock`);
+  assert.equal(geometry.reachable, true, `${size} ${step} clips the action even after scrolling`);
+}
 
 try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   for (const step of ["welcome", "agent", "space", "appearance", "extras"]) {
     await waitForSetup(page, step);
-    for (const [size, width] of [["wide", 1200], ["narrow", 520]]) {
-      await page.send("Emulation.setDeviceMetricsOverride", { width, height: 860, deviceScaleFactor: 1, mobile: false });
+    for (const [size, width, height] of sizes) {
+      await page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
       for (const mode of ["light", "dark"]) {
         await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: mode }] });
         await sleep(250);
         const geometry = await page.eval(`(() => {
-          const scroller = document.querySelector(".ob-stage");
-          const footer = document.querySelector(".ob-controls").getBoundingClientRect();
           const art = document.querySelector(".ob-main .onboarding-art img");
           return {
             mode: document.documentElement.dataset.mode,
-            clipped: scroller.scrollWidth > scroller.clientWidth + 1,
-            footerInView: footer.bottom <= innerHeight,
             fullBleed: art.naturalWidth > 0 && getComputedStyle(art).objectFit === "cover",
             focused: document.activeElement?.labels?.[0]?.textContent,
           };
         })()`);
         assert.equal(geometry.mode, mode);
-        assert.equal(geometry.clipped, false, `${size} ${step} scrolls sideways`);
-        assert.equal(geometry.footerInView, true, `${size} ${step} clips the footer`);
+        await checkLayout(size, step);
         assert.equal(geometry.fullBleed, true);
         if (step === "space") assert.equal(geometry.focused, "Space name");
         console.log(await app.screenshot(path.join(out, `onboarding-${step}-${size}-${mode}.png`)));
       }
+    }
+    if (step === "space") {
+      await page.send("Input.insertText", { text: "W".repeat(52) });
     }
     await advanceSetup(page, step);
   }
   await until(() => page.eval(`!!document.querySelector("[data-onboarding-ready] textarea")`), 30_000, "first composer");
   assert.match(await page.eval(`document.querySelector("[data-onboarding-ready] textarea").value`), /first task/);
   assert.equal(await page.eval(`!!document.querySelector(".ob-sidebar") && !document.querySelector(".msg-user")`), true);
-  console.log(await app.screenshot(path.join(out, "onboarding-ready.png")));
+  for (const [size, width, height] of sizes) {
+    await page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await checkLayout(size, "ready");
+    console.log(await app.screenshot(path.join(out, `onboarding-ready-${size}.png`)));
+  }
 } finally {
   await app.stop();
 }

@@ -1,12 +1,6 @@
 
 
-/* ── Sidebar (one step darker than the content ground, behind a 1px divider) ── */
-/* position: relative for the collapsed corner below, which is the only thing in the shell that is
-   placed against the WINDOW rather than flowed. Clipped at the window's own edges, which nothing in it
-   is drawn past: a page rising in (`rl-page-in`, 6px under its place) overran the bottom, the window
-   itself became scrollable for it, and a classic scrollbar took 15px off the whole app for the length
-   of the rise — the page's centred column jumped 7.5px as it went (measured 10-05). `clip`, not
-   `hidden`: it makes no scroller, so nothing sticky inside finds a new one. */
+/* overflow: clip keeps sticky descendants tied to their own scroller. */
 .app { position: relative; display: flex; height: 100%; background: transparent; overflow: clip; }
 /* §5 + Plan 9 W1: the sidebar paints the BUI window ground (--page) over the macOS vibrancy material
    — the app's one adjustable ground, composed in tokens.css so the user's setting and
@@ -97,10 +91,18 @@
   background: var(--sidebar-ground); -webkit-app-region: drag;
 }
 .workspace-frame { position: relative; display: flex; flex: 1; min-width: 0; padding-inline: var(--frame-border); }
+
+/* Back the rim and its corner cutouts without adding alpha under either sheet. */
+.workspace-frame::before {
+  content: ""; position: absolute; inset: var(--frame-top) 0 0;
+  border: var(--frame-border) solid var(--sidebar-ground); border-bottom: 0;
+  border-radius: var(--sq-frame) var(--sq-frame) 0 0; corner-shape: superellipse(var(--sq-k));
+  box-shadow: var(--shadow-frame-ground); clip-path: inset(0); pointer-events: none;
+}
 .workspace-frame::after {
   content: ""; position: absolute; inset: var(--frame-top) 0 0; pointer-events: none; z-index: var(--z-page);
   border: var(--frame-border) solid var(--line-strong); border-bottom: 0;
-  border-radius: var(--r-frame) var(--r-frame) 0 0; corner-shape: var(--corner-frame);
+  border-radius: var(--sq-frame) var(--sq-frame) 0 0; corner-shape: superellipse(var(--sq-k));
   box-shadow: var(--shadow-frame);
 }
 .sidebar::before, .main::before {
@@ -109,19 +111,19 @@
 }
 .sidebar::before {
   background: var(--sidebar-ground); border-right: var(--frame-border) solid var(--line);
-  border-top-left-radius: var(--r-frame); corner-shape: var(--corner-frame);
+  border-top-left-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k));
 }
 :root[data-mode="dark"] .sidebar::before {
   background: linear-gradient(var(--fill-1), var(--fill-1)), var(--sidebar-ground);
 }
 .main { position: relative; }
 .main::before {
-  background: var(--pane-ground); border-top-right-radius: var(--r-frame); corner-shape: var(--corner-frame);
+  background: var(--pane-ground); border-top-right-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k));
 }
-.app[data-sidebar-folded] .main::before { border-top-left-radius: var(--r-frame); }
-.panel[data-top-right]:not([data-tabbed]) > .panel-body, .panel[data-top-right][data-tabbed] > .panel-bar { border-top-right-radius: var(--r-frame); corner-shape: var(--corner-frame); overflow: clip; }
+.app[data-sidebar-folded] .main::before { border-top-left-radius: var(--sq-frame); }
+.panel[data-top-right]:not([data-tabbed]) > .panel-body, .panel[data-top-right][data-tabbed] > .panel-bar { border-top-right-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k)); overflow: clip; }
 .app[data-sidebar-folded] .panel[data-first-leaf]:not([data-tabbed]) > .panel-body,
-.app[data-sidebar-folded] .panel[data-first-leaf][data-tabbed] > .panel-bar { border-top-left-radius: var(--r-frame); corner-shape: var(--corner-frame); overflow: clip; }
+.app[data-sidebar-folded] .panel[data-first-leaf][data-tabbed] > .panel-bar { border-top-left-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k)); overflow: clip; }
 .resize-handle[data-top], .panel-edge { clip-path: inset(var(--frame-top) -4px 0 -4px); }
 /* A page over the panes hides them: its ground is the panes' own see-through sheet, so whatever they
    held would show through it, their bars through the page's clear bar as well. */
@@ -150,7 +152,8 @@ button.sb-space-open:hover { background: var(--fill-2); }
   font: var(--t-weight-semibold) var(--t-read)/var(--t-body-line) var(--font-ui); color: var(--ink); }
 span.sb-space-open { flex: 1; }
 input.sb-space-name { flex: 1; }
-.item-act.sb-space-more { margin-left: auto; margin-right: -6px; width: 28px; height: 28px; color: var(--ink-3); }
+.item-act.sb-space-more { margin-left: auto; width: 16px; height: 16px; color: var(--ink-3); }
+.item-act.sb-space-more::after { inset: -12px; }
 .sb-profile-mark { flex: none; display: grid; place-items: center; }
 .sb-header-actions { flex: none; margin-left: auto; display: flex; align-items: center; gap: 2px; }
 .sb-header .icon-btn[data-dragging] { opacity: .45; }
@@ -217,12 +220,15 @@ input.sb-space-name { flex: 1; }
 .sb-needs, .sb-pinned, .sb-sessions { display: flex; flex-direction: column; }
 .sb-needs, .sb-sessions, .sb-section { gap: 4px; }
 .sb-section-head { display: flex; align-items: flex-end; height: 28px; }
-.sb-section-head > .icon-btn { margin-left: auto; }
+.sb-section-head > .icon-btn { margin-left: auto; opacity: 0; }
+.sb-section-head:hover > .icon-btn { opacity: var(--sb-add-hover-opacity, 1); }
+.sb-section-head:has(> .sb-team-link:hover) { --sb-add-hover-opacity: 0; }
+.sb-section-head:focus-within > .icon-btn { opacity: 1; }
 .sb-section-head > .group-label, .sb-needs > .group-label {
   display: flex; align-items: flex-end; gap: 4px; height: 28px; padding: 0 10px 6px;
   font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3);
 }
-.sb-team-link { border-radius: var(--r-sm); corner-shape: var(--corner-sm); }
+.sb-team-link { border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .group-label.sb-team-link:is(:hover, :focus-visible) { color: var(--ink-2); }
 .sb-team-chevron { opacity: 0; color: var(--ink-3); margin-bottom: 1px; }
 .sb-team-link:is(:hover, :focus-visible) .sb-team-chevron { opacity: 1; }
@@ -248,11 +254,11 @@ input.sb-space-name { flex: 1; }
   --lights-end: 66px; --lead-x: calc(var(--lights-end) + 10px);
   --lead-nav-end: calc(var(--lead-x) + 2 * 28px + 2px + 8px);
   --lead-end: calc(var(--lead-x) + 2 * 28px + 2px + 4px + 28px + 8px); }
-.app-rail { position: relative; z-index: var(--z-local-control); width: var(--rail-w); flex: none; min-height: 0;
-  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: calc(var(--frame-top) + 12px) 0 12px;
-  border-radius: var(--r-float) 0 0 var(--r-float); corner-shape: var(--corner-xl);
-  background: linear-gradient(var(--sidebar-ground), var(--sidebar-ground)) 0 var(--frame-top) / 100% calc(100% - var(--frame-top)) no-repeat;
+.app-rail { position: absolute; inset: var(--frame-top) auto 0 0; z-index: var(--z-local-control); width: var(--rail-w); min-height: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0;
+  background: var(--sidebar-ground);
   -webkit-app-region: drag; }
+.app-rail + .workspace-frame { margin-left: var(--rail-w); }
 .app-rail button { -webkit-app-region: no-drag; }
 /* ── The window's lead (WindowLead) ──
    Back and forward beside the traffic lights, on their line, and the sidebar's toggle after them once
@@ -260,7 +266,7 @@ input.sb-space-name { flex: 1; }
    over a head row still sliding out. Over whatever the row holds under it: above a page (35), under
    every scrim (40 and up). Its buttons opt out of the drag regions the bars under it lay down, and win
    because the lead comes after them in the document. */
-.window-lead { position: fixed; z-index: var(--z-window-chrome); top: 0; left: var(--lead-x); height: var(--frame-top);
+.window-lead { position: absolute; z-index: var(--z-window-chrome); top: 0; left: var(--lead-x); height: var(--frame-top);
   display: flex; align-items: center; gap: 4px; }
 .window-lead button { -webkit-app-region: no-drag; }
 .window-lead > .icon-btn { animation: rl-lead-in var(--dur-fast) var(--ease-out-strong); }
@@ -275,9 +281,10 @@ input.sb-space-name { flex: 1; }
    side panes are out. The bar under it — whichever pane is at the window's top right — leaves it room
    (`data-top-right`, PaneHost), and the bar's action budget follows, since it measures the bar's
    content box. Above the panes' bars in the document, so its button wins their drag regions. */
-.window-trail { position: fixed; z-index: var(--z-window-chrome); top: 0; right: 14px; height: var(--frame-top); display: flex; align-items: center; }
+.window-trail { position: absolute; z-index: var(--z-window-chrome); top: 0; right: 14px; height: var(--frame-top); display: flex; align-items: center; }
 .window-trail button { -webkit-app-region: no-drag; }
-.panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 28px + 2px - var(--frame-border)); }
+.panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px - var(--frame-border)); }
+.app:has(> .window-trail) .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 28px + 2px - var(--frame-border)); }
 /* ── Linux and Windows: the system's window controls (`data-window-controls`, platform.ts) ──
    No traffic lights at the left, so the lead starts at the trail's own 12px in. The system draws its
    minimise, maximise and close over the head row's right end (main/window-chrome.ts), and what sits
@@ -286,7 +293,8 @@ input.sb-space-name { flex: 1; }
 :root[data-window-controls="overlay"] { --lights-end: 2px;
   --controls-w: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px))); }
 :root[data-window-controls="overlay"] .window-trail { right: calc(12px + var(--controls-w)); }
-:root[data-window-controls="overlay"] .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(12px + 28px + 6px + var(--controls-w)); }
+:root[data-window-controls="overlay"] .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + var(--controls-w) - var(--frame-border)); }
+:root[data-window-controls="overlay"] .app:has(> .window-trail) .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 28px + 2px + var(--controls-w) - var(--frame-border)); }
 :root[data-window-controls="overlay"] .media-viewer-head { padding-right: calc(12px + var(--controls-w)); }
 .panel[data-first-leaf] > .panel-bar, .page-overlay-bar { transition: padding-left var(--dur-move) var(--ease-in-out-strong); }
 .app[data-sidebar-collapsed] .panel[data-first-leaf]:not([data-tabbed]) > .panel-bar, .app[data-sidebar-collapsed] .page-overlay-bar {
@@ -295,14 +303,21 @@ input.sb-space-name { flex: 1; }
 .app[data-sidebar-cut] .page-overlay-bar { transition: none; }
 .app[data-sidebar-cut] > .window-lead > .icon-btn { animation: none; }
 .rail-nav { display: flex; gap: 2px; }
-.rail-nav-btn { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
-  color: var(--ink-3); }
-.rail-nav-btn:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); }
+.rail-nav-btn { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+  color: var(--ink-2); }
+:where(.app-rail, .sb-title, .panel-bar, .window-lead, .window-trail, .sb-header) svg [stroke-width], .sb-team-chevron [stroke-width] { stroke-width: 1.5; }
+.rail-nav-btn:hover:not(:disabled) { background: var(--fill-2); box-shadow: var(--shadow-control); }
+:is(.window-lead, .window-trail, .sb-header, .panel[data-window-top]:not([data-tabbed]) > .panel-bar) .icon-btn {
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+}
+:is(.window-lead, .window-trail, .sb-header, .panel[data-window-top]:not([data-tabbed]) > .panel-bar) .icon-btn:hover {
+  box-shadow: var(--shadow-control);
+}
 .rail-group, .rail-foot { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 /* The foot sits at the bottom of the column however tall the window is. */
 .rail-foot { margin-top: auto; }
 .rail-btn { position: relative; overflow: visible; display: grid; place-items: center; width: var(--rail-btn); height: var(--rail-btn);
-  border-radius: var(--r-md); corner-shape: var(--corner-md); color: var(--ink-2); }
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); color: var(--ink-2); }
 .rail-btn:hover { background: var(--fill-2); color: var(--ink); }
 .rail-space[aria-pressed="true"], .rail-profile[aria-current="page"] { background: var(--fill-2); color: var(--ink); }
 .rail-destination:is([aria-pressed="true"], [aria-current="page"]) {
@@ -324,12 +339,13 @@ input.sb-space-name { flex: 1; }
    workspace. The group scrolls on its own when there are more spaces than the window has room for,
    so the foot never moves. */
 .rail-spaces { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px;
-  width: 100%; padding: 2px 0 3px; overflow-y: auto; scrollbar-width: none; }
-.rail-divider { flex: none; width: 20px; height: 1px; margin-bottom: 2px; background: var(--line); }
+  width: 100%; margin-block: -3px; padding-block: 3px; overflow-y: auto; scrollbar-width: none; }
+.rail-divider { flex: none; width: 20px; height: 1px; margin: 2px 0; background: var(--line); }
 .rail-btn { flex: none; }
-.rail-space-tile { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
-  color: white; }
-.rail-space > .sb-badge { top: -3px; right: -3px; color: var(--on-accent); background: var(--orange); box-shadow: none; }
+.rail-space-tile { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+  color: var(--on-media); }
+.rail-space > .sb-badge { top: -3px; right: -3px; color: var(--on-media); background: var(--orange); box-shadow: none;
+  font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); font-variant-numeric: normal; }
 .rail-space[data-drag-over] { box-shadow: var(--shadow-drop-top); }
 /* Another profile has something waiting: the one amber dot, at the avatar's shoulder, ringed in the
    rail's ground so it reads off the picture under it. */
@@ -372,9 +388,9 @@ input.sb-space-name { flex: 1; }
   background-image: linear-gradient(var(--orange-tint), var(--orange-tint));
   box-shadow: var(--shadow-badge-cutout);
 }
-/* The list: one scroller holding Needs you, Pinned, the lens and the spaces, on the column's 16px
+/* The list: one scroller holding Needs you, Pinned, the lens and the spaces, on the column's 12px
    inset. Its edges dissolve (below), and these two depths are the band each end dissolves over. */
-.sb-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: calc(12px + var(--frame-border)) calc(12px + var(--frame-border)) 0 12px;
+.sb-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 12px; margin-top: var(--frame-border); margin-right: var(--frame-border);
   letter-spacing: var(--t-tracking-body);
   --fade-h: 44px;
   /* A shallower top band than the bottom's: it only has to soften a row sliding under the head row,
@@ -393,7 +409,6 @@ input.sb-space-name { flex: 1; }
    scroller's box, so it holds still while the content scrolls beneath it, and it needs no sibling
    element and no reduced-transparency fallback. */
 .space-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; /* hit-target ::afters poke 3px past the rail */ display: flex; flex-direction: column; gap: 4px;
-  padding-bottom: 12px;
   /* A card the list brings into view (a session just made, RecentList) stops clear of the band its
      end dissolves over, as a row does in every other dissolving list. */
   scroll-padding-block: var(--fade-top-h) var(--fade-h); }
@@ -505,11 +520,13 @@ input.sb-space-name { flex: 1; }
 .item:has(.item-act[aria-expanded="true"]) { --item-menu: 1; }
 .item:hover .item-actions { opacity: 1; pointer-events: auto; }
 .item:hover .item-trail { display: none; }
+:is(.sb-sessions, .sb-needs) .item:hover .item-trail:has(.item-status[data-status="waiting_permission"]) { display: flex; }
 .item:hover .item-row { padding-right: 34px; }
 .item[data-actions="2"]:hover .item-row { padding-right: 58px; }
 @container style(--item-focus: 1) or style(--item-confirm: 1) or style(--item-menu: 1) {
   .item .item-actions { opacity: 1; pointer-events: auto; }
   .item .item-trail { display: none; }
+  :is(.sb-sessions, .sb-needs) .item .item-trail:has(.item-status[data-status="waiting_permission"]) { display: flex; }
   .item .item-row { padding-right: 34px; }
   .item[data-actions="2"] .item-row { padding-right: 58px; }
 }
@@ -539,27 +556,31 @@ input.sb-space-name { flex: 1; }
    Every row is the same anatomy — a 16px mark, the title, the state or the age at the far end — so
    teammates and sessions share one column of titles and one of ages. */
 .sb-section { display: flex; flex-direction: column; }
-.sb-list :where(.sb-sessions .sb-row, .sb-needs .item, .sb-teammate) { min-height: 28px; }
+.sb-list :where(.sb-sessions .sb-row, .sb-needs .item, .sb-teammate) { min-height: 28px;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sb-list :where(.sb-sessions .sb-row, .sb-needs .item, .sb-teammate) > .item-row {
   --item-end-padding: 10px;
   align-self: stretch; min-height: 28px; padding: 0 var(--item-end-padding) 0 10px;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
 }
 .sb-session-glyph { color: var(--ink-2); }
 :is(.sb-needs, .sb-section) .item-status[data-status="waiting_permission"] { width: 8px; height: 8px; box-shadow: var(--shadow-sidebar-attention); }
 :is(.sb-needs, .sb-section) .item-status[data-status="waiting_permission"]::after { display: none; }
-.sb-section :is(.item-age, .item-count) { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); }
+.sb-section :is(.item-age, .item-count) { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); font-variant-numeric: normal; }
 .sb-caret { flex: none; width: 12px; display: grid; place-items: center; color: var(--ink-3);
   transition: transform var(--dur-pop) var(--ease-out-strong); }
 .sb-caret[data-open] { transform: rotate(90deg); }
 .sb-space-icon { flex: none; display: grid; place-items: center; width: 24px; height: 24px;
-  color: white; border-radius: var(--r-sm); corner-shape: var(--corner-sm); }
+  color: var(--on-media); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sb-gutter, .sb-lead { flex: none; width: 16px; display: grid; place-items: center; color: var(--ink-3); }
 /* A fan-out's sessions sit one step in, under the fan-out's own title. */
 .sb-fanout-rows .sb-row > .item-row { padding-left: 34px; }
 .sb-sessions .sb-fanout-rows { gap: 4px; }
-/* "Show all" is a line of text on the titles' column, not a row: it cannot be mistaken for a session. */
-.sb-more { margin: 0 0 4px 28px; }
+.sb-more { display: flex; align-items: center; gap: 10px; height: var(--h-sm); padding: 0 10px;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); color: var(--ink-2);
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
+.sb-more::before { content: ""; width: 16px; flex: none; }
 .sb-start { color: var(--ink-3); }
 /* How long ago a row last moved, in the slot its state takes while it has one: quiet, and in figures
    that line up down the column. */

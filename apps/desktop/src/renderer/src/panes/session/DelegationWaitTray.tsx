@@ -53,7 +53,7 @@ function WaitRow({ leadId, member, child, now, onOpen }: {
         <span className="delegation-wait-track" role="progressbar" aria-label={member.title}
           aria-valuenow={checklist?.done} aria-valuemax={checklist?.total}>
           {checklist
-            ? <i style={{ width: `${checklist.done / checklist.total * 100}%` }} />
+            ? <i style={{ width: `${Math.floor(checklist.done * 100 / checklist.total)}%` }} />
             : <i className="delegation-wait-indeterminate" />}
         </span>
       ) : <span className="delegation-wait-track" aria-hidden="true">{state === "done" && <i />}</span>}
@@ -85,16 +85,18 @@ export function DelegationWaitTray({ leadId, group, subagents, onOpen }: {
     <section className="delegation-wait" aria-labelledby={headingId} data-expanded={expanded || undefined}>
       <div className="delegation-wait-head">
         <Spinner size={12} />
-        <strong id={headingId}>Waiting on {delegationGroupSize(group)}</strong>
+        <strong id={headingId}>Waiting on {delegationGroupSize(group.members.length)}</strong>
         <span className="delegation-wait-meta">
           {done} of {group.members.length} done
           <span className="delegation-wait-elapsed" aria-live="off"> · {formatDuration(elapsed)}</span>
         </span>
-        <button type="button" className="delegation-wait-button delegation-wait-toggle" aria-expanded={expanded}
-          aria-controls={membersId} aria-label={expanded ? "Collapse to a pill" : "Expand sub-agents"}
-          title={expanded ? "Collapse to a pill" : "Expand sub-agents"} onClick={() => setExpanded(!expanded)}>
-          <Icon name={expanded ? "chevronDown" : "chevronUp"} size={16} />
-        </button>
+        <span className="delegation-wait-end">
+          <button type="button" className="delegation-wait-button" aria-expanded={expanded}
+            aria-controls={membersId} aria-label={expanded ? "Collapse to a pill" : "Expand sub-agents"}
+            title={expanded ? "Collapse to a pill" : "Expand sub-agents"} onClick={() => setExpanded(!expanded)}>
+            <Icon name={expanded ? "chevronDown" : "chevronUp"} size={16} />
+          </button>
+        </span>
       </div>
       <ul ref={list} className="delegation-wait-members" id={membersId} hidden={!expanded}>
         {expanded && group.members.map((member) => (
