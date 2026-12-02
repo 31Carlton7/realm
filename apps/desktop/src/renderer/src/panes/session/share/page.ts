@@ -367,6 +367,7 @@ function renderBlock(b: Block, nested: readonly ToolNode[], byCall: Map<string, 
     case "error": return `<p class="note" data-tone="bad"><strong>Error</strong> · ${esc(b.message)}</p>`;
     case "handoff": return `<p class="note"><strong>Handed over</strong> from ${esc(b.from)} to ${esc(b.to)} · ${esc(b.note)}</p>`;
     case "compacted": return `<p class="note"><strong>Context compacted</strong>${b.postTokens === undefined ? "" : ` · ${b.preTokens.toLocaleString("en-US")} tokens summarised to ${b.postTokens.toLocaleString("en-US")}`}</p>`;
+    case "design_edit": return `<p class="note">Applied design edit · ${esc(b.label)}</p>`;
     case "context_reset": return `<p class="note"><strong>Context reset</strong> · ${esc(b.note)}</p>`;
     case "access_changed": return `<p class="note"><strong>Access</strong> · ${esc(b.note)}</p>`;
     case "space_made": return `<p class="note"><strong>Space</strong> · ${esc(b.note)}</p>`;

@@ -107,7 +107,7 @@ function fromTools(tools: readonly Extract<Block, { kind: "tool" }>[], cwd: stri
 function frontingCheckpoint(checkpoints: readonly Checkpoint[], sessionId: string, after: number, askedAt: number): Checkpoint | null {
   let best: Checkpoint | null = null;
   for (const c of checkpoints) {
-    if (c.kind !== "turn" || c.sessionId !== sessionId || c.createdAt <= after || c.createdAt > askedAt) continue;
+    if ((c.kind !== "turn" && c.kind !== "design") || c.sessionId !== sessionId || c.createdAt <= after || c.createdAt > askedAt) continue;
     if (!best || c.createdAt > best.createdAt) best = c;
   }
   return best;
@@ -156,7 +156,7 @@ export function turnEdits(blocks: readonly Block[], opts: {
     const c = opts.changes?.[b.ts];
     const fronting = askedAt === null || lastRun === null ? null : frontingCheckpoint(opts.checkpoints ?? [], opts.sessionId, lastRun, askedAt);
     // Measured, or still to be: the newest turn a checkpoint fronted, with no message after it yet.
-    const pending = !c && fronting !== null && i > lastUser;
+    const pending = !c && fronting?.kind === "turn" && i > lastUser;
     if (c) {
       if (c.files.length > 0) cards.set(key, measured(c, asked, opts.cwd ? fromTools(tools, opts.cwd, root).map((f) => f.path) : []));
     } else if (!pending && opts.cwd) {
@@ -172,6 +172,7 @@ export function turnEdits(blocks: readonly Block[], opts: {
 /** What Undo can honestly offer for one turn's card. */
 export type UndoOffer =
   | { kind: "undo"; checkpointId: string }
+  | { kind: "design" }
   /** No checkpoint was taken in front of this turn, or it has since been pruned. Said, not hidden. */
   | { kind: "none"; why: string }
   /** It exists, but restoring it now would take later work with it — the card offers nothing. */
@@ -189,6 +190,7 @@ export function undoOffer(edits: TurnEdits, turns: readonly TurnRecord[], checkp
   if (!edits.checkpointId || !checkpoints) return { kind: "none", why: NONE };
   const at = checkpoints.findIndex((c) => c.id === edits.checkpointId);
   if (at < 0) return { kind: "none", why: "This turn's checkpoint is no longer kept — Realm keeps the newest fifty in each checkout." };
+  if (checkpoints[at]?.kind === "design") return { kind: "design" };
   const quiet = new Set(turns.filter((t) => t.quiet && t.checkpointId).map((t) => t.checkpointId!));
   for (const c of checkpoints.slice(0, at)) {
     if (c.kind !== "turn" || c.sessionId !== sessionId || !quiet.has(c.id)) return { kind: "later" };

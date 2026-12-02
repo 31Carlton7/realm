@@ -269,7 +269,7 @@ export type Environment = z.infer<typeof EnvironmentSchema>;
  *                   protects from pruning.
  * - `manual`      — the user asked for one.
  */
-export const CheckpointKindSchema = z.enum(["turn", "pre-restore", "manual"]);
+export const CheckpointKindSchema = z.enum(["turn", "pre-restore", "manual", "design"]);
 export type CheckpointKind = z.infer<typeof CheckpointKindSchema>;
 
 /**
