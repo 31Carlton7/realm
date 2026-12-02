@@ -316,6 +316,26 @@ describe("the prompter docked under it", () => {
     expect(within(viewerEl()!).getByRole("button", { name: "Logo rework" })).toBeInTheDocument();
   });
 
+  it("names the session that opened it over the one that made the file, and sends there", async () => {
+    // A session's Documents tab opening a Library picture another session made. THE MUTANT: name
+    // and ask the maker — the label reads like the session the person is in, and the turn runs
+    // somewhere they cannot see.
+    bridge([media("/banner/wallpaper.png")]);
+    const { store, api } = await mount([], {
+      sessions: [session("lead", "s1", { title: "Logo rework", cwd: "/work" }), session("other", "s2", { title: "Banner" })],
+      items: { s1: [item("i-lead", "s1", { kind: "session", refId: "lead" })], s2: [item("i-other", "s2", { kind: "session", refId: "other" })] },
+    });
+    await act(() => store.getState().refreshAllSessions());
+    act(() => store.getState().openViewer({ sessionId: "lead", files: [{ path: "/banner/wallpaper.png",
+      from: { sessionId: "other", spaceId: "s2", sessionTitle: "Banner", kind: "output" } }] }));
+    const dialog = await screen.findByRole("dialog", { name: "wallpaper.png" });
+    expect(within(dialog).getByRole("button", { name: "Logo rework" })).toBeInTheDocument();
+    fireEvent.change(prompter(), { target: { value: "Make it warmer" } });
+    fireEvent.keyDown(prompter(), { key: "Enter" });
+    await waitFor(() => expect(api.sent).toHaveLength(1));
+    expect(api.sent[0]!.id).toBe("lead");
+  });
+
   it("draws the answer above the prompter, and only this viewer's part of the session", async () => {
     // THE MUTANT: render the whole transcript. A session of forty turns would bury the one answer.
     const { store } = await openAndAsk({ sessionEvents: { lead: [
