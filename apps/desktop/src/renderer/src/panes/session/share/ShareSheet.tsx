@@ -79,11 +79,11 @@ export function ShareSheet({ sessionId }: { sessionId: string }) {
         {page && <p className="share-sheet-status">{formatAttachmentSize(bytes)}</p>}
         <button type="button" className="btn" onClick={closeSheet}>Cancel</button>
         <button type="button" className="btn primary" disabled={!page || saving} aria-busy={saving || undefined} onClick={() => void save()}>
-          {saving ? <><Spinner size={14} /> Saving…</> : "Save…"}
+          {saving ? <><Spinner size={16} /> Saving…</> : "Save…"}
         </button>
       </>}>
       <p className="sheet-lede">One HTML file that opens in any browser, with everything it shows inside it. Nothing leaves this Mac until you send it.</p>
-      {!ready && !failure && <p className="share-sheet-reading"><Spinner size={14} /> Reading the session…</p>}
+      {!ready && !failure && <p className="share-sheet-reading"><Spinner size={16} /> Reading the session…</p>}
       {ready && (
         <div className="settings-group share-sheet-options">
           {rows.map((r) => (

@@ -219,7 +219,7 @@ function NowRow({ s, owner, title, spaceId, now }: { s: TeammateTaskSession; own
           <span className="status-dot item-status" data-status="waiting_permission" aria-hidden="true" />
         </>
       ) : (
-        <span className="tm-trail"><span className="tm-age">{age(since, now)}</span><Spinner size={14} /></span>
+        <span className="tm-trail"><span className="tm-age">{age(since, now)}</span><Spinner size={12} /></span>
       )}
     </li>
   );

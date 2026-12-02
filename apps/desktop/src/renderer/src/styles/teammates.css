@@ -89,7 +89,6 @@
   background: var(--fill-2); font-size: var(--t-meta); color: var(--ink-2); white-space: nowrap; }
 .tm-outcome[data-kind="failed"] { background: color-mix(in srgb, var(--orange) 12%, transparent); color: var(--orange); }
 .tm-trail { flex: none; min-width: 24px; display: flex; justify-content: flex-end; align-items: center; color: var(--ink-3); }
-/* The spinner is dots, not a stroke: in the faint ink of an age it all but disappears. */
 .tm-trail .spinner { color: var(--ink-2); }
 .tm-sessions .rename { margin-left: calc(var(--tm-depth) * 20px); width: calc(100% - var(--tm-depth) * 20px); }
 .tm-more { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; min-height: 30px; margin-top: 4px; padding: 0 8px;

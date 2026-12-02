@@ -68,7 +68,7 @@ describe("the machine pane is DOM, not a native view", () => {
     expect(download).toContain("aria-valuenow");
     // …and the connecting body has the app's one spinner and no meter at all.
     const screen = pane.slice(pane.indexOf("function Screen"));
-    expect(screen).toContain('className="spinner"');
+    expect(screen.match(/<Spinner size=\{24\} \/>/g)).toHaveLength(2);
     expect(screen).not.toMatch(/progressbar|aria-valuenow|<progress/);
   });
 
