@@ -1379,6 +1379,10 @@ export const migrations: string[] = [
   CREATE INDEX IF NOT EXISTS delegation_follow_ups_group ON delegation_follow_ups(group_id);
   `,
   `
+  ALTER TABLE checkpoints ADD COLUMN design_after TEXT;
+  ALTER TABLE checkpoints ADD COLUMN design_applied INTEGER;
+  `,
+  `
   CREATE TABLE IF NOT EXISTS library_stars (
     profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
     path TEXT NOT NULL,

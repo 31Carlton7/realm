@@ -1,3 +1,4 @@
+import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignRunSchema, DesignVersionSchema } from "./browser-design";
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
@@ -915,6 +916,16 @@ export const Methods = {
    *  it meant. */
   "browsers.update": { params: z.object({ browserId: IdSchema, url: z.string().optional(), title: z.string().optional(), favicon: z.string().optional(),
     failed: z.boolean().optional() }), result: z.object({ ok: z.literal(true) }) },
+  "browsers.designAsk": {
+    params: z.object({ browserId: IdSchema, sessionId: IdSchema, element: DesignElementSchema, prompt: DesignPromptSchema }),
+    result: z.object({ ok: z.literal(true) }),
+  },
+  "browsers.designVersions": { params: z.object({ sessionId: IdSchema }), result: z.array(DesignVersionSchema) },
+  "browsers.designRestore": {
+    params: z.object({ sessionId: IdSchema, direction: DesignDirectionSchema }),
+    result: z.object({ restored: z.boolean() }),
+  },
+  "browsers.designRuns": { params: z.object({}), result: z.array(DesignRunSchema) },
   "browsers.close":  { params: z.object({ browserId: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /**
    * Where a download from this space's panes lands (Plan 23): `<project root>/downloads`, or

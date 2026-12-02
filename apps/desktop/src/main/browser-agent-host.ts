@@ -1,3 +1,4 @@
+import { mapDesignSource, reactCreationFrame } from "./browser-design-source";
 /**
  * The browser agent op executor (Plan 11 W3), Electron-free: everything Electron lives behind the
  * injected `CdpBinding` factory (browser-pane.ts) and the pane-host callbacks. One instance per
@@ -253,6 +254,7 @@ const SCREENSHOT_TIMEOUT_MS = 5_000;
 
 type Attached = {
   binding: CdpBinding;
+  designScripts?: { url: string; maps: Set<string> };
   consoleLines: string[];
   network: Map<string, { method: string; url: string; status?: number; mimeType?: string; failed?: string }>;
   networkOrder: string[];
@@ -469,14 +471,14 @@ export class BrowserAgentHost {
     if (entry.pickGen !== gen) return null;
     await disarmElementPick(entry.binding.send);
     if (ref === null) return null;
-    return this.pickedElement(entry, browserId, ref, entry.pickPoint);
+    return this.pickedElement(entry, browserId, ref, entry.pickPoint, true);
   }
 
   /** A resolved ref → the element a prompt carries. Shared by a pick and by every annotate pin, so the
    *  two are described, clipped and upgraded to a device element in exactly one way. */
-  private async pickedElement(entry: Attached, browserId: string, ref: number, point: PickPoint | null): Promise<BrowserPickedElement | null> {
+  private async pickedElement(entry: Attached, browserId: string, ref: number, point: PickPoint | null, withSource = false): Promise<BrowserPickedElement | null> {
     const state = this.d.pageState(browserId);
-    const picked = await describePick(entry.binding.send, ref).catch(() => null);
+    const picked = await describePick(entry.binding.send, ref, withSource ? (stack) => this.pickedSource(entry, stack) : undefined).catch(() => null);
     if (!picked) return null;
     // url/title come from the webContents rather than from the page's own words. That makes the URL's
     // ORIGIN trustworthy and nothing else about either: `pushState` writes the path, `document.title`
@@ -486,6 +488,21 @@ export class BrowserAgentHost {
     const url = (state?.url ?? "").slice(0, PICK_URL_MAX);
     const base: BrowserPickedElement = { ...picked, url, title: (state?.title ?? "").slice(0, PICK_TITLE_MAX) };
     return (await this.asDeviceElement(base, url, point)) ?? base;
+  }
+
+  private async pickedSource(entry: Attached, stack: string) {
+    const frame = reactCreationFrame(stack);
+    if (!frame || entry.designScripts) return null;
+    const scripts = { url: frame.url, maps: new Set<string>() };
+    entry.designScripts = scripts;
+    try {
+      await entry.binding.send("Debugger.enable");
+      if (scripts.maps.size !== 1) return null;
+      return await mapDesignSource(entry.binding.send, frame, [...scripts.maps][0]!);
+    } finally {
+      await entry.binding.send("Debugger.disable").catch(() => {});
+      delete entry.designScripts;
+    }
   }
 
   /**
@@ -1251,7 +1268,10 @@ export class BrowserAgentHost {
 
   private onCdpEvent(entry: Attached, method: string, rawParams: unknown): void {
     const p = rawParams as Record<string, unknown>;
-    if (method === "Runtime.consoleAPICalled") {
+    if (method === "Debugger.scriptParsed") {
+      const scripts = entry.designScripts;
+      if (scripts && scripts.maps.size < 2 && scripts.url === p.url && typeof p.sourceMapURL === "string" && p.sourceMapURL) scripts.maps.add(p.sourceMapURL);
+    } else if (method === "Runtime.consoleAPICalled") {
       const type = String(p.type ?? "log");
       const args = (p.args as { value?: unknown; description?: string }[] | undefined) ?? [];
       const text = args.map((a) => (a.value !== undefined ? String(a.value) : a.description ?? "")).join(" ");

@@ -73,18 +73,27 @@ function GuidePreview({ entry, seen }: { entry: LibraryBrowseEntry; seen: boolea
       const front = template.content.querySelector(".rg-flashcards .rg-card .rg-front")?.textContent?.trim();
       return front ? { prompt: front, answers: [] } : null;
     }
-    const answers = Array.from(first.querySelectorAll(".rg-options > li"), (choice) => choice.textContent?.trim() ?? "");
-    return { prompt, answers: answers.filter(Boolean).slice(0, 3) };
+    const correct = (first.getAttribute("data-answer") ?? "").toLowerCase().split(",").map((answer) => answer.trim());
+    const answers = Array.from(first.querySelectorAll(".rg-options > li"), (choice, index) => ({
+      text: choice.textContent?.trim() ?? "",
+      correct: correct.includes(String.fromCharCode(97 + index)) || correct.includes(String(index + 1)),
+    }));
+    return { prompt, answers: answers.filter((answer) => answer.text).slice(0, 3) };
   }, [head]);
   const progress = entry.details?.progress;
   const percent = progress == null ? null : Math.round(progress * 100);
   return (
     <div className={question ? "pv pv-guide" : "pv pv-mark pv-guide"}>
       {question ? (
-        <div className="q" aria-hidden="true"><b>{question.prompt}</b>{question.answers.map((answer, index) => <span key={index}>{answer}</span>)}</div>
+        <div className="q" aria-hidden="true">
+          <b>{question.prompt}</b>
+          {question.answers.map((answer, index) => (
+            <span key={index} className={answer.correct ? "ok" : undefined}>{answer.text}</span>
+          ))}
+        </div>
       ) : <Icon name="cap" size={20} />}
       {percent !== null && <div className="bar" role="progressbar" aria-label="Study guide score" aria-valuenow={percent}
-        style={{ "--p": `${percent}%` } as CSSProperties} />}
+        style={{ "--guide-score": `${percent}%` } as CSSProperties} />}
     </div>
   );
 }
@@ -177,7 +186,7 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
           </div>
           <div className="tx">
             <span className="nm">{entry.name}</span>
-            <span className="meta" title={metadata}><Icon name={kind.icon} size={12} /><span className="detail-text">{metadataText}</span></span>
+            <span className="meta" title={typeAndDetail}><Icon name={kind.icon} size={12} /><span className="detail-text">{typeAndDetail}</span></span>
             <div className="ft-line">{maker}{date}</div>
           </div>
         </>

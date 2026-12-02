@@ -95,6 +95,7 @@ export function EditSummary({ edits, undo, onOpen, onReview, onUndo, enter = fal
               Undo<Icon name="undo" size={12} />
             </button>
           )}
+          {undo.kind === "design" && <span className="edit-summary-quiet">Undo in Design mode</span>}
           {undo.kind === "none" && <span className="edit-summary-quiet" title={undo.why}>No checkpoint</span>}
           {onReview && <button type="button" className="btn" onClick={onReview}>Review</button>}
         </span>

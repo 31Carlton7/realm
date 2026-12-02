@@ -17,7 +17,7 @@ it("adds profile-scoped stars to an existing Library and can replay the migratio
     INSERT INTO profiles VALUES ('work', 'Work'), ('personal', 'Personal');
     INSERT INTO library_files VALUES ('old', 'work', '/library/brief.pdf', 'brief.pdf', 'pdf', 42, 'hash', 100);
   `);
-  before.exec("INSERT INTO schema_version VALUES (72, 0)");
+  before.exec("INSERT INTO schema_version VALUES (73, 0)");
   before.close();
 
   const db = openDatabase(path);
@@ -25,7 +25,7 @@ it("adds profile-scoped stars to an existing Library and can replay the migratio
     expect(db.prepare("SELECT path FROM library_files").get()?.path).toBe("/library/brief.pdf");
     expect(db.prepare("SELECT * FROM library_stars").all()).toEqual([]);
     db.exec("INSERT INTO library_stars VALUES ('work', '/library/brief.pdf'), ('personal', '/library/brief.pdf')");
-    db.exec(migrations[72]!);
+    db.exec(migrations[73]!);
     expect(db.prepare("SELECT COUNT(*) AS count FROM library_stars").get()?.count).toBe(2);
     db.exec("DELETE FROM profiles WHERE id = 'personal'");
     expect(db.prepare("SELECT profile_id FROM library_stars").get()?.profile_id).toBe("work");

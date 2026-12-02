@@ -1362,7 +1362,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        Appearance sets and Reduce Transparency and the Mac's Low Power Mode clear. Every one reads the glass tokens
        or a shared lens, so the whole material is one set of numbers. */
     const glass = (sel: string) => sel.startsWith(":root[data-glass] ");
-    const overThumbnail = new Set([".library-items .ft.thumb .play", ".library-items .gi .glass-more", ".library-items .pv .play"]);
+    const overThumbnail = new Set([".library-items .ft.thumb .play", ".library-items .gi .glass-more", ".library-items .pv .play", ".library-items .th > .dur"]);
     expect([...new Set(filtering.filter((sel) => !overPicture(sel) && !glass(sel) && !overThumbnail.has(sel)))].sort()).toEqual([]);
     const glassRules = RULES.filter((r) => partsOf(r).some(glass) && /backdrop-filter:/.test(r.body));
     expect(glassRules.length).toBeGreaterThanOrEqual(5);

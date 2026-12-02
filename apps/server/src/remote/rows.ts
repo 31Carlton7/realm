@@ -230,6 +230,7 @@ export class SessionProjector {
       case "error": return put({ key: `e:${seq}`, seq, kind: "error", text: ev.payload.message, hint: ev.payload.fix?.hint ?? ev.payload.fix?.title ?? null });
       case "handoff": return put({ key: `e:${seq}`, seq, kind: "notice", text: `Handed over from ${ev.payload.from} to ${ev.payload.to}` });
       case "compacted": return put({ key: `e:${seq}`, seq, kind: "notice", text: "Context compacted" });
+      case "design_edit": return put({ key: `e:${seq}`, seq, kind: "notice", text: `Applied design edit · ${ev.payload.label}` });
       case "context_reset": return put({ key: `e:${seq}`, seq, kind: "notice", text: ev.payload.note || "The agent started a fresh context" });
       // The phone tells the line; its Undo is the desktop's, where the person can see what it undoes.
       case "access_changed": return put({ key: `e:${seq}`, seq, kind: "notice", text: ev.payload.note });

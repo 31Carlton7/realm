@@ -150,12 +150,13 @@ describe("the Library's file browser", () => {
     const { api, store } = await mount({ artifacts: [file({ id: "report.md" })] });
     await screen.findByText("report.md");
     expect(store.getState().libraryView).toBe("grid");
-    expect(document.querySelector(".gi")).not.toBeNull();
+    const card = document.querySelector(".gi")!;
+    expect(card.querySelector(".meta")).toHaveTextContent(/^Markdown$/);
+    expect(card.querySelector(".meta")).toHaveAttribute("title", "Markdown");
     fireEvent.click(screen.getByRole("button", { name: "List" }));
     await waitFor(() => expect(document.querySelector(".li.wide")).not.toBeNull());
     expect(document.querySelector(".gi")).toBeNull();
     expect(api.calls).toContain("setSetting:ui.libraryView=list");
-    // The row says what the tile says: the name, where it came from, and when.
     const row = document.querySelector(".li.wide")!;
     expect(row.querySelector(".nm")!.textContent).toBe("report.md");
     expect(within(row as HTMLElement).getByText("from The parser rewrite")).toBeTruthy();
@@ -232,7 +233,7 @@ describe("the Library's file browser", () => {
   });
 
   it("previews a study guide's first question as inert text", async () => {
-    const html = '<section class="rg-quiz"><div class="rg-question"><p>Which limit applies?</p>'
+    const html = '<section class="rg-quiz"><div class="rg-question" data-answer="b"><p>Which limit applies?</p>'
       + '<ol class="rg-options"><li>Per key</li><li>Per route</li><li>Per IP</li></ol>'
       + '<img src="https://example.invalid/preview"><script>throw Error("active guide")</script></div></section>';
     const bytes = new TextEncoder().encode(html);
@@ -240,7 +241,9 @@ describe("the Library's file browser", () => {
     allOnScreen();
     await mount({ artifacts: [file({ id: "limits.guide.html", ext: "html" })] });
     expect(await screen.findByText("Which limit applies?")).toBeTruthy();
-    expect(screen.getByText("Per key")).toBeTruthy();
+    expect(screen.getByText("Per key")).not.toHaveClass("ok");
+    expect(screen.getByText("Per route")).toHaveClass("ok");
+    expect(screen.getByText("Per IP")).not.toHaveClass("ok");
     expect(document.querySelector(".pv-guide :is(img, script)")).toBeNull();
   });
 

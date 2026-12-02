@@ -1,3 +1,4 @@
+import { BrowserInspectionSchema, type BrowserInspection } from "@realm/contracts";
 /**
  * The browser agent's CDP logic (Plan 11 W3), Electron-free and pure over a `CdpSend` function so the
  * mutants that must die here — occlusion dropped, password value leaked, stale-coordinate acts,
@@ -2498,25 +2499,63 @@ const PICK_DETAIL_JS = `function () {
     for (const sib of parent.children) if (sib.localName === node.localName) { total++; if (sib === node) index = total; }
     return total > 1 ? node.localName + ":nth-of-type(" + index + ")" : node.localName;
   };
-  const parts = [];
-  let selector = "";
-  for (let node = this; node && node.nodeType === 1; node = node.parentElement) {
-    const anchor = hook(node);
-    if (anchor && unique(anchor)) { parts.unshift(anchor); selector = parts.join(" > "); break; }
-    parts.unshift(segment(node));
-    selector = parts.join(" > ");
-    if (unique(selector)) break;
+  const pathFor = (element) => {
+    const parts = [];
+    for (let node = element; node && node.nodeType === 1; node = node.parentElement) {
+      const anchor = hook(node);
+      if (anchor && unique(anchor)) return [anchor, ...parts].join(" > ");
+      parts.unshift(segment(node));
+      if (unique(parts.join(" > "))) return parts.join(" > ");
+    }
+    return "";
+  };
+  const selector = pathFor(this);
+  const parents = [];
+  for (let node = this.parentElement; node; node = node.parentElement) {
+    parents.unshift(pathFor(node).slice(0, ${PICK_SELECTOR_MAX}));
+    if (node === document.body) break;
+  }
+  if (parents.length > 100) parents.splice(1, parents.length - 100);
+  const style = getComputedStyle(this);
+  const read = (name) => style.getPropertyValue(name).slice(0, 300);
+  const readSource = (file, line, column) => {
+    if (typeof file !== "string" || !file.trim() || file.length > 1024 || !Number.isSafeInteger(+line) || +line < 1) return null;
+    return { file, line: +line, column: Number.isSafeInteger(+column) && +column > 0 ? +column : null };
+  };
+  let source = readSource(this.getAttribute("data-source-file"), this.getAttribute("data-source-line"), this.getAttribute("data-source-column"));
+  if (!source) {
+    const explicit = this.getAttribute("data-source")?.match(/^(.+?):(\\d+)(?::(\\d+))?$/);
+    if (explicit) source = readSource(explicit[1], explicit[2], explicit[3]);
+  }
+  let debugStack;
+  if (!source) {
+    const reactKey = Object.keys(this).find((k) => k.startsWith("__reactFiber$"));
+    const fiber = reactKey ? this[reactKey] : null;
+    const debug = fiber?._debugSource;
+    if (debug) source = readSource(debug.fileName, debug.lineNumber, debug.columnNumber);
+    if (!source && typeof fiber?._debugStack?.stack === "string") debugStack = fiber._debugStack.stack.slice(0, 4096);
   }
   const box = this.getBoundingClientRect();
   return {
     selector,
+    debugStack,
+    inspection: {
+      parents,
+      source,
+      styles: {
+        type: { family: read("font-family"), size: read("font-size"), weight: read("font-weight"), leading: read("line-height"), tracking: read("letter-spacing") },
+        colour: { ink: read("color"), fill: read("background-color") },
+        spacing: { padding: read("padding"), margin: read("margin") },
+        shape: { radius: read("border-radius"), border: ["top", "right", "bottom", "left"].map((side) => read("border-" + side)) },
+      },
+    },
     text: (this.innerText || this.textContent || "").replace(/\\s+/g, " ").trim(),
     html: this.outerHTML || "",
     rect: { x: box.x, y: box.y, w: box.width, h: box.height },
   };
 }`;
 
-type PickDetail = { selector: string; text: string; html: string; rect: { x: number; y: number; w: number; h: number } };
+type PickDetail = { debugStack?: string; inspection?: BrowserInspection; selector: string; text: string; html: string; rect: { x: number; y: number; w: number; h: number } };
 
 const NO_DETAIL: PickDetail = { selector: "", text: "", html: "", rect: { x: 0, y: 0, w: 0, h: 0 } };
 
@@ -2530,7 +2569,10 @@ async function pickDetail(send: CdpSend, backendNodeId: number): Promise<PickDet
     })) as { result?: { value?: Partial<PickDetail> } };
     const value = result.result?.value;
     if (!value || typeof value !== "object") return NO_DETAIL;
+    const inspection = BrowserInspectionSchema.safeParse(value.inspection);
     return {
+      ...(typeof value.debugStack === "string" ? { debugStack: value.debugStack.slice(0, 4096) } : {}),
+      ...(inspection.success && typeof value.selector === "string" && value.selector.length <= PICK_SELECTOR_MAX ? { inspection: inspection.data } : {}),
       selector: clip(String(value.selector ?? ""), PICK_SELECTOR_MAX),
       text: clip(String(value.text ?? ""), PICK_TEXT_MAX),
       html: clip(String(value.html ?? ""), PICK_HTML_MAX),
@@ -2544,17 +2586,21 @@ async function pickDetail(send: CdpSend, backendNodeId: number): Promise<PickDet
 /** A picked ref → everything the prompt carries about it, minus the url/title only main can vouch
  *  for. AX identity comes from `describeElement` — the same read the permission cards use, so a
  *  picked element and an acted-on element are named the same way. */
-export async function describePick(send: CdpSend, backendNodeId: number): Promise<Omit<BrowserPickedElement, "url" | "title">> {
+export async function describePick(send: CdpSend, backendNodeId: number, resolveSource?: (stack: string) => Promise<BrowserInspection["source"]>): Promise<Omit<BrowserPickedElement, "url" | "title">> {
   const [identity, detail] = await Promise.all([
     describeElement(send, backendNodeId),
     pickDetail(send, backendNodeId).catch(() => NO_DETAIL),
   ]);
+  const { debugStack, ...picked } = detail;
+  if (debugStack && picked.inspection && !picked.inspection.source && resolveSource) {
+    picked.inspection.source = await resolveSource(debugStack).catch(() => null);
+  }
   return {
     ref: backendNodeId,
     tag: clip(identity.tag, PICK_NAME_MAX),
     role: clip(identity.role, PICK_NAME_MAX),
     name: clip(identity.name, PICK_NAME_MAX),
-    ...detail,
+    ...picked,
   };
 }
 
