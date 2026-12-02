@@ -31,7 +31,7 @@ import { useDissolve, useEdgeBlur } from "../../components/ScrollFades";
 import { runLabelFor, type RunLabel } from "./run-label";
 import { formatTokens } from "./SessionUsage";
 import { useEnterTracker } from "./transcript-enter";
-import { TranscriptSummary } from "./TranscriptSummary";
+import { summaryText, TranscriptSummary } from "./TranscriptSummary";
 import { ReportFold } from "../agents-tab/ReportFold";
 import { MoveProgress, moveStepLabel } from "./MoveProgress";
 import { moveFailureReason, moveLeftAsItWas } from "./move-place";
@@ -298,7 +298,7 @@ function TeammateSender({ from, teammates }: { from: { title: string; teammateId
 /** Scrolling message list. Follows the bottom while the reader is near it; otherwise offers a "new messages" pill.
  *  Content lives in a centered 720px `.transcript-col` so messages share rails with the prompter (§4);
  *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
-export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, viewingAgents = false }: {
+export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports }: {
   transcript: TranscriptModel; sessionStatus: SessionStatus; onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => void; visible?: boolean;
   /** Take the turn a usage limit stopped onto another of the agent's accounts. Absent draws no offer. */
   onContinueOn?: (accountId: string) => void;
@@ -335,7 +335,6 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   sessionId?: string | null;
   delegationGroups?: readonly DelegationGroup[];
   subagents?: readonly SessionSubagent[];
-  viewingAgents?: boolean;
   onOpenSubagent?: (childId: string) => void;
   onRetryReports?: (groupId: string) => void;
   /** Hand a plan, or an answer, to other models: the Agents tab, opened with it. Absent in the
@@ -531,6 +530,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     }
     return null;
   }, [settled, sessionId, edits, transcript.blocks, lastAssistantIndex, base]);
+  const waitingOnDelegation = delegationGroups.some((group) => group.status === "waiting");
   const delegationReview = useMemo(() => transcript.blocks.some((block) =>
     block.kind === "delegation_completed" || (block.kind === "tool" && isDelegationLine(block))), [transcript.blocks]);
   /* What the window has just drawn further back is history, not news: it is told to the tracker as
@@ -819,7 +819,6 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     ? { cwd, root: checkout.root, known: touched, onOpen: checkout.onOpen } : undefined), [checkout, cwd, touched]);
 
   const transcriptItems = groupDelegationStarts(groupTranscript(shown, startKey));
-  const viewingStart = viewingAgents ? transcriptItems.findLast((item) => item.kind === "delegation-starts")?.key : undefined;
   const answerActions = (timing?: ReactNode, checkpoint?: string | null) => {
     if (!settled || lastAssistant?.kind !== "assistant" || lastAssistant.streaming) return null;
     const fork = turnEditing?.onFork;
@@ -833,7 +832,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   };
 
   return (
-    <div className="transcript-wrap" ref={wrap} data-delegation-review={delegationReview || undefined}>
+    <div className="transcript-wrap" ref={wrap} data-delegation-review={delegationReview || undefined}
+      data-delegation-waiting={waitingOnDelegation || undefined}>
       {/* Outside the scroller, and that is load-bearing: `.transcript` carries the edge dissolve,
           and a mask applies to everything its element paints. A bar mounted inside would be faded by
           it against the bottom end — the deeper of the two bands — which is measured rather than
@@ -850,13 +850,11 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         )}
         {transcriptItems.map((it, i) => {
           if (it.kind === "delegation-starts") {
-            const viewing = it.key === viewingStart;
             return (
               <details key={it.key} className="delegation-starts">
-                <summary className="delegation-transcript-note" data-viewing={viewing || undefined}>
-                  {viewing && <Icon name="team" size={14} />}
+                <summary className="delegation-transcript-note">
                   Started {delegationGroupSize(it.count)}
-                  {viewing ? <span className="delegation-viewing">Viewing</span> : <Icon name="chevronRight" size={14} />}
+                  <Icon name="chevronRight" size={14} />
                 </summary>
                 {it.rows.map((step) => (
                   <ToolCard key={step.key} block={step.block} sessionStatus={sessionStatus} nested={withEnter(step.nested, isEntering)} />
@@ -897,31 +895,35 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               // footnote to the text. It is also the only arrangement that survives the two
               // degenerate cases — an attachment-only message has no bubble to sit inside, and a long
               // message would otherwise push its own files off the bottom of the card.
-              <div key={key} className="msg-user-row" data-prompt={key} data-enter={enter || undefined} data-from={b.from || b.goal ? "" : undefined}
-                data-scheduled={b.scheduled ? "" : undefined}>
-                {/* A question another session asked is NOT the user's words. Rendering it as a plain
-                    user bubble would have the user believing they typed it — a lie by omission — so
-                    the bubble is attributed and styled apart. The fenced text itself is left exactly
-                    as the peer received it: the user should see what the agent was actually handed. */}
-                {b.from && <span className="msg-user-from">Asked by {b.from.title}</span>}
-                {/* A scheduled run's first message IS the person's words — the task's instructions — so
-                    its bubble stays theirs; it is the clock that sent it, and the line above says so.
-                    The note Realm added for the agent is under the pointer, not in the bubble. */}
-                {b.scheduled && <span className="msg-user-from" title={b.scheduled.note}>{scheduledLine(b.scheduled, b.ts)}</span>}
-                {b.attachments && <UserAttachments attachments={b.attachments} />}
-                {b.tabs && <UserTabs tabs={b.tabs} />}
-                {/* An attachment-only message has no text at all, and an empty bubble would read as a
-                    send that lost its words rather than one that carried only files. */}
-                {b.goal
-                  ? <GoalTurn kind={b.goal} text={b.text} />
-                  : b.text && <UserText text={b.text} mentionIds={mentionIds} refs={b.refs} appIcons={appIcons} />}
-                {b.afterResults && <span className="delegation-transcript-note"><Icon name="clock" size={14} /> Sent during the wait, ran when the results landed</span>}
-                {/* When it was sent, under the bubble — shown to the pointer, and to the keyboard,
-                    which is why it takes focus: a time only a mouse can reveal is one a keyboard
-                    reader never gets. */}
-                <time className="msg-user-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}
-                  aria-label={`Sent ${stampTitle(b.ts)}`} tabIndex={0}>{stampLabel(b.ts, now)}</time>
-              </div>);
+              <Fragment key={key}>
+                <div className="msg-user-row" data-prompt={key} data-enter={enter || undefined} data-from={b.from || b.goal ? "" : undefined}
+                  data-scheduled={b.scheduled ? "" : undefined}>
+                  {/* A question another session asked is NOT the user's words. Rendering it as a plain
+                      user bubble would have the user believing they typed it — a lie by omission — so
+                      the bubble is attributed and styled apart. The fenced text itself is left exactly
+                      as the peer received it: the user should see what the agent was actually handed. */}
+                  {b.from && <span className="msg-user-from">Asked by {b.from.title}</span>}
+                  {/* A scheduled run's first message IS the person's words — the task's instructions — so
+                      its bubble stays theirs; it is the clock that sent it, and the line above says so.
+                      The note Realm added for the agent is under the pointer, not in the bubble. */}
+                  {b.scheduled && <span className="msg-user-from" title={b.scheduled.note}>{scheduledLine(b.scheduled, b.ts)}</span>}
+                  {b.attachments && <UserAttachments attachments={b.attachments} />}
+                  {b.tabs && <UserTabs tabs={b.tabs} />}
+                  {/* An attachment-only message has no text at all, and an empty bubble would read as a
+                      send that lost its words rather than one that carried only files. */}
+                  {b.goal
+                    ? <GoalTurn kind={b.goal} text={b.text} />
+                    : b.text && <UserText text={b.text} mentionIds={mentionIds} refs={b.refs} appIcons={appIcons} />}
+                  {/* When it was sent, under the bubble — shown to the pointer, and to the keyboard,
+                      which is why it takes focus: a time only a mouse can reveal is one a keyboard
+                      reader never gets. */}
+                  <time className="msg-user-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}
+                    aria-label={`Sent ${stampTitle(b.ts)}`} tabIndex={0}>{stampLabel(b.ts, now)}</time>
+                </div>
+                {b.afterResults && <span className="delegation-transcript-note">
+                  <Icon name="clock" size={14} /> Sent during the wait, ran when the results landed
+                </span>}
+              </Fragment>);
             case "assistant": {
               const message = <AssistantMessage key={key} text={b.text} streaming={b.streaming} enter={enter} cwd={cwd}
                 actions={key === lastAssistantKey && !footerKey ? answerActions() : null} onPath={onPath} fileLinks={fileLinks}
@@ -968,6 +970,9 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               const edited = edits?.cards.get(key);
               const measured = transcript.changes?.[b.ts];
               const quiet = !!(sessionId && !b.failed && !b.stopped);
+              const footerSummary = key === footerKey
+                ? transcript.summary?.text.trim() || (!transcript.earlier && summaryText(transcript.blocks, brief?.text)) || edited?.asked
+                : null;
               return <Fragment key={key}>
                 {edited && turnEditing && <EditSummary edits={edited} enter={isEntering(editKey(key))}
                   undo={undoOffer(edited, edits!.turns, turnEditing.checkpoints, turnEditing.sessionId)}
@@ -979,7 +984,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                     <span>{runSummary(b, eggs, packLabels)}</span>
                     <span className="msg-timing-separator" aria-hidden="true">·</span>
                     <time className="msg-run-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}>{stampLabel(b.ts, now)}</time>
-                    {edited?.asked && <span tabIndex={0} title={edited.asked} aria-label={`You asked: ${edited.asked}`}>
+                    {footerSummary && <span tabIndex={0} title={footerSummary} aria-label={footerSummary}>
                       <Icon name="info" size={14} />
                     </span>}
                   </span>, edited?.checkpointId,
@@ -1088,9 +1093,9 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             message in it. Draws nothing while a turn is live, and nothing on a session with nothing
             to count. */}
         {subagents && sessionId && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
-          <DelegationWaitTray key={group.id} inline={viewingAgents} leadId={sessionId} group={group} subagents={subagents} onOpen={onOpenSubagent} />
+          <DelegationWaitTray key={group.id} leadId={sessionId} group={group} subagents={subagents} onOpen={onOpenSubagent} />
         ))}
-        <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />
+        {!footerKey && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
         </TeammateCallsContext.Provider>
         </ToolWaiting.Provider>
         </ToolCwd.Provider>

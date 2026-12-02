@@ -186,14 +186,14 @@ function decorate(html: string, cite: readonly string[]): string {
     head.className = "md-code-head";
     const label = doc.createElement("span");
     label.className = "md-code-lang";
-    label.textContent = lang === "typescript" ? "TypeScript" : lang;
+    label.innerHTML = SOURCE_CODE_HTML;
+    label.append(lang === "typescript" ? "TypeScript" : lang);
     const copy = doc.createElement("button");
     copy.type = "button";
     copy.className = "md-copy tool-copy";
     copy.setAttribute("aria-label", "Copy code");
     copy.title = "Copy";
     copy.innerHTML = COPY_BUTTON_HTML;
-    head.innerHTML = SOURCE_CODE_HTML;
     head.append(label, copy);
     pre.replaceWith(wrap);
     wrap.append(head, pre);

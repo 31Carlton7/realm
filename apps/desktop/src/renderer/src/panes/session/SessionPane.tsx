@@ -29,7 +29,6 @@ import { SessionFilesHost } from "./SessionFiles";
 import { GoalStrip } from "./GoalStrip";
 import { SessionBackdrop } from "./HeroBackdrop";
 import readyArt from "../../assets/onboarding/ready.jpg";
-import { visibleAgentsSession } from "../../state/view-room";
 import { useEarlierAgents, useSessionSubagents } from "./session-subagents";
 import { orchestratorOrder } from "../agents-tab/subagent-state";
 import { useAsSubagent } from "../agents-tab/SubagentViewer";
@@ -270,7 +269,6 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const setParkedPermission = useApp((s) => s.setParkedPermission);
   const openSheet = useApp((s) => s.openSheet);
   const openAgentsTabFor = useApp((s) => s.openAgentsTab);
-  const viewingAgents = useApp((s) => visibleAgentsSession(s) === id);
   const forkFromCheckpoint = useApp((s) => s.forkFromCheckpoint);
   const setSessionOptions = useApp((s) => s.setSessionOptions);
   const setSessionAgent = useApp((s) => s.setSessionAgent);
@@ -676,6 +674,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   // blocks the pane already holds, and a slice beside the transcript could only disagree with it.
   const todos = latestTodos(transcript.blocks);
   const waitingOnGroup = delegationGroups?.some((group) => group.status === "waiting");
+  const lastExchange = transcript.blocks.findLast((block) => block.kind === "user");
+  const repliedAfterResults = lastExchange?.kind === "user" && lastExchange.afterResults;
   const blocked = isBlocked(availability) && status !== "running" && status !== "waiting_permission";
   /* The prompter's `/` commands.
      Built here rather than in Composer for the same reason the prompt hint is: every one of them is
@@ -767,8 +767,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         onExpandPlan={(planId) => openSheet({ kind: "session-plan", sessionId: id, planId })}
         // A plan, or an answer, handed to other models: this session's Agents tab, with it as the work.
         onImplementWith={peek ? undefined : (text) => run(() => openAgentsTabFor(id, { plan: text }))}
-        sessionId={id} brief={brief} report={report} viewingAgents={viewingAgents}
-        delegationGroups={delegationGroups} subagents={peek || blocked || viewingAgents ? subagents : undefined}
+        sessionId={id} brief={brief} report={report}
+        delegationGroups={delegationGroups} subagents={peek || blocked ? subagents : undefined}
         onOpenSubagent={peek ? undefined : (childId) => run(() => openAgentsTabFor(id, { childId }))}
         onRetryReports={peek ? undefined : (groupId) => run(() => retryDelegationReports(id, groupId))}
         mode={sessionModeOf(session.permissionMode)}
@@ -791,7 +791,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         ? <PeekBar spaceName={space?.name ?? "another space"} elsewhere={session.spaceId !== activeSpaceId} onOpen={() => run(() => openPeek())} />
         : install && !ready ? install
         : <DraftedComposer onboardingReady={ready} onboardingInstall={ready ? install : null} session={session} status={status} gitInfo={gitInfo} changes={changes} todos={todos} quote={quote}
-            placeholder={teammate ? `Message ${teammate.name}` : waitingOnGroup ? "Ask anything. The sub-agents keep working." : undefined}
+            placeholder={teammate ? `Message ${teammate.name}` : waitingOnGroup ? "Ask anything. The review keeps running." : repliedAfterResults ? "Reply" : undefined}
             onOpenDiff={() => run(() => openDiff(session.environmentId))}
             attachments={attachments}
             onAttachPick={() => run(() => attachFromPicker(id))}
@@ -811,7 +811,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
               else if (outcome === "full") setRefNote("That is as many sessions as one message can point at.");
               else setRefNote(null);
             }}
-            delegationGroups={delegationGroups} waitSubagents={subagents} viewingAgents={viewingAgents}
+            delegationGroups={delegationGroups} waitSubagents={subagents}
             onOpenSubagent={(childId) => run(() => openAgentsTabFor(id, { childId }))}
             onSend={(text, afterGroupId) => {
               if (afterGroupId || pendingPrompt || status === "running" || status === "waiting_permission") {
@@ -877,7 +877,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             submitKey={submitKey}
             eggs={easterEggs}
             hero={hero} workingSince={visible ? transcript.run?.startedAt ?? null : null} spaceName={space?.name ?? "this space"} spaceIcon={space?.icon} spaceColor={space?.color} place={place}
-            promptHint={waitingOnGroup ? null : hint} usage={transcript.usage} slashCommands={slashCommands}
+            promptHint={waitingOnGroup || repliedAfterResults ? null : hint} usage={transcript.usage} slashCommands={slashCommands}
             packGreetings={packGreetings}
             goalActive={goal?.status === "active"}
             goal={<GoalStrip goal={goal}

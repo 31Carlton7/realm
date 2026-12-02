@@ -5789,10 +5789,10 @@ describe("a picture in the Documents pane", () => {
 });
 
 describe("ink over a picture behind the chat", () => {
-  it("moves quiet text and links toward body ink in both faces, from the theme's own inks", () => {
+  it("moves quiet text and links toward body ink over processed wallpapers in both faces", () => {
     // THE mutants: the move left to one face (a dark theme whose link sits near 4.5:1 keeps no picture),
     // or a step written as a fixed colour, which holds for one theme and not the next.
-    const scope = '.session-pane:has(> .hero-backdrop[data-phase="chat"])';
+    const scope = '.session-pane:has(> canvas.hero-backdrop[data-phase="chat"])';
     expect(bodiesFor(scope).join(" ")).toContain("--ink-2: var(--ink-2-over-picture)");
     expect(bodiesFor(scope).join(" ")).toContain("--chat-link: var(--link-over-picture)");
     expect(bodiesFor(":root").join(" ")).toContain("--ink-2-over-picture: color-mix(in oklab, var(--ink) 50%, var(--ink-2))");

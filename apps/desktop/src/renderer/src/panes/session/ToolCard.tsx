@@ -288,7 +288,7 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
         {block.ranUnasked && state !== "error" && (
           <span className="tool-meta" data-tone="quiet" title="The agent's CLI asked about this call, and Full access allowed it without asking you.">Ran without asking</span>
         )}
-        <Icon name="chevronRight" size={14} className="tool-chevron" />
+        <Icon name="chevronRight" size={12} className="tool-chevron" />
       </button>
       {/* Why it failed, without opening it: that is the thing a reader of a failed call came for. */}
       {reason && <div className="tool-reason" title={block.result!.content}>{reason}</div>}
@@ -469,7 +469,7 @@ export function ToolGroup({ steps, sessionStatus, subagent = false, endsTurn = f
             work.searches,
             work.commands,
             work.unasked,
-          ]).filter(Boolean).map((part, i) => <span key={i}> · {part}</span>)}
+          ]).filter(Boolean).map((part, i) => <span key={i}> <span className="tool-group-separator">·</span> {part}</span>)}
         </span>
         {summary.failed > 0 && (
           <span className="tool-group-failed">
