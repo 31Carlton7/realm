@@ -63,6 +63,17 @@ const toGamma = (value) => value <= 0.0031308 ? 12.92 * value : 1.055 * value **
 const mix = (a, b, amount) => a.map((v, i) => Math.round(v + (b[i] - v) * amount));
 const rgba = (hex) => [1, 3, 5].map((i) => byte(hex, i));
 const withAlpha = (surface, ink, alpha) => mix(rgba(surface), rgba(ink), alpha);
+const luminance = (rgb) => { const [r, g, b] = rgb.map(toLinear); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const contrast = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+const WHITE = [255, 255, 255], BLACK = [0, 0, 0];
+// `color` moved toward `pole` only as far as it takes to read at 4.5:1 against `ground`.
+function solved(color, ground, pole) {
+  for (let amount = 0; amount <= 1; amount += 0.01) {
+    const moved = mix(color, pole, amount);
+    if (contrast(moved, ground) >= 4.6) return moved;
+  }
+  return pole;
+}
 const hex = (rgb) => `#${rgb.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
 
 // The design system's alphas of the ink at each face's default contrast; a theme's contrast scales them.
@@ -82,6 +93,7 @@ function derive(seed, mode) {
   const fills = face.fills.map(laid);
   const mixTint = (color, amount) => hex(mix(rgba(seed.surface), rgba(color), amount));
   const state = (name) => mixTint(STATES[name], dark ? 0.22 : 0.14);
+  const accentFill = solved(rgba(seed.accent), WHITE, BLACK);
   return {
     page: seed.surface,
     canvas: seed.surface,
@@ -91,10 +103,10 @@ function derive(seed, mode) {
     ink2: laid(face.inks[0]),
     ink3: laid(face.inks[1]),
     accent: seed.accent,
-    accentInk: seed.accent,
+    accentInk: hex(solved(rgba(seed.accent), rgba(fills[1]), dark ? WHITE : BLACK)),
     accentTint: mixTint(seed.accent, dark ? 0.2 : 0.1),
-    accentFill: seed.accent,
-    accentFillPress: mixTint(seed.accent, dark ? 0.82 : 0.86),
+    accentFill: hex(accentFill),
+    accentFillPress: hex(mix(accentFill, BLACK, 0.14)),
     dangerFill: dark ? "#d8433e" : "#c6322e",
     green: STATES.green, greenTint: state("green"),
     orange: STATES.orange, orangeTint: state("orange"),

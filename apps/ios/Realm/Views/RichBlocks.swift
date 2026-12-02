@@ -37,6 +37,8 @@ struct BlockPanel<Content: View, Accessory: View>: View {
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Wrapped words can report a pixel more than they were offered, which would widen the column.
+        .keepsToOfferedWidth()
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 0) {
                 accessory
@@ -605,13 +607,12 @@ private struct CompareCell: ViewModifier {
     let edge: VerticalEdge?
 
     func body(content: Content) -> some View {
-        let radius: CGFloat = 10
+        let radius = Radius.small
         content
             .monospacedDigit()
             .frame(minWidth: 96, maxWidth: 180, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, Spacing.eight)
-            .padding(.vertical, Spacing.eight)
+            .padding(Spacing.eight)
             .frame(maxHeight: .infinity, alignment: edge == .top ? .bottomLeading : .topLeading)
             .background {
                 if picked {

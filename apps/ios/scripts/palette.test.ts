@@ -33,6 +33,16 @@ describe("the iPhone palette", () => {
     expect(components(colorSet(files, "LineStrong"), true).alpha).toBe("0.1600");
   });
 
+  it("deepens the accent until a white word reads on its fill", () => {
+    const files = build();
+    const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    for (const dark of [false, true]) {
+      const { red, green, blue } = components(colorSet(files, "AccentFill"), dark);
+      const luminance = 0.2289746 * linear(Number(red)) + 0.6917385 * linear(Number(green)) + 0.0792869 * linear(Number(blue));
+      expect(1.05 / (luminance + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("scales the fills and lines with a theme's contrast", () => {
     const louder = build({ ...SEEDS, light: { ...SEEDS.light, contrast: 90 } });
     expect(components(colorSet(louder, "Line"), false).alpha).toBe("0.1600");

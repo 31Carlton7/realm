@@ -247,6 +247,8 @@ struct WaitingDock: View {
                 .clipShape(shape)
         }
         .background(Fill.card, in: shape)
+        // One shadow, the card's: without the group every pill and word on it casts its own.
+        .compositingGroup()
         .floatingLift()
         .sheet(isPresented: $answering) {
             let stored = model.store.drafts[request.requestId]
