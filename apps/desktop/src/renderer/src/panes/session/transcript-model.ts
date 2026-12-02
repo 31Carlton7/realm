@@ -181,6 +181,9 @@ export type Transcript = {
      *  which is what every engine but `claude` leaves it as — and what the prompter reads as "offer
      *  no switch" rather than as "no". */
     supportsFastMode?: boolean;
+    /** Claude's answer for this session's model: whether it can run Ultra, and whether it is. Both
+     *  undefined until Claude Code has said. */
+    ultracodeAvailable?: boolean; ultracodeApplied?: boolean;
     /** THIS session's own reasoning levels (an ACP `thought_level` option) and the one it started on. */
     efforts?: { id: string; label: string }[]; defaultEffort?: string } | null;
   /** The run in flight: when it started, and the permission-prompt time to take off its clock.
@@ -574,13 +577,20 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
     // `??` and not `||`: `false` is an answer ("this model cannot"), and the switch stays hidden on
     // it just as it does on silence — but it must not be mistaken for "not stated" and re-inherited
     // from the model before it.
+    //
+    // Claude's two answers about Ultra arrive the same way, a `get_settings` round trip late, and are
+    // kept the same way.
     case "init": {
       const sameModel = t.init?.model === e.payload.model;
       const fast = e.payload.supportsFastMode ?? (sameModel ? t.init?.supportsFastMode : undefined);
+      const ultracodeAvailable = e.payload.ultracodeAvailable ?? (sameModel ? t.init?.ultracodeAvailable : undefined);
+      const ultracodeApplied = e.payload.ultracodeApplied ?? (sameModel ? t.init?.ultracodeApplied : undefined);
       return { ...t, init: { model: e.payload.model, tools: e.payload.tools, providerSessionId: e.payload.providerSessionId,
         ...(e.payload.availableModes ? { availableModes: e.payload.availableModes } : {}),
         ...(e.payload.efforts ? { efforts: e.payload.efforts, ...(e.payload.defaultEffort ? { defaultEffort: e.payload.defaultEffort } : {}) } : {}),
-        ...(fast === undefined ? {} : { supportsFastMode: fast }) } };
+        ...(fast === undefined ? {} : { supportsFastMode: fast }),
+        ...(ultracodeAvailable === undefined ? {} : { ultracodeAvailable }),
+        ...(ultracodeApplied === undefined ? {} : { ultracodeApplied }) } };
     }
     case "status": {
       const run = t.run;

@@ -42,6 +42,8 @@ type FakeOpts = {
   models?: { value: string; resolvedModel?: string; supportsFastMode?: boolean; supportsEffort?: boolean; supportedEffortLevels?: string[] }[];
   /** record every `applyFlagSettings` merge (the mid-session fast-mode path). */
   flagSettings?: Record<string, unknown>[];
+  /** what `getSettings()` answers under `applied`, asked afresh each time; omitted means the control request is declined. */
+  applied?: () => Record<string, unknown>;
   /** answer this many prompts with the fixture's turn instead of only the first (multi-turn assertions) */
   turns?: number;
   /** what `getContextUsage()` answers; omitted means the control request is declined (a CLI may). */
@@ -103,6 +105,10 @@ function fakeQuery(opts: FakeOpts, calls: string[] = []) {
         return opts.models;
       },
       applyFlagSettings: async (settings: Record<string, unknown>) => { opts.flagSettings?.push(settings); },
+      getSettings: async () => {
+        if (!opts.applied) throw new Error("control request declined");
+        return { applied: opts.applied() };
+      },
       ...(opts.planLimits ? { usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: opts.planLimits } : {}),
       getContextUsage: async (o?: unknown) => {
         opts.contextUsageCalls?.push(o);
@@ -1026,7 +1032,103 @@ describe("ClaudeAdapter", () => {
         await h.setOptions({ effort: "minimal" });
         await h.setOptions({ model: "claude-sonnet-5" });
         await h.dispose(); await c;
-        expect(flagSettings).toEqual([{ effortLevel: "low" }, { effortLevel: null }]);
+        expect(flagSettings).toEqual([{ effortLevel: "low", ultracode: false }, { effortLevel: null, ultracode: false }]);
+      });
+
+      describe("Ultra", () => {
+        /* Ultra is Max with the session setting `ultracode` on. Measured on CLI 2.1.333: a level sent
+           without the key turns ultracode off, and `get_settings` reports under `applied` whether the
+           session's model can run it (`ultracodeAvailable`) and whether it is on (`ultracode`). */
+        type Ultra = { ultracodeAvailable?: boolean; ultracodeApplied?: boolean };
+        const ultraSaid = (evs: SessionEvent[]): Ultra[] => evs.flatMap((e) => (e.type === "init" && e.payload.ultracodeAvailable !== undefined
+          ? [{ ultracodeAvailable: e.payload.ultracodeAvailable, ultracodeApplied: e.payload.ultracodeApplied }] : []));
+        const settled = () => new Promise((r) => setTimeout(r, 20));
+
+        it("starts an Ultra session at max with ultracode in the flag layer, and a plain one with neither", async () => {
+          const captureOptions: Record<string, unknown>[] = [];
+          for (const effort of ["ultra", "max"]) {
+            const a = new ClaudeAdapter({ query: fakeQuery({ hang: true, captureOptions }) as never });
+            const h = a.start({ cwd: "/tmp", mcpServers: [], effort });
+            const c = collectUntil(h.events, () => false);
+            await h.send({ text: "hi", attachments: [] });
+            await h.dispose(); await c;
+          }
+          expect(captureOptions[0]!.effort).toBe("max");
+          expect(captureOptions[0]!.settings).toEqual({ ultracode: true });
+          expect(captureOptions[1]!.effort).toBe("max");
+          expect("settings" in captureOptions[1]!).toBe(false);
+        });
+
+        it("sends ultracode with every level: on going into Ultra, off on leaving it and on any other change", async () => {
+          // THE MUTANT: send the level alone, and Ultra is plain Max: nothing ever turns ultracode on.
+          const flagSettings: Record<string, unknown>[] = [];
+          const a = new ClaudeAdapter({ query: fakeQuery({ hang: true, flagSettings }) as never });
+          const h = a.start({ cwd: "/tmp", mcpServers: [] });
+          const c = collectUntil(h.events, () => false);
+          await h.send({ text: "hi", attachments: [] });
+          for (const effort of ["ultra", "xhigh", "low", "ultra", null]) await h.setOptions({ effort });
+          await h.dispose(); await c;
+          expect(flagSettings).toEqual([
+            { effortLevel: "max", ultracode: true }, { effortLevel: "xhigh", ultracode: false }, { effortLevel: "low", ultracode: false },
+            { effortLevel: "max", ultracode: true }, { effortLevel: null, ultracode: false },
+          ]);
+        });
+
+        it("restates init with what the CLI applied, after the handshake and after every model or level change", async () => {
+          let applied: Record<string, unknown> = { ultracode: false, ultracodeRequested: false, ultracodeAvailable: true };
+          let reads = 0;
+          const a = new ClaudeAdapter({ query: fakeQuery({ hang: true, applied: () => { reads++; return applied; } }) as never });
+          const h = a.start({ cwd: "/tmp", mcpServers: [] });
+          const seen: SessionEvent[] = [];
+          const c = collectUntil(h.events, () => false, (e) => seen.push(e));
+          await h.send({ text: "hi", attachments: [] });
+          await vi.waitFor(() => expect(ultraSaid(seen)).toEqual([{ ultracodeAvailable: true, ultracodeApplied: false }]));
+          // The whole record again, as fast mode's answer is: the same model, tools and session.
+          const first = seen.find((e) => e.type === "init")!, restated = seen.filter((e) => e.type === "init").at(-1)!;
+          expect(restated.payload).toEqual({ ...first.payload, ultracodeAvailable: true, ultracodeApplied: false });
+
+          applied = { ultracode: true, ultracodeRequested: true, ultracodeAvailable: true };
+          await h.setOptions({ effort: "ultra" });
+          await vi.waitFor(() => expect(ultraSaid(seen).at(-1)).toEqual({ ultracodeAvailable: true, ultracodeApplied: true }));
+
+          // Moved to a model that cannot run it: the CLI keeps the request and applies nothing. What it
+          // applied is what is said. THE MUTANT: read `ultracodeRequested`, and this session reads as
+          // running Ultra on a model that is running Max.
+          applied = { ultracode: false, ultracodeRequested: true, ultracodeAvailable: false };
+          await h.setOptions({ model: "claude-haiku-4-5" });
+          await vi.waitFor(() => expect(ultraSaid(seen).at(-1)).toEqual({ ultracodeAvailable: false, ultracodeApplied: false }));
+
+          // And back: it resumes with no second request from Realm.
+          applied = { ultracode: true, ultracodeRequested: true, ultracodeAvailable: true };
+          await h.setOptions({ model: "claude-opus-5-5" });
+          await vi.waitFor(() => expect(ultraSaid(seen).at(-1)).toEqual({ ultracodeAvailable: true, ultracodeApplied: true }));
+          expect(ultraSaid(seen)).toHaveLength(4);
+
+          // An answer that repeats the last one is read and not said again; nothing else asks.
+          const before = reads;
+          await h.setOptions({ model: "claude-fable-5-2" });
+          await h.setOptions({ fastMode: true });
+          await h.setOptions({ permissionMode: "acceptEdits" });
+          await settled();
+          expect(reads).toBe(before + 1);
+          expect(ultraSaid(seen)).toHaveLength(4);
+          await h.dispose(); await c;
+        });
+
+        it("says nothing about Ultra when the CLI declines, or answers without the two facts", async () => {
+          for (const applied of [undefined, () => ({ effort: "max" }), () => ({ ultracodeAvailable: true })]) {
+            const a = new ClaudeAdapter({ query: fakeQuery({ hang: true, ...(applied ? { applied } : {}) }) as never });
+            const h = a.start({ cwd: "/tmp", mcpServers: [] });
+            const seen: SessionEvent[] = [];
+            const c = collectUntil(h.events, () => false, (e) => seen.push(e));
+            await h.send({ text: "hi", attachments: [] });
+            await h.setOptions({ effort: "ultra" });
+            await settled();
+            await h.dispose(); await c;
+            expect(ultraSaid(seen)).toEqual([]);
+            expect(seen.filter((e) => e.type === "init")).toHaveLength(1);
+          }
+        });
       });
 
       it("files each listed model's own levels, an explicit none included", () => {

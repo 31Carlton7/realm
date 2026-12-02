@@ -77,7 +77,9 @@ export class FakeAdapter implements AgentAdapter {
 
   async probe(): Promise<ProbeResult> { return { kind: this.kind, available: true, version: "fake", loggedIn: true, reason: null }; }
 
-  start(opts: StartOptions): AgentHandle {
+  /** `ultracode` makes the session answer as Claude Code does about Ultra: whether the model in force
+   *  can run it, and whether it is applied, restated with the handshake whenever either could move. */
+  start(opts: StartOptions, ultracode?: (model: string | null) => boolean): AgentHandle {
     const q = new AsyncQueue<SessionEvent>();
     const pending = new Map<string, (d: PermissionDecision) => void>();
     const asks = new Map<string, AskCard>();
@@ -93,13 +95,19 @@ export class FakeAdapter implements AgentAdapter {
     // Made on first use, and once: the gateway keeps one MCP session per Realm session.
     const entry = opts.mcpServers.find((m) => m.transport === "http" || m.transport === "sse");
     const gateway = entry && entry.transport !== "stdio" ? gatewayClient({ url: entry.url, headers: entry.headers }) : null;
-    q.push(sessionEvent("init", {
+    const init = {
       // A continued resume keeps the id it was handed, as a real adapter does; anything else is a
       // fresh conversation with a fresh id.
       providerSessionId: resumeOutcome === "continued" && opts.resume ? opts.resume : `fake-${newId()}`,
       model: opts.model ?? "fake", tools: ["Bash", "Read"], cwd: opts.cwd,
-      ...(resumeOutcome ? { resumeRequested: true, resumeOutcome } : {}),
-    }));
+    };
+    let model = opts.model ?? null;
+    let ultraAsked = opts.effort === "ultra";
+    const ultra = () => {
+      const available = ultracode?.(model);
+      return available === undefined ? {} : { ultracodeAvailable: available, ultracodeApplied: available && ultraAsked };
+    };
+    q.push(sessionEvent("init", { ...init, ...(resumeOutcome ? { resumeRequested: true, resumeOutcome } : {}), ...ultra() }));
     q.push(sessionEvent("status", { status: "idle" }));
 
     const resolvePermission = (requestId: string, decision: PermissionDecision, answers?: AskAnswers) => {
@@ -245,6 +253,9 @@ export class FakeAdapter implements AgentAdapter {
         // Said for live checks, which have no other way to see what reached the engine.
         opts.onLog?.(`setOptions ${JSON.stringify(o)}`);
         if (o.permissionMode !== undefined) mode = o.permissionMode;
+        if (o.model !== undefined) model = o.model;
+        if (o.effort !== undefined) ultraAsked = o.effort === "ultra";
+        if (ultracode && (o.model !== undefined || o.effort !== undefined)) q.push(sessionEvent("init", { ...init, ...ultra() }));
       },
       dispose: async () => {
         if (disposed) return;
@@ -298,12 +309,13 @@ function applyEdit(cwd: string, name: string, input: Record<string, unknown>): s
  * The scripted adapter answering to a real agent's name — for a live check that has to show work
  * handed ACROSS harnesses, where a sub-agent on the real Codex would be a billed turn. It probes as
  * `kind`, reporting `models` as that harness's catalog (null: let the curated list stand, as Claude's
- * does), and every session it starts runs the fake's own script.
+ * does), and every session it starts runs the fake's own script. `ultracode` says which models can
+ * run Ultra, for standing in for Claude.
  */
-export function fakeStandIn(fake: FakeAdapter, kind: AgentKind, models: AgentModel[] | null): AgentAdapter {
+export function fakeStandIn(fake: FakeAdapter, kind: AgentKind, models: AgentModel[] | null, ultracode?: (model: string | null) => boolean): AgentAdapter {
   return {
     kind,
     probe: async () => ({ kind, available: true, version: "fake", loggedIn: true, reason: null, models }),
-    start: (opts) => fake.start(opts),
+    start: (opts) => fake.start(opts, ultracode),
   };
 }
