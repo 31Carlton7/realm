@@ -149,7 +149,7 @@ describe("asking about the file", () => {
     await store.getState().sendFromViewer("What is this?");
     const made = api.calls.filter((c) => c.startsWith("createSession:"));
     expect(made).toHaveLength(1);
-    const sid = viewer(store).sessionId!;
+    const sid = viewer(store).started!;
     expect(store.getState().sessions[sid]?.spaceId).toBe("s2");
     expect(api.calls).toContain("listItems:s2"); // its row, for the sidebar
     await store.getState().sendFromViewer("And again?");
@@ -163,7 +163,7 @@ describe("asking about the file", () => {
     store.getState().pickViewerAgent("codex", "gpt-6-luna");
     await store.getState().sendFromViewer("hi");
     expect(api.calls).toContain("createSession:codex");
-    expect(store.getState().sessions[viewer(store).sessionId!]?.model).toBe("gpt-6-luna");
+    expect(store.getState().sessions[viewer(store).started!]?.model).toBe("gpt-6-luna");
   });
 
   it("asks the session that opened it about a file another session made, and closes back onto it", async () => {
@@ -242,11 +242,12 @@ describe("the exchange's own part of the transcript", () => {
     expect(found).not.toContain("/tmp/failed.png");
   });
 
-  it("asks a file's own session while it can be reached, and the viewer's otherwise", () => {
-    const reach = (id: string) => id === "lead" || id === "made";
+  it("asks the session that opened it, then the file's own, then the one a first send made", () => {
+    const reach = (id: string) => id === "lead" || id === "opener" || id === "made";
     const from = { sessionId: "lead", spaceId: "s1", sessionTitle: "", kind: "output" as const };
-    expect(ownerOf({ sessionId: "made" }, { path: "/a", from }, reach)).toBe("lead");
-    expect(ownerOf({ sessionId: "made" }, { path: "/a", from: { ...from, sessionId: "gone" } }, reach)).toBe("made");
-    expect(ownerOf({ sessionId: null }, { path: "/a" }, reach)).toBeNull();
+    expect(ownerOf({ sessionId: "opener", started: "made" }, { path: "/a", from }, reach)).toBe("opener");
+    expect(ownerOf({ sessionId: "gone", started: "made" }, { path: "/a", from }, reach)).toBe("lead");
+    expect(ownerOf({ sessionId: null, started: "made" }, { path: "/a", from: { ...from, sessionId: "gone" } }, reach)).toBe("made");
+    expect(ownerOf({ sessionId: null, started: null }, { path: "/a" }, reach)).toBeNull();
   });
 });

@@ -56,10 +56,10 @@ export type OpenViewerInput = {
   files: readonly ViewerFile[];
   index?: number;
   /**
-   * The session the media came from: the owner of the prompter docked under it. Its agent made the
-   * file, or was handed it, so it knows what the file is for — a request to change one detail of a
-   * picture is a request about the work that made it. A file's own provenance, where it has one,
-   * names its session instead.
+   * The session the viewer was opened from: the owner of the prompter docked under it, even for a
+   * file another session made. It is the session on screen behind the viewer, so a question asked
+   * here is one the person sees land when the viewer closes. A file's own provenance names its
+   * session only when no session opened the viewer — the Library, a documents pane of its own.
    */
   sessionId?: string | null;
   /** Where a session is made on the first send when there is none to ask — a Library file whose
@@ -76,9 +76,11 @@ export type ViewerState = {
   look: number;
   files: ViewerFile[];
   index: number;
-  /** The owner of every file without provenance of its own — and, once the viewer has made one, of
-   *  every file whose own session is gone. */
+  /** The session the viewer was opened from, which every question goes to while it can be reached. */
   sessionId: string | null;
+  /** The session a first send made, with nobody to ask: the owner from then on of every file whose
+   *  own session is gone. */
+  started: string | null;
   spaceId: string | null;
   /**
    * Where this viewer's own exchange begins in its session's transcript, or null before its first
@@ -108,14 +110,13 @@ export type ViewerState = {
 export const VIEWER_SLOT = "media-viewer";
 
 /**
- * Whom the prompter asks about `file`: the session it came from while that can still be reached, and
- * otherwise the viewer's own — the session the surface that opened it belongs to, or the one a first
- * send made. Null is nobody yet: the next send makes a session.
+ * Whom the prompter asks about `file`, the first of these that can still be reached: the session the
+ * viewer was opened from, the session that made the file, the session a first send made. Null is
+ * nobody yet: the next send makes a session.
  */
-export function ownerOf(v: Pick<ViewerState, "sessionId">, file: ViewerFile | undefined, reachable: (sessionId: string) => boolean): string | null {
-  const own = file?.from?.sessionId;
-  if (own && reachable(own)) return own;
-  return v.sessionId && reachable(v.sessionId) ? v.sessionId : null;
+export function ownerOf(v: Pick<ViewerState, "sessionId" | "started">, file: ViewerFile | undefined, reachable: (sessionId: string) => boolean): string | null {
+  for (const id of [v.sessionId, file?.from?.sessionId, v.started]) if (id && reachable(id)) return id;
+  return null;
 }
 
 /** Where this viewer's exchange starts in `blocks`: the first user message at or after `from`, sent

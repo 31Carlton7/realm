@@ -15,11 +15,11 @@ const NOOP = () => {};
 
 /**
  * The prompter docked under the viewer, and the exchange it has had — a quick chat about the file on
- * show, in the session the file came from.
+ * show, in the session the viewer was opened from, or with none, the session the file came from.
  *
- * In that session and not in a side thread, because that is where the file's context is: the agent
- * that made the picture knows what it is for, and "make the sky warmer" is a request about the work
- * that made it. So the question and its answer are ordinary turns of that session, kept in its
+ * In that session and not in a side thread, because that is where the file's context is: it is the
+ * session on screen behind the viewer, so closing the viewer shows the question and its answer, and
+ * "make the sky warmer" is a request about the work in hand. So the question and its answer are ordinary turns of that session, kept in its
  * transcript where the file's history already is, and the viewer draws only its own part of them —
  * from the first message it sent — above its prompter. The file goes with every message, as an
  * attachment through the prompter's own wire, until it is taken off.
@@ -163,8 +163,9 @@ export function ViewerChat({ viewer, file, size, onSettled }: {
           // until it goes out there is nothing of this exchange's to draw.
           <p className="media-viewer-waiting">{owner ? `Your question goes to ${owner.title} when the turn it is on ends.` : "Your question goes out when the current turn ends."}</p>
         )}
-        {/* Where the question goes, which is what decides what the next send means: the session the
-            file came from — a way into it, too — or, with none, the session a send will start. */}
+        {/* Where the question goes, which is what decides what the next send means: the session that
+            opened the viewer or made the file — a way into it, too — or, with none, the session a send
+            will start. */}
         <div className="media-viewer-owner">
           <Icon name={AGENT_META[kind].icon} size={12} colored className="media-viewer-owner-mark" />
           {owner ? (
