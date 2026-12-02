@@ -109,7 +109,7 @@ struct PaneRow: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: icon * 0.8, height: icon * 0.8)
-                        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: icon * Radius.appIconScale, style: .continuous))
                 } else {
                     Image(systemName: glyph)
                         .symbolRenderingMode(.hierarchical)
@@ -154,7 +154,7 @@ private struct ViewOnlyNote: View {
     let trouble: String?
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Spacing.eight) {
             Image(systemName: "laptopcomputer")
                 .foregroundStyle(Palette.ink2)
             VStack(alignment: .leading, spacing: 2) {
@@ -186,11 +186,9 @@ private struct ViewOnlyNote: View {
 }
 
 private struct PaneStatusLabel: LabelStyle {
-    @ScaledMetric(relativeTo: .footnote) private var dot: CGFloat = 7
-
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 6) {
-            configuration.icon.font(.system(size: dot))
+            configuration.icon.font(.caption).imageScale(.small)
             configuration.title.font(.footnote).foregroundStyle(Palette.ink).lineLimit(2)
         }
     }
@@ -242,9 +240,9 @@ struct BrowserViewer: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    VStack(spacing: 1) {
+                    VStack(spacing: Spacing.two) {
                         Text(pane.name)
-                            .font(.headline)
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(Palette.ink)
                         Text(PaneWords.browserLine(pane))
                             .font(.caption)
@@ -392,9 +390,9 @@ struct TerminalViewer: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    VStack(spacing: 1) {
+                    VStack(spacing: Spacing.two) {
                         Text(pane.name)
-                            .font(.headline)
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(Palette.ink)
                         Text(pane.detail)
                             .mono(.caption)

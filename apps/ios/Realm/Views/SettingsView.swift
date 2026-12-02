@@ -194,7 +194,7 @@ struct SettingsView: View {
                 Text("Other").foregroundStyle(Palette.ink2)
             } footer: {
                 // The version at the foot, as Manus signs its own.
-                VStack(spacing: 10) {
+                VStack(spacing: Spacing.eight) {
                     if model.store.pairedMac != nil {
                         Text("Forgets it on this iPhone only. Your Mac lists this iPhone until you remove it in Settings ▸ Devices there.")
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -308,23 +308,23 @@ private struct MacHeader: View {
         // At the accessibility sizes the glyph goes above the words, which keep the row's width: beside
         // it, "Connected" was hyphenated.
         let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 14))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: Spacing.sixteen))
         layout {
             // A round avatar, as Manus heads its profile with the person's: the glyph in ink on the
             // pill's grey, as a row's tile is.
             Image(systemName: "laptopcomputer")
-                .font(.system(size: 24, weight: .medium))
+                .font(.title3.weight(.medium))
                 .foregroundStyle(Palette.ink)
                 .frame(width: 56, height: 56)
                 .background(Fill.pill, in: Circle())
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Spacing.four) {
                 Text(name)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                 // Not a Label: a list sets a label's glyph in a column of its own, and starts its
                 // separator there.
-                HStack(spacing: 5) {
+                HStack(spacing: Spacing.four) {
                     Image(systemName: status.symbol)
                         .foregroundStyle(status.kind.tone.agentColor)
                     Text(status.words)

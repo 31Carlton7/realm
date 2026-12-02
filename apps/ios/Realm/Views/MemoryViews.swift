@@ -202,7 +202,7 @@ struct MemoryLine: View {
 
     var body: some View {
         let place = MemoryWords.place(row, under: under)
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: Spacing.four) {
             Text(row.title)
                 .font(.body)
                 .foregroundStyle(Palette.ink)
@@ -354,7 +354,7 @@ struct MemoryView: View {
         Section {
             ForEach(memories, id: \.profileId) { memory in
                 Toggle(isOn: Binding(get: { learning[memory.profileId] ?? memory.overview.learning }, set: { on in setLearning(on, profileId: memory.profileId) })) {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: Spacing.four) {
                         Text(memories.count > 1 ? "Learn from sessions · \(names[memory.profileId] ?? "")" : "Learn from sessions")
                             .font(.body)
                             .foregroundStyle(Palette.ink)

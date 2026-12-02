@@ -47,7 +47,7 @@ struct MoveSheet: View {
                 if let options, options.blocked == nil {
                     buttons(options, working: working, pending: pending)
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
+                        .padding(.vertical, Spacing.eight)
                         .background(Ground.grouped)
                 }
             }
@@ -219,7 +219,7 @@ struct MoveSheet: View {
             .font(.body.weight(.semibold))
         } else {
             let whens = MoveWords.whens(working: working, stopping: !(options.stops ?? []).isEmpty)
-            VStack(spacing: 10) {
+            VStack(spacing: Spacing.eight) {
                 ForEach(Array(whens.enumerated()), id: \.element) { index, when in
                     let button = Button {
                         move(when)

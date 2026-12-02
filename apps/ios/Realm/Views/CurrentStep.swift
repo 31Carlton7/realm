@@ -9,9 +9,9 @@ struct SpeakerLabel: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            AgentMark(kind: session.agent, mark: session.agentMark, colored: true, size: 18, relativeTo: .headline)
+            AgentMark(kind: session.agent, mark: session.agentMark, colored: true, size: 18, relativeTo: .body)
             Text(session.agentDisplayName)
-                .font(.headline)
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
             if let model = session.modelDisplayName, !model.isEmpty {
                 Text(model)
@@ -84,16 +84,16 @@ struct WorkDock: View {
         let now = step != nil || !screens.isEmpty
         if now || goal != nil || plan != nil {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 10) {
+                HStack(spacing: Spacing.eight) {
                     if now { tile(step: step, screens: screens, live: live) }
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: Spacing.four) {
                         if now { headline(step: step, plan: plan, screens: screens, live: live) }
                         if goal != nil || plan != nil { context(goal: goal, plan: plan, alone: !now) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+                .padding(.vertical, Spacing.eight)
                 if planOpen, let plan {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
@@ -101,7 +101,7 @@ struct WorkDock: View {
                                 TodoLine(item: item)
                             }
                         }
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, Spacing.sixteen)
                         .padding(.bottom, 8)
                     }
                     .scrollBounceBehavior(.basedOnSize)
@@ -110,7 +110,7 @@ struct WorkDock: View {
                     .transition(.opacity)
                 }
             }
-            .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.card - 4, style: .continuous))
+            .background(Fill.floating, in: RoundedRectangle(cornerRadius: Radius.card - Spacing.four, style: .continuous))
             .floatingLift()
             .animation(Motion.animation(reduceMotion), value: planOpen)
             .task(id: Watch(screen: live, connected: model.isConnected, active: scenePhase == .active)) {
@@ -184,7 +184,7 @@ struct WorkDock: View {
         HStack(spacing: 8) {
             if let goal {
                 Button { goalShown = true } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: Spacing.four) {
                         Image(systemName: goal.status.symbol)
                             .foregroundStyle(goal.status.tone.agentColor)
                         // Pursuing goes without saying while the turn's spinner says it.
@@ -227,7 +227,7 @@ struct WorkDock: View {
                         ProgressTrack(done: plan.done, total: plan.total)
                             .frame(width: 36)
                         Image(systemName: "chevron.down")
-                            .font(.caption2.weight(.semibold))
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(Palette.ink3)
                             .rotationEffect(.degrees(planOpen ? 180 : 0))
                     }
@@ -256,7 +256,7 @@ struct WorkDock: View {
                 .resizable()
                 .scaledToFill()
                 .frame(width: size.width, height: size.height)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Radius.well, style: .continuous))
                 .transition(.opacity)
                 .accessibilityHidden(true)
         } else {

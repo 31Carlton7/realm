@@ -208,7 +208,7 @@ private struct PlanSection: View {
         } header: {
             // The page's other heads' face, with the agent's mark beside its plan's name.
             HStack(spacing: 6) {
-                AgentMark(kind: plan.agent, mark: plan.agentMark, colored: true, size: 17, relativeTo: .headline)
+                AgentMark(kind: plan.agent, mark: plan.agentMark, colored: true, size: 17, relativeTo: .body)
                 Text(PlanWords.title(plan))
                     .foregroundStyle(Palette.ink2)
             }
@@ -286,7 +286,7 @@ private struct SpendSection: View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 Text(reading.total)
-                    .font(.title2.weight(.semibold))
+                    .font(.title3.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(Palette.ink)
                 if let fraction = reading.fraction {

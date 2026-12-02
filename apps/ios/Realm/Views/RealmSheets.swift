@@ -16,9 +16,9 @@ struct ConfirmSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.eight) {
             SheetHead(title: title, message: message)
-            HStack(spacing: 10) {
+            HStack(spacing: Spacing.eight) {
                 Button(cancel) { dismiss() }
                     .buttonStyle(GreyButtonStyle())
                 Group {
@@ -33,7 +33,7 @@ struct ConfirmSheet: View {
                 .accessibilityIdentifier("confirm")
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.top, 10)
+            .padding(.top, Spacing.eight)
         }
         .fittedSheet()
     }
@@ -52,9 +52,9 @@ struct ChoiceSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.eight) {
             SheetHead(title: title, message: nil)
-            VStack(spacing: 10) {
+            VStack(spacing: Spacing.eight) {
                 ForEach(choices) { choice in
                     Button(action: choice.pick) { Text(choice.title).frame(maxWidth: .infinity) }
                 }
@@ -62,7 +62,7 @@ struct ChoiceSheet: View {
             }
             .buttonStyle(GreyButtonStyle())
             .frame(maxWidth: .infinity)
-            .padding(.top, 10)
+            .padding(.top, Spacing.eight)
         }
         .fittedSheet()
     }
@@ -79,18 +79,18 @@ struct RenameSheet: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.eight) {
             SheetHead(title: title, message: nil)
             TextField("Title", text: $name, prompt: Text("Title").foregroundStyle(Palette.ink3))
                 .focused($focused)
                 .submitLabel(.done)
                 .onSubmit { if canSave { save() } }
                 .foregroundStyle(Palette.ink)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, Spacing.sixteen)
                 .frame(minHeight: 48)
                 .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
                 .accessibilityIdentifier("rename-field")
-            HStack(spacing: 10) {
+            HStack(spacing: Spacing.eight) {
                 Button("Cancel") { dismiss() }
                     .buttonStyle(GreyButtonStyle())
                 Button("Save", action: save)
@@ -99,7 +99,7 @@ struct RenameSheet: View {
                     .accessibilityIdentifier("rename-save")
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.top, 10)
+            .padding(.top, Spacing.eight)
         }
         .fittedSheet()
         .onAppear { focused = true }

@@ -244,9 +244,9 @@ private struct GalleryPage: View {
         if let problem {
             EmptyState(file.name, systemImage: FileKind.symbol(file.name), description: problem)
         } else {
-            VStack(spacing: 14) {
+            VStack(spacing: Spacing.sixteen) {
                 Image(systemName: FileKind.symbol(file.name))
-                    .font(.largeTitle)
+                    .font(.title)
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(Palette.ink2)
                 ProgressView(value: progress)
@@ -348,7 +348,7 @@ private struct GalleryTile: View {
                             .lineLimit(2)
                             .multilineTextAlignment(.center)
                         Image(systemName: FileKind.symbol(file.name))
-                            .font(.title2)
+                            .font(.title3)
                             .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(Palette.ink2)
                     }
@@ -482,7 +482,7 @@ struct DocumentPage: View {
                         }
                 } else {
                     Image(systemName: FileKind.symbol(name))
-                        .font(.largeTitle)
+                        .font(.title)
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(Palette.ink2)
                 }

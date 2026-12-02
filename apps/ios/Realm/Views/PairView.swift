@@ -55,14 +55,14 @@ struct PairView: View {
     private var welcome: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: Spacing.twenty) {
                     Image("RealmMarkShaded")
                         .resizable()
                         .scaledToFit()
                         .frame(width: 56, height: 67)
                         .accessibilityHidden(true)
                     Text("Pair with your Mac")
-                        .font(.largeTitle.bold())
+                        .font(.title.bold())
                         .foregroundStyle(Palette.ink)
                         .accessibilityAddTraits(.isHeader)
                     Text("Realm runs your coding agents on your Mac. Pair this iPhone with it to see what they're doing, answer what they wait on, and send the next message.")
@@ -89,13 +89,13 @@ struct PairView: View {
                             .foregroundStyle(Tone.failed.agentColor)
                     }
                     .font(.subheadline.weight(.medium))
-                    .padding(Radius.cardPadding)
+                    .padding(Spacing.sixteen)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .surface()
                     .transition(.opacity)
                 }
                 if let cameraProblem {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: Spacing.eight) {
                         Text(cameraProblem)
                             .font(.subheadline)
                             .foregroundStyle(Palette.ink2)
@@ -115,7 +115,7 @@ struct PairView: View {
                 }
             }
             .padding(.horizontal, 24)
-            .padding(.top, 32)
+            .padding(.top, Spacing.thirtyTwo)
             .padding(.bottom, 24)
             .frame(maxWidth: 540, alignment: .leading)
             .frame(maxWidth: .infinity)
@@ -205,7 +205,7 @@ private struct Step: View {
     @ScaledMetric(relativeTo: .body) private var disc: CGFloat = 28
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.sixteen) {
             Text("\(number)")
                 .font(.subheadline.weight(.bold))
                 .monospacedDigit()
@@ -246,17 +246,21 @@ private struct PairingProgress: View {
 private struct ConfirmOnMac: View {
     let macName: String
     @State private var arrived = false
+    @ScaledMetric(relativeTo: .title) private var glyph: CGFloat = 64
 
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: Spacing.twenty) {
             Image(systemName: "laptopcomputer.and.iphone")
-                .font(.system(size: 64, weight: .light))
+                .resizable()
+                .scaledToFit()
+                .frame(height: glyph)
+                .fontWeight(.light)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(Palette.accent)
                 .symbolEffect(.bounce, value: arrived)
                 .accessibilityHidden(true)
             Text("Confirm on your Mac")
-                .font(.title2.bold())
+                .font(.title3.bold())
                 .foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
             Text("\(macName) is asking whether to pair with this iPhone. Choose Pair there.")
@@ -362,9 +366,9 @@ struct ScannerScreen: View {
                     .font(.body.weight(.medium))
                     .foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 14)
-                    .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
+                    .padding(.horizontal, Spacing.twenty)
+                    .padding(.vertical, Spacing.sixteen)
+                    .background(Fill.floating, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
                     .floatingLift()
                     .contentTransition(.opacity)
                 Button("Cancel") { dismiss() }
