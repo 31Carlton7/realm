@@ -164,6 +164,7 @@ describe("a page's rail in the sidebar's place", () => {
     expect(page().querySelector(".page-rail:not(.skill-toc)")).toBeNull();
     fireEvent.click(within(sidebar()).getByRole("radio", { name: "Files" }));
     await waitFor(() => expect(store.getState().librarySkill[spaceId] ?? null).toBeNull());
-    expect(await within(page() as HTMLElement).findByRole("radio", { name: "Files" })).toBeChecked();
+    expect(await within(sidebar()).findByRole("button", { name: "Recents" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(page() as HTMLElement).getByRole("heading", { name: "Recents", level: 1 })).toBeInTheDocument();
   });
 });
