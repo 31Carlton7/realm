@@ -12,7 +12,7 @@ export const SEEDS = {
   dark: { surface: "#18191c", ink: "#f5f5f5", accent: "#498df8", contrast: 60 },
 };
 
-const TOKENS = [
+export const TOKENS = [
   ["page", "Page", "page", "The page ground"],
   ["canvas", "Canvas", "canvas", "The working plane"],
   ["fill-1", "Fill1", "fill1", "The first ink fill"],
@@ -61,7 +61,7 @@ const byte = (hex, index) => parseInt(hex.slice(index, index + 2), 16);
 const toLinear = (value) => { const c = value / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
 const toGamma = (value) => value <= 0.0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055;
 const mix = (a, b, amount) => a.map((v, i) => Math.round(v + (b[i] - v) * amount));
-const rgba = (hex, alpha) => [0, 2, 4].map((i) => byte(hex, i));
+const rgba = (hex) => [1, 3, 5].map((i) => byte(hex, i));
 const withAlpha = (surface, ink, alpha) => mix(rgba(surface), rgba(ink), alpha);
 const hex = (rgb) => `#${rgb.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
 
@@ -71,7 +71,6 @@ function derive(seed, mode) {
   const fillAlpha = dark ? [0.05, 0.08, 0.12] : [0.04, 0.065, 0.10];
   const lineAlpha = dark ? [0.08, 0.16] : [0.08, 0.14];
   const fills = fillAlpha.map((alpha) => hex(withAlpha(seed.surface, seed.ink, Math.min(1, alpha * alphaScale))));
-  const accent = rgba(seed.accent);
   const mixTint = (color, amount) => hex(mix(rgba(seed.surface), rgba(color), amount));
   const state = (name) => mixTint(STATES[name], dark ? 0.22 : 0.14);
   return {
@@ -107,11 +106,12 @@ function derive(seed, mode) {
 
 function colorEntry(color, appearance) {
   const rgb = rgba(color);
+  const linear = rgb.map((component) => toLinear(component));
   const p3 = [
-    0.8225 * rgb[0] / 255 + 0.1774 * rgb[1] / 255,
-    0.0332 * rgb[0] / 255 + 0.9668 * rgb[1] / 255,
-    0.0171 * rgb[1] / 255 + 0.9829 * rgb[2] / 255,
-  ].map((c) => toGamma(toLinear(Math.round(c * 255))));
+    0.8225 * linear[0] + 0.1774 * linear[1],
+    0.0332 * linear[0] + 0.9668 * linear[1],
+    0.0171 * linear[1] + 0.9829 * linear[2],
+  ].map(toGamma);
   return {
     ...(appearance ? { appearances: [{ appearance: "luminosity", value: appearance }] } : {}),
     color: { "color-space": "display-p3", components: { alpha: "1.0000", blue: p3[2].toFixed(4), green: p3[1].toFixed(4), red: p3[0].toFixed(4) } },
