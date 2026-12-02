@@ -41,41 +41,41 @@
 
   /* Edges, selection and drag indicators. */
   --shadow-app-icon-edge: 0 0 0 1px oklch(0 0 0 / 0.08);
-  --shadow-badge-cutout: 0 0 0 2px var(--rl-frame);
-  --shadow-button-edge: 0 0 0 var(--hairline-w) var(--btn-ring);
+  --shadow-badge-cutout: 0 0 0 2px var(--page);
+  --shadow-button-edge: 0 0 0 var(--hairline-w) var(--line);
   --shadow-card-focus-edge: 0 0 0 var(--hairline-w) var(--line-strong);
-  --shadow-charge-clear: 0 0 0 0 oklch(from var(--rl-accent) l c h / 0);
-  --shadow-charge-glow: 0 0 14px 1px oklch(from var(--rl-accent) calc(l + .1) c h / .45);
-  --shadow-chart-cell-seams: calc(-1 * var(--hairline-w)) 0 0 var(--rl-line), 0 calc(-1 * var(--hairline-w)) 0 var(--rl-line);
-  --shadow-decision-edge: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--rl-accent) 45%, transparent);
-  --shadow-delivered-message-edge: inset 0 0 0 1px color-mix(in srgb, var(--rl-accent) 30%, transparent);
+  --shadow-charge-clear: 0 0 0 0 oklch(from var(--accent) l c h / 0);
+  --shadow-charge-glow: 0 0 14px 1px oklch(from var(--accent) calc(l + .1) c h / .45);
+  --shadow-chart-cell-seams: calc(-1 * var(--hairline-w)) 0 0 var(--line), 0 calc(-1 * var(--hairline-w)) 0 var(--line);
+  --shadow-decision-edge: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--accent) 45%, transparent);
+  --shadow-delivered-message-edge: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
   --shadow-diff-added: inset 2px 0 0 var(--green);
   --shadow-diff-removed: inset 2px 0 0 var(--red);
-  --shadow-drop-bottom: inset 0 -2px 0 var(--rl-accent);
-  --shadow-drop-left: inset 2px 0 0 var(--rl-accent);
-  --shadow-drop-right: inset -2px 0 0 var(--rl-accent);
-  --shadow-drop-top: inset 0 2px 0 var(--rl-accent);
-  --shadow-edge-inset-strong: inset 0 0 0 1px var(--rl-line-strong);
-  --shadow-edge-strong: inset 0 0 0 1.5px var(--rl-line-strong);
+  --shadow-drop-bottom: inset 0 -2px 0 var(--accent);
+  --shadow-drop-left: inset 2px 0 0 var(--accent);
+  --shadow-drop-right: inset -2px 0 0 var(--accent);
+  --shadow-drop-top: inset 0 2px 0 var(--accent);
+  --shadow-edge-inset-strong: inset 0 0 0 1px var(--line-strong);
+  --shadow-edge-strong: inset 0 0 0 1.5px var(--line-strong);
   --shadow-group-focus-edge: 0 0 0 1px var(--line-strong);
-  --shadow-hairline-inset-strong: inset 0 0 0 var(--hairline-w) var(--rl-line-strong);
-  --shadow-hairline-inset: inset 0 0 0 var(--hairline-w) var(--rl-line);
+  --shadow-hairline-inset-strong: inset 0 0 0 var(--hairline-w) var(--line-strong);
+  --shadow-hairline-inset: inset 0 0 0 var(--hairline-w) var(--line);
   --shadow-ignored-attachment-edge: 0 0 0 var(--hairline-w) var(--orange);
   --shadow-knob-edge: 0 0 0 var(--hairline-w) #00000014;
   --shadow-knob: 0 1px 2px #0000003d;
-  --shadow-pane-drop-glow: inset 0 0 48px -12px var(--rl-accent);
-  --shadow-pane-highlight: inset 0 0 0 1px color-mix(in oklch, var(--rl-accent) 55%, transparent);
+  --shadow-pane-drop-glow: inset 0 0 48px -12px var(--accent);
+  --shadow-pane-highlight: inset 0 0 0 1px color-mix(in oklch, var(--accent) 55%, transparent);
   --shadow-picture-edge-thick: inset 0 0 0 1px var(--picture-outline);
   --shadow-picture-edge: inset 0 0 0 var(--hairline-w) var(--picture-outline);
-  --shadow-search-hit: inset 3px 0 0 var(--rl-accent);
-  --shadow-selected-edge: inset 0 0 0 1.5px var(--mark-strong);
-  --shadow-selection-hairline: inset 0 0 0 1px var(--rl-accent);
-  --shadow-selection-inset: inset 0 0 0 2px var(--rl-accent);
-  --shadow-selection-thin: inset 0 0 0 1.5px var(--rl-accent);
-  --shadow-selection: 0 0 0 2px var(--rl-accent);
-  --shadow-session-drop-glow: inset 0 0 36px -6px var(--rl-accent);
+  --shadow-search-hit: inset 3px 0 0 var(--accent);
+  --shadow-selected-edge: inset 0 0 0 1.5px var(--line-strong);
+  --shadow-selection-hairline: inset 0 0 0 1px var(--accent);
+  --shadow-selection-inset: inset 0 0 0 2px var(--accent);
+  --shadow-selection-thin: inset 0 0 0 1.5px var(--accent);
+  --shadow-selection: 0 0 0 2px var(--accent);
+  --shadow-session-drop-glow: inset 0 0 36px -6px var(--accent);
   --shadow-sidebar-seam: calc(-1 * var(--seam-w)) 0 calc(var(--seam-w) / 2) calc(var(--seam-w) / -2) var(--seam-shade);
-  --shadow-today: 0 0 0 1px var(--rl-text-dim);
+  --shadow-today: 0 0 0 1px var(--ink-2);
   --shadow-window-edge-hover: 0 0 0 var(--hairline-w) var(--window-ring-hover);
   --shadow-window-edge: 0 0 0 var(--hairline-w) var(--window-ring);
 }
@@ -116,11 +116,11 @@
 }
 
 .md-callout {
-  --shadow-callout-rail: inset 2px 0 0 var(--callout-rail, var(--rl-line-strong));
+  --shadow-callout-rail: inset 2px 0 0 var(--callout-rail, var(--line-strong));
 }
 
 .mp-track {
-  --shadow-effort-heat: 0 0 calc(12px * var(--heat)) calc(2px * var(--heat)) oklch(from var(--rl-accent) calc(l + .12) calc(c * .8) calc(h - 6) / calc(.65 * var(--heat)));
+  --shadow-effort-heat: 0 0 calc(12px * var(--heat)) calc(2px * var(--heat)) oklch(from var(--accent) calc(l + .12) calc(c * .8) calc(h - 6) / calc(.65 * var(--heat)));
 }
 
 :root, .terminal-host {
@@ -128,5 +128,5 @@
 }
 
 .status-dot {
-  --shadow-suspended-edge: inset 0 0 0 1.5px var(--rl-text-dim);
+  --shadow-suspended-edge: inset 0 0 0 1.5px var(--ink-2);
 }

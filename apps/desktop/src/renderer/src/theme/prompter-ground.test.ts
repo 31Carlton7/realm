@@ -36,7 +36,7 @@ const faces = ["dark", "light"] as const;
 describe("the prompter's fill follows Pane translucency", () => {
   it("has no floor: it runs on down with the pane to slider 0, and the card and its tabs wear it", () => {
     // THE mutants: a floor put back (the card a solid slab over the window material at 0), or a rule
-    // back on the opaque `--surface` / `--rl-frame`.
+    // back on the opaque `--prompter-ground` / `--page`.
     expect(prompterBlock.slice(0, prompterBlock.indexOf("@media"))).not.toMatch(/max\(|--prompter-floor/);
     // 40% at pane 0: thin enough to follow the pane, solid enough to read as the place you type.
     expect(prompter.dark(PANE_ALPHA_RANGE.min)).toBeCloseTo(40, 5);
@@ -46,8 +46,8 @@ describe("the prompter's fill follows Pane translucency", () => {
       expect(prompter[face](READING_PANE_ALPHA)).toBeCloseTo(100, 5);
       expect(prompter[face](PANE_ALPHA_RANGE.max)).toBeCloseTo(100, 5);
     }
-    expect(stylesCss).toMatch(/:root\[data-squircle\] \.composer \{ --sq-fill: color-mix\(in srgb, var\(--surface\) var\(--prompter-alpha\), transparent\); \}/);
-    expect(stylesCss).toMatch(/--prompter-strip: color-mix\(in srgb, var\(--rl-frame\) var\(--prompter-alpha\), transparent\);/);
+    expect(stylesCss).toMatch(/:root\[data-squircle\] \.composer \{ --sq-fill: color-mix\(in srgb, var\(--prompter-ground\) var\(--prompter-alpha\), transparent\); \}/);
+    expect(stylesCss).toMatch(/--prompter-strip: color-mix\(in srgb, var\(--page\) var\(--prompter-alpha\), transparent\);/);
     const under = /:root\[data-squircle\] \.composer-understrip \{\s*--sq-fill: ([^;]+);/.exec(stylesCss)![1];
     expect(under).toBe("var(--prompter-strip)");
   });
@@ -74,7 +74,7 @@ describe("the prompter's fill follows Pane translucency", () => {
 });
 
 /* ── The ink ── */
-const dock = /\.composer-dock \{\s*--prompter-thin: ([^;]+);\s*--rl-text-faint: ([^;]+);\s*--rl-text-dim: ([^;]+); \}/.exec(stylesCss);
+const dock = /\.composer-dock \{\s*--prompter-thin: ([^;]+);\s*--ink-3: ([^;]+);\s*--ink-2: ([^;]+); \}/.exec(stylesCss);
 const thin = (alpha: number) => at(dock![1]!, alpha);
 /** `color-mix(in oklab, var(--a) <pct>, var(--b))`, read as [a, b, the share of a at a given thinness]. */
 const mixOf = (decl: string) => {
@@ -104,8 +104,8 @@ describe("the prompter's words move their ink as it thins", () => {
 
   it("steps the hints toward the quiet ink and the quiet ink toward body ink, by how thin the card is", () => {
     // THE mutants: a step left out, run the wrong way, or scaled off something other than the card.
-    expect([faint.toward, faint.from]).toEqual(["--ink-2", "--ink-3"]);
-    expect([dim.toward, dim.from]).toEqual(["--ink", "--ink-2"]);
+    expect([faint.toward, faint.from]).toEqual(["--ink-2-base", "--ink-3-base"]);
+    expect([dim.toward, dim.from]).toEqual(["--ink", "--ink-2-base"]);
     expect(thin(100)).toBe(0);
     expect(thin(16)).toBeCloseTo(100, 5);
     expect(thin(58)).toBeCloseTo(50, 5);
@@ -123,7 +123,7 @@ describe("the prompter's words move their ink as it thins", () => {
     for (const [name, mode] of shipped) {
       // Realm's own face is tokens.css itself, which is what its seed derives to.
       const v = name === "realm" ? deriveVars(REALM_SEED[mode], mode) : themeVars(name, mode);
-      const [ink, ink2, ink3, surface] = ["--ink", "--ink-2", "--ink-3", "--surface"].map((k) => parseOklch(v[k]!)) as [Oklch, Oklch, Oklch, Oklch];
+      const [ink, ink2, ink3, surface] = ["--ink", "--ink-2", "--ink-3", "--prompter-ground"].map((k) => parseOklch(v[k]!)) as [Oklch, Oklch, Oklch, Oklch];
       for (const s of slider) {
         const a = prompter[mode](s), t = thin(a);
         const ground = over(surface, MATERIAL[mode], a / 100);
@@ -262,7 +262,7 @@ describe("your bubble follows the prompter's ground", () => {
   it("thins with the pane in dark as the prompter does, and over a picture is the picture's veil", () => {
     // THE mutants: the bubble back on the solid raised fill, or a theme fill over a picture.
     expect(rule(':root:not([data-mode="light"])[data-squircle]:not([data-theme-bubble]) .msg-user:not(.quick-chat *)'))
-      .toContain("--sq-fill: color-mix(in srgb, var(--rl-raised) var(--prompter-alpha), transparent);");
+      .toContain("--sq-fill: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent);");
     expect(rule(":root[data-squircle]:not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *)"))
       .toContain("--sq-fill: var(--picture-veil);");
     expect(rule(":root:not([data-squircle]):not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *)"))
@@ -277,6 +277,6 @@ describe("your bubble follows the prompter's ground", () => {
       expect(sel).toContain(":not([data-theme-bubble])");
       expect(sel).toContain(":not(.quick-chat *)");
     }
-    expect(stylesCss).toMatch(/:root\[data-squircle\] \.msg-user \{[^}]*--sq-fill: var\(--rl-raised\);/);
+    expect(stylesCss).toMatch(/:root\[data-squircle\] \.msg-user \{[^}]*--sq-fill: var\(--fill-1\);/);
   });
 });

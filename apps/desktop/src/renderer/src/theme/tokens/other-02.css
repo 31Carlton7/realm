@@ -21,50 +21,11 @@
  */
 
 :root {
-  /* Tembo's neutral overlay ramps — one alpha ladder per direction, and the
-   * source every border and ink step below is derived from. */
-  --overlay-lighten-50: #ffffff05;
-  --overlay-lighten-100: #ffffff0a;  --overlay-darken-100: #0000000a;
-  --overlay-lighten-200: #ffffff0f;  --overlay-darken-200: #0000000f;
-  --overlay-lighten-300: #ffffff14;  --overlay-darken-300: #00000014;
-  --overlay-lighten-400: #ffffff1f;  --overlay-darken-400: #0000001f;
-  --overlay-lighten-500: #ffffff29;  --overlay-darken-500: #00000029;
-  --overlay-lighten-600: #ffffff33;  --overlay-darken-600: #00000033;
-  --overlay-lighten-800: #ffffff52;
-  --overlay-lighten-900: #ffffff66;
-  --overlay-lighten-1000: #ffffff80;
-  --overlay-lighten-1100: #ffffff99;
-  --overlay-lighten-1300: #ffffffcc;
-  --overlay-lighten-1400: #ffffffeb;
-
   /* A hairline is one DEVICE pixel, not one CSS pixel. On the retina displays
    * Realm runs on, a 1px border is two device pixels — twice the line the design
    * wants, and the most visible single difference between this app and the
    * references it gets measured against. */
   --hairline-w: 0.5px;
-
-  /* Dark is Realm's primary mode, so the border ramp lightens.
-   *
-   * One rung softer than tembo's, on purpose: at lighten-300 / -400 the app's edges measured 7.1% and
-   * 10.7% of full range on the panel ground (`border-softness-live.mjs`), and a window of controls
-   * each wearing a ring that bright read as outlined rather than as surfaces. Most of these lines sit
-   * beside a change of surface, which carries the boundary; the line only has to sharpen it. Where a
-   * line is the WHOLE boundary it has its own token and keeps its weight: `--divider` below, and the
-   * window ring. A FILL that used to borrow a line token — a switch's track, a progress track, a
-   * scrollbar thumb, an idle dot — is a mark, not an edge, and is on `--mark` at the old weight so
-   * softening the edges cannot make a control disappear. */
-  --line: var(--overlay-lighten-200);
-  --line-strong: var(--overlay-lighten-300);
-  --mark: var(--overlay-lighten-300);
-  --mark-strong: var(--overlay-lighten-400);
-  /* The pane divider, which is its own role rather than a heavier --line. Everywhere else a hairline
-   * accompanies a change of surface and the change carries most of the boundary; between two panes
-   * there is none — `.main` and every `.panel` paint the same ground — so this line does the whole
-   * job alone, and it is a drag control besides. Measured on --rl-panel, --line came to 6.6% of full
-   * range and panes read as one wash (`pane-divider-live.mjs`). */
-  --divider: var(--overlay-lighten-400);
-  --divider-hover: var(--overlay-lighten-500);
-  --line-soft: var(--overlay-lighten-200);
 
   /* ── The motion ladder ───────────────────────────────────────────────────
    * One rung per KIND of change, and the kind is the reason the number is
@@ -101,23 +62,7 @@
   /* The inset between a segmented control's track and its chosen segment. The segment's corner is the
    * track's less this, so the two curves stay concentric. */
   --seg-pad: 2px;
-  /* Scrims. The one place "black at some alpha" cannot serve both modes: the veil subtracts from
-   * whatever is behind it, and a near-white window gives up far more light than a dark one does at
-   * the same alpha — 45% over light mode is a dim the dialog has to shout through. */
-  --scrim: oklch(0 0 0 / 0.45);      /* a surface that covers the window on purpose */
-  --scrim-soft: oklch(0 0 0 / 0.35); /* ⌘K, which is transient and does not */
-
   --shadow-btn: var(--shadow-control);
-  --btn-ring: var(--overlay-lighten-300);
-  /* The card stack, stated as its two halves and then composed. The squircle surfaces need them
-   * apart: a box-shadow ring is always drawn on the `border-radius` rounded rect, so on a card whose
-   * corner is a painted superellipse the ring cuts across the fill and the painter has to stroke the
-   * edge itself (--card-ring), leaving box-shadow only the lift. Every other card keeps the whole
-   * stack, and there is still one place either half is written. */
-  /* The card's edge sits AT the line's rung, not above it: the surface step under it already carries
-   * the boundary, and a step brighter read as an outline round the prompter and every card that
-   * wears this stack (the owner, 10-18: "lighter and cleaner"). */
-  --card-ring: var(--overlay-lighten-200);
   /* A CARD has no edge drawn round it at all (the owner, 10-19: "I don't like having borders") and no
    * shadow under it either (11-15: "I dislike cards with shadows here, I think they shouldn't have any
    * if anything"). It is the surface step and nothing else; where a card does not read against its
@@ -127,11 +72,11 @@
    * asked for by name (design.md, "A file's card on the documents grid"). Stow's light glass card,
    * a step fainter again: a face that catches a little light at the top, a lit top edge with a
    * hairline round it, and a lift under it. No blur. */
-  --doc-card-fill: var(--overlay-lighten-100);
-  --doc-card-fill-hover: var(--overlay-lighten-200);
-  --doc-card-fill-press: var(--overlay-lighten-300);
-  --doc-card-sheen: linear-gradient(to bottom, var(--overlay-lighten-100), transparent 60%, var(--overlay-lighten-50));
-  --doc-card-edge: inset 0 var(--hairline-w) 0 var(--overlay-lighten-600), inset 0 0 0 var(--hairline-w) var(--overlay-lighten-100);
+  --doc-card-fill: var(--fill-1);
+  --doc-card-fill-hover: var(--fill-2);
+  --doc-card-fill-press: var(--fill-3);
+  --doc-card-sheen: linear-gradient(to bottom, oklch(from var(--on-media) l c h / 0.0392), transparent 60%, oklch(from var(--on-media) l c h / 0.0196));
+  --doc-card-edge: inset 0 var(--hairline-w) 0 oklch(from var(--on-media) l c h / 0.2), inset 0 0 0 var(--hairline-w) oklch(from var(--on-media) l c h / 0.0392);
   --doc-card-lift: 0 0 0 var(--hairline-w) #00000033, 0 1px 2px #0000001f, 0 5px 14px #0000001a;
   --doc-card-lift-hover: 0 0 0 var(--hairline-w) #00000038, 0 2px 4px #00000024, 0 10px 22px #0000002e;
   /* How far the preview stands in from the card's edge, so its corner is the card's less this. */
@@ -142,8 +87,8 @@
    * is the whole of the boundary on the side where the two grounds happen to match. And it is the
    * one edge in the app that answers the POINTER, so it needs somewhere to go: the hover step has to
    * be visible at a glance or the window looks inert. */
-  --window-ring: var(--overlay-lighten-600);
-  --window-ring-hover: var(--overlay-lighten-800);
+  --window-ring: oklch(from var(--on-media) l c h / 0.2);
+  --window-ring-hover: oklch(from var(--on-media) l c h / 0.322);
   /* A contact shadow and a wide, faint ambient one, both lighter than the tight pair this replaced,
    * which pooled dark under the prompter's tiles and round its foot. */
   --shadow-card-lift: 0 1px 1px #0000001f, 0 4px 14px #0000001a;
@@ -161,49 +106,33 @@
      That square IS what looks wrong at the corners of ⌘K. `drop-shadow` traces rendered alpha. */
   --shadow-overlay-filter:
     drop-shadow(0 4px 2px #00000047) drop-shadow(0 12px 10px #00000029) drop-shadow(0 20px 48px #00000059);
-  --shadow-card: 0 0 0 var(--hairline-w) var(--card-ring), var(--shadow-card-lift);
+  --shadow-card: 0 0 0 var(--hairline-w) var(--line), var(--shadow-card-lift);
   --shadow-hairline: 0 0 0 var(--hairline-w) var(--line);
 }
 
 :root[data-mode="light"] {
-  /* The same one-rung step as the dark face, and measured the same way. */
-  --line: var(--overlay-darken-100);
-  --line-strong: var(--overlay-darken-200);
-  --mark: var(--overlay-darken-200);
-  --mark-strong: var(--overlay-darken-300);
-  /* A step above the dark face's, not its mirror: black-on-near-white loses more of itself than
-   * white-on-near-black. At darken-300 the light divider measured 7.2% against dark's 10.7%. */
-  --divider: var(--overlay-darken-400);
-  --divider-hover: var(--overlay-darken-500);
-  --line-soft: var(--overlay-darken-100);
-
-  --scrim: oklch(0 0 0 / 0.32);
-  --scrim-soft: oklch(0 0 0 / 0.22);
-
-  --btn-ring: var(--overlay-darken-200);
-  --card-ring: #0307120a; /* the same tint at the line's rung, for the dark face's reason */
   /* No lift in this face either: a card is its fill (11-15). The filter twin, for a card made of
      several boxes, goes with it. */
   --card-lift: none;
   --card-lift-filter: none;
   /* The grid's card on paper: white, most of the way opaque, under a lift that falls down. */
-  --doc-card-fill: var(--overlay-lighten-1100);
-  --doc-card-fill-hover: var(--overlay-lighten-1300);
-  --doc-card-fill-press: var(--overlay-lighten-1000);
-  --doc-card-sheen: linear-gradient(to bottom, var(--overlay-lighten-800), transparent 60%);
-  --doc-card-edge: inset 0 var(--hairline-w) 0 var(--overlay-lighten-1400), inset 0 0 0 var(--hairline-w) var(--overlay-lighten-900);
+  --doc-card-fill: var(--fill-1);
+  --doc-card-fill-hover: var(--fill-2);
+  --doc-card-fill-press: var(--fill-3);
+  --doc-card-sheen: linear-gradient(to bottom, oklch(from var(--on-media) l c h / 0.322), transparent 60%);
+  --doc-card-edge: inset 0 var(--hairline-w) 0 oklch(from var(--on-media) l c h / 0.922), inset 0 0 0 var(--hairline-w) oklch(from var(--on-media) l c h / 0.4);
   --doc-card-lift: 0 0 0 var(--hairline-w) #0307120f, 0 1px 2px #0307120a, 0 5px 14px #0307120d;
   --doc-card-lift-hover: 0 0 0 var(--hairline-w) #03071214, 0 2px 4px #0307120d, 0 12px 24px #03071217;
   /* Heavier steps than the dark face, not the mirrored ones: black on a near-white ground loses more
      of itself than white on a near-black one, so the same rungs would land as no border and no
      hover. Same correction the pane divider needed. */
-  --window-ring: var(--overlay-darken-400);
-  --window-ring-hover: var(--overlay-darken-600);
+  --window-ring: oklch(from var(--scrim) l c h / 0.122);
+  --window-ring-hover: oklch(from var(--scrim) l c h / 0.2);
   --shadow-card-lift: 0 1px 1px #03071205, 0 4px 14px #03071205;
   --prompter-lift: var(--shadow-card-lift);
   --shadow-card-lift-filter: drop-shadow(0 1px 1px #03071205) drop-shadow(0 4px 14px #03071205);
   --shadow-overlay-filter: drop-shadow(0 4px 6px #0307121f) drop-shadow(0 16px 32px #1c284024);
-  --shadow-card: 0 0 0 var(--hairline-w) var(--card-ring), var(--shadow-card-lift);
+  --shadow-card: 0 0 0 var(--hairline-w) var(--line), var(--shadow-card-lift);
   --shadow-hairline: 0 0 0 var(--hairline-w) var(--line);
 }
 
@@ -248,7 +177,7 @@
    * ground lighter than #232427. So the series stay put and the CARD moves, carrying the theme's hue
    * at a lightness clamped back into the validated band (packages/ui/src/themes.ts, `chartL`).
    * Identical to `--surface` here, because the shipped palette IS the validated one. */
-  --chart-surface: var(--surface);
+  --chart-surface: var(--prompter-ground);
 }
 
 /* The prompter's four pickers — "+", the model list, `@` and `/` — are one kind of surface opened from

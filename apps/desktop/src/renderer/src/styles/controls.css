@@ -47,7 +47,7 @@
 :root[data-squircle] .machine-screen {
   border-radius: 0;
   background: paint(rl-squircle);
-  --sq-fill: var(--rl-terminal-bg);
+  --sq-fill: var(--terminal-ground);
   --sq-radius-top: var(--r-squircle-screen);
   --sq-radius-bottom: var(--r-squircle-screen);
 }
@@ -55,7 +55,7 @@
 :root[data-squircle] .viewer-screen {
   border-radius: 0;
   background: paint(rl-squircle);
-  --sq-fill: var(--stripe);
+  --sq-fill: var(--fill-1);
   --sq-radius-top: var(--r-squircle-screen);
   --sq-radius-bottom: var(--r-squircle-screen);
 }
@@ -65,7 +65,7 @@
 :root[data-squircle] .app-view[data-mode="tab"] {
   border-radius: 0;
   background: paint(rl-squircle);
-  --sq-fill: var(--surface);
+  --sq-fill: var(--fill-1);
   --sq-radius-top: var(--r-squircle-card);
   --sq-radius-bottom: var(--r-squircle-card);
 }
@@ -79,7 +79,7 @@
 :root[data-squircle] .sim-chassis[data-frame="drawn"] {
   border-radius: 0;
   background: paint(rl-squircle);
-  --sq-fill: var(--overlay-lighten-300);
+  --sq-fill: var(--sim-chassis-fill);
   --sq-radius-top: var(--sim-outer-r);
   --sq-radius-bottom: var(--sim-outer-r);
 }
@@ -96,18 +96,18 @@
 /* The route cards and the simulator's devices are cards ("One card", below). Each state here mirrors
    one `background` declaration above, so the cascade that picks a fill up there picks it down here
    too. A chosen one's edge goes to the painter's ring, on the curve, as a chosen agent card's does. */
-:root[data-squircle] :is(.machine-route, .sim-device):hover { --sq-fill: var(--rl-card-hover); }
-:root[data-squircle] :is(.machine-route, .sim-device)[data-on] { --sq-ring: var(--rl-accent); --sq-ring-w: 1.5px; box-shadow: var(--card-lift); }
+:root[data-squircle] :is(.machine-route, .sim-device):hover { --sq-fill: var(--fill-2); }
+:root[data-squircle] :is(.machine-route, .sim-device)[data-on] { --sq-ring: var(--accent); --sq-ring-w: 1.5px; box-shadow: var(--card-lift); }
 :root[data-squircle] .machine-primary {
   border-radius: 0;
   background: paint(rl-squircle);
-  --sq-fill: var(--rl-accent-fill);
+  --sq-fill: var(--accent-fill);
   --sq-ring-w: 0;
   --sq-radius-top: var(--r-sm);
   --sq-radius-bottom: var(--r-sm);
 }
 /* Painted, the press has to reach the painter: `background` is the paint() call here. */
-:root[data-squircle] .machine-primary:is([data-pressed], :active:focus-visible):not(:disabled) { --sq-fill: var(--rl-accent-press); }
+:root[data-squircle] .machine-primary:is([data-pressed], :active:focus-visible):not(:disabled) { --sq-fill: var(--accent-fill-press); }
 /* ── Painted CONTROLS ──────────────────────────────────────────────────────
    The surfaces above are one-per-pane and wear a larger corner, where a smooth curve and a circular
    arc are plainly different shapes. These are the buttons and the rows you pick from, at a 12–14px
@@ -155,7 +155,7 @@
    strokeStyle, which it IGNORES, leaving the default black. */
 /* Painted, the edge is the painter's ring — a box-shadow one would trace the SQUARE border box
    `border-radius: 0` leaves behind. No `filter`: that was carrying the drop, and the drop is gone. */
-:root[data-squircle] .btn { box-shadow: none; --sq-ring: var(--btn-ring); --sq-ring-w: var(--hairline-w); }
+:root[data-squircle] .btn { box-shadow: none; --sq-ring: var(--line); --sq-ring-w: var(--hairline-w); }
 :root[data-squircle] .btn.primary,
 :root[data-squircle] .btn.destructive,
 :root[data-squircle] .btn.danger,
@@ -170,7 +170,7 @@
 :root[data-squircle] :is(.btn, .ghost-chip, .palette-opt, .docs-home-open):focus-visible {
   outline: none; --sq-ring: var(--accent); --sq-ring-w: var(--focus-width);
   animation: rl-focus-ring-painted var(--dur-slow) var(--spring-smooth); }
-:root[data-squircle] .btn.primary:focus-visible { --sq-ring: color-mix(in srgb, var(--rl-accent-contrast) 75%, transparent); }
+:root[data-squircle] .btn.primary:focus-visible { --sq-ring: color-mix(in srgb, var(--on-accent) 75%, transparent); }
 @keyframes rl-focus-ring-painted { from { --sq-ring: transparent; --sq-ring-w: 6px; } }
 /* The selected row in ⌘K gets no ring either. What marks it is the fill; a border on a painted
    corner would be a second, competing outline of the same shape. */
@@ -182,15 +182,15 @@
 :root[data-squircle] .msg-user {
   border-radius: 0;
   background: paint(rl-squircle);
-  --sq-fill: var(--rl-raised);
+  --sq-fill: var(--fill-1);
   --sq-radius-top: var(--r-squircle-msg);
   --sq-radius-bottom: var(--r-squircle-msg);
 }
 /* In light the raised fill is white, and so is the default palette's canvas (Codex), so the bubble
    read 1.01:1 against it. It takes the translucent step quick chat's bubble takes: a rung down from
    whatever ground it is laid on. Dark's raised fill already steps off its canvas and keeps it. */
-:root[data-mode="light"]:not([data-squircle]) .msg-user { background: var(--rl-hover); }
-:root[data-mode="light"][data-squircle] .msg-user { --sq-fill: var(--rl-hover); }
+:root[data-mode="light"]:not([data-squircle]) .msg-user { background: var(--fill-2); }
+:root[data-mode="light"][data-squircle] .msg-user { --sq-fill: var(--fill-2); }
 /* Your bubble is see-through by default, on the prompter's ground (the owner, 11-17: "transparent
    similar coloring to the prompter ... depend on the system transparency"). With no picture dark's
    raised fill thins with the pane as the prompter's does, and light's is a translucent step already.
@@ -198,15 +198,15 @@
    left as it is under Clear. Theme colour (Settings ▸ Appearance) keeps the solid bubble. Quick chat's
    window is its own ground and keeps its own step. */
 :root:not([data-mode="light"]):not([data-squircle]):not([data-theme-bubble]) .msg-user:not(.quick-chat *) {
-  background: color-mix(in srgb, var(--rl-raised) var(--prompter-alpha), transparent); }
+  background: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
 :root:not([data-mode="light"])[data-squircle]:not([data-theme-bubble]) .msg-user:not(.quick-chat *) {
-  --sq-fill: color-mix(in srgb, var(--rl-raised) var(--prompter-alpha), transparent); }
+  --sq-fill: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
 :root:not([data-squircle]):not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *) { background: var(--picture-veil); }
 :root[data-squircle]:not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *) { --sq-fill: var(--picture-veil); }
 /* A message another SESSION delivered keeps its accent ring — traced on the painted curve now,
    rather than as a box-shadow around a rounded rect the fill has already bulged past. */
 :root[data-squircle] .msg-user-row[data-from] .msg-user {
-  --sq-ring: color-mix(in srgb, var(--rl-accent) 30%, transparent);
+  --sq-ring: color-mix(in srgb, var(--accent) 30%, transparent);
   --sq-ring-w: var(--hairline-w);
   box-shadow: none;
 }
@@ -237,7 +237,7 @@
 :root[data-squircle] .install-card::before,
 :root[data-squircle] .commit-card::before {
   content: ""; position: absolute; inset: 2px; z-index: var(--z-local-underlay); pointer-events: none;
-  --sq-fill: var(--surface); --sq-radius-top: var(--r-squircle); --sq-radius-bottom: var(--r-squircle);
+  --sq-fill: var(--fill-1); --sq-radius-top: var(--r-squircle); --sq-radius-bottom: var(--r-squircle);
   background: paint(rl-squircle);
   filter: var(--shadow-card-lift-filter);
 }
@@ -297,14 +297,14 @@
    alpha, and the box-shadow goes. */
 :root[data-squircle] .palette {
   box-shadow: none;
-  --sq-ring: var(--overlay-lighten-500); --sq-ring-w: var(--hairline-w);
+  --sq-ring: var(--line-strong); --sq-ring-w: var(--hairline-w);
   filter: var(--shadow-overlay-filter);
 }
 :root[data-squircle] .composer, :root[data-squircle] .commit-card {
-  --sq-fill: var(--surface); --sq-ring: var(--card-ring); --sq-ring-w: var(--hairline-w);
+  --sq-fill: var(--fill-1); --sq-ring: var(--line); --sq-ring-w: var(--hairline-w);
   box-shadow: none;
 }
-:root[data-squircle] .composer { --sq-fill: color-mix(in srgb, var(--surface) var(--prompter-alpha), transparent); }
+:root[data-squircle] .composer { --sq-fill: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
 /* The attachment tile's well. An uploaded file is a picture the eye rests on rather than a row it
    scans past, which is the test design.md sets for the signature curve — and it was declaring
    `corner-shape: squircle` without being painted, so it rendered the plain rounded rect the
@@ -317,7 +317,7 @@
 :root[data-squircle] .attach-art {
   border-radius: 0;
   background: paint(rl-squircle);
-  --sq-fill: var(--field);
+  --sq-fill: var(--fill-2);
   --sq-radius-top: var(--r-md);
   --sq-radius-bottom: var(--r-md);
   box-shadow: none;
@@ -343,39 +343,39 @@
    floating over the pane, and a shadow under one would lift it off the transcript it belongs to.
    `overflow: hidden` still clips a square, which costs nothing here: the only child is a `<pre>`
    with no background of its own, so there is nothing at the corners for the square clip to reveal. */
-:root[data-squircle] .md-code { --sq-fill: var(--stripe); box-shadow: none; }
+:root[data-squircle] .md-code { --sq-fill: var(--fill-1); box-shadow: none; }
 /* A table is a card in a message: the card rung's curve, the ink's tint for its fill, and no lift.
    The clip stays at half the curve, which holds the painted one. In a document, which has no wrapper
    and does not scroll, the head's tint and the stripes round with that clip. */
 :root[data-squircle] .md-table, :root[data-squircle] .documents-rich-surface table { border-radius: var(--r-sm); corner-shape: var(--corner-sm); background: paint(rl-squircle);
-  --sq-fill: var(--stripe); --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }
+  --sq-fill: var(--fill-1); --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }
 :root[data-squircle] .md-table { background: var(--md-table-head-band), var(--md-table-foot-band), paint(rl-squircle); }
 /* A tool call's panel is a fenced block's panel on the card rung, painted the same way. */
-:root[data-squircle] .tool-panel { --sq-fill: var(--rl-frame); box-shadow: none;
+:root[data-squircle] .tool-panel { --sq-fill: var(--page); box-shadow: none;
   --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }
-:root[data-squircle] .tool-panel[data-tone="terminal"] { --sq-fill: var(--rl-terminal-bg); }
-:root[data-squircle] .tool-body .fd-file { --sq-fill: var(--rl-frame); box-shadow: none;
+:root[data-squircle] .tool-panel[data-tone="terminal"] { --sq-fill: var(--terminal-ground); }
+:root[data-squircle] .tool-body .fd-file { --sq-fill: var(--page); box-shadow: none;
   --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }
 /* A drawn block is the same panel the code it replaced was, painted the same way. */
-:root[data-squircle] .ui-block { --sq-fill: var(--stripe); box-shadow: none; }
+:root[data-squircle] .ui-block { --sq-fill: var(--fill-1); box-shadow: none; }
 /* The Agents tab's composer, on the prompter's curve and painted like it; its focus edge moves to
    the painter, because a box-shadow would trace the square border box `border-radius: 0` leaves. */
-:root[data-squircle] :is(.subagents-compose, .subagent-view-compose) { --sq-fill: var(--surface); }
+:root[data-squircle] :is(.subagents-compose, .subagent-view-compose) { --sq-fill: var(--fill-1); }
 :root[data-squircle] :is(.subagents-compose, .subagent-view-compose):focus-within { box-shadow: none; --sq-ring: var(--line-strong); --sq-ring-w: var(--hairline-w); }
 /* The palette keeps its overlay lift — it floats over the whole window, where a code block sits in
    a message. `overflow: hidden` clips a square, which costs nothing: its own head and list carry
    the surface, so there is nothing at the corners for the square clip to reveal. */
-:root[data-squircle] .palette { --sq-fill: var(--surface); }
+:root[data-squircle] .palette { --sq-fill: var(--fill-1); }
 /* Same treatment, one rung up the surface ladder: the review sits ON the diff pane rather than
    inside a message, so it takes the raised fill. */
-:root[data-squircle] .diff-review { --sq-fill: var(--rl-raised); box-shadow: none; }
+:root[data-squircle] .diff-review { --sq-fill: var(--fill-1); box-shadow: none; }
 /* The typed field, drawn as the same object: same height, same radius, same exponent, so the two
    search bars in this app are one shape rather than two numbers that happen to be close. It was the
    only one of the pair the worklet did not draw, which is why the sidebar's read as a rounded rect
    and the Library's as a pill. Its focus ring moves to the painter for the usual reason — the border
    box under a painted corner is a SQUARE, so a box-shadow ring would trace one. */
 :root[data-squircle] .search-field {
-  --sq-fill: var(--field);
+  --sq-fill: var(--fill-2);
   --sq-radius-top: var(--r-sm);
   --sq-radius-bottom: var(--r-sm);
   box-shadow: none;
@@ -415,7 +415,7 @@
 :root[data-squircle] .market-card {
   border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   background: paint(rl-squircle);
-  --sq-fill: var(--rl-card);
+  --sq-fill: var(--fill-1);
   --sq-radius-top: var(--r-squircle-card);
   --sq-radius-bottom: var(--r-squircle-card);
   box-shadow: var(--card-lift);
@@ -427,9 +427,9 @@
 :root[data-squircle] .question-answered,
 :root[data-squircle] .plan-card,
 :root[data-squircle] .plan-decision,
-:root[data-squircle] .app-view-request { --sq-fill: var(--surface); }
+:root[data-squircle] .app-view-request { --sq-fill: var(--fill-1); }
 :root[data-squircle] .library-tile,
-:root[data-squircle] .agent-card { --sq-fill: var(--rl-tile); }
+:root[data-squircle] .agent-card { --sq-fill: var(--fill-1); }
 /* The two objects in the family keep an object's lift, which a card no longer has. */
 :root[data-squircle] .saved-turn-open,
 :root[data-squircle] .library-tile { box-shadow: var(--rl-object-shadow); }
@@ -440,13 +440,13 @@
 /* The cards that took the surface as their fill, and the Usage cards on the chart's: on the light face
    that is the paper's own white, so they take the card's fill instead, as every other card does. */
 :root[data-mode="light"] :is(.edit-summary, .permission-card, .question-card, .question-answered, .plan-card, .plan-decision,
-  .app-view-request, .stat-tile, .usage-card, .usage-figures, .plan-account) { --sq-fill: var(--rl-card); }
+  .app-view-request, .stat-tile, .usage-card, .usage-figures, .plan-account) { --sq-fill: var(--fill-1); }
 :root[data-mode="light"]:not([data-squircle]) :is(.edit-summary, .permission-card, .question-card, .question-answered, .plan-card,
-  .plan-decision, .app-view-request, .stat-tile, .usage-card, .usage-figures, .plan-account) { background: var(--rl-card); }
-:root[data-squircle] .saved-turn-open:hover { --sq-fill: var(--rl-card-hover); }
-:root[data-squircle] .settings-link-row:hover { --sq-fill: var(--rl-card-hover); }
-:root[data-squircle] .library-tile:hover { --sq-fill: var(--rl-tile-hover); }
-:root[data-squircle] .library-tile:is([data-pressed], :active:focus-visible) { --sq-fill: var(--rl-tile-press); }
+  .plan-decision, .app-view-request, .stat-tile, .usage-card, .usage-figures, .plan-account) { background: var(--fill-1); }
+:root[data-squircle] .saved-turn-open:hover { --sq-fill: var(--fill-2); }
+:root[data-squircle] .settings-link-row:hover { --sq-fill: var(--fill-2); }
+:root[data-squircle] .library-tile:hover { --sq-fill: var(--fill-2); }
+:root[data-squircle] .library-tile:is([data-pressed], :active:focus-visible) { --sq-fill: var(--fill-3); }
 /* The documents grid's card: its face painted, the sheen laid over it, and its edge and lift kept
    (design.md, "A file's card on the documents grid"). */
 :root[data-squircle] .docs-card { --sq-fill: var(--doc-card-fill); background: var(--doc-card-sheen), paint(rl-squircle);
@@ -458,9 +458,9 @@
 :root[data-squircle] .docs-card:focus-visible { outline: none; --sq-ring: var(--accent); --sq-ring-w: var(--focus-width); }
 /* The marketplace's card is a well the page is cut into, not a card standing on it: the curve, with
    no lift. */
-:root[data-squircle] .market-card { --sq-fill: var(--rl-frame); box-shadow: none; }
+:root[data-squircle] .market-card { --sq-fill: var(--page); box-shadow: none; }
 /* A chosen card, and keyboard focus in one, are the only edges a card shows — on the curve, inside it. */
-:root[data-squircle] .agent-card[data-selected] { --sq-ring: var(--rl-accent); --sq-ring-w: 1.5px; box-shadow: var(--card-lift); }
+:root[data-squircle] .agent-card[data-selected] { --sq-ring: var(--accent); --sq-ring-w: 1.5px; box-shadow: var(--card-lift); }
 :root[data-squircle] .agent-card:has(.agent-card-pick > input:focus-visible) { --sq-ring: var(--accent); --sq-ring-w: var(--focus-width); box-shadow: var(--card-lift); }
 /* A sub-agent's card is its summary until it opens, so the summary's focus ring is the card's shape. */
 :root[data-squircle] .subagent-summary { border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
@@ -480,7 +480,7 @@
 :root[data-mode="light"] :has(> .settings-row):not(:has(> :not(.settings-row))),
 :root[data-mode="light"] .engines-list { filter: var(--card-lift-filter); }
 /* The engines' run, the same way. */
-:root[data-squircle] .engine-card { border-radius: 0; background: paint(rl-squircle); --sq-fill: var(--rl-card); }
+:root[data-squircle] .engine-card { border-radius: 0; background: paint(rl-squircle); --sq-fill: var(--fill-1); }
 :root[data-squircle] .engine-card:first-child {
   border-start-start-radius: var(--r-squircle-card); border-start-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   --sq-radius-top: var(--r-squircle-card); }
@@ -488,13 +488,13 @@
   border-end-start-radius: var(--r-squircle-card); border-end-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   --sq-radius-bottom: var(--r-squircle-card); }
 :root[data-squircle] .mode-card {
-  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: paint(rl-squircle); --sq-fill: var(--rl-frame-raised);
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: paint(rl-squircle); --sq-fill: var(--fill-2);
   --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }
 :root[data-squircle] .mode-card[data-selected] { --sq-fill: var(--accent-tint); }
 /* On the light face the card sits a step under the paper, where the raised well sat: the well goes one
    step deeper again, so it still reads inside the card. */
-:root[data-mode="light"] .mode-card:not([data-selected]) { --sq-fill: var(--rl-tile-press); }
-:root[data-mode="light"]:not([data-squircle]) .mode-card:not([data-selected]) { background: var(--rl-tile-press); }
+:root[data-mode="light"] .mode-card:not([data-selected]) { --sq-fill: var(--fill-3); }
+:root[data-mode="light"]:not([data-squircle]) .mode-card:not([data-selected]) { background: var(--fill-3); }
 :root[data-squircle] .scope-doc-row:has(.memory-doc:focus) {
   --sq-ring: var(--accent); --sq-ring-w: var(--focus-width); box-shadow: none; }
 /*
@@ -515,12 +515,12 @@
   box-shadow: none;
 }
 :root[data-squircle] .composer[data-dropping] {
-  --sq-ring: var(--rl-accent); --sq-ring-w: 2px;
+  --sq-ring: var(--accent); --sq-ring-w: 2px;
   box-shadow: none;
 }
 /* The hint lies inset:0 over the card, so it takes the card's own radius or it would square off
    inside a rounded corner. No ring: the card underneath is already wearing the drop target's. */
-:root[data-squircle] .composer-drop-hint { --sq-fill: var(--rl-raised); }
+:root[data-squircle] .composer-drop-hint { --sq-fill: var(--fill-1); }
 /* Every tab above the card is drawn by one rule: the frame fill, the card's ring, and a square
    bottom edge, because whatever arrives underneath — the next tab, or the card itself on z-index 1
    — paints over it. So what the ring actually draws on any of them is the band's top and sides.
@@ -534,7 +534,7 @@
 :root[data-squircle] .composer-todos,
 :root[data-squircle] .composer-overstrip,
 :root[data-squircle] .cr-ask-where {
-  --sq-fill: var(--prompter-strip); --sq-ring: var(--card-ring); --sq-ring-w: var(--hairline-w);
+  --sq-fill: var(--prompter-strip); --sq-ring: var(--line); --sq-ring-w: var(--hairline-w);
   --sq-radius-bottom: 0px;
 }
 
@@ -553,10 +553,10 @@
 :root[data-squircle] .composer-todos + .composer-overstrip { --sq-radius-top: 0px; --sq-ring-open: top; }
 /* The under-strip's top edge is hidden beneath the card, so only its bottom corners are drawn. */
 :root[data-squircle] .composer-understrip {
-  --sq-fill: var(--prompter-strip); --sq-ring: var(--card-ring); --sq-ring-w: var(--hairline-w);
+  --sq-fill: var(--prompter-strip); --sq-ring: var(--line); --sq-ring-w: var(--hairline-w);
   --sq-radius-top: 0px; --sq-radius-bottom: var(--r-squircle);
 }
 /* The prompter's hairline is drawn at the button's rung, not the card's: at the card's it all but
    vanished over a picture and on the light face, and the owner asked for the border back (11-18). */
 :root[data-squircle] :is(.composer, .composer-goal, .composer-todos, .composer-overstrip, .composer-understrip) {
-  --sq-ring: var(--btn-ring); }
+  --sq-ring: var(--line); }

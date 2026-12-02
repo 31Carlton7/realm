@@ -1,5 +1,6 @@
 import { css, hexToOklch, type ThemeSeed } from "@realm/contracts";
 import { accentFill } from "./accent-fill";
+import { accentProperties, neutralOverlays } from "./palette-colours";
 
 /** The Codex desktop app's light palette (OpenAI's ChatGPT.app, bundle com.openai.codex), as its own
  *  theme engine derives it.
@@ -90,11 +91,8 @@ const ACCOUNT_ACCENTS: Record<string, { text: string; soft: string }> = {
  *  state colour gets the same 15% wash of the surface instead. */
 const STATUS_TINTS: Record<string, string> = { "#00a240": "#edf8f1", "#e25507": "#ffe7d9", "#e02e2a": "#ffd9d9" };
 
-/** The tokens Codex's palette sets beyond `THEME_VARS`: the border, fill and scrim ramps, which in
- *  Realm are fixed alpha overlays and in Codex are alphas of the theme's own ink. */
 export const CODEX_EXTRA_VARS = [
-  "--line", "--line-strong", "--line-soft", "--divider", "--divider-hover", "--mark", "--mark-strong",
-  "--rl-hover", "--rl-active", "--scrim", "--scrim-soft", "--chrome-tint",
+  "--scrim", "--chrome-tint",
 ] as const;
 
 /** Codex's derivation, on a Realm seed, for Realm's tokens. `level` is Realm's contrast control. */
@@ -111,7 +109,6 @@ export function deriveCodex(seed: ThemeSeed, level: number): Record<string, stri
   const page = mix(S, I, 0.04 + (k - CODEX_CONTRAST) * 0.0012);
   const canvas = S;
   const surface = mix(S, WHITE, 0.16 + c * 0.12);
-  const field = mix(S, WHITE, 0.09 + c * 0.04);
 
   const account = ACCOUNT_ACCENTS[seed.accent.toLowerCase()];
   const accentInk = account ? rgb(account.text) : A;
@@ -134,14 +131,9 @@ export function deriveCodex(seed: ThemeSeed, level: number): Record<string, stri
   return {
     "--page": out(page),
     "--canvas": out(canvas),
-    "--surface": out(surface),
-    // A sunken well: Codex's light border fill (its inline-code and secondary-button ground).
-    "--inset": out(over(canvas, I, 0.04 + c * 0.02)),
-    // Row hover and the stronger hover: Codex's secondary- and tertiary-button hovers.
-    "--hover": out(over(canvas, I, 0.04 + c * 0.03)),
-    "--hover-2": out(over(canvas, I, 0.08 + c * 0.04)),
-    // Inputs: Codex's opaque control ground.
-    "--field": out(field),
+    "--prompter-ground": out(surface),
+    ...neutralOverlays(hexToOklch(seed.ink), [0.04 + c * 0.02, 0.04 + c * 0.03, 0.08 + c * 0.04,
+      0.06 + c * 0.04, 0.09 + c * 0.06]),
 
     "--ink": out(I),
     "--ink-2": out(ink2),
@@ -150,14 +142,11 @@ export function deriveCodex(seed: ThemeSeed, level: number): Record<string, stri
     "--accent": out(A),
     "--accent-ink": out(accentInk),
     "--accent-tint": out(accentTint),
-    "--rl-accent-contrast": css(filled.label),
-    "--accent-fill": css(filled.fill),
-    "--accent-fill-hover": css(filled.hover),
-    "--accent-fill-press": css(filled.press),
+    ...accentProperties(filled),
     "--danger-fill": css(danger.fill),
     "--danger-fill-hover": css(danger.hover),
     "--danger-fill-press": css(danger.press),
-    "--rl-danger-contrast": css(danger.label),
+    "--on-danger": css(danger.label),
 
     "--green": out(rgb(seed.green)),
     "--green-tint": tint(seed.green),
@@ -186,18 +175,7 @@ export function deriveCodex(seed: ThemeSeed, level: number): Record<string, stri
     "--syn-meta": out(rgb(seed.syntax.comment)),
     "--syn-deleted": red,
 
-    // The ramps Realm holds as fixed overlays, as alphas of this ink.
-    "--line": rgba(I, 0.06 + c * 0.04),
-    "--line-strong": rgba(I, 0.09 + c * 0.06),
-    "--line-soft": rgba(I, 0.04 + c * 0.02),
-    "--divider": rgba(I, 0.09 + c * 0.06),
-    "--divider-hover": rgba(I, 0.2),
-    "--mark": rgba(I, 0.1), // --switch-track-color
-    "--mark-strong": rgba(I, 0.3), // --scrollbar-color
-    "--rl-hover": rgba(I, 0.04 + c * 0.02),
-    "--rl-active": rgba(I, 0.04 + c * 0.03),
     "--scrim": rgba(BLACK, 0.08 + c * 0.04),
-    "--scrim-soft": rgba(BLACK, 0.08 + c * 0.04),
     // Codex's title bar and icon rail ARE the window ground (surface-under), with nothing laid over
     // them; Realm darkens its chrome row by a 6% overlay, which Codex does not have.
     "--chrome-tint": "transparent",

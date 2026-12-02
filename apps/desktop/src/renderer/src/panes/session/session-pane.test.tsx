@@ -945,17 +945,17 @@ describe("control-row rework (prompter rework atop Ara refresh §3)", () => {
     const chip = screen.getByRole("button", { name: "Model" });
     const mark = chip.querySelector("[data-brand]")!;
     expect(mark).toHaveAttribute("data-brand", "claude"); // the session's agent, not a fixed vendor
-    expect(mark.querySelector("path")).toHaveAttribute("fill", "#D97757"); // the coral spark, IN colour
+    expect(mark.querySelector("path")).toHaveAttribute("fill", "var(--claude, #d97757)"); // the orange spark
     expect(chip.querySelector(".chip-caret")).not.toBeNull(); // `⟡ Fable 5 ⌄`
     openPicker();
-    expect(document.querySelector(".mp-row [data-brand='claude'] path")).toHaveAttribute("fill", "#D97757");
+    expect(document.querySelector(".mp-row [data-brand='claude'] path")).toHaveAttribute("fill", "var(--claude, #d97757)");
   });
 
-  it("a vendor with no brand colour keeps its mark in ink — no colour is invented", async () => {
+  it("uses the Codex teal token for its model chip", async () => {
     await mountKindFresh("codex");
     const mark = screen.getByRole("button", { name: "Model" }).querySelector("[data-brand]")!;
     expect(mark).toHaveAttribute("data-brand", "openai");
-    expect(mark.querySelector("path")).toHaveAttribute("fill", "currentColor");
+    expect(mark.querySelector("path")).toHaveAttribute("fill", "var(--codex, #10a37f)");
   });
 
   it("wears no effort on the chip of a model its harness lists no levels for", async () => {

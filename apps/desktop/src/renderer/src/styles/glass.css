@@ -11,7 +11,7 @@
    Without the painter, and between two stacked tabs (whose join is a straight line), the tuck is
    simply cut at the line. While the card is opaque that clip stands 24px outside every edge and cuts
    nothing: the `* 1000` turns any alpha under 100% into the full 10px. */
-.composer-dock, .cr-ask-where { --prompter-strip: color-mix(in srgb, var(--rl-frame) var(--prompter-alpha), transparent); }
+.composer-dock, .cr-ask-where { --prompter-strip: color-mix(in srgb, var(--page) var(--prompter-alpha), transparent); }
 .composer-dock { --tuck: min(10px, calc((100% - var(--prompter-alpha)) * 1000 - 24px)); }
 .composer-goal, .composer-todos, .composer-overstrip { clip-path: inset(-24px -24px var(--tuck) -24px); }
 .composer-understrip { clip-path: inset(var(--tuck) -24px -24px -24px); }
@@ -28,8 +28,8 @@
    the dock, not :root, so quick chat's opaque prompter reads 0%. */
 .composer-dock {
   --prompter-thin: min(100%, calc((100% - var(--prompter-alpha)) * 100 / 84));
-  --rl-text-faint: color-mix(in oklab, var(--ink-2) var(--prompter-thin), var(--ink-3));
-  --rl-text-dim: color-mix(in oklab, var(--ink) calc(var(--prompter-thin) / 2), var(--ink-2)); }
+  --ink-3: color-mix(in oklab, var(--ink-2-base) var(--prompter-thin), var(--ink-3-base));
+  --ink-2: color-mix(in oklab, var(--ink) calc(var(--prompter-thin) / 2), var(--ink-2-base)); }
 /* Quick chat floats on its own surface and the viewer's ground is opaque, so their prompters stay
    solid; so does code review's question box. The quick chat panel's card has no fill over its
    window's ground, and keeps this for its ink. */
@@ -102,15 +102,15 @@
    dark they take the whole step, as the prompter's do over a picture, because the dim is worked out
    for the secondary ink (glass/glass-dim.ts) and a dark picture keeps its light. */
 :root[data-glass] :is(.model-picker, .mention-picker, .skill-picker)[data-over-picture] {
-  --rl-text-faint: color-mix(in oklab, var(--ink-2) 50%, var(--ink-3));
+  --ink-3: color-mix(in oklab, var(--ink-2) 50%, var(--ink-3-base));
   backdrop-filter: var(--glass-lens, var(--glass-panel-frost)) saturate(var(--glass-saturate)) var(--glass-picture-tone) var(--glass-panel-tone);
   box-shadow: none; }
-:root[data-glass]:not([data-mode="light"]) :is(.model-picker, .mention-picker, .skill-picker)[data-over-picture] { --rl-text-faint: var(--ink-2); }
+:root[data-glass]:not([data-mode="light"]) :is(.model-picker, .mention-picker, .skill-picker)[data-over-picture] { --ink-3: var(--ink-2); }
 /* Inside a glass picker nothing is a solid step: the effort track, the account's well, the overflow's
    segments and the sign-in panel are a tint of the ink over the frost, and the row the pointer or the
    arrows are on is one rung more with the rim's light round it, so it reads as lit glass rather than a
    grey slab laid on the panel (11-18). */
-:root[data-glass] .model-picker :is(.mp-track, .mp-account-well, .mp-seg, .account-signin) { background: var(--well-tint); }
+:root[data-glass] .model-picker :is(.mp-track, .mp-account-well, .mp-seg, .account-signin) { background: var(--fill-2); }
 :root[data-glass] .model-picker :is(.mp-row[data-active], .mp-account-row:hover, .mp-bolt:hover, .mp-run-reset:hover) { background: var(--row-tint); }
 :root[data-glass] .model-picker .mp-row[data-active] { position: relative; }
 :root[data-glass] .model-picker .mp-row[data-active]::before {
@@ -131,9 +131,9 @@
 /* A switch's knob is solid white, as macOS's glass switch draws it, with the glass rim round it. */
 :root[data-glass] .switch { --glass-bezel: var(--glass-control-bezel); --glass-bend: var(--glass-control-bend); --glass-frost-px: 0px; }
 :root[data-glass] .switch::after {
-  background: var(--glass-knob); box-shadow: var(--glass-rim), var(--shadow-knob);
+  background: var(--on-media); box-shadow: var(--glass-rim), var(--shadow-knob);
   backdrop-filter: var(--glass-lens, saturate(1)) saturate(var(--glass-saturate)); }
 :root[data-squircle] .install-card {
-  --sq-fill: var(--rl-raised); --sq-ring: var(--line); --sq-ring-w: var(--hairline-w);
+  --sq-fill: var(--fill-1); --sq-ring: var(--line); --sq-ring-w: var(--hairline-w);
   box-shadow: var(--shadow-float);
 }

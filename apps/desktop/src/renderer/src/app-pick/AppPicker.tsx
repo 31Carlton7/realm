@@ -112,7 +112,7 @@ function runAppPick(store: StoreApi<AppState>, sessionId: string): () => void {
   // Every page on screen keeps the web picker. Escape in a page, or the page going away, ends the
   // whole pick, as Escape over Realm's own chrome does.
   const s = store.getState();
-  const accent = getComputedStyle(document.documentElement).getPropertyValue("--rl-accent").trim() || undefined;
+  const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || undefined;
   for (const rect of s.browserRects) {
     const item = s.items.find((i) => i.id === rect.itemId) ?? (s.peek?.item.id === rect.itemId ? s.peek.item : undefined);
     if (item?.kind !== "browser") continue;

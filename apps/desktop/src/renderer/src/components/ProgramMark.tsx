@@ -49,7 +49,7 @@ const TILE_GLYPH = 0.62;
  * A terminal's program, where its kind's glyph goes.
  *
  * An agent's mark sits on a tile, as an app's does in the Dock and in Codex's tabs: its vendor's one
- * colour where the mark declares one (Claude's coral), near-black where it declares none (fx, Codex),
+ * colour where the mark declares one (Claude or Codex), near-black where it declares none (fx),
  * and the mark in white. A tool keeps a bare glyph from the app's own set, and the shell the terminal
  * glyph it always had — so a strip of tabs is calm until an agent is in one, and that tab says so.
  *
@@ -64,7 +64,8 @@ export function ProgramMark({ program, size, className }: { program: TerminalPro
 function ProgramTile({ mark, size, className }: { mark: string; size: number; className?: string }) {
   const rim = useId();
   const brand = Object.prototype.hasOwnProperty.call(brandMarks, mark) ? brandMarks[mark as keyof typeof brandMarks] : null;
-  const fill = brand && "color" in brand ? brand.color : undefined;
+  const fill = mark === "claude" ? "var(--claude)" : mark === "openai" ? "var(--codex)"
+    : brand && "color" in brand ? brand.color : undefined;
   return (
     <span className={className ? `program-tile ${className}` : "program-tile"} data-ink={fill ? undefined : ""}
       style={{ width: size, height: size, ...(fill ? { "--program-tile": fill } : {}) } as CSSProperties}>
