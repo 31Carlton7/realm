@@ -1,3 +1,5 @@
+
+
 /* ── Inline media: playback and the generating canvas ──────────────────────
    Media is the one thing in the transcript that is genuinely the subject rather than a report about
    the subject, so it gets the column's full width, a hairline ring and nothing else — no card, no
@@ -442,4 +444,3 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
    otherwise vanish into the card. A fixed hairline would be the invisible one on half the set. */
 .theme-card-swatches span { width: 14px; height: 14px; border-radius: 999px; }
 .theme-card-name { font-size: 13px; font-weight: var(--fw-label); }
-

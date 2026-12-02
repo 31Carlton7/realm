@@ -1,3 +1,5 @@
+
+
 /* ── The prompter (§4): one floating card, two states, one element moving ─ */
 /* The dock carries geometry + position for BOTH states; the greeting hangs off it
    absolutely so the hero→docked move is a single transform transition (§6: 320ms, interruptible). */
@@ -580,4 +582,3 @@
 /* The same chip in the log wears the same mark and the same pill (`.msg-chip`). */
 .msg-chip-mark { flex: none; margin-right: 4px; }
 .msg-chip-app { width: 14px; height: 14px; }
-

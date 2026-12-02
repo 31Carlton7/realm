@@ -1,3 +1,5 @@
+
+
 /* ── The prompter on a thinned pane ──
    The tabs above and below the card wear the frame's tone at the card's own alpha (tokens.css).
 
@@ -142,4 +144,3 @@
   --sq-fill: var(--rl-raised); --sq-ring: var(--line); --sq-ring-w: var(--hairline-w);
   box-shadow: var(--rl-shadow);
 }
-

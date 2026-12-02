@@ -1,3 +1,5 @@
+
+
 /* ── Skill picker ("+" → Skills): search over every skill on the machine ──
    Same popover shell as the model picker (surface, radius, raised shadow, hairline-under-search): the
    two are the same gesture on the same row, and a second visual idiom for it would be noise. What it
@@ -160,4 +162,3 @@
 .skill-file-caret { flex: none; transition: transform var(--dur-swap) var(--ease-out-strong); }
 .skill-file-name[aria-expanded="true"] .skill-file-caret { transform: rotate(90deg); }
 .skill-file-body { min-width: 0; }
-

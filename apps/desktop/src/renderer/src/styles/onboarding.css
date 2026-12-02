@@ -1,3 +1,5 @@
+
+
 /* ── First run: the whole window, one page asking one thing at a time ──────────────────────────
    What Realm is, the agent that will answer, the space it works in, Start — top to bottom in a column
    that reads at a glance. The rail and the sidebar are away while it is up (`.app[data-first-run]`):

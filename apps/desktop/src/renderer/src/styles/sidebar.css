@@ -1,3 +1,5 @@
+
+
 /* ── Sidebar (one step darker than the content ground, behind a 1px divider) ── */
 /* position: relative for the collapsed corner below, which is the only thing in the shell that is
    placed against the WINDOW rather than flowed. Clipped at the window's own edges, which nothing in it
@@ -713,4 +715,3 @@ input.sb-space-name { flex: 1; }
 .item-delete[data-confirming] { background: var(--rl-danger-fill); color: var(--rl-danger-contrast); }
 .item[data-dragging] { opacity: .45; }
 .rename { width: 100%; height: 28px; padding: 0 8px; border-radius: var(--r-chip); border: var(--hairline-w) solid var(--rl-line); background: var(--field); color: var(--rl-text-bright); outline: none; }
-

@@ -1,3 +1,5 @@
+
+
 /* ── Menus / overlays (raised) ─────────────────────────────────────────── */
 /* max-height + scroll: positioning clamps `top` to the viewport, so a menu taller than the screen
    would otherwise run off the bottom edge with no way to reach its last items. */
@@ -87,4 +89,3 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mention-head { padding: 7px 8px 4px; font-size: 12px; line-height: 16px; font-weight: var(--fw-label); color: var(--rl-text-faint); }
 .mention-head:not(:first-child) { margin-top: 4px; }
-

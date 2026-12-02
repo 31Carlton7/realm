@@ -1,3 +1,5 @@
+
+
 /* ── Main: full-bleed pane host (no topbar; pane headers carry the window drag) ── */
 /* ONE translucent sheet for the whole pane area, painted once — by the window's frame, below the head
    row's chrome — and nowhere else.
@@ -332,4 +334,3 @@ button.panel-title:hover { background: var(--rl-hover); }
 .page-overlay-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-dim); }
 .page-overlay-body { flex: 1; min-height: 0; min-width: 0; display: flex; }
-

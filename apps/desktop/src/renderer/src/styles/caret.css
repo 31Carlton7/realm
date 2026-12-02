@@ -1,3 +1,5 @@
+
+
 /* ── The caret (v2) ─────────────────────────────────────────────────────────
    The text cursor, as Settings ▸ Appearance ▸ Cursor has it (caret.ts): one drawn caret over whichever
    field has the keyboard, with that field's own caret transparent for exactly as long as the drawn one
@@ -171,4 +173,3 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
   border: var(--hairline-w) solid var(--rl-line); border-radius: var(--r-ctl); background: var(--field); color: var(--rl-text-bright);
   font: var(--fw-medium) 15px/1.55 var(--font-ui); }
 .caret-preview:focus { outline: none; box-shadow: var(--focus-ring-field); }
-

@@ -1,3 +1,5 @@
+
+
 /* ── Quick chat: a session in a window instead of a pane ──────────────────────────────
    A floating card over the whole app, dragged by its bar. It wears the FLOAT radius and the overlay
    shadow because that is what it is — a window over a page — and it takes its own inset from nothing:

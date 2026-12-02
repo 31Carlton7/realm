@@ -1,3 +1,5 @@
+
+
 /* ── The page about you (YouPage.tsx) ─────────────────────────────────────
    The face first: the picture the person chose, or a person in a circle until they choose one — the
    picture a Mac gives an account before it has its own. A circle, the one shape a Mac draws a
@@ -35,4 +37,3 @@ img.avatar { outline: 1px solid var(--picture-outline); outline-offset: -1px; }
   .bd-bar-row { grid-template-columns: minmax(70px, 1fr) minmax(60px, 2fr) auto; }
   .bd-bar-caption { display: none; }
 }
-

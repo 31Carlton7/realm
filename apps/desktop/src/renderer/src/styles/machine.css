@@ -1,3 +1,4 @@
+
 /* ── Machine pane (Plan 25 W3) ─────────────────────────────────────────────
    A screen somewhere else, drawn into a DOM canvas rather than a native view. Everything a browser
    pane cannot have — menus, sheets, the palette opening OVER the surface — this one has for free,
@@ -158,4 +159,3 @@
    as the machine's state word, and deliberately the same size and colour as it. */
 .terminal-bar-meta { font-size: 12px; color: var(--rl-text-dim); }
 .machine-bar-size { font: 11px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--rl-text-faint); }
-

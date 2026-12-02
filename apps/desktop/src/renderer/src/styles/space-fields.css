@@ -1,3 +1,4 @@
+
 /* ── A space's fields (space-fields.tsx): first run's space step and the New space sheet ── */
 /* The name, the tile beside it that is both the icon's preview and its picker, the swatches under. */
 .space-identity { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -96,4 +97,3 @@ select { appearance: none; padding-right: 22px;
 .agent-error { font-size: 12px; color: var(--rl-danger); }
 .agent-hint-text { font-size: 11px; color: var(--rl-text-dim); } .agent-hint-text code { font: 11px var(--font-mono); }
 .agent-name { font-weight: var(--fw-label); } .agent-hint { margin-left: auto; font-size: 11px; color: var(--rl-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
-

@@ -1,3 +1,5 @@
+
+
 /* ── Scrollbars: one thumb, no track, everywhere ──────────────────────────────
    "We shouldn't be showing scroll bar tracks anywhere in the app" (the owner, 10-12). A track is
    never drawn, on either kind of Mac, and the thumb shows only while a scroller is in use.
@@ -181,4 +183,3 @@
    stretch restyles those children and not every element inside them. Unregistered, a custom property
    inherits, and a write anywhere above a long list restyles all of it. */
 @property --rubber { syntax: "<length>"; inherits: false; initial-value: 0px; }
-

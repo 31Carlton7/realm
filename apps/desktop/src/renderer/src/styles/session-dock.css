@@ -1,3 +1,5 @@
+
+
 /* ── The session summary panel (SessionSummary.tsx) ──────────────────────
    Anchored under the pane bar's info button, right-aligned, on the same surface and the same layered
    shadow as every other floating list here. Sections are headed rather than tabbed: three short
@@ -186,4 +188,3 @@
 /* The mark sits in the `@` row's 16px box at 14px, the size a glyph takes beside the row's text. */
 .slash-row .mention-row-mark { color: var(--rl-text-faint); }
 .slash-row[data-active] .mention-row-mark { color: var(--rl-text-dim); }
-

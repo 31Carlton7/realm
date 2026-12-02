@@ -1,3 +1,5 @@
+
+
 /* ── Sheets / palette (raised) ─────────────────────────────────────────── */
 .sheet-backdrop { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: var(--scrim); }
 /* A column: the head and the foot hold, and the body between them scrolls and dissolves at its ends.
@@ -171,4 +173,3 @@ body { --focus-ring-field: 0 0 0 2px color-mix(in srgb, var(--rl-accent) 35%, tr
 .spaces-empty { padding: 24px; text-align: center; }
 .spaces-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-top: var(--hairline-w) solid var(--rl-hairline); }
 .spaces-foot-hint { font-size: 11px; }
-

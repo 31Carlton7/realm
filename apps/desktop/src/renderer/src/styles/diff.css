@@ -1,3 +1,5 @@
+
+
 /* ── Diff pane (Plan 7 W3) ─────────────────────────────────────────────────
    Luminance, not lines: the pane is `panel`, its sticky header and commit dock step to `raised`,
    and the only hairlines are the two seams where content scrolls beneath them (§2.1). Colour is
@@ -164,4 +166,3 @@
 /* Red is reserved for "something is wrong" (§2.4); the fill stays at 8% so it tints rather than shouts. */
 .ship-bad { color: var(--rl-danger); }
 /* (The composer's git group — the entry point to this pane, W3 — is styled with the control row.) */
-

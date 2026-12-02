@@ -1,3 +1,5 @@
+
+
 /* ── Worktree removal confirm (W3) ─────────────────────────────────────── */
 .wt-target { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .wt-path { font-family: var(--font-mono); font-size: 11px; color: var(--rl-text-faint); word-break: break-all; }

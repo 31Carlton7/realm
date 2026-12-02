@@ -1,3 +1,5 @@
+
+
 /* ── Session pane ──────────────────────────────────────────────────────── */
 /* A size container so the prompter's hero lift can be expressed in cqh (pane-height units). */
 .session-pane { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: transparent; container-type: size; }
@@ -1897,4 +1899,3 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .question-file-path, .question-file-pick, .question-link, .question-answered-path, .question-body[data-kind="branch"] .question-option-label {
   letter-spacing: normal;
 }
-

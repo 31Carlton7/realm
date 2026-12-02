@@ -1,3 +1,5 @@
+
+
 /* ── Squircle surfaces ─────────────────────────────────────────────────────
    The prompter, its under-strip, its drop hint, the install card that stands in for it and the
    commit dock all wear a continuous superellipse corner rather than the circular arc a plain
@@ -605,4 +607,3 @@
    vanished over a picture and on the light face, and the owner asked for the border back (11-18). */
 :root[data-squircle] :is(.composer, .composer-goal, .composer-todos, .composer-overstrip, .composer-understrip) {
   --sq-ring: var(--btn-ring); }
-

@@ -1,3 +1,5 @@
+
+
 /* ── Simulator pane ──
    The machine pane's treatment, on the machine pane's tokens, because it is the same kind of thing:
    somebody else's screen, inset from the window so it reads as a picture rather than as the app's
@@ -272,4 +274,3 @@
 .group-new { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; padding: 4px 8px; border-radius: var(--r-ctl);
   font-size: 12px; color: var(--rl-text-faint); }
 .group-new:hover { background: var(--rl-hover); color: var(--rl-text-dim); }
-

@@ -413,4 +413,3 @@ kbd { font: 11px var(--font-mono); }
 }
 /* xterm paints selection via its own layer and ignores native ::selection, so terminals are unaffected. */
 .panel ::selection { background: color-mix(in srgb, var(--rl-accent) 18%, transparent); }
-

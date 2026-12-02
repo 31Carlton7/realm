@@ -1,3 +1,5 @@
+
+
 /* ── A long list folded after three rows (FoldedList.tsx) ─────────────────────
    The rest opens in place under the rows shown: the row height grows from nothing (the disclosure's
    0fr to 1fr) while the rows fade in, and closing is the shorter of the two. Each list names its own
@@ -393,4 +395,3 @@
 .usage-caveats p { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--rl-text-dim); max-width: 88ch; }
 .usage-caveats strong { font-weight: var(--fw-medium); color: var(--rl-text-dim); }
 .usage-caveats svg { display: inline-block; vertical-align: -2px; }
-

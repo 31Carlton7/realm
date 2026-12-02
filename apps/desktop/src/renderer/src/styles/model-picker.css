@@ -1,3 +1,5 @@
+
+
 /* ── Model picker (prompter): search, one list, the highlighted model's line, and how it runs ── */
 /* One column, Codex-compact, at the prompter pickers' shared width (tokens.css): a model's name, a
    second harness's mark beside it and the five effort levels each fit on one line. */
@@ -388,4 +390,3 @@
 /* Low power used to go further than a pause, because it is a standing choice rather than a moment:
    the fade bands stopped filtering their backdrop. There is nothing here for it to turn off any
    more — the dissolve is a mask on the scroller and filters nothing on any frame, at any setting. */
-

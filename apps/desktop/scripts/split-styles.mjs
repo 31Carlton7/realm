@@ -29,8 +29,9 @@ function writeAreaSplit(sourcePath, outDir, boundaries) {
   const starts = [...source.matchAll(/^\/\* ──.*$/gm)].map((m) => m.index);
   const ranges = [{ name: boundaries[0][0], start: 0 }];
   for (const [name, marker] of boundaries.slice(1)) {
-    const index = starts.find((start) => source.startsWith(marker, start));
+    let index = starts.find((start) => source.startsWith(marker, start));
     if (index === undefined) throw new Error(`Missing section marker: ${marker}`);
+    while (index > 0 && /[\r\n]/.test(source[index - 1])) index--;
     ranges.push({ name, start: index });
   }
   ranges.sort((a, b) => a.start - b.start);

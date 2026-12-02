@@ -1,3 +1,5 @@
+
+
 /* ── The agent's plan, as a transcript block ──────────────────────────────────
    A card on the permission card's bones (opaque --surface, the card's depth) rather than the tool
    card's, because a plan is addressed TO the reader: it is the one thing in a Plan-mode turn they
@@ -189,4 +191,3 @@ button.files-crumb:hover { color: var(--rl-text-bright); background: var(--rl-ho
 .unlock-unattended-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .unlock-confirm p { margin: 0; line-height: 1.55; }
 .unlock-confirm-list { margin: 0; padding-left: 18px; list-style: disc; display: flex; flex-direction: column; gap: 6px; line-height: 1.5; color: var(--rl-text-dim); }
-

@@ -1,3 +1,4 @@
+
 /* ── Document panes (Plan 17 W1, re-skinned) ─────────────────────────────────
    This block used to speak a token vocabulary that does not exist in Realm — `--rl-text-1`,
    `--rl-text-2`, `--rl-text-3`, `--rl-radius-sm`, `--rl-warn`, not one of them ever defined. An
@@ -629,4 +630,3 @@ span.documents-name:hover { background: none; }
 .lecture-action { flex: 0 0 auto; font-size: 11px; color: var(--rl-accent); }
 .plynn-result p { margin: 0 0 8px; font-size: 13px; }
 .plynn-paths { margin: 0 0 8px; padding-left: 18px; font-size: 12px; }
-

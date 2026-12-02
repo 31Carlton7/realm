@@ -1,3 +1,5 @@
+
+
 /* ── Motion (§6): the whole easing/duration table, applied app-wide ───────── */
 /* A leaf's item changing IS content entering, not the "pane focus switching" §6 keeps instant — the
    animation is keyed to item.id in PaneHost, so moving focus between panes never replays it. */
@@ -207,4 +209,3 @@
   .spinner { display: none; }
   .tool-card[data-state="running"] .tool-status::after { content: "…"; }
 }
-

@@ -1,3 +1,5 @@
+
+
 /* ── The Connections marketplace: apps a space connects to in one click ──
    Cards on the page ground, each a mark in a well, a name, a line, and one action. The well is the
    card's one step of depth; the card itself sits on the page like the server rows under it, so the
@@ -442,4 +444,3 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .install-cmd code { display: block; flex: 1; min-width: 0; font: 12px var(--font-mono); color: var(--rl-text-bright); overflow-x: auto; white-space: pre; user-select: text; }
 .install-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .install-note { margin: 0; font-size: 11px; color: var(--rl-text-faint); }
-

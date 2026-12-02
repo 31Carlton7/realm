@@ -1,3 +1,5 @@
+
+
 /* ── App pane (viewer) ─────────────────────────────────────────────────────
    A quiet app Realm runs hidden, as a picture: the machine screen's arrangement for an `<img>` on the
    viewer's MJPEG stream. The ground is a tint of the ink rather than a fill, so the pane's own
@@ -35,4 +37,3 @@
 .viewer-app:hover { background: var(--rl-hover); }
 .viewer-app-name { font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
 .viewer-app-pid { font: 12px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--rl-text-dim); }
-

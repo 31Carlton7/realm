@@ -1,3 +1,4 @@
+
 /* ── Scheduled tasks (SchedulesPage.tsx) ─────────────────────────────────
    Codex's layout. The page's own column — the tasks, their runs, the suggestions — and beside it what
    is selected: a run's session in the real session pane, with the task's card docked at the top
@@ -102,4 +103,3 @@
   .sched-view[data-task] { flex-direction: column-reverse; justify-content: flex-end; }
   .sched-view[data-task] .sched-card { width: auto; margin: 12px; }
 }
-

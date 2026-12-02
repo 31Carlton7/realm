@@ -1,3 +1,5 @@
+
+
 /* ── The tooltip (v2) ───────────────────────────────────────────────────────
    One layer for the window (tooltips.ts): the `title` every control carries, in the app's own type a
    fifth of a second after the pointer arrives, where the system's grey box took a second and a half.
@@ -121,4 +123,3 @@
 @keyframes rl-toast-rise { from { opacity: 0; translate: 0 calc(100% + 16px); } }
 .toast[data-leaving] { opacity: 0; translate: 0 6px; pointer-events: none;
   transition: opacity var(--dur-swap) var(--ease-fade), translate var(--dur-swap) var(--ease-fade); }
-
