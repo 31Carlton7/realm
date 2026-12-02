@@ -38,7 +38,7 @@
    What still separates a pane from what is around it is unchanged and load-bearing: `.resize-handle`
    between panes, and the line between the sidebar and .main. Those are boundaries between surfaces. This
    was a boundary inside one. */
-.panel-bar { flex: none; display: flex; align-items: center; gap: 8px; height: var(--frame-top); padding: 0 12px 0 11px; font-size: 14px; -webkit-app-region: drag; }
+.panel-bar { flex: none; display: flex; align-items: center; gap: 8px; height: var(--frame-top); padding: 0 12px 0 11px; font-size: var(--t-body); -webkit-app-region: drag; }
 .panel-bar button, .panel-bar input { -webkit-app-region: no-drag; }
 /* An empty pane's bar: the same strip, with nothing in it but the trash pushed to the trailing edge.
    `.panel-actions` carries no `margin-left: auto` of its own — it never needed one, because on a
@@ -53,7 +53,7 @@
 /* A focused EMPTY leaf has no header to underline — the pane itself takes an accent top rule. */
 .panel[data-focused][data-empty] { box-shadow: var(--shadow-drop-top); }
 .panel-icon { color: var(--ink-2); display: grid; place-items: center; }
-.panel-title { font-weight: var(--fw-label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.panel-title { font-weight: var(--t-weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* Click-to-rename affordance (spec §A2): the title is a quiet button. */
 button.panel-title { text-align: left; padding: 2px 6px; margin-left: -6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
 button.panel-title:hover { background: var(--fill-2); }
@@ -63,7 +63,7 @@ button.panel-title:hover { background: var(--fill-2); }
    short cap, and a narrow pane gives up the name before anything of the title. The separator's margin
    pays back the crumb's own padding, so "›" sits evenly between the two words. */
 .panel-crumb { flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 6px; margin-left: -6px;
-  border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-weight: var(--fw-label); color: var(--ink-2); }
+  border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .panel-crumb:hover { background: var(--fill-2); color: var(--ink); }
 .panel-crumb-icon { flex: none; display: grid; place-items: center; width: 18px; height: 18px;
   border-radius: var(--r-sm); corner-shape: var(--corner-sm); color: white; }
@@ -114,7 +114,7 @@ button.panel-title:hover { background: var(--fill-2); }
    not showing spends no width on a control it shows only under the pointer. The tab showing keeps its
    close, and its title stops short of it. */
 .pane-tab-label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 100%; padding: 0 var(--tab-pad);
-  font: 400 14px/20px var(--font-ui); color: var(--ink-2); text-align: left; }
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); text-align: left; }
 .pane-tab[data-active] .pane-tab-label { padding-right: calc(var(--tab-close) + var(--tab-close-in) * 2); }
 /* Under the pointer, a hidden tab's close arrives over the end of its title, which fades out beneath
    it rather than running under a button. */
@@ -138,7 +138,7 @@ button.panel-title:hover { background: var(--fill-2); }
   .pane-tab:not([data-active]) .pane-tab-close { display: none; }
   .pane-tab:not([data-active]) .pane-tab-label { mask-image: none; }
 }
-.pane-tab-confirm { width: auto; padding: 0 8px; margin-right: var(--tab-close-in); font-size: 12px; white-space: nowrap; }
+.pane-tab-confirm { width: auto; padding: 0 8px; margin-right: var(--tab-close-in); font-size: var(--t-meta); white-space: nowrap; }
 /* The close's hit target stops at its tab's edge. The 6px every icon button reaches past itself went
    3px past the last tab, and a scroller counts that as more of itself: a strip of two tabs that fit
    measured 3px of slack, enough for its far end to dissolve over nothing. */
@@ -161,7 +161,7 @@ button.panel-title:hover { background: var(--fill-2); }
 .panel:is([data-owner-hover], [data-owner-active])::after { opacity: 1; transition: none; }
 
 .panel-rename .rename { height: 24px; }
-.panel-meta { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.panel-meta { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: var(--t-meta); color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .panel-actions { display: flex; align-items: center; gap: 2px; flex: none; }
 /* Narrow bar, in priority order. The title is the pane's identity — in a three-way split it is the
    only way to tell two sessions apart — and it was the one thing shrinking to nothing while a model
@@ -186,7 +186,7 @@ button.panel-title:hover { background: var(--fill-2); }
 /* Browser panes (W2.3): the header's actions are inline buttons, never a dropdown. The two-step
    delete confirm swaps the trash icon for a small labelled button in place. */
 .panel-actions .icon-btn.danger:hover { color: var(--red); }
-.panel-actions .panel-confirm { width: auto; padding: 0 8px; font-size: 12px; font-weight: var(--fw-title); white-space: nowrap; color: var(--red); }
+.panel-actions .panel-confirm { width: auto; padding: 0 8px; font-size: var(--t-meta); font-weight: var(--t-weight-semibold); white-space: nowrap; color: var(--red); }
 .panel-body { flex: 1; min-height: 0; position: relative; display: flex; }
 .pane-slot { flex: 1; min-width: 0; min-height: 0; display: flex; }
 /* A side pane's browser tab behind the one showing: mounted, so its view lives, and out of the flow. */
@@ -200,12 +200,12 @@ button.panel-title:hover { background: var(--fill-2); }
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center;
 }
 .empty-state-mark { flex: none; margin-bottom: 6px; color: var(--ink-3); }
-.empty-state-title { margin: 0; font-size: 18px; line-height: 24px; font-weight: var(--fw-title); color: var(--ink); overflow-wrap: anywhere; text-wrap: balance; }
-.empty-state-path { margin: 0; font: 12px var(--font-mono); color: var(--ink-2); overflow-wrap: anywhere; }
-.empty-state-line { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-2); text-wrap: balance; overflow-wrap: anywhere; }
+.empty-state-title { margin: 0; font-size: var(--t-title-s); letter-spacing: var(--t-tracking-title); line-height: var(--t-title-s-line); font-weight: var(--t-weight-semibold); color: var(--ink); overflow-wrap: anywhere; text-wrap: balance; }
+.empty-state-path { margin: 0; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-2); overflow-wrap: anywhere; }
+.empty-state-line { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: balance; overflow-wrap: anywhere; }
 .empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
-.empty-state-note { margin: 4px 0 0; font-size: 13px; line-height: 18px; color: var(--ink-2); text-wrap: balance; }
-.empty-state-note code { font-family: var(--font-mono); font-size: 12px; color: var(--ink); }
+.empty-state-note { margin: 4px 0 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: balance; }
+.empty-state-note code { font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink); }
 /* The divider IS the resize handle: a 1px line whose real hit area is the ::after overhang.
 
    Its OWN token, not a heavier --line, for the same reason the sidebar seam is its own case (see
@@ -280,7 +280,7 @@ button.panel-title:hover { background: var(--fill-2); }
 .drop-zone-why { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: max-content; max-width: min(280px, calc(100% - 32px));
   padding: 4px 8px; pointer-events: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--tooltip-bg); color: var(--tooltip-fg);
   box-shadow: var(--shadow-float);
-  font: var(--fw-medium) 12px/16px var(--font-ui); text-align: center; text-wrap: balance; }
+  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); text-align: center; text-wrap: balance; }
 .drop-zone[data-edge="left"] { inset: 6px auto 6px 6px; width: 32%; }
 .drop-zone[data-edge="right"] { inset: 6px 6px 6px auto; width: 32%; }
 .drop-zone[data-edge="top"] { inset: 6px 6px auto 6px; height: 32%; }
@@ -337,5 +337,5 @@ button.panel-title:hover { background: var(--fill-2); }
 .page-overlay-bar button { -webkit-app-region: no-drag; }
 .page-overlay-mark { flex: none; color: var(--ink-3); }
 .page-overlay-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 13px; font-weight: var(--fw-label); color: var(--ink-2); }
+  font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .page-overlay-body { flex: 1; min-height: 0; min-width: 0; display: flex; }

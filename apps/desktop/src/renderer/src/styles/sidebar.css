@@ -147,7 +147,7 @@
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 button.sb-space-open:hover { background: var(--fill-2); }
 .sb-space-name { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font: var(--fw-strong) 15px/20px var(--font-ui); color: var(--ink); }
+  font: var(--t-weight-semibold) var(--t-read)/var(--t-body-line) var(--font-ui); color: var(--ink); }
 span.sb-space-open { flex: 1; }
 input.sb-space-name { flex: 1; }
 .item-act.sb-space-more { margin-left: auto; margin-right: -6px; width: 28px; height: 28px; color: var(--ink-3); }
@@ -168,7 +168,7 @@ input.sb-space-name { flex: 1; }
 .sb-page { flex: 1; min-height: 0; display: flex; flex-direction: column; --fade-h: 44px; --fade-top-h: 12px; }
 .sb-page-head { flex: none; display: flex; align-items: center; padding: var(--col-head-top) 16px 0; }
 .sb-page-back { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px;
-  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: 14px; font-weight: var(--fw-medium); color: var(--ink-2); }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: var(--t-body); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .sb-page-back:hover { background: var(--fill-2); color: var(--ink); }
 /* `no-drag` for the whole slot: the column is a window-drag region, and a rail's rows are LABELS,
    which the button-and-input opt-out above does not reach — a click on one would move the window. */
@@ -180,10 +180,10 @@ input.sb-space-name { flex: 1; }
 .sb-page-nav .page-rail { width: auto; align-self: stretch; }
 .sb-page-nav .page-rail:has(.page-rail-list), .sb-page-nav .settings-rail-lists { gap: 4px; }
 .sb-page-nav .page-rail .settings-tab { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 5px 8px;
-  font-size: 14px; font-weight: var(--fw-medium); color: var(--ink-2); }
+  font-size: var(--t-body); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .sb-page-nav .page-rail .settings-tab:hover { color: var(--ink-2); }
 .sb-page-nav .page-rail .settings-tab[data-selected] { background: var(--fill-3); color: var(--ink); }
-.sb-page-nav .page-rail-head { padding: 12px 8px 4px; font-size: 12px; }
+.sb-page-nav .page-rail-head { padding: 12px 8px 4px; font-size: var(--t-meta); }
 /* Settings keeps its search where it is while the pages scroll under it, as it does in the page. */
 .sb-page-nav:has(.settings-rail) { overflow: hidden; }
 .sb-page-nav .page-rail.settings-rail { flex: 1; min-height: 0; max-height: none; gap: 8px; }
@@ -203,15 +203,15 @@ input.sb-space-name { flex: 1; }
    place in the page, with the sidebar folded away, where a column keeps its own bottom. */
 .sb-page-head:has(> .sb-page-title), .sb-page-nav > :is(.sched-col, .cr-col) > :is(.sched-col-head, .cr-col-head) {
   padding: var(--col-head-top) 12px 0 24px; }
-.sched-col-title, .cr-col-title, .sb-page-title { flex: 1; min-width: 0; margin: 0; font-size: 18px; line-height: 30px;
-  font-weight: var(--fw-title); color: var(--ink); }
+.sched-col-title, .cr-col-title, .sb-page-title { flex: 1; min-width: 0; margin: 0; font-size: var(--t-title-s); letter-spacing: var(--t-tracking-title); line-height: var(--t-title-s-line);
+  font-weight: var(--t-weight-semibold); color: var(--ink); }
 /* The list's head (SidebarLens): what the list is showing, in the column's section-label voice — the
    sentence-case caption "Pinned" and the day headings wear — and at its far end the switch to the other
    reading, a plain icon button lit while the activity is up. A caption row rather than a control row:
    the switch is the one thing in it that answers the pointer. */
 .sb-lens { display: flex; align-items: center; min-height: 28px; padding-left: 8px; margin-top: 8px; }
 .sb-lens:first-child { margin-top: 0; }
-.sb-lens-title { flex: 1; min-width: 0; font-size: 13px; font-weight: var(--fw-medium); color: var(--ink-2); }
+.sb-lens-title { flex: 1; min-width: 0; font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 /* What needs you: rows in the column's own anatomy, and under a waiting row the session's own request
    card, at the column's full width — a card squeezed under an indent wraps every option. */
 .sb-needs, .sb-pinned, .sb-sessions { display: flex; flex-direction: column; }
@@ -220,7 +220,7 @@ input.sb-space-name { flex: 1; }
 .sb-section-head > .icon-btn { margin-left: auto; }
 .sb-section-head > .group-label, .sb-needs > .group-label {
   display: flex; align-items: flex-end; gap: 4px; height: 28px; padding: 0 10px 6px;
-  font: 400 13px/18px var(--font-ui); font-weight: var(--fw-label); color: var(--ink-3);
+  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3);
 }
 .sb-team-link { border-radius: var(--r-sm); corner-shape: var(--corner-sm); }
 .group-label.sb-team-link:is(:hover, :focus-visible) { color: var(--ink-2); }
@@ -238,8 +238,8 @@ input.sb-space-name { flex: 1; }
 .sb-mate-state { position: absolute; top: -3px; right: -3px; }
 .sb-mate-state.status-dot { width: 8px; height: 8px; box-shadow: var(--shadow-badge-cutout); }
 .sb-mate-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 12px; color: var(--ink-2); }
-.sb-mate[data-unread] .sb-mate-name { color: var(--ink); font-weight: var(--fw-title); }
+  font-size: var(--t-meta); color: var(--ink-2); }
+.sb-mate[data-unread] .sb-mate-name { color: var(--ink); font-weight: var(--t-weight-semibold); }
 /* Whichever of them heads the list sits close under the head row; the scroller's own top padding is
    the gap. */
 .sb-pinned:first-child > .group-label { padding-top: 4px; }
@@ -367,7 +367,7 @@ input.sb-space-name { flex: 1; }
 .sb-badge {
   position: absolute; top: -4px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px;
   display: grid; place-items: center; border-radius: var(--r-pill); corner-shape: round;
-  font-size: 11px; font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; line-height: 1;
+  font-size: var(--t-micro); font-weight: var(--t-weight-medium); font-variant-numeric: tabular-nums; line-height: 1;
   color: var(--orange); background-color: var(--page);
   background-image: linear-gradient(var(--orange-tint), var(--orange-tint));
   box-shadow: var(--shadow-badge-cutout);
@@ -375,7 +375,7 @@ input.sb-space-name { flex: 1; }
 /* The list: one scroller holding Needs you, Pinned, the lens and the spaces, on the column's 16px
    inset. Its edges dissolve (below), and these two depths are the band each end dissolves over. */
 .sb-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: calc(12px + var(--frame-border)) calc(12px + var(--frame-border)) 0 12px;
-  letter-spacing: normal;
+  letter-spacing: var(--t-tracking-body);
   --fade-h: 44px;
   /* A shallower top band than the bottom's: it only has to soften a row sliding under the head row,
      not clear a row's height — at 32px rows, 12 does that. */
@@ -404,7 +404,7 @@ input.sb-space-name { flex: 1; }
    as a Finder sidebar does. A folded column's `initial` (below) still outranks this. */
 .space-body { -webkit-app-region: no-drag; }
 
-.pill { font-size: 11px; padding: 2px 8px; border-radius: var(--r-pill); corner-shape: round; background: var(--fill-1); color: var(--ink-2); } /* W3: StatusPill neutral */
+.pill { font-size: var(--t-micro); padding: 2px 8px; border-radius: var(--r-pill); corner-shape: round; background: var(--fill-1); color: var(--ink-2); } /* W3: StatusPill neutral */
 .icon-btn { display: grid; place-items: center; width: 28px; --btn-h: 28px; height: var(--btn-h); border-radius: var(--r-sm); corner-shape: var(--corner-sm); color: var(--ink-2); }
 .icon-btn:hover { background: var(--fill-2); color: var(--ink); }
 /* A toggle whose glyph does NOT change has to say so with its fill, and these had no on-state at all:
@@ -434,11 +434,11 @@ input.sb-space-name { flex: 1; }
 
 /* SidebarNav's section label, sentence case. A section's name is read, so it takes the reading tier,
    not the hint tier. */
-.group-label { font-size: 13px; font-weight: var(--fw-medium); color: var(--ink-2); padding: 12px 8px 4px; }
+.group-label { font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink-2); padding: 12px 8px 4px; }
 
 
 .item-list { display: flex; flex-direction: column; gap: 1px; }
-.item { position: relative; display: flex; align-items: center; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); min-height: 32px; font-size: 14px; }
+.item { position: relative; display: flex; align-items: center; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); min-height: 32px; font-size: var(--t-body); }
 /* No hover fill. A Mac sidebar does not light a row the pointer passes over — Finder's, Mail's and
    Xcode's are still until you click — and a column that flickers under every sweep toward the
    panes is the sidebar being louder than the work, which this file's first rule forbids. What the
@@ -450,9 +450,8 @@ input.sb-space-name { flex: 1; }
    --hover-2 only reads on its own opaque ground, and this column is macOS material. */
 .item[data-active] { background: var(--fill-3); }
 .item[data-active] .item-row { color: var(--ink); }
-.sb-row[data-unread] .item-title { color: var(--ink); font-weight: var(--fw-title); }
-.sb-section .sb-row:is([data-unread], [data-needs-you]) .item-title { color: var(--ink); font-weight: var(--fw-strong); }
-.item-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; text-align: left; padding: 5px var(--item-end-padding, 8px) 5px 8px; font-weight: var(--fw-medium); color: var(--ink-2); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
+.sb-row[data-unread] .item-title, .sb-section .sb-row[data-needs-you] .item-title { color: var(--ink); font-weight: var(--t-weight-semibold); }
+.item-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; text-align: left; padding: 5px var(--item-end-padding, 8px) 5px 8px; font-weight: var(--t-weight-medium); color: var(--ink-2); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 /* One elastic column, and it is the title. The status dot and the glyph both used to carry
    `margin-left: auto`, which splits the free space BETWEEN them: a session that was both running and
    open parked its dot near the row's middle with the glyph jammed against it, and no two rows agreed
@@ -530,12 +529,12 @@ input.sb-space-name { flex: 1; }
 /* A tally: a count with the mark it stands for beside it — the dot keeps the far end, so a column of
    section heads lines its marks up with the session rows under them. */
 .item-tally { display: flex; align-items: center; gap: 6px; }
-.item-count { font-size: 12px; line-height: 1; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.item-count { font-size: var(--t-meta); line-height: 1; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 /* The space a session in a cross-space list belongs to (Needs you, Recent), after its title and
    quieter than it. The title is the unbounded half and gives way first; this keeps its own width up
    to a cap, so a four-letter space is never cut to "L." to make room for a long title. */
 .item-where { flex: none; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 12px; color: var(--ink-3); }
+  font-size: var(--t-meta); color: var(--ink-3); }
 /* ── The column (direction A): one space's team and sessions, and Recent ──
    Every row is the same anatomy — a 16px mark, the title, the state or the age at the far end — so
    teammates and sessions share one column of titles and one of ages. */
@@ -544,12 +543,12 @@ input.sb-space-name { flex: 1; }
 .sb-list :where(.sb-sessions .sb-row, .sb-needs .item, .sb-teammate) > .item-row {
   --item-end-padding: 10px;
   align-self: stretch; min-height: 28px; padding: 0 var(--item-end-padding) 0 10px;
-  font: 400 14px/20px var(--font-ui); color: var(--ink);
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink);
 }
 .sb-session-glyph { color: var(--ink-2); }
 :is(.sb-needs, .sb-section) .item-status[data-status="waiting_permission"] { width: 8px; height: 8px; box-shadow: var(--shadow-sidebar-attention); }
 :is(.sb-needs, .sb-section) .item-status[data-status="waiting_permission"]::after { display: none; }
-.sb-section :is(.item-age, .item-count) { font: 400 12px/16px var(--font-ui); }
+.sb-section :is(.item-age, .item-count) { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); }
 .sb-caret { flex: none; width: 12px; display: grid; place-items: center; color: var(--ink-3);
   transition: transform var(--dur-pop) var(--ease-out-strong); }
 .sb-caret[data-open] { transform: rotate(90deg); }
@@ -564,7 +563,7 @@ input.sb-space-name { flex: 1; }
 .sb-start { color: var(--ink-3); }
 /* How long ago a row last moved, in the slot its state takes while it has one: quiet, and in figures
    that line up down the column. */
-.item-age { font-size: 12px; line-height: 1; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.item-age { font-size: var(--t-meta); line-height: 1; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .item-spinner { color: var(--ink); }
 .sb-recent .sb-day:first-child > .group-label { padding-top: 4px; }
 /* The Activity view's cards (the owner, 10-12). A session there carries more than one line — where
@@ -578,16 +577,16 @@ input.sb-space-name { flex: 1; }
 .sb-card > .item-row { flex-direction: column; align-items: stretch; gap: 2px; padding-block: 7px; padding-left: 8px; }
 .sb-card-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .sb-card-line:not(.sb-card-head) { gap: 10px; }
-.sb-card-head, .sb-card-foot { font-size: 12px; line-height: 16px; color: var(--ink-3); }
+.sb-card-head, .sb-card-foot { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
 .sb-card-foot { gap: 6px; }
 .sb-card-foot > svg { flex: none; }
 .sb-card-space { flex: none; display: grid; place-items: center; width: 12px; height: 12px; }
 .sb-card-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sb-card-head .sb-card-text { font-weight: var(--fw-medium); color: var(--ink-2); }
+.sb-card-head .sb-card-text { font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .sb-card-marks { flex: none; display: flex; align-items: center; gap: 6px; }
 .sb-card-marks > span { display: grid; place-items: center; }
 .sb-card-when { font-variant-numeric: tabular-nums; }
-.sb-card .item-title { line-height: 20px; }
+.sb-card .item-title { line-height: var(--t-body-line); }
 .item[data-active].sb-card .sb-card-head .sb-card-text { color: var(--ink); }
 /* Under the pointer (or the keyboard) the card's action takes the first line's far end and the time
    steps left by its width; the state on the second line stays where it is — the one thing a card
@@ -605,8 +604,8 @@ input.sb-space-name { flex: 1; }
 /* Nothing yet is its own composition, centred in the room the list would have used. */
 .sb-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 32px 12px; text-align: center;
   color: var(--ink-3); }
-.sb-empty-line { margin: 6px 0 0; font-size: 13px; font-weight: var(--fw-medium); color: var(--ink-2); }
-.sb-empty-sub { margin: 0; font-size: 12px; line-height: 1.45; color: var(--ink-3); text-wrap: balance; }
+.sb-empty-line { margin: 6px 0 0; font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink-2); }
+.sb-empty-sub { margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); text-wrap: balance; }
 /* Danger only on the way in and while armed — a row of red trash cans at rest would read as a list
    of problems rather than a list of things. Armed is filled, because the second click is the one
    that spends, and an armed control that looked like the resting one would be a trap. */
