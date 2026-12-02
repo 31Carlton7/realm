@@ -1,5 +1,6 @@
+import { paletteContrast } from "../palette-colours";
 import { describe, expect, it } from "vitest";
-import { contrast, hexToOklch, oklchToHex, parseOklch, TEAMMATE_COLORS, TEAMMATE_SHAPES } from "@realm/contracts";
+import { contrast, hexToOklch, oklchToHex, TEAMMATE_COLORS, TEAMMATE_SHAPES } from "@realm/contracts";
 import { deriveVars, REALM_SEED } from "../themes";
 import { BADGE_OKLCH, bodyOklch, EYE_OKLCH, TEAMMATE_PALETTE, type Face } from "./palette";
 import { SHAPE_GEO, TEAMMATE_SHAPE_LABELS } from "./shapes";
@@ -8,7 +9,7 @@ import { eyeStrokes, leadStar } from "./TeammateIcon";
 const FACES: Face[] = ["dark", "light"];
 const COLORS = TEAMMATE_COLORS;
 const SHAPES = TEAMMATE_SHAPES;
-const GROUNDS = ["--page", "--canvas", "--surface", "--inset", "--hover", "--hover-2"];
+const GROUNDS = ["--page", "--canvas", "--prompter-ground", "--fill-1", "--fill-2", "--fill-3"];
 const SIZES = [16, 20, 24, 32, 64];
 
 describe("teammate colours", () => {
@@ -29,7 +30,7 @@ describe("teammate colours", () => {
       const vars = deriveVars(REALM_SEED[face], face);
       for (const id of COLORS) {
         const body = bodyOklch(id, face);
-        for (const g of GROUNDS) expect(contrast(body, parseOklch(vars[g]!)), `${id} ${face} on ${g}`).toBeGreaterThanOrEqual(3);
+        for (const g of GROUNDS) expect(paletteContrast(body, vars[g]!, vars["--canvas"]!), `${id} ${face} on ${g}`).toBeGreaterThanOrEqual(3);
         expect(contrast(EYE_OKLCH[face], body), `${id} ${face} eyes`).toBeGreaterThanOrEqual(3);
       }
     }
@@ -38,7 +39,7 @@ describe("teammate colours", () => {
   it("set the Lead's star off every ground", () => {
     for (const face of FACES) {
       const vars = deriveVars(REALM_SEED[face], face);
-      const worst = Math.min(...GROUNDS.map((g) => contrast(BADGE_OKLCH[face], parseOklch(vars[g]!))));
+      const worst = Math.min(...GROUNDS.map((g) => paletteContrast(BADGE_OKLCH[face], vars[g]!, vars["--canvas"]!)));
       expect(worst, face).toBeGreaterThanOrEqual(face === "dark" ? 3 : 1.8);
     }
   });

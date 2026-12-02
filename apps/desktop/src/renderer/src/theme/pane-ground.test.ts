@@ -176,8 +176,8 @@ describe("a page's ground is the panes' ground", () => {
   const rule = (sel: string) => new RegExp(`^${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`, "m").exec(stylesCss)?.[1] ?? "";
 
   it("paints nothing of its own, on the overlay or the page", () => {
-    // THE mutants: the overlay back on `--sheet-fill: var(--rl-panel)` (opaque Settings), or `.page`
-    // back on `--rl-panel`, or either on `--pane-ground` (a second layer, denser than a session).
+    // THE mutants: the overlay back on `--sheet-fill: var(--canvas)` (opaque Settings), or `.page`
+    // back on `--canvas`, or either on `--pane-ground` (a second layer, denser than a session).
     for (const sel of [".page-overlay", ".page"]) {
       const body = rule(sel);
       expect(body, sel).toMatch(/background: none;/);

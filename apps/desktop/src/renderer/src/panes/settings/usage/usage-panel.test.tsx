@@ -113,16 +113,17 @@ describe("the Usage panel", () => {
     expect(within(table).getByText("estimated")).toBeInTheDocument();
   });
 
-  it("colours a row by the slot the SERVER assigned, not by its position after sorting", async () => {
-    // Codex outspends nothing here, but the table sorts by spend while the chart stacks in intrinsic
-    // order. If the swatch followed the table's row index the two would disagree on what colour
-    // Codex is, on the same screen.
+  it("uses engine identity in the engine breakdown", async () => {
     await mount();
     const codexCell = within(screen.getByRole("table", { name: /Engine breakdown/ })).getByRole("rowheader", { name: /Codex/ });
-    // colorIndex 1 → slot 2, whatever row the sort puts Codex in.
-    expect(codexCell.querySelector(".usage-swatch")?.getAttribute("style")).toContain("--series-2");
+    expect(codexCell.querySelector(".usage-swatch")?.getAttribute("style")).toContain("--codex");
     const claudeCell = within(screen.getByRole("table", { name: /Engine breakdown/ })).getByRole("rowheader", { name: /Claude/ });
-    expect(claudeCell.querySelector(".usage-swatch")?.getAttribute("style")).toContain("--series-1");
+    expect(claudeCell.querySelector(".usage-swatch")?.getAttribute("style")).toContain("--claude");
+    const chart = screen.getByRole("img", { name: /Spend by engine over time/ });
+    expect(chart.querySelector('.chart-bar[fill="var(--codex-2)"]')).toBeInTheDocument();
+    expect(chart.querySelector('.chart-bar[fill="var(--claude-2)"]')).toBeInTheDocument();
+    const cursorCell = within(screen.getByRole("table", { name: /Engine breakdown/ })).getByRole("rowheader", { name: /Cursor/ });
+    expect(cursorCell.querySelector(".usage-swatch")?.getAttribute("style")).toContain("--series-3");
   });
 
   it("switches the single axis between spend and tokens rather than growing a second one", async () => {

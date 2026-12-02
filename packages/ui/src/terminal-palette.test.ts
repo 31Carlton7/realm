@@ -16,7 +16,7 @@ function tokens(theme: ThemeName, mode: Mode) {
   const seed = (mode === "dark" ? def.dark : def.light) ?? REALM_SEED[mode];
   const v = deriveVars(seed, mode);
   const at = (k: string): Oklch => parseOklch(v[k]!);
-  return { canvas: at("--canvas"), surface: at("--surface"), ink: at("--ink"), ink2: at("--ink-2"), accent: at("--accent") };
+  return { canvas: at("--canvas"), surface: at("--prompter-ground"), ink: at("--ink"), ink2: at("--ink-2"), accent: at("--accent") };
 }
 
 const realm = (mode: Mode) => {

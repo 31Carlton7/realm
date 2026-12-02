@@ -5,7 +5,7 @@ import { CODEX_LIGHT_SEED } from "./codex-theme";
 import { CONTRAST_FLOOR, THEMES, themeVars } from "./themes";
 import type { Mode } from "./theme";
 
-const FILLS = ["--accent-fill", "--accent-fill-hover", "--accent-fill-press"] as const;
+const DELTAS = ["--accent-hover-delta", "--accent-press-delta"] as const;
 
 const faces = (): [string, Mode][] =>
   THEMES.flatMap((t) => (["dark", "light"] as const).filter((m) => t[m]).map((m) => [t.name, m] as [string, Mode]));
@@ -13,15 +13,16 @@ const faces = (): [string, Mode][] =>
 describe("a word on a filled accent control reads at AA", () => {
   it.each(faces())("%s %s: the label clears 4.5 : 1 on the fill, its hover and its press", (name, mode) => {
     const v = themeVars(name, mode);
-    const label = parse(v["--rl-accent-contrast"]!);
-    for (const token of FILLS) {
-      expect(contrast(label, parse(v[token]!)), `${name}/${mode} ${token}`).toBeGreaterThanOrEqual(CONTRAST_FLOOR.onAccent);
+    const label = parse(v["--on-accent"]!);
+    const fill = parse(v["--accent-fill"]!);
+    for (const delta of [0, ...DELTAS.map((token) => Number(v[token]))]) {
+      expect(contrast(label, { ...fill, l: fill.l + delta }), `${name}/${mode}`).toBeGreaterThanOrEqual(CONTRAST_FLOOR.onAccent);
     }
   });
 
   it.each(faces())("%s %s: the label on a destructive button clears 4.5 : 1 at rest, hover and press", (name, mode) => {
     const v = themeVars(name, mode);
-    const label = parse(v["--rl-danger-contrast"]!);
+    const label = parse(v["--on-danger"]!);
     for (const token of ["--danger-fill", "--danger-fill-hover", "--danger-fill-press"]) {
       expect(contrast(label, parse(v[token]!)), `${name}/${mode} ${token}`).toBeGreaterThanOrEqual(CONTRAST_FLOOR.onAccent);
     }
@@ -34,9 +35,9 @@ describe("a word on a filled accent control reads at AA", () => {
     const accent = hexToOklch(CODEX_LIGHT_SEED.accent);
     expect(parse(v["--accent"]!).l).toBeCloseTo(accent.l, 3);
     expect(parse(v["--accent-fill"]!).l).toBeCloseTo(accent.l, 3);
-    expect(parse(v["--rl-accent-contrast"]!).l).toBe(0);
-    expect(parse(v["--accent-fill-press"]!).l).toBeGreaterThan(parse(v["--accent-fill-hover"]!).l);
-    expect(parse(v["--accent-fill-hover"]!).l).toBeGreaterThan(parse(v["--accent-fill"]!).l);
+    expect(parse(v["--on-accent"]!).l).toBe(0);
+    expect(Number(v["--accent-press-delta"])).toBeGreaterThan(Number(v["--accent-hover-delta"]));
+    expect(Number(v["--accent-hover-delta"])).toBeGreaterThan(0);
   });
 });
 
