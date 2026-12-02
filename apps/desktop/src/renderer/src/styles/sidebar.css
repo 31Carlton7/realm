@@ -133,14 +133,14 @@
    measured off its window, the chrome at 60 and its sheet at 47, the rim at 65. A corner's outside
    is tinted by a quarter-disc (`radial-gradient`) rather than by rounding a sheet itself, because
    the sheets are several elements and the one whose box reaches the corner changes with the layout. */
-:root { --chrome-tint: var(--overlay-lighten-200); --frame-r: var(--r-panel); --frame-top: 40px; }
+:root { --chrome-tint: var(--overlay-lighten-200); --frame-r: var(--r-frame); --frame-top: 40px; }
 :root[data-mode="light"] { --chrome-tint: var(--overlay-darken-200); }
 .app-rail { background: linear-gradient(var(--chrome-tint), var(--chrome-tint)), var(--sidebar-ground); }
 /* The column's rim and corner are the COLUMN's, which does not slide: it closes from its right edge,
    so the sheet's corner stays where it always is, at the rail, until the column has gone. */
 .sidebar::before { content: ""; position: absolute; z-index: 1; pointer-events: none;
   top: var(--frame-top); left: 0; right: 0; bottom: 0; border-top: var(--hairline-w) solid var(--rl-line-strong);
-  border-left: var(--hairline-w) solid var(--rl-line-strong); border-top-left-radius: var(--frame-r); }
+  border-left: var(--hairline-w) solid var(--rl-line-strong); border-top-left-radius: var(--frame-r); corner-shape: var(--corner-frame); }
 .sidebar::after { content: ""; position: absolute; z-index: 1; pointer-events: none; top: var(--frame-top); left: 0;
   width: var(--frame-r); height: var(--frame-r);
   background: radial-gradient(circle at 100% 100%, transparent calc(var(--frame-r) - 0.5px), var(--chrome-tint) var(--frame-r)); }
@@ -170,13 +170,13 @@
    on from the sidebar's own and turns down at the window's right edge; folded, it comes down the left
    edge beside the rail and rounds that corner too, where the sidebar's rim was. */
 .main::after { content: ""; position: absolute; z-index: 35; pointer-events: none; inset: var(--frame-top) 0 0 0;
-  border-top: var(--hairline-w) solid var(--rl-line-strong); border-top-right-radius: var(--frame-r); }
-.app[data-sidebar-folded] > .main::after { border-left: var(--hairline-w) solid var(--rl-line-strong); border-top-left-radius: var(--frame-r); }
+  border-top: var(--hairline-w) solid var(--rl-line-strong); border-top-right-radius: var(--frame-r); corner-shape: var(--corner-frame); }
+.app[data-sidebar-folded] > .main::after { border-left: var(--hairline-w) solid var(--rl-line-strong); border-top-left-radius: var(--frame-r); corner-shape: var(--corner-frame); }
 /* The pane in each rounded corner rounds its content to it, so a picture or a page reaching the
    corner does not square it off. `clip` rather than `hidden`: no scroll container for a
    scrollIntoView to move. A native view still draws square there, over everything. */
-.panel[data-top-right] > .panel-body { border-top-right-radius: var(--frame-r); overflow: clip; }
-.app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body { border-top-left-radius: var(--frame-r); overflow: clip; }
+.panel[data-top-right] > .panel-body { border-top-right-radius: var(--frame-r); corner-shape: var(--corner-frame); overflow: clip; }
+.app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body { border-top-left-radius: var(--frame-r); corner-shape: var(--corner-frame); overflow: clip; }
 /* The lines between sheets start at the rim, as the sidebar's does: the dividers between panes side
    by side at the top (`data-top`, PaneHost) and the side panel's edge. Their overhang stays. */
 .resize-handle[data-top], .panel-edge { clip-path: inset(var(--frame-top) -4px 0 -4px); }
@@ -221,7 +221,7 @@
    stands where it stood, and the gap after the name stays the column's to drag the window by. */
 .sb-space-head { flex: 0 1 auto; min-width: 0; margin: 0; display: flex; }
 .sb-space-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px;
-  border-radius: var(--r-ctl); corner-shape: squircle; }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 button.sb-space-open:hover { background: var(--rl-hover); }
 .sb-space-name { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 14px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
@@ -245,7 +245,7 @@ input.sb-space-name { flex: 1; }
 .sb-page { flex: 1; min-height: 0; display: flex; flex-direction: column; --fade-h: 44px; --fade-top-h: 12px; }
 .sb-page-head { flex: none; display: flex; align-items: center; padding: var(--col-head-top) 16px 0; }
 .sb-page-back { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px;
-  border-radius: var(--r-ctl); corner-shape: squircle; font-size: 14px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: 14px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
 .sb-page-back:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
 /* `no-drag` for the whole slot: the column is a window-drag region, and a rail's rows are LABELS,
    which the button-and-input opt-out above does not reach — a click on one would move the window. */
@@ -297,9 +297,9 @@ input.sb-space-name { flex: 1; }
    off the tile. */
 .sb-pinned-mates { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 0 6px; }
 .sb-mate { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100px; padding: 4px 0;
-  border-radius: var(--r-ctl); corner-shape: squircle; }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 .sb-mate-tile { position: relative; display: grid; place-items: center; width: 40px; height: 40px;
-  border-radius: var(--r-ctl); corner-shape: squircle; background: var(--rl-hover); }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--rl-hover); }
 .sb-mate-state { position: absolute; top: -3px; right: -3px; }
 .sb-mate-state.status-dot { width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--rl-frame); }
 .sb-mate-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -354,13 +354,13 @@ input.sb-space-name { flex: 1; }
 :root[data-mode="light"] { --seam-shade: oklch(0 0 0 / 0.009); }
 .sidebar-shade { position: fixed; z-index: 3; pointer-events: none;
   top: var(--frame-top); bottom: 0; left: var(--rail-w); width: calc(var(--sidebar-w) * var(--sidebar-open));
-  border-top-left-radius: var(--frame-r);
+  border-top-left-radius: var(--frame-r); corner-shape: var(--corner-frame);
   box-shadow: calc(-1 * var(--seam-w)) 0 calc(var(--seam-w) / 2) calc(var(--seam-w) / -2) var(--seam-shade);
   clip-path: inset(0 0 0 calc(-1 * var(--seam-w))); }
 .app[data-sidebar-folded] .sidebar-shade { display: none; }
 .app-rail { position: relative; z-index: 2; width: var(--rail-w); flex: none; min-height: 0;
   display: flex; flex-direction: column; align-items: center; gap: 8px; padding: calc(var(--frame-top) + 8px) 0 8px;
-  border-radius: var(--r-float) 0 0 var(--r-float); corner-shape: squircle; -webkit-app-region: drag; }
+  border-radius: var(--r-float) 0 0 var(--r-float); corner-shape: var(--corner-xl); -webkit-app-region: drag; }
 .app-rail button { -webkit-app-region: no-drag; }
 /* ── The window's lead (WindowLead) ──
    Back and forward beside the traffic lights, on their line, and the sidebar's toggle after them once
@@ -408,14 +408,14 @@ input.sb-space-name { flex: 1; }
 .app[data-sidebar-cut] .page-overlay-bar { transition: none; }
 .app[data-sidebar-cut] > .window-lead > .icon-btn { animation: none; }
 .rail-nav { display: flex; gap: 2px; }
-.rail-nav-btn { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-ctl); corner-shape: squircle;
+.rail-nav-btn { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   color: var(--rl-text-faint); }
 .rail-nav-btn:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-text-bright); }
 .rail-group, .rail-foot { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 /* The foot sits at the bottom of the column however tall the window is. */
 .rail-foot { margin-top: auto; }
 .rail-btn { position: relative; overflow: visible; display: grid; place-items: center; width: var(--rail-btn); height: var(--rail-btn);
-  border-radius: var(--r-ctl); corner-shape: squircle; color: var(--rl-text-dim); }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); color: var(--rl-text-dim); }
 .rail-btn:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
 /* Lit while its page is up — one rung past hover, so on always reads as more than under the pointer. */
 .rail-btn[aria-pressed="true"] { background: var(--rl-active); color: var(--rl-text-bright); }
@@ -431,14 +431,14 @@ input.sb-space-name { flex: 1; }
   width: 100%; padding: 2px 0 6px; overflow-y: auto; scrollbar-width: none; }
 .rail-divider { flex: none; width: 20px; height: 1px; margin-bottom: 2px; background: var(--line-strong); }
 .rail-space, .rail-new-space { flex: none; }
-.rail-space-tile { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-chip); corner-shape: squircle;
+.rail-space-tile { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
   color: var(--rl-text-dim); background: color-mix(in srgb, currentColor var(--space-tile-tint), transparent); }
 .rail-space[aria-pressed="true"]::before { content: ""; position: absolute; left: -8px; top: 8px; bottom: 8px; width: 3px;
-  border-radius: 0 2px 2px 0; background: var(--rl-text-bright); }
+  border-radius: 0 var(--r-xs) var(--r-xs) 0; background: var(--rl-text-bright); }
 .rail-space[data-drag-over] { box-shadow: inset 0 2px 0 var(--rl-accent); }
 /* Another profile has something waiting: the one amber dot, at the avatar's shoulder, ringed in the
    rail's ground so it reads off the picture under it. */
-.rail-you-dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%;
+.rail-you-dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: var(--r-pill); corner-shape: round;
   background: var(--orange); box-shadow: 0 0 0 2px var(--rl-frame); }
 /* A newer Realm (RailUpdate): the accent disc Codex keeps at the foot of its rail. It is the one
    control here that wants a click soon, so it is the one filled thing in the column — white on the
@@ -447,18 +447,18 @@ input.sb-space-name { flex: 1; }
    share runs round the disc instead: a conic fill on a box a few px wider, masked to a 2px band, the
    rail's own progress track under the accent's run. */
 .rail-update, .rail-update:hover { color: var(--rl-accent-contrast); }
-.rail-update-disc { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+.rail-update-disc { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-pill); corner-shape: round;
   background: var(--rl-accent-fill); }
 .rail-update:is([data-pressed], :active:focus-visible) .rail-update-disc { background: var(--rl-accent-press); }
 .rail-update[data-state="downloading"]:hover { background: none; }
-.rail-update[data-state="downloading"] .rail-update-disc::before { content: ""; position: absolute; inset: -4px; border-radius: 50%;
+.rail-update[data-state="downloading"] .rail-update-disc::before { content: ""; position: absolute; inset: -4px; border-radius: var(--r-pill); corner-shape: round;
   background: conic-gradient(var(--rl-accent) var(--update-progress, 0%), var(--mark) 0);
   mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); }
 /* Laya installing itself: the update's ring in quiet ink round a plain glyph — news, not a request. */
 .rail-laya { color: var(--rl-text-dim); }
-.rail-laya-disc { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; }
-.rail-laya[data-measured] .rail-laya-disc::before { content: ""; position: absolute; inset: -4px; border-radius: 50%;
+.rail-laya-disc { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-pill); corner-shape: round; }
+.rail-laya[data-measured] .rail-laya-disc::before { content: ""; position: absolute; inset: -4px; border-radius: var(--r-pill); corner-shape: round;
   background: conic-gradient(var(--rl-text-dim) var(--update-progress, 0%), var(--mark) 0);
   mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); }
@@ -471,7 +471,7 @@ input.sb-space-name { flex: 1; }
    it, which is what separates the chip from the glyph beneath. */
 .sb-badge {
   position: absolute; top: -4px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px;
-  display: grid; place-items: center; border-radius: 999px;
+  display: grid; place-items: center; border-radius: var(--r-pill); corner-shape: round;
   font-size: 11px; font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; line-height: 1;
   color: var(--orange); background-color: var(--rl-frame);
   background-image: linear-gradient(var(--orange-tint), var(--orange-tint));
@@ -516,8 +516,8 @@ input.sb-space-name { flex: 1; }
    as a Finder sidebar does. A folded column's `initial` (below) still outranks this. */
 .space-body { -webkit-app-region: no-drag; }
 
-.pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--inset); color: var(--ink-2); } /* W3: StatusPill neutral */
-.icon-btn { display: grid; place-items: center; width: 28px; --btn-h: 28px; height: var(--btn-h); border-radius: calc(var(--btn-h) * var(--sq-ratio-ctl)); corner-shape: squircle; color: var(--rl-text-dim); }
+.pill { font-size: 11px; padding: 2px 8px; border-radius: var(--r-pill); corner-shape: round; background: var(--inset); color: var(--ink-2); } /* W3: StatusPill neutral */
+.icon-btn { display: grid; place-items: center; width: 28px; --btn-h: 28px; height: var(--btn-h); border-radius: var(--r-sm); corner-shape: var(--corner-sm); color: var(--rl-text-dim); }
 .icon-btn:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
 /* A toggle whose glyph does NOT change has to say so with its fill, and these had no on-state at all:
    the rich-text toolbar's Bold and the terminal drawer's ⌘J looked identical pressed and unpressed.
@@ -550,7 +550,7 @@ input.sb-space-name { flex: 1; }
 
 
 .item-list { display: flex; flex-direction: column; gap: 1px; }
-.item { position: relative; display: flex; align-items: center; border-radius: var(--r-ctl); min-height: 32px; font-size: 14px; }
+.item { position: relative; display: flex; align-items: center; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); min-height: 32px; font-size: 14px; }
 /* No hover fill. A Mac sidebar does not light a row the pointer passes over — Finder's, Mail's and
    Xcode's are still until you click — and a column that flickers under every sweep toward the
    panes is the sidebar being louder than the work, which this file's first rule forbids. What the
@@ -565,7 +565,7 @@ input.sb-space-name { flex: 1; }
 /* A session with something you have not read: its title in ink at the title weight, the second
    half of the unread mark beside the dot — the half that does not depend on telling blue from green. */
 .sb-row[data-unread] .item-title { color: var(--rl-text-bright); font-weight: var(--fw-title); }
-.item-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; text-align: left; padding: 5px 8px; font-weight: var(--fw-medium); color: var(--rl-text-dim); border-radius: var(--r-ctl); corner-shape: squircle; }
+.item-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; text-align: left; padding: 5px 8px; font-weight: var(--fw-medium); color: var(--rl-text-dim); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 /* One elastic column, and it is the title. The status dot and the glyph both used to carry
    `margin-left: auto`, which splits the free space BETWEEN them: a session that was both running and
    open parked its dot near the row's middle with the glyph jammed against it, and no two rows agreed
@@ -635,7 +635,7 @@ input.sb-space-name { flex: 1; }
   .item[data-actions="0"] .item-trail:not(:empty) { display: flex; }
   .item[data-actions="0"] .item-row { padding-right: 8px; }
 }
-.item-close, .item-shelf, .item-delete, .item-disclose, .item-act { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-chip); color: var(--rl-text-dim); }
+.item-close, .item-shelf, .item-delete, .item-disclose, .item-act { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--rl-text-dim); }
 .item-close:hover, .item-shelf:hover, .item-disclose:hover, .item-act:hover, .item-act[aria-expanded="true"] { background: var(--rl-hover); color: var(--rl-text-bright); }
 /* The disclosure turns to say which way it is facing, on the shelf caret's timing. */
 .item-disclose svg { transition: transform var(--dur-pop) var(--ease-out-strong); }
@@ -714,4 +714,4 @@ input.sb-space-name { flex: 1; }
 .item-delete:hover { background: var(--rl-hover); color: var(--rl-danger); }
 .item-delete[data-confirming] { background: var(--rl-danger-fill); color: var(--rl-danger-contrast); }
 .item[data-dragging] { opacity: .45; }
-.rename { width: 100%; height: 28px; padding: 0 8px; border-radius: var(--r-chip); border: var(--hairline-w) solid var(--rl-line); background: var(--field); color: var(--rl-text-bright); outline: none; }
+.rename { width: 100%; height: 28px; padding: 0 8px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--rl-line); background: var(--field); color: var(--rl-text-bright); outline: none; }

@@ -55,7 +55,7 @@
 /* The browser, open. Two thousand families reach it, twenty at a time — the search is the way
    through a list that long, and a cap is what makes typing feel like it is doing something. */
 .font-browser { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding: 10px;
-  border-radius: var(--r-panel); background: var(--rl-frame); }
+  border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--rl-frame); }
 .font-results { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none;
   max-height: 220px; overflow-y: auto; overscroll-behavior: contain; --fade-h: 24px; --fade-top-h: 24px; }
 .font-results li { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 13px; }
@@ -71,14 +71,14 @@
 .theme-override > span { font-size: 13px; color: var(--rl-text-dim); }
 .theme-override input[type="color"] {
   width: 26px; height: 26px; padding: 2px; flex: none;
-  border-radius: var(--r-chip); border: var(--hairline-w) solid var(--rl-line); background: var(--rl-panel);
+  border-radius: var(--r-chip); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--rl-line); background: var(--rl-panel);
 }
 .theme-override .hex { width: 82px; text-transform: lowercase; }
 .theme-overrides .settings-hint { flex-basis: 100%; }
 .theme-import { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; }
 .theme-import textarea {
   width: 100%; box-sizing: border-box; resize: vertical; padding: 8px 10px;
-  border-radius: var(--r-ctl); border: var(--hairline-w) solid var(--rl-line); background: var(--field);
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--rl-line); background: var(--field);
   color: var(--rl-text-bright); font: 12px/1.6 var(--font-mono); outline: none;
 }
 .theme-import textarea:focus { border-color: var(--rl-accent); }
@@ -88,7 +88,7 @@
    you read the page. */
 .settings-row[data-live] .settings-row-name::after {
   content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 6px; vertical-align: middle;
-  border-radius: 999px; background: var(--rl-accent);
+  border-radius: var(--r-pill); corner-shape: round; background: var(--rl-accent);
 }
 
 /* ——— Settings → Usage ————————————————————————————————————————————————————————
@@ -117,12 +117,12 @@
    holds the floor too: a fieldset's min-height does not reach the box its segments are laid out in, so
    an icon-only segment (Library, Documents home) would shrink to its glyph. */
 .seg { --seg-h: 26px; display: inline-flex; gap: 2px; margin: 0; min-height: var(--seg-h); padding: var(--seg-pad); border: none;
-  border-radius: calc(var(--seg-h) * var(--sq-ratio-ctl)); corner-shape: var(--corner-ctl); background: var(--rl-hover); }
+  border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--rl-hover); }
 /* No transition: a segment is a choice, and a choice changes instantly both ways (design.md). This
    rule comes after the instant list, so a `transition` here handed the fade back to every segment. */
 .seg-opt {
   min-height: calc(var(--seg-h) - 2 * var(--seg-pad)); padding: 3px 9px; font-size: 12px; line-height: 16px; color: var(--rl-text-dim);
-  border-radius: calc(var(--seg-h) * var(--sq-ratio-ctl) - var(--seg-pad)); corner-shape: var(--corner-ctl); white-space: nowrap;
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm); white-space: nowrap;
 }
 .seg-opt input { position: absolute; opacity: 0; pointer-events: none; }
 .seg-opt:hover { color: var(--rl-text-bright); }
@@ -139,7 +139,7 @@
    (tokens.css). On the shipped palette the two are the same value. */
 .stat-tile {
   display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px;
-  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--chart-surface); box-shadow: var(--card-lift);
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--chart-surface); box-shadow: var(--card-lift);
 }
 .stat-label { font-size: 12px; color: var(--rl-text-dim); }
 /* Proportional figures, deliberately: `tabular-nums` gives every digit a zero's width, which makes
@@ -153,7 +153,7 @@
 /* ——— cards ——— */
 .usage-card {
   display: flex; flex-direction: column; gap: 10px; padding: 14px;
-  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--chart-surface); box-shadow: var(--card-lift);
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--chart-surface); box-shadow: var(--card-lift);
 }
 .usage-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
 .usage-card-head h3 { margin: 0; font-size: 13px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
@@ -189,7 +189,7 @@
    still said 12. That is the failure a stylesheet read cannot see, and the reason
    apps/desktop/scripts/new-surfaces-live.mjs measures a cell rather than trusting the declaration. */
 .cal-grid { border-collapse: separate; border-spacing: 2px; margin: -2px; flex: none; table-layout: fixed; }
-.cal-cell { width: 12px; min-width: 12px; height: 12px; padding: 0; border-radius: var(--r-sm); background: var(--inset); }
+.cal-cell { width: 12px; min-width: 12px; height: 12px; padding: 0; border-radius: var(--r-xs); background: var(--inset); }
 .cal-cell[data-empty] { background: transparent; }
 .cal-cell[data-level="1"] { background: color-mix(in srgb, var(--rl-accent) 28%, var(--inset)); }
 .cal-cell[data-level="2"] { background: color-mix(in srgb, var(--rl-accent) 52%, var(--inset)); }
@@ -219,11 +219,11 @@
 /* One focusable proxy for the whole plot: keyboard readers walk the same columns the pointer snaps
    to. Zero-size but focusable, so it never takes layout from the chart it stands in for. */
 .chart-kbd { position: absolute; inset: 0; outline: none; }
-.chart-kbd:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: 2px; border-radius: var(--r-ctl); }
+.chart-kbd:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: 2px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 
 .chart-tip {
   position: absolute; z-index: 2; pointer-events: none; min-width: 132px; max-width: 240px;
-  padding: 8px 10px; border-radius: var(--r-ctl);
+  padding: 8px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   background: var(--tooltip-bg); color: var(--tooltip-fg); border: 1px solid var(--tooltip-border);
   box-shadow: var(--rl-shadow); font-size: 12px;
 }
@@ -231,7 +231,7 @@
 .chart-tip-row, .chart-tip-total { display: flex; align-items: center; gap: 6px; line-height: 17px; }
 .chart-tip-total { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--tooltip-border); }
 /* A short stroke, not a filled box: at tooltip density a box is data-weight ink doing a label's job. */
-.chart-tip-key { flex: none; width: 10px; height: 2px; border-radius: 1px; }
+.chart-tip-key { flex: none; width: 10px; height: 2px; border-radius: var(--r-xs); }
 /* Values lead, labels follow — the legend's hierarchy inverted, because here the reader already has
    the series and wants the number. */
 .chart-tip-val { font-variant-numeric: tabular-nums; color: var(--tooltip-fg); }
@@ -242,16 +242,16 @@
   font-size: 12px; color: var(--rl-text-dim); }
 .chart-legend li { display: flex; align-items: center; gap: 6px; }
 /* The legend mirrors the mark it stands for: a rect for bars and areas. */
-.chart-legend-swatch { width: 9px; height: 9px; border-radius: 2px; }
+.chart-legend-swatch { width: 9px; height: 9px; border-radius: var(--r-xs); }
 
 /* ——— breakdown bars ——— */
 .bd-bars { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .bd-bar-row { display: grid; grid-template-columns: minmax(90px, 1.2fr) minmax(80px, 3fr) auto auto;
   align-items: center; gap: 10px; font-size: 12px; }
 .bd-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-text-bright); }
-.bd-bar-track { height: 10px; border-radius: var(--r-sm); background: var(--rl-hover); overflow: hidden; }
+.bd-bar-track { height: 10px; border-radius: var(--r-xs); background: var(--rl-hover); overflow: hidden; }
 /* Rounded at the data end only, square at the baseline. */
-.bd-bar-fill { display: block; height: 100%; border-radius: 0 var(--r-sm) var(--r-sm) 0;
+.bd-bar-fill { display: block; height: 100%; border-radius: 0 var(--r-xs) var(--r-xs) 0;
   transition: width var(--dur-base) var(--ease-out-strong); }
 .bd-bar-value { font-variant-numeric: tabular-nums; color: var(--rl-text-bright); }
 .bd-bar-caption { font-size: 11px; color: var(--rl-text-faint); white-space: nowrap; }
@@ -264,7 +264,7 @@
 .usage-table tbody th { font-weight: var(--fw-medium); color: var(--rl-text-bright); white-space: nowrap; }
 .usage-table td { color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
 .usage-table tbody tr:last-child th, .usage-table tbody tr:last-child td { border-bottom: none; }
-.usage-swatch { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 2px; vertical-align: baseline; }
+.usage-swatch { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: var(--r-xs); vertical-align: baseline; }
 .usage-session-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30ch; }
 .usage-session-space, .usage-session-model { display: block; font-size: 12px; color: var(--rl-text-dim); }
 
@@ -272,15 +272,15 @@
 .budget-meter { --budget-hue: var(--rl-accent); }
 .budget-meter[data-state="warn"] { --budget-hue: var(--rl-warning); }
 .budget-meter[data-state="over"] { --budget-hue: var(--rl-danger); }
-.budget-track { position: relative; height: 12px; border-radius: var(--r-pill); overflow: hidden;
+.budget-track { position: relative; height: 12px; border-radius: var(--r-pill); corner-shape: round; overflow: hidden;
   /* The unfilled track is a lighter step of the SAME ramp, so state reads across the whole bar
      rather than only where the fill happens to stop. */
   background: color-mix(in srgb, var(--budget-hue) 16%, transparent); }
-.budget-fill { height: 100%; border-radius: var(--r-pill); background: var(--budget-hue);
+.budget-fill { height: 100%; border-radius: var(--r-pill); corner-shape: round; background: var(--budget-hue);
   transition: width var(--dur-base) var(--ease-out-strong); }
 /* A projection is a thin rule, not a second fill: drawing it as area would state it as spend that
    has already happened. */
-.budget-projection { position: absolute; top: -2px; bottom: -2px; width: 2px; border-radius: 1px;
+.budget-projection { position: absolute; top: -2px; bottom: -2px; width: 2px; border-radius: var(--r-xs);
   background: var(--rl-text-dim); }
 .budget-line { margin: 0; font-size: 13px; color: var(--rl-text-dim); }
 /* ——— the page's sections ———
@@ -300,7 +300,7 @@
    provider's own alert (`data-alert`), never a percentage compared against a threshold picked here. */
 .plan-accounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
 .plan-account { --plan-hue: var(--rl-accent); display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 14px 16px;
-  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--chart-surface); box-shadow: var(--card-lift); }
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--chart-surface); box-shadow: var(--card-lift); }
 .plan-account-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .plan-account-name { font-size: 14px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
 .plan-account-tier, .plan-account-org { font-size: 13px; color: var(--rl-text-dim); }
@@ -316,13 +316,13 @@
 .plan-window[data-alert] .plan-window-figure { color: var(--plan-hue); }
 .plan-window[data-reset] .plan-window-figure { font-weight: var(--fw-label); color: var(--rl-text-dim); }
 /* The unfilled track is a lighter step of the SAME ramp, so state reads across the whole bar. */
-.plan-track { position: relative; height: 8px; border-radius: var(--r-pill);
+.plan-track { position: relative; height: 8px; border-radius: var(--r-pill); corner-shape: round;
   background: color-mix(in srgb, var(--plan-hue) 16%, transparent); }
-.plan-fill { height: 100%; border-radius: var(--r-pill); background: var(--plan-hue);
+.plan-fill { height: 100%; border-radius: var(--r-pill); corner-shape: round; background: var(--plan-hue);
   transition: width var(--dur-base) var(--ease-out-strong); }
 /* Where even spending would have the fill by now. A tick in the ink, taller than the track, because it
    is a position to compare against and not usage. */
-.plan-pace-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--rl-text-dim); }
+.plan-pace-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: var(--r-xs); background: var(--rl-text-dim); }
 .plan-window-foot { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
 .plan-window-used { font-variant-numeric: tabular-nums; }
 .plan-window-pace[data-pace="ahead"] { color: var(--rl-warning); }
@@ -333,14 +333,14 @@
    One strip, four cells divided by hairlines: one reading of one range, so one object. The spend
    leads at the title rung; the rest sit a rung down. The cells wrap to two-by-two, then one column. */
 .usage-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); min-width: 0;
-  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--chart-surface); box-shadow: var(--card-lift); overflow: hidden; }
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--chart-surface); box-shadow: var(--card-lift); overflow: hidden; }
 .usage-figure { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px 16px;
   box-shadow: calc(-1 * var(--hairline-w)) 0 0 var(--rl-line), 0 calc(-1 * var(--hairline-w)) 0 var(--rl-line); }
 .usage-figure-label { font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
 .usage-figure-value { font-size: 24px; line-height: 30px; font-weight: var(--fw-title); letter-spacing: -0.02em; color: var(--rl-text-bright); }
 .usage-figure-hero .usage-figure-value { font-size: 28px; }
 .usage-figure-sub { font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
-.usage-skeleton-bar, .usage-skeleton-line { display: block; border-radius: var(--r-sm); background: var(--rl-hover); }
+.usage-skeleton-bar, .usage-skeleton-line { display: block; border-radius: var(--r-xs); background: var(--rl-hover); }
 .usage-skeleton-bar { width: 6em; height: 24px; margin: 3px 0; }
 .usage-skeleton-line { width: 9em; height: 12px; margin: 2px 0; }
 
@@ -351,7 +351,7 @@
 /* ——— heaviest sessions: rows that open ——— */
 .usage-sessions { display: flex; flex-direction: column; margin: 0 -8px; padding: 0; list-style: none; }
 .usage-session { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 1px; width: 100%;
-  padding: 7px 8px; border: none; border-radius: var(--r-ctl); background: transparent; text-align: left; font: inherit; }
+  padding: 7px 8px; border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: transparent; text-align: left; font: inherit; }
 .usage-session:hover { background: var(--rl-hover); }
 .usage-session:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: -2px; }
 .usage-session-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--rl-text-bright); }
@@ -363,11 +363,11 @@
 .budget-input { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--rl-text-dim); }
 .budget-input input { width: 130px; height: 28px; padding: 0 8px; font: inherit; font-size: 13px;
   color: var(--rl-text-bright); background: var(--rl-frame); border: var(--hairline-w) solid var(--rl-line);
-  border-radius: var(--r-ctl); font-variant-numeric: tabular-nums; }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-variant-numeric: tabular-nums; }
 .budget-thresholds { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0; border: none; }
 .budget-thresholds legend { float: left; margin-right: 8px; padding: 0; font-size: 12px; color: var(--rl-text-dim); }
 .budget-threshold { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: 12px;
-  color: var(--rl-text-dim); border: var(--hairline-w) solid var(--rl-line); border-radius: var(--r-pill);
+  color: var(--rl-text-dim); border: var(--hairline-w) solid var(--rl-line); border-radius: var(--r-pill); corner-shape: round;
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .budget-threshold input { position: absolute; opacity: 0; pointer-events: none; }
 .budget-threshold[data-selected] { background: var(--rl-hover); color: var(--rl-text-bright); }

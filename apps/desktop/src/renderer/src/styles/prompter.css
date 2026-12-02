@@ -75,7 +75,7 @@
    moves to the next line whole when the line breaks, and only a name longer than the line wraps
    inside itself. The focus ring is the global one. */
 .hero-greeting-place { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit;
-  color: var(--rl-accent); text-align: inherit; border-radius: var(--r-chip); }
+  color: var(--rl-accent); text-align: inherit; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
 .hero-greeting-place:hover { text-decoration: underline; text-decoration-thickness: 0.06em; text-underline-offset: 0.14em; }
 /* The greeting nods when its emphasised word is clicked (Composer.tsx sets the mark). Pivoting on
    the baseline, so the line dips on the ruler it sits on rather than swinging around its middle;
@@ -102,7 +102,7 @@
    which states the shape declaratively and draws from Chromium 139 (Electron 45 ships 156). The
    curve itself is still drawn by the paint worklet, which predates that; see the squircle block
    further down. */
-.composer { width: 100%; border-radius: var(--r-squircle); corner-shape: squircle;
+.composer { width: 100%; border-radius: var(--r-squircle); corner-shape: var(--corner-xl);
   background: color-mix(in srgb, var(--surface) var(--prompter-alpha), transparent);
   box-shadow: var(--shadow-card); display: flex; flex-direction: column; position: relative; z-index: 1; }
 .composer:focus-within {
@@ -159,7 +159,7 @@
 .composer-queue .queue-head-held { flex: none; color: var(--rl-text-faint); white-space: nowrap; }
 /* Show all / Show less: a word and its chevron at the head's far end, never a second header. */
 .composer-queue .queue-fold { flex: none; display: flex; align-items: center; gap: 3px; margin-left: auto; height: 22px; padding: 0 6px 0 8px;
-  border: 0; border-radius: var(--r-chip); background: transparent; font: inherit; font-size: 12px; color: var(--rl-text-dim);
+  border: 0; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: transparent; font: inherit; font-size: 12px; color: var(--rl-text-dim);
   transition: background var(--dur-hover) var(--ease-out-strong), color var(--dur-hover) var(--ease-out-strong); }
 .composer-queue .queue-fold:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-text-bright); transition-duration: 0s; }
 .composer-queue .queue-fold:disabled { opacity: .45; }
@@ -176,7 +176,7 @@
 @keyframes rl-queue-in { from { grid-template-rows: 0fr; opacity: 0; } }
 @keyframes rl-queue-out { to { grid-template-rows: 0fr; opacity: 0; } }
 .composer-queue-item .queue-item-body { display: flex; align-items: flex-start; gap: 6px; min-width: 0; min-height: 0; overflow: hidden;
-  padding: 5px 2px 5px 4px; border-radius: var(--r-chip); }
+  padding: 5px 2px 5px 4px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
 /* A message held by an edit, here or in another window, sits on the card's field fill: it is the one
    row that is not simply waiting. */
 .composer-queue-item[data-held] .queue-item-body { background: var(--rl-hover); }
@@ -198,7 +198,7 @@
    in the row to start from. */
 .composer-queue-item .queue-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
   margin: 0; padding: 0; border: 0; background: none; text-align: left; font: inherit; font-size: 13px; line-height: 18px;
-  color: var(--rl-text-dim); white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--r-sm); }
+  color: var(--rl-text-dim); white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--r-xs); }
 .composer-queue-item .queue-text[data-long] { display: block; -webkit-line-clamp: none; }
 .composer-queue-item .queue-text:hover { color: var(--rl-text-bright); }
 .composer-queue-item .queue-text-empty { font-style: italic; color: var(--rl-text-faint); }
@@ -220,7 +220,7 @@
    said how many, never which. */
 .composer-queue-item .queue-files { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 0; padding: 0; list-style: none; }
 .composer-queue-item .queue-file { display: inline-flex; align-items: center; gap: 6px; max-width: 200px; min-width: 0;
-  padding: 2px 8px 2px 2px; --btn-h: 24px; border-radius: calc(var(--btn-h) * var(--sq-ratio-ctl)); corner-shape: squircle;
+  padding: 2px 8px 2px 2px; --btn-h: 24px; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   background: var(--field); box-shadow: var(--shadow-hairline); font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
 .composer-queue-item .queue-file .attach-tile { --attach-tile: 20px; }
 .composer-queue-item .queue-file :is(.attach-ext, .attach-tip) { display: none; }
@@ -238,10 +238,10 @@
   .composer-queue-item .queue-grip { display: none; }
 }
 .composer-queue-item .queue-icon { flex: none; display: flex; align-items: center; justify-content: center;
-  width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--r-chip); background: transparent;
+  width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: transparent;
   color: var(--rl-text-faint); transition: background var(--dur-hover) var(--ease-out-strong), color var(--dur-hover) var(--ease-out-strong); }
 .composer-queue-item .queue-icon:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-text-bright); transition-duration: 0s; }
-.composer-queue-item .queue-send { flex: none; display: flex; align-items: center; height: 22px; padding: 0 8px; border: 0; border-radius: var(--r-chip);
+.composer-queue-item .queue-send { flex: none; display: flex; align-items: center; height: 22px; padding: 0 8px; border: 0; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
   background: transparent; color: var(--rl-text-dim); font-size: 12px; font-weight: var(--fw-label);
   transition: background var(--dur-hover) var(--ease-out-strong), color var(--dur-hover) var(--ease-out-strong); }
 .composer-queue-item .queue-send:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-text-bright); transition-duration: 0s; }
@@ -268,7 +268,7 @@
 .composer-queue-item .queue-edit { min-width: 0; margin: -2px 0 0 -2px; padding: 2px 6px; resize: none;
   field-sizing: content; min-height: 22px; max-height: calc(6 * 18px + 4px);
   font: inherit; font-size: 13px; line-height: 18px; color: var(--rl-text-bright);
-  background: var(--surface); border: 0; border-radius: calc(var(--r-chip) - 2px); /* concentric with the row's 2px inset */
+  background: var(--surface); border: 0; border-radius: var(--r-xs); /* concentric with the row's 2px inset */
   box-shadow: 0 0 0 var(--hairline-w) var(--rl-line); outline: none; }
 /* Focused, it is a field like the others: their ring, not a hairline in the accent. */
 .composer-queue-item .queue-edit:focus { box-shadow: var(--focus-ring-field); }
@@ -284,14 +284,14 @@
    message that are not part of its text. */
 .composer-refs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 10px 16px 0; list-style: none; }
 .composer-ref { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; min-width: 0;
-  padding: 4px 4px 4px 8px; --btn-h: 26px; border-radius: calc(var(--btn-h) * var(--sq-ratio-ctl)); corner-shape: squircle;
+  padding: 4px 4px 4px 8px; --btn-h: 26px; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   background: var(--field); box-shadow: var(--shadow-hairline); font-size: 12px; color: var(--rl-text-bright); }
 /* The agent's own mark in the agent's own colour — a session is recognised by which agent is running
    it before anyone reads the title. `flex: none` so the title is what truncates, never the mark. */
 .composer-ref-mark { flex: none; }
 .composer-ref-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-ref-remove { display: grid; place-items: center; flex: none; width: 18px; height: 18px;
-  border: none; border-radius: var(--r-chip); corner-shape: squircle; background: none;
+  border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: none;
   color: var(--rl-text-faint); transition: color var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .composer-ref-remove:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
 .composer-attach-item { display: contents; }
@@ -309,9 +309,6 @@
    tile a direct flex item, while the transcript's <li> is an ordinary flex item and leaves it
    INLINE — where the width and height below are ignored, the square collapses, and `.attach-art`'s
    `inset: 0` collapses with it. That is how sent attachments came to render as a 0×0 box. */
-/* One size property, because the RADIUS is derived from it (`--sq-ratio-media`): with the 44 and the
-   56 written as literals in two places, the two tiles disagreed about their corner by a third — 30%
-   of the box here against 21% there — for no reason either rule stated. */
 .attach-tile { --attach-tile: 44px; position: relative; display: inline-block;
   width: var(--attach-tile); height: var(--attach-tile); flex: none; vertical-align: middle; }
 /* The well. `corner-shape` joins the 103 other surfaces that declare it, so this tile curves as they
@@ -321,7 +318,7 @@
 /* A file is an object wherever it is shown, and here too it stands under the object's border and
    shadow rather than a flat ring. */
 .attach-art { position: absolute; inset: 0; display: grid; place-items: center;
-  border-radius: calc(var(--attach-tile) * var(--sq-ratio-media)); corner-shape: squircle;
+  border-radius: var(--r-md); corner-shape: var(--corner-md);
   background: var(--field); box-shadow: var(--rl-object-shadow);
   color: var(--rl-text-faint); overflow: hidden; }
 .attach-thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -369,7 +366,7 @@
    76px-wide, 289px-tall column that ran off the top of the window. */
 .attach-tip { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%) translateY(2px);
   z-index: 20; display: flex; flex-direction: column; gap: 1px; width: max-content; max-width: 260px; padding: 5px 8px;
-  border-radius: var(--r-chip); background: var(--tooltip-bg); color: var(--tooltip-fg);
+  border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--tooltip-bg); color: var(--tooltip-fg);
   box-shadow: var(--shadow-raised); pointer-events: none; opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-out-strong), transform var(--dur-fast) var(--ease-out-strong); }
 .attach-tip-name { font-size: 12px; line-height: 1.35; font-weight: var(--fw-medium); overflow-wrap: anywhere; }
@@ -378,10 +375,8 @@
   opacity: 1; transform: translateX(-50%) translateY(0); }
 /* Remove rides the corner and only exists while the pointer is on the tile — at rest the tile is the
    file, not a control. It stays for keyboard focus, which has no hover to trade on. */
-/* 4px, not 2: the well's corner arc grew with `--sq-ratio-media`, and this 16px disc has to stay
-   INSIDE it — at the old inset its own circle escaped the curve and floated past the visible edge. */
 .attach-remove { position: absolute; top: 4px; right: 4px; display: grid; place-items: center;
-  width: 16px; height: 16px; border-radius: 50%; color: var(--rl-on-media); background: rgb(0 0 0 / .62);
+  width: 16px; height: 16px; border-radius: var(--r-pill); corner-shape: round; color: var(--rl-on-media); background: rgb(0 0 0 / .62);
   box-shadow: var(--shadow-btn); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
 .attach-tile:hover .attach-remove, .attach-remove:focus-visible { opacity: 1; }
 .attach-remove:hover { background: rgb(0 0 0 / .82); }
@@ -394,7 +389,7 @@
 .attach-tile[data-layout="card"] .attach-open {
   position: relative; inset: auto; display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; min-width: 0;
   padding: 0 14px 0 12px; text-align: left; font: inherit;
-  border-radius: var(--r-panel); corner-shape: squircle; background-color: var(--field); box-shadow: var(--rl-object-shadow); }
+  border-radius: var(--r-panel); corner-shape: var(--corner-lg); background-color: var(--field); box-shadow: var(--rl-object-shadow); }
 .attach-tile[data-layout="card"] button.attach-open:hover { background-image: linear-gradient(var(--rl-hover), var(--rl-hover)); }
 /* The mark alone, no well: the card is already the object, and a tile inside a tile is the
    coloured-square icon design.md refuses. */
@@ -483,7 +478,7 @@
   display: flex; align-items: baseline; gap: 8px;
   font: inherit; font-size: 15px; line-height: calc(1.55 + var(--lh-shift)); padding: 14px 16px 10px; color: var(--rl-text-faint); }
 .composer-hint-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.composer-hint kbd { flex: none; padding: 1px 5px; border: var(--hairline-w) solid var(--rl-line-strong); border-radius: var(--r-chip); color: var(--rl-text-faint); }
+.composer-hint kbd { flex: none; padding: 1px 5px; border: var(--hairline-w) solid var(--rl-line-strong); border-radius: var(--r-xs); color: var(--rl-text-faint); }
 /* No scrollbar past the 10-line cap: a classic (non-overlay) scrollbar takes width from the textarea's
    text box and NOT from the mirror's, which would misalign every wrapped line under it. Scrolling
    itself is untouched — wheel, drag-select and the caret's own scroll-into-view all still work. */
@@ -576,7 +571,7 @@
    rung when the pointer lets go (`.icon-swap`'s transition list carries the mark). */
 :is(.ch-mention, .ch-mention-stale, .ch-element)[data-hot] .chip-mark { opacity: 0; transition-duration: 0s; }
 .chip-remove { position: absolute; z-index: 2; display: grid; place-items: center; width: 16px; height: 16px; padding: 0;
-  border: none; border-radius: 50%; background: transparent; color: var(--accent-ink); }
+  border: none; border-radius: var(--r-pill); corner-shape: round; background: transparent; color: var(--accent-ink); }
 .chip-remove[data-kind="mention-stale"] { color: var(--rl-warning); }
 .chip-remove:hover { color: var(--rl-text-bright); }
 /* The same chip in the log wears the same mark and the same pill (`.msg-chip`). */

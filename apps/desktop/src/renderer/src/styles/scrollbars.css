@@ -95,7 +95,7 @@
 :root:not([data-overlay-scrollbars]) [data-dissolve]::-webkit-scrollbar-track { background: transparent; margin-block: var(--fade-top-h, 40px) var(--fade-h, 68px); }
 :root:not([data-overlay-scrollbars]) [data-dissolve-x]::-webkit-scrollbar-track { background: transparent; margin-inline: var(--fade-w, 28px); }
 :root:not([data-overlay-scrollbars]) [data-dissolve]::-webkit-scrollbar-thumb, :root:not([data-overlay-scrollbars]) [data-dissolve-x]::-webkit-scrollbar-thumb {
-  background: transparent; border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+  background: transparent; border-radius: var(--r-pill); corner-shape: round; border: 3px solid transparent; background-clip: content-box; }
 :root:not([data-overlay-scrollbars]) [data-dissolve]:hover::-webkit-scrollbar-thumb, :root:not([data-overlay-scrollbars]) [data-dissolve-x]:hover::-webkit-scrollbar-thumb {
   background: var(--mark-strong); background-clip: content-box; }
 /* Where a vertical and a horizontal bar meet. The pseudo-elements own the whole scrollbar once they
@@ -122,7 +122,7 @@
 :root:not([data-overlay-scrollbars]) .space-body::-webkit-scrollbar-thumb,
 :root:not([data-overlay-scrollbars]) .sb-page-nav::-webkit-scrollbar-thumb,
 :root:not([data-overlay-scrollbars]) .sb-page-nav > .sched-col > .sched-col-body::-webkit-scrollbar-thumb,
-:root:not([data-overlay-scrollbars]) .sb-page-nav > .cr-col > .cr-col-body::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px;
+:root:not([data-overlay-scrollbars]) .sb-page-nav > .cr-col > .cr-col-body::-webkit-scrollbar-thumb { background: transparent; border-radius: var(--r-pill); corner-shape: round;
   /* Inset from the 8px channel so the thumb reads as a 4px line with air either side rather than a
      bar wedged against the column's edge. `background-clip: content-box` is what makes the border
      transparent padding instead of a second colour. */

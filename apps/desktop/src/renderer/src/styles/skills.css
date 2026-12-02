@@ -7,7 +7,7 @@
    an on/off that persists past this message. */
 
 .skill-picker { z-index: 100; width: min(420px, 88vw); display: flex; flex-direction: column; overflow: hidden;
-  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); box-shadow: var(--shadow-raised); }
+  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-raised); }
 .skill-picker-search { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-bottom: var(--hairline-w) solid var(--rl-hairline); color: var(--rl-text-faint); }
 .skill-picker-search-glyph { flex: none; }
 .skill-picker-input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 13px; color: var(--rl-text-bright); }
@@ -22,7 +22,7 @@
 .skill-picker-group-label { padding: 5px 8px 3px; font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-faint); }
 /* The corner is worked out from a one-line picker row's height, so it matches the model, @ and / rows;
    a two-line row at its own height would come out a pill. */
-.skill-picker-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; --btn-h: var(--picker-row-h); border-radius: calc(var(--btn-h) * var(--sq-ratio-ctl)); corner-shape: var(--corner-ctl);
+.skill-picker-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; --btn-h: var(--picker-row-h); border-radius: var(--r-md); corner-shape: var(--corner-md);
   transition: background-color var(--dur-hover) var(--ease-out); }
 .skill-picker-row[data-active] { background: var(--hover); }
 .skill-picker-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -131,7 +131,7 @@
 /* The facts, on the row's own fill. A grid, not a table: five phrases whose own words say which they
    are, where a header row over five cells would be the page restating its labels. */
 .skill-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 20px; align-content: start;
-  margin: 0; padding: 12px 14px; border-radius: var(--r-panel); corner-shape: squircle; background: var(--rl-frame); }
+  margin: 0; padding: 12px 14px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--rl-frame); }
 .skill-facts > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .skill-facts-wide { grid-column: 1 / -1; }
 .skill-facts dt { font-size: 12px; color: var(--rl-text-faint); }

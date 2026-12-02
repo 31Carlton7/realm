@@ -23,7 +23,7 @@
    the stale-count warning in amber — because they are the same question asked about a different
    destructive act, and two different-looking confirms would teach the user to stop reading. */
 .cp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; --fade-h: 24px; --fade-top-h: 24px; }
-.cp-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: var(--r-ctl); corner-shape: squircle; }
+.cp-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 .cp-row:hover { background: var(--rl-hover); }
 /* The undo point is the one row whose meaning differs from its neighbours, so it is the one row that
    is allowed a colour. */
@@ -72,7 +72,7 @@
 }
 .env-row {
   display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 12px 14px;
-  background: var(--rl-frame); border-radius: var(--r-panel); corner-shape: squircle;
+  background: var(--rl-frame); border-radius: var(--r-panel); corner-shape: var(--corner-lg);
 }
 /* A row that has unfolded something — an editor, a tool list, a circuit note — takes the whole
    width. Half a form in a half-width card is not a card, it is a squeeze. */
@@ -118,8 +118,8 @@
    (an error, a tripped breaker) adds the one amber dot. */
 .mcp-state { flex: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12px; color: var(--rl-text-dim); }
 .mcp-state:is([data-state="error"], [data-state="circuit_open"])::before { content: ""; width: 6px; height: 6px;
-  border-radius: 50%; background: var(--rl-warning); }
-.mcp-reauth-badge { font-size: 11px; padding: 1px 6px; border-radius: var(--r-chip); line-height: 1.5;
+  border-radius: var(--r-pill); corner-shape: round; background: var(--rl-warning); }
+.mcp-reauth-badge { font-size: 11px; padding: 1px 6px; border-radius: var(--r-xs); line-height: 1.5;
   background: color-mix(in srgb, var(--rl-warning) 14%, transparent); color: var(--rl-warning); }
 .mcp-form { padding: 10px 0 2px; margin-top: 8px; gap: 10px; }
 .mcp-auth-choice { display: flex; gap: 12px; font-size: 12px; color: var(--rl-text-dim); }
@@ -136,7 +136,7 @@
 .sandbox-posture {
   display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: baseline;
   padding: 10px 12px; background: var(--rl-frame); border-radius: var(--r-panel);
-  corner-shape: squircle; }
+  corner-shape: var(--corner-lg); }
 .sandbox-posture[data-selected] { background: var(--rl-raised); }
 .sandbox-posture input { grid-row: 1; }
 /* `.field input…` gives every input in a field the 30px text box, the radios here included, and a
@@ -201,10 +201,10 @@
 /* Tabs are native radios in segmented-control clothing (the onboarding idiom: arrows move, one tab
    stop, checked state for free). Selected ≠ outlined — §2.7's translucent fill + bright text. */
 .settings-tabs { --seg-h: 36px; display: flex; gap: 2px; margin: 0 0 12px; min-height: var(--seg-h); padding: var(--seg-pad); border: none;
-  border-radius: calc(var(--seg-h) * var(--sq-ratio-ctl)); corner-shape: var(--corner-ctl); background: var(--rl-hover); }
+  border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--rl-hover); }
 /* One line per option, always: a fieldset sizes to its min-content in a flex row, so a segment free to
    wrap broke "For 5 minutes" over two lines beside a label that had the room to give. */
-.settings-tab { flex: 1; text-align: center; padding: 6px 12px; border-radius: calc(var(--seg-h) * var(--sq-ratio-ctl) - var(--seg-pad)); corner-shape: var(--corner-ctl); font-size: 13px; white-space: nowrap; color: var(--rl-text-dim); }
+.settings-tab { flex: 1; text-align: center; padding: 6px 12px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: 13px; white-space: nowrap; color: var(--rl-text-dim); }
 .settings-tab:hover { color: var(--rl-text-bright); }
 .settings-tab[data-selected] { background: var(--rl-active); color: var(--rl-text-bright); font-weight: var(--fw-label); }
 .settings-tab input { position: absolute; opacity: 0; pointer-events: none; }
@@ -293,9 +293,9 @@
 .ram-size { flex: none; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .settings-row-name > .ram-size { font-size: inherit; line-height: inherit; color: inherit; }
 .settings-row.ram-category { display: block; padding: 0; }
-.ram-category > details { border-radius: inherit; }
+.ram-category > details { border-radius: inherit; corner-shape: inherit; }
 .ram-category > details > summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; list-style: none; }
-.ram-category > details:not([open]) > summary { border-radius: inherit; }
+.ram-category > details:not([open]) > summary { border-radius: inherit; corner-shape: inherit; }
 .ram-category > details > summary::-webkit-details-marker { display: none; }
 .ram-category > details > summary > .settings-row-name { flex: 1; min-width: 0; }
 .ram-category > details > summary:hover { background: var(--rl-hover); }
@@ -350,7 +350,7 @@
 .settings-input-label input {
   --field-h: 34px;
   width: 100%; height: var(--field-h); padding: 0 12px;
-  border: none; border-radius: calc(var(--field-h) * var(--sq-ratio-ctl)); corner-shape: squircle;
+  border: none; border-radius: var(--r-md); corner-shape: var(--corner-md);
   background: var(--field); color: var(--rl-text-bright); font: inherit; font-size: 13px; outline: none;
   transition: box-shadow var(--dur-hover) var(--ease-out);
 }
@@ -379,7 +379,7 @@
    you have not unlocked would be a hint at somebody else's passphrase. */
 .settings-packs { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .settings-pack-field { display: flex; align-items: center; gap: 10px; }
-.settings-pack-field input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: squircle;
+.settings-pack-field input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   border: var(--hairline-w) solid var(--rl-line); background: var(--field); color: var(--rl-text-bright);
   font: inherit; font-size: 13px; }
 .settings-pack-field input:focus { outline: none; border-color: var(--rl-accent); }
@@ -426,7 +426,7 @@
 .settings-row {
   position: relative;
   display: flex; align-items: center; gap: 12px; padding: 14px 16px;
-  background: var(--rl-card); border-radius: 0; corner-shape: squircle;
+  background: var(--rl-card); border-radius: 0; corner-shape: var(--corner-lg);
 }
 /* The run is ONE card, drawn as every card is: no edge round it, the curve at its four corners. A
    row under another hands its top to the divider, which is inset from both
@@ -434,8 +434,8 @@
    The lift a free-standing card casts is not drawn per row — a row's shadow would fall across the
    row above it — so the light face, whose white card needs it, casts it from the run's own list
    (`:has`, below). */
-.settings-row:not(.settings-row + .settings-row) { border-start-start-radius: var(--r-squircle-card); border-start-end-radius: var(--r-squircle-card); }
-.settings-row:not(:has(+ .settings-row)) { border-end-start-radius: var(--r-squircle-card); border-end-end-radius: var(--r-squircle-card); }
+.settings-row:not(.settings-row + .settings-row) { border-start-start-radius: var(--r-squircle-card); border-start-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
+.settings-row:not(:has(+ .settings-row)) { border-end-start-radius: var(--r-squircle-card); border-end-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
 /* The divider, inset to the label's own edge. Drawn on the LOWER row, so a run's last row can never
    end on a rule with nothing under it. */
 .settings-row + .settings-row::before {
@@ -460,7 +460,7 @@
 .settings-row > .font-row, .settings-row > .slider-row { flex: none; }
 /* A text destination on a row: as wide as a URL needs, no wider than the row's control column. */
 .settings-row > .settings-text { flex: none; width: min(280px, 45%); height: 28px; padding: 0 9px; font: inherit; font-size: 13px;
-  border-radius: var(--r-ctl); corner-shape: squircle; border: var(--hairline-w) solid var(--rl-line); background: var(--field); color: var(--rl-text-bright); }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--rl-line); background: var(--field); color: var(--rl-text-bright); }
 .settings-row > .settings-text::placeholder { color: var(--rl-text-faint); }
 .settings-row > .settings-text:focus { outline: none; box-shadow: var(--focus-ring-field); }
 .settings-row > .settings-tabs { flex: none; margin: 0; }
@@ -482,12 +482,12 @@
 .settings-link-row { padding: 0; transition: background-color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
 .settings-link-row:hover { background: var(--rl-card-hover); transition-duration: 0s; }
 .settings-row-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 14px 16px;
-  border-radius: inherit; color: var(--rl-text-faint); text-decoration: none; }
+  border-radius: inherit; corner-shape: inherit; color: var(--rl-text-faint); text-decoration: none; }
 .settings-row-link > .settings-row-name { flex: 1; min-width: 0; }
 .settings-row-link:focus-visible { outline-offset: -2px; }
 /* An invalid skill is SHOWN, reason and all — the silence W1 designed against would start here. */
 .settings-row-problem { flex-basis: 100%; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--rl-warning); }
-.settings-chip { padding: 1px 7px; border-radius: 999px; font: 12px var(--font-mono); color: var(--rl-text-dim); background: var(--rl-hover); white-space: nowrap; }
+.settings-chip { padding: 1px 7px; border-radius: var(--r-pill); corner-shape: round; font: 12px var(--font-mono); color: var(--rl-text-dim); background: var(--rl-hover); white-space: nowrap; }
 /* Laya's section (Settings ▸ Engines). The facts are machine state — a device, a checkpoint — so
    they are mono, and the numbers beside them are tabular so a latency that updates does not make
    the line jitter. A failure is the process's own words, verbatim, and reads as such. */
@@ -514,7 +514,7 @@
  * that was hardest to see, and the one where "is this on?" is the actual question.
  */
 .switch {
-  appearance: none; flex: none; width: 34px; height: 20px; margin: 0; border-radius: 999px;
+  appearance: none; flex: none; width: 34px; height: 20px; margin: 0; border-radius: var(--r-pill); corner-shape: round;
   background: var(--mark); box-shadow: inset 0 0 0 var(--hairline-w) var(--rl-line-strong);
   position: relative;
   /* Two rungs, because these are two different events: the TRACK's fill is hover feedback and rides
@@ -525,7 +525,7 @@
 .switch:hover:not(:disabled) { background: var(--mark-strong); }
 /* The knob carries its own small lift, which is what stops it reading as a hole in the track. */
 .switch::after {
-  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: var(--r-pill); corner-shape: round;
   background: #fff; box-shadow: 0 1px 2px #0000003d;
   transition: translate var(--dur-press) var(--ease-out-strong);
 }
@@ -557,7 +557,7 @@
      and the chip, and a control that invents one is how a ladder stops being one. At half the side
      the corner is a superellipse rather than a rounded square, which is the point. */
   appearance: none; flex: none; width: 16px; height: 16px; margin: 0;
-  border: 1.5px solid var(--rl-line-strong); border-radius: var(--r-chip); corner-shape: squircle;
+  border: 1.5px solid var(--rl-line-strong); border-radius: var(--r-chip); corner-shape: var(--corner-sm);
   background: var(--field); position: relative;
   transition: background var(--dur-press) var(--ease-out-strong),
               border-color var(--dur-press) var(--ease-out-strong);
@@ -636,7 +636,7 @@
 .page { --page-head-top: 24px; }
 .page-head { display: flex; align-items: baseline; gap: 12px; padding: var(--page-head-top) 0 18px; }
 .page-body > .page-rail { margin-top: var(--page-head-top); }
-.page-glyph { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-ctl);
+.page-glyph { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   background: color-mix(in srgb, currentColor 14%, transparent); }
 .page-title { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 /* The one fact a page's sub-title was carrying that the title does not: which space it is seen from,
@@ -662,7 +662,7 @@
 .page-body { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: var(--page-rail-gap); padding: 0 24px 20px; }
 .page-rail { flex: none; width: var(--page-rail-w); display: flex; flex-direction: column; gap: 2px; align-self: flex-start;
   margin: 0; padding: 0; border: none; background: none; }
-.page-rail .settings-tab { flex: none; display: flex; align-items: center; gap: 10px; text-align: left; padding: 6px 10px; font-size: 14px; border-radius: var(--r-ctl); corner-shape: squircle; }
+.page-rail .settings-tab { flex: none; display: flex; align-items: center; gap: 10px; text-align: left; padding: 6px 10px; font-size: 14px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 /* Each page beside its glyph, as Codex's settings column lists them: the glyph is found before the
    word is read, so a column of eleven pages is scanned by shape. It takes the row's own ink — lit
    with it when chosen — so it never outshouts the label it stands for. */
@@ -713,7 +713,7 @@
 .settings-result { padding: 0; }
 .settings-result-hit {
   flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; padding: 12px 14px;
-  border: none; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left;
+  border: none; border-radius: inherit; corner-shape: inherit; background: none; color: inherit; font: inherit; text-align: left;
   transition: background-color var(--dur-hover) var(--ease-out);
 }
 .settings-result-hit > .settings-row-name { flex: 1; min-width: 0; }

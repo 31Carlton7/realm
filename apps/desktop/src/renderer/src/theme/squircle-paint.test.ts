@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { smoothCorner } from "../panes/machine/squircle-path";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -35,6 +36,7 @@ function recorder() {
     beginPath() { path = []; closed = false; },
     moveTo(x: number, y: number) { path.push([[x, y]]); },
     lineTo(x: number, y: number) { (path.at(-1) ?? path[path.push([]) - 1]!).push([x, y]); },
+    bezierCurveTo(...args: [number, number, number, number, number, number]) { appendCurve(path.at(-1)!, ...args); },
     closePath() { closed = true; },
     fill() {}, clip() {}, save() {}, restore() {},
     stroke() { strokes.push({ subpaths: path.map((p) => [...p]), closed }); },
@@ -42,10 +44,21 @@ function recorder() {
   return { ctx, strokes };
 }
 
+function appendCurve(line: Point[], ax: number, ay: number, bx: number, by: number, x: number, y: number) {
+  const [fromX, fromY] = line.at(-1)!;
+  for (let i = 1; i <= 24; i++) {
+    const t = i / 24, s = 1 - t;
+    line.push([
+      s ** 3 * fromX + 3 * s ** 2 * t * ax + 3 * s * t ** 2 * bx + t ** 3 * x,
+      s ** 3 * fromY + 3 * s ** 2 * t * ay + 3 * s * t ** 2 * by + t ** 3 * y,
+    ]);
+  }
+}
+
 const props = (over: Record<string, unknown> = {}) => {
   const all: Record<string, unknown> = {
     "--sq-fill": "#1a1b1d", "--sq-ring": "#ffffff14", "--sq-ring-w": { value: 0.5 }, "--sq-ring-open": "none",
-    "--sq-radius-top": { value: 0 }, "--sq-radius-bottom": { value: 0 }, "--sq-n": { value: 4 }, ...over,
+    "--sq-radius-top": { value: 0 }, "--sq-radius-bottom": { value: 0 }, ...over,
   };
   return { get: (name: string) => all[name] };
 };
@@ -89,8 +102,8 @@ describe("the painter's ring", () => {
     const { ctx, strokes } = recorder();
     loadPainter().paint(ctx, { width: W, height: H }, props({ "--sq-ring-open": "top", "--sq-radius-top": { value: 20 } }));
     const points = strokes[0]!.subpaths.flat();
-    expect(points[0]).toEqual([W, 20]);
-    expect(points.at(-1)).toEqual([0, 20]);
+    expect(points[0]).toEqual([W, 32]);
+    expect(points.at(-1)).toEqual([0, 32]);
     expect(topRuns(strokes[0]!.subpaths)).toEqual([]);
   });
 
@@ -107,7 +120,7 @@ describe("the painter's ring", () => {
    circled all four joins, 11-16). Read back the region the painter clips its fill to, and ask it
    about the points that matter. */
 describe("a tab seated on the card", () => {
-  const W = 500, H = 44, R = 36, INSET = 10;
+  const W = 500, H = 44, R = 28, INSET = 10;
 
   function clipRegion(seat: "top" | "bottom") {
     let path: Point[][] = [];
@@ -118,6 +131,7 @@ describe("a tab seated on the card", () => {
       moveTo(x: number, y: number) { path.push([[x, y]]); },
       lineTo(x: number, y: number) { path.at(-1)!.push([x, y]); },
       rect(x: number, y: number, w: number, h: number) { path.push([[x, y], [x + w, y], [x + w, y + h], [x, y + h]]); },
+      bezierCurveTo(...args: [number, number, number, number, number, number]) { appendCurve(path.at(-1)!, ...args); },
       closePath() {}, fill() {}, stroke() {}, save() {}, restore() {},
       clip(rule?: string) { clips.push({ subpaths: path.map((p) => [...p]), rule }); },
     };
@@ -169,3 +183,18 @@ describe("a tab seated on the card", () => {
     expect(rule).not.toContain("evenodd");
   });
 });
+
+it.each([[10, 32], [14, 44], [28, 36], [28, 96]])(
+  "paints the same %ipx corner as the clip path at height %i",
+  (radius, height) => {
+    const width = 200;
+    const { ctx } = recorder();
+    const curves: number[][] = [];
+    loadPainter().paint({ ...ctx, bezierCurveTo: (...points: number[]) => curves.push(points) },
+      { width, height }, props({ "--sq-radius-top": radius, "--sq-radius-bottom": radius, "--sq-ring-w": 0 }));
+    const budget = height / 2;
+    const reference = smoothCorner(Math.min(radius, budget), budget);
+    expect(curves.slice(0, 3)).toEqual(reference.curves.map(([ax, ay, bx, by, x, y]) =>
+      [width + ax, ay, width + bx, by, width + x, y]));
+  },
+);

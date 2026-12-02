@@ -1,134 +1,96 @@
-/* Paint worklet: the continuous superellipse corner Realm's floating cards are drawn with.
- *
- * `corner-shape: squircle` is the declarative form of this. It landed in Chromium 139 and draws in the
- * 156 Electron 45 ships: with this worklet's gate off, squircle-live.mjs measures the prompter's
- * corner filling 0.933 of its square against the worklet's 0.932. The worklet still draws the
- * signature surfaces — it was written when Electron 37 (Chromium 138) did not recognise the property,
- * and measures the same on 138 and 156 — so the declaration is the fallback a failed load lands on.
- *
- * It paints the FILL and the RING, because both have to trace the same curve. A `box-shadow` ring is
- * always drawn on the `border-radius` rounded rect, so leaving the edge to box-shadow puts a hairline
- * across a corner the fill has already bulged past — a superellipse sits further into the corner than
- * the circular arc of the same radius does. The soft lift layers stay on box-shadow: they are blurred
- * far wider than the two curves ever diverge.
- *
- * Lives in `public/` rather than the module graph on purpose. The renderer's CSP is
- * `script-src 'self'`, which rejects a worklet module fetched from a blob: or data: URL — measured,
- * not assumed — so this has to be a real file at the document's own origin.
- */
+/* Paint worklets load from public/ to satisfy the renderer's script-src 'self' policy. */
+const px = (value) => typeof value?.value === "number" ? value.value : parseFloat(String(value)) || 0;
 
-/* Exponent of the superellipse |x/r|^n + |y/r|^n = 1. n = 2 is the circle a plain border-radius
- * already draws; 4 is the ratio Figma and iOS settled on for a corner that reads as smooth rather
- * than as a shape of its own, and it is the initial value of `--sq-n` (theme/squircle.ts).
- *
- * It is an INPUT rather than a constant because a superellipse is a corner plus the flat run beside
- * it, and a control has no run: at `--sq-ratio-ctl` the corner is the whole short side, so 4 leaves
- * nothing on screen but the squareness. Controls pass a lower exponent (`--sq-n-ctl`); the signature
- * surfaces, whose corner is a third of their height, keep 4. Clamped rather than trusted: below 2
- * the quadrant bulges back OUT past the box, which is not a corner at all, and past 8 the curve is a
- * square with a nick in it that no radius can be read from. */
-const N_DEFAULT = 4, N_MIN = 2, N_MAX = 8;
-/* Segments per corner. At the 36px radius the prompter uses this puts a vertex every ~2.6px, and no
- * chord leaves the true superellipse by more than ~0.02px — well inside one device pixel at any
- * scale factor, so the facets stay invisible.
- *
- * The deviation is the figure to check when changing either number, not the spacing. Both grow in
- * proportion to the radius at a fixed step count, but a 2.6px facet only reads as a facet if the
- * chord under it visibly misses the curve, and at this radius it misses by a fiftieth of a pixel. */
-const STEPS = 24;
+function smoothCorner(radius, budget) {
+  if (!radius) return { extent: 0, curves: [] };
 
-const px = (v) => (typeof v?.value === "number" ? v.value : parseFloat(String(v)) || 0);
+  // A circular arc with tangent cubic transitions. Keep this in step with squircle-path.ts.
+  const extent = Math.min(radius * 1.6, budget);
+  const angle = Math.PI / 4 * (extent / radius - 1);
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const chord = radius * (cos - sin);
+  const tangent = radius * Math.tan(angle / 2);
+  const tangentX = tangent * cos, tangentY = tangent * sin;
+  const join = chord + tangentY;
+  const edge = (extent - join - tangentX) / 3;
+  const arc = (4 / 3) * radius * Math.tan((Math.PI / 2 - 2 * angle) / 4);
 
-/** One corner, swept as a superellipse quadrant from `t0` to `t1` about (cx, cy). */
-function sweep(ctx, cx, cy, r, t0, t1, n) {
-  for (let i = 0; i <= STEPS; i++) {
-    const t = t0 + ((t1 - t0) * i) / STEPS;
-    const c = Math.cos(t), s = Math.sin(t);
-    ctx.lineTo(cx + r * Math.sign(c) * Math.abs(c) ** (2 / n), cy + r * Math.sign(s) * Math.abs(s) ** (2 / n));
+  return { extent, curves: [
+    [-extent + 2 * edge, 0, -join - tangentX, 0, -join, tangentY],
+    [-join + arc * cos, tangentY + arc * sin, -tangentY - arc * sin, join - arc * cos, -tangentY, join],
+    [0, join + tangentX, 0, join + tangentX + edge, 0, extent],
+  ] };
+}
+
+function corners(width, height, top, bottom) {
+  // CSS shrinks both radii proportionally when a side cannot fit them. The same
+  // proportions divide the space left for smoothing, including on one-sided strips.
+  const scale = Math.min(1, height / (top + bottom), width / (2 * Math.max(top, bottom)));
+  return [
+    smoothCorner(top * scale, Math.min(width / 2, height * top / (top + bottom))),
+    smoothCorner(bottom * scale, Math.min(width / 2, height * bottom / (top + bottom))),
+  ];
+}
+
+function sweep(ctx, x, y, { extent, curves }, dx, dy) {
+  ctx.lineTo(x - extent * dx, y - extent * dy);
+  for (const [ax, ay, bx, by, cx, cy] of curves) {
+    ctx.bezierCurveTo(
+      x + ax * dx - ay * dy, y + ax * dy + ay * dx,
+      x + bx * dx - by * dy, y + bx * dy + by * dx,
+      x + cx * dx - cy * dy, y + cx * dy + cy * dx,
+    );
   }
 }
 
-/** The closed outline of a box at (x, y), as one subpath of whatever path is being built. */
-function outline(ctx, x, y, w, h, rTop, rBot, n) {
-  ctx.moveTo(x + rTop, y);
-  ctx.lineTo(x + w - rTop, y);
-  sweep(ctx, x + w - rTop, y + rTop, rTop, -Math.PI / 2, 0, n);
-  ctx.lineTo(x + w, y + h - rBot);
-  sweep(ctx, x + w - rBot, y + h - rBot, rBot, 0, Math.PI / 2, n);
-  ctx.lineTo(x + rBot, y + h);
-  sweep(ctx, x + rBot, y + h - rBot, rBot, Math.PI / 2, Math.PI, n);
-  ctx.lineTo(x, y + rTop);
-  sweep(ctx, x + rTop, y + rTop, rTop, Math.PI, (3 * Math.PI) / 2, n);
+function outline(ctx, x, y, width, height, top, bottom) {
+  ctx.moveTo(x + top.extent, y);
+  sweep(ctx, x + width, y, top, 1, 0);
+  sweep(ctx, x + width, y + height, bottom, 0, 1);
+  sweep(ctx, x, y + height, bottom, -1, 0);
+  sweep(ctx, x, y, top, 0, -1);
   ctx.closePath();
 }
 
-function trace(ctx, w, h, rTop, rBot, n) {
+function clipOutsideCard(ctx, width, height, seat, radius, inset) {
+  const tall = height + 2 * radius;
+  const cardWidth = width + 2 * inset;
+  const [top, bottom] = corners(cardWidth, tall, seat === "bottom" ? radius : 0, seat === "top" ? radius : 0);
   ctx.beginPath();
-  outline(ctx, 0, 0, w, h, rTop, rBot, n);
-}
-
-/* A tab SEATED on the card: it tucks `inset` px behind the card, which is `inset` px wider on each
- * side, and nothing is painted where the card is. Its fill runs down to the card's own corner curve and
- * stops there, so a see-through tab meets a see-through card along one shared edge: no denser band
- * where the two overlap, and no notch where the card's corner has curved away from a straight cut.
- * Clips to everything outside the card, by even-odd against a box round both. `bottom` is a tab
- * above the card (its bottom sits on the card's top); `top` the strip under it. */
-function clipOutsideCard(ctx, w, h, seat, r, inset, n) {
-  const tall = h + 2 * r;
-  ctx.beginPath();
-  ctx.rect(-inset - 1, -tall, w + 2 * inset + 2, h + 2 * tall);
-  if (seat === "bottom") outline(ctx, -inset, h - inset, w + 2 * inset, tall, r, 0, n);
-  else outline(ctx, -inset, inset - tall, w + 2 * inset, tall, 0, r, n);
+  ctx.rect(-inset - 1, -tall, cardWidth + 2, height + 2 * tall);
+  outline(ctx, -inset, seat === "bottom" ? height - inset : inset - tall, cardWidth, tall, top, bottom);
   ctx.clip("evenodd");
 }
 
-/* The same outline with its top left OPEN: down the right side, round the bottom, up the left — for
- * a surface whose top edge is a join inside one object rather than an edge of it. A tab stacked under
- * another in the band above the prompter is that: a ring across its top would rule a seam through the
- * middle of the band, and no ring at all left its sides bare (the "open-sided box" under the plan
- * strip). An open path, so the stroke ends square at the join and runs on into the tab above. */
-function traceOpenTop(ctx, w, h, rTop, rBot, n) {
+function traceOpenTop(ctx, width, height, top, bottom) {
   ctx.beginPath();
-  ctx.moveTo(w, rTop);
-  ctx.lineTo(w, h - rBot);
-  sweep(ctx, w - rBot, h - rBot, rBot, 0, Math.PI / 2, n);
-  ctx.lineTo(rBot, h);
-  sweep(ctx, rBot, h - rBot, rBot, Math.PI / 2, Math.PI, n);
-  ctx.lineTo(0, rTop);
+  ctx.moveTo(width, top.extent);
+  sweep(ctx, width, height, bottom, 0, 1);
+  sweep(ctx, 0, height, bottom, -1, 0);
+  ctx.lineTo(0, top.extent);
 }
 
 registerPaint(
   "rl-squircle",
   class {
     static get inputProperties() {
-      return ["--sq-fill", "--sq-ring", "--sq-ring-w", "--sq-ring-open", "--sq-radius-top", "--sq-radius-bottom", "--sq-n",
+      return ["--sq-fill", "--sq-ring", "--sq-ring-w", "--sq-ring-open", "--sq-radius-top", "--sq-radius-bottom",
         "--sq-seat", "--sq-seat-radius", "--sq-seat-inset"];
     }
 
     paint(ctx, size, props) {
       const { width: w, height: h } = size;
       if (w <= 0 || h <= 0) return;
-      /* Radii that overrun a side are scaled back together, the way `border-radius` itself does it:
-       * the two corners on a side may not sum past that side, and the same factor goes on both so
-       * their proportion survives. That is a weaker cap than "half the box" for a surface with one
-       * square edge — the prompter's under-strip zeroes its top and so may run its bottom corners
-       * the full 36px on a 54px strip, which is exactly what its `border-radius` fallback draws.
-       * Under the old cap the two disagreed, and the worklet's answer was the smaller one. */
-      let rTop = Math.max(0, px(props.get("--sq-radius-top")));
-      let rBot = Math.max(0, px(props.get("--sq-radius-bottom")));
-      const f = Math.min(1,
-        rTop + rBot > 0 ? h / (rTop + rBot) : 1,
-        rTop > 0 ? w / (2 * rTop) : 1,
-        rBot > 0 ? w / (2 * rBot) : 1);
-      rTop *= f;
-      rBot *= f;
-      const n = Math.min(N_MAX, Math.max(N_MIN, px(props.get("--sq-n")) || N_DEFAULT));
+      const rTop = Math.max(0, px(props.get("--sq-radius-top")));
+      const rBot = Math.max(0, px(props.get("--sq-radius-bottom")));
+      const [top, bottom] = corners(w, h, rTop, rBot);
       const seat = String(props.get("--sq-seat")).trim();
       ctx.save();
       if (seat === "top" || seat === "bottom") {
-        clipOutsideCard(ctx, w, h, seat, Math.max(0, px(props.get("--sq-seat-radius"))), Math.max(0, px(props.get("--sq-seat-inset"))), n);
+        clipOutsideCard(ctx, w, h, seat, Math.max(0, px(props.get("--sq-seat-radius"))), Math.max(0, px(props.get("--sq-seat-inset"))));
       }
-      trace(ctx, w, h, rTop, rBot, n);
+      ctx.beginPath();
+      outline(ctx, 0, 0, w, h, top, bottom);
 
       const fill = String(props.get("--sq-fill")).trim();
       if (fill) {
@@ -145,7 +107,7 @@ registerPaint(
         ctx.save();
         ctx.clip();
         // The clip is always the closed shape; only the stroke leaves the top out (`traceOpenTop`).
-        if (String(props.get("--sq-ring-open")).trim() === "top") traceOpenTop(ctx, w, h, rTop, rBot, n);
+        if (String(props.get("--sq-ring-open")).trim() === "top") traceOpenTop(ctx, w, h, top, bottom);
         ctx.lineWidth = ringW * 2;
         ctx.strokeStyle = ring;
         ctx.stroke();

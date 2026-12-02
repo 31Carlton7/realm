@@ -55,7 +55,7 @@
 .tm-caption { margin: 14px 0 6px; padding: 0 8px; font-size: 13px; line-height: 18px; font-weight: var(--fw-label); color: var(--rl-text-dim); }
 /* Now and On this Mac: one card each, its rows ruled apart by a hairline. */
 .tm-card { margin: 0; padding: 4px var(--tm-row-in); list-style: none; display: flex; flex-direction: column; min-width: 0;
-  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--rl-card); box-shadow: var(--card-lift); }
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--rl-card); box-shadow: var(--card-lift); }
 .tm-card > li + li { border-top: var(--hairline-w) solid var(--rl-line); }
 .tm-row-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 20px; color: var(--rl-text-dim); }
 .tm-now-row { display: flex; align-items: flex-start; gap: var(--tm-row-gap); padding: 10px 0; }
@@ -74,7 +74,7 @@
    their own slots, so every row's age stands in one column. */
 .tm-session { width: 100%; display: flex; align-items: flex-start; gap: var(--tm-row-gap); min-height: 34px;
   padding: 7px 8px 7px calc(var(--tm-row-in) + var(--tm-depth) * 20px);
-  border-radius: var(--r-ctl); text-align: left; font-size: 14px; line-height: 20px; color: var(--rl-text-dim); }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); text-align: left; font-size: 14px; line-height: 20px; color: var(--rl-text-dim); }
 .tm-session:hover { background: var(--rl-hover); }
 .tm-session[data-unread] .tm-session-title { color: var(--rl-text-bright); font-weight: var(--fw-title); }
 .tm-session-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -85,7 +85,7 @@
 .tm-handoffs, .tm-age { flex: none; font-size: 12px; line-height: 20px; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
 .tm-session .tm-age { min-width: 28px; text-align: right; }
 /* What a session came to: a quiet chip, amber only for a failure. */
-.tm-outcome { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: var(--r-chip);
+.tm-outcome { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
   background: var(--rl-hover); font-size: 12px; color: var(--rl-text-dim); white-space: nowrap; }
 .tm-outcome[data-kind="failed"] { background: color-mix(in srgb, var(--rl-warning) 12%, transparent); color: var(--rl-warning); }
 .tm-trail { flex: none; min-width: 24px; display: flex; justify-content: flex-end; align-items: center; color: var(--rl-text-faint); }
@@ -93,7 +93,7 @@
 .tm-trail .spinner { color: var(--rl-text-dim); }
 .tm-sessions .rename { margin-left: calc(var(--tm-depth) * 20px); width: calc(100% - var(--tm-depth) * 20px); }
 .tm-more { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; min-height: 30px; margin-top: 4px; padding: 0 8px;
-  border-radius: var(--r-ctl); font-size: 13px; color: var(--rl-text-dim); }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: 13px; color: var(--rl-text-dim); }
 .tm-more:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
 /* On this Mac: what it is, its state, and its two actions in fixed slots. */
 .tm-resource { display: flex; align-items: center; gap: var(--tm-row-gap); min-height: 44px; color: var(--rl-text-dim); }
@@ -112,14 +112,14 @@
 .tm-identity-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .tm-identity-main > .space-name { flex: none; }
 .tm-shapes { display: flex; flex-wrap: wrap; gap: 2px; }
-.tm-shape { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--r-ctl); }
+.tm-shape { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 .tm-shape:hover { background: var(--rl-hover); }
 .tm-shape[data-selected] { background: var(--rl-active); }
 .tm-colors { gap: 6px; }
 .tm-brief { display: flex; flex-direction: column; gap: 6px; }
 .tm-brief-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
 .tm-starts { display: flex; flex-wrap: wrap; gap: 2px; margin-left: auto; }
-.tm-start { height: 24px; padding: 0 8px; border-radius: var(--r-chip); font-size: 12px; color: var(--rl-text-dim); }
+.tm-start { height: 24px; padding: 0 8px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-size: 12px; color: var(--rl-text-dim); }
 .tm-start:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
 .tm-brief-text { min-height: 112px; }
 .new-space-row > .tm-modes, .new-space-row > .tm-group, .new-space-row > .tm-lead { justify-self: end; }
@@ -128,7 +128,7 @@
 .tm-modes:disabled { opacity: .6; }
 .tm-modes:disabled .seg-opt:not([data-selected]):hover { color: var(--rl-text-dim); }
 .new-space-row > .tm-modes-note { grid-column: 1 / -1; justify-self: end; }
-.tm-group { width: 180px; height: 30px; padding: 0 9px; border-radius: var(--r-ctl); border: var(--hairline-w) solid var(--rl-line);
+.tm-group { width: 180px; height: 30px; padding: 0 9px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--rl-line);
   background: var(--field); color: var(--rl-text-bright); font: inherit; outline: none; }
 .tm-group::placeholder { color: var(--rl-text-faint); }
 .tm-group:focus { box-shadow: var(--focus-ring-field); }

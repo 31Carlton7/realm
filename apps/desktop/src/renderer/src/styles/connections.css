@@ -8,11 +8,11 @@
 .market-lede { margin: 0; font-size: 13px; line-height: 1.5; color: var(--rl-text-dim); max-width: 60ch; }
 .market-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .market-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; min-height: 150px;
-  background: var(--rl-frame); border-radius: var(--r-squircle-card); corner-shape: squircle; }
+  background: var(--rl-frame); border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
 /* The well is a near-white tile in BOTH themes: brand marks are drawn for white ground, and Slack's
    aubergine or Sentry's violet on a dark surface is a mark you cannot see. A tile is the one place
    a colour that is not Realm's belongs, and it is 40px. */
-.market-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: calc(40px * var(--sq-ratio-ctl)); corner-shape: squircle;
+.market-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-md); corner-shape: var(--corner-md);
   background: oklch(0.985 0.002 250); color: oklch(0.25 0.01 260); box-shadow: 0 0 0 1px oklch(0 0 0 / 0.08); }
 .market-text { display: flex; flex-direction: column; gap: 3px; flex: 1; }
 .market-name { font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
@@ -44,7 +44,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .signin-app > .form { padding-top: 10px; }
 .ch-marker { color: var(--rl-accent); }
 .ch-punct { color: var(--rl-text-faint); }
-.ch-code { color: var(--rl-text-bright); background: var(--inset); border-radius: 3px; }
+.ch-code { color: var(--rl-text-bright); background: var(--inset); border-radius: var(--r-xs); }
 /* The `/name` opening the draft, when it names a real command.
  *
  * NOT the accent, and that is the whole colour decision: in this box the accent means "this run goes
@@ -85,7 +85,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .perm-short { display: none; }
 /* Borderless ghost chips (§4): text-dim, hover fill, menus open upward. The agent glyph is one of
    them now (W3) — a picker until the session's first event, a plain label after. */
-.ghost-chip { display: inline-flex; align-items: center; gap: 4px; --btn-h: 28px; height: var(--btn-h); padding: 0 8px; border-radius: calc(var(--btn-h) * var(--sq-ratio-ctl)); corner-shape: squircle;
+.ghost-chip { display: inline-flex; align-items: center; gap: 4px; --btn-h: 28px; height: var(--btn-h); padding: 0 8px; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   color: var(--rl-text-dim); font-size: 12px; font-weight: var(--fw-medium); --fill: transparent; background: var(--fill); max-width: 200px; min-width: 0; }
 .ghost-chip:hover:not([data-static]) { --fill: var(--rl-hover); color: var(--rl-text-bright); }
 /* Nothing to pick: rendered as a <span> (see ChipMenu) — a label, never a dimmed control. */
@@ -118,7 +118,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .model-chip .chip-effort { flex: none; color: var(--rl-text-faint); }
 /* The bolt for fast mode asked for, in the same grey as the effort: both are "how", not "who". */
 .model-chip .chip-fast { flex: none; color: var(--rl-text-faint); }
-.composer-chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; height: 24px; border-radius: var(--r-chip); corner-shape: squircle; font-size: 12px; color: var(--rl-text-dim); background: var(--rl-hover); max-width: 220px; min-width: 0; white-space: nowrap; }
+.composer-chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; height: 24px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-size: 12px; color: var(--rl-text-dim); background: var(--rl-hover); max-width: 220px; min-width: 0; white-space: nowrap; }
 /* One-time bypass confirm (U-M7): warning-toned status pill (§3 formula), clickable, gone in 5s. */
 /* The confirm STEP for the chip above, so it wears the chip's tone: "Allow everything?" leading to a
    red chip through an orange button would read as two different warnings about one decision. */
@@ -161,11 +161,11 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 /* In a silent room each bar rests at a height of its own, so a quiet stretch still reads as a meter
    that is listening, never as a row of dots that has stopped. Still, not looped: the pill and its stop
    square are what say it is on. */
-.dictate-bar { --bar-rest: .3; width: 2px; height: 14px; border-radius: 1px; background: currentColor;
+.dictate-bar { --bar-rest: .3; width: 2px; height: 14px; border-radius: var(--r-xs); background: currentColor;
   scale: 1 calc(var(--bar-rest) + var(--mic-level, 0) * (1 - var(--bar-rest))); transition: scale var(--dur-drag) var(--ease-linear); }
 .dictate-bar:nth-child(2) { --bar-rest: .5; }
 .dictate-bar:nth-child(3) { --bar-rest: .4; }
-.dictate-stop { width: 9px; height: 9px; margin: 0 1.5px 0 5.5px; border-radius: 2px; background: currentColor; }
+.dictate-stop { width: 9px; height: 9px; margin: 0 1.5px 0 5.5px; border-radius: var(--r-xs); background: currentColor; }
 @media (prefers-reduced-motion: reduce) {
   .composer-actions .composer-dictate, .composer-dictate > *, .dictate-bar { transition: none; }
 }
@@ -174,13 +174,13 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    card declares none. The hint is a label, not a scrim: pointer-events off, so the drop still lands. */
 .composer[data-dropping] { box-shadow: 0 0 0 2px var(--rl-accent), var(--shadow-card); }
 .composer-drop-hint { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
-  border-radius: var(--r-squircle); corner-shape: squircle; background: var(--rl-raised);
+  border-radius: var(--r-squircle); corner-shape: var(--corner-xl); background: var(--rl-raised);
   font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
 /* Send↔stop morph (§6): accent circle at Ara refresh §2's 32px, wearing the shared icon swap in the
    motion block — both icons in the DOM, `data-state` picking which one is up.
    Plan 9 W3: the circle wears BUI Button's accent treatment — inset top highlight, accent-ink on
    hover — and PromptBar's disabled send (line-strong fill, ink-2 glyph) replaces the bare fade. */
-.composer-send { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+.composer-send { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-pill); corner-shape: round;
   background: var(--rl-accent-fill); color: var(--rl-accent-contrast); box-shadow: var(--fill-bevel); flex: none; }
 .composer-send:hover:not(:disabled) { background: var(--rl-accent-fill-hover); }
 .composer-send:disabled { background: var(--mark-strong); color: var(--ink-2); box-shadow: none; opacity: 1; }
@@ -205,7 +205,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    loudest thing on the prompter for a state whose whole content is "waiting for you". */
 .composer-goal { display: flex; flex-direction: column; gap: 4px; min-width: 0;
   margin: 0 10px -10px; padding: 9px 14px 18px; background: var(--prompter-strip);
-  border-radius: var(--r-squircle) var(--r-squircle) 0 0; corner-shape: squircle; }
+  border-radius: var(--r-squircle) var(--r-squircle) 0 0; corner-shape: var(--corner-xl); }
 .composer-goal-head { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; }
 .composer-goal-label { font-weight: var(--fw-medium); color: var(--rl-text-dim); }
 .composer-goal-facts { color: var(--rl-text-faint); }
@@ -221,7 +221,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 
 .composer-todos { display: flex; flex-direction: column; min-width: 0;
   margin: 0 10px -10px; padding: 10px 14px 20px; background: var(--prompter-strip);
-  border-radius: var(--r-squircle) var(--r-squircle) 0 0; corner-shape: squircle; }
+  border-radius: var(--r-squircle) var(--r-squircle) 0 0; corner-shape: var(--corner-xl); }
 .composer-todos-head { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; font-size: 12px; }
 .composer-todos-caret { flex: none; margin-left: auto; align-self: center; color: var(--rl-text-faint);
   transition: transform var(--dur-pop) var(--ease-out-strong); }
@@ -255,7 +255,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .composer-overstrip { display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0;
   margin: 0 10px -10px; padding: 6px 10px 16px; background: var(--prompter-strip);
   user-select: none; -webkit-user-select: none;
-  border-radius: var(--r-squircle) var(--r-squircle) 0 0; corner-shape: squircle; }
+  border-radius: var(--r-squircle) var(--r-squircle) 0 0; corner-shape: var(--corner-xl); }
 .composer-overstrip .ghost-chip { height: 22px; font-size: 11px; gap: 5px; color: var(--rl-text-faint); max-width: 260px; }
 .composer-overstrip .ghost-chip:hover:not([data-static]) { color: var(--rl-text-dim); }
 /* What changed (WhatChanged.tsx): the kinds of file involved, then what happened to them. The marks
@@ -266,7 +266,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    text would: a round edge reads further in than a straight one. */
 .composer-overstrip .what-changed { padding-left: 3px; }
 .what-changed-kinds { display: inline-flex; flex: none; }
-.what-changed-kind { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--rl-hover); }
+.what-changed-kind { display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--r-pill); corner-shape: round; background: var(--rl-hover); }
 .what-changed-kind + .what-changed-kind { margin-left: -3px; }
 .what-changed-kind:not(:last-child) {
   -webkit-mask: radial-gradient(circle at calc(100% + 6px) 50%, transparent 10px, #000 10.5px);
@@ -293,7 +293,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    below. */
 .active-agent-mark { position: relative; flex: none; display: inline-flex; width: 14px; height: 14px; }
 .active-agent-badge { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 10px; height: 10px;
-  border-radius: 50%; background: var(--surface); color: var(--rl-text-dim); }
+  border-radius: var(--r-pill); corner-shape: round; background: var(--surface); color: var(--rl-text-dim); }
 /* On the strip: the chip's own fill over the strip's ground, so the cut-out matches at rest and under
    the pointer alike. */
 .active-agent .active-agent-badge { background: linear-gradient(var(--fill), var(--fill)), var(--rl-frame); }
@@ -315,7 +315,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    A popover off the "+", in the code review sheet's anatomy at the prompter's scale: a title, the
    model picker's own chip, one line for the brief, where it works, and the action. */
 .subagent-pop { z-index: 100; width: 360px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; gap: 12px; padding: 16px;
-  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-float); box-shadow: var(--shadow-overlay);
+  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-lg); corner-shape: var(--corner-lg); box-shadow: var(--shadow-overlay);
   animation: rl-menu-in var(--dur-picker-legacy) var(--spring-smooth); }
 .subagent-pop[data-closing] { animation: rl-menu-out var(--dur-press) var(--ease-out-strong) forwards; pointer-events: none; }
 .subagent-pop-title { margin: 0; font-size: 14px; line-height: 20px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
@@ -345,7 +345,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .composer-understrip { display: flex; align-items: center; gap: 2px; min-width: 0;
   margin: -10px 10px 0; padding: 16px 10px 6px; background: var(--prompter-strip);
   user-select: none; -webkit-user-select: none;
-  border-radius: 0 0 var(--r-squircle) var(--r-squircle); corner-shape: squircle; }
+  border-radius: 0 0 var(--r-squircle) var(--r-squircle); corner-shape: var(--corner-xl); }
 .composer-understrip .ghost-chip { height: 22px; font-size: 11px; gap: 5px; color: var(--rl-text-faint); max-width: 260px; }
 .composer-understrip .ghost-chip:hover:not([data-static]) { color: var(--rl-text-dim); }
 /* What the strip drops as it narrows. The machine label goes first: Realm runs agents on this Mac
@@ -377,7 +377,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    tokens, which is nine of the eleven. */
 .session-usage { position: relative; display: flex; align-items: center; flex: none; }
 .session-usage-btn { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 6px;
-  border-radius: var(--r-ctl); corner-shape: squircle; background: transparent; color: var(--rl-text-faint); font-size: 11px;
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: transparent; color: var(--rl-text-faint); font-size: 11px;
   font-variant-numeric: tabular-nums;
   transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 /* The control is 22px in a strip that has no room for more, so the TARGET is extended rather than
@@ -403,7 +403,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    A menu surface with the shared layered shadow — never a single heavy drop shadow. */
 .session-usage-panel { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 30; min-width: 168px;
   display: flex; flex-direction: column; gap: 3px; padding: 8px 10px;
-  background: var(--surface); border-radius: var(--r-panel); corner-shape: squircle; box-shadow: var(--shadow-raised);
+  background: var(--surface); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-raised);
   font-size: 11px;
   /* §6's popover rung, unfolding out of its trigger — the same enter every other popover in the app
      uses, and the origin says which control it came from. */
@@ -423,14 +423,14 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .mode-mark[data-mode="plan"] { color: var(--rl-warning); }
 .mode-mark[data-mode="ask"] { color: var(--rl-success); }
 .connector-row { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
-.connector-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--rl-text-faint); }
+.connector-dot { width: 7px; height: 7px; border-radius: var(--r-pill); corner-shape: round; flex: none; background: var(--rl-text-faint); }
 .connector-dot[data-tone="ok"] { background: var(--rl-success); }
 .connector-dot[data-tone="warning"] { background: var(--rl-warning); }
 .connector-note { color: var(--rl-text-faint); font-size: 11px; }
 
 /* ── Install card (§5 floating card) — what stands in for the prompter when the CLI can't run ── */
 /* It rides the prompter's own rails (.composer-dock), so hero vs docked positioning is already right. */
-.install-card { width: 100%; border-radius: var(--r-squircle); corner-shape: squircle; background: var(--rl-raised);
+.install-card { width: 100%; border-radius: var(--r-squircle); corner-shape: var(--corner-xl); background: var(--rl-raised);
   box-shadow: var(--rl-edge), var(--rl-shadow); padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 10px; position: relative; z-index: 1; }
 .install-head { display: flex; align-items: center; gap: 8px; }
 .install-head h3 { margin: 0; font-size: 14px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
@@ -440,7 +440,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .install-reason { margin: 0; font-size: 13px; line-height: 1.5; color: var(--rl-text-dim); }
 .install-reason code { font: 12px var(--font-mono); }
 /* The command itself: a frame-fill well (§5 tool-well treatment), selectable, with a copy button. */
-.install-cmd { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r-chip); background: var(--rl-frame); }
+.install-cmd { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--rl-frame); }
 .install-cmd code { display: block; flex: 1; min-width: 0; font: 12px var(--font-mono); color: var(--rl-text-bright); overflow-x: auto; white-space: pre; user-select: text; }
 .install-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .install-note { margin: 0; font-size: 11px; color: var(--rl-text-faint); }

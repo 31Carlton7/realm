@@ -146,20 +146,6 @@
    pointer, and a trail behind it reads as a lag in the selection itself. */
 .palette-opt, .menu [role^="menuitem"], .mp-row, .mp-seg-opt, .seg-opt, .mention-row, .skill-picker-row { transition-duration: var(--dur-instant); }
 
-/* The continuous corner, on every control that has one.
-   Declarative only: `corner-shape` landed in Chromium 139, so it changed nothing on Electron 37
-   (Chromium 138) and on Electron 45 (Chromium 156) every one of these draws the curve. The paint worklet is deliberately NOT extended here — it is per-element, and these
-   are hundreds of elements per window against the handful of singleton surfaces it draws now. The
-   radii above are what make the difference visible in the meantime. */
-.btn, .icon-btn, .ghost-chip, .composer-chip, .msg-action, .tool-copy,
-.item-row,
-.permission-option, .question-option, .question-skip, .palette-opt, .menu [role^="menuitem"],
-/* `.switch` is deliberately NOT here. A squircle is a corner treatment, and a pill has no corners —
-   applying one to `border-radius: 999px` clamps the superellipse to half the box and turns the
-   track into a lozenge, which is what made the control read as a bug rather than a switch. */
-.summary-row, .suggestion-title, .field input, .field select, .field textarea {
-  corner-shape: squircle;
-}
 .drop-zone { transition: opacity var(--dur-drag) var(--ease-linear); }
 
 /* §6 "do NOT animate: theme/mode switching". useTheme sets this for a beat around a palette rewrite;

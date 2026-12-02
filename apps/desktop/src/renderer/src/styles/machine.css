@@ -16,9 +16,9 @@
      used to run edge to edge, which made a guest's desktop read as the window's own content.
      `--sidebar-inset` and not a new number: a second 8px with a different name is not a system. */
   margin: var(--sidebar-inset);
-  border-radius: var(--r-squircle-screen); corner-shape: squircle;
+  border-radius: var(--r-squircle-screen); corner-shape: var(--corner-xl);
   /* The guard that lets the corner exist at all. The canvas is centred in the CONTENT box, so this
-     keeps the picture clear of the curve — a 28px superellipse reaches about 8px in from the corner,
+     keeps the picture clear of the curve — a smoothed corner reaches in from the outer edge,
      and 12 covers that with room to spare. Without it a guest whose aspect ratio matched the pane's
      would push its square corners into the round ones.
      `ResizeObserver` reports `contentRect`, which EXCLUDES padding, so `fit.ts` sizes the framebuffer
@@ -27,7 +27,7 @@
   overflow: hidden; }
 /* The picture's own corner, concentric inside the screen's. A path and not a radius: `border-radius`
    here would be the circular arc, which is the one form design.md rules out — it would sit a few
-   inches from a prompter wearing the real superellipse. The path is built from the same `fit` the
+   inches from a prompter wearing the same corner. The path is built from the same `fit` the
    box is sized by, so the clip and the picture can never disagree about where the edge is. */
 .machine-host { display: block; width: var(--machine-w); height: var(--machine-h);
   clip-path: var(--machine-clip, none); }
@@ -72,7 +72,7 @@
 .machine-cursor-glyph[data-press] { animation: rl-agent-press var(--dur-press) var(--ease-out-strong) both; }
 @keyframes rl-agent-press { 50% { scale: 0.82; } }
 .machine-cursor-pill { position: absolute; display: flex; align-items: center; gap: 4px; padding: 2px 6px; max-width: 180px;
-  border-radius: var(--r-chip); background: var(--cursor-fill); color: var(--cursor-ink);
+  border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--cursor-fill); color: var(--cursor-ink);
   font-size: 12px; line-height: 16px; font-weight: var(--fw-label); white-space: nowrap; box-shadow: var(--shadow-pill); }
 .machine-cursor-mark { flex: none; width: 12px; height: 12px; fill: currentColor; }
 .machine-cursor-name { overflow: hidden; text-overflow: ellipsis; }
@@ -85,7 +85,7 @@
 .machine-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--rl-text-faint); }
 .machine-reason { margin: 0; font-size: 13px; line-height: 1.5; color: var(--rl-text-bright); }
 .machine-detail { margin: 0; font: 12px var(--font-mono); line-height: 1.5; color: var(--rl-text-dim);
-  padding: 8px 10px; border-radius: var(--r-panel); background: var(--inset); overflow-wrap: anywhere; }
+  padding: 8px 10px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--inset); overflow-wrap: anywhere; }
 .machine-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--rl-warning); }
 .machine-optional { color: var(--rl-text-faint); font-weight: var(--fw-medium); }
 /* ── What kind of machine is on the other end ─────────────────────────────
@@ -103,7 +103,7 @@
   /* On the signature curve, and painted below so it is the real superellipse rather than a circular
      stand-in. design.md gives the curve to "an install card", which is exactly what one of these is:
      a surface you read and choose from, not a row you count past. */
-  padding: 12px 14px 13px; text-align: left; border-radius: var(--r-squircle-card); corner-shape: squircle;
+  padding: 12px 14px 13px; text-align: left; border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   border: 0; background: var(--rl-card); box-shadow: var(--card-lift);
   transition: background-color var(--dur-hover) var(--ease-out); }
 .machine-route:hover { background: var(--rl-card-hover); }
@@ -119,7 +119,7 @@
 .machine-route-label { font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); overflow-wrap: anywhere; }
 .machine-route-what { font-size: 12px; line-height: 1.45; color: var(--rl-text-dim); text-wrap: pretty; }
 .machine-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--rl-text-dim); }
-.machine-field input { height: 32px; padding: 0 10px; border-radius: var(--r-ctl); border: var(--hairline-w) solid var(--rl-line);
+.machine-field input { height: 32px; padding: 0 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--rl-line);
   background: var(--field); color: var(--rl-text-bright); outline: none; font-size: 13px; }
 .machine-field-port input { width: 120px; font-variant-numeric: tabular-nums; }
 /* What Realm resolved the paste to, in the units it will be dialled in. Mono, because it is machine
@@ -130,13 +130,13 @@
 .machine-resolved-why { font-size: 11px; line-height: 1.5; color: var(--rl-text-faint); }
 /* The one determinate meter in the pane, and the only place a fraction is real. `booting` draws
    nothing at all rather than an empty bar, which design.md calls a claim in itself. */
-.machine-meter { height: 4px; border-radius: 2px; background: var(--inset); overflow: hidden; }
+.machine-meter { height: 4px; border-radius: var(--r-xs); background: var(--inset); overflow: hidden; }
 .machine-meter-fill { height: 100%; background: var(--rl-accent); transition: width var(--dur-fast) var(--ease-linear); }
 /* A list of images is a list of CARDS, not of rows: each carries three lines, and rows separated by
    nothing but a line break read as one block of prose. */
 .machine-guests { display: flex; flex-direction: column; gap: 6px; }
 .machine-guest { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; text-align: left;
-  border-radius: var(--r-panel); border: var(--hairline-w) solid var(--rl-line); background: transparent;
+  border-radius: var(--r-panel); corner-shape: var(--corner-lg); border: var(--hairline-w) solid var(--rl-line); background: transparent;
   transition: background-color var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out); }
 .machine-guest:hover { background: var(--rl-hover); }
 .machine-guest[data-on] { border-color: var(--rl-accent); background: color-mix(in srgb, var(--rl-accent) 10%, transparent); }
@@ -144,12 +144,8 @@
 .machine-guest-facts { font-size: 12px; line-height: 1.5; color: var(--rl-text-dim); }
 .machine-guest-size { font: 11px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--rl-text-faint); }
 .machine-actions { display: flex; gap: 8px; }
-/* The control form of the curve, by the house formula rather than a number: a control takes its
-   corner as a PROPORTION of its own height (--sq-ratio-ctl), because at this size the corner is
-   nearly the whole short side and a fixed radius copied down from a surface reads as square. 34 ×
-   0.48 is 16.3 — the figure tokens.css names for a 34px control. */
 .machine-primary { height: 34px; padding: 0 14px; border: none;
-  border-radius: calc(34px * var(--sq-ratio-ctl)); corner-shape: squircle;
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   background: var(--rl-accent-fill); color: var(--rl-accent-contrast); font-size: 13px; font-weight: var(--fw-label);
   transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .machine-primary:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--rl-accent-press); }

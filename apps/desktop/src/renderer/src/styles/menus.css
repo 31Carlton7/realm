@@ -4,7 +4,7 @@
 /* max-height + scroll: positioning clamps `top` to the viewport, so a menu taller than the screen
    would otherwise run off the bottom edge with no way to reach its last items. */
 .menu { z-index: 100; min-width: 160px; max-height: min(60vh, calc(100vh - 24px)); display: flex; flex-direction: column; overflow: hidden;
-  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); box-shadow: var(--shadow-raised); }
+  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-raised); }
 /* The rows scroll INSIDE the surface, so the dissolve at their ends fades rows and never the card's
    own corner and fill. Its band is the pickers' depth, and the scroll padding is the same, so a row
    the arrows bring into view lands clear of it. */
@@ -20,7 +20,7 @@
    rows behind it and the 28px chips of the control row that opens it. It also left each row's own
    type in three sizes that did not agree: a 14px label beside an 11.5px value and an 11px shortcut
    chip. The padding is untouched; the row is 30px because the line box is 16. */
-.menu [role="menuitem"], .menu [role="menuitemcheckbox"] { flex: none; text-align: left; padding: 7px 11px; border-radius: var(--r-chip); display: flex; align-items: center; gap: 8px;
+.menu [role="menuitem"], .menu [role="menuitemcheckbox"] { flex: none; text-align: left; padding: 7px 11px; border-radius: var(--r-md); corner-shape: var(--corner-md); display: flex; align-items: center; gap: 8px;
   font-size: 13px; line-height: 16px; }
 /* ONE highlight: the focused row. The pointer moves the focus (Menu.tsx), so a hover fill of its own
    was a second lit row wherever the arrows had left the focus. Roving focus moves programmatically,
@@ -51,7 +51,7 @@
    It is the app's one drawing of a key: the permission and question cards' chords and footer keys
    wear the same chip, because a key is the same kind of thing in a card as in a menu. */
 .menu-kbd, .permission-num, .permission-option-kbd, .permission-hints kbd, .question-hints kbd, .keys-try kbd {
-  padding: 1px 5px; border-radius: var(--r-chip);
+  padding: 1px 5px; border-radius: var(--r-xs);
   background: var(--hover-2); color: var(--rl-text-dim); font: 11px var(--font-ui); letter-spacing: .02em; }
 .menu-kbd { flex: none; margin-left: auto; }
 /* A danger row tints its label, and a shortcut is not part of the warning — hold the chip neutral. */
@@ -69,12 +69,12 @@
 /* Same raised-surface language as .menu; rows echo .mp-row but focus never enters — the highlight is
    driven from the textarea's own keyboard, so there is no :focus styling to define. */
 .mention-picker { z-index: 100; width: var(--picker-w); display: flex; flex-direction: column; overflow: hidden;
-  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); box-shadow: var(--shadow-raised); }
+  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-raised); }
 /* The rows scroll INSIDE the surface, so the dissolve at their ends fades rows and never the card
    (`usePickerScroller`). The skill picker's depth, for the reason it has the model picker's. */
 .mention-list { flex: 1; min-height: 0; max-height: min(40vh, 280px); overflow-y: auto; padding: 6px;
   --fade-h: 28px; --fade-top-h: 28px; scroll-padding-block: 28px; }
-.mention-row { display: flex; align-items: center; gap: 8px; min-height: var(--picker-row-h); padding: 0 8px; line-height: 16px; --btn-h: var(--picker-row-h); border-radius: calc(var(--btn-h) * var(--sq-ratio-ctl)); corner-shape: var(--corner-ctl);
+.mention-row { display: flex; align-items: center; gap: 8px; min-height: var(--picker-row-h); padding: 0 8px; line-height: 16px; --btn-h: var(--picker-row-h); border-radius: var(--r-md); corner-shape: var(--corner-md);
   transition: background-color var(--dur-hover) var(--ease-out); }
 .mention-row[data-active] { background: var(--hover); }
 /* The `@` list's rows (mention-sources.ts): a mark — an app's own icon, a file's type, a skill's

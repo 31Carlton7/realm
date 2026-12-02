@@ -46,12 +46,8 @@ function useSquircleWell(): { ref: React.RefObject<HTMLSpanElement | null>; clip
     if (!el) return;
     const box = el.getBoundingClientRect();
     if (box.width <= 0 || box.height <= 0) return; // not laid out yet; the fallback corner still reads
-    /* The ratio comes from the stylesheet too, so the clip and the painted fill are derived from one
-       number rather than from two that have to be kept equal. */
-    const ratio = parseFloat(getComputedStyle(el).getPropertyValue("--sq-ratio-media")) || 0.4;
-    /* `path("…")`, not the bare `d`: `squirclePath` returns the path DATA, and `clip-path` takes a
-       shape. The machine pane wraps it at its own call site for the same reason. */
-    const d = squirclePath(box.width, box.height, Math.round(box.width * ratio));
+    const corner = parseFloat(getComputedStyle(el).getPropertyValue("--r-md"));
+    const d = squirclePath(box.width, box.height, corner || 0);
     setClip(d ? `path("${d}")` : undefined);
   }, []);
   return { ref, clip };

@@ -18,7 +18,7 @@
   background: var(--surface); color: var(--rl-text-bright);
   /* Inset from the pane on all four sides and rounded all the way round: this one IS a card over a
      page, so the gap around it is what says so. It is where the sidebar's inset belonged. */
-  margin: var(--sidebar-inset); border-radius: var(--r-float); corner-shape: squircle;
+  margin: var(--sidebar-inset); border-radius: var(--r-float); corner-shape: var(--corner-xl);
   box-shadow: var(--shadow-overlay);
   /* --dur-base: the panel arrives by changing where a box is, which is the rung that names. */
   animation: rl-summary-in var(--dur-base) var(--ease-out-strong);
@@ -136,7 +136,7 @@
 .summary-count { margin-left: auto; font-variant-numeric: tabular-nums; }
 .summary-rows { display: flex; flex-direction: column; }
 .summary-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 8px;
-  text-align: left; border-radius: var(--r-ctl); corner-shape: squircle; color: var(--rl-text-dim); font-size: 13px;
+  text-align: left; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); color: var(--rl-text-dim); font-size: 13px;
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .summary-row:hover { background: var(--hover); color: var(--rl-text-bright); }
 .summary-row-glyph { flex: none; color: var(--rl-text-faint); }

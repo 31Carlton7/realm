@@ -16,7 +16,7 @@
    OPENS is chosen around the browser panes instead (`complementOf`, QuickChat.tsx). ── */
 .quick-chat { position: fixed; z-index: 70; display: flex; flex-direction: column; min-width: 0;
   background: var(--surface); color: var(--rl-text-bright);
-  border-radius: var(--r-float); corner-shape: squircle; overflow: hidden;
+  border-radius: var(--r-float); corner-shape: var(--corner-xl); overflow: hidden;
   box-shadow: 0 0 0 var(--hairline-w) var(--window-ring), var(--shadow-overlay);
   transition: box-shadow var(--dur-hover) var(--ease-out);
   animation: rl-quick-chat-in var(--dur-base) var(--ease-out-strong); }
@@ -69,7 +69,7 @@
 /* The card: the whole chat above the bar, as tall as what it holds (design.md: a panel is as tall as
    its content). It is not there until it is asked for, or the assistant is up. */
 :root[data-surface="quick-chat"] .quick-chat-card { position: relative; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column;
-  background: var(--panel-ground); border-radius: var(--r-squircle-card);
+  background: var(--panel-ground); border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   box-shadow: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--panel-shine), var(--prompter-lift); }
 :root[data-surface="quick-chat"] .quick-chat:not([data-expanded]) .quick-chat-card { display: none; }
 :root[data-surface="quick-chat"] .quick-chat-empty { display: none; }
@@ -86,7 +86,7 @@
 /* The answer: a pill the bar's width over the toolbar, the mark of how the turn stands, the question
    as its title and two lines of what came back. A click shows the whole chat. */
 .quick-chat-answer { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; align-items: center;
-  min-height: 40px; padding: 9px 18px; border-radius: var(--r-pill); text-align: start; color: var(--rl-text-dim);
+  min-height: 40px; padding: 9px 18px; border-radius: var(--r-pill); corner-shape: round; text-align: start; color: var(--rl-text-dim);
   background: var(--panel-ground); box-shadow: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--panel-shine), var(--prompter-lift);
   -webkit-app-region: no-drag; }
 .quick-chat-answer-mark { grid-column: 1; color: var(--rl-text-dim); }
@@ -101,16 +101,16 @@
 :root[data-surface="quick-chat"] .quick-chat .composer-dock { flex: 1; min-width: 0; }
 /* Three 40px cells, as ChatGPT's toolbar is (120pt measured), so a lit end cell is concentric with the
    pill's end. */
-.quick-chat-tools { display: flex; align-items: center; height: 40px; border-radius: var(--r-pill);
+.quick-chat-tools { display: flex; align-items: center; height: 40px; border-radius: var(--r-pill); corner-shape: round;
   background: var(--panel-ground); box-shadow: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--panel-shine), var(--prompter-lift); }
-.quick-chat-tools > .icon-btn { width: 40px; height: 40px; border-radius: 50%; corner-shape: round; }
+.quick-chat-tools > .icon-btn { width: 40px; height: 40px; border-radius: var(--r-pill); corner-shape: round; }
 .quick-chat-tools .quick-chat-closing,
 .quick-chat-tools > .quick-chat-confirm { padding: 0 6px; }
 /* The capsule: + on the left, the words, then the model's mark, the assistant and send on the right,
    one row 40px tall that grows with what is typed and keeps its controls on the bottom edge. */
 :root[data-surface="quick-chat"] .quick-chat .composer {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end;
-  min-height: 40px; padding: 0 6px; border-radius: var(--r-pill);
+  min-height: 40px; padding: 0 6px; border-radius: var(--r-pill); corner-shape: round;
   background: var(--panel-ground);
   -webkit-app-region: drag;
 }
@@ -130,12 +130,12 @@
 :root[data-surface="quick-chat"] .quick-chat .composer-highlight { padding: 10px 8px; font-size: 13px; line-height: 20px; }
 /* The model is the harness's mark alone, as a round button; its name is the button's tooltip. */
 :root[data-surface="quick-chat"] .quick-chat .model-chip :is(.chip-label, .chip-effort, .chip-fast, .chip-caret) { display: none; }
-:root[data-surface="quick-chat"] .quick-chat .model-chip { width: 28px; height: 28px; padding: 0; justify-content: center; border-radius: 50%; corner-shape: round; }
+:root[data-surface="quick-chat"] .quick-chat .model-chip { width: 28px; height: 28px; padding: 0; justify-content: center; border-radius: var(--r-pill); corner-shape: round; }
 /* Its controls are drawn in the words' ink, as ChatGPT's are: on the frost the quiet ink read as a
    control that was off. */
 /* The + and send are 24px discs 8px in from the capsule's ends, as ChatGPT's are; each keeps its
    28px place and presses past its disc. */
-:root[data-surface="quick-chat"] .quick-chat .composer-attach { width: 24px; height: 24px; margin: 2px; border-radius: 50%; corner-shape: round;
+:root[data-surface="quick-chat"] .quick-chat .composer-attach { width: 24px; height: 24px; margin: 2px; border-radius: var(--r-pill); corner-shape: round;
   background: var(--rl-hover); color: var(--rl-text-bright); }
 :root[data-surface="quick-chat"] :is(.quick-chat-tools > .icon-btn, .quick-chat-mic:not([aria-pressed="true"])) { color: var(--rl-text-bright); }
 :root[data-surface="quick-chat"] .quick-chat .composer-send { width: 24px; height: 24px; margin: 2px; }
@@ -143,10 +143,10 @@
 :root[data-surface="quick-chat"] .quick-chat .composer-send:disabled { background: var(--rl-accent-fill); color: var(--rl-accent-contrast); opacity: 0.45; }
 /* The meeting assistant, in the capsule or the toolbar: one round control, red-dotted while it
    listens. */
-.quick-chat-mic { position: relative; width: 28px; height: 28px; border-radius: 50%; corner-shape: round; }
+.quick-chat-mic { position: relative; width: 28px; height: 28px; border-radius: var(--r-pill); corner-shape: round; }
 .quick-chat-mic[aria-pressed="true"] { color: var(--accent-ink); }
 .quick-chat-mic[data-listening]::after { content: ""; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px;
-  border-radius: 50%; background: var(--red); }
+  border-radius: var(--r-pill); corner-shape: round; background: var(--red); }
 /* The painted curve is the card's. The capsule has no corner for the painter to shape: its ends are
    half circles, as ChatGPT's are, and painted at radius 20 on a 40px box they read as a rounded
    rectangle beside the reference. So it keeps `border-radius` and gives up the prompter's painted
@@ -158,10 +158,10 @@
   --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card);
 }
 :root[data-surface="quick-chat"][data-squircle] .quick-chat-card::before { content: ""; position: absolute; inset: 0; z-index: -1;
-  pointer-events: none; border-radius: calc(var(--r-squircle-card) / 2); box-shadow: var(--prompter-lift); }
+  pointer-events: none; border-radius: var(--r-sm); corner-shape: var(--corner-sm); box-shadow: var(--prompter-lift); }
 :root[data-surface="quick-chat"][data-squircle] .quick-chat .composer,
 :root[data-surface="quick-chat"][data-squircle] .quick-chat .composer:focus-within {
-  border-radius: var(--r-pill); background: var(--panel-ground);
+  border-radius: var(--r-pill); corner-shape: round; background: var(--panel-ground);
   box-shadow: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--panel-shine), var(--prompter-lift);
 }
 :root[data-surface="quick-chat"][data-squircle] .quick-chat .composer::before,
@@ -180,7 +180,7 @@
 :root[data-surface="quick-chat"] .sheet-backdrop { z-index: 80; }
 .quick-chat-panel-note { position: fixed; inset: var(--panel-inset, 0); display: grid; place-items: center; margin: 0; padding: 0 16px;
   text-align: center; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); background: var(--panel-ground, var(--surface));
-  border-radius: var(--r-pill); -webkit-app-region: drag; }
+  border-radius: var(--r-pill); corner-shape: round; -webkit-app-region: drag; }
 /* The bar IS the handle, so it takes the grab cursor and gives up text selection — a drag across a
    title that highlighted the title behind the moving window would look like a broken drag. */
 .quick-chat-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 4px 0 12px;
@@ -301,7 +301,7 @@
  * ring reads as a rounded rectangle resting above the prompter rather than a box cut off by it. */
 .quick-chat .session-drop {
   inset: 6px; z-index: 3;
-  border-radius: calc(var(--r-float) - 6px);
+  border-radius: var(--r-md); corner-shape: var(--corner-md);
   display: grid; place-items: center;
 }
 /* Names the gesture in the middle of it. At 380px the glow on its own is a lit rectangle, and a
@@ -311,7 +311,7 @@
    cannot be relied on to clear AA in both faces. */
 .quick-chat-drop-label {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 5px 10px; border-radius: var(--r-chip); corner-shape: squircle;
+  padding: 5px 10px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
   background: var(--surface); color: var(--rl-text-bright);
   font-size: 12px; font-weight: var(--fw-label); white-space: nowrap;
   box-shadow: var(--shadow-card);
@@ -325,12 +325,12 @@
   font-weight: var(--fw-label); color: var(--rl-text-bright); white-space: nowrap; }
 .meeting-auto { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
   color: var(--rl-text-dim); white-space: nowrap; }
-.meeting-mark-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+.meeting-mark-dot { width: 8px; height: 8px; border-radius: var(--r-pill); corner-shape: round; background: var(--red); }
 .meeting-empty { padding: 0 32px; }
 /* The words, as they come: one column read top to bottom, the speaker and the time beside each line. */
 .meeting-feed { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 16px; display: flex; flex-direction: column; gap: 10px;
   --fade-top-h: 16px; --fade-h: 20px; }
-.meeting-context { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: var(--r-panel);
+.meeting-context { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: var(--r-panel); corner-shape: var(--corner-lg);
   background: var(--stripe); font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
 .meeting-context > p { margin: 0; }
 .meeting-lines { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -342,11 +342,11 @@
 .meeting-line[data-partial] .meeting-words { color: var(--rl-text-dim); }
 .meeting-time { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--rl-text-faint); }
 /* A question he typed: his own words, in the column with the call's, set off by a tint. */
-.meeting-asked { align-self: flex-end; max-width: 85%; padding: 6px 10px; border-radius: var(--r-panel); background: var(--stripe);
+.meeting-asked { align-self: flex-end; max-width: 85%; padding: 6px 10px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--stripe);
   font-size: 13px; line-height: 18px; color: var(--rl-text-bright); overflow-wrap: anywhere; }
 .meeting-stopped { margin: 0; font-size: 12px; color: var(--rl-text-dim); text-align: center; }
 /* The live answer, under the words rather than among them, so it stays in view while they move. */
-.meeting-answer { flex: none; position: relative; margin: 0 14px 6px; padding: 8px 32px 8px 10px; border-radius: var(--r-panel);
+.meeting-answer { flex: none; position: relative; margin: 0 14px 6px; padding: 8px 32px 8px 10px; border-radius: var(--r-panel); corner-shape: var(--corner-lg);
   background: var(--stripe); }
 .meeting-answer-text { margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-bright); white-space: pre-wrap; }
 .meeting-answer[data-state="failed"] .meeting-answer-text { color: var(--rl-danger); }

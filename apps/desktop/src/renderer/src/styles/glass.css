@@ -38,38 +38,31 @@
    fill is gone (`--prompter-alpha` is 0% there) and the layer that cast its lift blurs and dims what is
    behind it instead, with no shadow, since any halo of ours is a neutral glow on the picture's colour
    (the owner, 11-17). A tab's blur starts at the card's line rather than under the card, where it
-   would be blurred and dimmed twice; these come after the seats so they outrank them. The card's
-   blur keeps its round corners, since the tabs are inset from its sides. */
+   would be blurred and dimmed twice; these come after the seats so they outrank them. The blur follows the card's fitted corner. */
 :root .session-pane:has(> .hero-backdrop) .composer::before {
   inset: 0; opacity: 1; box-shadow: none; filter: none;
-  border-radius: calc(var(--r-squircle) / 2); backdrop-filter: var(--picture-ground); }
+  border-radius: var(--r-xl); corner-shape: var(--corner-xl); backdrop-filter: var(--picture-ground); }
 :root .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip, .composer-understrip) { backdrop-filter: var(--picture-ground); }
 :root .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip) {
-  border-radius: calc(var(--r-squircle) / 2) calc(var(--r-squircle) / 2) 0 0; clip-path: inset(-24px -24px var(--tuck) -24px); }
+  border-radius: var(--r-xl) var(--r-xl) 0 0; corner-shape: var(--corner-xl); clip-path: inset(-24px -24px var(--tuck) -24px); }
 :root .session-pane:has(> .hero-backdrop) :is(.composer-goal + .composer-todos, .composer-goal + .composer-overstrip, .composer-todos + .composer-overstrip) { border-radius: 0; }
 :root .session-pane:has(> .hero-backdrop) .composer-understrip {
-  border-radius: 0 0 calc(var(--r-squircle) / 2) calc(var(--r-squircle) / 2); clip-path: inset(var(--tuck) -24px -24px -24px); }
-/* Under the painter those blurs take the painter's curve from `corner-shape: squircle`, which, unlike
-   a mask or a `shape()` clip, cuts a backdrop blur, and at the card's radius lands on the worklet's
-   n = 4 curve to the device pixel at 2x (Chromium 156, 11-18). The card and each strip seated on it
-   share the corner the card curves away from: the card's blur stops `--seat-drop` short of the edge
-   the strip tucks under, the height at which its curve crosses the strip's sides, and the strip's
-   starts there. A cut at the card's line stood the strip's corners out as a stub under the card's
-   curve; an overlap would blur and dim the band twice. The band above the card is the same object as
-   the strip below it, mirrored, so it seats the same way. */
-.composer-dock { --seat-drop: 2.75px; }
+  border-radius: 0 0 var(--r-xl) var(--r-xl); corner-shape: var(--corner-xl); clip-path: inset(var(--tuck) -24px -24px -24px); }
+/* The blur needs a fitted corner on its own box. The seat ends where the
+   card’s fitted corner reaches the strip’s inset, so the blurs meet once. */
+.composer-dock { --seat-drop: 7.08px; }
 .composer { --seat-top: 0px; --seat-bottom: 0px; }
 :is(.composer-goal, .composer-todos, .composer-overstrip) + .composer { --seat-top: var(--seat-drop); }
 .composer:has(+ .composer-understrip) { --seat-bottom: var(--seat-drop); }
 :root[data-squircle] .session-pane:has(> .hero-backdrop) .composer::before {
-  border-radius: var(--r-squircle); corner-shape: squircle; clip-path: inset(var(--seat-top) 0 var(--seat-bottom) 0); }
+  border-radius: var(--r-squircle); corner-shape: var(--corner-xl); clip-path: inset(var(--seat-top) 0 var(--seat-bottom) 0); }
 :root[data-squircle][data-glass] .session-pane:has(> .hero-backdrop) .composer-glass { clip-path: inset(var(--seat-top) 0 var(--seat-bottom) 0); }
 :root[data-squircle] .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip) {
-  border-radius: var(--sq-radius-top) var(--sq-radius-top) 0 0; corner-shape: squircle; }
+  border-radius: var(--sq-radius-top) var(--sq-radius-top) 0 0; corner-shape: var(--corner-xl); }
 :root[data-squircle] .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip):has(+ .composer) {
   clip-path: inset(-24px -24px calc(var(--tuck) - var(--seat-drop)) -24px); }
 :root[data-squircle] .session-pane:has(> .hero-backdrop) .composer + .composer-understrip {
-  border-radius: 0 0 var(--sq-radius-bottom) var(--sq-radius-bottom); corner-shape: squircle;
+  border-radius: 0 0 var(--sq-radius-bottom) var(--sq-radius-bottom); corner-shape: var(--corner-xl);
   clip-path: inset(calc(var(--tuck) - var(--seat-drop)) -24px -24px -24px); }
 
 /* ── Glass (Settings ▸ Appearance ▸ Controls, plain by default) ─────────────────────────────────
