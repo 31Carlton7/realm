@@ -226,10 +226,10 @@ and check it at every width it is laid out at; the words stay as written.
 
 ## Surfaces and depth
 
-Realm uses ten neutral tokens: `--page`, `--canvas`, `--fill-1`, `--fill-2`, `--fill-3`,
-`--line`, `--line-strong`, `--ink`, `--ink-2`, and `--ink-3`. Fills and lines are ink alphas,
-so they take the colour of the page, pane, picture, or glass beneath them. The same order
-holds in light and dark.
+Realm uses ten neutral tokens: `--page`, `--canvas`, `--fill-1`, `--fill-2`,
+`--fill-3`, `--line`, `--line-strong`, `--ink`, `--ink-2`, and `--ink-3`.
+Fills and lines are ink alphas, so they take the colour of the page, pane, picture, or
+glass beneath them. The same order holds in light and dark.
 
 Use `--accent` for focus, selection, progress, links, and the primary action. Three state
 colours carry meaning: green for done, added, or allowed; orange for needs you and warnings;
@@ -239,10 +239,32 @@ they name. They do not stand in for state or become general decoration.
 Engine colours are identity colours. Claude is orange. Codex uses ChatGPT teal. Neither
 replaces the interface accent.
 
-A card is its fill, with no border or shadow. A line separates structure. A lift belongs
-to an object that sits above its ground, and follows the elevation order below. Floating
-surfaces use the shared floating and sheet tokens. Glass is a choice for surfaces that
-benefit from bending what is behind them; reading surfaces stay plain.
+A card is its fill, with no border or shadow. The documents grid cards and Library tiles
+keep their explicit lift. A line separates structure. Floating surfaces are not cards:
+menus, popovers, sheets, the command palette, and toasts use the shared floating or sheet
+treatment. A scrim dims what is behind a sheet; it is not a surface. Glass is off by default.
+Use it where bending the backdrop helps; it should visibly change what is behind the surface.
+Reading surfaces stay plain.
+
+The frame owns the rim around the work areas. Panes and side panels sit within it; closing
+a pane must not leave a strip that belonged to the pane behind. Native materials and menus
+follow Realm's appearance setting, not the Mac's system appearance.
+
+The prompter and the sender's message follow the pane's transparency. Over a picture they
+carry its colour instead of laying a theme-grey slab over it. Under reduced transparency,
+they become solid.
+
+Only content that moves under fixed chrome dissolves or blurs at that edge. Fixed chrome
+stays crisp. Put a control outside the scroller when it needs to remain legible as content
+moves beneath it.
+
+Quick chat is Realm's guest window: it opens over another app, takes the keyboard without
+bringing the main window forward, and returns focus when dismissed. Escape gets it out of
+the way without deleting a conversation. The compact bar grows into the answer or chat it
+needs to hold, stays anchored to the bottom edge, and can begin another question from the
+answered state. A waiting question opens the full chat. Unsaved chats have their own
+identity; saving gives them the name they have in their space. Its material follows the
+Plain or Glass choice, with a solid surface when transparency is reduced.
 
 Wallpaper belongs behind the work. Full-page screens use the wallpaper in the theme canvas
 hue, softened enough for reading. Session and space wallpapers are monochrome in that same
@@ -266,19 +288,34 @@ state that needs it.
 
 ## Shape
 
-Realm uses five radius rungs and a pill: `--r-xs` 6, `--r-sm` 10, `--r-md` 14,
-`--r-lg` 20, `--r-xl` 28, and `--r-pill`. Use the rung by role. The window frame is the
-one off-ladder corner, `--r-frame` 16, on its two top corners.
+Realm uses five radius rungs and a pill: `--r-xs`, `--r-sm`, `--r-md`,
+`--r-lg`, `--r-xl`, and `--r-pill`. Use the rung by role. The window frame is the
+one off-ladder corner, `--r-frame`, on its two top corners.
 
-Corners on the squircle rungs use 60 % smoothing. The curve softens controls and panels consistently, with no per-component control ratio. Plain round corners stay plain where the small mark calls for them; a pill is a true capsule.
+Corners on the squircle rungs use 60 % smoothing. The curve softens controls and panels
+consistently, with no per-component control ratio. Plain round corners stay plain where the
+small mark calls for them; a pill is a true capsule.
 
-Nested corners are concentric: the outer radius is the inner radius plus the space between them. A component does not invent a radius to fit its size. Choose its rung and let the painter keep the shape consistent.
+Nested corners are concentric: the outer radius is the inner radius plus the space between
+them. A component does not invent a radius to fit its size. Choose its rung and let the
+painter keep the shape consistent.
+
+The prompter, the band above it, and the strip below it read as one object and share one
+corner. Keep their curves aligned in Plain and Glass, over a picture and without one.
+
+Round the ground around content that paints its own pixels, such as a video or native view;
+the fill painter cannot change the content's own edge. Keep enough inset that the content
+does not reach the ground's corner.
+
+A multi-line item is a card when people pause to read it. Give related lines room and a
+shared surface; a divider alone makes them read as one block of prose.
 
 ## The type floor
 
 `--t-micro` is the smallest interface text. 11 remains the floor. Use it for marks and
 measurements, never for a sentence. Text that carries a label, instruction, or result stays
-at or above the floor.
+at or above the floor. A superscript may scale against its line; any exception is named in
+`styles.test.ts`.
 
 ## Typography
 
@@ -290,6 +327,14 @@ paths, commands, branches, and model identifiers use JetBrains Mono.
 Use three weights: body, label, and title. Tracking has three roles: title, body, and
 micro. Do not add a size, weight, or tracking value for one component. If a role does not
 fit, change the hierarchy or the copy.
+
+Interface and reading text use Inter. JetBrains Mono is for code and operational data, not
+for messages Realm writes. Use tabular numerals for cost, usage, time, progress, and aligned
+comparisons. Headings balance, descriptions wrap cleanly, and reading copy stays near
+a readable measure.
+
+Marketing body text has generous size and leading. Display type may scale fluidly, with one
+display statement per page.
 
 ## Text
 
@@ -656,7 +701,8 @@ Realm follows four motion rules: motion explains a change, feedback begins on po
 exits take less time than entrances, and surfaces arrive on a spring while fills respond
 directly. The twelve primitives are `instant`, `press`, `hover`, `pop`, `toggle`, `swap`,
 `insert`, `toast`, `pane`, `land`, `work`, and `charge`. Use the primitive that matches the
-action. Durations, easing, springs, and travel live in the motion tokens.
+action. The rules and primitive definitions are in `plan/motion-3.0.md`; durations, easing,
+springs, and travel live in `apps/desktop/src/renderer/src/theme/tokens.css`.
 
 ## Spaces, panes, and navigation
 
