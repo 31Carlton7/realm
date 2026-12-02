@@ -46,7 +46,7 @@ struct TeammateAvatar: View {
             TeammateMenu(teammate: teammate, archiving: $archiving, head: teammate.name)
         } label: {
             VStack(spacing: 6) {
-                TeammateMark(icon: teammate.icon, size: mark, lead: teammate.lead)
+                TeammateSpaceMark(teammate: teammate, size: mark)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     if TeammateWords.state(teammate.state) != nil {
                         StateDot(state: teammate.state)
@@ -109,11 +109,14 @@ struct TeamSection: View {
 /// away folded at the end. Edit drags a space's teammates into a new order, as the Mac's sidebar does;
 /// the Lead keeps the top.
 struct TeamView: View {
+    var spaceId: String? = nil
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let home = model.store.home
-        let spaces = (home?.spaces ?? []).filter(model.profileChoice.includes)
+        let spaces = (home?.spaces ?? []).filter { space in
+            model.profileChoice.includes(space) && (spaceId == nil || space.id == spaceId)
+        }
         let teammates = model.work.teammates ?? []
         let shown = Set(spaces.map(\.id))
         let archived = model.work.archivedTeammates.filter { shown.contains($0.spaceId) }
@@ -334,13 +337,15 @@ struct TeammateRowView: View {
     let teammate: Teammate
     /// Put away: drawn quieter, with no state or time, and nothing to open.
     var archived = false
+    @Environment(AppModel.self) private var model: AppModel?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 40
 
     var body: some View {
         let unread = !archived && teammate.unread == true
+        let space = model?.store.home?.spaces.first { $0.id == teammate.spaceId }
         HStack(alignment: .center, spacing: 12) {
-            TeammateMark(icon: teammate.icon, size: side, lead: teammate.lead)
+            TeammateSpaceMark(teammate: teammate, size: side, space: space)
             VStack(alignment: .leading, spacing: Spacing.four) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(teammate.name)
@@ -363,13 +368,14 @@ struct TeammateRowView: View {
                         .fixedSize()
                     }
                 }
-                TeammateDoing(teammate: teammate, archived: archived)
+                TeammateDoing(teammate: teammate, archived: archived, space: space)
             }
         }
         .padding(.vertical, 4)
         .opacity(archived ? 0.6 : 1)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(archived ? "\(teammate.name), archived" : TeammateWords.spoken(teammate))
+        .accessibilityLabel([archived ? "\(teammate.name), archived" : TeammateWords.spoken(teammate), space?.name]
+            .compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(archived ? "" : "Opens its chat")
     }
 }
@@ -379,10 +385,16 @@ private struct TeammateDoing: View {
     let teammate: Teammate
     /// Put away: what it does, and nothing of what it was doing.
     var archived = false
+    var space: Space? = nil
 
     var body: some View {
         let doing = archived ? TeammateWords.role(teammate.brief) : teammate.activity ?? TeammateWords.role(teammate.brief)
         HStack(spacing: 6) {
+            if let space {
+                SpaceGlyph(space: space, size: 15, relativeTo: .footnote, tiled: true)
+                Text(space.name).foregroundStyle(Palette.ink2).lineLimit(1).layoutPriority(1)
+                if !doing.isEmpty { Text("·") }
+            }
             if !archived, let word = TeammateWords.state(teammate.state) {
                 HStack(spacing: Spacing.four) {
                     StateDot(state: teammate.state)
@@ -428,7 +440,7 @@ struct TeammateTitle: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            TeammateMark(icon: teammate.icon, size: 24, lead: teammate.lead)
+            TeammateSpaceMark(teammate: teammate, size: 24)
             VStack(alignment: .leading, spacing: Spacing.two) {
                 Text(teammate.name)
                     .font(.body.weight(.semibold))
@@ -456,7 +468,7 @@ struct TeammateSpeaker: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            TeammateMark(icon: teammate.icon, size: 20, lead: teammate.lead)
+            TeammateSpaceMark(teammate: teammate, size: 20)
             Text(teammate.name)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)

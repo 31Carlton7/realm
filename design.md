@@ -1594,25 +1594,17 @@ collapses and the fades stay, because the fade is the state change.
   the quieter words, the goal and the plan's count over its hairline. Each part opens its own thing:
   the goal its sheet, the plan its items in place. Between turns it is only the goal and the plan,
   and its one colour is amber for Blocked; working is the spinner, in ink.
-- On the phone amber is the only colour a state wears, and it comes from one place (`Tone.agentColor`;
-  `status-colour.test.ts` holds every view to it). Connected, Allowed, Answered and a plan's done step
-  are their words and glyphs in ink; a failed turn's card is amber, as Home's Failed row is, because a
-  red triangle over a session the list called Failed in amber said one state in two colours. Two kinds
-  of colour are not a state's and keep their hues: a diff's green and red — added and removed lines,
-  their counts, a new or deleted file's mark — and identity: a teammate's or a profile's colour says
-  who, so it never colours a status word, dot or hand, and status amber never colours an identity
-  mark. A row says it once: the word and its hand, with no dot on its tile and no hand on its
-  section's head, as the Mac's sidebar row says it with its one dot.
-- On the phone, no Liquid Glass and no material, anywhere: not on a bar or its buttons, the
-  composer or the chips over it, a sheet's bar or its Close, the search field, a toast. A bar over
-  scrolling content draws the Photos edge instead — what passes under it blurs softly and fades into
-  the ground toward the screen's edge (`softEdges`), so the bar's words stay legible and no band or
-  line marks where the content stops. Every bar gets it: Home's top and its chips, a session's top
-  and its foot, a space's page, the Team, a sheet's list, the search field. Buttons sit on Realm's
-  own ground: a bar's glyph in ink with nothing round it, a control floating over the reading on a
-  card lifted as the composer is (the owner, 11-04, of the glass bar and the blur behind the
-  composer: "I want it to revert back to the old blur that we had before… similar to the Apple
-  Photos").
+- On the phone, orange signals a request that needs you and red signals a failure. A status uses the
+  same tone in the list and its detail, alongside a word or a distinct glyph. A teammate's colour
+  identifies it, and a blue dot marks an unread result.
+- For you gives needs-you work, unread results and active work two rows each. Work holds the full
+  list across the selected profile and can narrow to one space. A row leads with its title. The
+  subtitle names the owning space with its mark, and the teammate avatar carries that same mark.
+- On the phone, Home navigation, New session, and search controls take the system's Liquid Glass.
+  Search results begin beneath the field. Filter and Sort are separate actions. Filter stays open
+  across changes, and Sort closes after a selection. The field and actions share a glass container.
+  Dither and wallpaper belong on their own layer under the content. Reading surfaces keep their own
+  ground, and the Photos edge softens what scrolls under other bars.
 - On the phone a menu is Realm's (the audit's first question, decided 11-12). iOS 26 draws every system
   menu as glass with the screen read through it — a chart's bars through Mode, the list through the
   profile switcher — so a tap that opens a menu opens `RealmMenu`: the card's solid surface with a

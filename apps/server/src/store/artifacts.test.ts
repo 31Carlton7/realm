@@ -223,6 +223,9 @@ describe("ArtifactsStore", () => {
     const rest = artifacts.list({ perFile: true, limit: 1, before: { ts: first[0]!.ts, id: first[0]!.id } });
     expect([...first, ...rest].map((a) => a.name)).toEqual(["report.md", "plan.md"]);
     expect(artifacts.list({ perFile: true, limit: 1, before: { ts: rest[0]!.ts, id: rest[0]!.id } })).toEqual([]);
+    const oldest = artifacts.list({ perFile: true, oldestFirst: true, limit: 1 });
+    const afterOldest = artifacts.list({ perFile: true, oldestFirst: true, before: { ts: oldest[0]!.ts, id: oldest[0]!.id } });
+    expect([...oldest, ...afterOldest].map((a) => [a.name, a.ts])).toEqual([["plan.md", 200], ["report.md", 400]]);
   });
 
 });

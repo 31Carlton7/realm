@@ -850,6 +850,12 @@ export function registerMethods(d: Deps): void {
   // broadcasts its own items/spaces/memory/skills changes once at the end rather than per row.
   reg("import.scan", () => d.imports.scan());
   reg("import.apply", (p) => d.imports.apply(p));
+  reg("import.sessions.start", (p) => {
+    refuseWhileDraining("import past sessions");
+    return d.imports.startSessionImport(p.profileId);
+  });
+  reg("import.sessions.status", () => d.imports.sessionImportStatus());
+  reg("import.sessions.cancel", (p) => ({ ok: d.imports.cancelSessionImport(p.jobId) }));
 
   reg("items.list", (p) => d.items.list(p.spaceId));
   reg("items.listAll", () => d.items.listAll());

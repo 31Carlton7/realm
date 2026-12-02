@@ -182,6 +182,31 @@ describe("home.get lists sessions as the sidebar does", () => {
   });
 });
 
+it("previews two rows per Home section and pages Work within the chosen space", async () => {
+  const sessions = [
+    session("failed", "s1", { status: "error", activityAt: 70 }),
+    session("waiting", "s1", { status: "waiting_permission", activityAt: 60 }),
+    session("waiting-elsewhere", "s2", { status: "waiting_permission", activityAt: 50 }),
+    session("result", "s2", { activityAt: 40, lastEventSeq: 2, teammateId: "mira",
+      dispatchedBy: { kind: "agent_run", sessionId: "chat" } }),
+    session("running", "s1", { status: "running", activityAt: 30 }),
+    session("chat", "s2", { activityAt: 20, teammateId: "mira", teammateHome: true }),
+    session("read", "s1", { activityAt: 10 }),
+  ];
+  const rpc = fakeRpc({ sessions, items: sessions.map((s) => item(s.id, s.spaceId, s.id)) });
+  const phone = channel(rpc);
+  const mobile = api();
+  const home = HomeSchema.parse(await mobile.handle(phone, "home.get", {}));
+  expect(home.forYou?.map(({ section, count, sessions: rows }) => [section, count, rows.map((r) => r.id)])).toEqual([
+    ["needsYou", 3, ["waiting", "waiting-elsewhere"]], ["newResults", 1, ["result"]],
+    ["working", 1, ["running"]], ["recent", 1, ["read"]],
+  ]);
+  const page = async (params: object) => MobileCalls["work.sessions"].result.parse(await mobile.handle(phone, "work.sessions", params));
+  expect(await page({ spaceId: "s1", section: "needsYou", limit: 1 })).toMatchObject({ sessions: [{ id: "waiting" }], more: true });
+  expect(await page({ spaceId: "s1", section: "needsYou", limit: 1, offset: 1 })).toMatchObject({ sessions: [{ id: "failed" }], more: false });
+  expect(await page({ spaceId: "s2", section: "newResults" })).toMatchObject({ sessions: [{ id: "result", teammateId: "mira" }], more: false });
+});
+
 describe("session.seen", () => {
   /** A finished turn as the Mac logs it: what was said, the answer, then events that draw no row. */
   const turn = () => [

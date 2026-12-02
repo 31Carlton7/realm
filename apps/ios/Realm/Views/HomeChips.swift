@@ -80,22 +80,18 @@ struct HomeChips: View {
     }
 }
 
-/// Manus's new-task button: a round button of ink at the list's foot, with the new session's glyph.
 struct NewSessionButton: View {
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "square.and.pencil")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Fill.onPrimary)
-                .frame(width: 56, height: 56)
-                .background(Fill.primary, in: Circle())
-                .floatingLift()
+            Label("New session", systemImage: "plus")
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, Spacing.eight)
+                .frame(minHeight: 44)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("New session")
+        .buttonStyle(.glassProminent)
+        .tint(Palette.accentFill)
         .accessibilityIdentifier("new-session")
-        .accessibilityShowsLargeContentViewer { Label("New session", systemImage: "square.and.pencil") }
     }
 }

@@ -183,6 +183,7 @@ import { UsageService } from "./usage/service";
 import { ForkService } from "./sessions/fork";
 import { FailoverService } from "./sessions/failover";
 import { ImportService } from "./import/service";
+import { defaultRoots } from "./import/sources";
 import { RpcServer } from "./rpc/server";
 import type { ServerOwner } from "./rpc/cli-methods";
 import { registerMethods } from "./rpc/methods";
@@ -1912,9 +1913,12 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   });
   // Importing the agent CLIs' own history (transcripts, memory folders, skills). Reads ~/.claude,
   // ~/.codex and ~/.cursor and never writes them; everything it produces lands in this database or
-  // under Realm's home. `roots` is left at its default here and overridden only by tests.
+  // under Realm's home.
+  const importRoots = defaultRoots(opts.userHome ?? opts.home);
+  if (opts.claudeDir) importRoots.claude = opts.claudeDir;
+  if (opts.codexHome) importRoots.codex = opts.codexHome;
   const imports = new ImportService({ home: opts.home, db, rpc, spaces, profiles, projects, environments,
-    sessions: sessionsStore, events: sessionEvents, items, settings, memory });
+    sessions: sessionsStore, events: sessionEvents, items, settings, memory, roots: importRoots });
   const ships = new ShipsStore(db);
   const gitWrite = new GitWriteService({ shipLog: (entry) => {
     ships.record(entry);
@@ -2159,6 +2163,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // dispose gives them, and would hold the quit for the probe's own timeout. No new one starts after.
     sessions.stopProbing();
     endProbes();
+    await imports.close();
     search.stop(); // before db.close: the backfill loop must not start a chunk on a closing handle
     claudeBackfill?.stop(); // likewise for Claude's memory: no run starts on a closing handle
     payloadCompactor.stop(); // likewise its batches
