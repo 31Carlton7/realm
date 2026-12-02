@@ -392,7 +392,7 @@ describe("a picker's glass", () => {
     expect(stylesCss).not.toMatch(/url\(#rl-glass-panel\)/);
   });
   it("lays no surface of its own on the frost, over a picture or off one", () => {
-    for (const r of pickerRules()) expect(r.body, r.sel).not.toMatch(/background:\s*(?!none)[^;]*var\(--surface/);
+    for (const r of pickerRules()) expect(r.body, r.sel).not.toMatch(/background:\s*(?!none)[^;]*var\(--fill-1/);
     expect(pickerRules()[0]!.body).toMatch(/background:\s*none/);
   });
 });
@@ -400,7 +400,6 @@ describe("a picker's glass", () => {
 describe("inside a glass picker", () => {
   const tokensCss = readTokens();
   const inside = () => cssRules.filter((r) => /^(:root\[data-glass\] \.model-picker |:is\(:root\[data-glass\] \.model-picker, )/.test(r.sel));
-  const overlay = (name: string) => tokensCss.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{8})`))![1]!;
   /** A token's value in each face, read off the Glass blocks. */
   const faces = (name: string) => [...tokensCss.matchAll(new RegExp(`--${name}:\\s*var\\(--([\\w-]+)\\)`, "g"))].map((m) => m[1]!);
 
@@ -408,22 +407,18 @@ describe("inside a glass picker", () => {
     const wells = inside().find((r) => /\.mp-track/.test(r.sel) && /\.mp-account-well/.test(r.sel))!;
     expect(wells.sel).toMatch(/\.mp-seg\b/);
     expect(wells.sel).toMatch(/\.account-signin/);
-    expect(wells.body).toMatch(/background:\s*var\(--well-tint\)/);
+    expect(wells.body).toMatch(/background:\s*var\(--fill-2\)/);
     const lit = inside().find((r) => /\.mp-row\[data-active\]/.test(r.sel) && /\.mp-account-row:hover/.test(r.sel))!;
     expect(lit.body).toMatch(/background:\s*var\(--row-tint\)/);
     for (const r of inside()) expect(r.body, r.sel).not.toMatch(/background:[^;]*var\(--(hover|hover-2|surface|inset)\)/);
-    // Both faces, and every one a see-through share of white or black: the frost shows through.
-    for (const name of ["well-tint", "row-tint"]) {
-      const shares = faces(name);
-      expect(shares, name).toHaveLength(2);
-      for (const t of shares) expect(parseInt(overlay(t).slice(7), 16), `${name}: ${t}`).toBeLessThan(0x40);
-    }
+    expect(tokensCss).toMatch(/--fill-2: oklch\(from var\(--ink\) l c h \/ 0\.0(8|65)\)/);
+    expect(faces("row-tint")).toEqual(["fill-3"]);
   });
 
   it("measures dark glass's dim against the tint the lit row is filled with", () => {
     // THE mutant: the token renamed under glass-dim.ts, which then reads no tint and solves for bare
     // glass, leaving the words on a lit row over a white sky under their ratio.
-    expect(faces(ROW_TINT.slice(2)), ROW_TINT).toHaveLength(2);
+    expect(faces(ROW_TINT.slice(2)), ROW_TINT).toEqual(["fill-3"]);
     const lit = inside().find((r) => /\.mp-row\[data-active\]/.test(r.sel) && /\.mp-account-row:hover/.test(r.sel))!;
     expect(lit.body).toContain(`background: var(${ROW_TINT})`);
   });
@@ -444,8 +439,8 @@ describe("inside a glass picker", () => {
   });
 
   it("leaves Plain's list on the opaque steps of its solid surface when there is no picture", () => {
-    expect(cssRules.find((r) => r.sel === ".mp-row[data-active]")!.body).toMatch(/background:\s*var\(--hover\)/);
-    expect(cssRules.find((r) => r.sel === ".mp-track")!.body).toMatch(/background:\s*var\(--hover\)/);
+    expect(cssRules.find((r) => r.sel === ".mp-row[data-active]")!.body).toMatch(/background:\s*var\(--fill-2\)/);
+    expect(cssRules.find((r) => r.sel === ".mp-track")!.body).toMatch(/background:\s*var\(--fill-2\)/);
     for (const r of cssRules) if (/mp-row\[data-active\]::before/.test(r.sel)) expect(r.sel, r.sel).toMatch(/^:root\[data-glass\]/);
   });
 });
@@ -456,10 +451,9 @@ describe("the account switcher in Plain", () => {
   const bg = (sel: string) => rule(sel).body.match(/background:\s*([^;]+)/)![1]!.trim();
   /** What a token is in the dark face and the light one. */
   const faces = (name: string) => [...tokensCss.matchAll(new RegExp(`--${name}:\\s*var\\(--([\\w-]+)\\)`, "g"))].map((m) => m[1]!);
-  const alpha = (overlay: string) => parseInt(tokensCss.match(new RegExp(`--${overlay}:\\s*#[0-9a-f]{6}([0-9a-f]{2})`))![1]!, 16);
 
   it("lays its well and the row under the pointer on tints of the ink, never a step of the theme's grey", () => {
-    expect(bg(".mp-account-well")).toBe("var(--well-tint)");
+    expect(bg(".mp-account-well")).toBe("var(--fill-2)");
     expect(bg(".mp-account-row:hover")).toBe("var(--row-tint)");
     for (const sel of [".mp-account-well", ".mp-account-row", ".mp-account-row:hover", ".mp-account-add", ".mp-account-add:hover"]) {
       const r = cssRules.find((c) => c.sel === sel);
@@ -469,19 +463,13 @@ describe("the account switcher in Plain", () => {
 
   it("lights the row under the pointer a rung past the well, in both faces, and leaves it clear at rest", () => {
     expect(bg(".mp-account-row")).toBe("none");
-    const well = faces("well-tint"), row = faces("row-tint");
-    expect(well).toHaveLength(2);
-    expect(row).toHaveLength(2);
-    for (const i of [0, 1]) {
-      expect(row[i]!.split("-")[1], `face ${i}`).toBe(well[i]!.split("-")[1]);
-      expect(alpha(row[i]!), `face ${i}`).toBeGreaterThan(alpha(well[i]!));
-    }
+    expect(bg(".mp-account-well")).toBe("var(--fill-2)");
+    expect(faces("row-tint")).toEqual(["fill-3"]);
   });
 
   it("divides Add account from the accounts with the ordinary hairline, itself a tint", () => {
-    expect(rule(".mp-account-add::before").body).toMatch(/border-top:[^;]*var\(--rl-hairline\)/);
-    expect(stylesCss).toMatch(/--rl-hairline:\s*var\(--line\)/);
-    for (const t of faces("line")) expect(t).toMatch(/^overlay-(lighten|darken)-\d+$/);
+    expect(rule(".mp-account-add::before").body).toMatch(/border-top:[^;]*var\(--line\)/);
+    expect(tokensCss).toContain("--line: oklch(from var(--ink) l c h / 0.08)");
   });
 
   it("over a picture stands the whole picker on the picture, blurred and dimmed, and its wells and lit row on tints", () => {
@@ -490,7 +478,7 @@ describe("the account switcher in Plain", () => {
     expect(panel).toMatch(/box-shadow:\s*none/);
     expect(panel).toMatch(/backdrop-filter:\s*var\(--picture-ground\)/);
     const inside = cssRules.filter((r) => r.sel.startsWith(".model-picker[data-over-picture] "));
-    expect(inside.find((r) => /\.mp-track/.test(r.sel) && /\.mp-seg\b/.test(r.sel))!.body).toMatch(/background:\s*var\(--well-tint\)/);
+    expect(inside.find((r) => /\.mp-track/.test(r.sel) && /\.mp-seg\b/.test(r.sel))!.body).toMatch(/background:\s*var\(--fill-2\)/);
     expect(inside.find((r) => /\.mp-row\[data-active\]/.test(r.sel) && /\.mp-bolt:hover/.test(r.sel))!.body).toMatch(/background:\s*var\(--row-tint\)/);
     for (const r of inside) expect(r.body, r.sel).not.toMatch(/background:[^;]*var\(--(hover|hover-2|surface|inset)\)/);
   });
@@ -507,12 +495,12 @@ describe("the account switcher in Plain", () => {
 describe("a picker over a picture", () => {
   it("steps its quiet words toward the secondary ink, so they hold 3:1 on the picture's frost", () => {
     const rule = cssRules.find((r) => r.sel.startsWith(":root[data-glass] :is(.model-picker") && r.sel.endsWith("[data-over-picture]"))!;
-    expect(rule.body).toMatch(/--rl-text-faint:\s*color-mix\(in oklab, var\(--ink-2\) 50%, var\(--ink-3\)\)/);
+    expect(rule.body).toMatch(/--ink-3:\s*color-mix\(in oklab, var\(--ink-2\) 50%, var\(--ink-3-base\)\)/);
   });
   it("takes the whole step in dark, where the dim is worked out for the secondary ink", () => {
     // THE mutant: the dark face left on the half step, which glass-dim.ts does not solve for.
     const dark = cssRules.find((r) => r.sel === ':root[data-glass]:not([data-mode="light"]) :is(.model-picker, .mention-picker, .skill-picker)[data-over-picture]')!;
-    expect(dark.body).toMatch(/--rl-text-faint:\s*var\(--ink-2\)/);
+    expect(dark.body).toMatch(/--ink-3:\s*var\(--ink-2\)/);
   });
   it("dims the picture by the glass's dim, never the picture's own", () => {
     // THE mutant: the picker back on `--picture-tone`, which holds dark glass at the fixed 0.4.

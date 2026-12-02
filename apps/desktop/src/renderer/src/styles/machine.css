@@ -10,7 +10,7 @@
 .machine-screen { position: relative; flex: 1; min-width: 0; min-height: 0; display: grid; place-items: center;
   /* Not `--canvas`. A guest desktop is arbitrary and must not fight a near-white surround in light
      mode. */
-  background: var(--rl-terminal-bg);
+  background: var(--terminal-ground);
   /* Detached from the pane on all four sides, at the inset the sidebar and the summary card use —
      the app's one measure for "this surface is a card on a page rather than the page". The screen
      used to run edge to edge, which made a guest's desktop read as the window's own content.
@@ -43,7 +43,7 @@
    resampling, and `pixelated` over a resampled image is a claim about sharpness that is not true. */
 .machine-screen[data-scale="actual"] .machine-host canvas { image-rendering: pixelated; }
 .machine-starting { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px;
-  color: var(--rl-terminal-ink-dim); font-size: 13px; pointer-events: none; }
+  color: var(--terminal-ink-dim); font-size: 13px; pointer-events: none; }
 /* Each session's cursor over the screen: the browser pane's per-session cursor, drawn as DOM because
    the screen is a canvas here (`MachineCursors.tsx`). Laid over the canvas's own box, so a framebuffer
    point times the fit's scale is the pixel the input went to. The numbers are `main/agent-cursor.ts`'s,
@@ -52,17 +52,17 @@
   translate: -50% -50%; pointer-events: none; }
 /* The slot's colour: the accent for the first session on the screen, then the palette by its word.
    One value on both faces, the light face's body, because the pill's words are white on it. */
-.machine-cursor { --cursor: var(--rl-accent); --cursor-fill: var(--rl-accent-fill); --cursor-ink: var(--rl-accent-contrast);
+.machine-cursor { --cursor: var(--accent); --cursor-fill: var(--accent-fill); --cursor-ink: var(--on-accent);
   position: absolute; left: 0; top: 0;
   transition: translate var(--dur-swap) var(--ease-out-strong), opacity var(--dur-fast) var(--ease-linear);
   animation: rl-fade-in var(--dur-enter) var(--ease-out-strong); }
 .machine-cursor[data-hue] { --cursor-fill: var(--cursor); --cursor-ink: #fff; }
-.machine-cursor[data-hue="violet"] { --cursor: oklch(0.605 0.15 296); }
-.machine-cursor[data-hue="orange"] { --cursor: oklch(0.605 0.15 50); }
-.machine-cursor[data-hue="teal"] { --cursor: oklch(0.605 0.106 188); }
-.machine-cursor[data-hue="pink"] { --cursor: oklch(0.605 0.15 350); }
-.machine-cursor[data-hue="lime"] { --cursor: oklch(0.605 0.15 125); }
-.machine-cursor[data-hue="yellow"] { --cursor: oklch(0.605 0.128 95); }
+.machine-cursor[data-hue="violet"] { --cursor: oklch(0.591 0.141 296); }
+.machine-cursor[data-hue="orange"] { --cursor: oklch(0.591 0.141 50); }
+.machine-cursor[data-hue="teal"] { --cursor: oklch(0.591 0.0996 188); }
+.machine-cursor[data-hue="pink"] { --cursor: oklch(0.591 0.141 350); }
+.machine-cursor[data-hue="lime"] { --cursor: oklch(0.591 0.141 125); }
+.machine-cursor[data-hue="yellow"] { --cursor: oklch(0.591 0.1203 95); }
 .machine-cursor[data-leaving] { opacity: 0; }
 /* White with the slot's outline drawn outside the fill, as on a page: the user's own pointer is white
    with a black edge, so the colour is what says this one is an agent's. */
@@ -79,15 +79,15 @@
 
 .machine-body { flex: 1; min-height: 0; overflow-y: auto; display: grid; place-items: center; padding: 24px; --fade-h: 24px; --fade-top-h: 24px; }
 .machine-rest, .machine-connect { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 380px; }
-.machine-title { margin: 0; font-size: 18px; font-weight: var(--fw-title); letter-spacing: -0.01em; color: var(--rl-text-bright); }
+.machine-title { margin: 0; font-size: 18px; font-weight: var(--fw-title); letter-spacing: -0.01em; color: var(--ink); }
 /* Mono, because it is machine state: an address and a port. */
-.machine-facts { margin: 0; font: 12px var(--font-mono); color: var(--rl-text-dim); }
-.machine-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--rl-text-faint); }
-.machine-reason { margin: 0; font-size: 13px; line-height: 1.5; color: var(--rl-text-bright); }
-.machine-detail { margin: 0; font: 12px var(--font-mono); line-height: 1.5; color: var(--rl-text-dim);
-  padding: 8px 10px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--inset); overflow-wrap: anywhere; }
-.machine-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--rl-warning); }
-.machine-optional { color: var(--rl-text-faint); font-weight: var(--fw-medium); }
+.machine-facts { margin: 0; font: 12px var(--font-mono); color: var(--ink-2); }
+.machine-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink-3); }
+.machine-reason { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink); }
+.machine-detail { margin: 0; font: 12px var(--font-mono); line-height: 1.5; color: var(--ink-2);
+  padding: 8px 10px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--fill-1); overflow-wrap: anywhere; }
+.machine-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--orange); }
+.machine-optional { color: var(--ink-3); font-weight: var(--fw-medium); }
 /* ── What kind of machine is on the other end ─────────────────────────────
    A grid of CARDS, not a row of pills. These were 32px pills sized by `flex: 1`, and the labels are
    three and four words long — so "A Linux VM here" wrapped inside a fixed-height box and spilled out
@@ -104,9 +104,9 @@
      stand-in. design.md gives the curve to "an install card", which is exactly what one of these is:
      a surface you read and choose from, not a row you count past. */
   padding: 12px 14px 13px; text-align: left; border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
-  border: 0; background: var(--rl-card); box-shadow: var(--card-lift);
+  border: 0; background: var(--fill-1); box-shadow: var(--card-lift);
   transition: background-color var(--dur-hover) var(--ease-out); }
-.machine-route:hover { background: var(--rl-card-hover); }
+.machine-route:hover { background: var(--fill-2); }
 /* Chosen, it wears the accent on its edge and keeps its fill: a wash under the card is the accent used
    as a background, which it is not. */
 .machine-route[data-on] { box-shadow: var(--shadow-selection-thin), var(--card-lift); }
@@ -115,43 +115,43 @@
 .machine-route-marks { display: flex; align-items: center; gap: 6px; height: 18px; margin-bottom: 4px; }
 /* "…and others", after the vendors it could name. Quieter than a mark, because it is not one — it
    says the list is open, which is a different claim from "this vendor is supported". */
-.machine-route-more { color: var(--rl-text-faint); }
-.machine-route-label { font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); overflow-wrap: anywhere; }
-.machine-route-what { font-size: 12px; line-height: 1.45; color: var(--rl-text-dim); text-wrap: pretty; }
-.machine-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--rl-text-dim); }
-.machine-field input { height: 32px; padding: 0 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--rl-line);
-  background: var(--field); color: var(--rl-text-bright); outline: none; font-size: 13px; }
+.machine-route-more { color: var(--ink-3); }
+.machine-route-label { font-size: 13px; font-weight: var(--fw-label); color: var(--ink); overflow-wrap: anywhere; }
+.machine-route-what { font-size: 12px; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
+.machine-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); }
+.machine-field input { height: 32px; padding: 0 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line);
+  background: var(--fill-2); color: var(--ink); outline: none; font-size: 13px; }
 .machine-field-port input { width: 120px; font-variant-numeric: tabular-nums; }
 /* What Realm resolved the paste to, in the units it will be dialled in. Mono, because it is machine
    state — a host, a port, a scheme — and the whole point is that it can be read character by
    character against what the provider printed. */
 .machine-resolved { margin: 0; display: flex; flex-direction: column; gap: 2px; }
-.machine-resolved-target { font: 12px var(--font-mono); color: var(--rl-accent); overflow-wrap: anywhere; }
-.machine-resolved-why { font-size: 11px; line-height: 1.5; color: var(--rl-text-faint); }
+.machine-resolved-target { font: 12px var(--font-mono); color: var(--accent); overflow-wrap: anywhere; }
+.machine-resolved-why { font-size: 11px; line-height: 1.5; color: var(--ink-3); }
 /* The one determinate meter in the pane, and the only place a fraction is real. `booting` draws
    nothing at all rather than an empty bar, which design.md calls a claim in itself. */
-.machine-meter { height: 4px; border-radius: var(--r-xs); background: var(--inset); overflow: hidden; }
-.machine-meter-fill { height: 100%; background: var(--rl-accent); transition: width var(--dur-fast) var(--ease-linear); }
+.machine-meter { height: 4px; border-radius: var(--r-xs); background: var(--fill-1); overflow: hidden; }
+.machine-meter-fill { height: 100%; background: var(--accent); transition: width var(--dur-fast) var(--ease-linear); }
 /* A list of images is a list of CARDS, not of rows: each carries three lines, and rows separated by
    nothing but a line break read as one block of prose. */
 .machine-guests { display: flex; flex-direction: column; gap: 6px; }
 .machine-guest { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; text-align: left;
-  border-radius: var(--r-panel); corner-shape: var(--corner-lg); border: var(--hairline-w) solid var(--rl-line); background: transparent;
+  border-radius: var(--r-panel); corner-shape: var(--corner-lg); border: var(--hairline-w) solid var(--line); background: transparent;
   transition: background-color var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out); }
-.machine-guest:hover { background: var(--rl-hover); }
-.machine-guest[data-on] { border-color: var(--rl-accent); background: color-mix(in srgb, var(--rl-accent) 10%, transparent); }
-.machine-guest-name { font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
-.machine-guest-facts { font-size: 12px; line-height: 1.5; color: var(--rl-text-dim); }
-.machine-guest-size { font: 11px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--rl-text-faint); }
+.machine-guest:hover { background: var(--fill-2); }
+.machine-guest[data-on] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.machine-guest-name { font-size: 13px; font-weight: var(--fw-label); color: var(--ink); }
+.machine-guest-facts { font-size: 12px; line-height: 1.5; color: var(--ink-2); }
+.machine-guest-size { font: 11px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3); }
 .machine-actions { display: flex; gap: 8px; }
 .machine-primary { height: 34px; padding: 0 14px; border: none;
   border-radius: var(--r-sm); corner-shape: var(--corner-sm);
-  background: var(--rl-accent-fill); color: var(--rl-accent-contrast); font-size: 13px; font-weight: var(--fw-label);
+  background: var(--accent-fill); color: var(--on-accent); font-size: 13px; font-weight: var(--fw-label);
   transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
-.machine-primary:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--rl-accent-press); }
+.machine-primary:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--accent-fill-press); }
 .machine-primary:disabled { opacity: 0.6; }
-.machine-bar-meta { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--rl-text-dim); }
+.machine-bar-meta { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
 /* A terminal pane says "Replayed" or "Not running" and otherwise says nothing — same quiet register
    as the machine's state word, and deliberately the same size and colour as it. */
-.terminal-bar-meta { font-size: 12px; color: var(--rl-text-dim); }
-.machine-bar-size { font: 11px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--rl-text-faint); }
+.terminal-bar-meta { font-size: 12px; color: var(--ink-2); }
+.machine-bar-size { font: 11px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3); }

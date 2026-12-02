@@ -24,8 +24,8 @@ const QUICK_CHAT_BAR = { height: Number(/QUICK_CHAT_BAR = \{ width: \d+, height:
 
 /** The panel's ground's opacity for a face, read from its rule. */
 function groundAlpha(mode: Mode): number {
-  const light = /:root\[data-surface="quick-chat"\]\[data-mode="light"\] \{ --panel-ground: color-mix\(in srgb, var\(--surface\) (\d+)%, transparent\); \}/.exec(styles);
-  const dark = /:root\[data-surface="quick-chat"\] \{[^}]*--panel-ground: color-mix\(in srgb, var\(--surface\) (\d+)%, transparent\);/.exec(styles);
+  const light = /:root\[data-surface="quick-chat"\]\[data-mode="light"\] \{ --panel-ground: color-mix\(in srgb, var\(--prompter-ground\) (\d+)%, transparent\); \}/.exec(styles);
+  const dark = /:root\[data-surface="quick-chat"\] \{[^}]*--panel-ground: color-mix\(in srgb, var\(--prompter-ground\) (\d+)%, transparent\);/.exec(styles);
   const rule = mode === "light" ? light ?? dark : dark;
   if (!rule) throw new Error("no ground for the quick chat panel in styles.css");
   return Number(rule[1]) / 100;
@@ -49,7 +49,7 @@ function misses(alphaFor: (mode: Mode) => number) {
   const out: { face: string; behind: string; ratio: number }[] = [];
   for (const t of THEMES) for (const mode of themeModes(t.name)) {
     const vars = deriveVars(seedFor(t.name, mode, {}) ?? REALM_SEED[mode], mode) as Record<string, string>;
-    const surface = parseOklch(vars["--surface"]!);
+    const surface = parseOklch(vars["--prompter-ground"]!);
     for (const behind of [0, 1] as const) {
       const r = ratio(parseOklch(vars["--ink"]!), over(surface, behind, alphaFor(mode)));
       if (r < CONTRAST_FLOOR.ink) out.push({ face: `${t.name}/${mode}`, behind: behind ? "white" : "black", ratio: +r.toFixed(2) });
@@ -77,7 +77,7 @@ describe("the quick chat panel's ground", () => {
   it("lays no fill in Glass where the material is cut under the shapes, and Plain's ground where it is not", () => {
     expect(rule(':root[data-surface="quick-chat"][data-glass][data-panel-material]')).toContain("--panel-ground: transparent;");
     expect(rule(':root[data-surface="quick-chat"][data-glass]')).not.toContain("--panel-ground");
-    expect(styles).toMatch(/@media \(prefers-reduced-transparency: reduce\) \{\s*:root\[data-surface="quick-chat"\] \{ --panel-ground: var\(--surface\); \}/);
+    expect(styles).toMatch(/@media \(prefers-reduced-transparency: reduce\) \{\s*:root\[data-surface="quick-chat"\] \{ --panel-ground: var\(--prompter-ground\); \}/);
   });
 
   it("puts the answer and the toolbar on the same ground as the bar", () => {

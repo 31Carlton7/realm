@@ -25,14 +25,14 @@ import type { UsageBucketKind } from "@realm/contracts";
 export const seriesColor = (i: number): string => `var(--series-${Math.min(8, Math.max(1, i + 1))})`;
 
 /** A value may be null — nobody reported it — and is then drawn as nothing, never as a zero. */
-export type StackSeries = { key: string; label: string; colorIndex: number; values: readonly (number | null)[] };
+export type StackSeries = { key: string; label: string; colorIndex: number; color?: string; fill?: string; values: readonly (number | null)[] };
 
 /** What the x axis reads: Usage's bucket starts, named by `bucketLabel`, or labels a writer chose (a
  *  chart block's), whose width nothing bounds — so they are spaced by their own length. */
 type XAxis = { buckets: number[]; bucketKind: UsageBucketKind } | { labels: readonly string[] };
 const xLabels = (x: XAxis): readonly string[] => ("labels" in x ? x.labels : x.buckets.map((b) => bucketLabel(b, x.bucketKind)));
 
-type TooltipRow = { label: string; value: string; colorIndex: number };
+type TooltipRow = { label: string; value: string; colorIndex: number; color?: string };
 type Tip = { x: number; y: number; title: string; rows: TooltipRow[]; total?: string } | null;
 
 /** The floating readout. Values lead and labels follow — the reader already has the series and wants
@@ -46,7 +46,7 @@ function Tooltip({ tip, width }: { tip: NonNullable<Tip>; width: number }) {
       <div className="chart-tip-title">{tip.title}</div>
       {tip.rows.map((r) => (
         <div className="chart-tip-row" key={r.label}>
-          <span className="chart-tip-key" style={{ background: seriesColor(r.colorIndex) }} />
+          <span className="chart-tip-key" style={{ background: r.color ?? seriesColor(r.colorIndex) }} />
           <span className="chart-tip-val">{r.value}</span>
           <span className="chart-tip-label">{r.label}</span>
         </div>
@@ -136,7 +136,7 @@ export function StackedColumns({ series, format, tickFormat = format, label, des
     if (i < 0 || i >= n) return;
     setActive(i);
     const rows = series
-      .map((s) => ({ label: s.label, value: format(s.values[i] ?? 0), colorIndex: s.colorIndex, raw: s.values[i] ?? 0 }))
+      .map((s) => ({ label: s.label, value: format(s.values[i] ?? 0), colorIndex: s.colorIndex, color: s.color, raw: s.values[i] ?? 0 }))
       // One tooltip, every series — but a series that contributed nothing to THIS column is noise,
       // not information, and on a 7-series chart it is most of the readout.
       .filter((r) => r.raw > 0)
@@ -144,7 +144,7 @@ export function StackedColumns({ series, format, tickFormat = format, label, des
     setTip({
       x: slotCenter(i, slot, box.padLeft), y: box.padTop + h / 2,
       title: xs[i]!,
-      rows: rows.map(({ label: l, value, colorIndex }) => ({ label: l, value, colorIndex })),
+      rows: rows.map(({ label: l, value, colorIndex, color }) => ({ label: l, value, colorIndex, color })),
       total: format(sums[i] ?? 0),
     });
   };
@@ -191,7 +191,7 @@ export function StackedColumns({ series, format, tickFormat = format, label, des
                 <rect
                   key={series[si]!.key} className="chart-bar"
                   x={cx - bar / 2} y={box.padTop + seg.y} width={bar} height={seg.height}
-                  fill={seriesColor(series[si]!.colorIndex)}
+                  fill={series[si]!.fill ?? seriesColor(series[si]!.colorIndex)}
                   // Rounded at the data end only, and only on the topmost drawn segment: a radius on
                   // an interior segment would round a join that is not an end.
                   rx={si === segs.length - 1 || segs.slice(si + 1).every((s) => s.height <= 0) ? Math.min(4, bar / 2) : 0}
@@ -359,7 +359,7 @@ export function LineChart({ labels, series, format, tickFormat = format, label, 
  */
 export function BreakdownBars({ rows, format, label }: {
   /** A null value is one nobody reported: its row stays, with an empty track and no number. */
-  rows: { key: string; label: string; colorIndex: number; value: number | null; caption: string }[];
+  rows: { key: string; label: string; colorIndex: number; color?: string; value: number | null; caption: string }[];
   format: (n: number) => string;
   label: string;
 }) {
@@ -371,7 +371,7 @@ export function BreakdownBars({ rows, format, label }: {
         <li className="bd-bar-row" key={r.key}>
           <span className="bd-bar-label" title={r.label}>{r.label}</span>
           <span className="bd-bar-track">
-            <span className="bd-bar-fill" style={{ width: `${max > 0 ? ((r.value ?? 0) / max) * 100 : 0}%`, background: seriesColor(r.colorIndex) }} />
+            <span className="bd-bar-fill" style={{ width: `${max > 0 ? ((r.value ?? 0) / max) * 100 : 0}%`, background: r.color ?? seriesColor(r.colorIndex) }} />
           </span>
           {/* The value rides OUTSIDE the bar, always. Inside, it would need measuring against every
               bar's rendered width and would be clipped on the short ones — and a cropped number is
@@ -429,12 +429,12 @@ export function BudgetMeter({ spent, budget, projected }: { spent: number; budge
  * channel anyone should be made to rely on — and mirrored in shape to the mark it stands for (a rect
  * for the bars these charts draw).
  */
-export function Legend({ series }: { series: { key: string; label: string; colorIndex: number }[] }) {
+export function Legend({ series }: { series: { key: string; label: string; colorIndex: number; color?: string }[] }) {
   if (series.length < 2) return null;
   return (
     <ul className="chart-legend">
       {series.map((s) => (
-        <li key={s.key}><span className="chart-legend-swatch" style={{ background: seriesColor(s.colorIndex) }} />{s.label}</li>
+        <li key={s.key}><span className="chart-legend-swatch" style={{ background: s.color ?? seriesColor(s.colorIndex) }} />{s.label}</li>
       ))}
     </ul>
   );

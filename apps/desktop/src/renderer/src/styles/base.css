@@ -1,13 +1,3 @@
-/* Realm — Beautiful UI skin over the Ara structure (Plan 9 W1). The BUI token ramps live in
-   theme/tokens.css (`--page/--canvas/--surface`, the ink ramp, `--line`, `--accent`, semantic
-   colors, the shadow stacks), themed dark-first and flipped by `data-mode` on :root. This file
-   keeps Ara's STRUCTURE — layout, hero prompter, translucent sidebar, pane system — and re-skins
-   every component through the BRIDGE below: each legacy `--rl-*` token is redefined in terms of a
-   BUI token, so the whole app changes skin in one place and nothing is ever half-themed.
-   Shadow still means floating — detached surfaces (menus, palette, sheets, composer, banners)
-   wear `var(--shadow-float)`; nothing resting casts one. The space colour survives
-   only as --rl-space (space dot + strip glyph), the one token still written at runtime by
-   applyTheme() alongside `data-mode`. */
 /* Bundled mono face (V-X4, spec §A3): JetBrains Mono, © JetBrains — licensed under the SIL Open Font
    License 1.1, which permits bundling and redistribution with software (attribution kept here; the
    font files are unmodified originals from github.com/JetBrains/JetBrainsMono). */
@@ -63,31 +53,7 @@
   font-weight: 100 900; font-style: italic; font-display: swap;
 }
 
-/* ═══ THE BRIDGE (Plan 9 W1) ══════════════════════════════════════════════════
-   Every legacy `--rl-*` token, redefined in terms of the BUI ramps from
-   theme/tokens.css. The BUI variables flip themselves on `data-mode`, so one
-   mapping serves both themes unless noted (per-mode overrides sit in the
-   `:root[data-mode="light"]` block that follows). applyTheme() writes ONLY
-   `--rl-space` and `data-mode` now — everything else is static CSS truth. */
 :root {
-  /* accent: BUI's blue condiment replaces the ink accent — focus rings, active ticks, links, carets,
-     progress all take --accent. A control FILLED with it that carries a word or a mark — primary
-     buttons, send, a checked box — takes --rl-accent-fill instead, the accent solved for its label
-     (packages/ui/src/accent-fill.ts): white on Realm's own blue read 2.9 : 1, on the fill 5.0. */
-  --rl-accent: var(--accent);                    /* BUI --accent */
-  --rl-accent-contrast: oklch(1 0 0);            /* the label on --rl-accent-fill; a theme may make it dark */
-  --rl-accent-fill: var(--accent-fill);
-  /* Hover and press move the fill AWAY from its label — deeper under white, brighter under a dark
-     label — so neither state reads worse than rest. Under white that is the AppKit default button's
-     press: darker, the control pushed into the page. */
-  --rl-accent-fill-hover: var(--accent-fill-hover);
-  --rl-accent-press: var(--accent-fill-press);
-  /* The destructive fill, the same treatment in red: white on Realm's dark red read 3.4 : 1. */
-  --rl-danger-contrast: oklch(1 0 0);
-  --rl-danger-fill: var(--danger-fill);
-  --rl-danger-fill-hover: var(--danger-fill-hover);
-  --rl-danger-press: var(--danger-fill-press);
-  --rl-space: #7c6cff;                           /* runtime: applyTheme() overwrites per space */
   /* type (Ara §1 revised): Inter is the UI face (BUI layout.tsx stacks); JetBrains Mono
      survives in terminals, diffs, code and kbd. */
   --font-ui: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -98,33 +64,6 @@
   --font-content: var(--font-ui);
   --ui-text-scale: 1;
   --code-text-scale: 1;
-  /* surface ladder: frame → panel → raised keeps its meaning, stepped on BUI's ramp */
-  --rl-frame: var(--page);                       /* BUI --page: window ground + sunken wells */
-  --rl-panel: var(--canvas);                     /* BUI --canvas: the working ground */
-  --rl-raised: var(--surface);                   /* BUI --surface: cards, menus, sheets, composer */
-  /* --rl-frame's step where the ground is --rl-raised rather than the canvas: a card set INTO a
-     raised surface (the Files dock's cards), and the same card under the pointer. Dark's frame step
-     already reads there; light's does not, so the light face sets its own pair below. */
-  --rl-frame-raised: var(--page);
-  --rl-frame-raised-hover: var(--rl-hover);
-  /* A card in Codex's grammar, measured off its window: a step ABOVE the ground it stands on — where
-     --rl-frame is a well below it. An overlay rather than a colour, because the ground under a page is
-     the pane's translucent canvas: the card has to lift whatever that came to, on any desktop.
-     The fill is the boundary, and nothing is drawn round it. Codex rings its card a rung lighter than
-     both sides (page 41, card 47, rim 57); here a rim like that measured +12 levels over a card that
-     stood +9 over the ground and read as a border fighting the card (the owner, 10-18), and softened
-     to +4 it still read as one (10-19: "I don't like having borders"). The card's lift (`--card-lift`)
-     is what it has instead. A divider between a card's rows, or the edge of a field
-     written on one, is a line and keeps the line's weight (`--rl-line`). The light face sets its own
-     pair below — a white card on the grey ground. */
-  --rl-card: var(--overlay-lighten-100);
-  --rl-card-hover: var(--overlay-lighten-200);
-  /* A file's tile, which Codex raises further than a settings card — its tiles are sixteen levels
-     over the page where its cards are six — because a tile is an object you pick up, not a group of
-     controls you read. */
-  --rl-tile: var(--overlay-lighten-200);
-  --rl-tile-hover: var(--overlay-lighten-300);
-  --rl-tile-press: var(--overlay-lighten-400);
   /* What an OBJECT rests on — a file's tile and its square in a row, a saved turn, a file on a message
      or in the prompter, and the device's toolbar: one surface for all of them (the owner, 10-05, of
      the toolbar: "That should be the shadow and border used for any library item"), and since 10-19
@@ -135,42 +74,10 @@
   /* …and the lift as a filter, for a surface the worklet paints inside a clip of its own (the
      prompter's file well), where a box-shadow would trace the square border box. */
   --rl-object-lift-filter: var(--shadow-card-lift-filter);
-  /* borders: BUI hairlines are solid and crisp, not alpha — hairline = line now */
-  --rl-line: var(--line);                        /* BUI --line */
-  --rl-line-strong: var(--line-strong);          /* BUI --line-strong */
-  --rl-divider: var(--divider);                  /* BUI --divider: the pane seam, at rest */
-  --rl-divider-hover: var(--divider-hover);      /* BUI --divider-hover: and under the pointer */
-  --rl-hairline: var(--line);                    /* BUI --line (the old 75% alpha derivation is gone) */
-  /* translucent interaction fills: kept alpha (BUI's opaque --hover only reads on its own
-     ground; these land on every surface incl. the translucent sidebar). Light overrides below. */
-  --rl-hover: oklch(1 0 0 / 0.06);
-  --rl-active: oklch(1 0 0 / 0.09);
   /* The edge on a picture — an image in prose, a page, a thumbnail, an avatar: white on dark and
      black on light, inside the picture, so a screenshot on a ground of its own tone still has an
      edge. */
   --picture-outline: oklch(1 0 0 / 0.1);
-  /* ink ramp */
-  --rl-text-bright: var(--ink);                  /* BUI --ink */
-  --rl-text-dim: var(--ink-2);                   /* BUI --ink-2 */
-  --rl-text-faint: var(--ink-3);                 /* BUI --ink-3 */
-  /* semantic: colour stays a condiment — state only, never chrome */
-  --rl-danger: var(--red);                       /* BUI --red */
-  --rl-success: var(--green);                    /* BUI --green */
-  --rl-warning: var(--orange);                   /* BUI --orange */
-  /* A ground that stays dark in both modes, for what is shown as somebody else's output: a machine's
-     letterboxed screen and a command's output in the transcript. Not a terminal's — a terminal paints
-     no ground of its own and shows the pane's (`.terminal-pane`). The session pane's own colour in
-     dark mode rather than a fixed grey, so it follows a themed palette instead of reading as a
-     different app beside the pane. */
-  --rl-terminal-bg: var(--rl-panel);
-  /* ...and the quiet ink drawn ON it, which is white in both app modes for the same reason the ground
-     is dark in both. Named rather than written as a literal because a bare rgba(255,255,255,.32) in a
-     stylesheet reads as a light-mode bug to anyone sweeping for them — it has been mistaken for one. */
-  --rl-terminal-ink-dim: oklch(1 0 0 / 0.32);
-  /* Chrome drawn over an attached PICTURE rather than over the theme: it has to stay legible on
-     whatever the user attached, so it does not flip either. */
-  --rl-on-media: oklch(1 0 0);
-  --rl-edge: var(--shadow-hairline);             /* BUI --shadow-hairline (0 0 0 1px line) */
   --hit-min: 40px;                               /* the smallest desktop press target (design.md) */
   /* The column's resting width. The shell overwrites this with the user's own number (see
      sidebar-width.ts, which ships the same default); what is declared here is what a renderer that
@@ -214,33 +121,8 @@
   --fw-medium: calc(450 + var(--fw-shift)); --fw-label: calc(500 + var(--fw-shift));
   --fw-title: calc(560 + var(--fw-shift)); --fw-strong: calc(600 + var(--fw-shift));
 }
-/* The per-mode residue: the tokens whose dark/light values do not flow from a BUI var. */
 :root[data-mode="light"] {
-  --rl-hover: oklch(0 0 0 / 0.05);
-  --rl-active: oklch(0 0 0 / 0.07);
   --picture-outline: oklch(0 0 0 / 0.1);
-  /* A card set into the raised surface. On this face --surface is white and --page one rung under
-     it, which measured 1.04:1 — a card with no edge — so the value is set by measurement rather
-     than by rung: 1.16:1 on white against dark's 1.15, with the --inset field inside the card and
-     the well inside that each keeping dark's 1.09 step. No BUI rung sits there: --canvas comes to
-     1.12, and --hover-2 is an interaction state. The hover goes one step deeper again, so the card
-     still answers the pointer at least as clearly as it did on the paler fill. */
-  --rl-frame-raised: oklch(0.95 0.002 247.85);
-  --rl-frame-raised-hover: oklch(0.915 0.003 247.86);
-  /* A card is its fill and nothing else (11-15), and this face's paper is white or a hair under it,
-     so a white card had no step left to stand on and read only by its lift. It goes the other way: a
-     step UNDER the paper, toward the ink, as grey grouped boxes sit on a light window (System
-     Settings). 7% of the ink measured 239 on Codex's 255 paper, live: 1.15:1, the dark card's step. Of
-     the paper and the ink rather than a fixed grey, so a tinted light theme keeps its hue. The hover
-     goes one step deeper, and an object's tile shares the card's fill and keeps its own lift. */
-  --rl-card: color-mix(in srgb, var(--canvas) 93%, var(--ink));
-  --rl-card-hover: color-mix(in srgb, var(--canvas) 89%, var(--ink));
-  --rl-tile: var(--rl-card);
-  --rl-tile-hover: var(--rl-card-hover);
-  --rl-tile-press: color-mix(in srgb, var(--canvas) 86%, var(--ink));
-  /* Dark on the light face too: a guest machine's desktop is arbitrary, and a near-white surround
-     would fight it. */
-  --rl-terminal-bg: #1c1d1f;
 }
 * { box-sizing: border-box; }
 /* A window-drag region is the box a rule names, and none of what it holds. Electron 45's Chromium made
@@ -261,7 +143,7 @@
 /* 14/20 rather than 14/1.5: tembo pairs every type step with an explicit line
    height, and 21px line boxes are what left Realm's chrome sitting a hair
    looser than the references it gets measured against. */
-html, body, #root { height: 100%; margin: 0; color: var(--rl-text-bright); font: var(--fw-body) 14px/20px var(--font-ui); -webkit-font-smoothing: antialiased; }
+html, body, #root { height: 100%; margin: 0; color: var(--ink); font: var(--fw-body) 14px/20px var(--font-ui); -webkit-font-smoothing: antialiased; }
 /* §5 vibrancy: html/body/#root/.app stay transparent so the macOS material shows through the
    sidebar column; .main (and every pane) paints opaque --rl-panel, so text there renders on a solid
    ground. On non-mac the BrowserWindow keeps its opaque backgroundColor and this composes to the
@@ -313,7 +195,7 @@ body { -webkit-user-select: none; user-select: none; }
 button:disabled { cursor: default; opacity: .45; }
 input, select, textarea { font: inherit; color: inherit; }
 kbd { font: 11px var(--font-mono); }
-.muted { color: var(--rl-text-dim); }
+.muted { color: var(--ink-2); }
 /* The two small steps of tembo's type scale, each with the tracking that step
    asks for. Tracking is a function of SIZE, so it cannot simply be inherited
    from body: small text wants roughly twice the negative tracking body does. */
@@ -351,10 +233,11 @@ kbd { font: 11px var(--font-mono); }
   --accent-tint-drained: color(from var(--accent-tint) xyz-d65 calc(y * 0.9505) y calc(y * 1.089) / alpha);
 }
 :root[data-window-inactive] body {
-  --accent: var(--accent-drained); --rl-accent: var(--accent-drained);
+  --accent: var(--accent-drained);
   --accent-tint: var(--accent-tint-drained);
-  --rl-accent-fill: var(--accent-fill-drained); --rl-accent-fill-hover: var(--accent-fill-hover-drained);
-  --rl-accent-press: var(--accent-fill-press-drained);
+  --accent-fill: var(--accent-fill-drained);
+  --accent-fill-hover: var(--accent-fill-hover-drained);
+  --accent-fill-press: var(--accent-fill-press-drained);
 }
 /* xterm paints selection via its own layer and ignores native ::selection, so terminals are unaffected. */
-.panel ::selection { background: color-mix(in srgb, var(--rl-accent) 18%, transparent); }
+.panel ::selection { background: var(--accent-tint); }
