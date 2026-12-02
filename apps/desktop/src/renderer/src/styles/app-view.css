@@ -1,0 +1,38 @@
+/* ── App pane (viewer) ─────────────────────────────────────────────────────
+   A quiet app Realm runs hidden, as a picture: the machine screen's arrangement for an `<img>` on the
+   viewer's MJPEG stream. The ground is a tint of the ink rather than a fill, so the pane's own
+   translucency shows through it as it does under a table or a code block. */
+.viewer-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.viewer-screen { position: relative; flex: 1; min-width: 0; min-height: 0; display: grid; place-items: center;
+  margin: var(--sidebar-inset); padding: 12px; overflow: hidden; outline: none;
+  border-radius: var(--r-squircle-screen); corner-shape: squircle; background: var(--stripe); }
+/* Sized to the picture once its first frame says how big that is (`fitPicture`), so it wears the
+   one-device-pixel outline every screenshot does and the focus ring goes round the app, not the box.
+   `contain` holds the picture whole for the moment before that. Hidden until its first frame, then
+   in on a fade, so a pane never shows a broken image or a black one while it connects. */
+.viewer-picture { grid-area: 1 / 1; display: block; width: 100%; height: 100%; object-fit: contain; opacity: 0;
+  box-shadow: var(--shadow-hairline); transition: opacity var(--dur-slow) var(--ease-fade);
+  -webkit-user-drag: none; user-select: none; }
+.viewer-screen[data-live] .viewer-picture { opacity: 1; }
+.viewer-screen:focus-visible .viewer-picture { box-shadow: var(--shadow-hairline), 0 0 0 2px var(--rl-accent); }
+.viewer-status { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: center; gap: 10px;
+  font-size: 13px; color: var(--rl-text-dim); text-align: center; animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
+.viewer-again, .viewer-run { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: none;
+  border-radius: calc(32px * var(--sq-ratio-ctl)); corner-shape: squircle; background: var(--stripe);
+  color: var(--rl-text-bright); font-size: 13px; font-weight: var(--fw-label);
+  transition: background-color var(--dur-hover) ease; }
+.viewer-again:hover, .viewer-run:hover:not(:disabled) { background: var(--rl-hover); }
+.viewer-run { align-self: flex-start; }
+.viewer-run:disabled { color: var(--rl-text-dim); }
+.viewer-body { flex: 1; min-height: 0; overflow-y: auto; display: grid; place-items: center; padding: 24px; --fade-h: 24px; --fade-top-h: 24px; }
+.viewer-choose { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 380px; animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
+.viewer-title { margin: 0; font-size: 18px; font-weight: var(--fw-title); letter-spacing: -0.01em; color: var(--rl-text-bright); }
+.viewer-hint, .viewer-empty, .viewer-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--rl-text-dim); text-wrap: pretty; }
+/* Two lines each, so cards: a tint, no edge. */
+.viewer-apps { display: flex; flex-direction: column; gap: 6px; }
+.viewer-app { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; text-align: left; border: none;
+  border-radius: var(--r-panel); background: var(--stripe); transition: background-color var(--dur-hover) ease; }
+.viewer-app:hover { background: var(--rl-hover); }
+.viewer-app-name { font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
+.viewer-app-pid { font: 12px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--rl-text-dim); }
+

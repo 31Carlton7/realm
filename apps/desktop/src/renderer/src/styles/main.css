@@ -1,0 +1,335 @@
+/* ── Main: full-bleed pane host (no topbar; pane headers carry the window drag) ── */
+/* ONE translucent sheet for the whole pane area, painted once — by the window's frame, below the head
+   row's chrome — and nowhere else.
+   The window is transparent-backed over the macOS material (main/index.ts), and this is the layer
+   that decides how much of it the reader sees. It has to be exactly one layer: `.panel` and
+   `.session-pane` used to paint the same ground each, and three stacked copies of a 78% fill
+   compose to 99% — the material would be there in the token and absent on the screen. So the panes
+   below are transparent and this sheet is continuous under all of them, which is also what keeps a
+   split from showing its seams as a change of tone. */
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; } /* its grounds: the frame, above */
+.panehost { flex: 1; min-height: 0; display: flex; -webkit-app-region: no-drag; }
+.panehost > * { flex: 1; min-width: 0; min-height: 0; }
+/* The main panes' place and the side panel beside it (PaneHost). The panes take what the panel leaves;
+   the panel is the full height of the window and its own width — half the host by default, then what
+   its edge was dragged to — and never narrower than its floor (contracts/view.ts). Put away or
+   stepping aside for room it stays mounted and is not drawn, and the panes take the width. */
+.view-main { display: flex; }
+.view-main > * { flex: 1; min-width: 0; min-height: 0; }
+.panehost > .view-panel { flex: none; display: flex; position: relative; }
+.view-panel > .panel { flex: 1; min-width: 0; }
+.view-panel[hidden] { display: none; }
+/* Its full view (⌥⌘B, ⌘⇧F in it) takes the panes' place too. */
+.panehost > .view-panel[data-full] { flex: 1; width: auto; }
+/* An inline-size container: the pane's own chrome (its bar, and every pane that queries below) sizes
+   itself against the LEAF it fills, not the window — a pane can be a tenth of the host. */
+.panel { position: relative; display: flex; flex-direction: column; height: 100%; min-width: 0;
+  background: transparent; overflow: hidden; container-type: inline-size; }
+/* 16px left rail, aligned with the transcript and composer (V-S2).
+
+   NO bottom seam. The line that used to be here was justified as a scroll seam — "content scrolls
+   beneath it" — and that was simply not true of this element: the bar is `flex: none` above the
+   pane's body, they are siblings, and every scroller inside the body clips at its OWN top edge.
+   Nothing has ever passed under it. What the line actually did was rule a horizontal stripe across
+   the top of every pane in every split, which is most of what made the app read as gridded.
+
+   What still separates a pane from what is around it is unchanged and load-bearing: `.resize-handle`
+   between panes, and the line between the sidebar and .main. Those are boundaries between surfaces. This
+   was a boundary inside one. */
+.panel-bar { flex: none; display: flex; align-items: center; gap: 8px; height: var(--frame-top); padding: 0 12px 0 16px; font-size: 14px; -webkit-app-region: drag; }
+.panel-bar button, .panel-bar input { -webkit-app-region: no-drag; }
+/* An empty pane's bar: the same strip, with nothing in it but the trash pushed to the trailing edge.
+   `.panel-actions` carries no `margin-left: auto` of its own — it never needed one, because on a
+   populated bar the title before it takes the slack. There is no title here. */
+.panel-bar-empty .panel-actions { margin-left: auto; }
+/* Focused-pane mark (§5): the header icon lifted to ink, and the title brightened. */
+/* Focused pane: the title brightens instead of underlining — the ink bar read as decoration
+   (and as a permanent oddity with a single pane), but focus must stay legible in a split. */
+.panel .panel-title { color: var(--rl-text-dim); }
+.panel[data-focused] .panel-title { color: var(--rl-text-bright); }
+.panel[data-focused] .panel-icon { color: var(--rl-accent); }
+/* A focused EMPTY leaf has no header to underline — the pane itself takes an accent top rule. */
+.panel[data-focused][data-empty] { box-shadow: inset 0 2px 0 var(--rl-accent); }
+.panel-icon { color: var(--rl-text-dim); display: grid; place-items: center; }
+.panel-title { font-weight: var(--fw-label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* Click-to-rename affordance (spec §A2): the title is a quiet button. */
+button.panel-title { text-align: left; padding: 2px 6px; margin-left: -6px; border-radius: var(--r-chip); }
+button.panel-title:hover { background: var(--rl-hover); }
+.panel-rename { display: flex; min-width: 120px; max-width: 280px; }
+/* A session's breadcrumb (Plan 27): the space it works in, its icon in the space's colour and its
+   name, then the title. The title is the unbounded part and takes the slack; the space's name keeps a
+   short cap, and a narrow pane gives up the name before anything of the title. The separator's margin
+   pays back the crumb's own padding, so "›" sits evenly between the two words. */
+.panel-crumb { flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 6px; margin-left: -6px;
+  border-radius: var(--r-chip); font-weight: var(--fw-label); color: var(--rl-text-dim); }
+.panel-crumb:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+.panel-crumb-icon { flex: none; display: grid; place-items: center; }
+.panel-crumb-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-crumb-sep { flex: none; margin-left: -6px; color: var(--rl-text-faint); }
+@container (max-width: 380px) { .panel-crumb-name, .panel-crumb-sep { display: none; } }
+/* A side pane's tab strip, in the title's place (PaneTabs). The strip takes the bar's slack and
+   scrolls sideways past it; each tab gives up width before it gives up its name's first letters.
+   The "+" rides at the end of the tabs, not at the bar's far edge, and stays put while they scroll:
+   it sits outside the scroller, which is the only way a control beside scrolled content stays whole. */
+.pane-strip { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; margin-left: -6px; }
+.pane-tabs { display: flex; align-items: center; gap: 2px; flex: 0 1 auto; min-width: 0;
+  overflow-x: auto; scrollbar-width: none; }
+/* Its ends dissolve where it scrolls (`ScrollFadesX`), and the dissolve's own rule hands a scroller
+   its bar back on a Mac that draws classic ones — under a 28px row of tabs that bar would be the
+   tallest thing in the bar. The strip keeps none either way. */
+:root:not([data-overlay-scrollbars]) .pane-tabs[data-dissolve-x] { scrollbar-width: none; }
+/* The same for every other strip that keeps no bar — the documents pane's open files, a page's rail
+   lying down in a narrow pane (and a skill's contents, which keep none standing up either), the
+   activity calendar: the dissolve hands each its bar back, and each already says it runs on by fading. */
+:root:not([data-overlay-scrollbars]) :is(.documents-tabs, .page-rail, .cal-scroll):is([data-dissolve], [data-dissolve-x]) { scrollbar-width: none; }
+.pane-tabs-add { flex: none; color: var(--rl-text-faint); }
+.pane-tabs-add[aria-expanded="true"] { background: var(--rl-hover); color: var(--rl-text-bright); }
+/* A width rather than a flex basis: the strip is sized from its tabs now that the "+" follows them, and
+   a basis is not what a flex container's own size is measured from — every tab came out at the width
+   of its words, and a seven-letter name ran to an ellipsis in a pane with room for four of them.
+   The floor is the glyph: a tab gives up its title before the strip scrolls. At an 88px floor a
+   strip of tabs ran past the bar and scrolled its first one under the dissolve as a bare "…". The tab
+   showing keeps room for its close and the start of its name. */
+.pane-tab { --tab-pad: 8px; --tab-close: 22px; --tab-close-in: 3px; position: relative; container-type: inline-size;
+  display: flex; align-items: center; flex: 0 1 auto; width: 180px; min-width: calc(var(--tab-pad) * 2 + 14px); height: 28px;
+  border-radius: var(--r-chip); transition: background-color var(--dur-hover) var(--ease-out-strong); }
+.pane-tab:hover { background: var(--rl-hover); }
+.pane-tab[data-active] { min-width: 88px; background: var(--hover-2); }
+/* Where a dragged tab will land: before this one, or — the pointer on its far half — after it. */
+.pane-tab[data-over] { box-shadow: inset 2px 0 0 var(--rl-accent); }
+.pane-tab[data-over="after"] { box-shadow: inset -2px 0 0 var(--rl-accent); }
+/* Between one session's run of tabs and the next, while several share the strip: a hairline, the
+   strip's own boundary, at the height of a tab's label rather than the bar's. */
+.pane-tab-run { flex: none; align-self: center; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--rl-line-strong); }
+/* The close lies over the tab's end rather than beside the title (`.pane-tab-close`), so a tab that is
+   not showing spends no width on a control it shows only under the pointer. The tab showing keeps its
+   close, and its title stops short of it. */
+.pane-tab-label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; padding: 0 var(--tab-pad);
+  font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-dim); text-align: left; }
+.pane-tab[data-active] .pane-tab-label { padding-right: calc(var(--tab-close) + var(--tab-close-in) * 2); }
+/* Under the pointer, a hidden tab's close arrives over the end of its title, which fades out beneath
+   it rather than running under a button. */
+.pane-tab:not([data-active]):is(:hover, :focus-within) .pane-tab-label {
+  mask-image: linear-gradient(to left, transparent calc(var(--tab-close) + var(--tab-close-in)), #000 calc(var(--tab-close) + var(--tab-close-in) + 12px)); }
+/* Selection is the fill; focus is the ink, as a single pane's title brightens when its pane has the
+   keyboard. The glyph follows the words: colour in a strip of tabs is an agent's, on its tile, and an
+   accent glyph on the tab showing read as one more of them. */
+.panel[data-focused] .pane-tab[data-active] .pane-tab-label { color: var(--rl-text-bright); }
+/* The glyph is a column of its own, never a share of the shortfall. Left to the flex default it shrank
+   with the title — an SVG's automatic minimum width is zero, since the UA clips its overflow — so every
+   tab whose title ran to an ellipsis drew a smaller mark, the longer the title the smaller: a
+   documents tab's at 5px wide beside a session's 14. A page's own icon is held the same way (`.page-icon`). */
+.pane-tab-label > svg, .pane-tab-label > .program-mark { flex: none; }
+.pane-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* A peek (W11b): the one tab that goes when the space does. */
+.pane-tab[data-peek] .pane-tab-title { font-style: italic; }
+.pane-tab .pane-tab-close { position: absolute; top: var(--tab-close-in); right: var(--tab-close-in); width: var(--tab-close); --btn-h: var(--tab-close);
+  opacity: 0; transition: opacity var(--dur-hover) var(--ease-out-strong); }
+.pane-tab:hover .pane-tab-close, .pane-tab[data-active] .pane-tab-close, .pane-tab-close:focus-visible { opacity: 1; }
+/* Too narrow for a title, a tab is its glyph, and a close laid over that would be all of it. */
+@container (max-width: 56px) {
+  .pane-tab:not([data-active]) .pane-tab-close { display: none; }
+  .pane-tab:not([data-active]) .pane-tab-label { mask-image: none; }
+}
+.pane-tab-confirm { width: auto; padding: 0 8px; margin-right: var(--tab-close-in); font-size: 12px; white-space: nowrap; }
+/* The close's hit target stops at its tab's edge. The 6px every icon button reaches past itself went
+   3px past the last tab, and a scroller counts that as more of itself: a strip of two tabs that fit
+   measured 3px of slack, enough for its far end to dissolve over nothing. */
+.pane-tab > .icon-btn::after { inset: calc(var(--tab-close-in) * -1); }
+/* A tab's focus ring is drawn INSIDE it. The strip is a scroller exactly one tab tall, so the ring the
+   label drew outside itself lost its top and bottom to the strip's clip and arrived as two accent bars
+   either side of the title. On the tab rather than the label, so it follows the tab's corners. */
+.pane-tab:has(> .pane-tab-label:focus-visible) { outline: 2px solid var(--rl-accent); outline-offset: -2px;
+  animation: rl-focus-ring var(--dur-slow) var(--spring-smooth); }
+.pane-tab-label:focus-visible { outline: none; }
+/* The strip takes drops itself (reorder, join), so the pane's drop zones start under its bar. */
+.panel[data-tabbed] > .drop-overlay { top: 40px; }
+/* Whose a tab of the side panel is, while several sessions' tabs share it: the pane of the session the
+   pointer's tab belongs to — or, with the keyboard in the panel, the one whose tab is showing — wears
+   a quiet ring of the accent, inside its edge. Not focus (the title says that) and not a fill: a cue
+   that arrives with the pointer and fades as it leaves, as a hover does. */
+.panel::after { content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0;
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--rl-accent) 55%, transparent);
+  transition: opacity var(--dur-hover) ease; }
+.panel:is([data-owner-hover], [data-owner-active])::after { opacity: 1; transition: none; }
+
+.panel-rename .rename { height: 24px; }
+.panel-meta { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--rl-text-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.panel-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+/* Narrow bar, in priority order. The title is the pane's identity — in a three-way split it is the
+   only way to tell two sessions apart — and it was the one thing shrinking to nothing while a model
+   label and a back arrow kept their full width. So the per-kind meta goes first (the model and cost
+   are on the composer's own chips anyway), and the actions cluster keeps its place at the right. */
+@container (max-width: 380px) { .panel-meta { display: none; } }
+/* Beside the side panel's tabs, the meta gives way first: the tabs are the data of unbounded length,
+   and four of them sat at their 88px floor ("Do…", "Ag…") while "● not connected" kept 93px. It
+   yields to its words' ellipsis, then to the dot. */
+.pane-strip ~ .panel-meta { flex: 0 1000 auto; min-width: 0; overflow: hidden; }
+.pane-strip ~ .panel-meta > * { min-width: 0; overflow: hidden; }
+.pane-strip ~ .panel-meta :is(span, time):not(.status-dot) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The rung after those two, and the reason it is not a third `@container`: the actions do not
+   disappear, they MOVE — into the ⋯ menu that is already there — and CSS can hide a button but
+   cannot tell the menu which one it hid. So the budget is measured in JS instead
+   (components/pane-bar-fit.ts), against the same width these two rules read, and the constants there
+   are pinned to these numbers by styles.test.ts. What it protects is what they were protecting: the
+   title, which in a split is the only thing telling two sessions apart. */
+/* The summary panel's measuring point, left in the bar whether or not its button is (SessionSummary
+   .tsx). Zero-size and out of the a11y tree: it is a coordinate, not a control. */
+.panel-anchor { width: 0; height: 0; }
+/* Browser panes (W2.3): the header's actions are inline buttons, never a dropdown. The two-step
+   delete confirm swaps the trash icon for a small labelled button in place. */
+.panel-actions .icon-btn.danger:hover { color: var(--rl-danger); }
+.panel-actions .panel-confirm { width: auto; padding: 0 8px; font-size: 12px; font-weight: var(--fw-title); white-space: nowrap; color: var(--rl-danger); }
+.panel-body { flex: 1; min-height: 0; position: relative; display: flex; }
+.pane-slot { flex: 1; min-width: 0; min-height: 0; display: flex; }
+/* A side pane's browser tab behind the one showing: mounted, so its view lives, and out of the flow. */
+.pane-slot[hidden] { display: none; }
+.pane-placeholder { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; gap: 6px; color: var(--rl-text-dim); }
+/* An empty page or pane (`EmptyState`): one glyph, one title, one line, at most one primary, centred
+   in whatever it fills. The glyph stands alone in the quiet ink. It used to sit in a dashed tile, and
+   a dashed frame at rest is an empty state asking to be filled where nothing could be dropped. */
+.empty-state {
+  flex: 1 1 auto; margin: auto; box-sizing: border-box; max-width: 440px; padding: 48px 24px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center;
+}
+.empty-state-mark { flex: none; margin-bottom: 6px; color: var(--rl-text-faint); }
+.empty-state-title { margin: 0; font-size: 18px; line-height: 24px; font-weight: var(--fw-title); color: var(--rl-text-bright); overflow-wrap: anywhere; text-wrap: balance; }
+.empty-state-path { margin: 0; font: 12px var(--font-mono); color: var(--rl-text-dim); overflow-wrap: anywhere; }
+.empty-state-line { margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); text-wrap: balance; overflow-wrap: anywhere; }
+.empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+.empty-state-note { margin: 4px 0 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); text-wrap: balance; }
+.empty-state-note code { font-family: var(--font-mono); font-size: 12px; color: var(--rl-text-bright); }
+/* The divider IS the resize handle: a 1px line whose real hit area is the ::after overhang.
+
+   Its OWN token, not a heavier --line, for the same reason the sidebar seam is its own case (see
+   `.main`'s border-left): this hairline does its work ALONE. Everywhere else a hairline accompanies
+   a change of surface and the change carries most of the boundary — but `.main` and every `.panel`
+   both paint --rl-panel, so between two panes there is no change of surface at all. On --rl-line the
+   whole separation measured 6.6% of full range, and panes read as one continuous wash; the reliable
+   way to see a divider was to put the pointer on it, which is the hover state doing the resting
+   state's job. Measured with `pane-divider-live.mjs`, which is the real check — a stylesheet cannot
+   tell you what 8% white comes to over the ground it lands on.
+
+   Not thicker: 1px is right, and a 2px seam between every pair of panes is the gridded look §3 spent
+   a pass removing. The fix is the alpha, not the width. */
+.resize-handle { flex: 0 0 1px; background: var(--rl-divider); position: relative;
+  /* Above the panels, so the lit line below reads the same on both sides of the seam. Handle i is
+     rendered before panel i, both are positioned, and `.panel` is a stacking context of its own
+     (`container-type` carries layout containment) — so without this the overhang is painted over on
+     its trailing side by whatever the next pane draws, and the highlight comes out 2px beside a
+     terminal and 3px beside a transcript. Ordering among the group's own children only; a pane's
+     internals, `.drop-overlay` included, keep their order inside it. */
+  z-index: 1; }
+.resize-handle::after { content: ""; position: absolute; inset: -3px; }
+/* Still a step under the pointer — the divider is a control, and losing that feedback to raise the
+   resting line would trade one problem for another. It also stays as the fallback: beside a browser
+   pane the lit line below is a renderer paint next to a `WebContentsView`, which composites above
+   the DOM unconditionally, so its overhang is simply not there. The 1px seam is real layout and
+   survives that; the step on it is what still answers the pointer. */
+.resize-handle:hover, .resize-handle[data-resize-handle-active] { background: var(--rl-divider-hover); }
+/* And it LIGHTS — the accent, a little thicker, faded rather than snapped.
+   The thickness is pre-sized and only the opacity moves, for two reasons. A hover fill in this app
+   touches colour and never geometry (§6 motion table), and a divider whose BOX grows is a divider
+   that reflows both panes beside it: every pane in the group would shift a pixel as the pointer
+   crossed the seam, which is the one thing a resize affordance must not do before the drag starts.
+   So the line is always 3px and normally invisible, and what fades is whether you can see it.
+
+   3px, not 2: the seam is 1px and the growth has to be symmetrical about it, or the boundary appears
+   to step sideways under the pointer. This is the HOVER state and does not touch the ruling above —
+   the resting seam is still 1px, and a 2px line between every pair of panes is still the gridded
+   look §3 removed. One divider lights, under the pointer, and only while it is there.
+
+   `data-resize-handle-state` as well as `:hover` because the library sets it from its own hit
+   testing, and it is the state a CDP check can force when `:hover` cannot be driven. */
+.resize-handle::before {
+  content: ""; position: absolute; inset: 0; background: var(--rl-accent);
+  opacity: 0; transition: opacity var(--dur-hover) ease;
+}
+.resize-handle[data-panel-group-direction="horizontal"]::before { inset-inline: -1px; }
+.resize-handle[data-panel-group-direction="vertical"]::before { inset-block: -1px; }
+.resize-handle:hover::before,
+.resize-handle[data-resize-handle-state="hover"]::before,
+.resize-handle[data-resize-handle-active]::before { opacity: 1; }
+/* The side panel's edge (PanelEdge) is the same line and the same light, drawn by the app rather than
+   the split library, and a separator the keyboard can move: its focus is the lit line, as the
+   sidebar's edge's is. */
+.panel-edge { cursor: col-resize; touch-action: none; }
+.panel-edge::before { inset-inline: -1px; }
+.panel-edge[data-resizing]::before, .panel-edge:focus-visible::before { opacity: 1; }
+.panel-edge[data-resizing] { background: var(--rl-divider-hover); }
+.panel-edge:focus-visible { outline: none; }
+:root[data-panel-resizing] * { cursor: col-resize !important; user-select: none !important; }
+
+/* Only ever rendered while a drag is in progress (see PaneHost.tsx), so it's always meant to catch
+   pointer events — no idle "none" state to switch out of. */
+.drop-overlay { position: absolute; inset: 0; z-index: 5; pointer-events: auto; }
+.drop-zone { position: absolute; background: color-mix(in srgb, var(--rl-accent) 18%, transparent);
+  border: 1.5px dashed var(--rl-accent); border-radius: var(--r-ctl); opacity: 0; }
+.drop-zone[data-hot] { opacity: 1; }
+/* An edge a split has no room for lights in the quiet ink, and the pane says why across its middle:
+   a drop there is refused, and what would make room is read before the drop, not after it. */
+.drop-zone[data-refused] { background: color-mix(in srgb, var(--rl-text-faint) 14%, transparent); border-color: var(--rl-text-faint); }
+/* It is about what is under the pointer, so it wears the tooltip's skin (`.tooltip`). */
+.drop-zone-why { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: max-content; max-width: min(280px, calc(100% - 32px));
+  padding: 4px 8px; pointer-events: none; border-radius: var(--r-chip); background: var(--tooltip-bg); color: var(--tooltip-fg);
+  box-shadow: 0 0 0 var(--hairline-w) var(--tooltip-border), var(--shadow-card-lift);
+  font: var(--fw-medium) 12px/16px var(--font-ui); text-align: center; text-wrap: balance; }
+.drop-zone[data-edge="left"] { inset: 6px auto 6px 6px; width: 32%; }
+.drop-zone[data-edge="right"] { inset: 6px 6px 6px auto; width: 32%; }
+.drop-zone[data-edge="top"] { inset: 6px 6px auto 6px; height: 32%; }
+.drop-zone[data-edge="bottom"] { inset: auto 6px 6px 6px; height: 32%; }
+.drop-zone[data-edge="center"] { inset: 34%; }
+
+/* ── App-level pages, over the workspace ──────────────────────────────────
+   Agents, Library, Connections, Notifications, Scheduled tasks, Settings, a space's Overview and a
+   profile. These were layout items: opening one split a pane, zoomed it and left a row in the
+   sidebar, so unzooming afterwards left four pages beside the session you were working in.
+
+   The overlay covers the PANE HOST and nothing else. The sidebar stays reachable on purpose — the
+   rows that open these pages live in it, and a cover that hid them would make the one control this
+   draws the only way out. It takes the window's own ground rather than a card's: this is a screen you
+   are on, not an object floating over one, so it has no inset, no corner and no shadow. ── */
+/* z-index 35, which is UNDER every floating thing in the app and over everything inside the pane
+   host (the tallest of which is the session's usage panel at 30). It was 200 — above the lot — and
+   that quietly broke four things at once, because a page is not a floating object: quick chat opened
+   behind Settings, ⌘K opened behind it, a sheet raised from a page landed under the page that raised
+   it, and any menu portalled out of a page's own body was painted over by that page. A page is a
+   SCREEN — the bottom of the overlay stack, not the top.
+   Laid out INSIDE the panes' column (AppShell's `.main`), over exactly the panes' box, rather than
+   inset from the window by numbers of its own: so while the sidebar opens or closes, the page and its
+   bar are wherever the panes are on every frame. Window-fixed, it jumped to its final edge at the
+   click, and for the length of the motion the panes it covers showed through beside it (reported
+   10-04). `.main` makes no stacking context, so the rung above still ranks it against the window. */
+.page-overlay { position: absolute; z-index: 35; inset: 0;
+  display: flex; flex-direction: column; min-width: 0;
+  /* Clear: the page stands on the panes' own sheet, which `.main` paints under it at Pane
+     translucency, so a page reads on the same ground as a session at every slider value (the owner,
+     11-17). The panes it covers are hidden below, not painted over. */
+  background: none; outline: none;
+  animation: rl-page-in var(--dur-base) var(--ease-out-strong); }
+/* A rise and a fade, not a slide: the page replaces what was there rather than arriving from a
+   direction, and a horizontal move would imply it came from the sidebar it is not part of. */
+@keyframes rl-page-in { from { translate: 0 6px; opacity: 0; } to { translate: 0 0; opacity: 1; } }
+/* One bar, carrying what the overlay IS. The hairline is earned here — the page's own scroller
+   genuinely passes under it. */
+/* No rule under it. The bar holds the page's own name — chrome FOR the page, not a section beside it —
+   and every page below it already opens with its own heading, so the line was a second edge under a
+   title that had one. The same reading that took the divider off `.md-code-head` and the terminal
+   dock's bar. */
+/* The name alone, with no close at its far end (the owner, 10-05: the sidebar is the way back), so
+   the bar is even at both ends rather than tight round a button that is not there. */
+.page-overlay-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: var(--frame-top);
+  padding: 0 14px;
+  /* Clear: the frame's strip runs under it. */
+  background: none;
+  /* The window moves by its top row, and while a page is up this bar IS that row. The pane bars it
+     covers are hidden with the panes, so their drag regions go with them, and without its own the
+     whole band above a page held still except over the sidebar's head (reported 10-04). Anything
+     clickable put in it opts back out, as a pane bar's buttons do. */
+  -webkit-app-region: drag; }
+.page-overlay-bar button { -webkit-app-region: no-drag; }
+.page-overlay-mark { flex: none; color: var(--rl-text-faint); }
+.page-overlay-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-dim); }
+.page-overlay-body { flex: 1; min-height: 0; min-width: 0; display: flex; }
+

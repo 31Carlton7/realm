@@ -1,0 +1,210 @@
+/* ── Motion (§6): the whole easing/duration table, applied app-wide ───────── */
+/* A leaf's item changing IS content entering, not the "pane focus switching" §6 keeps instant — the
+   animation is keyed to item.id in PaneHost, so moving focus between panes never replays it. */
+.panel-body .pane-slot { animation: rl-settle var(--dur-fast) var(--ease-out-strong); }
+/* Not a session's: its slot carries the session's picture, which is the pane's ground, and a slot
+   faded from 0 shows the bare window for the switch's first frames. A session switch is a cut, on a
+   ground that never left. */
+.panel-body .pane-slot:has(> .session-pane) { animation: none; }
+@keyframes rl-settle { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* Menus open the way a Mac menu does: at once, whole, under the pointer. NSMenu has no entrance —
+   it is a list of choices the person already asked for, and the 140ms scale-in it used to wear was
+   the one place a click waited on a picture of the answer. It leaves on a short fade with no travel,
+   which is what NSMenu does after a pick, so the eye sees where the choice went without the menu
+   shrinking back into its trigger. `use-anchored-popover.ts` holds the surface in the DOM for
+   exactly the press rung and marks it `inert`; `pointer-events: none` is the second lock, for the
+   frame between the paint and the attribute. `forwards` matters: without it a timer that lands a
+   frame late flashes the surface back to full opacity on its way out. */
+.menu[data-closing] { animation: rl-fade-out var(--dur-press) var(--ease-fade) forwards; pointer-events: none; }
+/* Popovers are not menus. The model and icon pickers are panels with their own controls inside, and
+   an NSPopover arrives as an object: it grows out of its anchor on a spring that starts from rest,
+   and returns into it. Origin-aware — the component sets transform-origin to the corner the surface
+   grew from. The exit plays the enter backwards on the press rung, so a popover never takes longer
+   to leave than it took to arrive; enter and exit are one decision, which is why these two lists
+   are the same list. */
+.model-picker, .icon-picker { animation: rl-menu-in var(--dur-pop) var(--spring-smooth); }
+@keyframes rl-menu-in { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
+.model-picker[data-closing], .icon-picker[data-closing] {
+  animation: rl-menu-out var(--dur-press) var(--ease-out-strong) forwards; pointer-events: none; }
+@keyframes rl-menu-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.97); } }
+
+/* Sheets (§6): enter 240ms, scale .96 + fade, origin center; the scrim fades on its own at 160ms.
+   One rule for every sheet — W4b's `.sheet.onboarding` carve-out is gone. On the spring, for the
+   reason the popovers are: a surface arriving over the window should gather and settle, not launch. */
+.sheet { animation: rl-sheet-in var(--dur-slow) var(--spring-smooth); }
+@keyframes rl-sheet-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+.sheet-backdrop { animation: rl-fade-in var(--dur-swap) var(--ease-out-strong); }
+@keyframes rl-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Transcript items (§6): 180ms, translateY 6px + fade, NEW items only. Transcript.tsx marks a block
+   with data-enter the first time it is seen after mount and never takes the mark away — so a
+   re-render, a scroll, or coming back to the session cannot replay (or abort) an entrance, and a
+   restored history animates nothing at all. */
+.transcript-col > [data-enter], .tool-group-steps > [data-enter] { animation: rl-msg-in var(--dur-enter) var(--ease-out-strong); }
+@keyframes rl-msg-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* …except for the lines that are the SYSTEM talking: the run receipt, the two seams, an error, the
+   closing summary, the live label while a turn is out. The rule above is tuned for a message the
+   reader is waiting on — a 6px rise on a strong ease-out, which is most of the way through in its
+   first three frames. That curve is honest about arrival for something with weight to land; under a
+   quiet grey line it reads as the text being stamped onto the column, a hard cut with a twitch
+   under it, which is exactly the complaint. These fade instead: no travel at all, over the slow rung
+   and on the one even curve in the table, so a notice nobody asked for appears rather than snaps.
+   Travel is the part to give up rather than the part to slow down — a 240ms rise on a line the eye
+   is not following is a distraction held twice as long, and these lines arrive mid-scroll while the
+   transcript is pinning itself to the bottom, where any movement of their own fights that. */
+.transcript-col > .msg-run[data-enter],
+.transcript-col > .msg-handoff[data-enter],
+.transcript-col > .msg-error[data-enter] { animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
+
+/* Streamed prose, arriving (`arrival-fade.ts`): each run of new text fades in where it lands rather
+   than stamping onto the column a chunk at a time. The system lines' curve and rung, for their
+   reason — this is text appearing, not an object landing, so nothing travels. A one-shot, and kept
+   OUT of the `data-quiet` pause list on purpose: a fade frozen at its first frame is prose left
+   invisible in an unfocused window while the agent talks into it. The span's resting state is fully
+   opaque, so with reduced motion — which removes the animation — what is left is the text. */
+.md-arrival { animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
+
+/* §6 "do NOT animate": the command palette is a 100×/day action (Raycast rule) — it appears and
+   disappears instantly, and neither it nor its scrim may grow an enter animation. Deliberately
+   stated rather than merely omitted, so the absence reads as a decision. */
+/*
+ * The palette opens and closes.
+ *
+ * §6 used to put this on the do-NOT-animate list, and the reasoning was sound as far as it went:
+ * ⌘K is a hundred-times-a-day action and nobody should wait on it. What that reasoning misses is
+ * that the cost of an animation is its DURATION, not its existence — and 110ms in and 90ms out is
+ * under the threshold at which a person reads a delay at all, while being exactly what makes the
+ * palette read as arriving over the app rather than being teleported into it. Raycast, the rule's
+ * own source, animates its palette for the same reason.
+ *
+ * The exit is softer and shorter than the enter, per §6's own rule for exits: 4px of drift rather
+ * than 6, opacity only on the scale. `prefers-reduced-motion` kills both through the global rule.
+ */
+/* --dur-pop, §6's rung for a popover unfolding out of its trigger, and a scale/travel big enough to
+   be SEEN. The first pass ran 100ms at 0.97 and 6px, which is a real animation that reads as the
+   palette simply appearing — under the threshold where the eye registers an arrival at all. The
+   budget was never the problem; the amplitude was. */
+.palette { animation: rl-palette-in var(--dur-pop) var(--ease-out-strong); transform-origin: 50% 0; }
+.palette-backdrop { animation: rl-fade-in var(--dur-pop) var(--ease-out-strong); }
+@keyframes rl-palette-in { from { opacity: 0; scale: 0.94; translate: 0 -14px; } to { opacity: 1; scale: 1; translate: 0 0; } }
+@keyframes rl-fade-in { from { opacity: 0; } to { opacity: 1; } }
+/* Closing. `pointer-events: none` because the palette outlives its own state for 90ms, and a click
+   aimed at what is behind it must not land on a dialog that is already gone as far as the app is
+   concerned. */
+.palette-backdrop[data-closing] { pointer-events: none; animation: rl-fade-out var(--dur-drag) var(--ease-out-strong) forwards; }
+.palette-backdrop[data-closing] .palette { animation: rl-palette-out var(--dur-drag) var(--ease-out-strong) forwards; }
+@keyframes rl-fade-out { to { opacity: 0; } }
+@keyframes rl-palette-out { to { opacity: 0; translate: 0 -4px; } }
+
+/* The overview is the opposite case to the palette above: an occasional, deliberate "show me
+   everything" that covers the window, so it enters on the sheet's own timings rather than snapping. */
+.spaces-overview { animation: rl-sheet-in var(--dur-slow) var(--ease-out-strong); }
+.spaces-backdrop { animation: rl-fade-in var(--dur-swap) var(--ease-out-strong); }
+
+/* Icon swap (§6): a control whose GLYPH carries its state keeps both glyphs in the DOM, stacked in
+   one grid cell, and turns them over with opacity + scale .25 + a 4px blur on the swap rung. Written
+   once, because it was written twice and skipped twice: the copy tick and the send↔stop morph each
+   carried a copy, while Settings' and the install card's copy buttons — which match `.tool-copy` and
+   were therefore already paying for the rule — swapped their glyph with a bare ternary and got no
+   transition at all, there being nothing named to reach for. The scale-into-the-centre is what makes
+   it read as one glyph turning over rather than two crossing past each other, and the control keeps
+   ONE glyph box and ONE accessible name throughout: a swap is a change of state, not of control. */
+.icon-swap { display: grid; place-items: center; }
+.icon-swap > *, .tool-copy .copy-icon, .tool-copy .copied-icon, .msg-action .copy-icon, .msg-action .copied-icon, .composer-send svg, .chip-sigil > .chip-mark, .composer-dictate > * { grid-area: 1 / 1;
+  transition: opacity var(--dur-swap) var(--ease-out-strong), transform var(--dur-swap) var(--ease-out-strong), filter var(--dur-swap) var(--ease-out-strong); }
+.icon-swap:not([data-on]) .swap-on, .icon-swap[data-on] .swap-off,
+.tool-copy:not([data-copied]) .copied-icon, .tool-copy[data-copied] .copy-icon,
+.msg-action:not([data-copied]) .copied-icon, .msg-action[data-copied] .copy-icon,
+.composer-send[data-state="send"] .stop-icon, .composer-send[data-state="stop"] .send-icon,
+.composer-dictate[aria-pressed="true"] .dictate-mic, .composer-dictate[aria-pressed="false"] .dictate-live {
+  opacity: 0; transform: scale(.25); filter: blur(4px); }
+
+/* Hover fills (§6): 100ms `ease`, background (and the text colour riding along with it) only —
+   never `all`, never geometry.
+   `--sq-fill` is the same declaration for the controls the worklet draws. Under `data-squircle` a
+   painted control's `background` is `paint(rl-squircle)` — a value that does not interpolate — so
+   `background-color` had nothing to animate and every one of those fills SNAPPED while its
+   unpainted neighbours faded. The property is registered `<color>` (theme/squircle.ts), which is
+   what makes it animatable at all: an unregistered custom property computes to a token stream and
+   token streams do not interpolate. It rides these two rules rather than a third of its own so a
+   control's fill has ONE timing however the fill is drawn; on the rows that never paint it names a
+   property that never changes, which costs nothing. */
+.item-row, .item-close, .item-shelf, .item-disclose, .item-act, .icon-btn, .btn, .ghost-chip, .tool-row, .tool-group-row, .tool-copy, .msg-action,
+.delegation-row, .delegation-item, .rail-btn, .rail-nav-btn, .panel-crumb,
+.space-card, .palette-opt, .permission-option, .menu [role^="menuitem"],
+.question-option, .question-skip {
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, --sq-fill var(--dur-hover) ease;
+}
+/* Press (§6): the fill goes down the instant the button does, and nothing changes size.
+   And it TRACKS the pointer, the way an NSButton does: drag off a held button and it lets go of the
+   highlight, drag back on and it takes it again, which is how a person sees that releasing out there
+   will not click. Chromium cannot say that — it drops `:active` when a held pointer leaves and never
+   gives it back — so press-tracking.ts marks `data-pressed` while the pointer is down and over the
+   control. `:active:focus-visible` is the keyboard's press, Space on a focused button, which has no
+   pointer to track.
+   An AppKit button has no scale on press — that is a touch idiom, where a finger hides the control
+   and the shrink is the only feedback left to see. Under a pointer the control is in full view, so
+   the press is a FILL one rung past hover, painted on the mouse-down frame, with the release fading
+   back on the hover rung. An accent fill darkens instead of stepping the ladder. */
+.btn, .icon-btn, .ghost-chip, .composer-send, .permission-option, .tool-copy, .msg-action {
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, --sq-fill var(--dur-hover) ease;
+}
+.btn:is([data-pressed], :active:focus-visible):not(:disabled), .btn.danger:is([data-pressed], :active:focus-visible):not(:disabled), .ghost-chip:is([data-pressed], :active:focus-visible):not([data-static]) { --fill: var(--hover-2); }
+.btn.primary:is([data-pressed], :active:focus-visible):not(:disabled) { --fill: var(--rl-accent-press); }
+.icon-btn:is([data-pressed], :active:focus-visible):not(:disabled), .permission-option:is([data-pressed], :active:focus-visible):not(:disabled), .tool-copy:is([data-pressed], :active:focus-visible):not(:disabled),
+.msg-action:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--hover-2); color: var(--rl-text-bright); }
+.composer-send:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--rl-accent-press); }
+/* Arriving is instant; leaving fades — except during a tracked press, where leaving is instant too:
+   a button the pointer was dragged off lets go of its highlight at once, as an NSButton does. A hover or a press that eases IN is the pointer waiting on the
+   window, which is the latency a Mac control never shows — the highlight is on the frame the pointer
+   got there. The fade belongs to the way OUT, where it is what keeps a sweep across a list from
+   strobing. A transition runs on the timing of the state it is ENTERING, so stating the zero on the
+   hovered and pressed states and nowhere else is the whole mechanism; every base rule above keeps
+   its own duration for the release. */
+:is(button, [role="button"], [role="tab"], [role="option"], [role^="menuitem"], [role="switch"], summary,
+  .item-row, .tool-row, .tool-group-row, .delegation-row, .delegation-item,
+  .space-card, .question-option, .question-skip):is(:hover, :active, [data-press-tracking]) { transition-duration: 0s; }
+/* …and a ROW that is chosen from a list changes instantly both ways. An NSMenu's highlight, a
+   segmented control's selection, Spotlight's result row: none of them fade, in or out, because the
+   highlight IS the current choice and a choice is never half-made. The fade-out above is for a
+   button the pointer happens to pass; here the highlight follows the arrow keys as much as the
+   pointer, and a trail behind it reads as a lag in the selection itself. */
+.palette-opt, .menu [role^="menuitem"], .mp-row, .mp-seg-opt, .seg-opt, .mention-row, .skill-picker-row { transition-duration: 0s; }
+
+/* The continuous corner, on every control that has one.
+   Declarative only: `corner-shape` landed in Chromium 139, so it changed nothing on Electron 37
+   (Chromium 138) and on Electron 45 (Chromium 156) every one of these draws the curve. The paint worklet is deliberately NOT extended here — it is per-element, and these
+   are hundreds of elements per window against the handful of singleton surfaces it draws now. The
+   radii above are what make the difference visible in the meantime. */
+.btn, .icon-btn, .ghost-chip, .composer-chip, .msg-action, .tool-copy,
+.item-row,
+.permission-option, .question-option, .question-skip, .palette-opt, .menu [role^="menuitem"],
+/* `.switch` is deliberately NOT here. A squircle is a corner treatment, and a pill has no corners —
+   applying one to `border-radius: 999px` clamps the superellipse to half the box and turns the
+   track into a lozenge, which is what made the control read as a bug rather than a switch. */
+.summary-row, .suggestion-title, .field input, .field select, .field textarea {
+  corner-shape: squircle;
+}
+.drop-zone { transition: opacity var(--dur-drag) linear; }
+
+/* §6 "do NOT animate: theme/mode switching". useTheme sets this for a beat around a palette rewrite;
+   without it the surfaces carrying a hover transition would tween to the new theme while the rest of
+   the window snapped. */
+:root[data-theme-switching] *, :root[data-theme-switching] *::before, :root[data-theme-switching] *::after { transition: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* `*` does not match a pseudo-element, so for as long as this rule has existed it has been
+     stopping motion on elements and silently letting every `::before`/`::after` keep its own. Eight
+     rules were transitioning through it — the switch knob, the checkbox tick, both slider thumbs,
+     the space strip's marker, and the two divider highlights — which is to say a reader on this
+     preference still got the throw, the tick and the slide. Naming the pseudo-elements is the whole
+     fix; nothing else about the rule changes. */
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  /* A frozen spinner reads as a hang (A-L5): hide it. .msg-working keeps its "Working…" text; the
+     running tool row gets a static ellipsis in the status slot instead. */
+  .spinner { display: none; }
+  .tool-card[data-state="running"] .tool-status::after { content: "…"; }
+}
+

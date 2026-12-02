@@ -1,0 +1,99 @@
+/* ── A space's fields (space-fields.tsx): first run's space step and the New space sheet ── */
+/* The name, the tile beside it that is both the icon's preview and its picker, the swatches under. */
+.space-identity { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.space-identity-label { font-size: 13px; color: var(--rl-text-dim); }
+.space-identity-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.space-identity-row > .ip-error { flex-basis: 100%; margin: 0; }
+.space-identity > .swatches { margin-top: 6px; }
+/* The GLYPH wears the space's colour, as the sidebar draws it; the tile under it is the quiet well
+   the agent cards' marks sit in. A coloured tile would be decoration (design.md). */
+.space-tile { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-ctl); corner-shape: squircle;
+  background: var(--rl-hover); color: var(--rl-text-bright); transition: background-color var(--dur-hover) ease; }
+.space-tile:hover { background: var(--rl-active); }
+.space-tile:is([data-pressed], :active:focus-visible) { background: var(--hover-2); }
+.space-tile[data-dropping] { background: var(--accent-tint); box-shadow: inset 0 0 0 1.5px var(--rl-accent); }
+.space-name { flex: 1; min-width: 0; height: 36px; padding: 0 11px; border-radius: var(--r-ctl); border: var(--hairline-w) solid var(--rl-line);
+  background: var(--field); color: var(--rl-text-bright); font: inherit; font-size: 14px; outline: none; }
+.space-name::placeholder { color: var(--rl-text-faint); }
+.space-name:focus { box-shadow: var(--focus-ring-field); }
+/* The folder: a control and its hint on one line, the whole field a drop target. Dashed only while a
+   drag is over it — a dashed box at rest is an empty state asking to be filled, and this one is
+   optional. Under it, where the space works without one. */
+.space-optional { margin-left: 4px; color: var(--rl-text-faint); }
+.space-folder-control { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 34px; padding: 0 6px 0 0; border-radius: var(--r-ctl); corner-shape: squircle;
+  outline: var(--hairline-w) dashed transparent; outline-offset: 2px; }
+.space-folder[data-dropping] .space-folder-control { outline-color: var(--rl-accent); background: var(--accent-tint); }
+.space-folder-control > .icon-btn { flex: none; }
+.space-folder-note { font-size: 13px; color: var(--rl-text-dim); white-space: nowrap; }
+/* A path keeps its END in view — the folder's own name is the part anybody reads — so it is cut from
+   the left. The mark before it keeps the leading slash on the left under the right-to-left flow.
+   It also has no width of its own to ask for (`contain: inline-size`): one unbroken line of unbounded
+   length, measured into a `1fr` track, widened first run's whole page past a narrow window. */
+.space-folder-path, .space-folder-made { min-width: 0; contain: inline-size; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.space-folder-path::before, .space-folder-made::before { content: "\200e"; }
+.space-folder-path { flex: 1; font-size: 13px; color: var(--rl-text-bright); }
+.space-folder-default { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; line-height: 18px; color: var(--rl-text-dim); white-space: nowrap; }
+.space-folder-default > svg { flex: none; }
+.space-folder-made { flex: 1; font: 12px var(--font-mono); color: var(--rl-text-dim); }
+/* ── New space (NewSpaceSheet.tsx): the identity, then one card of the rest in Settings' grammar ── */
+.new-space { gap: 16px; }
+/* Each row is its label and its control on one line; whatever the row has to add runs under both. */
+.settings-row.new-space-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 12px; }
+.new-space-row > .space-folder-control, .new-space-row > select, .new-space-row > .new-space-memory-add { justify-self: end; }
+/* A chosen folder's path takes the row and is cut, rather than pushing back over the label. */
+.new-space-row > .space-folder-control[data-chosen] { justify-self: stretch; }
+.new-space-row > .space-folder-default, .new-space-row > .profile-add-row, .new-space-row > .new-space-memory,
+.new-space-row > .new-space-note { grid-column: 1 / -1; }
+.new-space-row > .space-folder-label { font-size: 14px; line-height: 20px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
+.new-space-row > select { min-width: 160px; }
+.new-space-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.new-space-note { font-size: 13px; color: var(--rl-text-dim); }
+.new-space-row .profile-add-row input, .new-space-memory { border-radius: var(--r-ctl); border: var(--hairline-w) solid var(--rl-line); background: var(--field);
+  color: var(--rl-text-bright); font: inherit; outline: none; }
+.new-space-row .profile-add-row input { height: 30px; padding: 0 9px; }
+.new-space-memory { min-height: 64px; padding: 7px 9px; font-size: 14px; line-height: 20px; resize: vertical; }
+.new-space-row .profile-add-row input::placeholder, .new-space-memory::placeholder { color: var(--rl-text-faint); }
+.new-space-row .profile-add-row input:focus, .new-space-memory:focus { box-shadow: var(--focus-ring-field); }
+/* The identity and the card are one fieldset, so Create can lock them together while it runs. The
+   lock dims them a beat late: a Create that lands at once never flashes the form grey. One opacity
+   for the whole form, rather than each control greying by its own disabled rule. */
+.new-space-fields { display: flex; flex-direction: column; gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0;
+  transition: opacity var(--dur-fast) ease; }
+.new-space-fields:disabled { opacity: .6; transition-delay: var(--dur-fast); }
+.new-space-fields:disabled button:disabled { opacity: 1; }
+/* Create, with what it will do beside it — first run's foot, at the sheet's size — or, when it
+   failed, what went wrong, in the same place. */
+.new-space-foot { display: flex; align-items: center; gap: 8px; }
+.new-space-summary[data-tone="danger"] { color: var(--rl-danger); }
+.new-space-summary { flex: 1; min-width: 0; margin: 0 8px 0 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); text-wrap: pretty; }
+/* Start, with what it will do beside it. */
+.onboarding-foot { display: flex; align-items: center; justify-content: flex-end; gap: 16px; padding-top: 4px; }
+.onboarding-summary { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 1.45; color: var(--rl-text-dim); text-align: right; }
+.onboarding-summary[data-tone="warn"] { color: var(--orange); }
+.onboarding-start { --btn-h: 36px; min-width: 112px; font-size: 14px; }
+/* Plan 9 W2 — BUI StatusPill: fully-round tint fill, full-strength colour text, and a leading dot
+   on the coloured tones (atoms/StatusPill.tsx). Ready stays a bare label; muted stays neutral. */
+.status-pill { flex: none; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: var(--fw-medium); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-pill[data-tone="success"]::before, .status-pill[data-tone="warning"]::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
+.status-pill[data-tone="success"] { color: var(--green); background: var(--green-tint); }
+.status-pill[data-tone="ready"] { color: var(--rl-text-dim); background: none; padding-inline: 0; }
+.status-pill[data-tone="warning"] { color: var(--orange); background: var(--orange-tint); }
+.status-pill[data-tone="muted"] { color: var(--rl-text-faint); background: var(--rl-hover); }
+
+/* Custom selects: drop the raw Chromium arrow and draw our own chevron.
+   background-image cannot use currentColor, so the chevron is one fixed mid-grey (#85868f) chosen to
+   read on both modes' surfaces (≈ dark textDim, ≈ light textFaint). Unscoped for the reason the skin
+   above is: `appearance: none` is what removes the native arrow AND the native focus ring, so a
+   select that misses this rule is the one that draws a square. */
+select { appearance: none; padding-right: 22px;
+  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="8" height="5" viewBox="0 0 8 5"><path d="M1 1l3 3 3-3" fill="none" stroke="%2385868f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+  background-repeat: no-repeat; background-position: right 6px center; }
+
+.agent-list { display: flex; flex-direction: column; gap: 4px; }
+.agent-choice { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-ctl); background: var(--rl-hover); text-align: left; }
+.agent-choice[data-selected] { background: var(--rl-active); box-shadow: inset 2px 0 0 var(--rl-accent); }
+.agent-error { font-size: 12px; color: var(--rl-danger); }
+.agent-hint-text { font-size: 11px; color: var(--rl-text-dim); } .agent-hint-text code { font: 11px var(--font-mono); }
+.agent-name { font-weight: var(--fw-label); } .agent-hint { margin-left: auto; font-size: 11px; color: var(--rl-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+

@@ -33,7 +33,7 @@ const textScale = (): Plugin => ({
   name: "realm:text-scale",
   enforce: "pre",
   transform(code: string, id: string) {
-    if (!/[\\/]src[\\/]renderer[\\/]src[\\/]styles\.css(?:\?.*)?$/.test(id)) return null;
+    if (!/[\\/]src[\\/]renderer[\\/]src[\\/]styles[\\/][^?]+\.css(?:\?.*)?$/.test(id)) return null;
     return { code: scaleTextSizes(code), map: null };
   },
 });

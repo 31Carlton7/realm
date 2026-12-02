@@ -1,0 +1,145 @@
+/* ── The prompter on a thinned pane ──
+   The tabs above and below the card wear the frame's tone at the card's own alpha (tokens.css).
+
+   Each tucks 10px behind the card. See-through, the overlap shows as a denser band, and a cut at the
+   card's line leaves a notch where the card's corner has curved away from it. So the tab touching the
+   card is painted SEATED on it (squircle-paint.js, `clipOutsideCard`); opaque, that draws exactly
+   what the tuck drew.
+
+   Without the painter, and between two stacked tabs (whose join is a straight line), the tuck is
+   simply cut at the line. While the card is opaque that clip stands 24px outside every edge and cuts
+   nothing: the `* 1000` turns any alpha under 100% into the full 10px. */
+.composer-dock, .cr-ask-where { --prompter-strip: color-mix(in srgb, var(--rl-frame) var(--prompter-alpha), transparent); }
+.composer-dock { --tuck: min(10px, calc((100% - var(--prompter-alpha)) * 1000 - 24px)); }
+.composer-goal, .composer-todos, .composer-overstrip { clip-path: inset(-24px -24px var(--tuck) -24px); }
+.composer-understrip { clip-path: inset(var(--tuck) -24px -24px -24px); }
+:root[data-squircle] .composer-goal:has(+ .composer),
+:root[data-squircle] .composer-todos:has(+ .composer),
+:root[data-squircle] .composer-overstrip:has(+ .composer) {
+  clip-path: none; --sq-seat: bottom; --sq-seat-radius: var(--r-squircle); --sq-seat-inset: 10px; }
+:root[data-squircle] .composer + .composer-understrip {
+  clip-path: none; --sq-seat: top; --sq-seat-radius: var(--r-squircle); --sq-seat-inset: 10px; }
+/* The words hold by moving their ink, not by holding the fill (the way the chat does over a picture):
+   as the prompter thins, the hints (the placeholder, the strips' labels) step toward the quiet ink,
+   and the quiet ink steps toward body ink at half that rate. `--prompter-thin` is 0% while the card is opaque and
+   about 71% at its 40% floor, so the hints go about 71% of the way and the quiet ink about 36%. Set on
+   the dock, not :root, so quick chat's opaque prompter reads 0%. */
+.composer-dock {
+  --prompter-thin: min(100%, calc((100% - var(--prompter-alpha)) * 100 / 84));
+  --rl-text-faint: color-mix(in oklab, var(--ink-2) var(--prompter-thin), var(--ink-3));
+  --rl-text-dim: color-mix(in oklab, var(--ink) calc(var(--prompter-thin) / 2), var(--ink-2)); }
+/* Quick chat floats on its own surface and the viewer's ground is opaque, so their prompters stay
+   solid; so does code review's question box. The quick chat panel's card has no fill over its
+   window's ground, and keeps this for its ink. */
+.quick-chat, .media-viewer, .cr-ask, :is(.quick-chat, .media-viewer, .cr-ask) .session-pane:has(> .hero-backdrop) { --prompter-alpha: 100%; }
+/* Over a picture or a loop the prompter's ground is the picture (tokens.css, `--picture-ground`): its
+   fill is gone (`--prompter-alpha` is 0% there) and the layer that cast its lift blurs and dims what is
+   behind it instead, with no shadow, since any halo of ours is a neutral glow on the picture's colour
+   (the owner, 11-17). A tab's blur starts at the card's line rather than under the card, where it
+   would be blurred and dimmed twice; these come after the seats so they outrank them. The card's
+   blur keeps its round corners, since the tabs are inset from its sides. */
+:root .session-pane:has(> .hero-backdrop) .composer::before {
+  inset: 0; opacity: 1; box-shadow: none; filter: none;
+  border-radius: calc(var(--r-squircle) / 2); backdrop-filter: var(--picture-ground); }
+:root .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip, .composer-understrip) { backdrop-filter: var(--picture-ground); }
+:root .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip) {
+  border-radius: calc(var(--r-squircle) / 2) calc(var(--r-squircle) / 2) 0 0; clip-path: inset(-24px -24px var(--tuck) -24px); }
+:root .session-pane:has(> .hero-backdrop) :is(.composer-goal + .composer-todos, .composer-goal + .composer-overstrip, .composer-todos + .composer-overstrip) { border-radius: 0; }
+:root .session-pane:has(> .hero-backdrop) .composer-understrip {
+  border-radius: 0 0 calc(var(--r-squircle) / 2) calc(var(--r-squircle) / 2); clip-path: inset(var(--tuck) -24px -24px -24px); }
+/* Under the painter those blurs take the painter's curve from `corner-shape: squircle`, which, unlike
+   a mask or a `shape()` clip, cuts a backdrop blur, and at the card's radius lands on the worklet's
+   n = 4 curve to the device pixel at 2x (Chromium 156, 11-18). The card and each strip seated on it
+   share the corner the card curves away from: the card's blur stops `--seat-drop` short of the edge
+   the strip tucks under, the height at which its curve crosses the strip's sides, and the strip's
+   starts there. A cut at the card's line stood the strip's corners out as a stub under the card's
+   curve; an overlap would blur and dim the band twice. The band above the card is the same object as
+   the strip below it, mirrored, so it seats the same way. */
+.composer-dock { --seat-drop: 2.75px; }
+.composer { --seat-top: 0px; --seat-bottom: 0px; }
+:is(.composer-goal, .composer-todos, .composer-overstrip) + .composer { --seat-top: var(--seat-drop); }
+.composer:has(+ .composer-understrip) { --seat-bottom: var(--seat-drop); }
+:root[data-squircle] .session-pane:has(> .hero-backdrop) .composer::before {
+  border-radius: var(--r-squircle); corner-shape: squircle; clip-path: inset(var(--seat-top) 0 var(--seat-bottom) 0); }
+:root[data-squircle][data-glass] .session-pane:has(> .hero-backdrop) .composer-glass { clip-path: inset(var(--seat-top) 0 var(--seat-bottom) 0); }
+:root[data-squircle] .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip) {
+  border-radius: var(--sq-radius-top) var(--sq-radius-top) 0 0; corner-shape: squircle; }
+:root[data-squircle] .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip):has(+ .composer) {
+  clip-path: inset(-24px -24px calc(var(--tuck) - var(--seat-drop)) -24px); }
+:root[data-squircle] .session-pane:has(> .hero-backdrop) .composer + .composer-understrip {
+  border-radius: 0 0 var(--sq-radius-bottom) var(--sq-radius-bottom); corner-shape: squircle;
+  clip-path: inset(calc(var(--tuck) - var(--seat-drop)) -24px -24px -24px); }
+
+/* ── Glass (Settings ▸ Appearance ▸ Controls, plain by default) ─────────────────────────────────
+   One switch, `data-glass` on the root, set only while glass is chosen AND drawable (glass/look.ts:
+   Reduce Transparency, the Mac's Low Power Mode or a renderer without `backdrop-filter: url()` put
+   plain back). It goes on what floats and what is pressed: the prompter (above), its pickers, the selection bar, the
+   selected segment of a segmented control, and a switch's knob. A page of settings, a sheet, the
+   transcript and the sidebar stay plain: they are read, and glass there would only cost contrast.
+
+   Each wears a lens fitted to its own box (glass/fitted-lens.ts reads `--glass-bezel`, `--glass-bend`,
+   `--glass-frost-px` and `--glass-ground-share` on it and names the filter it drew as `--glass-lens`):
+   a convex bezel that bends the backdrop hard at the rim and leaves the face flat, a frost, and a
+   lit rim. Until the filter exists the CSS frost stands in. Over a picture nothing of ours is laid on
+   it: no surface, no shadow, only the picture's own dim, so Synth Coast's purple stays purple (11-17). */
+/* The rim is light caught by the bezel, brightest where it faces the light (top left) and again where
+   it leaves (bottom right), as macOS 26 draws it all the way round: a ring of the specular light,
+   masked to the box's edge so it follows the corner. A knob is a pseudo-element already, so it takes
+   the same two sides as inset light (`--glass-rim`). The ring takes the box's curve as well as its
+   radius: with the radius alone it traced a circle round a squircle, lit unevenly at each corner and
+   doubled where the two curves part (the owner, 11-19, on the chosen segment). */
+:root[data-glass] :is(.composer-glass, .model-picker, .mention-picker, .skill-picker, .selection-bar, .documents-modes button[aria-pressed="true"], .seg-opt[data-selected], .settings-tabs > .settings-tab[data-selected], .mp-seg-opt[aria-pressed="true"])::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; corner-shape: inherit;
+  padding: var(--glass-rim-w); background: var(--glass-specular);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+:root[data-glass] .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip, .composer-understrip) { backdrop-filter: var(--glass-frost); }
+/* A picker over a pane of words floods the pane's ground under them before it frosts, so they soften
+   rather than reading through; over a picture the canvas is opaque already and the flood changes
+   nothing. It lays no surface of its own either way. */
+:root[data-glass] :is(.model-picker, .mention-picker, .skill-picker, .selection-bar) {
+  --glass-bezel: var(--glass-panel-bezel); --glass-bend: var(--glass-panel-bend); --glass-frost-px: var(--glass-panel-blur);
+  --glass-ground-share: var(--glass-panel-ground);
+  background: none;
+  backdrop-filter: var(--glass-lens, var(--glass-panel-frost)) saturate(var(--glass-saturate));
+  box-shadow: var(--shadow-raised); }
+/* Over a picture its quiet words take a step toward the secondary ink, as the prompter's do when it
+   thins: the frost is the picture's own colour, and in light the specs line stood at 2.95:1 on it. In
+   dark they take the whole step, as the prompter's do over a picture, because the dim is worked out
+   for the secondary ink (glass/glass-dim.ts) and a dark picture keeps its light. */
+:root[data-glass] :is(.model-picker, .mention-picker, .skill-picker)[data-over-picture] {
+  --rl-text-faint: color-mix(in oklab, var(--ink-2) 50%, var(--ink-3));
+  backdrop-filter: var(--glass-lens, var(--glass-panel-frost)) saturate(var(--glass-saturate)) var(--glass-picture-tone) var(--glass-panel-tone);
+  box-shadow: none; }
+:root[data-glass]:not([data-mode="light"]) :is(.model-picker, .mention-picker, .skill-picker)[data-over-picture] { --rl-text-faint: var(--ink-2); }
+/* Inside a glass picker nothing is a solid step: the effort track, the account's well, the overflow's
+   segments and the sign-in panel are a tint of the ink over the frost, and the row the pointer or the
+   arrows are on is one rung more with the rim's light round it, so it reads as lit glass rather than a
+   grey slab laid on the panel (11-18). */
+:root[data-glass] .model-picker :is(.mp-track, .mp-account-well, .mp-seg, .account-signin) { background: var(--well-tint); }
+:root[data-glass] .model-picker :is(.mp-row[data-active], .mp-account-row:hover, .mp-bolt:hover, .mp-run-reset:hover) { background: var(--row-tint); }
+:root[data-glass] .model-picker .mp-row[data-active] { position: relative; }
+:root[data-glass] .model-picker .mp-row[data-active]::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; corner-shape: inherit; opacity: .6;
+  padding: var(--glass-rim-w); background: var(--glass-specular);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+/* Opened, the account's well grows up out of the row that opened it, on the popovers' own entrance
+   (Motion, below), in either look: its foot is where the row was. */
+.model-picker .mp-account-well[data-open] {
+  animation: rl-menu-in var(--dur-pop) var(--spring-smooth); transform-origin: 50% 100%; }
+/* The selected segment is a bead of glass on its track: it bends the track's edge under it and
+   carries the highlight. The track stays the plain well it was. The settings rail's tabs are
+   navigation, not a choice between values, and keep their fill. */
+:root[data-glass] :is(.documents-modes button[aria-pressed="true"], .seg-opt[data-selected], .settings-tabs > .settings-tab[data-selected], .mp-seg-opt[aria-pressed="true"]) {
+  --glass-bezel: var(--glass-control-bezel); --glass-bend: var(--glass-control-bend); --glass-frost-px: var(--glass-control-blur);
+  position: relative; background: var(--glass-bead); box-shadow: none;
+  backdrop-filter: var(--glass-lens, saturate(1)) saturate(var(--glass-saturate)); }
+/* A switch's knob is solid white, as macOS's glass switch draws it, with the glass rim round it. */
+:root[data-glass] .switch { --glass-bezel: var(--glass-control-bezel); --glass-bend: var(--glass-control-bend); --glass-frost-px: 0px; }
+:root[data-glass] .switch::after {
+  background: var(--glass-knob); box-shadow: var(--glass-rim), 0 1px 2px #0000003d;
+  backdrop-filter: var(--glass-lens, saturate(1)) saturate(var(--glass-saturate)); }
+:root[data-squircle] .install-card {
+  --sq-fill: var(--rl-raised); --sq-ring: var(--line); --sq-ring-w: var(--hairline-w);
+  box-shadow: var(--rl-shadow);
+}
+

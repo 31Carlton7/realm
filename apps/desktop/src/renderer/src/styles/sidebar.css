@@ -1,0 +1,716 @@
+/* ── Sidebar (one step darker than the content ground, behind a 1px divider) ── */
+/* position: relative for the collapsed corner below, which is the only thing in the shell that is
+   placed against the WINDOW rather than flowed. Clipped at the window's own edges, which nothing in it
+   is drawn past: a page rising in (`rl-page-in`, 6px under its place) overran the bottom, the window
+   itself became scrollable for it, and a classic scrollbar took 15px off the whole app for the length
+   of the rise — the page's centred column jumped 7.5px as it went (measured 10-05). `clip`, not
+   `hidden`: it makes no scroller, so nothing sticky inside finds a new one. */
+.app { position: relative; display: flex; height: 100%; background: transparent; overflow: clip; }
+/* §5 + Plan 9 W1: the sidebar paints the BUI window ground (--page) over the macOS vibrancy material
+   — the app's one adjustable ground, composed in tokens.css so the user's setting and
+   prefers-reduced-transparency both reach it. --page flips with data-mode, so one rule serves both
+   themes and every palette. */
+/* Square: the rail is the window's left edge now, and wears the window's rounded corners (below).
+   The rule down its right stays gone: a change of surface is the boundary.
+
+   The column OPENS AND CLOSES; it does not travel. It is a box `--sidebar-open` of the sidebar's
+   width that clips what it holds, and everything it holds is on one wrapper that slides with its right
+   edge (`.sidebar-slide`) — so the head row and the list leave together, at the column's edge, and no
+   part of the sidebar is ever drawn outside its own box. It used to slide out UNDER the rail on a
+   negative margin, and the rail's translucent ground showed the rows and the head passing beneath the
+   destinations and the traffic lights (reported 10-04, with a video).
+
+   One number drives the box, the slide and the head row's clip, registered so it interpolates, so the
+   three cannot disagree on any frame. The panes beside it take the room by flex, and a page over them
+   is inside their column, so the pane bars and the page's bar move in step without a timeline of their
+   own. A width rather than a transform for the box because the panes have to be given the room; the
+   rows do not relay out, because the slide holds them at the sidebar's full width. §6's on-screen
+   movement rung, because that is what this is. */
+@property --sidebar-open { syntax: "<number>"; inherits: true; initial-value: 1; }
+.sidebar {
+  /* relative for `.sb-resize`, which is placed against this column's own right edge. */
+  width: calc(var(--sidebar-w) * var(--sidebar-open)); flex: none; position: relative; display: flex; min-height: 0;
+  overflow: hidden; -webkit-app-region: drag;
+  --sidebar-open: 1;
+  transition: --sidebar-open var(--dur-move) var(--ease-in-out-strong);
+}
+.sidebar[data-collapsed] { --sidebar-open: 0; }
+.sidebar-slide { flex: none; width: var(--sidebar-w); min-height: 0; display: flex; flex-direction: column;
+  translate: calc(var(--sidebar-w) * (var(--sidebar-open) - 1)) 0; }
+/* Folded, the column's head row sits at x −16 and 14, under the traffic lights: inert, so no key
+   reaches it, but still drawn and hit-tested. Once the slide has run, nothing of it is drawn; it comes
+   back the moment the column opens. */
+.sidebar[data-collapsed] .sidebar-slide { visibility: hidden; transition: visibility 0s linear var(--dur-move); }
+.sidebar button, .sidebar input, .sb-resize { -webkit-app-region: no-drag; }
+/* Folded away, the column is a box with no width, but what it holds is still laid out — slid off to
+   the left, across the rail — and Electron lays the window's drag regions down in document order, not
+   stacking order or clipping. The rail comes first, so a drag region left on the folded column lands
+   back over the rail's buttons and macOS takes every click on them for the start of a window drag:
+   the sidebar folded and could not be brought back. A folded sidebar has nothing to be dragged by, so
+   it takes no part in the window's regions at all — `initial`, not `none`: measured in this Chromium,
+   an explicit `none` computes as `no-drag`, which would leave a hole in the rail's own drag region. */
+.sidebar[data-collapsed], .sidebar[data-collapsed] * { -webkit-app-region: initial; }
+
+/* ── The column's own edge, as a control ──
+   Nothing at rest. The seam here is `.main`'s border-left and it is 1px on purpose (see the note
+   there); a line drawn on this side to advertise the handle would double it for no state change.
+   The cursor is the affordance, which is what every sidebar on the platform does.
+
+   8px of hit area, all of it INSIDE the column. A handle that overhung into the panes the way
+   `.resize-handle`'s ::after does would have to out-stack them to stay grabbable — `.panel` is a
+   positioned element and paints after the sidebar — and lifting the whole sidebar over the pane host
+   to buy four pixels is a stacking change the rest of the shell would have to live with. Placed
+   rather than flowed, so the rows beside it lay out as though it were not there. */
+.sb-resize { position: absolute; inset-block: 0; inset-inline-end: 0; width: 8px;
+  cursor: col-resize; touch-action: none; }
+/* Under the pointer, while it is being dragged, and while the keyboard has it — a control with a
+   value the arrows move has to say where it is, and one you can grab should admit it before you do.
+   The accent, at the app's one "you are here" colour: the same line the pane dividers light.
+
+   One element for all three states rather than a hover treatment beside a drag treatment, because a
+   control that got THINNER once you pressed it would read as the app losing track of the gesture.
+   It is pre-sized and fades, for the reason the pane divider does: §6 hover fills move colour, not
+   geometry, and this one is `position: absolute` inside a column whose width is the thing being
+   dragged.
+
+   It grows INWARD, into the sidebar's last 3px, where the 1px used to sit alone. Outward is over
+   `.main`, which paints after the sidebar and would take the pixel straight back — the same stacking
+   fact that keeps this handle's 8px of hit area inside the column. At rest it still paints nothing,
+   so the app's one boundary is still one hairline wide until you reach for it. */
+.sb-resize::after {
+  content: ""; position: absolute; inset-block: 0; inset-inline-end: 0; width: 3px;
+  background: var(--rl-accent); opacity: 0; transition: opacity var(--dur-hover) ease; }
+.sb-resize:hover::after, .sb-resize[data-resizing]::after, .sb-resize:focus-visible::after { opacity: 1; }
+/* The global focus ring would draw a 2px rectangle around an 8px-wide strip that paints nothing —
+   a box around empty space, in a place where the thing being operated on is the column beside it.
+   The line above is this control's focus state instead. */
+.sb-resize:focus-visible { outline: none; }
+/* The drag leaves the sidebar almost immediately — the pointer spends it over the panes, each of
+   which has its own cursor and its own text to select. Held on the document for the length of the
+   gesture, the way react-resizable-panels does it for the pane dividers. */
+:root[data-sidebar-resizing] * { cursor: col-resize !important; user-select: none !important; }
+/* The boundary, back as a line — on .main, because .main is the opaque side.
+   "A change of surface is the boundary" held while the sidebar painted 82% of the window ground:
+   near-opaque, and plainly a different surface from the panel beside it. The default is the floor
+   now, and at that transparency the sidebar's tone is partly the user's wallpaper — so on some
+   desktops the two surfaces meet at almost no contrast at all and the app reads as one wash.
+   Drawn on the panel rather than on the sidebar so it renders the same whatever is showing through:
+   the line is between them, and only one of them has a fixed colour.
+
+   A BORDER, not the inset shadow this was written as. An inset shadow paints above the element's own
+   background and below its children's, and `.main`'s children — `.panehost`, and every `.panel`
+   inside it — carry `--rl-panel` edge to edge. So the line was covered by the pane on top of it and
+   drew nothing at all: measured live, removing the shadow entirely changed not one pixel across the
+   seam. A border is box decoration on `.main` itself; a child laid out in the padding box cannot
+   reach it. `sidebar-edge-live.mjs` measures the pixels either way.
+
+   line-STRONG, not line: this is the one hairline in the app that has to hold against an unknown
+   backdrop. Everywhere else a hairline separates two surfaces Realm painted itself, and --rl-line is
+   sized for that; here the left side is partly the user's desktop, so the same 8% white lands
+   somewhere between subtle and absent depending on the wallpaper.
+
+   In both states: collapsed, the rail is still beside the panes (Plan 27), so the line is still
+   between two surfaces rather than down the window's own edge.
+
+   From the rim down: the head row above it is the frame's one strip across the window (below), and
+   a line through the strip is chrome ruled off from more chrome. Folded, the line beside the rail is
+   the rim's instead (`.main::after`). */
+.app > .main { border-left: var(--hairline-w) solid var(--rl-line);
+  border-image: linear-gradient(transparent var(--frame-top), var(--rl-line) 0) 0 0 0 1; }
+.app[data-sidebar-folded] > .main { border-image: none; border-left-color: transparent; }
+
+/* ── The window's frame ───────────────────────────────────────────────────────────────────────────
+   The rail and the 40px head row across the whole window are chrome: the sidebar's ground, a step off
+   it (`--chrome-tint`). Below that row the sidebar's list, the panes and the side panel sit as sheets
+   under one rim that runs along their tops, down the left edge beside the rail, and rounds the
+   corner at each end of the window (the owner, 11-11: the outer colour "should also go around the
+   top of the right panels"). The pane bars and the panel's tabs stand in the strip, on the frame, and
+   a pane's content starts under the rim, so nothing scrolls under the chrome: the band over the panes
+   that read as frosted glass (11-04) was the same ground with the reading dissolving up into it.
+   The rim is `--rl-line-strong`, the rung lighter than both sides of it, which is what Codex's is:
+   measured off its window, the chrome at 60 and its sheet at 47, the rim at 65. A corner's outside
+   is tinted by a quarter-disc (`radial-gradient`) rather than by rounding a sheet itself, because
+   the sheets are several elements and the one whose box reaches the corner changes with the layout. */
+:root { --chrome-tint: var(--overlay-lighten-200); --frame-r: var(--r-panel); --frame-top: 40px; }
+:root[data-mode="light"] { --chrome-tint: var(--overlay-darken-200); }
+.app-rail { background: linear-gradient(var(--chrome-tint), var(--chrome-tint)), var(--sidebar-ground); }
+/* The column's rim and corner are the COLUMN's, which does not slide: it closes from its right edge,
+   so the sheet's corner stays where it always is, at the rail, until the column has gone. */
+.sidebar::before { content: ""; position: absolute; z-index: 1; pointer-events: none;
+  top: var(--frame-top); left: 0; right: 0; bottom: 0; border-top: var(--hairline-w) solid var(--rl-line-strong);
+  border-left: var(--hairline-w) solid var(--rl-line-strong); border-top-left-radius: var(--frame-r); }
+.sidebar::after { content: ""; position: absolute; z-index: 1; pointer-events: none; top: var(--frame-top); left: 0;
+  width: var(--frame-r); height: var(--frame-r);
+  background: radial-gradient(circle at 100% 100%, transparent calc(var(--frame-r) - 0.5px), var(--chrome-tint) var(--frame-r)); }
+/* The panes' ground, under the frame's strip. Laid from the BORDER box: from the padding box, the
+   half-pixel under the border was left unpainted, and the desktop showed through it as a dark seam
+   down the panes' left edge. `.main` paints both: over the top row the frame's chrome and ground,
+   and under it the panes' ground with its top corners rounded off — the right one always, at the
+   window's edge, the left one once the column has folded away and the panes stand beside the rail
+   (`--sheet-l`). A page over the panes stands on this same sheet (`.page-overlay`), so the strip and
+   its corners stay the frame's while a page is up. */
+.main { --sheet:
+  radial-gradient(circle at 100% 100%, var(--sheet-fill) calc(var(--frame-r) - 0.5px), transparent var(--frame-r)) left 0 top var(--frame-top) / var(--sheet-l) var(--sheet-l) no-repeat,
+  radial-gradient(circle at 0 100%, var(--sheet-fill) calc(var(--frame-r) - 0.5px), transparent var(--frame-r)) right 0 top var(--frame-top) / var(--frame-r) var(--frame-r) no-repeat,
+  linear-gradient(var(--sheet-fill), var(--sheet-fill)) left var(--sheet-l) top var(--frame-top) / calc(100% - var(--sheet-l) - var(--frame-r)) var(--frame-r) no-repeat,
+  linear-gradient(var(--sheet-fill), var(--sheet-fill)) left 0 bottom 0 / 100% calc(100% - var(--frame-top) - var(--frame-r)) no-repeat; }
+.main { position: relative; --sheet-l: 0px; --sheet-fill: var(--pane-ground); background:
+  radial-gradient(circle at 100% 100%, transparent calc(var(--frame-r) - 0.5px), var(--chrome-tint) var(--frame-r)) left 0 top var(--frame-top) / var(--sheet-l) var(--sheet-l) no-repeat,
+  radial-gradient(circle at 100% 100%, transparent calc(var(--frame-r) - 0.5px), var(--sidebar-ground) var(--frame-r)) left 0 top var(--frame-top) / var(--sheet-l) var(--sheet-l) no-repeat,
+  radial-gradient(circle at 0 100%, transparent calc(var(--frame-r) - 0.5px), var(--chrome-tint) var(--frame-r)) right 0 top var(--frame-top) / var(--frame-r) var(--frame-r) no-repeat,
+  radial-gradient(circle at 0 100%, transparent calc(var(--frame-r) - 0.5px), var(--sidebar-ground) var(--frame-r)) right 0 top var(--frame-top) / var(--frame-r) var(--frame-r) no-repeat,
+  linear-gradient(var(--chrome-tint), var(--chrome-tint)) top / 100% var(--frame-top) no-repeat,
+  linear-gradient(var(--sidebar-ground), var(--sidebar-ground)) top / 100% var(--frame-top) no-repeat,
+  var(--sheet);
+  background-origin: border-box; }
+.app[data-sidebar-folded] > .main { --sheet-l: var(--frame-r); }
+/* The rim, over whatever the sheets hold and over a page, under everything that floats. Its top runs
+   on from the sidebar's own and turns down at the window's right edge; folded, it comes down the left
+   edge beside the rail and rounds that corner too, where the sidebar's rim was. */
+.main::after { content: ""; position: absolute; z-index: 35; pointer-events: none; inset: var(--frame-top) 0 0 0;
+  border-top: var(--hairline-w) solid var(--rl-line-strong); border-top-right-radius: var(--frame-r); }
+.app[data-sidebar-folded] > .main::after { border-left: var(--hairline-w) solid var(--rl-line-strong); border-top-left-radius: var(--frame-r); }
+/* The pane in each rounded corner rounds its content to it, so a picture or a page reaching the
+   corner does not square it off. `clip` rather than `hidden`: no scroll container for a
+   scrollIntoView to move. A native view still draws square there, over everything. */
+.panel[data-top-right] > .panel-body { border-top-right-radius: var(--frame-r); overflow: clip; }
+.app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body { border-top-left-radius: var(--frame-r); overflow: clip; }
+/* The lines between sheets start at the rim, as the sidebar's does: the dividers between panes side
+   by side at the top (`data-top`, PaneHost) and the side panel's edge. Their overhang stays. */
+.resize-handle[data-top], .panel-edge { clip-path: inset(var(--frame-top) -4px 0 -4px); }
+/* A page over the panes hides them: its ground is the panes' own see-through sheet, so whatever they
+   held would show through it, their bars through the page's clear bar as well. */
+:root:has(.page-overlay) .main :is(.panel, .view-panel):not(.page-overlay *) { visibility: hidden; }
+/* …and so would the dividers between them: below the head row the page's ground covers them, but in
+   the row the bar is clear, and a split's divider ran on up through it as a stray rule beside the
+   page's name. */
+:root:has(.page-overlay) .main .resize-handle { visibility: hidden; }
+/* ── The sidebar's head row (Plan 27) ──
+   Its toggle, search and a new session at the column's far end, in the traffic lights' 40px band — the
+   band the first pane's bar sits in, so the row reads as one line across the window. The band's start
+   is the window's (WindowLead: the lights, back and forward), so what this row draws is clipped clear
+   of them: while the column slides, the glyphs leave at the lead's edge rather than passing under it.
+   The clip rides the slide (`--sidebar-open`), which keeps it still on the window while the row moves.
+   The band's ground is the column's own (below), so the clip takes nothing from it. */
+.sb-header { flex: none; height: var(--frame-top); display: flex; align-items: center; padding: 0 10px 0 12px;
+  clip-path: inset(0 0 0 calc(var(--lead-nav-end) - var(--rail-w) + var(--sidebar-w) * (1 - var(--sidebar-open)))); }
+/* The column's first row: the profile whose spaces it lists — or, while a page's sections have the
+   column, the Back that gives the spaces back (`.sb-page-head`), or where it has no Back the page's
+   name (below). On the list's 16px inset, so the mark sits over the rows' marks; under the rim and
+   outside the scroller, so it holds still while the list moves under it. It moved down out of the head row when the rail narrowed to Codex's width: the
+   lights now cross into that row, and it could not hold them, the profile, back and forward, the
+   toggle and two actions at the sidebar's own width. The profile's name is the one thing in the row of
+   unbounded length, and it has the row to itself.
+   Every column's first row is one 30px row at one depth under the rim, so going from Home to a page
+   and back moves nothing: the profile, a Back and a page's name centre on one line, and what follows
+   starts on one. The depth is the titles': a name's caps stand as far under the rim as its first glyph
+   stands in from the column's edge, measured on the ink rather than the boxes (`page-heads-live.mjs`).
+   6px put the caps 14px down against 25px in, and every head read as cramped against the top (the
+   owner, 10-06: "so it looks more even", and then "add some top padding to the profile switcher and
+   where the back button is"). The caps start 8px into the row, so 17px puts them 25px down. */
+:root { --col-head-top: 17px; }
+.sb-title { flex: none; display: flex; align-items: center; padding-top: var(--col-head-top); }
+/* The space's name as the column's title (SpaceTitle): plain, its "···" always drawn in the quiet ink
+   (the owner, 11-17: "should be persistent and shouldn't show every time we hover"), lit under the
+   pointer and while its menu is open like any row action. */
+.sb-space-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 2px 0 0; }
+/* The name and its icon are the button that opens the space's page, lit under the pointer the way the
+   Back that takes this row's place on a page is: its 8px inset is the one the title had, so the icon
+   stands where it stood, and the gap after the name stays the column's to drag the window by. */
+.sb-space-head { flex: 0 1 auto; min-width: 0; margin: 0; display: flex; }
+.sb-space-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px;
+  border-radius: var(--r-ctl); corner-shape: squircle; }
+button.sb-space-open:hover { background: var(--rl-hover); }
+.sb-space-name { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 14px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
+span.sb-space-open { flex: 1; }
+input.sb-space-name { flex: 1; }
+.item-act.sb-space-more { margin-left: auto; color: var(--rl-text-faint); }
+.sb-profile-mark { flex: none; display: grid; place-items: center; }
+.sb-header-actions { flex: none; margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.sb-header .icon-btn[data-dragging] { opacity: .45; }
+
+/* ── A page's rail in this column (components/page-nav.tsx) ─────────────────────────────────────
+   While Settings, the Library, a profile's or a space's page is over the panes, the page's own
+   sections take the column rather than standing beside it as a second sidebar. They wear the column's
+   row anatomy — 32px rows, text 8px in from the column's 16px, nothing lit under a passing pointer,
+   the active fill once chosen, the column's own group labels — so it reads as the same sidebar listing
+   something else. Where the profile switcher was, a page opened from a menu puts a Back (Settings, a
+   profile's or a space's settings) and a page the rail opened puts its name, since the rail's lit
+   button and Home put it away (the owner, 10-05). The spaces stay mounted, hidden. */
+.sb-list[hidden] { display: none; }
+/* The slot scrolls a rail longer than the column, and dissolves on the list's own depths. */
+.sb-page { flex: 1; min-height: 0; display: flex; flex-direction: column; --fade-h: 44px; --fade-top-h: 12px; }
+.sb-page-head { flex: none; display: flex; align-items: center; padding: var(--col-head-top) 16px 0; }
+.sb-page-back { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px;
+  border-radius: var(--r-ctl); corner-shape: squircle; font-size: 14px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+.sb-page-back:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+/* `no-drag` for the whole slot: the column is a window-drag region, and a rail's rows are LABELS,
+   which the button-and-input opt-out above does not reach — a click on one would move the window. */
+/* The first thing in it — the search, or a section — the step under Back, or under the page's name,
+   that the spaces list's head takes under the profile (`.space-body`), so the column's first rows sit
+   alike in all of them. */
+.sb-page-nav { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px 16px 16px; overflow-y: auto;
+  -webkit-app-region: no-drag; }
+.sb-page-nav .page-rail { width: auto; align-self: stretch; }
+.sb-page-nav .page-rail:has(.page-rail-list), .sb-page-nav .settings-rail-lists { gap: 4px; }
+.sb-page-nav .page-rail .settings-tab { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 5px 8px;
+  font-size: 14px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+.sb-page-nav .page-rail .settings-tab:hover { color: var(--rl-text-dim); }
+.sb-page-nav .page-rail .settings-tab[data-selected] { background: var(--rl-active); color: var(--rl-text-bright); }
+.sb-page-nav .page-rail-head { padding: 12px 8px 4px; font-size: 12px; }
+/* Settings keeps its search where it is while the pages scroll under it, as it does in the page. */
+.sb-page-nav:has(.settings-rail) { overflow: hidden; }
+.sb-page-nav .page-rail.settings-rail { flex: 1; min-height: 0; max-height: none; gap: 8px; }
+/* The Scheduled page's column and Code review's (SchedulesPage, PrColumn) bring their own head, search
+   and scroller, so the slot only holds one — no inset or scroll of its own — and the column gives up
+   the ground, the edge and the width it wears standing in the page: the sidebar's are its now. Drawn in
+   the page, each read as a second sidebar, darker and square-cornered (the owner, 10-05: "It is
+   supposed to be the replacement sidebar, not like its own custom thing"). Its scroller dissolves on
+   the spaces list's depths, as everything else in this column does. */
+.sb-page-nav:has(> :is(.sched-col, .cr-col)) { padding: 0; overflow: hidden; }
+.sb-page-nav > :is(.sched-col, .cr-col) { flex: 1; width: auto; background: none; border-right: 0; }
+.sb-page-nav > :is(.sched-col, .cr-col) > :is(.sched-col-body, .cr-col-body) { --fade-h: 44px; --fade-top-h: 12px; }
+/* A page the rail opened is headed by its name — the Library's drawn by the column (`.sb-page-title`,
+   Sidebar.tsx), Scheduled's and Code review's by their own columns with a search or a ⋯ beside it — in
+   one type, on the column's first row (`--col-head-top`, above). Its line is that row's 30px, so the
+   name centres where the profile and a Back do, with or without a control beside it — and at the same
+   place in the page, with the sidebar folded away, where a column keeps its own bottom. */
+.sb-page-head:has(> .sb-page-title), .sb-page-nav > :is(.sched-col, .cr-col) > :is(.sched-col-head, .cr-col-head) {
+  padding: var(--col-head-top) 12px 0 24px; }
+.sched-col-title, .cr-col-title, .sb-page-title { flex: 1; min-width: 0; margin: 0; font-size: 18px; line-height: 30px;
+  font-weight: var(--fw-title); color: var(--rl-text-bright); }
+/* The list's head (SidebarLens): what the list is showing, in the column's section-label voice — the
+   sentence-case caption "Pinned" and the day headings wear — and at its far end the switch to the other
+   reading, a plain icon button lit while the activity is up. A caption row rather than a control row:
+   the switch is the one thing in it that answers the pointer. */
+.sb-lens { display: flex; align-items: center; min-height: 28px; padding-left: 8px; margin-top: 8px; }
+.sb-lens:first-child { margin-top: 0; }
+.sb-lens-title { flex: 1; min-width: 0; font-size: 13px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+/* What needs you: rows in the column's own anatomy, and under a waiting row the session's own request
+   card, at the column's full width — a card squeezed under an indent wraps every option. */
+.sb-needs, .sb-pinned, .sb-sessions { display: flex; flex-direction: column; }
+/* Pinned teammates: a row of tiles, each its icon over its name, the Lead first (Grok's bots). The
+   tile is a step off the column's ground; the state rides its corner, ringed in the ground so it reads
+   off the tile. */
+.sb-pinned-mates { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 0 6px; }
+.sb-mate { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100px; padding: 4px 0;
+  border-radius: var(--r-ctl); corner-shape: squircle; }
+.sb-mate-tile { position: relative; display: grid; place-items: center; width: 40px; height: 40px;
+  border-radius: var(--r-ctl); corner-shape: squircle; background: var(--rl-hover); }
+.sb-mate-state { position: absolute; top: -3px; right: -3px; }
+.sb-mate-state.status-dot { width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--rl-frame); }
+.sb-mate-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; color: var(--rl-text-dim); }
+.sb-mate[data-unread] .sb-mate-name { color: var(--rl-text-bright); font-weight: var(--fw-title); }
+/* Whichever of them heads the list sits close under the head row; the scroller's own top padding is
+   the gap. */
+.sb-needs > .group-label, .sb-pinned:first-child > .group-label { padding-top: 4px; }
+.sb-need-answer { display: flex; flex-direction: column; gap: 6px; padding: 2px 0 8px; }
+/* ── The rail (Plan 27) ──
+   The window's left edge in every state: the app's destinations, and at the foot a newer Realm and the
+   person. As narrow as its icons with an even 8px round each of them — Codex's 52px — so the traffic
+   lights (main places them at x:12, y:14, and the three run to about 66px) are wider than the rail and
+   run on across the top row. That row is the window's: the lights, back and forward, then — folded —
+   the sidebar's toggle (WindowLead), and whatever sits under them in the row makes room.
+   Chrome, with the head row: a step off the sidebar's ground (the window's frame, above), so the
+   sidebar's list and the panes read as one sheet set into it. It carries the window's rounded left
+   corners, and stacks over the sidebar's column. */
+:root { --rail-w: 52px; --rail-btn: 36px;
+  /* Where the traffic lights end, and the window's lead after them: back and forward (two 28px
+     buttons, 2px apart), then — while the sidebar is folded — its toggle, 4px on. Content under the
+     lead starts 8px past whichever of the two it has to clear. */
+  --lights-end: 66px; --lead-x: calc(var(--lights-end) + 10px);
+  --lead-nav-end: calc(var(--lead-x) + 2 * 28px + 2px + 8px);
+  --lead-end: calc(var(--lead-x) + 2 * 28px + 2px + 4px + 28px + 8px); }
+/* The column's ground, and the head band's chrome over its top 40px — the column's, not the head
+   row's, because the row slides and is clipped and the band must not be. */
+.sidebar { background:
+  linear-gradient(var(--chrome-tint), var(--chrome-tint)) top / 100% var(--frame-top) no-repeat,
+  var(--sidebar-ground); }
+/* The column stands a hair above the rail (the owner, 10-05: "I want that to be on the left side
+   instead, on the outside of it. This will make it feel a little bit elevated"), so its LEFT edge casts
+   a very light shade outward over the rail, and the panes' edge, where it fell from 10-04, takes none.
+   Cast by a box of the column's own shape — below the head row, its corner rounded as the rim's is —
+   to the left only: offset that way and pulled in by its spread, so nothing spills above the rim (the
+   row is one chrome ground across the window, casting nothing and taking nothing), and round the
+   corner the shade follows the curve and runs out before the rim turns along the top, rather than a
+   band of shadow drawn up into the corner. The box is the column's own (`.sidebar-shade`, Sidebar.tsx)
+   and its width the column's, so on every frame of the fold the shade is the column's: it holds the
+   edge while the column closes from its other side, and with the last few pixels of it, narrower than
+   the spread, it fades and goes; folded away there is nothing to cast it. Fixed, because the column
+   clips what it holds and this lies outside it; over the rail's rung, under everything that floats.
+   Its own step per face, because the same black reads heavier on the light ground (design.md: do not
+   assume the light face mirrors the dark), set by measurement to the depth the panes' shade had once
+   the owner found the first cut a touch heavy (10-04): summed across the strip, because at depths
+   this small the shade lands in whole 8-bit steps, and on the solid grounds Reduce transparency gives,
+   where a capture is what the screen shows. There the dark rail is a step lighter than the panes it was
+   matched on and took 0.045; but over the owner's own translucent rail (their 10-05 capture) 0.045
+   comes out about a sixth lighter than the panes' shade did, so dark takes 0.053 — the depth they
+   saw, on the window they see it on. */
+:root { --seam-shade: oklch(0 0 0 / 0.053); --seam-w: 8px; }
+:root[data-mode="light"] { --seam-shade: oklch(0 0 0 / 0.009); }
+.sidebar-shade { position: fixed; z-index: 3; pointer-events: none;
+  top: var(--frame-top); bottom: 0; left: var(--rail-w); width: calc(var(--sidebar-w) * var(--sidebar-open));
+  border-top-left-radius: var(--frame-r);
+  box-shadow: calc(-1 * var(--seam-w)) 0 calc(var(--seam-w) / 2) calc(var(--seam-w) / -2) var(--seam-shade);
+  clip-path: inset(0 0 0 calc(-1 * var(--seam-w))); }
+.app[data-sidebar-folded] .sidebar-shade { display: none; }
+.app-rail { position: relative; z-index: 2; width: var(--rail-w); flex: none; min-height: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: calc(var(--frame-top) + 8px) 0 8px;
+  border-radius: var(--r-float) 0 0 var(--r-float); corner-shape: squircle; -webkit-app-region: drag; }
+.app-rail button { -webkit-app-region: no-drag; }
+/* ── The window's lead (WindowLead) ──
+   Back and forward beside the traffic lights, on their line, and the sidebar's toggle after them once
+   the column has folded away — arriving then, on a short fade, rather than appearing at the click
+   over a head row still sliding out. Over whatever the row holds under it: above a page (35), under
+   every scrim (40 and up). Its buttons opt out of the drag regions the bars under it lay down, and win
+   because the lead comes after them in the document. */
+.window-lead { position: fixed; z-index: 36; top: 0; left: var(--lead-x); height: var(--frame-top);
+  display: flex; align-items: center; gap: 4px; }
+.window-lead button { -webkit-app-region: no-drag; }
+.window-lead > .icon-btn { animation: rl-lead-in var(--dur-fast) var(--ease-out-strong); }
+@keyframes rl-lead-in { from { opacity: 0; } }
+.app[data-first-run] > .window-lead { display: none; }
+/* …and under the lead while the sidebar is away, the bar at the window's top-left — the first pane's
+   (`data-first-leaf`, PaneHost) or a page's — starts its own content past the lights, back, forward
+   and the toggle. On the column's own timing, so its title travels with the edge rather than jumping
+   to where it will end up at the click. */
+/* ── The side panes' toggle (SidePaneToggle), at the window's top right ──
+   Codex's panel toggle: window chrome on the top row's far end, its bar's own 12px in, lit while the
+   side panes are out. The bar under it — whichever pane is at the window's top right — leaves it room
+   (`data-top-right`, PaneHost), and the bar's action budget follows, since it measures the bar's
+   content box. Above the panes' bars in the document, so its button wins their drag regions. */
+.window-trail { position: fixed; z-index: 36; top: 0; right: 12px; height: var(--frame-top); display: flex; align-items: center; }
+.window-trail button { -webkit-app-region: no-drag; }
+.panel[data-top-right] > .panel-bar { padding-right: calc(12px + 28px + 6px); }
+/* ── Linux and Windows: the system's window controls (`data-window-controls`, platform.ts) ──
+   No traffic lights at the left, so the lead starts at the trail's own 12px in. The system draws its
+   minimise, maximise and close over the head row's right end (main/window-chrome.ts), and what sits
+   at that end moves left by their width — the overlay's own measure where Chromium reports it, else
+   Windows' three 46px buttons. */
+:root[data-window-controls="overlay"] { --lights-end: 2px;
+  --controls-w: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px))); }
+:root[data-window-controls="overlay"] .window-trail { right: calc(12px + var(--controls-w)); }
+:root[data-window-controls="overlay"] .panel[data-top-right] > .panel-bar { padding-right: calc(12px + 28px + 6px + var(--controls-w)); }
+:root[data-window-controls="overlay"] .media-viewer-head { padding-right: calc(12px + var(--controls-w)); }
+.panel[data-first-leaf] > .panel-bar, .page-overlay-bar { transition: padding-left var(--dur-move) var(--ease-in-out-strong); }
+.app[data-sidebar-collapsed] .panel[data-first-leaf] > .panel-bar, .app[data-sidebar-collapsed] .page-overlay-bar {
+  padding-left: calc(var(--lead-end) - var(--rail-w)); }
+/* …and none of it moves when navigation is what changed the column (`data-sidebar-cut`, App.tsx): a
+   page with no use for the spaces, a page whose sections take the column, a page put away. The column,
+   the bars that make room for the lead and the lead's toggle all land in the frame the page does —
+   animated, the spaces folded shut beside a page already drawn and the page jumped left after them
+   (10-05). Only the person's own toggle is drawn moving. */
+.app[data-sidebar-cut] > .sidebar, .app[data-sidebar-cut] .panel[data-first-leaf] > .panel-bar,
+.app[data-sidebar-cut] .page-overlay-bar { transition: none; }
+.app[data-sidebar-cut] > .window-lead > .icon-btn { animation: none; }
+.rail-nav { display: flex; gap: 2px; }
+.rail-nav-btn { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-ctl); corner-shape: squircle;
+  color: var(--rl-text-faint); }
+.rail-nav-btn:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-text-bright); }
+.rail-group, .rail-foot { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+/* The foot sits at the bottom of the column however tall the window is. */
+.rail-foot { margin-top: auto; }
+.rail-btn { position: relative; overflow: visible; display: grid; place-items: center; width: var(--rail-btn); height: var(--rail-btn);
+  border-radius: var(--r-ctl); corner-shape: squircle; color: var(--rl-text-dim); }
+.rail-btn:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+/* Lit while its page is up — one rung past hover, so on always reads as more than under the pointer. */
+.rail-btn[aria-pressed="true"] { background: var(--rl-active); color: var(--rl-text-bright); }
+/* The glyph is what a count hangs off: the badge overhangs the glyph's shoulder, not the button's —
+   its centre near the glyph's corner, so the glyph under it is still the glyph it is. */
+.rail-glyph { position: relative; display: grid; place-items: center; }
+.rail-glyph .sb-badge { top: -8px; right: -12px; }
+/* The profile's spaces (RailSpaces), under a divider: a tile each in the space's own colour, the one
+   the column shows lit as a destination is, with a mark at the rail's edge as Slack marks its
+   workspace. The group scrolls on its own when there are more spaces than the window has room for,
+   so the foot never moves. */
+.rail-spaces { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  width: 100%; padding: 2px 0 6px; overflow-y: auto; scrollbar-width: none; }
+.rail-divider { flex: none; width: 20px; height: 1px; margin-bottom: 2px; background: var(--line-strong); }
+.rail-space, .rail-new-space { flex: none; }
+.rail-space-tile { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-chip); corner-shape: squircle;
+  color: var(--rl-text-dim); background: color-mix(in srgb, currentColor var(--space-tile-tint), transparent); }
+.rail-space[aria-pressed="true"]::before { content: ""; position: absolute; left: -8px; top: 8px; bottom: 8px; width: 3px;
+  border-radius: 0 2px 2px 0; background: var(--rl-text-bright); }
+.rail-space[data-drag-over] { box-shadow: inset 0 2px 0 var(--rl-accent); }
+/* Another profile has something waiting: the one amber dot, at the avatar's shoulder, ringed in the
+   rail's ground so it reads off the picture under it. */
+.rail-you-dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--orange); box-shadow: 0 0 0 2px var(--rl-frame); }
+/* A newer Realm (RailUpdate): the accent disc Codex keeps at the foot of its rail. It is the one
+   control here that wants a click soon, so it is the one filled thing in the column — white on the
+   fill in both modes, as every accent-filled control is. A press darkens the fill (design.md: a press
+   is a fill, not a size). While it downloads there is nothing to press, so it takes no hover; its
+   share runs round the disc instead: a conic fill on a box a few px wider, masked to a 2px band, the
+   rail's own progress track under the accent's run. */
+.rail-update, .rail-update:hover { color: var(--rl-accent-contrast); }
+.rail-update-disc { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--rl-accent-fill); }
+.rail-update:is([data-pressed], :active:focus-visible) .rail-update-disc { background: var(--rl-accent-press); }
+.rail-update[data-state="downloading"]:hover { background: none; }
+.rail-update[data-state="downloading"] .rail-update-disc::before { content: ""; position: absolute; inset: -4px; border-radius: 50%;
+  background: conic-gradient(var(--rl-accent) var(--update-progress, 0%), var(--mark) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); }
+/* Laya installing itself: the update's ring in quiet ink round a plain glyph — news, not a request. */
+.rail-laya { color: var(--rl-text-dim); }
+.rail-laya-disc { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; }
+.rail-laya[data-measured] .rail-laya-disc::before { content: ""; position: absolute; inset: -4px; border-radius: 50%;
+  background: conic-gradient(var(--rl-text-dim) var(--update-progress, 0%), var(--mark) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); }
+/* A count at a rail glyph's shoulder — the bell's unread (`.rail-glyph`).
+   `overflow: visible` and negative offsets on purpose: a badge that overhangs its glyph is how every
+   bell on this platform is drawn, and a digit squeezed inside would go under the type floor.
+   The colours are the warning pill's: orange on its own 14% tint, which is what "something is
+   waiting on you" reads as everywhere else in the app. The tint is thin by design, so it is painted
+   over `--rl-frame` rather than straight onto a see-through column, and the same opaque colour rings
+   it, which is what separates the chip from the glyph beneath. */
+.sb-badge {
+  position: absolute; top: -4px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px;
+  display: grid; place-items: center; border-radius: 999px;
+  font-size: 11px; font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; line-height: 1;
+  color: var(--orange); background-color: var(--rl-frame);
+  background-image: linear-gradient(var(--orange-tint), var(--orange-tint));
+  box-shadow: 0 0 0 2px var(--rl-frame);
+}
+/* The list: one scroller holding Needs you, Pinned, the lens and the spaces, on the column's 16px
+   inset. Its edges dissolve (below), and these two depths are the band each end dissolves over. */
+.sb-list { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 16px;
+  --fade-h: 44px;
+  /* A shallower top band than the bottom's: it only has to soften a row sliding under the head row,
+     not clear a row's height — at 32px rows, 12 does that. */
+  --fade-top-h: 12px; }
+/* The ramp is a MASK on the scroller itself: over its last --fade-h the rows' own alpha runs to zero,
+   and nothing is painted over them. That is what makes the dissolve seamless on this column, which is
+   not an opaque panel but --page at --ground-alpha over the macOS vibrancy material: a row that fades
+   out reveals exactly the ground that was always behind it, whatever that ground is — the material,
+   or the opaque page tone under reduced transparency. The two things a band over the rows could paint
+   were both wrong here. A colour wash to any fixed tone (what the transcript does, because it docks a
+   card on a solid pane) stripes a translucent column with a tone the material shows straight through.
+   And a backdrop blur, which this used to be, blurs the window's own transparency: a translucent
+   backdrop composites toward black under a filter, and the band rendered as a dark smudge hanging
+   above the foot of the column. The mask is fixed to the
+   scroller's box, so it holds still while the content scrolls beneath it, and it needs no sibling
+   element and no reduced-transparency fallback. */
+.space-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; /* hit-target ::afters poke 3px past the rail */ display: flex; flex-direction: column; gap: 2px;
+  /* Close under the title: the column's own step, not a band's depth. This padding was the top
+     band's 12px and 4 more, because the mask was always drawn and a first row inside it was half
+     faded at rest — so the head and the list stood a band apart (the owner, 10-04: "reduce
+     the spacing"). The dissolve is the app's shared one now (`data-dissolve`, ScrollFades.tsx),
+     drawn only at an end with rows beyond it, so at rest the first row is whole and needs no room.
+     Nor does the bottom need a band of clearance any more: scrolled to the end there is no band, and
+     the last row stops a step above the column's foot. */
+  padding-top: 4px;
+  padding-bottom: 8px;
+  /* A card the list brings into view (a session just made, RecentList) stops clear of the band its
+     end dissolves over, as a row does in every other dissolving list. */
+  scroll-padding-block: var(--fade-top-h) var(--fade-h); }
+/* The list is a SCROLLER, so it is never part of the window's drag region. Over a drag region macOS
+   takes the wheel for the window and the page never sees it, so the column scrolled only with the
+   pointer on a row — a button, which opts out — and not over the gaps between rows, a section's head
+   or the empty foot of the list (reported 10-06). The window still drags by the strip above the list,
+   as a Finder sidebar does. A folded column's `initial` (below) still outranks this. */
+.space-body { -webkit-app-region: no-drag; }
+
+.pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--inset); color: var(--ink-2); } /* W3: StatusPill neutral */
+.icon-btn { display: grid; place-items: center; width: 28px; --btn-h: 28px; height: var(--btn-h); border-radius: calc(var(--btn-h) * var(--sq-ratio-ctl)); corner-shape: squircle; color: var(--rl-text-dim); }
+.icon-btn:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+/* A toggle whose glyph does NOT change has to say so with its fill, and these had no on-state at all:
+   the rich-text toolbar's Bold and the terminal drawer's ⌘J looked identical pressed and unpressed.
+   One rung past hover, so "on" always reads as more than "under the pointer" — which is also why it
+   sits after the hover rule and wins over it. It moves on the hover transition the button already
+   carries (§6), so turning a toggle on settles rather than snaps.
+   Both spellings, one fill. `aria-pressed` is for a toggle whose NAME holds still (Bold is Bold
+   either way); `data-on` is for one whose name flips to its next action, which may not also claim a
+   pressed state — "Unfocus Two, pressed" argues with itself. That is a difference in the accessible
+   name, not in what the control looks like, so it may not be a second appearance. */
+.icon-btn[aria-pressed="true"], .icon-btn[data-on] { background: var(--hover-2); color: var(--rl-text-bright); }
+/* The picker is the one pressed state that is a MODE rather than a formatting toggle, so it takes
+   accent where the others take a neutral fill — the same reading the browser's `driving` dot has,
+   "Realm is acting here, watch". It also has to carry more weight than the rest: on Realm's side of
+   the glass this button is the ONLY thing saying the mode is armed, because the highlight the user
+   follows is Chrome's own overlay, drawn inside the native view where nothing of Realm's can paint. */
+.browser-pick[aria-pressed="true"], .browser-annotate[aria-pressed="true"] { background: color-mix(in srgb, var(--rl-accent) 18%, transparent); color: var(--rl-accent); }
+/* Hit-target extension (V-F8): the visual button stays small; the click target grows 6px each way.
+   .tool-copy joins the list — its 20px box sits alone at its row's right edge, so the overhang
+   never crosses another interactive element. */
+.icon-btn, .item-close, .item-shelf, .item-disclose, .item-act, .tool-copy { position: relative; }
+.icon-btn::after, .item-close::after, .item-shelf::after, .item-disclose::after, .item-act::after, .tool-copy::after { content: ""; position: absolute; inset: -6px; }
+/* A rail button's tile stays 36px; its press reaches the 40px floor. The rail's 8px gap leaves 4px
+   between neighbours' targets, so a press near the gap still lands on the nearer button. */
+.rail-btn::after { content: ""; position: absolute; inset: calc((var(--rail-btn) - var(--hit-min)) / 2); }
+
+/* SidebarNav's section label, sentence case. A section's name is read, so it takes the reading tier,
+   not the hint tier. */
+.group-label { font-size: 13px; font-weight: var(--fw-medium); color: var(--rl-text-dim); padding: 12px 8px 4px; }
+
+
+.item-list { display: flex; flex-direction: column; gap: 1px; }
+.item { position: relative; display: flex; align-items: center; border-radius: var(--r-ctl); min-height: 32px; font-size: 14px; }
+/* No hover fill. A Mac sidebar does not light a row the pointer passes over — Finder's, Mail's and
+   Xcode's are still until you click — and a column that flickers under every sweep toward the
+   panes is the sidebar being louder than the work, which this file's first rule forbids. What the
+   pointer still reveals is the row's own controls (`.item-close`, `.item-shelf`): things to do,
+   not a highlight. */
+/* Active (Plan 9 W3 — BUI SidebarNav): a fill one step past hover and ink text, nothing else —
+   the 2px accent tick and the 550 weight bump are gone (BUI actives never outline or embolden).
+   The fills stay translucent (--rl-hover/--rl-active), the W1 vibrancy carve-out: BUI's opaque
+   --hover-2 only reads on its own opaque ground, and this column is macOS material. */
+.item[data-active] { background: var(--rl-active); }
+.item[data-active] .item-row { color: var(--rl-text-bright); }
+/* A session with something you have not read: its title in ink at the title weight, the second
+   half of the unread mark beside the dot — the half that does not depend on telling blue from green. */
+.sb-row[data-unread] .item-title { color: var(--rl-text-bright); font-weight: var(--fw-title); }
+.item-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; text-align: left; padding: 5px 8px; font-weight: var(--fw-medium); color: var(--rl-text-dim); border-radius: var(--r-ctl); corner-shape: squircle; }
+/* One elastic column, and it is the title. The status dot and the glyph both used to carry
+   `margin-left: auto`, which splits the free space BETWEEN them: a session that was both running and
+   open parked its dot near the row's middle with the glyph jammed against it, and no two rows agreed
+   where either mark sat. The page rows had the same bug and this is the same fix — the title grows,
+   and nothing after it may claim free space. */
+.item-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item-row > svg { flex: none; } /* …and the leading kind glyph is not a shrinkable column either */
+.item-status { width: 6px; height: 6px; }
+/* A small picture of the layout's top-level split with this row's pane lit: one bar per slot, laid
+   out along the split's own axis. Not a fixed 2x2 — that could only draw halves and quarters, so a
+   three-column layout had no truthful cell to light and lit a wrong one instead. Bars also buy back
+   width: two slots are 5.5px across here against 4.5px in the old grid, at 12px instead of 10px.
+   No blanket opacity: the contrast between a lit bar and an unlit one IS the message, and dimming
+   the whole mark flattened precisely that. */
+/* A real grid, sized from the layout. It was a strip of bars along ONE axis, which meant two panes
+   stacked inside the same column got the same mark — and this glyph exists precisely for the reader
+   who cannot otherwise tell two panes apart. A plain two-way split still draws two cells and looks
+   exactly as it did; the second axis only appears when there is one. */
+/* An SVG mini-map of the actual split tree (ItemList.paneMapOf), not a CSS grid: the rects sit at
+   whatever fractions the layout's own `sizes` put them at, which is what lets any arrangement be
+   drawn exactly rather than sorted into the nearest grid. */
+.item-glyph { width: 12px; height: 12px; flex: none; overflow: visible; }
+.item-glyph rect { fill: var(--mark-strong); }
+/* Panes are neutral; the row's own pane lifts to ink (accent = ink now, V-C1 kept). */
+.item-glyph rect[data-on] { fill: var(--rl-text-dim); }
+.item[data-active] .item-glyph rect[data-on] { fill: var(--rl-text-bright); } /* W3: BUI active icons are ink, not accent */
+/* The row's far end is one slot with two occupants: its state at rest (the status dot and the pane
+   glyph, as a pair), and its actions under the pointer. The actions used to sit after the row at
+   opacity 0, which hid them and kept their width, so every row gave up ~50px of title to buttons it
+   was not showing and parked its state in the middle of the line.
+   Now the actions overlay the slot, out of the flow, and the yielding order is stated: under the
+   pointer — or keyboard focus, or an armed delete — the state steps aside and the title gives way by
+   exactly the actions' width (`data-actions`, 22px each and a 2px gap), never more. Keyboard focus is
+   `:focus-visible`, not `:focus-within`: a click leaves the row button focused, and a row the user
+   just opened would otherwise show its buttons instead of its state until focus moved on. */
+.item-trail { flex: none; display: flex; align-items: center; gap: 10px; }
+.item-trail:empty { display: none; }
+.item-actions { position: absolute; right: 4px; top: 50%; translate: 0 -50%; display: flex; align-items: center; gap: 2px;
+  opacity: 0; pointer-events: none; }
+/* …and while a menu one of them opened is up, so the control that opened it is still where it was.
+   Those three states are read off the row by `:has()` ONCE, onto the row itself, as flags its
+   descendants answer through style queries. Written the direct way — `.item:has(:focus-visible)
+   .item-row` — a `:has()` that is not the subject of its selector cannot be traced back from what
+   changed, so Blink restyled every row's parts in the sidebar on ANY insertion or removal anywhere in
+   the window: each key typed in the prompter, each word an agent streamed — 700 elements and about
+   4 ms a time on a 175-row sidebar (the 2026-10-12 power audit). A `:has()` that IS the subject is
+   found by walking up from the change, which never reaches the sidebar from the prompter. */
+.item { --item-focus: 0; --item-confirm: 0; --item-menu: 0; }
+.item:has(:focus-visible) { --item-focus: 1; }
+.item:has([data-confirming]) { --item-confirm: 1; }
+.item:has(.item-act[aria-expanded="true"]) { --item-menu: 1; }
+.item:hover .item-actions { opacity: 1; pointer-events: auto; }
+.item:hover .item-trail { display: none; }
+.item:hover .item-row { padding-right: 34px; }
+.item[data-actions="2"]:hover .item-row { padding-right: 58px; }
+@container style(--item-focus: 1) or style(--item-confirm: 1) or style(--item-menu: 1) {
+  .item .item-actions { opacity: 1; pointer-events: auto; }
+  .item .item-trail { display: none; }
+  .item .item-row { padding-right: 34px; }
+  .item[data-actions="2"] .item-row { padding-right: 58px; }
+}
+/* A row with nothing to offer under the pointer keeps its state there: the slot has one occupant,
+   so nothing steps aside and the title gives nothing up — a failed row in Needs you, a fan-out. */
+.item[data-actions="0"]:hover .item-trail:not(:empty) { display: flex; }
+.item[data-actions="0"]:hover .item-row { padding-right: 8px; }
+@container style(--item-focus: 1) {
+  .item[data-actions="0"] .item-trail:not(:empty) { display: flex; }
+  .item[data-actions="0"] .item-row { padding-right: 8px; }
+}
+.item-close, .item-shelf, .item-delete, .item-disclose, .item-act { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-chip); color: var(--rl-text-dim); }
+.item-close:hover, .item-shelf:hover, .item-disclose:hover, .item-act:hover, .item-act[aria-expanded="true"] { background: var(--rl-hover); color: var(--rl-text-bright); }
+/* The disclosure turns to say which way it is facing, on the shelf caret's timing. */
+.item-disclose svg { transition: transform var(--dur-pop) var(--ease-out-strong); }
+.item-disclose[aria-expanded="true"] svg { transform: rotate(90deg); }
+/* A tally: a count with the mark it stands for beside it — the dot keeps the far end, so a column of
+   section heads lines its marks up with the session rows under them. */
+.item-tally { display: flex; align-items: center; gap: 6px; }
+.item-count { font-size: 12px; line-height: 1; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
+/* The space a session in a cross-space list belongs to (Needs you, Recent), after its title and
+   quieter than it. The title is the unbounded half and gives way first; this keeps its own width up
+   to a cap, so a four-letter space is never cut to "L." to make room for a long title. */
+.item-where { flex: none; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; color: var(--rl-text-faint); }
+/* ── The column (direction A): one space's team and sessions, and Recent ──
+   Every row is the same anatomy — a 16px mark, the title, the state or the age at the far end — so
+   teammates and sessions share one column of titles and one of ages. */
+.sb-section { display: flex; flex-direction: column; }
+.sb-caret { flex: none; width: 12px; display: grid; place-items: center; color: var(--rl-text-faint);
+  transition: transform var(--dur-pop) var(--ease-out-strong); }
+.sb-caret[data-open] { transform: rotate(90deg); }
+.sb-space-icon { flex: none; display: grid; place-items: center; }
+.sb-gutter, .sb-lead { flex: none; width: 16px; display: grid; place-items: center; color: var(--rl-text-faint); }
+/* A fan-out's sessions sit one step in, under the fan-out's own title. */
+.sb-fanout-rows .sb-row > .item-row { padding-left: 34px; }
+/* "Show all" is a line of text on the titles' column, not a row: it cannot be mistaken for a session. */
+.sb-more { margin: 0 0 4px 28px; }
+.sb-start { color: var(--rl-text-faint); }
+/* How long ago a row last moved, in the slot its state takes while it has one: quiet, and in figures
+   that line up down the column. */
+.item-age { font-size: 12px; line-height: 1; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
+.item-spinner { color: var(--rl-text-bright); }
+.sb-recent .sb-day:first-child > .group-label { padding-top: 4px; }
+/* The Activity view's cards (the owner, 10-12). A session there carries more than one line — where
+   and when over what — and a list of those is a list of cards (design.md, Shape): air between them,
+   no rule, and the row's own fill when lit. Line one is the caption rung in the quiet ink, the
+   space's icon at 12 beside its name and the time at the far end in tabular figures; line two is
+   the row's title at the body rung with its state at the far end, on the same column as every other
+   row's; line three, the worktree, only when there is one. 7 + 16 + 2 + 20 + 7 = 52px for two lines. */
+.sb-cards { gap: 2px; }
+/* The right inset is left to .item-row's own, so the held states' style queries (above) still move it. */
+.sb-card > .item-row { flex-direction: column; align-items: stretch; gap: 2px; padding-block: 7px; padding-left: 8px; }
+.sb-card-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sb-card-line:not(.sb-card-head) { gap: 10px; }
+.sb-card-head, .sb-card-foot { font-size: 12px; line-height: 16px; color: var(--rl-text-faint); }
+.sb-card-foot { gap: 6px; }
+.sb-card-foot > svg { flex: none; }
+.sb-card-space { flex: none; display: grid; place-items: center; width: 12px; height: 12px; }
+.sb-card-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-card-head .sb-card-text { font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+.sb-card-marks { flex: none; display: flex; align-items: center; gap: 6px; }
+.sb-card-marks > span { display: grid; place-items: center; }
+.sb-card-when { font-variant-numeric: tabular-nums; }
+.sb-card .item-title { line-height: 20px; }
+.item[data-active].sb-card .sb-card-head .sb-card-text { color: var(--rl-text-bright); }
+/* Under the pointer (or the keyboard) the card's action takes the first line's far end and the time
+   steps left by its width; the state on the second line stays where it is — the one thing a card
+   keeps under the pointer that a one-line row gives up, because a card has a slot to spare. */
+.sb-card > .item-actions { top: 4px; translate: none; }
+.sb-card.item:hover .item-trail { display: flex; }
+.sb-card.item:hover > .item-row { padding-right: 8px; }
+.sb-card[data-actions="1"]:hover .sb-card-head { padding-right: 24px; }
+@container style(--item-focus: 1) or style(--item-menu: 1) {
+  .sb-card.item .item-trail { display: flex; }
+  .sb-card.item > .item-row { padding-right: 8px; }
+}
+@container style(--item-focus: 1) { .sb-card[data-actions="1"] .sb-card-head { padding-right: 24px; } }
+.sb-card .sb-caret { margin-right: -4px; }
+/* Nothing yet is its own composition, centred in the room the list would have used. */
+.sb-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 32px 12px; text-align: center;
+  color: var(--rl-text-faint); }
+.sb-empty-line { margin: 6px 0 0; font-size: 13px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+.sb-empty-sub { margin: 0; font-size: 12px; line-height: 1.45; color: var(--rl-text-faint); text-wrap: balance; }
+/* Danger only on the way in and while armed — a row of red trash cans at rest would read as a list
+   of problems rather than a list of things. Armed is filled, because the second click is the one
+   that spends, and an armed control that looked like the resting one would be a trap. */
+.item-delete:hover { background: var(--rl-hover); color: var(--rl-danger); }
+.item-delete[data-confirming] { background: var(--rl-danger-fill); color: var(--rl-danger-contrast); }
+.item[data-dragging] { opacity: .45; }
+.rename { width: 100%; height: 28px; padding: 0 8px; border-radius: var(--r-chip); border: var(--hairline-w) solid var(--rl-line); background: var(--field); color: var(--rl-text-bright); outline: none; }
+

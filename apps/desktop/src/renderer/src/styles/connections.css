@@ -1,0 +1,445 @@
+/* ── The Connections marketplace: apps a space connects to in one click ──
+   Cards on the page ground, each a mark in a well, a name, a line, and one action. The well is the
+   card's one step of depth; the card itself sits on the page like the server rows under it, so the
+   two lists read as one page rather than a shop above a settings panel. */
+.market { display: flex; flex-direction: column; gap: 10px; margin-bottom: 22px; }
+.market-lede { margin: 0; font-size: 13px; line-height: 1.5; color: var(--rl-text-dim); max-width: 60ch; }
+.market-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.market-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; min-height: 150px;
+  background: var(--rl-frame); border-radius: var(--r-squircle-card); corner-shape: squircle; }
+/* The well is a near-white tile in BOTH themes: brand marks are drawn for white ground, and Slack's
+   aubergine or Sentry's violet on a dark surface is a mark you cannot see. A tile is the one place
+   a colour that is not Realm's belongs, and it is 40px. */
+.market-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: calc(40px * var(--sq-ratio-ctl)); corner-shape: squircle;
+  background: oklch(0.985 0.002 250); color: oklch(0.25 0.01 260); box-shadow: 0 0 0 1px oklch(0 0 0 / 0.08); }
+.market-text { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.market-name { font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
+.market-blurb { font-size: 12px; line-height: 1.45; color: var(--rl-text-dim); }
+.market-refused { font-size: 12px; line-height: 1.45; color: var(--rl-danger); }
+.market-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.market-foot .market-docs { margin-left: auto; }
+.market-state { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--rl-text-dim); }
+.market-docs { font-size: 12px; color: var(--rl-text-dim); text-decoration: none; }
+.market-docs:hover { color: var(--rl-text-bright); text-decoration: underline; text-underline-offset: 2px; }
+.market-steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.5; color: var(--rl-text-dim); }
+/* The sign-in sheet (McpSignInSheet.tsx): a block per way in, parted by space rather than rules, and
+   the code a device sign-in shows set large in mono so it can be read across to another window. */
+.signin-routes { gap: 18px; }
+.signin-hint { margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
+.signin-hint code { font: 12px var(--font-mono); }
+.signin-actions { justify-content: flex-start; margin-top: 2px; }
+.signin-code-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.signin-code { font-family: var(--font-mono); font-size: 24px; line-height: 30px; font-weight: var(--fw-title); letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums; color: var(--rl-text-bright); user-select: all; }
+/* A disclosure is the icon set's chevron at the text's stroke, turning a quarter as it opens — the
+   shape the sidebar and the tool rows use. Text triangles ("▸ / ▾") were the font's drawing of the
+   same control, in five places, each at its own weight. */
+summary:has(> .disclosure-mark) { display: flex; align-items: center; gap: 4px; }
+.disclosure-mark { flex: none; color: var(--rl-text-faint); transition: rotate var(--dur-hover) ease; }
+details[open] > summary > .disclosure-mark { rotate: 90deg; }
+.signin-app > summary { list-style: none; width: fit-content; padding: 2px 0; font-size: 13px; color: var(--rl-text-dim); }
+.signin-app > summary::-webkit-details-marker { display: none; }
+.signin-app > .form { padding-top: 10px; }
+.ch-marker { color: var(--rl-accent); }
+.ch-punct { color: var(--rl-text-faint); }
+.ch-code { color: var(--rl-text-bright); background: var(--inset); border-radius: 3px; }
+/* The `/name` opening the draft, when it names a real command.
+ *
+ * NOT the accent, and that is the whole colour decision: in this box the accent means "this run goes
+ * to the agent" — a link, a resolved `@mention`, a list marker the message will carry. A slash
+ * command is the one run that is never transmitted at all; it runs here, in the prompter, and the
+ * draft it is typed into is left alone. Giving it the accent would put it in the same visual class as
+ * the thing it is explicitly not (slash-commands.ts says so in as many words). Warning is spoken for
+ * by `mention-stale` — declared but broken — so the remaining semantic hue marks "acts locally".
+ *
+ * The chip family's pill in that tone, never weight: the mirror's glyphs sit under the textarea's
+ * own caret, and a bolder run here would slide them off it (see `.ch-link`'s note). The `/` stays
+ * visible — it is the command's mark, part of its name and part of what was typed. */
+/* A command has no sigil to give its pill room inside — its `/` is a glyph like any other — so its pill
+   reaches a half-pixel further out than the rest. It always opens the draft, on the first line, where
+   the extra height has nothing above it to meet. */
+.ch-slash { --chip-ink: var(--rl-success); --chip-tone: var(--rl-success); --chip-tint: var(--green-tint); --chip-spread: 2px; --chip-dx: -0.5px; }
+/* Hero (§2): the empty card reads as an invitation — ~56px of input before any growth. */
+.session-pane[data-composer="hero"] .composer-input { min-height: 56px; }
+/* Row 3 — control row (Ara refresh §3): 40px, hairline-free, 12px inline padding; "+" attach, then
+   the context chips and the effort/permission chips on the LEFT; plain-text model chip and the
+   circular send on the RIGHT. */
+.composer-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 0 12px 8px; }
+/* While this Mac's speech model downloads, one quiet line in the room between the row's two groups,
+   against the mic. It takes only that free room: its margins give back the two gaps it adds, so
+   neither group moves when it comes or goes, and a narrow row ellipsizes it. */
+.composer-dictation-fetching { flex: 1 1 0; min-width: 0; margin: 0 -8px; padding: 0 8px; text-align: right;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--rl-text-faint); }
+.composer-dictation-progress { margin-left: 6px; font-variant-numeric: tabular-nums; }
+/* The left group never wraps and never yields: it is the "+" and the permission mode, and the mode is
+   the one chip on the row that says how much the session may do unasked — it used to fold into the
+   model menu when the row ran short, which hid "Full access" in exactly the narrow panes where a
+   reader has the least else to go on. So the row yields in a stated order instead (design.md: a row
+   whose items compete for width): the model chip's level and bolt first (both are in its tooltip),
+   then the mode's long word for its short one, and last the model's name ellipsizes — the harness's
+   mark stays beside it. The mode's glyph and word are never what gives. */
+.composer-opts { display: flex; align-items: center; gap: 4px; flex: none; flex-wrap: nowrap; }
+.composer-opts > * { flex: none; }
+.perm-short { display: none; }
+/* Borderless ghost chips (§4): text-dim, hover fill, menus open upward. The agent glyph is one of
+   them now (W3) — a picker until the session's first event, a plain label after. */
+.ghost-chip { display: inline-flex; align-items: center; gap: 4px; --btn-h: 28px; height: var(--btn-h); padding: 0 8px; border-radius: calc(var(--btn-h) * var(--sq-ratio-ctl)); corner-shape: squircle;
+  color: var(--rl-text-dim); font-size: 12px; font-weight: var(--fw-medium); --fill: transparent; background: var(--fill); max-width: 200px; min-width: 0; }
+.ghost-chip:hover:not([data-static]) { --fill: var(--rl-hover); color: var(--rl-text-bright); }
+/* Nothing to pick: rendered as a <span> (see ChipMenu) — a label, never a dimmed control. */
+.ghost-chip[data-static] { cursor: default; }
+.ghost-chip[data-pending] { visibility: hidden; }
+/* Red, not orange, and the reason is the chip GROUP it now sits in. Orange is already Plan's tone
+   on the segment immediately to its right, so a session in Plan with Full access parked drew two
+   orange halves and read as one undifferentiated block — the two states it is meant to tell apart
+   were the same colour, touching. Red also says the right thing on its own: this is the one setting
+   that takes a gate away, and it is the only one the app makes you confirm. `data-warning` is set
+   by nothing but this chip (ChipMenu's `warning` prop), so the tone pair moves with it.
+   The tone is on the INK only — the shield and the word. At rest the chip has no fill, like Codex's
+   and like every other chip on the row; the red wash it used to rest on was a second warning laid
+   under the first. Under the pointer it lifts into its own tone rather than the row's grey, so the
+   hover never reads as the warning going away. */
+.ghost-chip[data-warning] { color: var(--rl-danger); }
+.ghost-chip[data-warning]:hover:not([data-static]) { color: var(--rl-danger); --fill: var(--red-tint); }
+.ghost-chip .chip-caret { color: var(--rl-text-faint); flex: none; }
+/* The brand mark is filled where the rest of the set is stroked, so it reads a touch heavier at the
+   same box; it keeps the chip's own colour (§7: text-dim at rest) and never shrinks. */
+.ghost-chip .chip-brand { flex: none; }
+/* The space chip's glyph in its space's colour (Plan 27): the span carries the colour, the glyph is
+   centred in it the way a bare one sits in the chip. */
+.ghost-chip .chip-tint { display: grid; place-items: center; }
+
+.chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* The model chip's effort suffix — "Claude Fable 5 Max" with the Max a shade grayer. A sibling of
+   chip-label (which truncates), never inside it, and never shrunk: the level should survive a
+   squeezed row even when the model name ellipsizes. */
+.model-chip .chip-effort { flex: none; color: var(--rl-text-faint); }
+/* The bolt for fast mode asked for, in the same grey as the effort: both are "how", not "who". */
+.model-chip .chip-fast { flex: none; color: var(--rl-text-faint); }
+.composer-chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; height: 24px; border-radius: var(--r-chip); corner-shape: squircle; font-size: 12px; color: var(--rl-text-dim); background: var(--rl-hover); max-width: 220px; min-width: 0; white-space: nowrap; }
+/* One-time bypass confirm (U-M7): warning-toned status pill (§3 formula), clickable, gone in 5s. */
+/* The confirm STEP for the chip above, so it wears the chip's tone: "Allow everything?" leading to a
+   red chip through an orange button would read as two different warnings about one decision. */
+.bypass-confirm { color: var(--rl-danger); background: var(--red-tint); }
+.bypass-confirm:hover { background: color-mix(in srgb, var(--red) 24%, transparent); }
+/* The right group is what gives, and inside it only the model chip: the send button never shrinks. */
+.composer-actions { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; }
+.composer-actions > .model-chip { flex: 0 1 auto; }
+.composer-actions > :not(.model-chip) { flex: none; }
+/* Measured on the built app (Fable 5.1 at High, Ask each time): the whole row fits down to a 440px
+   pane; without the level it fits to 380 with the mode's long word, and to 328 with its short one. */
+@container (max-width: 440px) { .composer-actions .model-chip :is(.chip-effort, .chip-fast) { display: none; } }
+@container (max-width: 380px) { .composer-opts .perm-long { display: none; } .composer-opts .perm-short { display: inline; } }
+/* The session's mode in words beside the permission chip: plain text at body weight, a step quieter
+   than the chip's medium, in the same readable ink. It yields before anything else on the row, the
+   goal's word first (its strip above says it), then the mode's, each at the width where it would start
+   to cut the model's name (measured on the built app, Opus 5.5 at High). The card's tint and the "+"
+   menu still say the mode in a pane that narrow. */
+.composer-mode-label { padding: 0 6px; font-weight: var(--fw-body); }
+@container (max-width: 520px) { .composer-mode-label[data-mode="goal"] { display: none; } }
+@container (max-width: 480px) { .composer-mode-label[data-mode="ask"] { display: none; } }
+@container (max-width: 464px) { .composer-mode-label[data-mode="plan"] { display: none; } }
+.composer-attach { color: var(--ink-3); }
+.composer-attach:hover { color: var(--ink); background: var(--rl-hover); }
+/* Listening, the mic button itself becomes the recorder: it grows on the spring into a red pill (the
+   destructive fill, white on it) holding four level bars and a stop square, and a press anywhere on
+   it stops. Its right edge stays put against send, so the stop square lands where the mic was and the
+   model chip beside it is the one thing that moves, 20px left on the same spring; the "+" group never
+   moves. The height and the corner are the icon button's, so the pill stays on the control rung.
+   Each bar's level (`--mic-level`, 0-1) is written onto it each frame; the stop square and the bars
+   come in on the icon swap. Under Reduce motion the width and the swap cut, and the bars follow the
+   level alone. The hovered and pressed states keep the width on the spring: a press is what starts it. */
+.composer-actions .composer-dictate { width: 28px;
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, width var(--dur-base) var(--spring-smooth); }
+.composer-actions .composer-dictate:is(:hover, :active, [data-press-tracking]) { transition-duration: 0s, 0s, var(--dur-base); }
+.composer-actions .composer-dictate[aria-pressed="true"] { width: 48px; background: var(--rl-danger-fill); color: var(--rl-danger-contrast); }
+.composer-actions .composer-dictate[aria-pressed="true"]:hover { background: var(--rl-danger-fill-hover); color: var(--rl-danger-contrast); }
+.composer-actions .composer-dictate[aria-pressed="true"]:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--rl-danger-press); color: var(--rl-danger-contrast); }
+.dictate-live { display: flex; align-items: center; gap: 2px; justify-self: end; padding-right: 8px; pointer-events: none; }
+/* In a silent room each bar rests at a height of its own, so a quiet stretch still reads as a meter
+   that is listening, never as a row of dots that has stopped. Still, not looped: the pill and its stop
+   square are what say it is on. */
+.dictate-bar { --bar-rest: .3; width: 2px; height: 14px; border-radius: 1px; background: currentColor;
+  scale: 1 calc(var(--bar-rest) + var(--mic-level, 0) * (1 - var(--bar-rest))); transition: scale var(--dur-drag) linear; }
+.dictate-bar:nth-child(2) { --bar-rest: .5; }
+.dictate-bar:nth-child(3) { --bar-rest: .4; }
+.dictate-stop { width: 9px; height: 9px; margin: 0 1.5px 0 5.5px; border-radius: 2px; background: currentColor; }
+@media (prefers-reduced-motion: reduce) {
+  .composer-actions .composer-dictate, .composer-dictate > *, .dictate-bar { transition: none; }
+}
+/* Drop target (§4 focus-ring formula, at full strength so it reads through a dragged file's ghost).
+   §6 forbids animating during an active drag, so this is a static swap — no transition here, and the
+   card declares none. The hint is a label, not a scrim: pointer-events off, so the drop still lands. */
+.composer[data-dropping] { box-shadow: 0 0 0 2px var(--rl-accent), var(--shadow-card); }
+.composer-drop-hint { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+  border-radius: var(--r-squircle); corner-shape: squircle; background: var(--rl-raised);
+  font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
+/* Send↔stop morph (§6): accent circle at Ara refresh §2's 32px, wearing the shared icon swap in the
+   motion block — both icons in the DOM, `data-state` picking which one is up.
+   Plan 9 W3: the circle wears BUI Button's accent treatment — inset top highlight, accent-ink on
+   hover — and PromptBar's disabled send (line-strong fill, ink-2 glyph) replaces the bare fade. */
+.composer-send { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  background: var(--rl-accent-fill); color: var(--rl-accent-contrast); box-shadow: var(--fill-bevel); flex: none; }
+.composer-send:hover:not(:disabled) { background: var(--rl-accent-fill-hover); }
+.composer-send:disabled { background: var(--mark-strong); color: var(--ink-2); box-shadow: none; opacity: 1; }
+
+/* ── To-do strip (§4): the session's plan, attached to the TOP of the card ─────────────
+   The under-strip below, mirrored: same frame fill, same 10px inset, same overlap sliding it behind
+   the card, and the radii swapped end for end — so the prompter reads as one card with a narrower
+   tab above it and a narrower tab below. The three-value margin is what keeps the insets equal; a
+   four-value one could hold a strip that is the right WIDTH and still off the card's centre.
+   The bottom corners are square because the strip has no bottom edge to round: it sits 10px behind
+   the card, which paints over it (.composer holds z-index 1).
+   In normal flow inside .composer-dock, so the hero→docked transform carries it and it grows UPWARD
+   into the transcript: the prompter's own controls never leave the bottom edge they sit on. ── */
+/* ── The goal strip ──
+   The plan's tab, one rung up, and the same three-value margin for the same reason: it is another
+   tab behind the card, so its insets have to match or the band stops reading as one object. Its own
+   bottom corners are square because the strip below it — the plan, or the card itself — paints over
+   the edge.
+
+   Colour is state and nothing else (§3): a goal that stopped on a blocker wears the failure tone on
+   its dot alone, and the strip's own ground never changes. A strip that turned red would be the
+   loudest thing on the prompter for a state whose whole content is "waiting for you". */
+.composer-goal { display: flex; flex-direction: column; gap: 4px; min-width: 0;
+  margin: 0 10px -10px; padding: 9px 14px 18px; background: var(--prompter-strip);
+  border-radius: var(--r-squircle) var(--r-squircle) 0 0; corner-shape: squircle; }
+.composer-goal-head { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; }
+.composer-goal-label { font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+.composer-goal-facts { color: var(--rl-text-faint); }
+/* Pushed to the edge, and quiet until the strip is under the pointer — the controls are for the
+   moment you want them, and three lit buttons over a sentence is a toolbar. */
+.composer-goal-actions { display: flex; align-items: center; gap: 1px; margin-left: auto; opacity: 0;
+  transition: opacity var(--dur-fast) ease; }
+.composer-goal:hover .composer-goal-actions, .composer-goal:focus-within .composer-goal-actions { opacity: 1; }
+/* Two lines, clamped. Enough to recognise a goal you set; the transcript holds the whole of it. */
+.composer-goal-objective { margin: 0; font-size: 13px; line-height: 1.45; color: var(--rl-text-bright);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.composer-goal-note { margin: 0; font-size: 12px; line-height: 1.45; color: var(--rl-text-faint); }
+
+.composer-todos { display: flex; flex-direction: column; min-width: 0;
+  margin: 0 10px -10px; padding: 10px 14px 20px; background: var(--prompter-strip);
+  border-radius: var(--r-squircle) var(--r-squircle) 0 0; corner-shape: squircle; }
+.composer-todos-head { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; font-size: 12px; }
+.composer-todos-caret { flex: none; margin-left: auto; align-self: center; color: var(--rl-text-faint);
+  transition: transform var(--dur-pop) var(--ease-out-strong); }
+.composer-todos[data-open] .composer-todos-caret { transform: rotate(90deg); }
+.composer-todos .todo-track { margin-top: 7px; }
+/* The house collapse (.tool-body-wrap): 0fr→1fr on a grid row animates to the height the content
+   actually wants, so a plan of any length opens without being measured first. Margins that space the
+   list live INSIDE the clip, or they would survive the collapse as a gap under a shut strip. */
+.composer-todos-wrap { display: grid; grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-base) var(--ease-in-out-strong); }
+.composer-todos[data-open] .composer-todos-wrap { grid-template-rows: 1fr; }
+.composer-todos-clip { overflow: hidden; min-height: 0; }
+/* Bounded, or a twenty-step plan eats the transcript it is supposed to sit above. `contain` because
+   running off the end of the list must not carry the scroll into the log behind it. */
+.composer-todos .todo-list { margin-top: 8px; max-height: 248px; overflow-y: auto; overscroll-behavior: contain; --fade-h: 24px; --fade-top-h: 16px; }
+
+
+/* ── Over-strip: what the checkout has changed, on a tab of its own above the card ─────
+   The to-do strip's geometry exactly — same frame fill, same 10px side inset, the same 10px of
+   overlap sliding it behind the card, the same radii — because it is the same kind of object: a
+   narrower tab attached to the prompter's top edge. 6px of strip shows above the chip and 16 − 10
+   below it, which is the under-strip's 6/6 around a 22px chip, so the prompter has one tab height
+   rather than a third size.
+
+   It CENTRES where the under-strip is a row, and that is the difference between them. The row below
+   has a yielding order to arbitrate (machine, workspace, meter) and reads left to right; this holds
+   one object, so there is nothing to order and it sits on the card's centre line.
+
+   Nothing in it is selectable, for the under-strip's reason: dragging across it to reach the review
+   would leave the strip highlighted behind the pane that just opened. */
+.composer-overstrip { display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0;
+  margin: 0 10px -10px; padding: 6px 10px 16px; background: var(--prompter-strip);
+  user-select: none; -webkit-user-select: none;
+  border-radius: var(--r-squircle) var(--r-squircle) 0 0; corner-shape: squircle; }
+.composer-overstrip .ghost-chip { height: 22px; font-size: 11px; gap: 5px; color: var(--rl-text-faint); max-width: 260px; }
+.composer-overstrip .ghost-chip:hover:not([data-static]) { color: var(--rl-text-dim); }
+/* What changed (WhatChanged.tsx): the kinds of file involved, then what happened to them. The marks
+   overlap as a stack, each on a quiet disc, and the one behind is cut round the one in front by a mask
+   rather than ringed in the strip's colour — so the gap reads the same on the strip, under the
+   pointer's fill and on either face. The overlap is less than the margin round each mark, so the cut
+   takes the disc's edge and leaves the glyph whole. The disc's left edge sits closer to the chip's than
+   text would: a round edge reads further in than a straight one. */
+.composer-overstrip .what-changed { padding-left: 3px; }
+.what-changed-kinds { display: inline-flex; flex: none; }
+.what-changed-kind { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--rl-hover); }
+.what-changed-kind + .what-changed-kind { margin-left: -3px; }
+.what-changed-kind:not(:last-child) {
+  -webkit-mask: radial-gradient(circle at calc(100% + 6px) 50%, transparent 10px, #000 10.5px);
+  mask: radial-gradient(circle at calc(100% + 6px) 50%, transparent 10px, #000 10.5px); }
+/* Tabs stacked into one band. The corners belong to whichever is on TOP, and every strip below it
+   goes square — each drawn from the strip that arrives underneath, never by reaching up into the one
+   above to make room for itself. */
+.composer-goal + .composer-todos,
+.composer-goal + .composer-overstrip,
+.composer-todos + .composer-overstrip { border-radius: 0; }
+
+/* ── Who is working: the session's agents, on the over-strip ──
+   The strip's own ghost chips (22px, 11px, faint), so the row reads as part of the strip rather than
+   a toolbar laid on it. Each is its state's mark — the sidebar's dot and ring while it works or needs
+   you, the transcript's glyph once it has ended — and its name, cut short so a few fit beside the
+   branch. Set a step apart from the branch, which is a fact of another kind. */
+.active-agents { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.composer-overstrip > * + .active-agents { margin-left: 8px; }
+.active-agents .active-agent { max-width: 200px; }
+@container (max-width: 520px) { .active-agents .active-agent { max-width: 140px; } }
+@container (max-width: 460px) { .active-agents .active-agent { max-width: 96px; } }
+/* The agent's own mark with its state on the corner: a badge cut out of the mark by a ring of the
+   ground under it, so the two read as one object at 14px — the menu's surface in "+N", the strip's
+   below. */
+.active-agent-mark { position: relative; flex: none; display: inline-flex; width: 14px; height: 14px; }
+.active-agent-badge { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 10px; height: 10px;
+  border-radius: 50%; background: var(--surface); color: var(--rl-text-dim); }
+/* On the strip: the chip's own fill over the strip's ground, so the cut-out matches at rest and under
+   the pointer alike. */
+.active-agent .active-agent-badge { background: linear-gradient(var(--fill), var(--fill)), var(--rl-frame); }
+.active-agent-badge .status-dot { width: 6px; height: 6px; }
+/* The sidebar's dot, without its ping (`.item-status::after`): the strip under the transcript already
+   pings for these same agents, and two rings moving for one fact is the sidebar's reason not to. */
+.active-agent-badge .status-dot::after { content: none; }
+.active-agent-mark[data-state="failed"] .active-agent-badge, .active-agent-mark[data-state="timeout"] .active-agent-badge { color: var(--rl-danger); }
+/* Needs you is the one state the person has to act on, so its name is a rung brighter. */
+.composer-overstrip .active-agent[data-state="waiting"] { color: var(--rl-text-dim); }
+/* The count never yields: "+" alone says nothing. */
+.active-agents-more { flex: none; font-variant-numeric: tabular-nums; }
+/* Narrow, two or more agents give up their names before anything else on the strip does: each is its
+   mark and its state, the name in its tooltip. A name cut to two letters says less than the mark. One
+   agent alone keeps its name. */
+@container (max-width: 520px) { .active-agents:has(> .active-agent + .active-agent) .active-agent .chip-label { display: none; } }
+
+/* ── "+ → Add sub-agent…" ──
+   A popover off the "+", in the code review sheet's anatomy at the prompter's scale: a title, the
+   model picker's own chip, one line for the brief, where it works, and the action. */
+.subagent-pop { z-index: 100; width: 360px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; gap: 12px; padding: 16px;
+  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-float); box-shadow: var(--shadow-overlay);
+  animation: rl-menu-in var(--dur-pop) var(--spring-smooth); }
+.subagent-pop[data-closing] { animation: rl-menu-out var(--dur-press) var(--ease-out-strong) forwards; pointer-events: none; }
+.subagent-pop-title { margin: 0; font-size: 14px; line-height: 20px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
+.subagent-pop-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--rl-text-dim); }
+.subagent-pop-note { margin: -4px 0 0; font-size: 12px; line-height: 16px; color: var(--rl-text-faint); }
+.subagent-pop-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ── Under-strip (§4 + Plan 12 W1): machine label + workspace selector, one size quieter than the
+   control row (11px on faint vs 12px on dim), on a frame fill sliding out from beneath the card
+   (z-index 1 on .composer keeps the card on top). Drawn unconditionally — where a session runs is
+   standing context, not a streaming state. In normal flow inside .composer-dock, so the hero→docked
+   transform carries it untouched. ── */
+/* Same rung and same ring as the card above it, so the two read as one object rather than a tab
+   stuck under a card. The top 10px of the strip sit behind the card (the negative margin), so the
+   padding that SHOWS is top minus that overlap: 16 − 10 above the chips, 6 below. Symmetric on
+   screen is the point — the old 12/12 read as 2 above and 12 below, a strip hanging off the card by
+   its chin. The strip now also carries the branch group, which makes it the row a reader glances at
+   rather than one they read, so it is 10px shorter than it was: 6/6 around a 22px chip is 34px of
+   visible strip against the old 44. The height that leaves is still what lets the bottom corners
+   draw at the card's own --r-squircle: a corner may run the full height of a side it does not share
+   with another corner, and the top corners here are square, so nothing is clamped to half the box.
+
+   Nothing in the strip is selectable. Every one of these is a control or a label ON a control — a
+   branch name, a machine name, a percentage — and dragging across the row to open the diff would
+   otherwise leave the whole strip highlighted behind the pane that opened. The one thing a reader
+   might genuinely want to copy, the branch name, is on the button's own tooltip. */
+.composer-understrip { display: flex; align-items: center; gap: 2px; min-width: 0;
+  margin: -10px 10px 0; padding: 16px 10px 6px; background: var(--prompter-strip);
+  user-select: none; -webkit-user-select: none;
+  border-radius: 0 0 var(--r-squircle) var(--r-squircle); corner-shape: squircle; }
+.composer-understrip .ghost-chip { height: 22px; font-size: 11px; gap: 5px; color: var(--rl-text-faint); max-width: 260px; }
+.composer-understrip .ghost-chip:hover:not([data-static]) { color: var(--rl-text-dim); }
+/* What the strip drops as it narrows. The machine label goes first: Realm runs agents on this Mac
+   and no other, so at a narrow width the laptop glyph says everything the name does, and the name
+   is on the tooltip. Then the glyph itself.
+   There is no `--branch-reserved` here any more — the branch group has the over-strip above the
+   card, and with it went the only string on this row whose length was user data. What is left is a
+   machine name, a space name and a meter, so the yielding order is these two steps and nothing has
+   to be reserved against a name that is no longer beside it. */
+@container (max-width: 520px) {
+  .composer-understrip .strip-machine .chip-label { display: none; }
+}
+@container (max-width: 420px) {
+  .composer-understrip .strip-machine { display: none; }
+}
+/* The strip's trailing cluster: the run label, then the context meter pinned to the end. One flex
+   child rather than two `margin-left: auto` siblings, so "Thinking…" arriving mid-stream slides in
+   beside the meter instead of shoving it. */
+.understrip-end { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
+.composer-thinking { padding: 0 6px; font-size: 11px; color: var(--rl-text-dim); }
+/* Plan 9 W3: the label shimmers (BUI LoadingState), not pulses — same gradient as .shimmer-text. */
+.composer-thinking span { display: inline-block; }
+
+/* ── The session's context meter (under-strip, far end) ──────────────────
+   A ring, not a bar and not a number: the question it answers all day is "have I got room", which
+   is a shape. The percentage rides beside it in tabular figures so the digits do not jitter as the
+   ring fills, and everything the ring compresses is in the panel one hover (or one Tab) below.
+   The whole control is absent — not empty, not greyed — for a session whose engine reports no
+   tokens, which is nine of the eleven. */
+.session-usage { position: relative; display: flex; align-items: center; flex: none; }
+.session-usage-btn { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 6px;
+  border-radius: var(--r-ctl); corner-shape: squircle; background: transparent; color: var(--rl-text-faint); font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
+/* The control is 22px in a strip that has no room for more, so the TARGET is extended rather than
+   the control. Vertical only: the under-strip's neighbours sit to its left and right, and hit areas
+   that overlap are worse than small ones. */
+.session-usage-btn::before { content: ""; position: absolute; inset: -9px 0; }
+.session-usage-btn:is([data-pressed], :active:focus-visible) { background: var(--hover-2); color: var(--rl-text-bright); }
+/* A number that changes every turn, in a strip whose other contents must not shift when it does. */
+.usage-pct { font-variant-numeric: tabular-nums; }
+.session-usage-btn:hover { background: var(--rl-hover); color: var(--rl-text-dim); }
+.usage-ring { flex: none; display: block; }
+.usage-ring-track { stroke: var(--rl-line-strong); }
+/* Slot colour by state, never a gradient across it — the three steps are three different things to
+   do next. The ring answers with shape first; the percentage beside it is what carries the state
+   without colour, so a reader who cannot tell the hues apart loses nothing. */
+.usage-ring-fill { stroke: var(--rl-accent); transition: stroke-dasharray var(--dur-move) var(--ease-out-strong), stroke var(--dur-hover) ease; }
+.session-usage-btn[data-tone="warning"] .usage-ring-fill { stroke: var(--orange); }
+.session-usage-btn[data-tone="warning"] { color: var(--orange); }
+.session-usage-btn[data-tone="danger"] .usage-ring-fill { stroke: var(--rl-danger); }
+.session-usage-btn[data-tone="danger"] { color: var(--rl-danger); }
+@media (prefers-reduced-motion: reduce) { .usage-ring-fill { transition: none; } }
+/* Opens UPWARD and right-aligned, like every other popover on this row: below it is the window edge.
+   A menu surface with the shared layered shadow — never a single heavy drop shadow. */
+.session-usage-panel { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 30; min-width: 168px;
+  display: flex; flex-direction: column; gap: 3px; padding: 8px 10px;
+  background: var(--surface); border-radius: var(--r-panel); corner-shape: squircle; box-shadow: var(--shadow-raised);
+  font-size: 11px;
+  /* §6's popover rung, unfolding out of its trigger — the same enter every other popover in the app
+     uses, and the origin says which control it came from. */
+  animation: rl-usage-in var(--dur-pop) var(--ease-out-strong); transform-origin: bottom right; }
+@keyframes rl-usage-in { from { opacity: 0; scale: 0.97; translate: 0 4px; } to { opacity: 1; scale: 1; translate: 0 0; } }
+.session-usage-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.session-usage-label { color: var(--rl-text-faint); }
+.session-usage-value { color: var(--rl-text-bright); font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-size: 11px; }
+/* The "+" menu is one of the prompter's pickers, so it takes their width and their row (tokens.css)
+   rather than a menu's: the four open from one row of controls and read as one kind of list. */
+.plus-menu { width: var(--picker-w); }
+.plus-menu [role^="menuitem"] { min-height: var(--picker-row-h); padding-block: 0; }
+/* The two read-only modes keep the tones they wore as a chip: the card behind the prompter already
+   tints for Plan and Ask, and a mark that stayed grey here would be the one place the mode was named
+   without being coloured. Build is the neutral default and takes no tone. */
+.mode-mark { display: grid; place-items: center; }
+.mode-mark[data-mode="plan"] { color: var(--rl-warning); }
+.mode-mark[data-mode="ask"] { color: var(--rl-success); }
+.connector-row { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.connector-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--rl-text-faint); }
+.connector-dot[data-tone="ok"] { background: var(--rl-success); }
+.connector-dot[data-tone="warning"] { background: var(--rl-warning); }
+.connector-note { color: var(--rl-text-faint); font-size: 11px; }
+
+/* ── Install card (§5 floating card) — what stands in for the prompter when the CLI can't run ── */
+/* It rides the prompter's own rails (.composer-dock), so hero vs docked positioning is already right. */
+.install-card { width: 100%; border-radius: var(--r-squircle); corner-shape: squircle; background: var(--rl-raised);
+  box-shadow: var(--rl-edge), var(--rl-shadow); padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 10px; position: relative; z-index: 1; }
+.install-head { display: flex; align-items: center; gap: 8px; }
+.install-head h3 { margin: 0; font-size: 14px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
+/* Colour = state (§2.4): amber for a signed-out CLI that is present, neutral for one that is simply absent. */
+.install-card[data-state="logged_out"] .install-glyph { color: var(--rl-warning); }
+.install-card[data-state="missing"] .install-glyph { color: var(--rl-text-faint); }
+.install-reason { margin: 0; font-size: 13px; line-height: 1.5; color: var(--rl-text-dim); }
+.install-reason code { font: 12px var(--font-mono); }
+/* The command itself: a frame-fill well (§5 tool-well treatment), selectable, with a copy button. */
+.install-cmd { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r-chip); background: var(--rl-frame); }
+.install-cmd code { display: block; flex: 1; min-width: 0; font: 12px var(--font-mono); color: var(--rl-text-bright); overflow-x: auto; white-space: pre; user-select: text; }
+.install-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.install-note { margin: 0; font-size: 11px; color: var(--rl-text-faint); }
+

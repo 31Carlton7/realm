@@ -1,0 +1,95 @@
+/* ── First run: the whole window, one page asking one thing at a time ──────────────────────────
+   What Realm is, the agent that will answer, the space it works in, Start — top to bottom in a column
+   that reads at a glance. The rail and the sidebar are away while it is up (`.app[data-first-run]`):
+   nothing in them works before a space exists, and a first launch should not open on controls that
+   do nothing. The top band stays a window-drag region, as the head row is everywhere else, so the
+   window can still be moved by its top; everything you can press opts out. */
+.app[data-first-run] > .app-rail, .app[data-first-run] > .sidebar { display: none; }
+/* One ground for the whole window: the frame's head-row band would read as an empty title bar over a
+   page that has no bars, and the panes' ground is the one the translucency is calibrated to read on. */
+.app[data-first-run] > .main { border-left: 0; background: var(--pane-ground); }
+.app[data-first-run] > .main::before, .app[data-first-run] > .main::after { display: none; }
+.onboarding-stage {
+  position: relative; flex: 1; min-height: 0; overflow: auto; display: grid; justify-items: center;
+  align-content: safe center; padding: 56px 24px 40px; --fade-top-h: 24px; --fade-h: 40px;
+}
+.onboarding-stage::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 44px; -webkit-app-region: drag; }
+.onboarding { position: relative; width: min(640px, 100%); display: flex; flex-direction: column; gap: 30px;
+  -webkit-app-region: no-drag; }
+/* The page arrives in its parts — the welcome, the agent, the space, Start — each a beat after the
+   one before (design.md: stagger a composed entrance by semantic parts, not every child), on §6's
+   stagger: the rise rung, an 8px lift, 40ms steps. One shot, and gone under Reduce motion like
+   every keyframe here. */
+.onboarding > * { animation: onboarding-rise var(--dur-rise) var(--spring-smooth) both; }
+.onboarding > :nth-child(2) { animation-delay: calc(40ms * 2); }
+.onboarding > :nth-child(3) { animation-delay: calc(40ms * 4); }
+.onboarding > :nth-child(4) { animation-delay: calc(40ms * 6); }
+@keyframes onboarding-rise { from { opacity: 0; translate: 0 8px; } }
+.onboarding-hero { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+/* The three-plane mark, as drawn: its blues read on the light face and the dark one alike, so it takes
+   no filter in either. */
+.onboarding-mark { width: 40px; height: 48px; margin-bottom: 6px; }
+.onboarding-hero h1 { margin: 0; font-size: 28px; line-height: 1.2; font-weight: var(--fw-title); letter-spacing: -0.02em; color: var(--rl-text-bright); }
+.onboarding-lead { margin: 0; font-size: 15px; line-height: 1.5; color: var(--rl-text-dim); text-wrap: balance; }
+/* A step: its number and name, one line under it saying what it is for, then the thing itself. */
+.onboarding-step { display: flex; flex-direction: column; gap: 12px; min-width: 0; margin: 0; padding: 0; border: none; }
+.onboarding-step-head { display: flex; align-items: center; gap: 10px; padding: 0; font-size: 18px; line-height: 24px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
+.onboarding-step-n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  font-size: 13px; font-weight: var(--fw-title); color: var(--accent-ink); background: var(--accent-tint); }
+.onboarding-step-sub { margin: -4px 0 0 34px; font-size: 13px; line-height: 1.5; color: var(--rl-text-dim); }
+/* The two lead agents, side by side: a card each, its head the pick (a radio, so the arrows move
+   between them and the choice is one stop), its foot whatever that agent needs next. The card is a
+   tile — raised off the ground, ringed a rung lighter — and the chosen one wears the accent's ring. */
+.agent-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; }
+.agent-card {
+  display: flex; flex-direction: column; min-width: 0; border-radius: var(--r-squircle-card); corner-shape: squircle;
+  background: var(--rl-tile); box-shadow: var(--card-lift);
+  transition: box-shadow var(--dur-hover) ease;
+}
+.agent-card[data-selected] { box-shadow: inset 0 0 0 1.5px var(--rl-accent); }
+.agent-card-pick { display: flex; align-items: center; gap: 12px; padding: 16px 16px 10px; }
+.agent-card-pick > input { position: absolute; opacity: 0; pointer-events: none; }
+.agent-card:has(.agent-card-pick > input:focus-visible) { box-shadow: inset 0 0 0 2px var(--rl-accent); }
+.agent-card-mark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-ctl); corner-shape: squircle;
+  background: var(--rl-hover); }
+.agent-card-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.agent-card-name { font-size: 15px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
+.agent-card-by { font-size: 12px; color: var(--rl-text-dim); }
+.agent-card-foot { display: flex; align-items: center; min-height: 52px; padding: 4px 16px 14px; }
+.agent-card-signin { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; width: 100%; }
+.agent-card-status { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--rl-text-dim); }
+/* Ready is a fact, not an alarm: the check in the state colour, the word in the row's ink. */
+.agent-card-status[data-tone="ready"] { color: var(--rl-text-bright); }
+.agent-card-status[data-tone="ready"] > svg { color: var(--rl-success); }
+.agent-card-action { gap: 8px; }
+.agent-card-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -10px; }
+.agent-card-note { font-size: 13px; line-height: 1.45; color: var(--rl-text-dim); }
+.agent-card-note[data-tone="danger"] { color: var(--rl-danger); }
+.agent-card-tail { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--font-mono); color: var(--rl-text-dim); }
+.agent-code-row { display: flex; gap: 8px; width: 100%; }
+.agent-code { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: none; border-radius: var(--r-ctl); corner-shape: squircle;
+  background: var(--field); color: var(--rl-text-bright); font: 13px var(--font-mono); outline: none; }
+.agent-code:focus { box-shadow: var(--focus-ring-field); }
+/* The other agents: one line to open them, then a quiet list — still a pick, each a radio in the
+   same group as the cards. */
+.onboarding-more { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-left: 28px; padding: 4px 8px;
+  font-size: 13px; color: var(--rl-text-dim); border-radius: var(--r-chip); corner-shape: squircle; }
+.onboarding-more:hover { color: var(--rl-text-bright); background: var(--rl-hover); }
+.onboarding-more svg { transition: rotate var(--dur-hover) ease; }
+.onboarding-more[aria-expanded="true"] svg { rotate: 180deg; }
+/* Two columns at most, so an agent's name keeps its width beside its state: in three of 190px,
+   "GitHub …" and "DeepS…" were cut while "Not installed" was drawn whole. */
+.onboarding-others { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 2px 8px; margin: -4px 0 0 34px; }
+.onboarding-other { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px; border-radius: var(--r-ctl); corner-shape: squircle;
+  font-size: 13px; color: var(--rl-text-dim); }
+.onboarding-other:hover { background: var(--rl-hover); }
+.onboarding-other[data-selected] { background: var(--rl-active); color: var(--rl-text-bright); }
+.onboarding-other input { margin: 0; accent-color: var(--rl-accent); }
+.onboarding-other-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onboarding-other-state { flex: none; font-size: 12px; color: var(--rl-text-dim); }
+.onboarding-others > .onboarding-note { grid-column: 1 / -1; margin: 6px 8px 0; }
+.onboarding-note { margin: 0; font-size: 13px; line-height: 1.45; color: var(--rl-text-dim); }
+/* The space: its name (with how it will look) beside its folder — the two fields the New space sheet
+   is made of too, styled once below. */
+.onboarding-space-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); align-items: start; gap: 12px 16px; margin-left: 34px; }
+.onboarding-space-row .field > span { font-size: 13px; }

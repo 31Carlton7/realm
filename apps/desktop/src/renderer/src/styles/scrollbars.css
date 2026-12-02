@@ -1,0 +1,184 @@
+/* ── Scrollbars: one thumb, no track, everywhere ──────────────────────────────
+   "We shouldn't be showing scroll bar tracks anywhere in the app" (the owner, 10-12). A track is
+   never drawn, on either kind of Mac, and the thumb shows only while a scroller is in use.
+
+   Overlay bars (the trackpad Mac's default). The system's own bar is kept — it appears on scroll,
+   fades on its own and reserves no width — but under the pointer macOS widens it and lays a track
+   the full height of the scroller beside the thumb: the grey lane the owner pointed at, measured
+   (scrollbar-tracks-live.mjs: the lane differs from the ground on 100% of its rows mid-scroll).
+   A `scrollbar-color` with a transparent track keeps the overlay bar, still with no gutter, and
+   takes the lane away; the thumb is the mid ink at the system thumb's weight. Nothing else may be
+   said to an overlay bar: a `::-webkit-scrollbar` rule turns it into a classic bar with a gutter.
+
+   Classic bars (a mouse plugged in, or "Always"). Every element states its own colour, so nothing
+   inherits a lit thumb from a hovered ancestor: the thumb is transparent until the pointer is in
+   that scroller, and the track is transparent always. The lane's width is the system's to reserve
+   while bars are classic; nothing is painted in it.
+
+   What this replaces was four rules, and three of them had been dead since Chromium 121: setting
+   either standard property makes the browser ignore `::-webkit-scrollbar` entirely, and every
+   selector those rules targeted also set `scrollbar-width: thin`. Measured on this runtime — a
+   scroller with only the pseudo-element rules reserves the 24px they ask for, one with both reserves
+   the 11px the standard property asks for. The 10px width, the thumb colour and the transparent
+   track were all already coming from the line above them. */
+:root[data-overlay-scrollbars] { scrollbar-color: color-mix(in oklab, var(--ink-3) 75%, transparent) transparent; }
+:root:not([data-overlay-scrollbars]) * { scrollbar-color: transparent transparent; }
+:root:not([data-overlay-scrollbars]) *:hover { scrollbar-color: var(--mark-strong) transparent; }
+:where(:root:not([data-overlay-scrollbars])) :where(
+  /* chrome and navigation. `.space-body` is NOT here — see the carve-out below. */
+  .menu-list, .mention-list, .skill-picker-list, .mp-list, .ip-grid,
+  .palette-list, .spaces-list, .sheet, .onboarding-stage, .page-content, .settings-rail-lists, .sb-page-nav, .summary-scroll, .ql-view,
+  /* the transcript and everything it draws inside itself */
+  .transcript, .meeting-feed, .md pre, .msg-error pre, .tool-well, .tool-panel-text, .tool-body pre, .permission-details pre, .app-view-request-well,
+  .code-block, .code-body, .fd-file, .fd-body, .term-out, .md-scroll, .math-display, .ui-block-scroll, .ui-diagram,
+  /* the diff pane */
+  .diff-list, .diff-hunks, .diff-review-body, .commit-message,
+  /* page panes */
+  .cp-list, .activity-list, .task-detail-result, .delegation-list,
+  .lecture-list, .install-cmd code, .code-preview, .cli-job-output,
+  /* documents — the home's lists, and the new code file's languages, included */
+  .documents-picker-list, .documents-rich-scroll, .documents-rich-surface, .documents-rich .tiptap, .documents-raw,
+  .docs-home-scroll, .code-file-languages, .pdf-view, .pdf-strip,
+  /* the prompter — only the pinned strips' copies of the lists are bounded enough to scroll */
+  .composer-todos .todo-list,
+  /* a session's Agents tab: its list of sub-agents and the composer's model chooser — and its viewer:
+     a harness agent's log, and the pinned report */
+  .subagents-scroll, .subagents-chooser-list, .subagent-view-log, .subagent-view-result-scroll,
+  /* a teammate's computer, as a tab of its chat's side pane */
+  .tm-computer,
+  /* the Google Fonts browser's result list */
+  .font-results,
+  /* a blank browser tab's tools, in a pane short enough to need it, and the page a failed load leaves */
+  .new-tab, .browser-error,
+  /* a machine's resting bodies — the connect form, and the failure's own detail well */
+  .machine-body,
+  /* and a simulator's, which is the device picker and the same kind of failure well */
+  .sim-body,
+  /* and the App pane's, which lists the apps running hidden */
+  .viewer-body,
+  /* Scheduled tasks: the page's column and a task's card — and a sheet that scrolls its body between
+     a head and a foot that stay put, which the Schedule a task modal does */
+  .sched-col-body, .sched-card, .sheet-body,
+  /* Code review: the page's column, a request's summary, its diffs and its tree, and the line
+     comments waiting in Submit review */
+  .cr-col-body, .cr-summary, .cr-diffs, .cr-tree-rows, .cr-pending,
+  /* the media viewer's zoomed picture, whose bars are where it is in the picture */
+  .media-viewer-canvas[data-pans],
+  /* the Library's memory: its list, and the memory being read */
+  .memory-rows, .memory-reader-scroll
+) { scrollbar-width: thin; }
+/* The sidebar's list is the one scroller that cannot take the standard properties, and it is worth
+   the fork because two separate things go wrong without it.
+   Its bar was `thin`, which is 11px on this runtime and reads as heavy in a 280px column. And this
+   scroller is MASKED at both ends — the mask exists because the column is translucent and a
+   backdrop-filter over it smudges the window's own transparency — and a mask applies to the
+   element's whole rendering, scrollbar included. So the thumb dissolved at exactly the two places a
+   scrollbar is most used: the ends.
+   `::-webkit-scrollbar-track`'s margin is the only way to hold a thumb clear of a region, and the
+   pseudo-elements are ignored the moment either standard property is set — `scrollbar-color` is
+   inherited from :root, so it has to be given back explicitly here. Track margins match the mask's
+   own two depths, so the thumb starts where the list stops dissolving and the two cannot drift. */
+/* Every masked scroller needs what `.space-body` needed, for the reason it needed it: a mask applies
+   to the element's WHOLE rendering, scrollbar included, so the thumb dissolves at exactly the two
+   places a scrollbar is most used. Only `::-webkit-scrollbar-track`'s margin can hold a thumb clear
+   of a region, and the pseudo-elements are ignored the moment either standard property is set — so
+   both are handed back here first. The track margins read the same two custom properties the mask
+   does, so the thumb starts where the content stops dissolving and the two cannot drift.
+
+   The bar is a 10px channel with nothing in it at rest — no track, and no thumb until the pointer
+   is in the scroller, where it steps up to the mark. `:hover` has to be restated because the root's
+   `scrollbar-color` step no longer reaches an element that has reclaimed the pseudo-elements. */
+:root:not([data-overlay-scrollbars]) [data-dissolve], :root:not([data-overlay-scrollbars]) [data-dissolve-x] { scrollbar-color: auto; scrollbar-width: auto; }
+:root:not([data-overlay-scrollbars]) [data-dissolve]::-webkit-scrollbar, :root:not([data-overlay-scrollbars]) [data-dissolve-x]::-webkit-scrollbar { width: 10px; height: 10px; }
+:root:not([data-overlay-scrollbars]) [data-dissolve]::-webkit-scrollbar-track { background: transparent; margin-block: var(--fade-top-h, 40px) var(--fade-h, 68px); }
+:root:not([data-overlay-scrollbars]) [data-dissolve-x]::-webkit-scrollbar-track { background: transparent; margin-inline: var(--fade-w, 28px); }
+:root:not([data-overlay-scrollbars]) [data-dissolve]::-webkit-scrollbar-thumb, :root:not([data-overlay-scrollbars]) [data-dissolve-x]::-webkit-scrollbar-thumb {
+  background: transparent; border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+:root:not([data-overlay-scrollbars]) [data-dissolve]:hover::-webkit-scrollbar-thumb, :root:not([data-overlay-scrollbars]) [data-dissolve-x]:hover::-webkit-scrollbar-thumb {
+  background: var(--mark-strong); background-clip: content-box; }
+/* Where a vertical and a horizontal bar meet. The pseudo-elements own the whole scrollbar once they
+   are in use, corner included, and an unstated corner paints opaque white — the square at the foot
+   of a transcript that scrolled both ways. */
+:root:not([data-overlay-scrollbars]) [data-dissolve]::-webkit-scrollbar-corner, :root:not([data-overlay-scrollbars]) [data-dissolve-x]::-webkit-scrollbar-corner { background: transparent; }
+
+/* The sidebar's column keeps its own, narrower bar: 11px of standard scrollbar reads as heavy in a
+   280px column. Everything else about it is the rule above. Every scroller the column holds wears it —
+   the spaces, the slot a page's sections take, and the Scheduled and Code review columns in that slot,
+   which bring scrollers of their own — so a page's list scrolls the way the spaces do. */
+:root:not([data-overlay-scrollbars]) .space-body,
+:root:not([data-overlay-scrollbars]) .sb-page-nav,
+:root:not([data-overlay-scrollbars]) .sb-page-nav > .sched-col > .sched-col-body,
+:root:not([data-overlay-scrollbars]) .sb-page-nav > .cr-col > .cr-col-body { scrollbar-color: auto; scrollbar-width: auto; }
+:root:not([data-overlay-scrollbars]) .space-body::-webkit-scrollbar,
+:root:not([data-overlay-scrollbars]) .sb-page-nav::-webkit-scrollbar,
+:root:not([data-overlay-scrollbars]) .sb-page-nav > .sched-col > .sched-col-body::-webkit-scrollbar,
+:root:not([data-overlay-scrollbars]) .sb-page-nav > .cr-col > .cr-col-body::-webkit-scrollbar { width: 8px; }
+:root:not([data-overlay-scrollbars]) .space-body::-webkit-scrollbar-track,
+:root:not([data-overlay-scrollbars]) .sb-page-nav::-webkit-scrollbar-track,
+:root:not([data-overlay-scrollbars]) .sb-page-nav > .sched-col > .sched-col-body::-webkit-scrollbar-track,
+:root:not([data-overlay-scrollbars]) .sb-page-nav > .cr-col > .cr-col-body::-webkit-scrollbar-track { background: transparent; margin-block: var(--fade-top-h) var(--fade-h); }
+:root:not([data-overlay-scrollbars]) .space-body::-webkit-scrollbar-thumb,
+:root:not([data-overlay-scrollbars]) .sb-page-nav::-webkit-scrollbar-thumb,
+:root:not([data-overlay-scrollbars]) .sb-page-nav > .sched-col > .sched-col-body::-webkit-scrollbar-thumb,
+:root:not([data-overlay-scrollbars]) .sb-page-nav > .cr-col > .cr-col-body::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px;
+  /* Inset from the 8px channel so the thumb reads as a 4px line with air either side rather than a
+     bar wedged against the column's edge. `background-clip: content-box` is what makes the border
+     transparent padding instead of a second colour. */
+  border: 2px solid transparent; background-clip: content-box; }
+:root:not([data-overlay-scrollbars]) .space-body:hover::-webkit-scrollbar-thumb,
+:root:not([data-overlay-scrollbars]) .sb-page-nav:hover::-webkit-scrollbar-thumb,
+:root:not([data-overlay-scrollbars]) .sb-page-nav > .sched-col > .sched-col-body:hover::-webkit-scrollbar-thumb,
+:root:not([data-overlay-scrollbars]) .sb-page-nav > .cr-col > .cr-col-body:hover::-webkit-scrollbar-thumb { background: var(--mark-strong); background-clip: content-box; }
+:root:not([data-overlay-scrollbars]) .space-body::-webkit-scrollbar-corner,
+:root:not([data-overlay-scrollbars]) .sb-page-nav::-webkit-scrollbar-corner,
+:root:not([data-overlay-scrollbars]) .sb-page-nav > .sched-col > .sched-col-body::-webkit-scrollbar-corner,
+:root:not([data-overlay-scrollbars]) .sb-page-nav > .cr-col > .cr-col-body::-webkit-scrollbar-corner { background: transparent; }
+
+/* ── Scrollbars: on scroll, in the prompter ────────────────────────────────
+   Everywhere above shows its thumb while the pointer is in the scroller. The prompter's own
+   popovers — the mention and slash lists, the skill picker, the model picker's list — are dropdowns
+   the pointer sits in while a choice is read, and a line down their edge for as long as it sat there
+   was chrome with nothing to answer. `use-auto-hide-scrollbar.ts` marks `data-scrolling`
+   on the scroller for a moment after each scroll event; these rules are what that attribute means.
+
+   Deliberately scroll-only, not hover-only: `:hover` still matches while idle (the root rule two
+   screens up), so hiding the thumb has to out-rank hover too, not just the resting case. */
+/* Every one of them dissolves at its two ends now — the model picker's list, and the skill
+   and mention lists beside it — so each rides the masked scrollbar's fade ([data-dissolve],
+   above) and only the thumb's resting paint changes. The reclaim is already true by
+   inheritance from the bare attribute rule above, and is
+   restated here anyway: the rule below this comment is itself a `::-webkit-scrollbar` owner, and it
+   should not ask a reader to go find where its own standard properties were handed back. */
+:root:not([data-overlay-scrollbars]) .mp-list[data-dissolve],
+:root:not([data-overlay-scrollbars]) .mention-list[data-dissolve], :root:not([data-overlay-scrollbars]) .skill-picker-list[data-dissolve],
+:root:not([data-overlay-scrollbars]) .mp-list[data-dissolve][data-scrolling],
+:root:not([data-overlay-scrollbars]) .mention-list[data-dissolve][data-scrolling], :root:not([data-overlay-scrollbars]) .skill-picker-list[data-dissolve][data-scrolling] {
+  scrollbar-color: auto; scrollbar-width: auto; }
+/* One extra class outweighs the bare attribute selector for the idle case (transparent, which has to
+   beat `[data-dissolve]:hover` too — hence AFTER it in the file, not just heavier); adding
+   `[data-scrolling]` outweighs everything above unconditionally the moment it is true. Neither
+   variant touches `border`/`background-clip`, so both keep the inset the base rule already drew. */
+:root:not([data-overlay-scrollbars]) .mp-list[data-dissolve]::-webkit-scrollbar-thumb,
+:root:not([data-overlay-scrollbars]) .mention-list[data-dissolve]::-webkit-scrollbar-thumb, :root:not([data-overlay-scrollbars]) .skill-picker-list[data-dissolve]::-webkit-scrollbar-thumb { background: transparent; }
+:root:not([data-overlay-scrollbars]) .mp-list[data-dissolve][data-scrolling]::-webkit-scrollbar-thumb,
+:root:not([data-overlay-scrollbars]) .mention-list[data-dissolve][data-scrolling]::-webkit-scrollbar-thumb, :root:not([data-overlay-scrollbars]) .skill-picker-list[data-dissolve][data-scrolling]::-webkit-scrollbar-thumb { background: var(--mark); }
+/* The composer's own textarea is not in this list, and cannot be: `scrollbar-width: none` there is
+   permanent, not a resting state, because a classic scrollbar reserves gutter width the moment
+   content overflows regardless of thumb colour — which would misalign the highlight mirror's wrapped
+   lines under the caret the instant a long draft needed to scroll (see `.composer-input`, above). */
+
+/* xterm keeps its own width rather than the list's. It owns this element: it measures the viewport
+   to decide the terminal's column count, so the bar's width here answers to the terminal. Its
+   colours are everyone's: no track, and a thumb only under the pointer. */
+:root:not([data-overlay-scrollbars]) .terminal-pane .xterm-viewport { scrollbar-width: thin; }
+
+/* Rubber-banding (rubber-band.ts). The scroller's CHILDREN move, never the scroller: its box, its
+   mask and its scrollbar stay where they are, the way an NSClipView holds still while the document
+   view inside it stretches past the end. `translate`, so it composes with any `transform` a child is
+   already animating (a transcript block's entrance) instead of replacing it. */
+[data-rubber] > * { translate: 0 var(--rubber, 0px); }
+/* Not inherited: the offset is written on each child it moves (rubber-band.ts), so a frame of a
+   stretch restyles those children and not every element inside them. Unregistered, a custom property
+   inherits, and a write anywhere above a long list restyles all of it. */
+@property --rubber { syntax: "<length>"; inherits: false; initial-value: 0px; }
+

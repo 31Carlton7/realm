@@ -1,0 +1,409 @@
+/* ── Quick chat: a session in a window instead of a pane ──────────────────────────────
+   A floating card over the whole app, dragged by its bar. It wears the FLOAT radius and the overlay
+   shadow because that is what it is — a window over a page — and it takes its own inset from nothing:
+   the position is absolute and the drag owns it, so a margin here would fight the arithmetic.
+
+   `position: fixed` and a z-index above the sheets' scrim is deliberate: the chat is not modal, and
+   it must stay usable while a sheet is up rather than being dimmed behind one. It sits BELOW the
+   anchored-popover rung (100) just as deliberately: the model picker, the mention picker and every
+   menu the prompter opens are portalled to the body like this window is, so above it they would be
+   siblings this window paints straight over — a model list opening behind the chat that opened it.
+   The rungs it has to clear are the app-level pages (35) and the scrims (40–60), and 70 clears them.
+   What it cannot beat
+   is a native `WebContentsView`, which composites above every pixel the renderer draws — so where it
+   OPENS is chosen around the browser panes instead (`complementOf`, QuickChat.tsx). ── */
+.quick-chat { position: fixed; z-index: 70; display: flex; flex-direction: column; min-width: 0;
+  background: var(--surface); color: var(--rl-text-bright);
+  border-radius: var(--r-float); corner-shape: squircle; overflow: hidden;
+  box-shadow: 0 0 0 var(--hairline-w) var(--window-ring), var(--shadow-overlay);
+  transition: box-shadow var(--dur-hover) ease;
+  animation: rl-quick-chat-in var(--dur-base) var(--ease-out-strong); }
+/* The window's edge is the one line in this app that answers the pointer. It earns that: the window
+   floats free over whatever is behind it and can be dragged anywhere, so the border is what says
+   where it ends — and lighting it under the pointer is how a thing with no chrome of its own says
+   it is live and can be taken hold of. Stated ahead of `--shadow-overlay`'s own hairline rather than
+   instead of it: both rings are the same geometry, and the one listed first paints over the other. */
+.quick-chat:hover { box-shadow: 0 0 0 var(--hairline-w) var(--window-ring-hover), var(--shadow-overlay); }
+/* From the corner it opens in, and only a little: it is a small window arriving, not a sheet. */
+@keyframes rl-quick-chat-in { from { translate: 0 10px; scale: 0.98; opacity: 0; } to { translate: 0 0; scale: 1; opacity: 1; } }
+/* The quick chat panel (main/quick-chat-panel.ts) is laid out after ChatGPT's companion bar, as the
+   owner asked (11-25): one capsule 40px tall that opens on its own; once a question is answered, the
+   answer as a pill over it and the capsule turned into a toolbar (new chat, the assistant, expand);
+   expanded, a card that grows up out of the bar with the whole chat and its Save row. The window is
+   transparent and sized to the shapes by main, which holds the bottom edge, so everything grows
+   upward and the bar never moves. The card's own drag is replaced by the window's, so its inline
+   place is overridden rather than restated.
+
+   Each shape stands on macOS's own frosted material, cut to its outline by main
+   (main/panel-material.ts, from the rects quick-chat-panel-frame.ts measures), so the desktop's colour
+   comes through it as it does through ChatGPT's. Over it, Plain lays the card's `--surface` at the
+   panes' reading point, 84% and the light face's 92% (tokens.css): what is behind is a desktop nobody
+   chose. Glass lays no fill at all, only its rim of light, because the material is the frost. Where
+   the material cannot be cut (no module, or Reduce Transparency, which `data-panel-material` follows),
+   Glass keeps Plain's ground, and Reduce Transparency takes it solid.
+
+   `--panel-inset` is main's QUICK_CHAT_PANEL_INSET, the clear margin that holds the shadow;
+   quick-chat-panel-ground.test.ts holds the two together. */
+:root[data-surface="quick-chat"] {
+  --panel-inset: 16px;
+  --panel-ground: color-mix(in srgb, var(--surface) 84%, transparent);
+  --panel-rim: var(--window-ring);
+  --panel-rim-w: var(--hairline-w);
+  --panel-shine: 0 0 #0000;
+  /* The way in and out, set a frame at a time by quick-chat-panel-frame.ts. */
+  --panel-reveal: 1;
+  --panel-alpha: 1;
+}
+:root[data-surface="quick-chat"][data-mode="light"] { --panel-ground: color-mix(in srgb, var(--surface) 92%, transparent); }
+:root[data-surface="quick-chat"][data-glass] { --panel-rim: var(--glass-bead); --panel-rim-w: 1px; --panel-shine: var(--glass-rim); }
+:root[data-surface="quick-chat"][data-glass][data-panel-material] { --panel-ground: transparent; }
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-surface="quick-chat"] { --panel-ground: var(--surface); }
+}
+:root[data-surface="quick-chat"] .quick-chat { inset: 0 !important; width: auto !important; height: auto !important;
+  padding: var(--panel-inset); gap: 8px; justify-content: flex-end; overflow: visible;
+  background: none; border-radius: 0; box-shadow: none; animation: none; }
+:root[data-surface="quick-chat"] .quick-chat:hover { box-shadow: none; }
+/* The card: the whole chat above the bar, as tall as what it holds (design.md: a panel is as tall as
+   its content). It is not there until it is asked for, or the assistant is up. */
+:root[data-surface="quick-chat"] .quick-chat-card { position: relative; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column;
+  background: var(--panel-ground); border-radius: var(--r-squircle-card);
+  box-shadow: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--panel-shine), var(--prompter-lift); }
+:root[data-surface="quick-chat"] .quick-chat:not([data-expanded]) .quick-chat-card { display: none; }
+:root[data-surface="quick-chat"] .quick-chat-empty { display: none; }
+:root[data-surface="quick-chat"] .quick-chat-body,
+:root[data-surface="quick-chat"] .quick-chat .transcript-wrap { flex: 0 1 auto; }
+:root[data-surface="quick-chat"] .quick-chat .transcript { padding: 12px 14px 16px; }
+:root[data-surface="quick-chat"] .quick-chat .transcript-wrap { --fade-top-h: 12px; --fade-h: 16px; }
+/* The meeting assistant has its own column, sized to the panel's ceiling rather than to its words. */
+:root[data-surface="quick-chat"] .quick-chat[data-roomy] .quick-chat-card { flex: 1 1 auto; }
+:root[data-surface="quick-chat"] .quick-chat[data-roomy] .quick-chat-body { flex: 1 1 auto; }
+/* The card's head moves the window there, through the system. */
+:root[data-surface="quick-chat"] .quick-chat-bar { min-height: 36px; padding: 0 6px 0 14px; -webkit-app-region: drag; }
+:root[data-surface="quick-chat"] .quick-chat-bar :is(button, label) { -webkit-app-region: no-drag; }
+/* The answer: a pill the bar's width over the toolbar, the mark of how the turn stands, the question
+   as its title and two lines of what came back. A click shows the whole chat. */
+.quick-chat-answer { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; align-items: center;
+  min-height: 40px; padding: 9px 18px; border-radius: var(--r-pill); text-align: start; color: var(--rl-text-dim);
+  background: var(--panel-ground); box-shadow: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--panel-shine), var(--prompter-lift);
+  -webkit-app-region: no-drag; }
+.quick-chat-answer-mark { grid-column: 1; color: var(--rl-text-dim); }
+.quick-chat-answer[data-state="done"] .quick-chat-answer-mark { color: var(--green); }
+.quick-chat-answer[data-state="failed"] .quick-chat-answer-mark { color: var(--rl-danger); }
+.quick-chat-answer-title { grid-column: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13px; line-height: 18px; font-weight: var(--fw-strong); color: var(--rl-text-bright); }
+.quick-chat-answer-text { grid-column: 1 / -1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+/* The foot: the capsule, or once there is an answer the toolbar at its right end. */
+:root[data-surface="quick-chat"] .quick-chat-foot { flex: none; display: flex; align-items: flex-end; justify-content: flex-end; min-width: 0; }
+:root[data-surface="quick-chat"] .quick-chat .composer-dock { flex: 1; min-width: 0; }
+/* Three 40px cells, as ChatGPT's toolbar is (120pt measured), so a lit end cell is concentric with the
+   pill's end. */
+.quick-chat-tools { display: flex; align-items: center; height: 40px; border-radius: var(--r-pill);
+  background: var(--panel-ground); box-shadow: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--panel-shine), var(--prompter-lift); }
+.quick-chat-tools > .icon-btn { width: 40px; height: 40px; border-radius: 50%; corner-shape: round; }
+.quick-chat-tools .quick-chat-closing,
+.quick-chat-tools > .quick-chat-confirm { padding: 0 6px; }
+/* The capsule: + on the left, the words, then the model's mark, the assistant and send on the right,
+   one row 40px tall that grows with what is typed and keeps its controls on the bottom edge. */
+:root[data-surface="quick-chat"] .quick-chat .composer {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end;
+  min-height: 40px; padding: 0 6px; border-radius: var(--r-pill);
+  background: var(--panel-ground);
+  -webkit-app-region: drag;
+}
+:root[data-surface="quick-chat"] .quick-chat .composer,
+:root[data-surface="quick-chat"] .quick-chat .composer:focus-within {
+  box-shadow: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--panel-shine), var(--prompter-lift); }
+:root[data-surface="quick-chat"] .quick-chat .composer > * { grid-column: 1 / -1; }
+:root[data-surface="quick-chat"] .quick-chat .composer-bar { display: contents; }
+:root[data-surface="quick-chat"] .quick-chat .composer-opts { grid-column: 1; grid-row: 9; margin-bottom: 6px; -webkit-app-region: no-drag; }
+:root[data-surface="quick-chat"] .quick-chat .composer-editor { grid-column: 2; grid-row: 9; -webkit-app-region: no-drag; }
+:root[data-surface="quick-chat"] .quick-chat .composer-actions { grid-column: 3; grid-row: 9; margin-bottom: 6px; gap: 2px; -webkit-app-region: no-drag; }
+:root[data-surface="quick-chat"] .quick-chat .composer-dictation-fetching { grid-row: 10; }
+/* ChatGPT's bar sets its words at 13 (measured on its capture: "What is 2+2?" 80pt wide, Realm's 15px
+   91pt), a rung under the pane's prompter: a bar this short reads as a field, not a page to write in.
+   Both layers take it together. */
+:root[data-surface="quick-chat"] .quick-chat .composer-input { min-height: 40px; padding: 10px 8px; font-size: 13px; line-height: 20px; }
+:root[data-surface="quick-chat"] .quick-chat .composer-highlight { padding: 10px 8px; font-size: 13px; line-height: 20px; }
+/* The model is the harness's mark alone, as a round button; its name is the button's tooltip. */
+:root[data-surface="quick-chat"] .quick-chat .model-chip :is(.chip-label, .chip-effort, .chip-fast, .chip-caret) { display: none; }
+:root[data-surface="quick-chat"] .quick-chat .model-chip { width: 28px; height: 28px; padding: 0; justify-content: center; border-radius: 50%; corner-shape: round; }
+/* Its controls are drawn in the words' ink, as ChatGPT's are: on the frost the quiet ink read as a
+   control that was off. */
+/* The + and send are 24px discs 8px in from the capsule's ends, as ChatGPT's are; each keeps its
+   28px place and presses past its disc. */
+:root[data-surface="quick-chat"] .quick-chat .composer-attach { width: 24px; height: 24px; margin: 2px; border-radius: 50%; corner-shape: round;
+  background: var(--rl-hover); color: var(--rl-text-bright); }
+:root[data-surface="quick-chat"] :is(.quick-chat-tools > .icon-btn, .quick-chat-mic:not([aria-pressed="true"])) { color: var(--rl-text-bright); }
+:root[data-surface="quick-chat"] .quick-chat .composer-send { width: 24px; height: 24px; margin: 2px; }
+:root[data-surface="quick-chat"] .quick-chat .composer-send::after { content: ""; position: absolute; inset: -6px; }
+:root[data-surface="quick-chat"] .quick-chat .composer-send:disabled { background: var(--rl-accent-fill); color: var(--rl-accent-contrast); opacity: 0.45; }
+/* The meeting assistant, in the capsule or the toolbar: one round control, red-dotted while it
+   listens. */
+.quick-chat-mic { position: relative; width: 28px; height: 28px; border-radius: 50%; corner-shape: round; }
+.quick-chat-mic[aria-pressed="true"] { color: var(--accent-ink); }
+.quick-chat-mic[data-listening]::after { content: ""; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px;
+  border-radius: 50%; background: var(--red); }
+/* The painted curve is the card's. The capsule has no corner for the painter to shape: its ends are
+   half circles, as ChatGPT's are, and painted at radius 20 on a 40px box they read as a rounded
+   rectangle beside the reference. So it keeps `border-radius` and gives up the prompter's painted
+   face and lift layers. The card's shadow is a box rounded to half its curve's radius, which the
+   curve holds (the prompter's rule further down). */
+:root[data-surface="quick-chat"][data-squircle] .quick-chat-card {
+  border-radius: 0; background: paint(rl-squircle); box-shadow: none;
+  --sq-fill: var(--panel-ground); --sq-ring: var(--panel-rim); --sq-ring-w: var(--panel-rim-w);
+  --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card);
+}
+:root[data-surface="quick-chat"][data-squircle] .quick-chat-card::before { content: ""; position: absolute; inset: 0; z-index: -1;
+  pointer-events: none; border-radius: calc(var(--r-squircle-card) / 2); box-shadow: var(--prompter-lift); }
+:root[data-surface="quick-chat"][data-squircle] .quick-chat .composer,
+:root[data-surface="quick-chat"][data-squircle] .quick-chat .composer:focus-within {
+  border-radius: var(--r-pill); background: var(--panel-ground);
+  box-shadow: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--panel-shine), var(--prompter-lift);
+}
+:root[data-surface="quick-chat"][data-squircle] .quick-chat .composer::before,
+:root[data-surface="quick-chat"][data-squircle] .quick-chat .composer::after { display: none; }
+/* In: the shapes widen out of their right end, ChatGPT's 200ms. Out: they narrow back into it and
+   fade, and main hides the window when they have gone. The page drives both a frame at a time
+   (quick-chat-panel-frame.ts), because the material under each shape is a native view that a CSS
+   animation cannot move: the clip here and the material's frame read the same two numbers. */
+:root[data-surface="quick-chat"][data-panel-tween] .quick-chat > * {
+  clip-path: inset(0 0 0 calc((1 - var(--panel-reveal)) * max(0px, 100% - 120px)) round 20px); opacity: var(--panel-alpha); }
+/* Outside the panel the card and the foot are no boxes at all, and the Save row keeps its place
+   under the prompter. */
+:root:not([data-surface="quick-chat"]) :is(.quick-chat-card, .quick-chat-foot) { display: contents; }
+:root:not([data-surface="quick-chat"]) .quick-chat-save { order: 1; }
+/* A sheet opened in the panel (the meeting assistant's first-run sheet) stands over the card. */
+:root[data-surface="quick-chat"] .sheet-backdrop { z-index: 80; }
+.quick-chat-panel-note { position: fixed; inset: var(--panel-inset, 0); display: grid; place-items: center; margin: 0; padding: 0 16px;
+  text-align: center; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); background: var(--panel-ground, var(--surface));
+  border-radius: var(--r-pill); -webkit-app-region: drag; }
+/* The bar IS the handle, so it takes the grab cursor and gives up text selection — a drag across a
+   title that highlighted the title behind the moving window would look like a broken drag. */
+.quick-chat-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 4px 0 12px;
+  cursor: grab; user-select: none; -webkit-user-select: none; -webkit-app-region: no-drag; }
+.quick-chat-bar[data-dragging] { cursor: grabbing; }
+.quick-chat-mark { flex: none; }
+.quick-chat-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
+/* The armed delete, in the row's own width. It states its target rather than turning the trash red
+   and hoping — "Delete this chat?" is the sentence design.md asks for before a destructive step. */
+.quick-chat-confirm { flex: none; color: var(--rl-danger); font-size: 12px; white-space: nowrap; }
+.quick-chat-closing { flex: none; display: flex; align-items: center; gap: 2px; min-width: 0; }
+.quick-chat-closing > .btn-quiet { white-space: nowrap; }
+/* The Save row, under the prompter and on the window's own ground. The names are the part of
+   unbounded length, so they give way first and equally; "Save to" and "Other…" keep their width.
+   The row stops short of the window's bottom corners, whose curve would otherwise cut its ends. */
+.quick-chat-save { flex: none; display: flex; align-items: center; gap: 2px; min-width: 0; min-height: 34px; padding: 0 10px 2px;
+  font-size: 12px; color: var(--rl-text-dim); user-select: none; -webkit-user-select: none; }
+.quick-chat-save-label { flex: none; margin-right: 4px; }
+.quick-chat-save-chip { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.quick-chat-save-chip > :first-child { flex: none; }
+.quick-chat-save-chip > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-chat-save-other { flex: none; margin-left: auto; }
+.quick-chat-save[data-kept] { gap: 4px; }
+.quick-chat-saved { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; color: var(--rl-text-bright); }
+.quick-chat-saved > svg { flex: none; }
+.quick-chat-save[data-kept] > [aria-hidden] { margin-left: 4px; }
+.quick-chat-save[data-kept] > .btn-quiet { flex: none; }
+/* Where its files still land, when that is not the space it was saved to. It is the row's one
+   sentence that must be read, so it takes the secondary ink and the room that is left. */
+.quick-chat-save-note { flex: 1 1 0; min-width: 0; margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+/* The empty state, centred in the space the transcript will take. Two lines: what this is, and the
+   one consequence worth knowing before you have typed into it rather than after. */
+.quick-chat-empty { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 6px;
+  margin: 0; padding: 0 24px; text-align: center; font-size: 13px; line-height: 1.5; color: var(--rl-text-dim); }
+.quick-chat-empty > span { font-size: 12px; color: var(--rl-text-faint); }
+/* The transcript takes what is left, and the prompter sits on the bottom edge. Neither is the pane's
+   size, so the two metrics that would otherwise be inherited from a full-width column are reset.
+
+/* The CLEARANCE, which this had none of. The dissolve takes the ends of the scroller, so content has
+   to be padded past them or it is read through one: at 4px the first message pinned to the top sat
+   inside a 40px ramp and arrived half dissolved — the reader's own words looking like a rendering
+   fault. The pane pays 44/72 for the same reason; this window is 380×520 and cannot spare that, so
+   it shortens the RAMPS first (the summary panel's precedent) and then clears what is left by a few
+   pixels. */
+.quick-chat .transcript { flex: 1; min-height: 0; padding: 30px 10px 34px; }
+.quick-chat .transcript-wrap { --fade-top-h: 24px; --fade-h: 28px; }
+.quick-chat .transcript-col { max-width: none; }
+/* The prompter spans the window. At 380px a card with its own side inset spends most of a line's
+   width on margin, and the window's own rounded corners already separate it from what is behind —
+   so the card gives up its inset and its corners and lets the WINDOW be its edge.
+
+   The dock's `width: min(--prompter-w, 100% - 48px)` is the 48px that has to go: it is a READING
+   measure, right for a card centred in a pane the width of a window and wrong for a card that IS
+   the window. The bottom margin goes with it for the same reason. */
+.quick-chat .composer-dock { width: 100%; margin: 0; padding: 0; }
+.quick-chat .composer { margin: 0; border-radius: 0; }
+:root[data-squircle] .quick-chat .composer { --sq-radius-top: 0px; --sq-radius-bottom: 0px; }
+/* The prompter draws NO edge of its own here — no ring, no seam, focused or not.
+ *
+ * A hairline earns its place where content passes under a fixed edge, and text does pass under this
+ * one. But the transcript already dissolves into it: the fade band blurs and washes the last lines
+ * to the window's own ground, so by the time anything reaches the card there is nothing left for a
+ * line to separate. Drawing one anyway ruled a window that is one continuous thing into two.
+ *
+ * Both paths have to say it, and each has to say it again for `:focus-within` — `.composer` and
+ * `:root[data-squircle] .composer` both brighten an edge on focus further down the file, and an
+ * equally weighted rule would lose to them and put the box back the moment the caret landed. */
+.quick-chat .composer,
+.quick-chat .composer:focus-within { box-shadow: none; }
+:root[data-squircle] .quick-chat .composer,
+:root[data-squircle] .quick-chat .composer:focus-within { --sq-ring-w: 0; box-shadow: none; }
+/* And the LIFT with it. On the painted path the card's shadow is a `drop-shadow` on a layer behind
+   it, which no `box-shadow: none` above can reach — it was still casting upward onto the transcript,
+   a dark line a pixel above the card that reads as exactly the divider this window is not to have.
+   A card resting on the window's own bottom edge is not floating over anything to cast one. */
+:root[data-squircle] .quick-chat .composer::before { filter: none; }
+/* One card, no tabs: the strips it would otherwise carry are switched off in TSX (`compact`), and
+   this is the corresponding geometry — the card has no strip above or below to leave room for. */
+.quick-chat .composer-input { max-height: 140px; }
+/* The sent bubble, on the window's own ground.
+ *
+ * `.msg-user` fills with `--rl-raised`, and this window IS `--rl-raised` — so the bubble that reads
+ * at 1.087:1 against a pane's canvas read at exactly 1.000 here. Not a subtle bubble: no bubble, with
+ * the user's own words arriving as unattributed prose at the right margin, which is what made the
+ * window look like it had lost half the conversation.
+ *
+ * The translucent lift is the token for precisely this case and says so where it is defined: a rung
+ * above WHATEVER surface it is laid on, kept as alpha for exactly the grounds an opaque ramp cannot
+ * follow. So the bubble steps off this window by the same amount it steps off a pane, in both faces
+ * — light has nothing above white to go to, and there the lift goes down instead.
+ *
+ * Both paths, because the painted one takes its fill from a custom property and would otherwise keep
+ * the invisible one.
+ */
+.quick-chat .msg-user { background: var(--rl-hover); }
+:root[data-squircle] .quick-chat .msg-user { --sq-fill: var(--rl-hover); }
+
+/* The window's middle: the transcript or the empty state, and nothing else the window is made of.
+   It is a positioning parent, which is its whole reason to exist — the drag glow hangs off THIS and
+   therefore cannot reach the prompter. */
+.quick-chat-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* A file dragged onto the window lights the pane's own glow — same wash, same blur, same stroke —
+   over the reading area alone.
+ *
+ * It used to span the window, which put an accent ring around the prompter as well: a drop target
+ * drawn around the card says the card takes the file, and it does not. Confining it to `.quick-chat-body`
+ * says the true thing and settles an old argument on the way. The glow had to pass UNDER the dock so
+ * its backdrop-filter never washed across the card (the bug `prompter-fade-live.mjs` catches), which
+ * hid the ring's bottom edge and both bottom corners — so the stroke had been split onto a second
+ * layer above the dock just to close the rectangle. A box that stops at the prompter has no card
+ * over any of its four sides: one layer again, wash and stroke together, and the bottom corners are
+ * simply drawn.
+ *
+ * The corner: a pane is square, so its glow picks a radius that merely looks right on it. This one
+ * keeps the window's own curve less its inset on all four corners — the bottom pair included, so the
+ * ring reads as a rounded rectangle resting above the prompter rather than a box cut off by it. */
+.quick-chat .session-drop {
+  inset: 6px; z-index: 3;
+  border-radius: calc(var(--r-float) - 6px);
+  display: grid; place-items: center;
+}
+/* Names the gesture in the middle of it. At 380px the glow on its own is a lit rectangle, and a
+   rectangle is not an instruction; the word is, and it is the only thing this layer says — what
+   actually happens is said by the attachment tile that lands in the prompter. On the accent, not in
+   it: the wash behind is already accent-tinted, and accent-on-accent is the one pairing here that
+   cannot be relied on to clear AA in both faces. */
+.quick-chat-drop-label {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 10px; border-radius: var(--r-chip); corner-shape: squircle;
+  background: var(--surface); color: var(--rl-text-bright);
+  font-size: 12px; font-weight: var(--fw-label); white-space: nowrap;
+  box-shadow: var(--shadow-card);
+}
+
+
+/* The meeting assistant, the quick chat panel's other view (meeting/MeetingAssistantView.tsx).
+   The red mark is a state, so it takes the state's red: a dot and the word, beside the bar's title,
+   in either view, for as long as it listens. */
+.meeting-mark { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+  font-weight: var(--fw-label); color: var(--rl-text-bright); white-space: nowrap; }
+.meeting-auto { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+  color: var(--rl-text-dim); white-space: nowrap; }
+.meeting-mark-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+.meeting-empty { padding: 0 32px; }
+/* The words, as they come: one column read top to bottom, the speaker and the time beside each line. */
+.meeting-feed { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 16px; display: flex; flex-direction: column; gap: 10px;
+  --fade-top-h: 16px; --fade-h: 20px; }
+.meeting-context { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: var(--r-panel);
+  background: var(--stripe); font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
+.meeting-context > p { margin: 0; }
+.meeting-lines { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.meeting-line { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline;
+  font-size: 13px; line-height: 18px; }
+.meeting-who { font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-dim); }
+.meeting-line[data-source="me"] .meeting-who { color: var(--rl-text-bright); }
+.meeting-words { min-width: 0; color: var(--rl-text-bright); overflow-wrap: anywhere; }
+.meeting-line[data-partial] .meeting-words { color: var(--rl-text-dim); }
+.meeting-time { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--rl-text-faint); }
+/* A question he typed: his own words, in the column with the call's, set off by a tint. */
+.meeting-asked { align-self: flex-end; max-width: 85%; padding: 6px 10px; border-radius: var(--r-panel); background: var(--stripe);
+  font-size: 13px; line-height: 18px; color: var(--rl-text-bright); overflow-wrap: anywhere; }
+.meeting-stopped { margin: 0; font-size: 12px; color: var(--rl-text-dim); text-align: center; }
+/* The live answer, under the words rather than among them, so it stays in view while they move. */
+.meeting-answer { flex: none; position: relative; margin: 0 14px 6px; padding: 8px 32px 8px 10px; border-radius: var(--r-panel);
+  background: var(--stripe); }
+.meeting-answer-text { margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-bright); white-space: pre-wrap; }
+.meeting-answer[data-state="failed"] .meeting-answer-text { color: var(--rl-danger); }
+.meeting-answer-dismiss { position: absolute; top: 2px; right: 2px; }
+/* Where Stop put the notes: a quiet line, the path in mono because it is one, and it opens the file. */
+.meeting-notes { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; row-gap: 2px; margin: 0; padding: 4px 14px 6px;
+  font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
+.meeting-notes-path { padding: 0; border: 0; background: none; font: inherit; font-family: var(--font-mono); color: var(--accent-ink);
+  text-align: left; overflow-wrap: anywhere; }
+.meeting-notes-path:hover { text-decoration: underline; }
+.meeting-problem { flex: none; margin: 0; padding: 6px 14px; font-size: 12px; line-height: 16px; color: var(--rl-danger); }
+.meeting-notice { flex: none; margin: 0; padding: 6px 14px; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
+/* Past 20,000 characters of custom info: said once, beside the prompter, and nothing is refused. */
+.meeting-long { flex: none; margin: 0; padding: 0 14px 4px; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
+/* Over the prompter, on the window's own ground: what it sends, then the notice and Start or Stop. */
+.meeting-strip { flex: none; display: flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 10px; }
+.meeting-tell { flex: none; margin-left: auto; }
+.meeting-start, .meeting-stop { flex: none; }
+.meeting-stop { color: var(--rl-danger); }
+.meeting-consent { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0 0 0 18px;
+  font-size: 13px; line-height: 18px; color: var(--rl-text-bright); }
+
+/* No ground of its own. The pane's shows through — the one translucent sheet `.main` lays under every
+   pane, the transcript included — so a shell reads as the same surface as the chat beside it, where
+   a fill of the same token painted over that sheet was a darker slab. xterm's own background is
+   transparent too (`terminalColors`), and its colour scheme, scrollbar included, is the app's mode. */
+.terminal-pane { position: relative; flex: 1; min-width: 0; min-height: 0; padding: 12px 14px; display: flex; }
+.terminal-pane .xterm { height: 100%; }
+.terminal-host { flex: 1; min-width: 0; min-height: 0; height: 100%; }
+/* Empty-terminal hint (V-F3): floats centered until the first output, then fades out. On the pane's
+   inks, because it sits on the pane's ground. */
+.terminal-hint { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 4px;
+  text-align: center; pointer-events: none; user-select: none; opacity: 1; transition: opacity var(--dur-slow) var(--ease); }
+.terminal-hint[data-hidden] { opacity: 0; }
+.terminal-hint-path { font: 12px var(--font-mono); color: var(--rl-text-dim); }
+.terminal-hint-keys { font-size: 11px; color: var(--rl-text-faint); }
+/* Faint (SGR 2) text, mixed toward whatever the pane's ground is by the step the app's secondary ink
+   takes from its primary (`--term-dim`, terminal-palette.ts) — xterm's own is a flat half, which put
+   faint text under AA on the light face. Written per colour because xterm writes it per colour; the
+   default ink's rule leaves out every coloured span, and a span xterm coloured inline (truecolor, or
+   a colour its contrast floor corrected) gets no dimming from xterm at all in its DOM renderer, so it
+   takes the same share on its glyphs' fill — `currentColor` there is the span's own inline colour.
+   Never as an opacity: xterm.css pins `.xterm-dim` to 1, because an opacity dims the cell's
+   background with its text. The 240 colours past the sixteen keep xterm's own half. */
+.terminal-host .xterm .xterm-rows .xterm-dim:not([class*="xterm-fg-"]) { color: color-mix(in srgb, var(--term-fg, currentColor) var(--term-dim, 50%), transparent); }
+.terminal-host .xterm-rows .xterm-dim:is([style^="color:"], [style*=";color:"]) { -webkit-text-fill-color: color-mix(in srgb, currentColor var(--term-dim, 100%), transparent); }
+.terminal-host .xterm-rows .xterm-fg-0.xterm-dim { color: color-mix(in srgb, var(--term-ansi-0, currentColor) var(--term-dim, 50%), transparent); }
+.terminal-host .xterm-rows .xterm-fg-1.xterm-dim { color: color-mix(in srgb, var(--term-ansi-1, currentColor) var(--term-dim, 50%), transparent); }
+.terminal-host .xterm-rows .xterm-fg-2.xterm-dim { color: color-mix(in srgb, var(--term-ansi-2, currentColor) var(--term-dim, 50%), transparent); }
+.terminal-host .xterm-rows .xterm-fg-3.xterm-dim { color: color-mix(in srgb, var(--term-ansi-3, currentColor) var(--term-dim, 50%), transparent); }
+.terminal-host .xterm-rows .xterm-fg-4.xterm-dim { color: color-mix(in srgb, var(--term-ansi-4, currentColor) var(--term-dim, 50%), transparent); }
+.terminal-host .xterm-rows .xterm-fg-5.xterm-dim { color: color-mix(in srgb, var(--term-ansi-5, currentColor) var(--term-dim, 50%), transparent); }
+.terminal-host .xterm-rows .xterm-fg-6.xterm-dim { color: color-mix(in srgb, var(--term-ansi-6, currentColor) var(--term-dim, 50%), transparent); }
+.terminal-host .xterm-rows .xterm-fg-7.xterm-dim { color: color-mix(in srgb, var(--term-ansi-7, currentColor) var(--term-dim, 50%), transparent); }
+.terminal-host .xterm-rows .xterm-fg-8.xterm-dim { color: color-mix(in srgb, var(--term-ansi-8, currentColor) var(--term-dim, 50%), transparent); }
+.terminal-host .xterm-rows .xterm-fg-9.xterm-dim { color: color-mix(in srgb, var(--term-ansi-9, currentColor) var(--term-dim, 50%), transparent); }
+.terminal-host .xterm-rows .xterm-fg-10.xterm-dim { color: color-mix(in srgb, var(--term-ansi-10, currentColor) var(--term-dim, 50%), transparent); }
+.terminal-host .xterm-rows .xterm-fg-11.xterm-dim { color: color-mix(in srgb, var(--term-ansi-11, currentColor) var(--term-dim, 50%), transparent); }
+.terminal-host .xterm-rows .xterm-fg-12.xterm-dim { color: color-mix(in srgb, var(--term-ansi-12, currentColor) var(--term-dim, 50%), transparent); }
+.terminal-host .xterm-rows .xterm-fg-13.xterm-dim { color: color-mix(in srgb, var(--term-ansi-13, currentColor) var(--term-dim, 50%), transparent); }
+.terminal-host .xterm-rows .xterm-fg-14.xterm-dim { color: color-mix(in srgb, var(--term-ansi-14, currentColor) var(--term-dim, 50%), transparent); }
+.terminal-host .xterm-rows .xterm-fg-15.xterm-dim { color: color-mix(in srgb, var(--term-ansi-15, currentColor) var(--term-dim, 50%), transparent); }

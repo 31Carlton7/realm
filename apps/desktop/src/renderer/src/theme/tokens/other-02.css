@@ -1,0 +1,515 @@
+
+
+/* ══ TEMBO ALIGNMENT ══════════════════════════════════════════════════════════
+ * Values read token-for-token off tembo.io's shipped stylesheet.
+ *
+ * BUI got Realm's colour close already, so nothing here repaints the app. What
+ * tembo does better is the *edges*, and that is all this block changes:
+ *
+ * - Hairlines are ALPHA OVERLAYS at half a pixel. A border drawn as a solid grey
+ *   is painted for one ground and looks wrong on every other; drawn as 8% white
+ *   it dissolves into whatever it happens to sit on — which for Realm matters,
+ *   because the same `--line` runs across the vibrant sidebar, the opaque panel
+ *   and the floating composer.
+ * - Type carries its own tracking PER SIZE. One global letter-spacing is always
+ *   wrong at one end of the scale: 11px wants -.2px, 16px wants -.1px.
+ * - Shadows separate the RING from the LIFT, and the lift is several soft layers
+ *   rather than one hard drop — the difference between "has a shadow" and "is
+ *   floating".
+ * - The weight ladder sits lower (450 where most systems use 500), which is what
+ *   keeps dense UI text from reading as bolded.
+ */
+
+:root {
+  /* Tembo's neutral overlay ramps — one alpha ladder per direction, and the
+   * source every border and ink step below is derived from. */
+  --overlay-lighten-50: #ffffff05;   --overlay-darken-50: #00000005;
+  --overlay-lighten-100: #ffffff0a;  --overlay-darken-100: #0000000a;
+  --overlay-lighten-200: #ffffff0f;  --overlay-darken-200: #0000000f;
+  --overlay-lighten-300: #ffffff14;  --overlay-darken-300: #00000014;
+  --overlay-lighten-400: #ffffff1f;  --overlay-darken-400: #0000001f;
+  --overlay-lighten-500: #ffffff29;  --overlay-darken-500: #00000029;
+  --overlay-lighten-600: #ffffff33;  --overlay-darken-600: #00000033;
+  --overlay-lighten-700: #ffffff3d;  --overlay-darken-700: #0000003d;
+  --overlay-lighten-800: #ffffff52;  --overlay-darken-800: #00000052;
+  --overlay-lighten-900: #ffffff66;  --overlay-darken-900: #00000066;
+  --overlay-lighten-1000: #ffffff80; --overlay-darken-1000: #00000080;
+  --overlay-lighten-1100: #ffffff99; --overlay-darken-1100: #00000099;
+  --overlay-lighten-1200: #ffffffb8; --overlay-darken-1200: #000000b8;
+  --overlay-lighten-1300: #ffffffcc; --overlay-darken-1300: #000000cc;
+  --overlay-lighten-1400: #ffffffeb; --overlay-darken-1400: #000000eb;
+
+  /* A hairline is one DEVICE pixel, not one CSS pixel. On the retina displays
+   * Realm runs on, a 1px border is two device pixels — twice the line the design
+   * wants, and the most visible single difference between this app and the
+   * references it gets measured against. */
+  --hairline-w: 0.5px;
+
+  /* Dark is Realm's primary mode, so the border ramp lightens.
+   *
+   * One rung softer than tembo's, on purpose: at lighten-300 / -400 the app's edges measured 7.1% and
+   * 10.7% of full range on the panel ground (`border-softness-live.mjs`), and a window of controls
+   * each wearing a ring that bright read as outlined rather than as surfaces. Most of these lines sit
+   * beside a change of surface, which carries the boundary; the line only has to sharpen it. Where a
+   * line is the WHOLE boundary it has its own token and keeps its weight: `--divider` below, and the
+   * window ring. A FILL that used to borrow a line token — a switch's track, a progress track, a
+   * scrollbar thumb, an idle dot — is a mark, not an edge, and is on `--mark` at the old weight so
+   * softening the edges cannot make a control disappear. */
+  --line: var(--overlay-lighten-200);
+  --line-strong: var(--overlay-lighten-300);
+  --mark: var(--overlay-lighten-300);
+  --mark-strong: var(--overlay-lighten-400);
+  /* The pane divider, which is its own role rather than a heavier --line. Everywhere else a hairline
+   * accompanies a change of surface and the change carries most of the boundary; between two panes
+   * there is none — `.main` and every `.panel` paint the same ground — so this line does the whole
+   * job alone, and it is a drag control besides. Measured on --rl-panel, --line came to 6.6% of full
+   * range and panes read as one wash (`pane-divider-live.mjs`). */
+  --divider: var(--overlay-lighten-400);
+  --divider-hover: var(--overlay-lighten-500);
+  --line-soft: var(--overlay-lighten-200);
+
+  /* ── The motion ladder ───────────────────────────────────────────────────
+   * One rung per KIND of change, and the kind is the reason the number is
+   * what it is. Tembo's four steps are the spine; the rest are the durations
+   * §6's motion table already assigns, which used to be written out as
+   * literals at 46 call sites — a ladder nothing stands on is documentation,
+   * not a system, and `--dur-press` and `--dur-slow` had no users at all.
+   *
+   * A caveat worth knowing before adding to it: 140 / 150 / 160 are three
+   * rungs inside 20ms, which is finer than anyone can hold apart. They are
+   * three because §6 assigns those three numbers to three different kinds of
+   * change and the guardrail suite pins each one. Collapsing them is a
+   * RETUNE, not a rename — worth doing, but deliberately and on its own. */
+  /* The prompter's corner as a PROPORTION of its own height — 36px on the 96px card, measured in a
+     real window. A smaller control that wants the prompter's SHAPE multiplies its own height by
+     this rather than copying 36, which on a 30px field would be a pill rather than a squircle. */
+  /* ── Edge dissolves ───────────────────────────────────────────────────────────────────────────
+     A scroller's content runs out at each end through a mask (styles.css, `[data-dissolve]`), and
+     where chrome sits over it the edge blur softens it on the way (`components/edge-blur.ts`). These are the
+     blur's two strengths, near the boundary and deeper in. Tuned down from 3/11: at those values the
+     band read as a frosted strip laid over the content. The point is that you do not notice it:
+     content should seem to run out rather than to pass under something. */
+  --fade-blur-near: 2px;
+  --fade-blur-far: 6px;
+  /* How far the sidebar sits off the window's edges. Small: the point is that the surface is
+     detached, not that it is floating in space. */
+  --sidebar-inset: 8px;
+  --sq-ratio: 0.375;
+  /*
+   * The same curve for a CONTROL, which needs a larger proportion to read as the same shape.
+   *
+   * 0.375 is measured off the composer — 36px on a 96px card, on a box 720px wide. On a 30px field
+   * the identical ratio is 11px, and it reads as a rounded rectangle rather than as the app's
+   * corner: a corner is only legible against the flat run beside it, and at this size there is
+   * barely any run.
+   *
+   * 0.48, not 0.42, and not 0.5. A superellipse reads visually SMALLER than the circular arc of the
+   * same radius — the note on --r-squircle says so and this is where it bites hardest, because a
+   * painted 30px button at 12.6 read as square next to an unpainted one at the same number. 0.48
+   * puts that button at 14.4 and a 34px control at 16.3; 0.5 would be a pill, which is a different
+   * shape with a different meaning in this app (see --r-pill).
+   *
+   * It is also the CEILING, and that is worth knowing before reaching for this number again: a
+   * radius may not pass half the short side, so 0.48 already spends 96% of the room a 30px control
+   * has. A button that still reads square cannot be answered here — 0.5 buys six tenths of a pixel
+   * and turns every control that renders the circular FALLBACK into a literal pill. The corner that
+   * is left to win is the curve's, not the radius's, which is what --sq-n-ctl below is for.
+   */
+  --sq-ratio-ctl: 0.48;
+  /* How much of a space's colour its tile is filled with, over whatever is under it. The rail's tiles
+   * stand on the rail's own ground. A space page's head tile stands on the pane and thins with it by
+   * the prompter's number, so it starts higher: at the pane's default, its 28% thinned to 40% is
+   * 11%, where 16% came to 6% and the tile all but left the light face. */
+  --space-tile-tint: 16%;
+  --space-head-tint: 28%;
+  /* The radius a squircular MEDIA WELL takes, against the 0.48 a control takes.
+   *
+   * A tile is not a control, and the ceiling argument above is why it needs its own number rather
+   * than reusing that one: 0.48 spends almost all the room a small box has, and on the circular
+   * fallback this Chromium still renders it would turn a 44px thumbnail into a disc. This leaves a
+   * real flat run — 8.8px an edge on the prompter's tile — which is the part that makes the corner
+   * read as a squared shape with a soft corner rather than as a circle that got clipped.
+   *
+   * It is also bounded from ABOVE by the remove button, which is a 16px disc sitting on the tile's
+   * top-right corner: past roughly 0.45 the button's own circle escapes the well's corner arc and
+   * floats outside the visible edge. Raising this means moving `.attach-remove` inward to match. */
+  --sq-ratio-media: 0.4;
+  /* The superellipse exponent a painted CONTROL is drawn with, against the 4 the signature surfaces
+   * keep (public/squircle-paint.js registers 4 as the initial value of --sq-n).
+   *
+   * A superellipse is a corner plus the flat run beside it, and the run is what makes the corner
+   * read as a smooth departure from an edge rather than as a blunt one. A surface has that run: the
+   * prompter's 36px corner is a third of its height. A control does not — at --sq-ratio-ctl the
+   * corner IS the whole short side, so at n = 4 nothing is left of the shape but its squareness,
+   * which is exactly what the button looked like. Both Figma and iOS taper corner smoothing as the
+   * radius approaches half the box for this reason.
+   *
+   * 3, not 2. Two is a circle, and a circle at this ratio is a pill — the shape --r-pill means
+   * something by. Three halves the distance to it and keeps a visible flat top and bottom. */
+  --sq-n-ctl: 3;
+  /* The same control curve where Chromium draws the corner rather than the painter. `corner-shape:
+   * superellipse(K)` traces the exponent 2^K, so K is log2 of --sq-n-ctl, and at one radius the two land
+   * on the same device pixel at 2x (measured 11-19). A control whose corner is a backdrop blur, glass's
+   * chosen segment, takes this: only the blurring box's own border box can shape its blur. */
+  --corner-ctl: superellipse(log(var(--sq-n-ctl), 2));
+  /* The inset between a segmented control's track and its chosen segment. The segment's corner is the
+   * track's less this, so the two curves stay concentric. */
+  --seg-pad: 2px;
+  --dur-drag: 80ms;   /* the drop target appearing mid-drag: fast enough not to read as motion */
+  --dur-hover: 180ms; /* a fill or an ink step answering the pointer */
+  --dur-press: 120ms; /* a control resolving inside the gesture that caused it — the .97 press, the switch throw */
+  --dur-pop: 140ms;   /* a popover unfolding out of its trigger */
+  --dur-fast: 150ms;  /* a fade with no gesture behind it: a tip arriving, a panel dimming to refetch */
+  --dur-swap: 160ms;  /* one thing replacing another, and the scrims that come and go with them */
+  --dur-enter: 180ms; /* an item arriving in a list that is already on screen */
+  --dur-base: 200ms;  /* a box changing SIZE */
+  --dur-rise: 220ms;  /* a staggered entrance */
+  --dur-slow: 240ms;  /* a surface arriving over the window, and the bars that fill at that pace */
+  --dur-move: 320ms;  /* something travelling across the pane */
+  /* Deliberately NOT on the ladder: the ambient loop periods (the 0.9s/1.4s
+   * pulses, the 3.6s orb, the shimmer, the generating canvas) and the 40ms
+   * stagger STEP. A loop period is a tempo and a step is a delay; neither is
+   * the duration of a change, and filing them here would invite picking one
+   * for a transition. */
+  /* Drawers and sheets travel on their own curve — a long flat tail, so a panel
+   * arrives rather than snaps. (The out-strong / in-out-strong pair above
+   * already matches tembo's `--ease-out` / `--ease-in-out` exactly.) */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* A critically damped spring (damping 1, no overshoot), sampled so it has covered 99.5% of its
+   * travel when the rung it is paired with runs out: ω₀·duration = 7.43, x(t) = 1 − (1 + ω₀t)·e^(−ω₀t).
+   * What separates it from the strong ease-out is the START. A cubic ease-out leaves at full speed,
+   * which is a web transition's signature; a spring starts from rest, gathers, and settles on a long
+   * tail — the curve SwiftUI and Core Animation hand a surface by default, and most of why their
+   * popovers and sheets read as objects arriving rather than pictures appearing. For surfaces and
+   * rings that arrive; a fill answering the pointer still wants no curve at all (styles.css, Press). */
+  --spring-smooth: linear(0, 0.01 2%, 0.036 4%, 0.074 6%, 0.12 8%, 0.171 10%, 0.252 13%, 0.333 16%,
+    0.437 20%, 0.532 24%, 0.615 28%, 0.703 33%, 0.773 38%, 0.838 44%, 0.885 50%, 0.924 57%, 0.953 65%,
+    0.973 74%, 0.987 85%, 1);
+
+  /* Scrims. The one place "black at some alpha" cannot serve both modes: the veil subtracts from
+   * whatever is behind it, and a near-white window gives up far more light than a dark one does at
+   * the same alpha — 45% over light mode is a dim the dialog has to shout through. */
+  --scrim: oklch(0 0 0 / 0.45);      /* a surface that covers the window on purpose */
+  --scrim-soft: oklch(0 0 0 / 0.35); /* ⌘K, which is transient and does not */
+
+  /* Shadow stacks: a RING plus a LIFT, the lift graduated across several soft
+   * layers. Dark-mode rings lighten — a light edge over a dark ground reads as
+   * the lit top face of a raised surface; light-mode rings darken. */
+  --shadow-bevel: inset 0 1px 0.5px #ffffff14;
+  /* The lit top edge of a FILLED control — primary, send, destructive. Deliberately does NOT flip
+   * with the mode, for the same reason --rl-accent-contrast does not: the fill under it is a
+   * saturated accent or red in both modes, and the light still comes from above. It is the ground
+   * that changes, not where the light is. (--shadow-bevel above is the other case — a bevel for a
+   * SURFACE, which does flip, because a white edge on a white card is nothing.) */
+  --fill-bevel: inset 0 1px 0 oklch(1 0 0 / 0.14);
+  --shadow-pill: 0 2px 9px 0 #00000052;
+  --shadow-btn: 0 0 0 var(--hairline-w) var(--overlay-lighten-300), 0 1px 2px #00000052;
+  /* The ring on its own, for the secondary button: the edge WITHOUT the lift. `--shadow-btn` keeps
+   * both layers because the SELECTED segment and the pressed documents-mode read as raised — a
+   * control inside a strip needs the drop to sit above its neighbours. A standalone button has
+   * nothing to sit above, and the drop under it was reading as a smudge rather than as depth. */
+  --btn-ring: var(--overlay-lighten-300);
+  /* Same two layers, split, for a button the worklet paints. Its border box is a SQUARE there
+   * (border-radius: 0), so the ring goes to the painter and the drop becomes a filter, which
+   * follows the painted alpha instead of the box. Same numbers as above, deliberately. */
+  /* The card stack, stated as its two halves and then composed. The squircle surfaces need them
+   * apart: a box-shadow ring is always drawn on the `border-radius` rounded rect, so on a card whose
+   * corner is a painted superellipse the ring cuts across the fill and the painter has to stroke the
+   * edge itself (--card-ring), leaving box-shadow only the lift. Every other card keeps the whole
+   * stack, and there is still one place either half is written. */
+  /* The card's edge sits AT the line's rung, not above it: the surface step under it already carries
+   * the boundary, and a step brighter read as an outline round the prompter and every card that
+   * wears this stack (the owner, 10-18: "lighter and cleaner"). */
+  --card-ring: var(--overlay-lighten-200);
+  /* A CARD has no edge drawn round it at all (the owner, 10-19: "I don't like having borders") and no
+   * shadow under it either (11-15: "I dislike cards with shadows here, I think they shouldn't have any
+   * if anything"). It is the surface step and nothing else; where a card does not read against its
+   * ground, the fix is the fill's step, never a ring, an edge or a lift. */
+  --card-lift: none;
+  /* What a card wore before, kept for an OBJECT: a thing picked up rather than read (a file's tile, a
+   * saved turn, the device's toolbar) still stands on the surface (`--rl-object-shadow`). */
+  --object-lift: 0 1px 2px #00000029, 0 4px 14px -4px #00000038;
+  /* A card on the documents home's grid: the one card that keeps an edge and a lift, because it was
+   * asked for by name (design.md, "A file's card on the documents grid"). Stow's light glass card,
+   * a step fainter again: a face that catches a little light at the top, a lit top edge with a
+   * hairline round it, and a lift under it. No blur. */
+  --doc-card-fill: var(--overlay-lighten-100);
+  --doc-card-fill-hover: var(--overlay-lighten-200);
+  --doc-card-fill-press: var(--overlay-lighten-300);
+  --doc-card-sheen: linear-gradient(to bottom, var(--overlay-lighten-100), transparent 60%, var(--overlay-lighten-50));
+  --doc-card-edge: inset 0 var(--hairline-w) 0 var(--overlay-lighten-600), inset 0 0 0 var(--hairline-w) var(--overlay-lighten-100);
+  --doc-card-lift: 0 0 0 var(--hairline-w) #00000033, 0 1px 2px #0000001f, 0 5px 14px #0000001a;
+  --doc-card-lift-hover: 0 0 0 var(--hairline-w) #00000038, 0 2px 4px #00000024, 0 10px 22px #0000002e;
+  /* How far the preview stands in from the card's edge, so its corner is the card's less this. */
+  --doc-card-inset: 6px;
+  /* A floating WINDOW's own edge, resting and under the pointer — the quick chat today.
+   * Its own pair rather than the card ring: a card sits on a pane and takes most of its boundary
+   * from the surface step, where a window floats over whatever happens to be behind it and the line
+   * is the whole of the boundary on the side where the two grounds happen to match. And it is the
+   * one edge in the app that answers the POINTER, so it needs somewhere to go: the hover step has to
+   * be visible at a glance or the window looks inert. */
+  --window-ring: var(--overlay-lighten-600);
+  --window-ring-hover: var(--overlay-lighten-800);
+  /* A contact shadow and a wide, faint ambient one, both lighter than the tight pair this replaced,
+   * which pooled dark under the prompter's tiles and round its foot. */
+  --shadow-card-lift: 0 1px 1px #0000001f, 0 4px 14px #0000001a;
+  /* The prompter's own lift, about half the card lift's: over a picture the full one stood out round
+     the card "like a sore thumb" (the owner, 11-17). */
+  --prompter-lift: 0 1px 1px #00000012, 0 4px 14px #0000000d;
+  /* The same lift as a filter. A box-shadow is drawn from the border box, so on the squircle
+     surfaces — whose border-radius is 0 because the curve is painted, not declared — it lands as a
+     SQUARE behind a rounded card. `drop-shadow` traces the rendered alpha instead, which is the
+     worklet's actual path. Neither layer has a spread, which is what makes the two forms equal. */
+  --shadow-card-lift-filter: drop-shadow(0 1px 1px #0000001f) drop-shadow(0 4px 14px #0000001a);
+  /* The overlay lift as a FILTER, for the same reason its card cousin exists: a painted surface has
+     `border-radius: 0`, and `box-shadow` draws from the border box — so the overlay's four layers
+     came out as a hard square halo sitting over the curve the worklet had just drawn correctly.
+     That square IS what looks wrong at the corners of ⌘K. `drop-shadow` traces rendered alpha. */
+  --shadow-overlay-filter:
+    drop-shadow(0 4px 2px #00000047) drop-shadow(0 12px 10px #00000029) drop-shadow(0 20px 48px #00000059);
+  --shadow-card: 0 0 0 var(--hairline-w) var(--card-ring), var(--shadow-card-lift);
+  --shadow-raised:
+    0 0 0 var(--hairline-w) var(--overlay-lighten-400),
+    0 8px 16px #00000038, 0 24px 117px #0000003d;
+  --shadow-overlay:
+    0 0 0 var(--hairline-w) var(--overlay-lighten-400),
+    0 4.4px 2.2px -4.4px #00000047, 0 19px 10px #00000029, 0 20px 64px #00000059;
+  --shadow-hairline: 0 0 0 var(--hairline-w) var(--line);
+  --shadow-inset-field: inset 0 1px 2px #00000066;
+}
+
+:root[data-mode="light"] {
+  /* The same one-rung step as the dark face, and measured the same way. */
+  --line: var(--overlay-darken-100);
+  --line-strong: var(--overlay-darken-200);
+  --mark: var(--overlay-darken-200);
+  --mark-strong: var(--overlay-darken-300);
+  /* A step above the dark face's, not its mirror: black-on-near-white loses more of itself than
+   * white-on-near-black. At darken-300 the light divider measured 7.2% against dark's 10.7%. */
+  --divider: var(--overlay-darken-400);
+  --divider-hover: var(--overlay-darken-500);
+  --line-soft: var(--overlay-darken-100);
+
+  --scrim: oklch(0 0 0 / 0.32);
+  --scrim-soft: oklch(0 0 0 / 0.22);
+
+  --shadow-bevel: inset 0 1px 0.5px #00000026;
+  --shadow-pill: 0 2px 9px 0 #0000000f;
+  --shadow-btn: 0 0 0 var(--hairline-w) var(--overlay-darken-200), 0 1px 2px #03071214;
+  --btn-ring: var(--overlay-darken-200);
+  --card-ring: #0307120a; /* the same tint at the line's rung, for the dark face's reason */
+  /* No lift in this face either: a card is its fill (11-15). The filter twin, for a card made of
+     several boxes, goes with it. */
+  --card-lift: none;
+  --card-lift-filter: none;
+  /* An object keeps its lift (`--rl-object-shadow`): heavier than dark's in proportion, and falling
+     down, so it never reads as a soft line round all four edges. */
+  --object-lift: 0 1px 2px #0307121a, 0 2px 8px -2px #03071214;
+  /* The grid's card on paper: white, most of the way opaque, under a lift that falls down. */
+  --doc-card-fill: var(--overlay-lighten-1100);
+  --doc-card-fill-hover: var(--overlay-lighten-1300);
+  --doc-card-fill-press: var(--overlay-lighten-1000);
+  --doc-card-sheen: linear-gradient(to bottom, var(--overlay-lighten-800), transparent 60%);
+  --doc-card-edge: inset 0 var(--hairline-w) 0 var(--overlay-lighten-1400), inset 0 0 0 var(--hairline-w) var(--overlay-lighten-900);
+  --doc-card-lift: 0 0 0 var(--hairline-w) #0307120f, 0 1px 2px #0307120a, 0 5px 14px #0307120d;
+  --doc-card-lift-hover: 0 0 0 var(--hairline-w) #03071214, 0 2px 4px #0307120d, 0 12px 24px #03071217;
+  /* Heavier steps than the dark face, not the mirrored ones: black on a near-white ground loses more
+     of itself than white on a near-black one, so the same rungs would land as no border and no
+     hover. Same correction the pane divider needed. */
+  --window-ring: var(--overlay-darken-400);
+  --window-ring-hover: var(--overlay-darken-600);
+  --shadow-card-lift: 0 1px 1px #03071205, 0 4px 14px #03071205;
+  --prompter-lift: var(--shadow-card-lift);
+  --shadow-card-lift-filter: drop-shadow(0 1px 1px #03071205) drop-shadow(0 4px 14px #03071205);
+  --shadow-overlay-filter: drop-shadow(0 4px 6px #0307121f) drop-shadow(0 16px 32px #1c284024);
+  --shadow-card: 0 0 0 var(--hairline-w) var(--card-ring), var(--shadow-card-lift);
+  --shadow-raised: 0 0 0 var(--hairline-w) #03071214, 0 8px 16px 0 #0307120a, 0 24px 117px 0 #1c284024;
+  --shadow-overlay:
+    0 0 0 var(--hairline-w) #0000000d,
+    0 4.4px 2.2px -4.4px #0000001a, 0 19px 10px 0 #00000008, 0 20px 64px 0 #0000000d;
+  --shadow-hairline: 0 0 0 var(--hairline-w) var(--line);
+  --shadow-inset-field: inset 0 1px 2px #0000001f;
+}
+
+/* `static`, not a bare `@theme`: Tailwind drops any theme variable no generated
+ * utility happens to reference, and Realm reads these from hand-written CSS, not
+ * from utility classes. Without it, half of the scale below is documentation that
+ * never reaches the browser — `var(--radius-card)` would resolve to nothing. */
+@theme static {
+  /* Type: every step carries its own line-height AND tracking. Tembo's scale
+   * verbatim — including the title ramp, which is one weight (560) and one
+   * tracking (-1.5%) across four sizes, so a heading never needs hand-tuning. */
+  --text-xs: 11px;
+  --text-xs--line-height: 14px;
+  --text-xs--letter-spacing: -0.2px;
+  --text-sm: 13px;
+  --text-sm--line-height: 16px;
+  --text-sm--letter-spacing: -0.2px;
+  --text-base: 14px;
+  --text-base--line-height: 20px;
+  --text-base--letter-spacing: -0.1px;
+  --text-lg: 16px;
+  --text-lg--line-height: 24px;
+  --text-lg--letter-spacing: -0.1px;
+
+  --text-title-xs: 18px;
+  --text-title-sm: 20px;
+  --text-title-base: 24px;
+  --text-title-lg: 28px;
+  --text-title--letter-spacing: -1.5%;
+
+  /* 450 for "medium", not 500: at 13px on a dark ground 500 already reads as
+   * emphasis, and a UI where every label is emphasised has no emphasis left. */
+  --font-weight-medium: 450;
+  --font-weight-title: 560;
+  --font-weight-semibold: 600;
+
+  /* Radii — tembo's ladder. Cards and windows are rounder than BUI's 10 / 14. */
+  --radius-sm: 2px;
+  --radius-chip: 6px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-window: 16px;
+  --radius-pill: 999px;
+}
+
+/* ══ SYNTAX AND THE CHART GROUND ══════════════════════════════════════════════
+ * Two token sets a custom theme repaints and the shipped palette does not.
+ *
+ * `--syn-*` is the highlight.js mapping, named by ROLE rather than by class so a theme states seven
+ * hues instead of thirty selectors. The values here are the mapping styles.css used to write inline
+ * — accent for keywords, green for strings, orange for numbers, the ink ramp for everything
+ * structural — so the default theme renders code exactly as it always has. `--syn-fg` is the ink
+ * ramp's second step because code body IS body text; `--syn-meta` shares the comment colour and
+ * `--syn-deleted` the red, which is what the old block did by writing those tokens twice.
+ *
+ * These are declared once rather than per mode: every one of them resolves through a token that
+ * already flips on `data-mode`, so a second block would be a second copy of the same mapping. */
+:root {
+  --syn-fg: var(--ink-2);
+  --syn-comment: var(--ink-3);
+  --syn-keyword: var(--accent);
+  --syn-string: var(--green);
+  --syn-number: var(--orange);
+  --syn-title: var(--ink);
+  --syn-type: var(--ink);
+  --syn-attr: var(--ink-2);
+  --syn-meta: var(--ink-3);
+  --syn-deleted: var(--red);
+
+  /* The ground the Usage cards paint, and the only thing about a chart a theme is allowed to move.
+   * The eight `--series-*` above are validated AS A SET against a surface of a particular lightness;
+   * a theme that repainted them would break a colour-vision-deficiency guarantee that has nothing to
+   * do with its mood, and a theme that simply let them land on its own lighter `--surface` would
+   * break the same guarantee more quietly — every dark theme in the set fails slot 6 (#008300) on a
+   * ground lighter than #232427. So the series stay put and the CARD moves, carrying the theme's hue
+   * at a lightness clamped back into the validated band (packages/ui/src/themes.ts, `chartL`).
+   * Identical to `--surface` here, because the shipped palette IS the validated one. */
+  --chart-surface: var(--surface);
+}
+
+/* The prompter's four pickers — "+", the model list, `@` and `/` — are one kind of surface opened from
+ * one row of controls, so they share one width and one row. They had grown four widths (320–420) and
+ * two row heights, and at 320px the `/` list cut five of its nine hints. 420 is the width at which the
+ * longest built-in hint and a model's name beside its effort levels both read whole. */
+:root {
+  --picker-w: min(420px, calc(100vw - 24px));
+  --picker-row-h: 32px;
+}
+
+/* ══ THE ADJUSTABLE GROUND ═════════════════════════════════════════════════════
+ * macOS paints a material behind the window and the sidebar is the one surface thin enough to show
+ * it (main/index.ts asks for `vibrancy: "sidebar"`; every pane paints opaque so text never renders
+ * over the desktop). How much of it shows through is the user's, and this is the one place the two
+ * halves of that meet.
+ *
+ * `--ground-alpha` is written on :root by applyTheme; the 100% here is what the sidebar falls back
+ * to if the renderer never gets that far, which is the honest failure — an opaque sidebar rather
+ * than a see-through one. The DEFAULT is 82, and it lives in packages/ui/src/theme.ts, because a
+ * number in both places is a number that drifts.
+ *
+ * `--sidebar-ground` is composed HERE rather than inline for one specific reason: an inline custom
+ * property beats every stylesheet rule, so composing it in JavaScript would put it out of reach of
+ * the media query below — and the codebase already honours prefers-reduced-transparency in its fade
+ * bands. Under that preference the ground goes fully opaque no matter where the slider is, which is
+ * what the preference asks for; the slider still records its value and applies again when it is off.
+ *
+ * No `setVibrancy()` and no IPC hop. The material is always on under the window on macOS, and at
+ * 100% the sidebar simply covers it — visually identical to not having asked for it. */
+:root {
+  --ground-alpha: 100%;
+  --sidebar-ground: color-mix(in srgb, var(--page) var(--ground-alpha), transparent);
+  /* The panes take the same material, over their OWN range and, since Plan 26, from their own
+   * control (Settings ▸ Appearance ▸ Pane translucency): somebody who wants a see-through sidebar
+   * beside opaque reading, or the reverse, was being made to take both or neither.
+   *
+   * The range is the reading's, not the sidebar's. 84 is measured, not chosen (`pane-ground.test.ts`
+   * walks it against `PANE_ALPHA_RANGE` in packages/ui/src/theme.ts). Composite each face's
+   * `--canvas` over a WHITE desktop and over a BLACK one — the two extremes every wallpaper sits
+   * between — and 84% opacity is the thinnest at which `--ink` still clears WCAG AA on all nineteen
+   * faces. Below that, body text on a light face over a dark desktop goes under 4.5:1, and body text
+   * is the one thing here that may never be a judgement call.
+   *
+   * Written by applyTheme like `--ground-alpha`; the 100% here is the same honest failure, an opaque
+   * pane rather than a see-through one, for a renderer that never got that far.
+   *
+   * What this does NOT cover is the two quiet tiers: `--ink-2` and `--ink-3` ship with almost no
+   * headroom on some vendored palettes (one/light's hint tier is 2.41 against a 2.4 floor), so any
+   * translucency at all can cost them a fraction over a hostile desktop. The test names that set
+   * rather than hiding it, and it is a hint tier on a borrowed palette, not the reading. */
+  --pane-alpha: 100%;
+  --pane-ground: color-mix(in srgb, var(--canvas) var(--pane-alpha), transparent);
+}
+
+/* The LIGHT face shows far less of the desktop. Whatever is behind a window is usually darker and
+ * more saturated than near-white paper, so a light ground thinned to the dark face's alphas read as a
+ * grey-blue wash — Codex's light window, beside it, shows almost none. Same two sliders, same 100%
+ * ends (fully opaque still means opaque), but the light ranges start much higher: at the defaults the
+ * sidebar is ~80% and the panes 92%, where the dark face is 55% and 84%. Composed here rather than in
+ * applyTheme for the reason `--sidebar-ground` is: the media query below has to be able to win. The
+ * pane's is mapped off the pane slider's own range, 84 → 92 and 100 → 100.
+ * Below the defaults each runs straight on down to bare material at 0 (the owner, 11-15: "very very
+ * transparent"): `min()` takes that line only below the default, where the two meet exactly, so the
+ * default and everything above it are what they were. */
+:root[data-mode="light"] {
+  --sidebar-ground: color-mix(in srgb, var(--page) min(calc(55% + var(--ground-alpha) * 0.45), calc(var(--ground-alpha) * 1.45)), transparent);
+  --pane-ground: color-mix(in srgb, var(--canvas) min(calc(92% + (var(--pane-alpha) - 84%) * 0.5), calc(var(--pane-alpha) * 92 / 84)), transparent);
+}
+
+/* A THEMED palette's sidebar starts where the light face's does, for the same reason in another
+ * form. The material under the window is the system's grey; Realm's own dark ground is a near-grey
+ * too, so 55% of it over the material reads as itself — but a palette with a hue (Rosé Pine's
+ * violet, Nord's blue) mixed 55% into grey reads as grey, and the sidebar stopped looking like the
+ * theme the panes beside it wear (reported 10-04, on Rosé Pine). Same slider, same 100% end; at the
+ * default the column is ~80% the theme's and only a fifth the material's. Realm's own dark face
+ * keeps the range it was drawn for. */
+:root[data-mode="dark"][data-theme]:not([data-theme="realm"]) {
+  --sidebar-ground: color-mix(in srgb, var(--page) min(calc(55% + var(--ground-alpha) * 0.45), calc(var(--ground-alpha) * 1.45)), transparent);
+}
+
+/* The prompter thins with the pane (the owner, 11-16: an opaque card on a see-through pane "sticks
+ * out like a sore thumb"). It moves with the pane the whole way, from 40% at pane 0 to solid at the
+ * default pane of 84, in a straight line, the same in both faces (the owner, 11-16: "whether there's a picture or not, the
+ * prompter should become more transparent with the pane", then "too transparent, it should be
+ * slightly less but adjust with the transparency"). Its words hold by moving their ink as well
+ * (styles.css, the prompter on a thinned pane). The lift is gone by `--prompter-lift-until`: it shows
+ * only on a card that is nearly solid, so on a see-through one there is no halo (11-17). No blur
+ * on a plain pane: a blur there would reach the window's material and smudge it.
+ *
+ * Over a picture or a loop the card has no fill at all, because any fill of ours is a theme grey
+ * laid on the picture's colour (the owner, 11-17, over Synth Coast: "the coloring isn't the same like
+ * purplish coloring"). Its ground is the picture itself, blurred and taken toward black (light: toward
+ * white) by one number, `--picture-dim`, inside the same backdrop filter, so the purple stays purple.
+ * Clear (Settings ▸ Appearance) drops the blur and the dim and leaves the picture as it is. A bubble
+ * of yours over the picture cannot reach it with a backdrop filter (the transcript is the edge
+ * blur's backdrop root), and stands on the track's blur already, so it takes the dim as a veil of
+ * pure black or white at the same share, which is the same brightness step. */
+:root {
+  --prompter-lift-until: 92%;
+  --prompter-alpha: min(100%, calc(40% + var(--pane-alpha) * 60 / 84));
+  --picture-blur: 20px;
+  --picture-dim: 0.4;
+  --picture-tone: brightness(calc(1 - var(--picture-dim)));
+  --picture-veil: rgb(0 0 0 / var(--picture-dim));
+  --picture-ground: blur(var(--picture-blur)) var(--picture-tone);
+}
