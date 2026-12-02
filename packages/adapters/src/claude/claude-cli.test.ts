@@ -26,7 +26,7 @@ beforeAll(() => {
 });
 afterAll(() => { if (saved === undefined) delete process.env.REALM_CLAUDE_BIN; else process.env.REALM_CLAUDE_BIN = saved; });
 
-const journal = (): { subtype: string; settings?: Record<string, unknown> }[] => {
+const journal = (): { type?: string; subtype?: string; settings?: Record<string, unknown> }[] => {
   try { return readFileSync(journalFile, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; }
 };
 const until = async (ok: () => boolean, ms = 10_000) => {
@@ -104,5 +104,24 @@ describe("a Claude session on the real SDK", () => {
       .toEqual([{ effortLevel: "high", ultracode: false }, { effortLevel: "max", ultracode: true }]);
     expect(mine.filter((r) => r.subtype === "get_settings")).toHaveLength(5);
     await h.dispose(); await pump;
+  }, 30_000);
+
+  it("writes a Realm report as a native task notification on the SDK's stdio stream", async () => {
+    const earlier = journal().length;
+    const h = new ClaudeAdapter().start({ cwd: dir, mcpServers: [], env: { FAKE_CLAUDE_JOURNAL: journalFile } });
+    const seen: SessionEvent[] = [];
+    const pump = (async () => { for await (const e of h.events) seen.push(e); })();
+    try {
+      await h.sendDelegationReports!("Completed report with @files/summary.md");
+      await until(() => seen.some((e) => e.type === "status" && e.payload.status === "idle"));
+      const prompts = journal().slice(earlier).filter((entry) => entry.type === "user");
+      expect(prompts).toEqual([expect.objectContaining({
+        message: { role: "user", content: [{ type: "text", text: "Completed report with @files/summary.md" }] },
+        isSynthetic: true, origin: { kind: "task-notification" }, client_composed: true, priority: "later",
+      })]);
+    } finally {
+      await h.dispose();
+      await pump;
+    }
   }, 30_000);
 });
