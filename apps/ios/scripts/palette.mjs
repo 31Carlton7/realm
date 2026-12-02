@@ -14,7 +14,12 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const repoRoot = join(here, "../../..");
-export const TOKENS_CSS = join(repoRoot, "apps/desktop/src/renderer/src/theme/tokens.css");
+const TOKENS_DIR = join(repoRoot, "apps/desktop/src/renderer/src/theme/tokens");
+/** The desktop's tokens: the files its index imports, joined in that order. */
+export function readTokens() {
+  const index = readFileSync(join(TOKENS_DIR, "index.css"), "utf8");
+  return [...index.matchAll(/^@import "\.\/([^"]+)";$/gm)].map((m) => readFileSync(join(TOKENS_DIR, m[1]), "utf8")).join("");
+}
 export const CATALOG = join(repoRoot, "apps/ios/Realm/Assets.xcassets/Palette");
 export const SWIFT = join(repoRoot, "apps/ios/Realm/Theme/Palette.swift");
 
@@ -190,7 +195,7 @@ const INFO = { author: "xcode", version: 1 };
 const json = (object) => `${JSON.stringify(object, null, 2)}\n`;
 
 /** Every file the palette owns, path → contents. */
-export function build(css = readFileSync(TOKENS_CSS, "utf8")) {
+export function build(css = readTokens()) {
   const { dark, light } = faces(css);
   const files = new Map();
   files.set(join(CATALOG, "Contents.json"), json({ info: INFO, properties: { "provides-namespace": false } }));

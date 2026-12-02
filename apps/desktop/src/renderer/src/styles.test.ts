@@ -2068,7 +2068,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
   });
 
   it("Inter and JetBrains Mono are self-hosted with Inter leading the UI stack", () => {
-    expect(css).toContain('src: url("./assets/fonts/InterVariable.woff2") format("woff2")');
+    expect(css).toContain('src: url("../assets/fonts/InterVariable.woff2") format("woff2")');
     expect(css).toMatch(/--font-ui:\s*"Inter"/);
     expect(css).toMatch(/--font-mono:\s*"JetBrains Mono"/);
   });

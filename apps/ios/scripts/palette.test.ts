@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — a plain .mjs script with no type declarations
-import { CATALOG, TOKENS, TOKENS_CSS, build, drift, faces, parseColor, resolve } from "./palette.mjs";
+import { CATALOG, TOKENS, build, drift, faces, parseColor, readTokens, resolve } from "./palette.mjs";
 
-const css = readFileSync(TOKENS_CSS, "utf8");
+const css = readTokens();
 const colorSet = (files: Map<string, string>, name: string) => JSON.parse(files.get(join(CATALOG, `${name}.colorset`, "Contents.json"))!);
 const components = (set: { colors: { appearances?: unknown[]; color: { components: Record<string, string> } }[] }, dark: boolean) =>
   set.colors.find((c) => Boolean(c.appearances) === dark)!.color.components;

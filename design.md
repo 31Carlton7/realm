@@ -55,8 +55,8 @@ one saved spatial context.
 
 Inspect the existing implementation before designing.
 
-- Product tokens: `apps/desktop/src/renderer/src/theme/tokens.css`
-- Product component skin and layout: `apps/desktop/src/renderer/src/styles.css`
+- Product tokens: `apps/desktop/src/renderer/src/theme/tokens/`, by family, joined in the order `index.css` imports them
+- Product component skin and layout: `apps/desktop/src/renderer/src/styles/`, by area, joined the same way
 - Shared theme derivation: `packages/ui/src/theme.ts` and `packages/ui/src/themes.ts`
 - Marketing tokens and prose styles: `site/app/globals.css`
 - App icon: `resources/icon-src/`
