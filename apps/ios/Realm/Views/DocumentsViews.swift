@@ -187,6 +187,34 @@ extension View {
 /// One level of a space's folder, as the desktop's picker lists it, a page at a time as the end comes
 /// into view. The folder itself opens on the files the space's sessions touched most recently, as the
 /// desktop's Documents home does; a search looks through the whole folder from any level.
+private enum DocumentFilter: String, CaseIterable, Identifiable {
+    case all, doc, code, pdf, preview
+
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .all: "All files"
+        case .doc: "Documents"
+        case .code: "Code"
+        case .pdf: "PDFs"
+        case .preview: "Images"
+        }
+    }
+}
+
+private enum DocumentSort: String, SearchSortOption {
+    case ascending, descending
+
+    var id: Self { self }
+    var title: String { self == .ascending ? "Name, A to Z" : "Name, Z to A" }
+}
+
+private struct FolderOptions: Equatable {
+    let filter: DocumentFilter
+    let sort: DocumentSort
+    let generation: Int
+}
+
 struct FolderView: View {
     let spaceId: String
     let dir: String
@@ -194,6 +222,8 @@ struct FolderView: View {
     @State private var pages = FolderPages()
     @State private var recent: [LibraryFile] = []
     @State private var query = ""
+    @State private var filter = DocumentFilter.all
+    @State private var sort = DocumentSort.ascending
     @State private var searched: SearchAnswer<DocumentSearch>?
     @State private var problem: String?
     @State private var loading = false
@@ -203,11 +233,17 @@ struct FolderView: View {
     private static let recentShown = 5
 
     var body: some View {
-        let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
         let found = searched?.answer(to: words)
+        let options = FolderOptions(filter: filter, sort: sort, generation: model.channelGeneration)
+        let matches = found?.entries.filter { filter == .all || $0.kind == filter.rawValue }
+            .stablySorted { a, b in
+                let comparison = a.name.localizedStandardCompare(b.name)
+                return comparison == (sort == .ascending ? .orderedAscending : .orderedDescending)
+            } ?? []
         List {
             if words.isEmpty {
-                if !recent.isEmpty {
+                if !recent.isEmpty, filter == .all, sort == .ascending {
                     Section {
                         ForEach(recent) { file in
                             Button {
@@ -243,7 +279,11 @@ struct FolderView: View {
                     }
                 }
             } else if let found {
-                if let withheld = found.withheld {
+                if !matches.isEmpty {
+                    Text(matches.count == 1 ? "1 file" : "\(matches.count) files")
+                        .foregroundStyle(Palette.ink2).font(.footnote).homeRow()
+                }
+                if let withheld = found.withheld, filter == .all || withheld.kind == filter.rawValue {
                     Button {
                         model.path.append(.document(DocumentRef(source: .space(spaceId), file: withheld)))
                     } label: {
@@ -252,19 +292,19 @@ struct FolderView: View {
                     .fileRow()
                     .accessibilityIdentifier("withheld-file")
                 }
-                ForEach(found.entries) { row in rowButton(row, among: found.entries, showsFolder: true) }
+                ForEach(matches) { row in rowButton(row, among: matches, showsFolder: true) }
             }
         }
         .listStyle(.plain)
         .listSectionSpacing(HomeView.sectionSpacing)
         .scrollContentBackground(.hidden)
-        .background(Ground.transcript)
-        .softEdges(ground: Ground.transcript)
+        .background { HomeDither() }
+        .scrollEdgeEffectStyle(.soft, for: .all)
         .overlay {
             if let problem, !pages.loaded {
                 EmptyState("Documents", systemImage: "folder", description: problem)
             } else if !words.isEmpty {
-                if let found, found.entries.isEmpty, found.withheld == nil {
+                if let found, matches.isEmpty, found.withheld.map({ filter == .all || $0.kind == filter.rawValue }) != true {
                     NoResults(query: words, why: "This searches the files in \(pages.folder ?? "this folder").")
                 }
             } else if !pages.loaded {
@@ -276,13 +316,20 @@ struct FolderView: View {
         .navigationTitle(dir.isEmpty ? "Documents" : (dir as NSString).lastPathComponent)
         .navigationSubtitle(dir.isEmpty ? (pages.folder ?? "") : dir)
         .navigationBarTitleDisplayMode(.inline)
-        .safeAreaBar(edge: .bottom) {
-            SearchBar(prompt: "Search \(pages.folder ?? "this folder")", query: $query) { query = "" }
+        .safeAreaBar(edge: .top, spacing: 0) {
+            GlassSearchBar(prompt: "Search \(pages.folder ?? "this folder")", query: $query) {
+                SearchFilterButton(active: filter != .all) {
+                    ForEach(DocumentFilter.allCases) { option in
+                        SearchFilterRow(title: option.title, selected: filter == option) { filter = option }
+                    }
+                }
+                SearchSortButton(selection: $sort)
+            }
         }
         .fullScreenCover(item: $gallery) { shown in
             AttachmentGallery(pages: shown.pages, source: shown.source, page: shown.page)
         }
-        .task(id: model.channelGeneration) { await load(next: false) }
+        .task(id: options) { await load(next: false) }
         .task(id: words) { await search(words) }
         .refreshable { await load(next: false) }
     }
@@ -305,14 +352,20 @@ struct FolderView: View {
 
     /// The first page and the recent files again, or the next page after what is here.
     private func load(next: Bool) async {
-        guard !loading, let api = model.api, model.isConnected else { return }
+        guard (!next || !loading), let api = model.api, model.isConnected else { return }
         loading = true
-        defer { loading = false }
+        let options = FolderOptions(filter: filter, sort: sort, generation: model.channelGeneration)
+        defer {
+            if options == FolderOptions(filter: filter, sort: sort, generation: model.channelGeneration) { loading = false }
+        }
         do {
-            let page = try await api.documents(spaceId: spaceId, dir: dir, offset: next ? pages.next ?? 0 : 0)
+            let page = try await api.documents(spaceId: spaceId, dir: dir, offset: next ? pages.next ?? 0 : 0,
+                                               kind: options.filter == .all ? nil : options.filter.rawValue,
+                                               nameDescending: options.sort == .descending ? true : nil)
+            guard !Task.isCancelled, options == FolderOptions(filter: filter, sort: sort, generation: model.channelGeneration) else { return }
             if next { pages.append(page) } else { pages.start(page) }
             problem = nil
-            if !next, dir.isEmpty {
+            if !next, dir.isEmpty, filter == .all, sort == .ascending {
                 recent = (try? await api.libraryFiles(profileId: nil, spaceId: spaceId, limit: Self.recentShown))?.entries ?? recent
             }
         } catch is CancellationError {

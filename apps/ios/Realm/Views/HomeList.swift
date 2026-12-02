@@ -252,7 +252,7 @@ struct HomeListing {
         let matches = { (row: SessionRow) in !hidden.contains(row.id) && found(row) }
         let waiting = home.needsYou.filter(inScope)
         needsYou = options.needsYouFirst ? waiting.filter(found) : []
-        elsewhere = isFiltered ? [] : Self.elsewhere(home, choice: choice)
+        elsewhere = isFiltered ? [] : Self.otherProfiles(home, choice: choice)
         let place = Dictionary(home.spaces.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         var seen = Set<String>()
         pinned = home.listedRows.filter { $0.pinned == true && inScope($0) && matches($0) && seen.insert($0.id).inserted }
@@ -312,7 +312,7 @@ struct HomeListing {
         return counts
     }
 
-    private static func elsewhere(_ home: Home, choice: ProfileChoice) -> [ProfileWaiting] {
+    static func otherProfiles(_ home: Home, choice: ProfileChoice) -> [ProfileWaiting] {
         guard case .profile(let shown) = choice, let profiles = home.profiles else { return [] }
         let counts = needing(home)
         return profiles.compactMap { profile in

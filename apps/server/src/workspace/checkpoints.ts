@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdtempSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TURN_CHANGES_MAX_FILES, type FileDiff, type TurnChanges, type TurnFile } from "@realm/contracts";
+import type { FileDiff, TurnChanges, TurnFile } from "@realm/contracts";
 import { RpcError } from "../store/rows";
 import { GIT_DIFF_FLAGS, gitCapture, gitReason, type GitRun } from "./git-exec";
 import { FILE_DIFF_MAX_BYTES, assertRepoRelative, parseNumstat, parsePatch } from "./git-diff";
@@ -286,7 +286,7 @@ export class CheckpointGit {
       const c = counts.get(f.path);
       return { ...f, additions: !c || c.binary ? null : c.additions, deletions: !c || c.binary ? null : c.deletions };
     });
-    return { root, afterTree: worktreeTree, files: files.slice(0, TURN_CHANGES_MAX_FILES), totalFiles: files.length };
+    return { root, afterTree: worktreeTree, files, totalFiles: files.length };
   }
 
   /**

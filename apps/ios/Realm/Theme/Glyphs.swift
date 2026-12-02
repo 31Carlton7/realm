@@ -151,13 +151,15 @@ struct SpaceGlyph: View {
     let spaceId: String
     let icon: SpaceIcon
     let color: Color?
+    let tiled: Bool
     @ScaledMetric private var size: CGFloat
     @Environment(AppModel.self) private var model
 
-    init(space: Space, size: CGFloat = 18, relativeTo style: Font.TextStyle = .subheadline) {
+    init(space: Space, size: CGFloat = 18, relativeTo style: Font.TextStyle = .subheadline, tiled: Bool = false) {
         spaceId = space.id
         icon = SpaceIcon(space: space)
         color = space.color?.stringValue.flatMap(SpaceTint.color)
+        self.tiled = tiled
         _size = ScaledMetric(wrappedValue: size, relativeTo: style)
     }
 
@@ -184,6 +186,7 @@ struct SpaceGlyph: View {
             }
         }
         .frame(width: size, height: size)
+        .background(tiled ? (color ?? Palette.ink2) : .clear, in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
         .accessibilityHidden(true)
     }
 
@@ -192,6 +195,7 @@ struct SpaceGlyph: View {
             .renderingMode(.template)
             .resizable()
             .scaledToFit()
-            .foregroundStyle(color ?? Palette.ink2)
+            .foregroundStyle(tiled ? .white : (color ?? Palette.ink2))
+            .padding(tiled ? size * 0.20 : 0)
     }
 }

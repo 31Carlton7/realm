@@ -129,7 +129,7 @@ export type Block =
    *  an Allow button for twenty minutes did not work for twenty minutes. `startedAt` rides along as
    *  the label's seed, so the settled line says "Cooked for 2m" under the "Cooking…" the reader was
    *  just watching (see run-label.ts). */
-  | { kind: "run"; ms: number; startedAt: number; ts: number;
+  | { kind: "run"; ms: number; startedAt: number; ts: number; runLabelPool?: number;
       /** The user pressed stop. The line says so instead of reporting the work as finished — and it
        *  is the only thing the transcript keeps about a cancelled turn, because the harness's own
        *  diagnostic for one is a fact about an API call, not about anything the reader did. */
@@ -188,7 +188,7 @@ export type Transcript = {
     efforts?: { id: string; label: string }[]; defaultEffort?: string } | null;
   /** The run in flight: when it started, and the permission-prompt time to take off its clock.
    *  `waitingSince` is the open half of that accounting. Null between runs. */
-  run: { startedAt: number; waitedMs: number; waitingSince: number | null } | null;
+  run: { startedAt: number; waitedMs: number; waitingSince: number | null; runLabelPool?: number } | null;
   /** What the reader made of each answer, keyed by `messageId`. Only rated messages appear: absent
    *  is "not judged", which is a different state from either verdict and must stay tellable. */
   feedback: Record<string, Rating>;
@@ -525,6 +525,8 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
       return { ...t, changes: { ...t.changes, [e.payload.settledAt]: e.payload } };
     case "files_made":
       return { ...t, made: { ...t.made, [e.payload.settledAt]: e.payload } };
+    case "turn_deliverables":
+      return t;
     case "feedback": {
       const { [e.payload.messageId]: _prev, ...rest } = t.feedback;
       return { ...t, feedback: e.payload.rating ? { ...rest, [e.payload.messageId]: e.payload.rating } : rest };
@@ -599,7 +601,8 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
         // A second `running` inside an open run is ordinary — the user queued another message, or the
         // adapter re-announced it as the last permission cleared — and must NOT restart the clock.
         case "running":
-          if (!run) return { ...t, run: { startedAt: e.ts, waitedMs: 0, waitingSince: null } };
+          if (!run) return { ...t, run: { startedAt: e.ts, waitedMs: 0, waitingSince: null,
+            ...(e.payload.runLabelPool === undefined ? {} : { runLabelPool: e.payload.runLabelPool }) } };
           if (run.waitingSince === null) return t;
           return { ...t, run: { ...run, waitedMs: run.waitedMs + (e.ts - run.waitingSince), waitingSince: null } };
         case "waiting_permission":
@@ -622,6 +625,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
           // API call it cut short, and the reader pressed stop — that is what the line has to say.
           const failed = e.payload.status === "error" || last?.kind === "error";
           blocks.push({ kind: "run", ms: Math.max(0, e.ts - run.startedAt - waited), startedAt: run.startedAt, ts: e.ts,
+            ...(run.runLabelPool === undefined ? {} : { runLabelPool: run.runLabelPool }),
             ...(e.payload.interrupted ? { stopped: true } : failed ? { failed: true } : {}) });
           return { ...t, blocks, run: null };
         }

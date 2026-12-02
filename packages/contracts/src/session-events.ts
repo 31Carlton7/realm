@@ -8,6 +8,16 @@ import { MoveConversationSchema, MovePlaceSchema, MoveStepSchema } from "./sessi
 import { IdSchema } from "./ids";
 import { DelegationGroupSchema } from "./delegation";
 
+export const RUN_LABEL_POOL_VERSION = 1;
+
+const TurnDeliverableSchema = z.object({
+  path: z.string(),
+  kind: z.enum(["video", "image", "pdf", "html", "document", "code", "audio", "data", "other"]),
+  size: z.number().int().nonnegative(),
+  change: z.enum(["made", "changed"]),
+  named: z.literal(true).optional(),
+});
+
 const P = {
   delegation_completed: z.lazy(() => DelegationGroupSchema),
   /** `from` is present ONLY when another session delivered this message (Plan 20's interjection).
@@ -111,7 +121,9 @@ const P = {
      *  Present only on the settle that an interrupt produced. It is what lets the transcript say
      *  "Stopped" instead of banking the harness's own diagnostic as an error the user has to read —
      *  a cancelled turn is not a fault, and reporting it as one is the loudest lie in the log. */
-    interrupted: z.boolean().optional() }),
+    interrupted: z.boolean().optional(),
+    /** The vocabulary in use when the run started. Older events have no version. */
+    runLabelPool: z.number().int().positive().optional() }),
   /**
    * The turn failed.
    *
@@ -456,6 +468,14 @@ const P = {
     /** The true count when `files` was cut short at TURN_MEDIA_MAX. */
     totalFiles: z.number().int(),
   }),
+  /** Files still present at the settle, strongest kinds first, with main outputs named in the reply. */
+  turn_deliverables: z.object({
+    settledAt: z.number(),
+    /** The log position before the turn's first tool, used to replace its provisional Library entries. */
+    startedAfterSeq: z.number().int().nullable(),
+    files: z.array(TurnDeliverableSchema),
+    totalFiles: z.number().int().nonnegative(),
+  }),
   init: z.object({
     providerSessionId: z.string(), model: z.string(), tools: z.array(z.string()), cwd: z.string(),
     /** The instruction files the agent says it loaded — Codex `thread/start` `instructionSources`, W3's
@@ -549,6 +569,7 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
   variant("summary"),
   variant("turn_changes"),
   variant("files_made"),
+  variant("turn_deliverables"),
   variant("rate_limit"),
   variant("prompt_hint"),
 ]);
@@ -560,6 +581,8 @@ export const SessionEventTypeSchema = z.enum(Object.keys(P) as [SessionEventType
 /** One turn's changes, and one file of them (`turn_changes`). */
 export type TurnChanges = z.infer<(typeof P)["turn_changes"]>;
 export type TurnFile = TurnChanges["files"][number];
+
+export type TurnDeliverable = z.infer<typeof TurnDeliverableSchema>;
 
 /** The most files one `turn_changes` event lists. A codegen turn can touch thousands, and the event is
  *  a row in the session's log for good — `totalFiles` still says how many there really were. */
@@ -578,7 +601,7 @@ export function sessionEvent<T extends SessionEventType>(type: T, payload: Sessi
 }
 
 /** Event types the server persists; the rest (assistant_delta) are ephemeral. */
-export const PERSISTED_EVENT_TYPES: SessionEventType[] = ["user_message", "delegation_completed", "assistant_text", "thinking", "tool_call", "tool_result", "background_task", "permission_request", "permission_response", "status", "error", "usage", "init", "plan", "feedback", "handoff", "compacted", "context_reset", "access_changed", "space_made", "signin_filled", "moving", "moved", "move_failed", "summary", "prompt_hint", "turn_changes", "files_made"];
+export const PERSISTED_EVENT_TYPES: SessionEventType[] = ["user_message", "delegation_completed", "assistant_text", "thinking", "tool_call", "tool_result", "background_task", "permission_request", "permission_response", "status", "error", "usage", "init", "plan", "feedback", "handoff", "compacted", "context_reset", "access_changed", "space_made", "signin_filled", "moving", "moved", "move_failed", "summary", "prompt_hint", "turn_changes", "files_made", "turn_deliverables"];
 
 /**
  * `text` with `delta` joined on, where the delta starts at `at` in it. A delta the text already

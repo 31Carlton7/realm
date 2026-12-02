@@ -50,6 +50,15 @@ function initRepo(dir: string): void {
 const script = [
   { on: "go", emit: [{ kind: "text" as const, text: "ok" }] },
   { on: "hold", emit: [{ kind: "tool" as const, name: "Bash", input: { command: "make" }, needsPermission: true, result: "made" }] },
+  { on: "make deliverables", emit: [
+    { kind: "tool" as const, name: "Edit", apply: true, input: { file_path: "a.txt", old_string: "one", new_string: "two" }, result: "ok" },
+    { kind: "tool" as const, name: "Write", apply: true, input: { file_path: "notes.pdf", content: "pdf" }, result: "created" },
+    { kind: "tool" as const, name: "Bash", input: { command: "render clip.mov" }, needsPermission: true, result: "rendered" },
+    { kind: "text" as const, text: "Here is the clip.\n\n```realm-file\nclip.mov\nold.png\n```" },
+  ] },
+  { on: "write a build stamp", emit: [
+    { kind: "tool" as const, name: "Write", apply: true, input: { file_path: ".build-stamp", content: "done" }, result: "created" },
+  ] },
   { on: "edit", emit: [
     { kind: "tool" as const, name: "Edit", apply: true, input: { file_path: "a.txt", old_string: "one", new_string: "two" }, result: "ok" },
     { kind: "tool" as const, name: "Write", apply: true, input: { file_path: "notes/new.md", content: "# New\n\nhello\n" }, result: "created" },
@@ -160,6 +169,46 @@ describe("checkpoints over rpc", () => {
 
     const patch = (await c.call("checkpoints.turnDiff", { id: cp.id, afterTree: changes.event.payload.afterTree, path: "a.txt" })).result;
     expect(patch.hunks[0].lines.map((l: Any) => `${l.kind}:${l.text}`)).toEqual(["del:one", "add:two"]);
+    c.close();
+  });
+
+  it("persists three files from a fake turn in deliverable order and indexes them in Library", async () => {
+    const { c, sp } = await boot();
+    const root = git(sp.folderPath, "rev-parse", "--show-toplevel").trim();
+    const { session } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+
+    writeFileSync(join(root, "old.png"), "already present");
+    await c.call("sessions.send", { id: session.id, text: "make deliverables" });
+    const request = await until(async () => (await c.call("sessions.events", { id: session.id })).result
+      .find((e: Any) => e.event.type === "permission_request"));
+    writeFileSync(join(root, "clip.mov"), "v");
+    await c.call("sessions.respondPermission", { id: session.id, requestId: request.event.payload.requestId, decision: "allow" });
+
+    const deliverables = await until(async () => (await c.call("sessions.events", { id: session.id })).result
+      .find((e: Any) => e.event.type === "turn_deliverables"));
+    const settle = (await c.call("sessions.events", { id: session.id })).result
+      .filter((e: Any) => e.event.type === "status" && e.event.payload.status === "idle").at(-1);
+    expect(deliverables.seq).toBeGreaterThan(settle.seq);
+    expect(deliverables.event.payload).toEqual({
+      settledAt: settle.event.ts,
+      startedAfterSeq: expect.any(Number),
+      totalFiles: 3,
+      files: [
+        { path: join(root, "clip.mov"), kind: "video", size: 1, change: "made", named: true },
+        { path: join(root, "notes.pdf"), kind: "pdf", size: 3, change: "made" },
+        { path: join(root, "a.txt"), kind: "document", size: 4, change: "changed" },
+      ],
+    });
+    const library = (await c.call("library.artifacts", { sessionId: session.id, kind: "output" })).result.entries;
+    const paths = ["a.txt", "clip.mov", "notes.pdf"].map((name) => join(root, name));
+    expect(library.map((entry: Any) => entry.path).sort()).toEqual(paths);
+
+    await c.call("sessions.send", { id: session.id, text: "write a build stamp" });
+    const skipped = await until(async () => (await c.call("sessions.events", { id: session.id })).result
+      .find((e: Any) => e.seq > deliverables.seq && e.event.type === "turn_deliverables"));
+    expect(skipped.event.payload.files).toEqual([]);
+    const after = (await c.call("library.artifacts", { sessionId: session.id, kind: "output" })).result.entries;
+    expect(after.map((entry: Any) => entry.path).sort()).toEqual(paths);
     c.close();
   });
 
