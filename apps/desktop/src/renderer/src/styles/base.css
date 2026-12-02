@@ -13,12 +13,12 @@
    font files are unmodified originals from github.com/JetBrains/JetBrainsMono). */
 @font-face {
   font-family: "JetBrains Mono";
-  src: url("./assets/fonts/JetBrainsMono-Regular.woff2") format("woff2");
+  src: url("../assets/fonts/JetBrainsMono-Regular.woff2") format("woff2");
   font-weight: 400; font-style: normal; font-display: swap;
 }
 @font-face {
   font-family: "JetBrains Mono";
-  src: url("./assets/fonts/JetBrainsMono-Medium.woff2") format("woff2");
+  src: url("../assets/fonts/JetBrainsMono-Medium.woff2") format("woff2");
   font-weight: var(--fw-medium); font-style: normal; font-display: swap;
 }
 /* Ligatures. JetBrains Mono draws `=>` `!==` `>=` as single glyphs through `calt`, which is on by default
@@ -54,12 +54,12 @@
    covers the whole 100–900 weight axis, including the 550s this stylesheet leans on. */
 @font-face {
   font-family: "Inter";
-  src: url("./assets/fonts/InterVariable.woff2") format("woff2");
+  src: url("../assets/fonts/InterVariable.woff2") format("woff2");
   font-weight: 100 900; font-style: normal; font-display: swap;
 }
 @font-face {
   font-family: "Inter";
-  src: url("./assets/fonts/InterVariable-Italic.woff2") format("woff2");
+  src: url("../assets/fonts/InterVariable-Italic.woff2") format("woff2");
   font-weight: 100 900; font-style: italic; font-display: swap;
 }
 

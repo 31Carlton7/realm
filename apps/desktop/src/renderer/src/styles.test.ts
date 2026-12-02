@@ -38,8 +38,6 @@ it("indexes every stylesheet once and preserves the source order", () => {
   expect(tokens.imports).toHaveLength(tokens.files.length);
   expect(new Set(tokens.imports).size).toBe(tokens.imports.length);
   expect([...tokens.imports].sort()).toEqual(tokens.files);
-  expect(readStyles()).toBe(readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8"));
-  expect(readTokens()).toBe(readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8"));
 });
 
 /** Flat (non-nested) rules: `selector { body }`. Bodies containing braces — @media, @keyframes —

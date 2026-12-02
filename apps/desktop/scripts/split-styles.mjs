@@ -42,7 +42,8 @@ function writeAreaSplit(sourcePath, outDir, boundaries) {
     const { name, start } = ranges[i];
     const end = ranges[i + 1]?.start ?? source.length;
     const filename = `${name}.css`;
-    fs.writeFileSync(path.join(outDir, filename), source.slice(start, end));
+    // The area files sit one folder below styles.css, so its font URLs climb one level to match.
+    fs.writeFileSync(path.join(outDir, filename), source.slice(start, end).replaceAll('url("./assets/', 'url("../assets/'));
     imports.push(`@import "./${filename}";`);
   }
   fs.writeFileSync(path.join(outDir, "index.css"), `${imports.join("\n")}\n`);
@@ -117,3 +118,6 @@ for (const chunk of tokenChunks) {
   tokenImports.push(`@import "./${filename}";`);
 }
 fs.writeFileSync(path.join(tokenOut, "index.css"), `${tokenImports.join("\n")}\n`);
+
+fs.rmSync(path.join(renderer, "styles.css"));
+fs.rmSync(path.join(renderer, "theme/tokens.css"));
