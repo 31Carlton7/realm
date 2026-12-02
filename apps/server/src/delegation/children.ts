@@ -29,7 +29,7 @@ const REPORT_MAX = 2000;
 export class DelegatedChildren {
   constructor(private readonly d: {
     sessions: Pick<SessionsStore, "get" | "dispatchedPage" | "listDispatchedBy">;
-    events: Pick<SessionEventsStore, "lastReportAndActivity">;
+    events: Pick<SessionEventsStore, "lastReportAndActivity" | "latestPlanProgress">;
     items: Pick<ItemsStore, "findTab" | "create">;
     rpc: Pick<RpcServer, "broadcast">;
     agentRuns: { records(sessionIds: readonly string[]): Map<string, AgentChildRecord>; working(record: AgentChildRecord, sessionId: string): number | null };
@@ -59,8 +59,12 @@ export class DelegatedChildren {
   private describeAll(children: Session[], nested: Map<string, Session[]>): DelegatedChild[] {
     // A sub-agent can no longer start its own, but one from before that rule may have: its children
     // are listed under it, one level, which is as deep as delegation ever went.
-    const ids = children.flatMap((s) => [s.id, ...(nested.get(s.id) ?? []).map((g) => g.id)]);
+    const sessions = children.flatMap((s) => [s, ...(nested.get(s.id) ?? [])]);
+    const ids = sessions.map((s) => s.id);
     const lines = this.d.events.lastReportAndActivity(ids, ACTIVITY);
+    const plans = this.d.events.latestPlanProgress(sessions
+      .filter((s) => s.status === "running" || s.status === "waiting_permission")
+      .map((s) => s.id));
     const records = this.d.agentRuns.records(ids);
     const goals = this.d.browserAgents.goalsOf(ids.filter((id) => !records.has(id)));
     const now = Date.now();
@@ -69,6 +73,7 @@ export class DelegatedChildren {
       const live = record ? this.d.agentRuns.working(record, session.id) : null;
       const working = live !== null ? { ms: live, at: now } : record?.workedMs !== undefined ? { ms: record.workedMs, at: now } : null;
       const { report, activity } = lines.get(session.id)!;
+      const progress = plans.get(session.id);
       const text = report?.type === "assistant_text" ? report.payload.text : null;
       return {
         session,
@@ -79,6 +84,7 @@ export class DelegatedChildren {
         outcome: record?.outcome ?? null,
         report: text === null ? null : text.length > REPORT_MAX ? `${text.slice(0, REPORT_MAX - 1).trimEnd()}…` : text,
         activity,
+        ...(progress && { progress }),
         budgetMs: record?.budgetMs ?? null,
         working,
         ...(record?.stopNote ? { note: record.stopNote } : {}),

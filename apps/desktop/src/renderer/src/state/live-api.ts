@@ -155,8 +155,8 @@ export const liveApi = (): Api => ({
   memorySources: (sessionId) => rpc().call("memory.sources", { sessionId }),
   // `elements` is omitted rather than sent empty: a message with no element chips must put exactly
   // the bytes on this wire that it did before chips existed.
-  sendMessage: async (id, text, attachments, mentions, elements, delivery, sessionRefs, mentionRefs, tabs) => {
-    await rpc().call("sessions.send", { id, text, attachments, mentions, ...(elements?.length ? { elements } : {}), ...(sessionRefs?.length ? { sessionRefs } : {}), ...(mentionRefs?.length ? { mentionRefs } : {}), ...(tabs?.length ? { tabs } : {}), ...(delivery && delivery !== "auto" ? { delivery } : {}) });
+  sendMessage: async (id, text, attachments, mentions, elements, delivery, sessionRefs, mentionRefs, tabs, afterGroupId) => {
+    await rpc().call("sessions.send", { id, text, attachments, mentions, ...(elements?.length ? { elements } : {}), ...(sessionRefs?.length ? { sessionRefs } : {}), ...(mentionRefs?.length ? { mentionRefs } : {}), ...(tabs?.length ? { tabs } : {}), ...(delivery && delivery !== "auto" ? { delivery } : {}), ...(afterGroupId ? { afterGroupId } : {}) });
   },
   listTabs: (sessionId) => rpc().call("tabs.list", { sessionId }),
   previewTab: (sessionId, tab) => rpc().call("tabs.preview", { sessionId, tab }),
@@ -367,7 +367,8 @@ export const liveApi = (): Api => ({
   requestReview: (environmentId) => rpc().call("review.request", { environmentId }),
   getReview: (environmentId) => rpc().call("review.get", { environmentId }),
   dismissReview: async (environmentId) => { await rpc().call("review.dismiss", { environmentId }); },
-  listDelegatedRuns: async (sessionId) => (await rpc().call("delegation.running", { sessionId })).running,
+  listDelegatedRuns: (sessionId) => rpc().call("delegation.running", { sessionId }),
+  retryDelegationReports: async (sessionId, groupId) => { await rpc().call("delegation.retry", { sessionId, groupId }); },
   // The server's default page, newest first, turned oldest first, which is how the store holds them.
   listDelegatedChildren: async (sessionId, before) => {
     const { children, dismissed, nextBefore, total } = await rpc().call("delegation.children", { sessionId, ...(before ? { before } : {}) });

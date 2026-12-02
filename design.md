@@ -1494,6 +1494,9 @@ collapses and the fades stay, because the fade is the state change.
   over the canvas and thinned with the pane as the prompter is, and light lays it on the hover step, because Codex light's raised fill and canvas
   are the same white and the bubble measured 1.01:1 against it.
 - Running, waiting, stopped, and failed states must be readable without color alone.
+- A delegated task keeps the same role glyph while it runs and when its report lands. A running
+  progress track shows completed checklist steps when the agent reports them. Without a checklist,
+  show that work is ongoing with an indeterminate fill that holds still under Reduce Motion.
 - Provider, model, mode, workspace, and connector context belong near the composer because they
   change what the next send means.
 - Keep raw logs and exhaustive tool detail available without making them compete with the result.

@@ -7,7 +7,7 @@ describe("activityOf", () => {
     expect(activityOf(sessionEvent("tool_call", { toolUseId: "t1", name: "Bash", input: { command: "pnpm vitest run" }, parentToolUseId: null }, 7)))
       .toEqual({ text: "pnpm vitest run", icon: "terminal", ts: 7 });
     expect(activityOf(sessionEvent("tool_call", { toolUseId: "t2", name: "Edit", input: { file_path: "src/store.ts" }, parentToolUseId: null }, 7)))
-      .toEqual({ text: "src/store.ts", icon: "artifact", ts: 7 });
+      .toEqual({ text: "src/store.ts", icon: "artifact", ts: 7, fileAction: "Editing" });
   });
 
   it("names a simulator call by its step or its tool, never by the pane's id", () => {

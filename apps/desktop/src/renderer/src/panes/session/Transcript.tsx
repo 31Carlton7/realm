@@ -1,6 +1,6 @@
 import { Icon, TeammateIcon } from "@realm/ui";
 import { Fragment, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LINK_SERVICE_META, MAC_SKILL_ID, chipRuns, moveFailedSentence, movedSentence, mediaCandidatesIn, teammateWords, type MentionRef, type SessionMode, type Teammate, type SessionStatus, type AskAnswers, type Asker, type Checkpoint, type TurnChanges } from "@realm/contracts";
+import { LINK_SERVICE_META, MAC_SKILL_ID, chipRuns, moveFailedSentence, movedSentence, mediaCandidatesIn, teammateWords, type MentionRef, type SessionMode, type Teammate, type SessionStatus, type AskAnswers, type Asker, type Checkpoint, type TurnChanges, type DelegationGroup } from "@realm/contracts";
 import { AccessLine } from "./AccessLine";
 import { SpaceMadeLine } from "./SpaceMadeLine";
 import { AttachmentTile } from "./AttachmentTile";
@@ -18,6 +18,8 @@ import { PlanCard } from "./PlanCard";
 import { AnsweredQuestion } from "./QuestionCard";
 import { ToolCard, ToolCwd, ToolGroup, ToolWaiting } from "./ToolCard";
 import { LeadSessionContext } from "./DelegationLine";
+import { DelegationGroupCard } from "./DelegationGroupCard";
+import { DelegationWaitTray } from "./DelegationWaitTray";
 import { TeammateCallsContext } from "./TeammateCallLine";
 import { formatDuration, groupTranscript, newestTeammateCalls, withEnter } from "./tool-group";
 import { blockKey, goalTurnLabel, lastUserMessage, waitingToolIds, type Block, type Rating, type Transcript as TranscriptModel, type UserBlock } from "./transcript-model";
@@ -38,6 +40,7 @@ import { useMediaFiles } from "./media/use-media";
 import { NEAR_END_PX, SETTLE_MS, applyScrollTop, markOf, recallScroll, rememberScroll, type ScrollMark } from "../scroll-memory";
 import { ScrollTrack } from "./ScrollTrack";
 import { samePrompts, trackPrompts, type TrackPrompt } from "./scroll-track";
+import type { SessionSubagent } from "./session-subagents";
 import { landPrompt, reserveLandingRoom } from "./transcript-landing";
 import { prefersReducedMotion } from "../../reduced-motion";
 
@@ -281,6 +284,7 @@ function AssistantMessage({ text, streaming, enter, cwd, actions = false, onRetr
 }
 
 const NO_TEAMMATES: readonly Teammate[] = [];
+const NO_GROUPS: readonly DelegationGroup[] = [];
 
 /** What sent a message from a clock. A scheduled task's run is named by its task; a teammate's clock
  *  writes into its chat on its own cadence, so its turn says only that, and when — quietly, since
@@ -299,7 +303,7 @@ function TeammateSender({ from, teammates }: { from: { title: string; teammateId
 /** Scrolling message list. Follows the bottom while the reader is near it; otherwise offers a "new messages" pill.
  *  Content lives in a centered 680px `.transcript-col` so messages share rails with the prompter (§4);
  *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
-export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove }: {
+export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports }: {
   transcript: TranscriptModel; sessionStatus: SessionStatus; onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => void; visible?: boolean;
   /** Take the turn a usage limit stopped onto another of the agent's accounts. Absent draws no offer. */
   onContinueOn?: (accountId: string) => void;
@@ -334,6 +338,10 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   /** The session this log is — what a sub-agent's line links back to (its row in this session's
    *  Agents tab). Null in the read-only mounts, where the line reads and links nowhere. */
   sessionId?: string | null;
+  delegationGroups?: readonly DelegationGroup[];
+  subagents?: readonly SessionSubagent[];
+  onOpenSubagent?: (childId: string) => void;
+  onRetryReports?: (groupId: string) => void;
   /** Hand a plan, or an answer, to other models: the Agents tab, opened with it. Absent in the
    *  read-only mounts, which draw no button for it rather than a dead one. */
   onImplementWith?: (text: string) => void;
@@ -465,7 +473,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const shown = useMemo(() => (start === 0 ? transcript.blocks : transcript.blocks.slice(start)), [transcript.blocks, start]);
   const [pill, setPill] = useState(false);
   const count = transcript.blocks.length;
-  const lastText = transcript.blocks.at(-1);
+  const lastText = transcript.blocks.findLast((block) => block.kind !== "delegation_completed");
   // `?? 0` because not every text-bearing block has text: a checklist-only plan carries none.
   const lastLen = lastText && "text" in lastText ? lastText.text?.length ?? 0 : 0;
   // Permission cards only make sense while the adapter is actually waiting; stale requests (crash, restart) are closed server-side.
@@ -796,7 +804,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const openError = useMemo(() => {
     for (let k = transcript.blocks.length - 1; k >= 0; k--) {
       const b = transcript.blocks[k]!;
-      if (b.kind === "user") return null;
+      if (b.kind === "user" || b.kind === "delegation_report") return null;
       if (b.kind === "error") return b;
     }
     return null;
@@ -833,6 +841,11 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
           }
           const b = it.block, key = it.key, enter = isEntering(key);
           switch (b.kind) {
+            case "delegation_report": return null;
+            case "delegation_completed": {
+              const retry = onRetryReports && delegationGroups.some((group) => group.id === b.group.id && group.status === "retry");
+              return <DelegationGroupCard key={key} group={b.group} onOpen={onOpenSubagent} onRetry={retry ? () => onRetryReports(b.group.id) : undefined} />;
+            }
             case "user": if (brief && b.text === brief.text) return <div key={key} className="msg-brief" data-prompt={key} data-enter={enter || undefined}>{brief.node}</div>;
               // Another teammate's message is that teammate talking, so it stands on the agents' side
               // under its sender, as prose like any reply, never in the person's bubble.
@@ -860,6 +873,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                     its bubble stays theirs; it is the clock that sent it, and the line above says so.
                     The note Realm added for the agent is under the pointer, not in the bubble. */}
                 {b.scheduled && <span className="msg-user-from" title={b.scheduled.note}>{scheduledLine(b.scheduled, b.ts)}</span>}
+                {b.afterResults && <span className="msg-user-from msg-user-after-results"><Icon name="clock" size={12} /> Queued for results</span>}
                 {b.attachments && <UserAttachments attachments={b.attachments} />}
                 {b.tabs && <UserTabs tabs={b.tabs} />}
                 {/* An attachment-only message has no text at all, and an empty bubble would read as a
@@ -1030,6 +1044,9 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         {/* Last in the column, so it reads as the closing line of the session rather than as another
             message in it. Draws nothing while a turn is live, and nothing on a session with nothing
             to count. */}
+        {subagents && sessionId && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
+          <DelegationWaitTray key={group.id} leadId={sessionId} group={group} subagents={subagents} onOpen={onOpenSubagent} />
+        ))}
         <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />
         </TeammateCallsContext.Provider>
         </ToolWaiting.Provider>

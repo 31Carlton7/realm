@@ -243,6 +243,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const pendingMoveTo = useApp((s) => { const to = s.pendingMoves[id]; return to ? moveTargetLabel(to, s.environments) : null; });
   const openSession = useApp((s) => s.openSession);
   const sendMessage = useApp((s) => s.sendMessage);
+  const delegationGroups = useApp((s) => s.delegationGroups[id]);
+  const retryDelegationReports = useApp((s) => s.retryDelegationReports);
   const interruptSession = useApp((s) => s.interruptSession);
   const cleanDictation = useApp((s) => s.cleanDictation);
   const appStore = useAppStore();
@@ -668,6 +670,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   // Derived at render like the hint above, not memoised and not stored: one backward walk over
   // blocks the pane already holds, and a slice beside the transcript could only disagree with it.
   const todos = latestTodos(transcript.blocks);
+  const waitingOnGroup = delegationGroups?.some((group) => group.status === "waiting");
   const blocked = isBlocked(availability) && status !== "running" && status !== "waiting_permission";
   /* The prompter's `/` commands.
      Built here rather than in Composer for the same reason the prompt hint is: every one of them is
@@ -760,6 +763,9 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         // A plan, or an answer, handed to other models: this session's Agents tab, with it as the work.
         onImplementWith={peek ? undefined : (text) => run(() => openAgentsTabFor(id, { plan: text }))}
         sessionId={id} brief={brief} report={report}
+        delegationGroups={delegationGroups} subagents={peek || blocked ? subagents : undefined}
+        onOpenSubagent={peek ? undefined : (childId) => run(() => openAgentsTabFor(id, { childId }))}
+        onRetryReports={peek ? undefined : (groupId) => run(() => retryDelegationReports(id, groupId))}
         mode={sessionModeOf(session.permissionMode)}
         eggs={easterEggs} packLabels={packLabels}
         onPath={(p, at) => setPathMenu({ path: p, at })} checkout={checkout} turnEditing={turnEditing}
@@ -780,7 +786,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         ? <PeekBar spaceName={space?.name ?? "another space"} elsewhere={session.spaceId !== activeSpaceId} onOpen={() => run(() => openPeek())} />
         : install && !ready ? install
         : <DraftedComposer onboardingReady={ready} onboardingInstall={ready ? install : null} session={session} status={status} gitInfo={gitInfo} changes={changes} todos={todos} quote={quote}
-            placeholder={teammate ? `Message ${teammate.name}` : undefined}
+            placeholder={teammate ? `Message ${teammate.name}` : waitingOnGroup ? "Ask anything. The sub-agents keep working." : undefined}
             onOpenDiff={() => run(() => openDiff(session.environmentId))}
             attachments={attachments}
             onAttachPick={() => run(() => attachFromPicker(id))}
@@ -800,9 +806,11 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
               else if (outcome === "full") setRefNote("That is as many sessions as one message can point at.");
               else setRefNote(null);
             }}
-            onSend={(text) => {
-              if (pendingPrompt || status === "running" || status === "waiting_permission") {
-                run(() => sendMessage(id, text));
+            delegationGroups={delegationGroups} waitSubagents={subagents}
+            onOpenSubagent={(childId) => run(() => openAgentsTabFor(id, { childId }))}
+            onSend={(text, afterGroupId) => {
+              if (afterGroupId || pendingPrompt || status === "running" || status === "waiting_permission") {
+                run(() => sendMessage(id, text, afterGroupId));
                 return;
               }
               const block: UserBlock = {
@@ -864,7 +872,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             submitKey={submitKey}
             eggs={easterEggs}
             hero={hero} workingSince={visible ? transcript.run?.startedAt ?? null : null} spaceName={space?.name ?? "this space"} spaceIcon={space?.icon} spaceColor={space?.color} place={place}
-            promptHint={hint} usage={transcript.usage} slashCommands={slashCommands}
+            promptHint={waitingOnGroup ? null : hint} usage={transcript.usage} slashCommands={slashCommands}
             packGreetings={packGreetings}
             goalActive={goal?.status === "active"}
             goal={<GoalStrip goal={goal}

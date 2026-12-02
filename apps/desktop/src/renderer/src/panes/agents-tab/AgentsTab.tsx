@@ -2,7 +2,7 @@ import { AGENT_META, sessionModeOf, type AgentKind, type DelegatedChild, type Se
 import { Icon } from "@realm/ui";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ScrollFades } from "../../components/ScrollFades";
-import { activityOf, type SessionActivity } from "../../state/session-activity";
+import { latestDoing } from "../../state/session-activity";
 import { useApp, type DelegableModels } from "../../state/store";
 import type { PaneProps } from "../registry";
 import { AnswerHere } from "../session/AnswerHere";
@@ -227,16 +227,6 @@ function SubagentsEmpty() {
       <p className="subagents-empty-line">Pick models below and say what to build. This session starts a sub-agent on each, and you can follow every one here.</p>
     </section>
   );
-}
-
-/** What the session was last seen doing — the live line when it is newer than the one the list was
- *  fetched with. A user message is the task itself, already the card's title, so it never stands
- *  in for activity. */
-function latestDoing(live: SessionActivity | undefined, fetched: DelegatedChild["activity"]): SessionActivity | null {
-  const seed = fetched ? activityOf(fetched) : null;
-  const fresh = live && live.icon !== "send" ? live : null;
-  if (!fresh) return seed;
-  return !seed || fresh.ts >= seed.ts ? fresh : seed;
 }
 
 const NO_BLOCKS: readonly Block[] = [];

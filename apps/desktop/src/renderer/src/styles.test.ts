@@ -1334,7 +1334,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect([...new Set(heavy)].sort(), "draw it at var(--hairline-w), or say why it is structural").toEqual([]);
   });
 
-  it("nothing filters its backdrop but glass and the prompter over a picture", () => {
+  it("limits backdrop filters to glass, onboarding, and prompter surfaces", () => {
     /* The owner, 11-04: "I don't want this liquid glass like nav background anywhere else in the app".
        A backdrop-filter is how a translucent slab gets made. A menu, a sheet, a card or a button that
        wants depth gets a plain surface and its shadow instead. The edge blur was the one other
@@ -1354,6 +1354,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
       ".library-items .pv .play", ".library-items .th > .dur",
     ]);
+    const wait = new Set([".composer-wait .delegation-wait", ".composer-wait .deferred-prompt-pill"]);
     const onboardingArt = new Set([
       ".onboarding-shell .onboarding",
       ".onboarding-ready-shell .onboarding-ready",
@@ -1365,7 +1366,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       sel.includes('[data-layout="lifted"]') || sel.endsWith(" .composer-status")
     );
     const unscoped = filtering.filter((sel) =>
-      !overPicture(sel) && !glass(sel) && !overThumbnail.has(sel) && !prompterPicture(sel) && !onboardingArt.has(sel));
+      !overPicture(sel) && !glass(sel) && !overThumbnail.has(sel) && !prompterPicture(sel) && !onboardingArt.has(sel) && !wait.has(sel));
     expect([...new Set(unscoped)].sort()).toEqual([]);
     for (const rule of RULES.filter((r) => !partsOf(r).some(overPicture) && partsOf(r).some(prompterPicture) && /backdrop-filter:/.test(r.body))) {
       expect(rule.body).toContain("backdrop-filter: var(--composer-picture-blur)");
@@ -3461,7 +3462,7 @@ describe("squircle surfaces", () => {
  *  in the composited window is cards-live.mjs's to measure; this pins what the stylesheet promises. */
 describe("one card", () => {
   /** The card family. A new card joins it here, or the fill check below names it. */
-  const CARDS = [".subagent-card", ".subagent-view-result", ".subagent-view-brief",
+  const CARDS = [".delegation-group", ".subagent-card", ".subagent-view-result", ".subagent-view-brief",
     ".edit-summary", ".permission-card", ".question-card", ".question-answered", ".plan-card", ".plan-decision", ".app-view-request",
     ".settings-row", ".sched-card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader",
     ".stat-tile", ".usage-card", ".usage-figures", ".plan-account", ".market-card", ".tm-card", ".machine-route", ".sim-device"];

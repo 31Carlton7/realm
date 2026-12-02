@@ -1,4 +1,4 @@
-import { CONNECTORS, connectorServerName, describeLink, expandLinkChips, keepLiveLinks, linkChipLabel, type LinkChip , type StoredTheme, type InstalledFont, type CatalogFont, MAX_SESSION_REFS, type SessionRef, type DelegationOutcome, type DelegatedChild, type ChildrenCursor, type DelegableModel, type AddTeammate } from "@realm/contracts";
+import { CONNECTORS, connectorServerName, describeLink, expandLinkChips, keepLiveLinks, linkChipLabel, type LinkChip , type StoredTheme, type InstalledFont, type CatalogFont, MAX_SESSION_REFS, type SessionRef, type DelegationOutcome, type DelegatedProgress, type DelegatedChild, type ChildrenCursor, type DelegableModel, type AddTeammate } from "@realm/contracts";
 import { CARET_DEFAULT, CARET_KEY, parseCaretPrefs, type CaretPrefs, type CaretShape, type UnlockPolicy, type UnlockPolicyStatus } from "@realm/contracts";
 import { SETTING_THEME_NAME, newId, type EditorTheme } from "@realm/contracts";
 import { destinationTarget } from "./page-item";
@@ -28,7 +28,7 @@ import {
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
-  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
+  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import { SHEET_MIN_WIDTH, complementOf, snapBrowserLeaves, type Rect } from "./no-overlay";
@@ -42,7 +42,7 @@ import { panelPlace, splitRefusal } from "./view-room";
 import type { LibraryAddInput, LibraryAddResult, LibraryRemoveInput, LibraryRemoveResult, LibraryRestoreInput, LibraryRestoreResult } from "@realm/contracts";
 import { getMachineHub } from "../panes/machine/machine-hub";
 import { CHILD_ORIGINS } from "../panes/session-labels";
-import { FALLBACK_AGENT, LAST_AGENT_SETTING, QUICK_CHAT_MODEL_SETTING, QUICK_CHAT_SETTING, type QuickChatModel } from "@realm/view";
+import { FALLBACK_AGENT, LAST_AGENT_SETTING, QUICK_CHAT_MODEL_SETTING, QUICK_CHAT_SETTING, planProgressOf, type QuickChatModel } from "@realm/view";
 import { CUE_BY_CATEGORY, cueVolume, type CueName } from "./cues";
 import { CONTRAST_RANGE, DEFAULT_FONTS, DEFAULT_GROUND_ALPHA, DEFAULT_PANE_ALPHA, DEFAULT_SELECTION, clampContrast, clampGroundAlpha, clampPaneAlpha, paneAlphaFromGround,
   isOverridden, parseFontPref, type FontPref,
@@ -423,7 +423,7 @@ export type Api = TeammatesApi & {
   memorySources(sessionId: string): Promise<MemorySources>;
   /** `mentions` are the skill ids the draft's `@`-tokens were recognised as; the server re-validates
    *  and resolves them so a raw `@name` never reaches an agent (contracts/mentions.ts). */
-  sendMessage(id: string, text: string, attachments: Attachment[], mentions: string[], elements?: ElementChip[], delivery?: "auto" | "queue" | "steer", sessionRefs?: SessionRef[], mentionRefs?: MentionRef[], tabs?: TabRef[]): Promise<void>;
+  sendMessage(id: string, text: string, attachments: Attachment[], mentions: string[], elements?: ElementChip[], delivery?: "auto" | "queue" | "steer", sessionRefs?: SessionRef[], mentionRefs?: MentionRef[], tabs?: TabRef[], afterGroupId?: string): Promise<void>;
   /** The session's space's panes the `@` list can hand over (`tabs.list`). */
   listTabs(sessionId: string): Promise<{ tabs: TabEntry[] }>;
   /** One pane read as a send would read it, for its card's size (`tabs.preview`). */
@@ -837,7 +837,8 @@ export type Api = TeammatesApi & {
   /** `delegation.running` — the sessions this one is waiting on right now. The server's registry is
    *  in memory, so this is the only way a pane mounted mid-run learns about it; from then on
    *  `delegation.changed` carries every change. */
-  listDelegatedRuns(sessionId: string): Promise<DelegatedRun[]>;
+  listDelegatedRuns(sessionId: string): Promise<MethodResult<"delegation.running">>;
+  retryDelegationReports(sessionId: string, groupId: string): Promise<void>;
   /** `delegation.children`: a page of the sessions this one delegated to, settled ones included, the
    *  newest ones started before `before` (the newest of all without it), handed back oldest first;
    *  `nextBefore` is where the next older page starts, null when there is none; `total` is how many
@@ -1428,6 +1429,8 @@ export type AppState = TeammatesSlice & {
    *  answer only, and only for sessions that have done something since this window connected: a line
    *  nobody has heard yet is absent rather than invented (`session-activity.ts`). Never persisted. */
   sessionActivity: Record<string, SessionActivity>;
+  /** The latest checklist received by this window, even when the child transcript is closed. */
+  sessionPlanProgress: Record<string, DelegatedProgress>;
   /** Messages waiting for a session's current turn to end, oldest first, from `session.queue`. The
    *  key is dropped when a queue empties, so a session with nothing waiting holds nothing here. */
   sessionQueues: Record<string, QueuedPrompt[]>;
@@ -1726,6 +1729,7 @@ export type AppState = TeammatesSlice & {
    *  delegation registry, mirrored. A session waiting on nothing holds no entry rather than an empty
    *  array, so the map stays the size of the delegation actually happening. */
   delegatedRuns: Record<string, DelegatedRun[]>;
+  delegationGroups: Record<string, DelegationGroup[]>;
   /** The sub-agents a lead session started (`delegation.children`), by LEAD session id, oldest first:
    *  what its Agents tab lists and its transcript's delegation lines read. The newest page, and each
    *  older page Show older asked for; besides those, any older one still running or that something
@@ -2403,7 +2407,7 @@ export type AppState = TeammatesSlice & {
   newSessionInWorktree(targetLeafId?: string | null, spaceId?: string | null, named?: { title: string | null; base: string | null }): Promise<void>;
   /** Arm (or with null, disarm) inline rename for the pane holding this item. */
   requestRename(itemId: string | null): void;
-  sendMessage(id: string, text: string): Promise<void>;
+  sendMessage(id: string, text: string, afterGroupId?: string): Promise<void>;
   /** ⌘⇧↩ "dispatch" (Plan 13 W2): ONE gesture = create a session that inherits the composer's whole
    *  setup (agent, model, effort, permission mode, and the environment the under-strip currently
    *  names — a worktree if that is what the selector shows), send the draft + attachments + mentions
@@ -2913,7 +2917,8 @@ export type AppState = TeammatesSlice & {
   refreshDelegatedRuns(sessionId: string): Promise<void>;
   /** The `delegation.changed` handler. The payload is the WHOLE set, so it replaces rather than
    *  merges; an empty one drops the key instead of parking an empty array nobody will clear. */
-  applyDelegationChanged(payload: { sessionId: string; running: DelegatedRun[]; childId?: string }): void;
+  applyDelegationChanged(payload: { sessionId: string; running: DelegatedRun[]; childId?: string; group?: DelegationGroup }): void;
+  retryDelegationReports(sessionId: string, groupId: string): Promise<void>;
   /** Re-read a lead's newest page of sub-agents into `subagents`, keeping the older pages held. */
   refreshSubagents(sessionId: string): Promise<void>;
   /** Show older: read the page before the cursor, and add it among the rows held, in order. */
@@ -4117,9 +4122,12 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (!held.some((c) => c.session.id === r.sessionId)) void get().run(() => get().loadSubagent(leadId, r.sessionId));
       }
     };
-    const setDelegatedRuns = (sessionId: string, running: DelegatedRun[]) => {
+    const setDelegation = (sessionId: string, running: DelegatedRun[], groups?: DelegationGroup[]) => {
       const { [sessionId]: _idle, ...rest } = get().delegatedRuns;
-      set({ delegatedRuns: running.length === 0 ? rest : { ...rest, [sessionId]: running } });
+      const delegatedRuns = running.length === 0 ? rest : { ...rest, [sessionId]: running };
+      if (!groups) { set({ delegatedRuns }); return; }
+      const { [sessionId]: _delivered, ...otherGroups } = get().delegationGroups;
+      set({ delegatedRuns, delegationGroups: groups.length === 0 ? otherGroups : { ...otherGroups, [sessionId]: groups } });
     };
     /** `also` is folded into the SAME write. A transcript move and a session's activity line are two
      *  facts about one event, and two `set` calls for them is two notifications — a render of every
@@ -5195,10 +5203,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       laya: null,
       savedTurns: {}, savedTurnsRev: 0, promptFor: null,
       spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, librarySkill: {}, mcpPanelSpaceId: null,
-      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
+      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
-      checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, turnPatches: {},
+      checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, turnPatches: {},
       sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voicePrefs: DEFAULT_VOICE_PREFS,
       machineName: "", userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
@@ -6373,7 +6381,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           const { [it.refId]: _drf, ...draftRefs } = get().draftRefs;
           const { [it.refId]: _dt, ...draftTabs } = get().draftTabs;
           const { [it.refId]: _ac, ...sessionActivity } = get().sessionActivity;
-          set({ sessionStatus, sessions, drafts, pendingAttachments, draftMentions, draftElements, draftSessionRefs, draftLinks, draftRefs, draftTabs, planReturn, sessionSpace, sessionUpdatedAt, sessionActivityAt, allSessions, sessionTerminals, sessionDock, sessionActivity });
+          const { [it.refId]: _pp, ...sessionPlanProgress } = get().sessionPlanProgress;
+          set({ sessionStatus, sessions, drafts, pendingAttachments, draftMentions, draftElements, draftSessionRefs, draftLinks, draftRefs, draftTabs, planReturn, sessionSpace, sessionUpdatedAt, sessionActivityAt, allSessions, sessionTerminals, sessionDock, sessionActivity, sessionPlanProgress });
         }
       },
       async splitFocused(dir) {
@@ -6547,7 +6556,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // table behind it: if the socket dropped because the server went away, every run being
         // mirrored died with it and no `delegation.changed` will ever say so. Both key sets, because
         // a run can have ENDED under a session being mirrored and BEGUN under one that was not.
-        for (const id of new Set([...Object.keys(get().delegatedRuns), ...Object.keys(get().transcripts)])) {
+        for (const id of new Set([...Object.keys(get().delegatedRuns), ...Object.keys(get().delegationGroups), ...Object.keys(get().transcripts)])) {
           get().run(() => get().refreshDelegatedRuns(id));
         }
         // The lists of sub-agents are tables, not a registry, so they survived — but every child that
@@ -6893,10 +6902,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         return load;
       },
       applySessionEvent(ev) {
-        /* The activity line, derived before every early return below — it is the one thing here that
-           is wanted for sessions nobody has OPENED: a lead's sub-agents are all of them, and they are
-           the ones its Agents tab is following. The returns that follow are about a transcript, which
-           an unopened session has none of; what the agent is doing is answerable either way.
+        /* The activity line and checklist progress are derived before the transcript's early
+           returns so a lead can show what its sub-agents are doing while their transcripts are closed.
            Carried as a patch rather than written on the spot so it can ride along with whatever write
            this event was already going to make. A `set` of its own would have been a second store
            notification per event per streaming session — the cost `flushSessionDeltas` exists to
@@ -6904,6 +6911,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            so the streaming path stays exactly as cheap as it was. */
         const doing = activityOf(ev.event);
         const activity = doing ? { sessionActivity: { ...get().sessionActivity, [ev.sessionId]: doing } } : undefined;
+        const plan = !ev.ephemeral && ev.seq > 0 ? planProgressOf(ev.event, ev.seq) : undefined;
+        const progress = plan && plan.seq > (get().sessionPlanProgress[ev.sessionId]?.seq ?? 0)
+          ? { sessionPlanProgress: { ...get().sessionPlanProgress, [ev.sessionId]: plan } }
+          : undefined;
         /* …and the log's new length, for the rows that describe this session — another profile's as
            much as this one's (`logGrew`). Carried the same way, for the same reason. */
         const grew = !ev.ephemeral && ev.seq > 0 ? logGrew(ev.sessionId, ev.seq) : undefined;
@@ -6911,7 +6922,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            comes up — the server's `persist` keeps the same rule. */
         const spoke = !ev.ephemeral && (ev.event.type === "user_message" || ev.event.type === "assistant_text")
           ? movedAt(ev.sessionId, ev.event.ts) : undefined;
-        const also = activity || grew || spoke ? { ...grew, ...activity, ...spoke } : undefined;
+        const also = activity || progress || grew || spoke ? { ...grew, ...activity, ...progress, ...spoke } : undefined;
         /* An auth failure the server has already re-probed and given up on. Re-read the agents here
            too, and before the transcript returns below, because the answer is about the CLI rather
            than about this session: a signed-out `claude` is signed out for every pane, including the
@@ -7056,9 +7067,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async moveQueuedPrompt(sessionId, queuedId, before) {
         const was = get().sessionQueues[sessionId] ?? [];
         const moving = was.find((q) => q.id === queuedId);
-        if (moving) {
+        if (moving && !moving.afterGroupId) {
           const left = was.filter((q) => q !== moving);
-          const at = before === null ? left.length : left.findIndex((q) => q.id === before);
+          const at = before === null ? left.filter((q) => !q.afterGroupId).length : left.findIndex((q) => q.id === before);
           if (at >= 0) { left.splice(at, 0, moving); get().applySessionQueue(sessionId, left); }
         }
         try { await api.moveQueuedPrompt(sessionId, queuedId, before); }
@@ -7094,14 +7105,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
        * cannot pass a chip the user already removed, because the list is read here from the same state
        * the chip row renders.
        */
-      async sendMessage(id, text) {
+      async sendMessage(id, text, afterGroupId) {
         // A delegated child the user writes to is theirs from here on — see `delegatedChildren`.
         delegatedChildren.delete(id);
         /* The row comes to the top as the prompt goes, not when the server's echo arrives. Not while a
            turn is in flight: the message may be queued, and a queued message moves its session when
            it goes out (the server's `user_message`), not when it is written. */
         const st = get().sessionStatus[id];
-        if (st !== "running" && st !== "waiting_permission") { const moved = movedAt(id, Date.now()); if (moved) set(moved); }
+        if (!afterGroupId && st !== "running" && st !== "waiting_permission") { const moved = movedAt(id, Date.now()); if (moved) set(moved); }
         const pending = get().pendingAttachments[id] ?? [];
         // What travels as `mentions` is a re-scan of the FINAL text against the recognised ids plus
         // whatever is mentionable now — read synchronously, before the prompter clears the draft (and
@@ -7130,7 +7141,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         } : null;
         try {
           await api.sendMessage(id, wire, pending.map(({ path, mime }) => ({ path, mime })), mentions, elements, undefined, refs, named,
-            tabs.map(({ itemId, kind, title }) => ({ itemId, kind, title })));
+            tabs.map(({ itemId, kind, title }) => ({ itemId, kind, title })), afterGroupId);
         } catch (e) {
           if (draft && !get().drafts[id]) {
             set({ drafts: { ...get().drafts, [id]: draft.drafts }, draftMentions: { ...get().draftMentions, [id]: draft.draftMentions },
@@ -8503,12 +8514,21 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       },
       applyBrowserClosed(browserId) { api.destroyBrowserView(browserId); },
       async refreshDelegatedRuns(sessionId) {
-        // Only the runs: every caller (a mount, a reconnect) reads the list of sub-agents itself.
-        setDelegatedRuns(sessionId, await api.listDelegatedRuns(sessionId));
+        const { running, groups } = await api.listDelegatedRuns(sessionId);
+        setDelegation(sessionId, running, groups ?? []);
         readRunningSubagents(sessionId);
       },
-      applyDelegationChanged({ sessionId, running, childId }) {
-        setDelegatedRuns(sessionId, running);
+      retryDelegationReports(sessionId, groupId) { return api.retryDelegationReports(sessionId, groupId); },
+      applyDelegationChanged({ sessionId, running, childId, group }) {
+        const groups = group ? [...(get().delegationGroups[sessionId] ?? [])] : undefined;
+        if (group && groups) {
+          const index = groups.findIndex((entry) => entry.id === group.id);
+          if (group.status === "delivered") {
+            if (index >= 0) groups.splice(index, 1);
+          } else if (index >= 0) groups[index] = group;
+          else groups.push(group);
+        }
+        setDelegation(sessionId, running, groups);
         // The same moment is a change in the lead's list of sub-agents — one began, settled, or was
         // collected — wherever that list is being read: its Agents tab, or its transcript's lines.
         if (!get().subagents[sessionId] && !get().transcripts[sessionId]) return;

@@ -85,7 +85,7 @@ export function stripAgents(agents: readonly SessionSubagent[], blocks: readonly
   let since = -Infinity;
   for (let i = blocks.length - 1; i >= 0; i--) {
     const b = blocks[i]!;
-    if (b.kind === "user") { since = b.ts; break; }
+    if (b.kind === "user" || b.kind === "delegation_report") { since = b.ts; break; }
   }
   return agents.filter((a) => isLive(a.state) || a.startedAt >= since);
 }
