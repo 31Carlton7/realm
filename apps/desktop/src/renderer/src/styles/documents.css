@@ -27,7 +27,7 @@
 .documents-tab { --btn-h: 30px; display: flex; align-items: center; height: var(--btn-h); flex: 0 0 auto;
   border-radius: calc(var(--btn-h) * var(--sq-ratio-ctl)); corner-shape: squircle;
   --fill: transparent; background: var(--fill);
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, --sq-fill var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
 .documents-tab:hover { --fill: var(--rl-hover); }
 .documents-tab[data-active] { --fill: var(--rl-active); }
 .documents-tab-label {
@@ -59,7 +59,7 @@
   min-width: 0; max-width: 340px; padding: 2px 6px; margin-left: -6px; border-radius: var(--r-chip);
   font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 .documents-name:hover { background: var(--rl-hover); }
 .documents-name-ext { color: var(--rl-text-faint); }
@@ -76,7 +76,7 @@
   border-radius: calc(var(--seg-h) * var(--sq-ratio-ctl)); corner-shape: var(--corner-ctl); background: var(--field); box-shadow: var(--shadow-hairline); }
 .documents-modes button {
   padding: 3px 9px; border-radius: calc(var(--seg-h) * var(--sq-ratio-ctl) - var(--seg-pad)); corner-shape: var(--corner-ctl); font-size: 12px; color: var(--rl-text-dim);
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 .documents-modes button:hover { color: var(--rl-text-bright); }
 .documents-modes button[aria-pressed="true"] { background: var(--rl-raised); color: var(--rl-text-bright); box-shadow: var(--shadow-btn); }
@@ -133,7 +133,7 @@ span.documents-name:hover { background: none; }
 .documents-picker {
   position: absolute; z-index: 30; top: calc(100% + 4px); left: 12px; right: 12px; max-height: 60vh;
   display: flex; flex-direction: column; overflow: hidden; padding: 4px; border-radius: var(--r-panel); background: var(--surface);
-  box-shadow: var(--shadow-overlay); animation: rl-menu-in var(--dur-pop) var(--spring-smooth);
+  box-shadow: var(--shadow-overlay); animation: rl-menu-in var(--dur-picker-legacy) var(--spring-smooth);
 }
 .documents-picker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 4px 6px 6px 10px; font-family: var(--font-mono); }
@@ -142,7 +142,7 @@ span.documents-name:hover { background: none; }
 .documents-picker-list button {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; text-align: left;
   border-radius: var(--r-chip); color: var(--rl-text-bright); font-size: 13px;
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 .documents-picker-list button > svg { flex: none; color: var(--rl-text-faint); }
 .documents-picker-list button:hover:not(:disabled) { background: var(--hover); }
@@ -187,7 +187,7 @@ span.documents-name:hover { background: none; }
   --btn-h: 32px; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: var(--btn-h); padding: 0 8px;
   text-align: left; border-radius: calc(var(--btn-h) * var(--sq-ratio-ctl)); corner-shape: squircle; font-size: 13px; color: var(--rl-text-bright);
   --fill: transparent; background: var(--fill);
-  transition: background-color var(--dur-hover) ease, --sq-fill var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
 }
 .docs-home-open:hover { --fill: var(--rl-hover); }
 .docs-home-open:is([data-pressed], :active:focus-visible) { --fill: var(--rl-active); }
@@ -207,7 +207,7 @@ span.documents-name:hover { background: none; }
    that control comes up IN it — under the pointer, and for as long as the file is in the next message
    — so nothing else on the line moves, and there is no empty gutter at rest. */
 .docs-home-time { flex: none; min-width: 28px; margin-left: auto; text-align: right; font-size: 12px; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
-.docs-home-attach { position: absolute; right: 4px; top: 50%; translate: 0 -50%; opacity: 0; transition: opacity var(--dur-hover) ease, background-color var(--dur-hover) ease; }
+.docs-home-attach { position: absolute; right: 4px; top: 50%; translate: 0 -50%; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .docs-home-row:is(:hover, :focus-within) > .docs-home-attach, .docs-home-attach[aria-pressed="true"] { opacity: 1; transition-duration: 0s; }
 .docs-home-row:has(> .docs-home-attach):is(:hover, :focus-within) .docs-home-time,
 .docs-home-row:has(> .docs-home-attach[aria-pressed="true"]) .docs-home-time { visibility: hidden; }
@@ -245,7 +245,7 @@ span.documents-name:hover { background: none; }
   border: none; text-align: left; font: inherit; color: var(--rl-text-bright);
   border-radius: var(--r-squircle-card); corner-shape: squircle;
   background: var(--doc-card-sheen), var(--doc-card-fill); box-shadow: var(--doc-card-edge), var(--doc-card-lift);
-  transition: translate var(--dur-move) var(--spring-smooth), box-shadow var(--dur-hover) ease;
+  transition: translate var(--dur-move) var(--spring-smooth), box-shadow var(--dur-hover) var(--ease-out);
 }
 .docs-card:hover { background: var(--doc-card-sheen), var(--doc-card-fill-hover); translate: 0 -1px; box-shadow: var(--doc-card-edge), var(--doc-card-lift-hover); }
 .docs-card:is([data-pressed], :active:focus-visible) { background: var(--doc-card-sheen), var(--doc-card-fill-press); translate: none; box-shadow: var(--doc-card-edge), var(--doc-card-lift); }
@@ -287,7 +287,7 @@ span.documents-name:hover { background: none; }
 .docs-card-cell > .docs-home-attach { --attach-gap: 4px; top: calc(var(--doc-card-inset) + var(--attach-gap)); right: calc(var(--doc-card-inset) + var(--attach-gap));
   border-radius: max(6px, calc(var(--r-squircle-card) - var(--doc-card-inset) - var(--attach-gap))); corner-shape: squircle; translate: none;
   background: color-mix(in srgb, var(--surface) 86%, transparent);
-  transition: opacity var(--dur-hover) ease, background-color var(--dur-hover) ease, translate var(--dur-move) var(--spring-smooth); }
+  transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out), translate var(--dur-move) var(--spring-smooth); }
 .docs-card-cell:has(> .docs-card:hover:not([data-pressed], :active:focus-visible)) > .docs-home-attach { translate: 0 -1px; }
 .docs-card-cell:is(:hover, :focus-within) > .docs-home-attach { opacity: 1; transition-duration: 0s; }
 @media (prefers-reduced-motion: reduce) {
@@ -483,7 +483,7 @@ span.documents-name:hover { background: none; }
 :root[data-mode="light"] .pdf-page:not([data-painted]), :root[data-mode="light"] .pdf-thumb-page:not([data-painted]) { background: var(--rl-panel); }
 /* The first paint fades in where it lands; a redraw at a new zoom swaps in with no fade at all. */
 .pdf-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
-  transition: opacity var(--dur-fast) ease; }
+  transition: opacity var(--dur-fast) var(--ease-out); }
 .pdf-page:not([data-painted]) .pdf-canvas { opacity: 0; }
 /* pdf.js's text layer: transparent text laid exactly over the drawn glyphs, so a drag selects and
    copies the page's own words. These are pdf.js's own rules (web/pdf_viewer.css), less the parts of
@@ -544,7 +544,7 @@ span.documents-name:hover { background: none; }
 .pdf-find-count { padding: 0 6px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--rl-text-dim); white-space: nowrap; }
 .pdf-tools-fit { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: var(--r-ctl);
   font-size: 12px; color: var(--rl-text-dim); white-space: nowrap;
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .pdf-tools-fit:hover { background: var(--rl-hover); color: var(--rl-text-bright); transition: none; }
 /* ── Quick Look renders (QuickLookView.tsx) ──────────────────────────────
    A picture of a document, on the same slate ground Chromium's PDF viewer uses — a rendered page is
@@ -620,7 +620,7 @@ span.documents-name:hover { background: none; }
 .lecture-row {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: squircle;
   background: none; color: var(--rl-text-bright); font: inherit; text-align: left;
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 .lecture-row:hover:not(:disabled) { background: var(--rl-hover); }
 .lecture-row:disabled { opacity: 0.6; cursor: default; }

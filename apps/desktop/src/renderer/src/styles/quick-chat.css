@@ -18,7 +18,7 @@
   background: var(--surface); color: var(--rl-text-bright);
   border-radius: var(--r-float); corner-shape: squircle; overflow: hidden;
   box-shadow: 0 0 0 var(--hairline-w) var(--window-ring), var(--shadow-overlay);
-  transition: box-shadow var(--dur-hover) ease;
+  transition: box-shadow var(--dur-hover) var(--ease-out);
   animation: rl-quick-chat-in var(--dur-base) var(--ease-out-strong); }
 /* The window's edge is the one line in this app that answers the pointer. It earns that: the window
    floats free over whatever is behind it and can be dragged anywhere, so the border is what says

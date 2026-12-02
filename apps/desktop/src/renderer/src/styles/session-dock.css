@@ -137,7 +137,7 @@
 .summary-rows { display: flex; flex-direction: column; }
 .summary-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 8px;
   text-align: left; border-radius: var(--r-ctl); corner-shape: squircle; color: var(--rl-text-dim); font-size: 13px;
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .summary-row:hover { background: var(--hover); color: var(--rl-text-bright); }
 .summary-row-glyph { flex: none; color: var(--rl-text-faint); }
 .summary-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }

@@ -42,7 +42,7 @@
 /* Folded, the column's head row sits at x −16 and 14, under the traffic lights: inert, so no key
    reaches it, but still drawn and hit-tested. Once the slide has run, nothing of it is drawn; it comes
    back the moment the column opens. */
-.sidebar[data-collapsed] .sidebar-slide { visibility: hidden; transition: visibility 0s linear var(--dur-move); }
+.sidebar[data-collapsed] .sidebar-slide { visibility: hidden; transition: visibility 0s var(--ease-linear) var(--dur-move); }
 .sidebar button, .sidebar input, .sb-resize { -webkit-app-region: no-drag; }
 /* Folded away, the column is a box with no width, but what it holds is still laid out — slid off to
    the left, across the rail — and Electron lays the window's drag regions down in document order, not
@@ -81,7 +81,7 @@
    so the app's one boundary is still one hairline wide until you reach for it. */
 .sb-resize::after {
   content: ""; position: absolute; inset-block: 0; inset-inline-end: 0; width: 3px;
-  background: var(--rl-accent); opacity: 0; transition: opacity var(--dur-hover) ease; }
+  background: var(--rl-accent); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
 .sb-resize:hover::after, .sb-resize[data-resizing]::after, .sb-resize:focus-visible::after { opacity: 1; }
 /* The global focus ring would draw a 2px rectangle around an 8px-wide strip that paints nothing —
    a box around empty space, in a place where the thing being operated on is the column beside it.

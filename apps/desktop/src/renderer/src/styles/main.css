@@ -152,7 +152,7 @@ button.panel-title:hover { background: var(--rl-hover); }
    that arrives with the pointer and fades as it leaves, as a hover does. */
 .panel::after { content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0;
   box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--rl-accent) 55%, transparent);
-  transition: opacity var(--dur-hover) ease; }
+  transition: opacity var(--dur-hover) var(--ease-out); }
 .panel:is([data-owner-hover], [data-owner-active])::after { opacity: 1; transition: none; }
 
 .panel-rename .rename { height: 24px; }
@@ -245,7 +245,7 @@ button.panel-title:hover { background: var(--rl-hover); }
    testing, and it is the state a CDP check can force when `:hover` cannot be driven. */
 .resize-handle::before {
   content: ""; position: absolute; inset: 0; background: var(--rl-accent);
-  opacity: 0; transition: opacity var(--dur-hover) ease;
+  opacity: 0; transition: opacity var(--dur-hover) var(--ease-out);
 }
 .resize-handle[data-panel-group-direction="horizontal"]::before { inset-inline: -1px; }
 .resize-handle[data-panel-group-direction="vertical"]::before { inset-block: -1px; }

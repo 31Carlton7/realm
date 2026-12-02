@@ -229,7 +229,7 @@ button.cr-finding-where:hover { text-decoration: underline; }
 .cr-note-actions { display: flex; align-items: center; gap: 6px; }
 .cr-field { width: 100%; padding: 10px 12px; border-radius: var(--r-panel); border: var(--hairline-w) solid var(--rl-line);
   background: var(--rl-card); color: var(--rl-text-bright); font: inherit; font-size: 14px; line-height: 20px; resize: vertical; outline: none;
-  transition: box-shadow var(--dur-hover) ease; }
+  transition: box-shadow var(--dur-hover) var(--ease-out); }
 .cr-field::placeholder { color: var(--rl-text-faint); }
 .cr-field:focus { box-shadow: var(--focus-ring-field); }
 
@@ -282,7 +282,7 @@ button.cr-finding-where:hover { text-decoration: underline; }
    of their control on the spring and leave the way they came (the model picker's rule). */
 .cr-pop { z-index: 100; width: 420px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; gap: 12px; padding: 16px;
   background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-float); box-shadow: var(--shadow-overlay);
-  animation: rl-menu-in var(--dur-pop) var(--spring-smooth); }
+  animation: rl-menu-in var(--dur-picker-legacy) var(--spring-smooth); }
 .cr-pop[data-closing] { animation: rl-menu-out var(--dur-press) var(--ease-out-strong) forwards; pointer-events: none; }
 .cr-pop-title { margin: 0; padding: 0; font-size: 14px; line-height: 20px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
 .cr-pop-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--rl-text-dim); }
@@ -313,7 +313,7 @@ button.cr-finding-where:hover { text-decoration: underline; }
    edge at the line's weight, so they still read as places to type. */
 .sched-modal-name, .sched-modal-goal { width: 100%; padding: 0 14px; border-radius: var(--r-panel); border: var(--hairline-w) solid var(--rl-line);
   background: var(--rl-card); color: var(--rl-text-bright); font: inherit; font-size: 14px; outline: none;
-  transition: box-shadow var(--dur-hover) ease; }
+  transition: box-shadow var(--dur-hover) var(--ease-out); }
 .sched-modal-name { height: 44px; }
 .sched-modal-goal { display: block; min-height: 120px; padding: 12px 14px; line-height: 20px; resize: vertical; }
 .sched-modal-name::placeholder, .sched-modal-goal::placeholder { color: var(--rl-text-faint); }
@@ -322,7 +322,7 @@ button.cr-finding-where:hover { text-decoration: underline; }
 /* A setting's value, as Codex sets it: quiet text at the row's end that is a menu, the control's ring
    only under the pointer. Still a native select — a Mac menu, type-to-select and all. */
 .sched-select { flex: none; max-width: 60%; field-sizing: content; border-color: transparent; background-color: transparent; color: var(--rl-text-dim);
-  transition: background-color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out); }
 .sched-select:hover, .sched-select:focus-visible { background-color: var(--rl-hover); }
 /* The Model row's value is the prompter's own chip — quiet at the row's end like the menus above it,
    as wide as what it names needs. */

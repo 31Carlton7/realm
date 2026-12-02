@@ -60,7 +60,7 @@
   display: grid; place-items: center; min-width: 28px; height: 28px; flex: none; padding: 0 4px;
   border: none; border-radius: var(--r-chip); corner-shape: squircle; background: none; color: inherit;
   font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums;
-  transition: background-color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
 .video-btn:hover { background: rgb(255 255 255 / .18); transition: none; }
 .video-btn[aria-pressed="true"] { background: rgb(255 255 255 / .24); }
@@ -79,12 +79,12 @@
 .video-scrub { position: relative; height: 16px; display: flex; align-items: center; touch-action: none; outline: none; }
 .video-scrub[aria-disabled] { cursor: default; }
 .video-scrub-track { position: relative; flex: 1 1 auto; height: 3px; border-radius: var(--r-pill); background: rgb(255 255 255 / .25);
-  transition: height var(--dur-hover) ease; }
+  transition: height var(--dur-hover) var(--ease-out); }
 .video-scrub:hover .video-scrub-track, .video-scrub:focus-visible .video-scrub-track { height: 5px; }
 .video-scrub-buffered { position: absolute; top: 0; bottom: 0; border-radius: var(--r-pill); background: rgb(255 255 255 / .35); }
 .video-scrub-played { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--r-pill); background: var(--rl-accent); }
 .video-scrub-thumb { position: absolute; top: 50%; width: 11px; height: 11px; translate: -50% -50%; border-radius: var(--r-pill); background: #fff;
-  opacity: 0; transition: opacity var(--dur-hover) ease; }
+  opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
 .video-scrub:hover .video-scrub-thumb, .video-scrub:focus-visible .video-scrub-thumb { opacity: 1; }
 .video-scrub-hover { position: absolute; bottom: 16px; translate: -50% 0; padding: 2px 6px; border-radius: var(--r-chip);
   background: rgb(0 0 0 / .78); font: 12px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
@@ -122,7 +122,7 @@
   flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: auto;
   padding: 2px 5px; border: none; border-radius: var(--r-chip); corner-shape: squircle; background: none;
   color: var(--rl-text-faint); font: inherit; font-size: 11px;
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 .media-action + .media-action { margin-left: 0; }
 .media-action:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
@@ -199,7 +199,7 @@ span.media-viewer-from { align-self: center; }
   border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--shadow-card); }
 .media-viewer-zoom { min-width: 52px; height: 28px; padding: 0 8px; border: none; border-radius: var(--r-pill); background: none;
   font-size: 12px; font-variant-numeric: tabular-nums; color: var(--rl-text-dim);
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .media-viewer-zoom:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-text-bright); transition: none; }
 .media-viewer-tools-sep { flex: none; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--line-strong); }
 /* Marks: the picture and its marks are one box, the marks an SVG in the picture's own pixels laid
@@ -219,7 +219,7 @@ span.media-viewer-from { align-self: center; }
 /* Previous and next, on the stage's two edges, while there is more than one file to walk. */
 .media-viewer-step { position: absolute; top: 50%; translate: 0 -50%; z-index: 1; display: grid; place-items: center;
   width: 36px; height: 36px; border: none; border-radius: var(--r-pill); background: var(--surface); color: var(--rl-text-dim);
-  box-shadow: var(--shadow-overlay); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+  box-shadow: var(--shadow-overlay); transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .media-viewer-step[data-dir="prev"] { left: 0; }
 .media-viewer-step[data-dir="next"] { right: 0; }
 .media-viewer-step:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-text-bright); transition: none; }
@@ -386,7 +386,7 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
 .mode-card {
   display: flex; flex-direction: column; gap: 7px; padding: 7px;
   border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--rl-frame-raised);
-  transition: background-color var(--dur-hover) ease, --sq-fill var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
 }
 .mode-card input { position: absolute; opacity: 0; pointer-events: none; }
 .mode-card[data-selected] { background: var(--accent-tint); }
@@ -431,7 +431,7 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
 .theme-card {
   display: flex; flex-direction: column; gap: 8px; padding: 10px;
   border: 1px solid; border-radius: var(--r-panel); corner-shape: squircle; box-shadow: var(--shadow-card-lift);
-  transition: box-shadow var(--dur-hover) ease;
+  transition: box-shadow var(--dur-hover) var(--ease-out);
 }
 .theme-card input { position: absolute; opacity: 0; pointer-events: none; }
 /* The selection ring is the APP's accent, not the card's: it belongs to the control the user is

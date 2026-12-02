@@ -66,7 +66,7 @@
    and is hidden for real once faded, so the place it links to cannot be clicked or tabbed to unseen. */
 .hero-greeting { transition: opacity var(--dur-swap) var(--ease-fade); }
 .hero-greeting[data-yield] { opacity: 0; visibility: hidden;
-  transition: opacity var(--dur-press) var(--ease-fade), visibility 0s linear var(--dur-press); }
+  transition: opacity var(--dur-press) var(--ease-fade), visibility 0s var(--ease-linear) var(--dur-press); }
 .hero-greeting em { font-style: normal; }
 /* The place the greeting names, as a link to the space's page: a link in prose — the accent and the
    line's own type, no underline until the pointer is on it (design.md). A button, so the keyboard
@@ -292,7 +292,7 @@
 .composer-ref-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-ref-remove { display: grid; place-items: center; flex: none; width: 18px; height: 18px;
   border: none; border-radius: var(--r-chip); corner-shape: squircle; background: none;
-  color: var(--rl-text-faint); transition: color var(--dur-hover) ease, background-color var(--dur-hover) ease; }
+  color: var(--rl-text-faint); transition: color var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .composer-ref-remove:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
 .composer-attach-item { display: contents; }
 /* Attachment tiles (composer + sent message). An attachment is SHOWN, not named: the tile is a
@@ -382,7 +382,7 @@
    INSIDE it — at the old inset its own circle escaped the curve and floated past the visible edge. */
 .attach-remove { position: absolute; top: 4px; right: 4px; display: grid; place-items: center;
   width: 16px; height: 16px; border-radius: 50%; color: var(--rl-on-media); background: rgb(0 0 0 / .62);
-  box-shadow: var(--shadow-btn); opacity: 0; transition: opacity var(--dur-hover) ease; }
+  box-shadow: var(--shadow-btn); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
 .attach-tile:hover .attach-remove, .attach-remove:focus-visible { opacity: 1; }
 .attach-remove:hover { background: rgb(0 0 0 / .82); }
 /* The prompter's card: a file that is not a picture, named. Its mark, its name and its kind and size,

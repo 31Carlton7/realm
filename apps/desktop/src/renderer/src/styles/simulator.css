@@ -99,7 +99,7 @@
   border: var(--hairline-w) solid color-mix(in srgb, var(--rl-accent) 55%, transparent);
   background: color-mix(in srgb, var(--rl-accent) 7%, transparent);
   border-radius: 3px; overflow: hidden; text-align: left;
-  transition: background-color var(--dur-hover) ease, border-color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out); }
 .sim-ax-box:hover { background: color-mix(in srgb, var(--rl-accent) 22%, transparent); border-color: var(--rl-accent); }
 .sim-ax-box:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: 1px; }
 /* A disabled element is still worth SEEING — it is why the screen is not doing what you expected —
@@ -166,7 +166,7 @@
    toolbar's material. So its states are the toolbar's surface ladder, a rung up on hover. */
 .sim-record-start { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 0 14px 0 10px;
   font-size: 12px; color: var(--rl-text-dim); white-space: nowrap;
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .sim-record-start:hover:not(:disabled) { background: var(--hover); color: var(--rl-text-bright); }
 .sim-record-start:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--hover-2); color: var(--rl-text-bright); }
 .sim-record-start:disabled { color: var(--rl-text-faint); }

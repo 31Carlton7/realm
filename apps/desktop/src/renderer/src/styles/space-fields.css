@@ -9,7 +9,7 @@
 /* The GLYPH wears the space's colour, as the sidebar draws it; the tile under it is the quiet well
    the agent cards' marks sit in. A coloured tile would be decoration (design.md). */
 .space-tile { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-ctl); corner-shape: squircle;
-  background: var(--rl-hover); color: var(--rl-text-bright); transition: background-color var(--dur-hover) ease; }
+  background: var(--rl-hover); color: var(--rl-text-bright); transition: background-color var(--dur-hover) var(--ease-out); }
 .space-tile:hover { background: var(--rl-active); }
 .space-tile:is([data-pressed], :active:focus-visible) { background: var(--hover-2); }
 .space-tile[data-dropping] { background: var(--accent-tint); box-shadow: inset 0 0 0 1.5px var(--rl-accent); }
@@ -59,7 +59,7 @@
    lock dims them a beat late: a Create that lands at once never flashes the form grey. One opacity
    for the whole form, rather than each control greying by its own disabled rule. */
 .new-space-fields { display: flex; flex-direction: column; gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0;
-  transition: opacity var(--dur-fast) ease; }
+  transition: opacity var(--dur-fast) var(--ease-out); }
 .new-space-fields:disabled { opacity: .6; transition-delay: var(--dur-fast); }
 .new-space-fields:disabled button:disabled { opacity: 1; }
 /* Create, with what it will do beside it — first run's foot, at the sheet's size — or, when it

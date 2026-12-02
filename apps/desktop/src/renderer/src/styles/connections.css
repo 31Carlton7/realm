@@ -37,7 +37,7 @@
    shape the sidebar and the tool rows use. Text triangles ("▸ / ▾") were the font's drawing of the
    same control, in five places, each at its own weight. */
 summary:has(> .disclosure-mark) { display: flex; align-items: center; gap: 4px; }
-.disclosure-mark { flex: none; color: var(--rl-text-faint); transition: rotate var(--dur-hover) ease; }
+.disclosure-mark { flex: none; color: var(--rl-text-faint); transition: rotate var(--dur-hover) var(--ease-out); }
 details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .signin-app > summary { list-style: none; width: fit-content; padding: 2px 0; font-size: 13px; color: var(--rl-text-dim); }
 .signin-app > summary::-webkit-details-marker { display: none; }
@@ -152,7 +152,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    come in on the icon swap. Under Reduce motion the width and the swap cut, and the bars follow the
    level alone. The hovered and pressed states keep the width on the spring: a press is what starts it. */
 .composer-actions .composer-dictate { width: 28px;
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, width var(--dur-base) var(--spring-smooth); }
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), width var(--dur-base) var(--spring-smooth); }
 .composer-actions .composer-dictate:is(:hover, :active, [data-press-tracking]) { transition-duration: 0s, 0s, var(--dur-base); }
 .composer-actions .composer-dictate[aria-pressed="true"] { width: 48px; background: var(--rl-danger-fill); color: var(--rl-danger-contrast); }
 .composer-actions .composer-dictate[aria-pressed="true"]:hover { background: var(--rl-danger-fill-hover); color: var(--rl-danger-contrast); }
@@ -162,7 +162,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    that is listening, never as a row of dots that has stopped. Still, not looped: the pill and its stop
    square are what say it is on. */
 .dictate-bar { --bar-rest: .3; width: 2px; height: 14px; border-radius: 1px; background: currentColor;
-  scale: 1 calc(var(--bar-rest) + var(--mic-level, 0) * (1 - var(--bar-rest))); transition: scale var(--dur-drag) linear; }
+  scale: 1 calc(var(--bar-rest) + var(--mic-level, 0) * (1 - var(--bar-rest))); transition: scale var(--dur-drag) var(--ease-linear); }
 .dictate-bar:nth-child(2) { --bar-rest: .5; }
 .dictate-bar:nth-child(3) { --bar-rest: .4; }
 .dictate-stop { width: 9px; height: 9px; margin: 0 1.5px 0 5.5px; border-radius: 2px; background: currentColor; }
@@ -212,7 +212,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 /* Pushed to the edge, and quiet until the strip is under the pointer — the controls are for the
    moment you want them, and three lit buttons over a sentence is a toolbar. */
 .composer-goal-actions { display: flex; align-items: center; gap: 1px; margin-left: auto; opacity: 0;
-  transition: opacity var(--dur-fast) ease; }
+  transition: opacity var(--dur-fast) var(--ease-out); }
 .composer-goal:hover .composer-goal-actions, .composer-goal:focus-within .composer-goal-actions { opacity: 1; }
 /* Two lines, clamped. Enough to recognise a goal you set; the transcript holds the whole of it. */
 .composer-goal-objective { margin: 0; font-size: 13px; line-height: 1.45; color: var(--rl-text-bright);
@@ -316,7 +316,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    model picker's own chip, one line for the brief, where it works, and the action. */
 .subagent-pop { z-index: 100; width: 360px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; gap: 12px; padding: 16px;
   background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-float); box-shadow: var(--shadow-overlay);
-  animation: rl-menu-in var(--dur-pop) var(--spring-smooth); }
+  animation: rl-menu-in var(--dur-picker-legacy) var(--spring-smooth); }
 .subagent-pop[data-closing] { animation: rl-menu-out var(--dur-press) var(--ease-out-strong) forwards; pointer-events: none; }
 .subagent-pop-title { margin: 0; font-size: 14px; line-height: 20px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
 .subagent-pop-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--rl-text-dim); }
@@ -379,7 +379,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .session-usage-btn { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 6px;
   border-radius: var(--r-ctl); corner-shape: squircle; background: transparent; color: var(--rl-text-faint); font-size: 11px;
   font-variant-numeric: tabular-nums;
-  transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
+  transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 /* The control is 22px in a strip that has no room for more, so the TARGET is extended rather than
    the control. Vertical only: the under-strip's neighbours sit to its left and right, and hit areas
    that overlap are worse than small ones. */
@@ -393,7 +393,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 /* Slot colour by state, never a gradient across it — the three steps are three different things to
    do next. The ring answers with shape first; the percentage beside it is what carries the state
    without colour, so a reader who cannot tell the hues apart loses nothing. */
-.usage-ring-fill { stroke: var(--rl-accent); transition: stroke-dasharray var(--dur-move) var(--ease-out-strong), stroke var(--dur-hover) ease; }
+.usage-ring-fill { stroke: var(--rl-accent); transition: stroke-dasharray var(--dur-move) var(--ease-out-strong), stroke var(--dur-hover) var(--ease-out); }
 .session-usage-btn[data-tone="warning"] .usage-ring-fill { stroke: var(--orange); }
 .session-usage-btn[data-tone="warning"] { color: var(--orange); }
 .session-usage-btn[data-tone="danger"] .usage-ring-fill { stroke: var(--rl-danger); }
