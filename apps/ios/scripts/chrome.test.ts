@@ -1,26 +1,32 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-/** Settings uses native glass for its navigation and the Add a device close button. The other bars
- *  still take the Photos edge (`softEdges`) with buttons on Realm's ground. */
+/** Settings, Home navigation and search controls use native glass. Reading surfaces keep their own ground. */
 const views = new URL("../Realm/", import.meta.url);
 const sources = readdirSync(views, { recursive: true, encoding: "utf8" })
   .filter((path) => path.endsWith(".swift"))
   .map((path) => ({ path, text: readFileSync(new URL(path, views), "utf8") }));
 
 describe("the iPhone's chrome", () => {
-  it("uses glass only for the new device chrome", () => {
+  it("keeps native glass on navigation and search controls", () => {
     const glass = /glassEffect|GlassEffectContainer|\.buttonStyle\(\.glass|Material\b|\.toolbarBackground\(|\.searchable\(/;
     const close = /Button\("Close", systemImage: "xmark"\) \{ dismiss\(\) \}\s*\.labelStyle\(\.iconOnly\)\s*\.touchTarget\(\)\s*\.buttonStyle\(\.glass\)/;
     expect(sources.filter(({ path, text }) => glass.test(path === "Views/PairView.swift" ? text.replace(close, "") : text))
-      .map(({ path }) => path)).toEqual([]);
+      .map(({ path }) => path).sort()).toEqual([
+      "Views/GlassSearchBar.swift",
+      "Views/HomeChips.swift",
+      "Views/HomeWork.swift",
+    ]);
   });
 
-  it("asks on Realm's sheets, never the system's dialogs", () => {
+  it("uses the system popover for filters and Realm sheets for decisions", () => {
     // iOS 26 draws a dialog, an alert and a popover as a glass slab: a light grey one on the dark face.
     // A question goes on `ConfirmSheet` or `ChoiceSheet`, a name to change on `RenameSheet`.
     const dialogs = /\.(confirmationDialog|alert|actionSheet|popover)\(/;
-    expect(sources.filter(({ text }) => dialogs.test(text)).map(({ path }) => path)).toEqual([]);
+    expect(sources.filter(({ text }) => dialogs.test(text)).map(({ path }) => path)).toEqual(["Views/GlassSearchBar.swift"]);
+    const filter = sources.find(({ path }) => path === "Views/GlassSearchBar.swift")!.text;
+    expect(filter).toContain(".presentationCompactAdaptation(.popover)");
+    expect(filter).not.toMatch(/\.(confirmationDialog|alert|actionSheet)\(/);
   });
 
   it("hides glass under toolbars outside Settings", () => {

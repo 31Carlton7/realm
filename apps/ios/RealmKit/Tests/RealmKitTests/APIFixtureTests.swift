@@ -47,6 +47,16 @@ struct APIFixtureTests {
         #expect(home.spaces[2].hasPicture)
     }
 
+    @Test(.enabled(if: available))
+    func workUsesTheSameNeedsYouRowsAsHome() throws {
+        let home = try Self.decode(Home.self, "calls", "home.get")
+        let preview = try #require(home.forYou?.first { $0.section == .needsYou })
+        let page = try Self.decode(SpaceSessions.self, "calls", "work.sessions")
+        #expect(preview.count >= preview.sessions.count)
+        #expect(page.sessions.count == 1)
+        #expect(page.sessions.allSatisfy { WorkSection(row: $0) == .needsYou })
+    }
+
     @Test(.enabled(if: available, "ts-api.json is not written yet (the server's suite writes it)"))
     func aQuestionCarriesItsKeysKindsPicksAndSecrets() throws {
         let opened = try Self.opened()

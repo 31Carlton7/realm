@@ -10,7 +10,6 @@ const FLOATING: Record<string, string> = {
   "Theme/Surfaces.swift ChipButtonStyle": "a chip over the composer",
   "Views/ComposerView.swift ComposerView": "the composer",
   "Views/CurrentStep.swift WorkDock": "the work dock over the composer",
-  "Views/HomeChips.swift NewSessionButton": "the floating New session button",
   "Views/HomeView.swift SearchBar": "the search field at Home's foot",
   "Views/PairView.swift ScannerScreen": "the note over the camera",
   "Views/RealmMenu.swift RealmMenuPanel": "a menu, over whatever opened it",

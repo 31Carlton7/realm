@@ -588,6 +588,7 @@ async function generate(): Promise<Record<string, unknown>> {
       "home.get:profile": await call("home.get", { profileId: "p1" }),
       "space.sessions": await call("space.sessions", { id: "sp1", offset: 0, limit: 4 }),
       "space.sessions:last": await call("space.sessions", { id: "sp1", offset: 4, limit: 4 }),
+      "work.sessions": await call("work.sessions", { spaceId: "sp1", section: "needsYou", limit: 1 }),
       "session.open": await call("session.open", { id: S, limit: 200 }),
       "search.query": await call("search.query", { query: "theme" }),
       "search.query:profile": await call("search.query", { query: "theme", profileId: "p1" }),

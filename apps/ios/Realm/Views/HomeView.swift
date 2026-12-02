@@ -1,9 +1,6 @@
 import RealmKit
 import SwiftUI
 
-/// The sidebar's answer to "what should I look at", as an inbox: what needs you, what has not gone
-/// yet, then the sessions in the list style the person chose. One profile at a time, named in the
-/// title, which switches it; under the title, the Mac and its state.
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -16,204 +13,152 @@ struct HomeView: View {
     /// What the Mac's search last found, while the words in the field are enough to send.
     @State private var found: FoundSessions?
     @State private var filter = HomeFilter.all
-    @State private var reconnecting = false
     @State private var newSessionShown = false
-    /// How far a short list of search results is pushed down to sit on the field.
-    @State private var resultsLift: CGFloat = 0
+    @State private var workSpace: String?
+    @State private var workSection: WorkSection?
+    @State private var workPage = SpacePages()
+    @State private var workRequest: WorkRequest?
+    @State private var workLoad: UUID?
+    @State private var workProblem: String?
+    @State private var searchFilter = SessionSearchFilter.all
+    @State private var searchSort = SessionSearchSort.relevance
+    @AppStorage("home.order") private var order = HomeOrder.forYou
     /// The moment By day reckons its days from, moved on at midnight and on coming back to the app.
     @State private var now = Date()
-    @Namespace private var settingsZoom
 
     /// Between a section's last row and the next head: a little more than between its own rows.
     static let sectionSpacing: CGFloat = 12
+
 
     var body: some View {
         @Bindable var model = model
         let home = model.store.home.map { model.rowEdits.applied(to: $0) }
         let choice = model.profileChoice
-        let options = ListOptions(style: style, spaceOrder: spaceOrder, needsYouFirst: needsYouFirst)
+        let spaces = home?.spaces.filter(choice.includes) ?? []
+        let space = spaces.first { $0.id == workSpace }
         let team = home.map { TeamListing.teammates(model.work.teammates ?? [], in: $0, choice: choice) } ?? []
-        let listing = home.map { HomeListing(home: $0, choice: choice, options: options, query: query, now: now,
-                                             teamChats: Set(team.compactMap(\.chatId))) }
         let unsent = UnsentSession.list(outbox: model.store.outbox, home: home, connected: model.isConnected)
-        let shown = model.shownLinkStatus
-        // A Mac that names its profiles pages a space's sessions too; an older one has only Home's few.
-        let pages = home?.profiles != nil
-        let matches = SearchQuery.sent(query) == nil ? nil : found
+        let request = WorkRequest(choice: choice, spaceId: space?.id, section: workSection, generation: model.channelGeneration)
+        let matches = found.flatMap { result -> FoundSessions? in
+            guard result.query == SearchQuery.sent(query) else { return nil }
+            let hits = result.hits.filter {
+                let row = $0.session
+                return searchFilter.includes(row) && (!model.workTabShown ||
+                    ((space == nil || row.spaceId == space?.id) && (workSection == nil || WorkSection(row: row) == workSection)))
+            }
+            return FoundSessions(query: result.query, hits: searchSort.sorted(hits), localOnly: result.localOnly)
+        }
+
         List {
-            if let matches, let home {
-                SearchHitsSection(found: matches, home: home)
-            } else if let listing {
-                if !listing.isFiltered, let home {
-                    TeamRow(teammates: TeamListing.row(team, in: home, choice: choice))
-                }
-                ForEach(listing.elsewhere) { waiting in
-                    ElsewhereRow(waiting: waiting)
-                }
-                if filter == .all {
-                    WorkHeadLines(searching: listing.isFiltered)
-                    if !listing.isFiltered, !model.work.unsupported {
-                        HomePlaces()
+            if let home {
+                if searching {
+                    if let matches {
+                        SearchHitsSection(found: matches, home: home)
+                    } else if let words = SearchQuery.sent(query), !words.isEmpty {
+                        ProgressView().frame(maxWidth: .infinity).homeRow()
                     }
-                }
-                if !listing.needsYou.isEmpty, filter != .pinned {
-                    Section {
-                        // A session that needs you is listed in its space too: each row has its
-                        // section's identity, or the list draws one of the two as a hole.
-                        ForEach(listing.needsYou, id: \.needsYouKey) { row in
-                            SessionLink(row: row, space: listing.space(of: row))
-                        }
-                    } header: {
-                        SectionHead(title: "Needs you") { EmptyView() }
+                } else if model.workTabShown {
+                    workSections(home: home, choice: choice, space: space)
+                    if workRequest == request, workPage.more, model.isConnected {
+                        Button("Load more") { Task { await loadWork(request, next: true) } }
+                            .disabled(workLoad != nil)
+                            .touchTarget()
+                            .homeRow()
                     }
-                }
-                if !listing.pinned.isEmpty, filter != .needsYou {
-                    Section {
-                        ForEach(listing.pinned, id: \.pinnedKey) { row in
-                            SessionLink(row: row, space: listing.space(of: row))
-                        }
-                    } header: {
-                        SectionHead(title: "Pinned") {
-                            Image(systemName: "pin.fill").foregroundStyle(Palette.ink2)
+                    if let workProblem {
+                        Text(workProblem).font(.footnote).foregroundStyle(Palette.ink2).homeRow()
+                    }
+                } else if order == .forYou {
+                    let previews = home.workPreviews(choice: choice)
+                    let priority = previews.filter { $0.section != .recent }
+                    let sections = priority.isEmpty ? previews : priority
+                    if !unsent.isEmpty { unsentSection(unsent) }
+                    ForEach(sections, id: \.section) { preview in
+                        WorkSectionHead(title: preview.section.title, count: preview.count, seeAll: preview.count > preview.sessions.count ? {
+                            workSpace = nil
+                            workSection = preview.section
+                            model.workTabShown = true
+                        } : nil)
+                        ForEach(preview.sessions) { row in
+                            SessionLink(row: row, space: home.space(of: row), workCard: true)
                         }
                     }
-                }
-                if !unsent.isEmpty, !listing.isFiltered, filter == .all {
-                    Section {
-                        ForEach(unsent) { session in
-                            UnsentRow(session: session)
-                        }
-                    } header: {
-                        SectionHead(title: "Unsent") {
-                            Image(systemName: "arrow.up.circle.fill").foregroundStyle(Palette.ink2)
-                        }
+                    ForEach(HomeListing.otherProfiles(home, choice: choice)) { waiting in
+                        ElsewhereRow(waiting: waiting)
                     }
-                }
-                if filter == .all, !listing.isFiltered, let home {
-                    let archived = TeamListing.teammates(model.work.archivedTeammates, in: home, choice: choice)
-                    if !team.isEmpty || !archived.isEmpty {
-                        TeamSection(count: team.count, spaceId: (team.first ?? archived.first)?.spaceId, archived: archived)
+                    if sections.isEmpty, unsent.isEmpty {
+                        EmptyState(choice.emptyWords(in: home), systemImage: "text.bubble",
+                                   description: "Sessions from your Mac appear here.").homeRow()
                     }
+                } else {
+                    let options = ListOptions(style: style, spaceOrder: spaceOrder, needsYouFirst: needsYouFirst)
+                    let listing = HomeListing(home: home, choice: choice, options: options, now: now,
+                                              teamChats: Set(team.compactMap(\.chatId)))
+                    legacySections(home: home, listing: listing, team: team, choice: choice, unsent: unsent)
                 }
-                ForEach(filter == .all ? listing.sections : []) { section in
-                    Section {
-                        ForEach(section.rows) { row in
-                            SessionLink(row: row, space: section.namesSpace ? nil : listing.space(of: row))
-                        }
-                        if case .space(let space) = section.head, let footer = SpaceFooter(section, pages: pages) {
-                            SpaceFooterRow(footer: footer, spaceName: space.name)
-                        }
-                    } header: {
-                        ListSectionHead(section: section, opensSpace: pages)
-                    }
-                }
-            } else if shown.kind == .connecting || shown.kind == .connected {
+            } else if model.shownLinkStatus.kind == .connecting || model.isConnected {
                 LoadingSections()
             }
         }
         .listStyle(.plain)
         .listSectionSpacing(Self.sectionSpacing)
         .scrollContentBackground(.hidden)
-        // The last row scrolls clear of the New session button floating over the list's foot; while
-        // searching the button is gone, and the results sit down on the field.
-        .contentMargins(.bottom, searching ? 0 : 72, for: .scrollContent)
-        // Results grow up from the search field at the foot, the best nearest it. A List takes no
-        // alignment anchor, so a few results are pushed down by the room left over them.
-        .contentMargins(.top, matches == nil ? 0 : resultsLift, for: .scrollContent)
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom - geometry.contentSize.height
-        } action: { _, room in
-            resultsLift = matches == nil ? 0 : max(0, resultsLift + room)
-        }
-        .background(Ground.transcript)
-        .softEdges(ground: Ground.transcript)
-        .modifier(BestResultInView(best: matches?.hits.first?.id))
-        .id(ListIdentity(choice: choice, style: style))
-        // Manus's chips under the bar: what the list holds, by what it asks of the person. The list
-        // blurs and fades under them as it does under the bar.
+        .background { HomeDither() }
+        .scrollEdgeEffectStyle(.soft, for: .all)
+        .id(HomeListIdentity(choice: choice, work: model.workTabShown, space: space?.id, section: workSection, searching: searching))
         .safeAreaBar(edge: .top, spacing: 0) {
-            if let listing, matches == nil {
-                HomeChips(filter: $filter, needsYou: listing.needsYou.count, pinned: listing.pinned.count)
+            VStack(alignment: .leading, spacing: Spacing.eight) {
+                if !searching {
+                    HomeHeader(home: home, work: model.workTabShown, search: { searching = true }, order: $order)
+                    HomeSwitch(showingWork: $model.workTabShown)
+                    if model.workTabShown, home != nil {
+                        WorkSpaceControls(spaces: spaces, selected: $workSpace, section: $workSection)
+                    } else if order != .forYou, let home {
+                        let listing = HomeListing(home: home, choice: choice)
+                        HomeChips(filter: $filter, needsYou: listing.needsYou.count, pinned: listing.pinned.count)
+                    }
+                } else {
+                    sessionSearch
+                }
             }
+            .padding(.bottom, Spacing.four)
         }
-        // Manus's one button for a new task, floating at the foot's trailing corner.
-        .overlay(alignment: .bottomTrailing) {
-            if model.agentList != nil, !searching {
-                NewSessionButton { newSessionShown = true }
-                    .padding(.trailing, 20)
-                    .padding(.bottom, 12)
-                    .matchedTransitionSource(id: "new-session", in: settingsZoom)
+        .safeAreaBar(edge: .bottom, spacing: 0) {
+            if !searching {
+                HomeDock(canCompose: model.agentList != nil) { newSessionShown = true }
             }
         }
         .overlay {
-            if home == nil, shown.kind != .connecting, shown.kind != .connected {
+            if home == nil, model.shownLinkStatus.kind != .connecting, !model.isConnected {
                 FirstLoad()
             } else if let matches, matches.hits.isEmpty {
-                NoResults(query: matches.query, why: NoResults.macWords)
-            } else if matches == nil, let listing, listing.isEmpty, unsent.isEmpty {
-                if listing.isFiltered {
-                    NoResults(query: query, why: NoResults.words(style: style, pages: pages))
-                } else {
-                    EmptyState(choice.emptyWords(in: home), systemImage: "text.bubble",
-                               description: model.agentList == nil ? "Start one in Realm on your Mac, and it shows here." : "Tap New session at the bottom to start one.")
-                }
+                NoResults(query: matches.query, why: matches.localOnly
+                          ? NoResults.words(style: .mostRecent, pages: home?.profiles != nil) : NoResults.macWords)
             }
         }
-        .navigationTitle(choice.title(in: home))
-        .navigationBarTitleDisplayMode(.inline)
-        .modifier(ProfileSwitcher(home: home, choice: choice,
-                                  subtitle: MacLine.text(model: model, compact: dynamicTypeSize.isAccessibilitySize)))
-        .sensoryFeedback(.selection, trigger: model.keptProfile)
-        .sensoryFeedback(.selection, trigger: style)
+        .toolbar(.hidden, for: .navigationBar)
+        .onChange(of: model.workTabShown) {
+            query = ""
+            searching = false
+        }
+        .onChange(of: choice) {
+            workSpace = nil
+            workSection = nil
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in now = Date() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { now = Date() } }
-        .toolbar {
-            // While the Mac is away, a way to try now rather than at the end of the wait between
-            // tries — in the bar, so the list under it never moves for the link's sake.
-            // On the leading side, opposite More, so the title stays centred while it is there.
-            if home != nil, !shown.isConnected, shown.kind != .connecting {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        Task {
-                            reconnecting = true
-                            await model.refresh()
-                            reconnecting = false
-                        }
-                    } label: {
-                        if reconnecting {
-                            ProgressView()
-                        } else {
-                            Label("Reconnect", systemImage: "arrow.clockwise")
-                        }
-                    }
-                    .disabled(reconnecting)
-                }
-                .sharedBackgroundVisibility(.hidden)
-            }
-            // The Mac and everything about it, at the leading corner as Manus keeps its profile.
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    model.settingsShown = true
-                } label: {
-                    Label("Your Mac", systemImage: "laptopcomputer")
-                }
-                .accessibilityIdentifier("home-menu")
-            }
-            .sharedBackgroundVisibility(.hidden)
-            .matchedTransitionSource(id: "settings", in: settingsZoom)
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    searching = true
-                } label: {
-                    Label("Search", systemImage: "magnifyingglass")
-                }
-                .accessibilityIdentifier("search")
-            }
-            .sharedBackgroundVisibility(.hidden)
+        .task(id: model.workTabShown ? request : nil) {
+            guard model.workTabShown, workRequest != request || !workPage.loaded else { return }
+            workRequest = request
+            workPage = SpacePages()
+            workProblem = nil
+            await loadWork(request)
         }
-        .modifier(SearchWhenAsked(query: $query, searching: $searching))
-        // Asked of the Mac once the typing rests, as the desktop's palette asks; a newer word cancels
-        // the older ask, so an answer never lands under words it was not for.
+        .onChange(of: home?.forYou) {
+            if model.workTabShown, workPage.loaded {
+                Task { await loadWork(request, refresh: true) }
+            }
+        }
         .task(id: SearchAsk(query: SearchQuery.sent(query), choice: choice)) {
             guard let words = SearchQuery.sent(query) else {
                 found = nil
@@ -223,21 +168,179 @@ struct HomeView: View {
             guard !Task.isCancelled else { return }
             let hits = await model.search(words)
             guard !Task.isCancelled else { return }
-            found = hits.map { FoundSessions(query: words, hits: $0) }
+            if let hits {
+                found = FoundSessions(query: words, hits: hits)
+            } else {
+                let local = home?.workRows(choice: choice).filter { $0.matches(words) } ?? []
+                found = FoundSessions(query: words, hits: local.map { SearchHit(session: $0, title: nil, message: nil) }, localOnly: true)
+            }
         }
-        .refreshable { await model.refresh() }
+        .refreshable {
+            await model.refresh()
+            if model.workTabShown { await loadWork(request, refresh: true) }
+        }
         .sheet(isPresented: $model.settingsShown) {
             SettingsSheet()
-                .navigationTransition(.zoom(sourceID: "settings", in: settingsZoom))
         }
         .sheet(isPresented: $newSessionShown) {
-            NewSessionSheet()
-                .navigationTransition(.zoom(sourceID: "new-session", in: settingsZoom))
+            NewSessionSheet(preferredSpaceId: model.workTabShown ? space?.id : nil, choosesSpaceFirst: model.sharedNewSession == nil)
         }
         .onChange(of: model.sharedNewSession, initial: true) { _, shared in
             if shared != nil { newSessionShown = true }
         }
     }
+
+    private var sessionSearch: some View {
+        GlassSearchBar(prompt: "Search sessions", query: $query, focusesFirst: true, close: {
+            searching = false
+            query = ""
+        }) {
+            SearchFilterButton(active: searchFilter != .all) {
+                ForEach(SessionSearchFilter.allCases) { option in
+                    SearchFilterRow(title: option.title, selected: option == searchFilter) { searchFilter = option }
+                }
+            }
+            SearchSortButton(selection: $searchSort)
+        }
+    }
+
+    @ViewBuilder
+    private func workSections(home: Home, choice: ProfileChoice, space: Space?) -> some View {
+        let current = workRequest?.choice == choice && workRequest?.spaceId == space?.id && workRequest?.section == workSection
+        let rows = current && workPage.loaded ? model.rowEdits.applied(to: workPage.rows)
+            : home.workRows(choice: choice, spaceId: space?.id)
+        let groups = Dictionary(grouping: rows, by: WorkSection.init(row:))
+        ForEach(WorkSection.allCases, id: \.self) { section in
+            if (workSection == nil || workSection == section), let rows = groups[section], !rows.isEmpty {
+                WorkSectionHead(title: section.title)
+                ForEach(rows) { row in
+                    SessionLink(row: row, space: home.space(of: row), workCard: true)
+                }
+            }
+        }
+        if rows.isEmpty, current && workPage.loaded || !model.isConnected {
+            EmptyState("No sessions here", systemImage: "text.bubble", description: "Choose another space or section.").homeRow()
+        } else if rows.isEmpty, workProblem == nil {
+            ProgressView().frame(maxWidth: .infinity).homeRow()
+        }
+    }
+
+    private func loadWork(_ request: WorkRequest, next: Bool = false, refresh: Bool = false) async {
+        guard (!next || workLoad == nil), let api = model.api, model.isConnected else { return }
+        let load = UUID()
+        workLoad = load
+        defer { if workLoad == load { workLoad = nil } }
+        do {
+            let page = try await api.workSessions(profileId: request.choice.profileId, spaceId: request.spaceId,
+                                                  section: request.section, offset: next ? workPage.offset : 0)
+            guard !Task.isCancelled, workLoad == load, workRequest == request else { return }
+            if next {
+                workPage.append(page)
+            } else if refresh, workPage.offset > page.sessions.count, page.more {
+                workPage.refresh(with: page.sessions)
+            } else {
+                workPage.start(page)
+            }
+            workProblem = nil
+        } catch is CancellationError {
+        } catch ChannelError.rpc(let refusal) where refusal.code == "METHOD_NOT_FOUND" {
+            if workLoad == load, workRequest == request {
+                workProblem = "Update Realm on your Mac to see every session here."
+            }
+        } catch {
+            if !Task.isCancelled, workLoad == load, workRequest == request { workProblem = AppModel.describe(error) }
+        }
+    }
+
+    @ViewBuilder
+    private func unsentSection(_ unsent: [UnsentSession]) -> some View {
+        WorkSectionHead(title: "Unsent")
+        ForEach(unsent) { UnsentRow(session: $0) }
+    }
+
+    @ViewBuilder
+    private func legacySections(home: Home, listing: HomeListing, team: [Teammate], choice: ProfileChoice,
+                                unsent: [UnsentSession]) -> some View {
+        let pages = home.profiles != nil
+        if order == .teammates {
+            TeamRow(teammates: TeamListing.row(team, in: home, choice: choice))
+        }
+        ForEach(listing.elsewhere) { waiting in
+            ElsewhereRow(waiting: waiting)
+        }
+        if filter == .all {
+            WorkHeadLines(searching: listing.isFiltered)
+            if !listing.isFiltered, !model.work.unsupported {
+                HomePlaces()
+            }
+        }
+        if !listing.needsYou.isEmpty, filter != .pinned {
+            Section {
+                // A session that needs you is listed in its space too: each row has its
+                // section's identity, or the list draws one of the two as a hole.
+                ForEach(listing.needsYou, id: \.needsYouKey) { row in
+                    SessionLink(row: row, space: listing.space(of: row))
+                }
+            } header: {
+                SectionHead(title: "Needs you") { EmptyView() }
+            }
+        }
+        if !listing.pinned.isEmpty, filter != .needsYou {
+            Section {
+                ForEach(listing.pinned, id: \.pinnedKey) { row in
+                    SessionLink(row: row, space: listing.space(of: row))
+                }
+            } header: {
+                SectionHead(title: "Pinned") {
+                    Image(systemName: "pin.fill").foregroundStyle(Palette.ink2)
+                }
+            }
+        }
+        if !unsent.isEmpty, !listing.isFiltered, filter == .all {
+            Section {
+                ForEach(unsent) { session in
+                    UnsentRow(session: session)
+                }
+            } header: {
+                SectionHead(title: "Unsent") {
+                    Image(systemName: "arrow.up.circle.fill").foregroundStyle(Palette.ink2)
+                }
+            }
+        }
+        if filter == .all, !listing.isFiltered {
+            let archived = TeamListing.teammates(model.work.archivedTeammates, in: home, choice: choice)
+            if !team.isEmpty || !archived.isEmpty {
+                TeamSection(count: team.count, spaceId: (team.first ?? archived.first)?.spaceId, archived: archived)
+            }
+        }
+        ForEach(filter == .all ? listing.sections : []) { section in
+            Section {
+                ForEach(section.rows) { row in
+                    SessionLink(row: row, space: listing.space(of: row))
+                }
+                if case .space(let space) = section.head, let footer = SpaceFooter(section, pages: pages) {
+                    SpaceFooterRow(footer: footer, spaceName: space.name)
+                }
+            } header: {
+                ListSectionHead(section: section, opensSpace: pages)
+            }
+        }
+    }
+}
+
+private struct HomeListIdentity: Hashable {
+    let choice: ProfileChoice
+    let work: Bool
+    let space: String?
+    let section: WorkSection?
+    let searching: Bool
+}
+
+private struct WorkRequest: Equatable {
+    let choice: ProfileChoice
+    let spaceId: String?
+    let section: WorkSection?
+    let generation: Int
 }
 
 /// The line under Home's title: the link's glyph in its tone, then the Mac and its state in words —
@@ -254,25 +357,6 @@ enum MacLine {
         }
         return Text("\(Text(Image(systemName: status.kind.glyph)).foregroundStyle(status.kind.tone.agentColor)) \(words)")
     }
-}
-
-/// More results than fit open at the best, nearest the field at the foot, each time the Mac sends new ones.
-private struct BestResultInView: ViewModifier {
-    let best: SearchHit.ID?
-
-    func body(content: Content) -> some View {
-        ScrollViewReader { proxy in
-            content.onChange(of: best, initial: true) {
-                if let best { proxy.scrollTo(best, anchor: .bottom) }
-            }
-        }
-    }
-}
-
-/// What makes one list another: a switch of profile or of style starts the new one at its top.
-private struct ListIdentity: Hashable {
-    let choice: ProfileChoice
-    let style: ListStyle
 }
 
 extension SessionRow {
@@ -299,7 +383,7 @@ enum RowState: Equatable {
     case subagentsWaiting(String)
 
     init?(_ row: SessionRow) {
-        if row.status != .waiting, let subagents = RowSubagents(row), subagents.waiting > 0 {
+        if row.status != .waiting, row.status != .error, let subagents = RowSubagents(row), subagents.waiting > 0 {
             self = .subagentsWaiting(subagents.words)
             return
         }
@@ -413,14 +497,6 @@ struct ListSectionHead: View {
     }
 }
 
-extension ListSection {
-    /// The section's head names the space of every row under it.
-    var namesSpace: Bool {
-        if case .space = head { return true }
-        return false
-    }
-}
-
 /// Under a space's rows, when the Mac holds more of its sessions: the way to all of them where the
 /// Mac pages them, else how many more it has. Nothing in a search, which lists only what matched.
 enum SpaceFooter: Equatable {
@@ -482,71 +558,9 @@ struct ElsewhereRow: View {
     }
 }
 
-/// The title opens the menu of profiles while the Mac has more than one; with one, or none it says,
-/// there is nothing to switch, and no chevron says otherwise. The whole title, its name and the line
-/// under it, is the control, at least 44 points tall: the name alone was 63 by 18 (the audit's HOME-08).
-/// The bar's own subtitle is only set without it, or the bar draws the line a second time under it.
-private struct ProfileSwitcher: ViewModifier {
-    let home: Home?
-    let choice: ProfileChoice
-    let subtitle: Text
-
-    func body(content: Content) -> some View {
-        if let home, let profiles = home.profilesToSwitch {
-            content.toolbar {
-                ToolbarItem(placement: .principal) {
-                    RealmMenu("Profiles", hint: "Shows another profile's sessions") {
-                        ProfileMenu(home: home, profiles: profiles, choice: choice)
-                    } label: {
-                        ProfileTitle(name: choice.title(in: home), subtitle: subtitle)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("profile-switcher")
-                }
-            }
-        } else {
-            content.navigationSubtitle(subtitle)
-        }
-    }
-}
-
-/// The bar's title as the switcher draws it: the profile's name with a chevron, the Mac's line under it,
-/// at the bar's own sizes. Like the bar's own title it keeps its size past the largest text size, and a
-/// long press shows it large.
-struct ProfileTitle: View {
-    let name: String
-    let subtitle: Text
-
-    var body: some View {
-        VStack(spacing: Spacing.two) {
-            HStack(spacing: 4) {
-                Text(name)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
-                Image(systemName: "chevron.down")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Palette.ink3)
-            }
-            subtitle
-                .font(.caption)
-                .foregroundStyle(Palette.ink2)
-        }
-        .lineLimit(1)
-        .padding(.horizontal, 12)
-        .frame(minWidth: 120, minHeight: 44)
-        .contentShape(Rectangle())
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name)
-        .accessibilityShowsLargeContentViewer {
-            Text(name)
-        }
-    }
-}
-
 /// The title's menu: the Mac's profiles in its order, each with its mark and what needs the person
 /// in it, then all of them at once. A profile with no spaces is listed and not offered, as on the Mac.
-private struct ProfileMenu: View {
+struct ProfileMenu: View {
     let home: Home
     let profiles: [Profile]
     let choice: ProfileChoice
@@ -681,24 +695,6 @@ extension Binding where Value: Equatable & Sendable {
     }
 }
 
-/// Home's search field, there only once the bar's Search asks for it, as Manus's is; closed, it clears
-/// what was typed and goes again.
-private struct SearchWhenAsked: ViewModifier {
-    @Binding var query: String
-    @Binding var searching: Bool
-
-    func body(content: Content) -> some View {
-        content.safeAreaBar(edge: .bottom) {
-            if searching {
-                SearchBar(prompt: "Search sessions", query: $query, focusesFirst: true) {
-                    query = ""
-                    searching = false
-                }
-            }
-        }
-    }
-}
-
 /// A search field at the foot, where iOS keeps its own, drawn on Realm's ground: the field on a card's
 /// capsule and the close beside it on a card's circle, both lifted as the composer is. The close shows
 /// while there is a search to end.
@@ -760,6 +756,7 @@ struct SessionLink: View {
     let row: SessionRow
     /// The row's space, where no section names it.
     let space: Space?
+    var workCard = false
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -767,15 +764,31 @@ struct SessionLink: View {
             // A lead whose sub-agent waits opens on that sub-agent's request, the way back to the lead.
             model.path.append(contentsOf: (RowSubagents(row)?.opens ?? [row.id]).map(Route.session))
         } label: {
-            SessionRowView(row: row, space: space)
-                .contentShape(Rectangle())
+            Group {
+                if workCard {
+                    WorkRow(row: row, space: space)
+                } else {
+                    SessionRowView(row: row, space: space)
+                }
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .listRowBackground(Color.clear)
-        // Manus's list rests on space between its rows, not lines.
-        .listRowSeparator(.hidden)
+        .modifier(SessionLinkInsets(workCard: workCard))
         .sessionRowActions(row)
         .accessibilityIdentifier("session-\(row.id)")
+    }
+}
+
+private struct SessionLinkInsets: ViewModifier {
+    let workCard: Bool
+
+    func body(content: Content) -> some View {
+        if workCard {
+            content.homeRow()
+        } else {
+            content.listRowBackground(Color.clear).listRowSeparator(.hidden)
+        }
     }
 }
 
@@ -1157,7 +1170,6 @@ struct NoResults: View {
     /// The Mac's search found nothing.
     static let macWords = "No session on your Mac has it in its title or its messages."
 
-    /// Home's reason, for the style it lists in; `pages` where a space's page lists the rest of its sessions.
     static func words(style: ListStyle, pages: Bool) -> String {
         let listed = style == .bySpace ? "each space's latest" : "the most recent"
         let rest = pages ? "Each space's page lists all of its sessions." : "The rest are on your Mac."
