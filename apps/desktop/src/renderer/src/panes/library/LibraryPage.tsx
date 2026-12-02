@@ -133,7 +133,17 @@ export function LibraryPage({ item, visible }: PaneProps) {
       ) : shown === "memory" ? (
         <MemoryLibrary spaceId={spaceId} rail={rail} source={memorySource} onSource={setMemorySource} />
       ) : takesFiles ? (
-        <LibraryFiles ref={files} spaceId={spaceId} visible={visible} onTab={pick} />
+        <LibraryFiles ref={files} spaceId={spaceId} visible={visible} onTab={pick} sectionSwitch={
+          <fieldset className="seg">
+            <legend className="visually-hidden">Library section</legend>
+            {LIBRARY_TABS.filter(({ id }) => id === "files" || id === "skills").map(({ id, label }) => (
+              <label key={id} className="seg-opt" data-selected={id === "files" || undefined}>
+                <input type="radio" name={`library-tab-${item.id}`} value={id} checked={id === "files"} onChange={() => pick(id)} />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+        } />
       ) : (
         <div className="page-body">
           <PageRail label="Library" title="Library">{rail}</PageRail>

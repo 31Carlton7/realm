@@ -29,7 +29,7 @@
 :where(:root:not([data-overlay-scrollbars])) :where(
   /* chrome and navigation. `.space-body` is NOT here — see the carve-out below. */
   .menu-list, .mention-list, .skill-picker-list, .mp-list, .ip-grid,
-  .palette-list, .spaces-list, .sheet, .onboarding-stage, .page-content, .settings-rail-lists, .sb-page-nav, .library-sidebar, .lib-scroll, .summary-scroll, .ql-view,
+  .palette-list, .spaces-list, .sheet, .onboarding-stage, .page-content, .settings-rail-lists, .sb-page-nav, .library-sidebar-filters, .summary-scroll, .ql-view,
   /* the transcript and everything it draws inside itself */
   .transcript, .meeting-feed, .md pre, .msg-error pre, .tool-well, .tool-panel-text, .tool-body pre, .permission-details pre, .app-view-request-well,
   .code-block, .code-body, .fd-file, .fd-body, .term-out, .md-scroll, .math-display, .ui-block-scroll, .ui-diagram,
@@ -90,8 +90,8 @@
    The bar is a 10px channel with nothing in it at rest — no track, and no thumb until the pointer
    is in the scroller, where it steps up to the mark. `:hover` has to be restated because the root's
    `scrollbar-color` step no longer reaches an element that has reclaimed the pseudo-elements. */
-:root:not([data-overlay-scrollbars]) [data-dissolve], :root:not([data-overlay-scrollbars]) [data-dissolve-x] { scrollbar-color: auto; scrollbar-width: auto; }
-:root:not([data-overlay-scrollbars]) [data-dissolve]::-webkit-scrollbar, :root:not([data-overlay-scrollbars]) [data-dissolve-x]::-webkit-scrollbar { width: 10px; height: 10px; }
+:root:not([data-overlay-scrollbars]) [data-dissolve], :root:not([data-overlay-scrollbars]) [data-dissolve-x] { --dissolve-scrollbar-size: 10px; scrollbar-color: auto; scrollbar-width: auto; }
+:root:not([data-overlay-scrollbars]) [data-dissolve]::-webkit-scrollbar, :root:not([data-overlay-scrollbars]) [data-dissolve-x]::-webkit-scrollbar { width: var(--dissolve-scrollbar-size); height: var(--dissolve-scrollbar-size); }
 :root:not([data-overlay-scrollbars]) [data-dissolve]::-webkit-scrollbar-track { background: transparent; margin-block: var(--fade-top-h, 40px) var(--fade-h, 68px); }
 :root:not([data-overlay-scrollbars]) [data-dissolve-x]::-webkit-scrollbar-track { background: transparent; margin-inline: var(--fade-w, 28px); }
 :root:not([data-overlay-scrollbars]) [data-dissolve]::-webkit-scrollbar-thumb, :root:not([data-overlay-scrollbars]) [data-dissolve-x]::-webkit-scrollbar-thumb {

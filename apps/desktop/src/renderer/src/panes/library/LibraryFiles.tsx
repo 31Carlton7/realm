@@ -1,5 +1,5 @@
 import { Icon } from "@realm/ui";
-import { useCallback, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
+import { useCallback, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { LIBRARY_FILE_KINDS, LIBRARY_PAGE_SIZE, LIBRARY_QUERY_MAX, LIBRARY_SORTS, libraryFilterKey, type LibraryAddResult, type LibraryBrowseEntry, type LibraryBrowseResult, type LibraryFilter, type LibrarySort, type Teammate } from "@realm/contracts";
 import { useApp, type LibraryTab } from "../../state/store";
 import { folderOffer, folderOfferText, nameList, offerCount } from "../../state/library-add";
@@ -7,7 +7,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { LIBRARY_KINDS, LibraryItem, LibrarySpaceTile } from "../../components/library-item/LibraryItem";
 import { Menu } from "../../components/Menu";
 import { PageRail } from "../../components/page-nav";
-import { useDissolve } from "../../components/ScrollFades";
+import { ScrollFades, useDissolve } from "../../components/ScrollFades";
 import { tileToward } from "../../components/walk-grid";
 
 /** The day a file landed, as a person asks about one. Groups the grid, the way a file browser does. */
@@ -62,7 +62,13 @@ function walkGrid(event: KeyboardEvent<HTMLElement>) {
 
 export type LibraryFilesHandle = { drop(files: File[]): void };
 
-export function LibraryFiles({ spaceId, visible, onTab, ref }: { spaceId: string; visible: boolean; onTab: (tab: LibraryTab) => void; ref?: Ref<LibraryFilesHandle> }) {
+export function LibraryFiles({ spaceId, visible, onTab, sectionSwitch, ref }: {
+  spaceId: string;
+  visible: boolean;
+  onTab: (tab: LibraryTab) => void;
+  sectionSwitch: ReactNode;
+  ref?: Ref<LibraryFilesHandle>;
+}) {
   const openLibrary = useApp((s) => s.openLibrary);
   const browseLibrary = useApp((s) => s.browseLibrary);
   const starLibraryFile = useApp((s) => s.starLibraryFile);
@@ -103,14 +109,13 @@ export function LibraryFiles({ spaceId, visible, onTab, ref }: { spaceId: string
   const sectionsButton = useRef<HTMLButtonElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
-  const scroller = useRef<HTMLDivElement>(null);
-  const sidebar = useRef<HTMLElement>(null);
+  const scroller = useRef<HTMLElement>(null);
+  const filtersNav = useRef<HTMLElement>(null);
   const focusNext = useRef<string | null>(null);
   const activeRequest = useRef(0);
   const showing = useRef(0);
   showing.current = entries.length;
   useDissolve(scroller);
-  useDissolve(sidebar);
 
   const visit = useRef<{ profileId: string; opened: ReturnType<typeof openLibrary> } | null>(null);
   const previousParams = useRef(params);
@@ -278,27 +283,33 @@ export function LibraryFiles({ spaceId, visible, onTab, ref }: { spaceId: string
   return (
     <div className="library-body">
       <PageRail label="Library">
-        <nav ref={sidebar} className="library-sidebar" aria-label="Library filters">
-          <div className="library-sidebar-head"><span className="lib-glyph"><Icon name="libraryBook" size={16} /></span>Library
+        <div className="library-sidebar">
+          <header className="library-sidebar-head">
+            <span className="lib-glyph"><Icon name="libraryBook" size={16} /></span>
+            <h2>Library</h2>
             <button ref={sectionsButton} type="button" className="more" aria-label="Library sections"
               aria-haspopup="menu" aria-expanded={sectionsOpen} onClick={() => setSectionsOpen(!sectionsOpen)}>
               <Icon name="more" size={16} />
             </button>
-          </div>
+          </header>
           {sectionsOpen && <Menu label="Library sections" align="right" anchorRef={sectionsButton} onClose={() => setSectionsOpen(false)}
             items={[{ label: "Saved", onSelect: () => onTab("saved") }, { label: "Skills", onSelect: () => onTab("skills") },
               { label: "Memory", onSelect: () => onTab("memory") }]} />}
-          {QUICK_FILTERS.map(({ by, label, icon }) => row({ by }, label, <Icon name={icon} size={16} />))}
-          <div className="sb-label">Kinds</div>
-          {FILTER_KINDS.map((kind) => row({ by: "kind", kind }, LIBRARY_KINDS[kind].label, <Icon name={LIBRARY_KINDS[kind].icon} size={16} />))}
-          <div className="sb-label">Spaces</div>
-          {spaces.map((profileSpace) => row({ by: "space", spaceId: profileSpace.id }, profileSpace.name, <LibrarySpaceTile space={profileSpace} />))}
-        </nav>
+          <nav ref={filtersNav} className="library-sidebar-filters" aria-label="Library filters">
+            {QUICK_FILTERS.map(({ by, label, icon }) => row({ by }, label, <Icon name={icon} size={16} />))}
+            <div className="sb-label">Kinds</div>
+            {FILTER_KINDS.map((kind) => row({ by: "kind", kind }, LIBRARY_KINDS[kind].label, <Icon name={LIBRARY_KINDS[kind].icon} size={16} />))}
+            <div className="sb-label">Spaces</div>
+            {spaces.map((profileSpace) => row({ by: "space", spaceId: profileSpace.id }, profileSpace.name, <LibrarySpaceTile space={profileSpace} />))}
+            <ScrollFades scroller={filtersNav} />
+          </nav>
+        </div>
       </PageRail>
-      <main className="libpage library-items">
-        <header className="lp-head">
+      <main className="libpage library-items page-content" ref={scroller} data-wide>
+        <header className="lp-head page-head">
           <div><h1>{title}</h1><div className="lede">{lede}</div></div>
           <div className="end">
+            {sectionSwitch}
             <button type="button" className="library-add" onClick={addFromPicker} disabled={adding} aria-busy={adding || undefined}
               title="Add files from this Mac to the Library. Realm keeps its own copy of each.">
               <Icon name="add" size={16} />Add files
@@ -345,7 +356,7 @@ export function LibraryFiles({ spaceId, visible, onTab, ref }: { spaceId: string
             </div>
           </div>
         )}
-        <div className="lib-scroll" ref={scroller} aria-busy={waiting}>
+        <div className="lib-scroll" aria-busy={waiting}>
           {!waiting && !entries.length && (
             (counts.recents ?? 0) === 0 && !search.trim() ? (
               <EmptyState icon="artifact" title="No files yet">
