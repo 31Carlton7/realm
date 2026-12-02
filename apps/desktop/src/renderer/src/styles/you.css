@@ -12,7 +12,7 @@
 /* A neutral disc, not the accent: it stands for a picture nobody has chosen yet, and a coloured one
    would be a claim about the person. The ink is the row's own, a step up, so it reads on the rail's
    chrome and in a menu alike. */
-.avatar-placeholder { background: color-mix(in srgb, var(--rl-text-dim) 26%, transparent); color: var(--rl-text-bright); user-select: none; }
+.avatar-placeholder { background: color-mix(in srgb, var(--ink-2) 26%, transparent); color: var(--ink); user-select: none; }
 /* The edge every picture in the app gets (`.md img`): white at low alpha on dark, black on light. */
 img.avatar { outline: 1px solid var(--picture-outline); outline-offset: -1px; }
 /* Centred rather than on the title's baseline: the face is a picture, and a picture sat on a text

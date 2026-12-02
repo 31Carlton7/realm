@@ -242,6 +242,12 @@ function Figures({ data }: { data: UsageSummary }) {
   );
 }
 
+function engineColour(dimension: UsageDimension, key: string, muted = false): string | undefined {
+  if (dimension === "agent" && (key === "claude" || key === "codex")) {
+    return `var(--${key}${muted ? "-2" : ""})`;
+  }
+}
+
 function UsageBody({ data, metric, dimension, setDimension, onSaveBudget }: {
   data: UsageSummary;
   metric: Metric;
@@ -254,6 +260,7 @@ function UsageBody({ data, metric, dimension, setDimension, onSaveBudget }: {
   const format = metric === "cost" ? formatUsd : formatTokens;
   const series = rows.map((r) => ({
     key: r.key, label: r.label, colorIndex: r.colorIndex,
+    color: engineColour(dimension, r.key), fill: engineColour(dimension, r.key, true),
     values: r.buckets.map((b) => (metric === "cost" ? b.costUsd : b.tokens)),
   }));
   const noun = metric === "cost" ? "Spend" : "Tokens";
@@ -287,7 +294,7 @@ function UsageBody({ data, metric, dimension, setDimension, onSaveBudget }: {
           </header>
           <BreakdownBars label={`${DIMENSION_LABEL[dimension]} breakdown`}
             rows={[...rows].sort((a, b) => value(b.totals) - value(a.totals)).map((r) => ({
-              key: r.key, label: r.label, colorIndex: r.colorIndex,
+              key: r.key, label: r.label, colorIndex: r.colorIndex, color: engineColour(dimension, r.key),
               value: r.totals.sessions > 0 && r.totals.unmeasuredSessions === r.totals.sessions ? null : value(r.totals),
               caption: `${r.totals.sessions} session${r.totals.sessions === 1 ? "" : "s"}`,
             }))} format={format} />
@@ -333,7 +340,7 @@ function BreakdownTable({ rows, dimension }: { rows: UsageSummary["breakdowns"][
       <tbody>
         {[...rows].sort((a, b) => b.totals.costUsd - a.totals.costUsd).map((r) => (
           <tr key={r.key}>
-            <th scope="row"><span className="usage-swatch" style={{ background: seriesColor(r.colorIndex) }} />{r.label}</th>
+            <th scope="row"><span className="usage-swatch" style={{ background: engineColour(dimension, r.key) ?? seriesColor(r.colorIndex) }} />{r.label}</th>
             <td>{r.totals.unmeasuredSessions === r.totals.sessions ? <span className="muted">not reported</span> : formatUsd(r.totals.costUsd)}</td>
             <td>{basisWord(r.totals)}</td>
             <td>{totalTokens(r.totals) > 0 ? formatTokens(totalTokens(r.totals)) : <span className="muted">—</span>}</td>

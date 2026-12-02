@@ -339,8 +339,8 @@ function chatInks(pane: Element): { inks: Rgb[]; links: Rgb[] } {
   probe.hidden = true;
   pane.appendChild(probe);
   const ink = (v: string) => { probe.style.color = `var(${v})`; return resolveColor(getComputedStyle(probe).color); };
-  const link = getComputedStyle(pane).getPropertyValue("--chat-link").trim() ? "--chat-link" : "--rl-accent";
-  const out = { inks: ["--ink", "--rl-text-dim"].map(ink), links: [ink(link)] };
+  const link = getComputedStyle(pane).getPropertyValue("--chat-link").trim() ? "--chat-link" : "--accent";
+  const out = { inks: ["--ink", "--ink-2"].map(ink), links: [ink(link)] };
   probe.remove();
   return out;
 }

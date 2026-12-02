@@ -13,9 +13,9 @@
    A glide IS a change, on the drag rung — quick enough that typing never waits on it. Reduce motion
    holds every caret still (`data-caret-still`); Low power keeps the plain blink and stops the rest
    (below); a window nobody is typing in shows no drawn caret at all, as it shows none of the platform's. */
-:root { --caret: var(--rl-accent); --caret-ink: var(--rl-accent-contrast); --caret-tempo: 1s;
+:root { --caret: var(--accent); --caret-ink: var(--on-accent); --caret-tempo: 1s;
   --caret-motion: none; --caret-motion-x: none; --caret-block: none; --caret-blinks: 10; }
-:root[data-caret-colour="text"] { --caret: var(--rl-text-bright); --caret-ink: var(--rl-panel); }
+:root[data-caret-colour="text"] { --caret: var(--ink); --caret-ink: var(--canvas); }
 /* `-x` is an underline's: it expands across, where a bar and a block expand up and down. `block` is a
    terminal's block, which xterm draws and which goes out by its colours rather than its opacity.
    Every motion runs about ten seconds after the caret last moved, then the caret stands solid — ten
@@ -100,7 +100,7 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
    (`data-caret-program`, terminal-hub.ts) the refinements stand down and what it asked for is drawn
    plainly. A blinking cursor moves as the caret does, or blinks plainly where the caret is Solid. */
 /* The text's ink, in a terminal, is the terminal's own (terminal-palette.ts, on the host as `--term-fg`). */
-:root[data-caret-colour="text"] .terminal-host[data-caret] { --caret: var(--term-fg, var(--rl-text-bright)); }
+:root[data-caret-colour="text"] .terminal-host[data-caret] { --caret: var(--term-fg, var(--ink)); }
 .terminal-host[data-caret] .xterm .xterm-rows.xterm-focus .xterm-cursor:is(.xterm-cursor-bar, .xterm-cursor-underline) {
   position: relative; z-index: var(--z-local-base); box-shadow: none !important; border-bottom-style: none !important; animation: none !important; }
 .terminal-host[data-caret] .xterm .xterm-rows.xterm-focus .xterm-cursor:is(.xterm-cursor-bar, .xterm-cursor-underline)::before {
@@ -147,15 +147,15 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
    before a letter, in the face the shape will stand in: the UI face, or a terminal's code face. */
 .caret-shapes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; margin: 0; padding: 0; border: 0; }
 .caret-shape { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); }
-.caret-shape:hover { background: var(--rl-hover); }
-.caret-shape[data-selected] { background: var(--rl-hover); box-shadow: var(--shadow-selection-inset); }
+.caret-shape:hover { background: var(--fill-2); }
+.caret-shape[data-selected] { background: var(--fill-2); box-shadow: var(--shadow-selection-inset); }
 .caret-shape input { position: absolute; opacity: 0; pointer-events: none; }
 .caret-shape:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: 2px; }
-.caret-sample { font: var(--fw-medium) 15px/20px var(--font-ui); color: var(--rl-text-dim); white-space: pre; }
+.caret-sample { font: var(--fw-medium) 15px/20px var(--font-ui); color: var(--ink-2); white-space: pre; }
 .caret-shapes[data-mono] .caret-sample { font: 13px/20px var(--font-mono); }
 /* Untracked, as every surface in the code face is (the list at the top of this sheet says why). */
 .caret-shapes[data-mono] .caret-sample { letter-spacing: normal; }
-.caret-shape[data-selected] .caret-sample { color: var(--rl-text-bright); }
+.caret-shape[data-selected] .caret-sample { color: var(--ink); }
 .caret-sample-at { position: relative; border-radius: var(--r-xs); }
 .caret-sample-at:is([data-shape^="line"], [data-shape="pill"], [data-shape="beam"], [data-shape^="underline"])::before {
   content: ""; position: absolute; background: var(--caret); }
@@ -170,6 +170,6 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
 .caret-sample-at[data-shape="block-outline"] { box-shadow: var(--shadow-caret); }
 /* The preview, in the prompter's own type, so the caret is tried where it is most often seen. */
 .caret-preview { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 10px 12px; resize: none;
-  border: var(--hairline-w) solid var(--rl-line); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--field); color: var(--rl-text-bright);
+  border: var(--hairline-w) solid var(--line); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-2); color: var(--ink);
   font: var(--fw-medium) 15px/1.55 var(--font-ui); }
 .caret-preview:focus { outline: none; box-shadow: var(--ring-focus); }

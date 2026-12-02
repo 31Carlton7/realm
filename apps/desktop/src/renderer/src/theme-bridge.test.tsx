@@ -1,14 +1,23 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { ThemeBridge } from "./App";
 import { TerminalHub, setTerminalHubForTests, type HubTransport, type TerminalLike } from "./panes/terminal-hub";
 import { StoreContext, createAppStore } from "./state/store";
 import { fakeApi } from "./state/store.test-fakes";
+import { setBrowserBridgesForTests } from "./panes/browser/browser-client";
+import { fakeBrowserBridges } from "./panes/browser/browser-bridges.test-fakes";
 
 /* xterm takes its colours when a terminal is made, so a terminal already open would keep the face it
    was opened in: white ink, after a switch to the light face, on a ground that is now near-white.
    THE mutants are the push never happening, and it keying off the preference rather than the face. */
-afterEach(() => { cleanup(); setTerminalHubForTests(null); vi.unstubAllGlobals(); document.documentElement.removeAttribute("data-mode"); });
+beforeEach(() => setBrowserBridgesForTests(fakeBrowserBridges()));
+afterEach(() => {
+  cleanup();
+  setTerminalHubForTests(null);
+  setBrowserBridgesForTests(null);
+  vi.unstubAllGlobals();
+  document.documentElement.removeAttribute("data-mode");
+});
 
 /** A hub holding one open terminal, whose live options the bridge writes into. */
 function openTerminal(): TerminalLike {

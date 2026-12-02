@@ -8,7 +8,7 @@ import { DEFAULT_GROUND_ALPHA, GROUND_ALPHA_RANGE, clampGroundAlpha } from "./th
  *  semantic colours and shadows are the Beautiful UI token set, static CSS in the renderer
  *  (theme/tokens.css + the styles.css bridge, pinned by styles.test.ts there). This module now owns
  *  exactly two things, and these tests cover exactly those: the contrast-clamped space colour, and
- *  the runtime application of `--rl-space` + `data-mode`. The old pins on `#1a1a1a` panels and
+ *  the runtime application of `--space-identity` + `data-mode`. The old pins on `#1a1a1a` panels and
  *  `#f2f2f2` ink asserted values this module no longer produces. */
 
 describe("hex/hsl roundtrip", () => {
@@ -43,9 +43,9 @@ describe("spaceColor (the one identity pixel, clamp rules unchanged from spec 20
  *  hand-tuned static CSS, so the default has to write none of it; the font tokens' static values ARE
  *  the bundled stacks, so writing them back is a no-op and there is nothing to preserve by staying
  *  silent. */
-const BASE_PROPS = ["--ground-alpha", "--pane-alpha", "--rl-space", ...FONT_VARS].sort();
+const BASE_PROPS = ["--ground-alpha", "--pane-alpha", "--space-identity", ...FONT_VARS].sort();
 
-describe("applyTheme (runtime writes: --rl-space, the fonts, the two attributes, and a custom theme's palette)", () => {
+describe("applyTheme (runtime writes: --space-identity, the fonts, the two attributes, and a custom theme's palette)", () => {
   const fakeRoot = () => {
     const props: Record<string, string> = {};
     const root = {
@@ -58,11 +58,11 @@ describe("applyTheme (runtime writes: --rl-space, the fonts, the two attributes,
     return { root, props, dataset: (root as unknown as { dataset: Record<string, string> }).dataset };
   };
 
-  it("writes the clamped space colour to --rl-space and stamps data-mode", () => {
+  it("writes the clamped space colour to --space-identity and stamps data-mode", () => {
     for (const mode of ["dark", "light"] as const) {
       const { root, props, dataset } = fakeRoot();
       applyTheme({ space: "#3ddc97", mode: mode, theme: "realm" }, root);
-      expect(props["--rl-space"]).toBe(spaceColor("#3ddc97", mode));
+      expect(props["--space-identity"]).toBe(spaceColor("#3ddc97", mode));
       expect(dataset.mode).toBe(mode);
     }
   });
@@ -80,11 +80,22 @@ describe("applyTheme (runtime writes: --rl-space, the fonts, the two attributes,
   it("a custom theme writes its whole palette inline, and returning to the default clears every one", () => {
     const { root, props } = fakeRoot();
     applyTheme({ space: "#7c6cff", mode: "dark", theme: "one" }, root);
-    for (const name of THEME_VARS) expect(props[name], name).toMatch(/^oklch\(/);
+    for (const name of THEME_VARS) expect(props[name], name).toBeTruthy();
     applyTheme({ space: "#7c6cff", mode: "dark", theme: "realm" }, root);
     // THE stale-palette mutant: drop the removeProperty branch and this keeps One Dark's inline
     // values, which beat both token blocks in tokens.css — the app would be stuck on the last theme
     // chosen with no way back short of a reload.
+    expect(Object.keys(props).sort()).toEqual(BASE_PROPS);
+  });
+
+  it("adjusts the ink overlays in Realm and removes the overrides when the slider resets", () => {
+    const { root, props } = fakeRoot();
+    const apply = (contrast: number) => applyTheme({ space: "#7c6cff", mode: "dark", contrast }, root);
+    apply(100);
+    expect(props["--fill-3"]).toMatch(/ \/ 0\.154\)$/);
+    expect(props["--line-strong"]).toMatch(/ \/ 0\.205\)$/);
+    expect(props["--page"]).toBeUndefined();
+    apply(60);
     expect(Object.keys(props).sort()).toEqual(BASE_PROPS);
   });
 

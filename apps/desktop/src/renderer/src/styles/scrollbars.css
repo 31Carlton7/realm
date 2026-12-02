@@ -25,7 +25,7 @@
    track were all already coming from the line above them. */
 :root[data-overlay-scrollbars] { scrollbar-color: color-mix(in oklab, var(--ink-3) 75%, transparent) transparent; }
 :root:not([data-overlay-scrollbars]) * { scrollbar-color: transparent transparent; }
-:root:not([data-overlay-scrollbars]) *:hover { scrollbar-color: var(--mark-strong) transparent; }
+:root:not([data-overlay-scrollbars]) *:hover { scrollbar-color: var(--line-strong) transparent; }
 :where(:root:not([data-overlay-scrollbars])) :where(
   /* chrome and navigation. `.space-body` is NOT here — see the carve-out below. */
   .menu-list, .mention-list, .skill-picker-list, .mp-list, .ip-grid,
@@ -97,7 +97,7 @@
 :root:not([data-overlay-scrollbars]) [data-dissolve]::-webkit-scrollbar-thumb, :root:not([data-overlay-scrollbars]) [data-dissolve-x]::-webkit-scrollbar-thumb {
   background: transparent; border-radius: var(--r-pill); corner-shape: round; border: 3px solid transparent; background-clip: content-box; }
 :root:not([data-overlay-scrollbars]) [data-dissolve]:hover::-webkit-scrollbar-thumb, :root:not([data-overlay-scrollbars]) [data-dissolve-x]:hover::-webkit-scrollbar-thumb {
-  background: var(--mark-strong); background-clip: content-box; }
+  background: var(--line-strong); background-clip: content-box; }
 /* Where a vertical and a horizontal bar meet. The pseudo-elements own the whole scrollbar once they
    are in use, corner included, and an unstated corner paints opaque white — the square at the foot
    of a transcript that scrolled both ways. */
@@ -130,7 +130,7 @@
 :root:not([data-overlay-scrollbars]) .space-body:hover::-webkit-scrollbar-thumb,
 :root:not([data-overlay-scrollbars]) .sb-page-nav:hover::-webkit-scrollbar-thumb,
 :root:not([data-overlay-scrollbars]) .sb-page-nav > .sched-col > .sched-col-body:hover::-webkit-scrollbar-thumb,
-:root:not([data-overlay-scrollbars]) .sb-page-nav > .cr-col > .cr-col-body:hover::-webkit-scrollbar-thumb { background: var(--mark-strong); background-clip: content-box; }
+:root:not([data-overlay-scrollbars]) .sb-page-nav > .cr-col > .cr-col-body:hover::-webkit-scrollbar-thumb { background: var(--line-strong); background-clip: content-box; }
 :root:not([data-overlay-scrollbars]) .space-body::-webkit-scrollbar-corner,
 :root:not([data-overlay-scrollbars]) .sb-page-nav::-webkit-scrollbar-corner,
 :root:not([data-overlay-scrollbars]) .sb-page-nav > .sched-col > .sched-col-body::-webkit-scrollbar-corner,
@@ -163,7 +163,7 @@
 :root:not([data-overlay-scrollbars]) .mp-list[data-dissolve]::-webkit-scrollbar-thumb,
 :root:not([data-overlay-scrollbars]) .mention-list[data-dissolve]::-webkit-scrollbar-thumb, :root:not([data-overlay-scrollbars]) .skill-picker-list[data-dissolve]::-webkit-scrollbar-thumb { background: transparent; }
 :root:not([data-overlay-scrollbars]) .mp-list[data-dissolve][data-scrolling]::-webkit-scrollbar-thumb,
-:root:not([data-overlay-scrollbars]) .mention-list[data-dissolve][data-scrolling]::-webkit-scrollbar-thumb, :root:not([data-overlay-scrollbars]) .skill-picker-list[data-dissolve][data-scrolling]::-webkit-scrollbar-thumb { background: var(--mark); }
+:root:not([data-overlay-scrollbars]) .mention-list[data-dissolve][data-scrolling]::-webkit-scrollbar-thumb, :root:not([data-overlay-scrollbars]) .skill-picker-list[data-dissolve][data-scrolling]::-webkit-scrollbar-thumb { background: var(--fill-3); }
 /* The composer's own textarea is not in this list, and cannot be: `scrollbar-width: none` there is
    permanent, not a resting state, because a classic scrollbar reserves gutter width the moment
    content overflows regardless of thumb colour — which would misalign the highlight mirror's wrapped

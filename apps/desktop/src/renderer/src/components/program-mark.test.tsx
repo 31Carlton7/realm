@@ -54,7 +54,7 @@ describe("a program's mark", () => {
   it("puts an agent on a tile in its vendor's colour, or near-black where the vendor names none", () => {
     const { container } = render(<><ProgramMark program={claude} size={14} /><ProgramMark program={fx} size={14} /></>);
     const [coral, ink] = container.querySelectorAll<HTMLElement>(".program-tile");
-    expect(coral!.style.getPropertyValue("--program-tile")).toBe("#D97757");
+    expect(coral!.style.getPropertyValue("--program-tile")).toBe("var(--claude)");
     expect(coral!.querySelector("[data-brand='claude']")).not.toBeNull();
     expect(ink).toHaveAttribute("data-ink");
     expect(ink!.querySelector("[data-brand='fx']")).not.toBeNull();

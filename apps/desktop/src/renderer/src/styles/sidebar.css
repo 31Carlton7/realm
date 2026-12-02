@@ -81,7 +81,7 @@
    so the app's one boundary is still one hairline wide until you reach for it. */
 .sb-resize::after {
   content: ""; position: absolute; inset-block: 0; inset-inline-end: 0; width: 3px;
-  background: var(--rl-accent); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
+  background: var(--accent); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
 .sb-resize:hover::after, .sb-resize[data-resizing]::after, .sb-resize:focus-visible::after { opacity: 1; }
 /* The global focus ring would draw a 2px rectangle around an 8px-wide strip that paints nothing —
    a box around empty space, in a place where the thing being operated on is the column beside it.
@@ -117,8 +117,8 @@
    From the rim down: the head row above it is the frame's one strip across the window (below), and
    a line through the strip is chrome ruled off from more chrome. Folded, the line beside the rail is
    the rim's instead (`.main::after`). */
-.app > .main { border-left: var(--hairline-w) solid var(--rl-line);
-  border-image: linear-gradient(transparent var(--frame-top), var(--rl-line) 0) 0 0 0 1; }
+.app > .main { border-left: var(--hairline-w) solid var(--line);
+  border-image: linear-gradient(transparent var(--frame-top), var(--line) 0) 0 0 0 1; }
 .app[data-sidebar-folded] > .main { border-image: none; border-left-color: transparent; }
 
 /* ── The window's frame ───────────────────────────────────────────────────────────────────────────
@@ -133,14 +133,13 @@
    measured off its window, the chrome at 60 and its sheet at 47, the rim at 65. A corner's outside
    is tinted by a quarter-disc (`radial-gradient`) rather than by rounding a sheet itself, because
    the sheets are several elements and the one whose box reaches the corner changes with the layout. */
-:root { --chrome-tint: var(--overlay-lighten-200); --frame-r: var(--r-frame); --frame-top: 40px; }
-:root[data-mode="light"] { --chrome-tint: var(--overlay-darken-200); }
+:root { --chrome-tint: var(--fill-2); --frame-r: var(--r-frame); --frame-top: 40px; }
 .app-rail { background: linear-gradient(var(--chrome-tint), var(--chrome-tint)), var(--sidebar-ground); }
 /* The column's rim and corner are the COLUMN's, which does not slide: it closes from its right edge,
    so the sheet's corner stays where it always is, at the rail, until the column has gone. */
 .sidebar::before { content: ""; position: absolute; z-index: var(--z-local-overlay); pointer-events: none;
-  top: var(--frame-top); left: 0; right: 0; bottom: 0; border-top: var(--hairline-w) solid var(--rl-line-strong);
-  border-left: var(--hairline-w) solid var(--rl-line-strong); border-top-left-radius: var(--frame-r); corner-shape: var(--corner-frame); }
+  top: var(--frame-top); left: 0; right: 0; bottom: 0; border-top: var(--hairline-w) solid var(--line-strong);
+  border-left: var(--hairline-w) solid var(--line-strong); border-top-left-radius: var(--frame-r); corner-shape: var(--corner-frame); }
 .sidebar::after { content: ""; position: absolute; z-index: var(--z-local-overlay); pointer-events: none; top: var(--frame-top); left: 0;
   width: var(--frame-r); height: var(--frame-r);
   background: radial-gradient(circle at 100% 100%, transparent calc(var(--frame-r) - 0.5px), var(--chrome-tint) var(--frame-r)); }
@@ -170,8 +169,8 @@
    on from the sidebar's own and turns down at the window's right edge; folded, it comes down the left
    edge beside the rail and rounds that corner too, where the sidebar's rim was. */
 .main::after { content: ""; position: absolute; z-index: var(--z-page); pointer-events: none; inset: var(--frame-top) 0 0 0;
-  border-top: var(--hairline-w) solid var(--rl-line-strong); border-top-right-radius: var(--frame-r); corner-shape: var(--corner-frame); }
-.app[data-sidebar-folded] > .main::after { border-left: var(--hairline-w) solid var(--rl-line-strong); border-top-left-radius: var(--frame-r); corner-shape: var(--corner-frame); }
+  border-top: var(--hairline-w) solid var(--line-strong); border-top-right-radius: var(--frame-r); corner-shape: var(--corner-frame); }
+.app[data-sidebar-folded] > .main::after { border-left: var(--hairline-w) solid var(--line-strong); border-top-left-radius: var(--frame-r); corner-shape: var(--corner-frame); }
 /* The pane in each rounded corner rounds its content to it, so a picture or a page reaching the
    corner does not square it off. `clip` rather than `hidden`: no scroll container for a
    scrollIntoView to move. A native view still draws square there, over everything. */
@@ -222,12 +221,12 @@
 .sb-space-head { flex: 0 1 auto; min-width: 0; margin: 0; display: flex; }
 .sb-space-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px;
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
-button.sb-space-open:hover { background: var(--rl-hover); }
+button.sb-space-open:hover { background: var(--fill-2); }
 .sb-space-name { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 14px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
+  font-size: 14px; font-weight: var(--fw-title); color: var(--ink); }
 span.sb-space-open { flex: 1; }
 input.sb-space-name { flex: 1; }
-.item-act.sb-space-more { margin-left: auto; color: var(--rl-text-faint); }
+.item-act.sb-space-more { margin-left: auto; color: var(--ink-3); }
 .sb-profile-mark { flex: none; display: grid; place-items: center; }
 .sb-header-actions { flex: none; margin-left: auto; display: flex; align-items: center; gap: 2px; }
 .sb-header .icon-btn[data-dragging] { opacity: .45; }
@@ -245,8 +244,8 @@ input.sb-space-name { flex: 1; }
 .sb-page { flex: 1; min-height: 0; display: flex; flex-direction: column; --fade-h: 44px; --fade-top-h: 12px; }
 .sb-page-head { flex: none; display: flex; align-items: center; padding: var(--col-head-top) 16px 0; }
 .sb-page-back { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px;
-  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: 14px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
-.sb-page-back:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: 14px; font-weight: var(--fw-medium); color: var(--ink-2); }
+.sb-page-back:hover { background: var(--fill-2); color: var(--ink); }
 /* `no-drag` for the whole slot: the column is a window-drag region, and a rail's rows are LABELS,
    which the button-and-input opt-out above does not reach — a click on one would move the window. */
 /* The first thing in it — the search, or a section — the step under Back, or under the page's name,
@@ -257,9 +256,9 @@ input.sb-space-name { flex: 1; }
 .sb-page-nav .page-rail { width: auto; align-self: stretch; }
 .sb-page-nav .page-rail:has(.page-rail-list), .sb-page-nav .settings-rail-lists { gap: 4px; }
 .sb-page-nav .page-rail .settings-tab { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 5px 8px;
-  font-size: 14px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
-.sb-page-nav .page-rail .settings-tab:hover { color: var(--rl-text-dim); }
-.sb-page-nav .page-rail .settings-tab[data-selected] { background: var(--rl-active); color: var(--rl-text-bright); }
+  font-size: 14px; font-weight: var(--fw-medium); color: var(--ink-2); }
+.sb-page-nav .page-rail .settings-tab:hover { color: var(--ink-2); }
+.sb-page-nav .page-rail .settings-tab[data-selected] { background: var(--fill-3); color: var(--ink); }
 .sb-page-nav .page-rail-head { padding: 12px 8px 4px; font-size: 12px; }
 /* Settings keeps its search where it is while the pages scroll under it, as it does in the page. */
 .sb-page-nav:has(.settings-rail) { overflow: hidden; }
@@ -281,14 +280,14 @@ input.sb-space-name { flex: 1; }
 .sb-page-head:has(> .sb-page-title), .sb-page-nav > :is(.sched-col, .cr-col) > :is(.sched-col-head, .cr-col-head) {
   padding: var(--col-head-top) 12px 0 24px; }
 .sched-col-title, .cr-col-title, .sb-page-title { flex: 1; min-width: 0; margin: 0; font-size: 18px; line-height: 30px;
-  font-weight: var(--fw-title); color: var(--rl-text-bright); }
+  font-weight: var(--fw-title); color: var(--ink); }
 /* The list's head (SidebarLens): what the list is showing, in the column's section-label voice — the
    sentence-case caption "Pinned" and the day headings wear — and at its far end the switch to the other
    reading, a plain icon button lit while the activity is up. A caption row rather than a control row:
    the switch is the one thing in it that answers the pointer. */
 .sb-lens { display: flex; align-items: center; min-height: 28px; padding-left: 8px; margin-top: 8px; }
 .sb-lens:first-child { margin-top: 0; }
-.sb-lens-title { flex: 1; min-width: 0; font-size: 13px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+.sb-lens-title { flex: 1; min-width: 0; font-size: 13px; font-weight: var(--fw-medium); color: var(--ink-2); }
 /* What needs you: rows in the column's own anatomy, and under a waiting row the session's own request
    card, at the column's full width — a card squeezed under an indent wraps every option. */
 .sb-needs, .sb-pinned, .sb-sessions { display: flex; flex-direction: column; }
@@ -299,12 +298,12 @@ input.sb-space-name { flex: 1; }
 .sb-mate { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100px; padding: 4px 0;
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 .sb-mate-tile { position: relative; display: grid; place-items: center; width: 40px; height: 40px;
-  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--rl-hover); }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-2); }
 .sb-mate-state { position: absolute; top: -3px; right: -3px; }
 .sb-mate-state.status-dot { width: 8px; height: 8px; box-shadow: var(--shadow-badge-cutout); }
 .sb-mate-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 12px; color: var(--rl-text-dim); }
-.sb-mate[data-unread] .sb-mate-name { color: var(--rl-text-bright); font-weight: var(--fw-title); }
+  font-size: 12px; color: var(--ink-2); }
+.sb-mate[data-unread] .sb-mate-name { color: var(--ink); font-weight: var(--fw-title); }
 /* Whichever of them heads the list sits close under the head row; the scroller's own top padding is
    the gap. */
 .sb-needs > .group-label, .sb-pinned:first-child > .group-label { padding-top: 4px; }
@@ -409,16 +408,16 @@ input.sb-space-name { flex: 1; }
 .app[data-sidebar-cut] > .window-lead > .icon-btn { animation: none; }
 .rail-nav { display: flex; gap: 2px; }
 .rail-nav-btn { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
-  color: var(--rl-text-faint); }
-.rail-nav-btn:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-text-bright); }
+  color: var(--ink-3); }
+.rail-nav-btn:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); }
 .rail-group, .rail-foot { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 /* The foot sits at the bottom of the column however tall the window is. */
 .rail-foot { margin-top: auto; }
 .rail-btn { position: relative; overflow: visible; display: grid; place-items: center; width: var(--rail-btn); height: var(--rail-btn);
-  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); color: var(--rl-text-dim); }
-.rail-btn:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); color: var(--ink-2); }
+.rail-btn:hover { background: var(--fill-2); color: var(--ink); }
 /* Lit while its page is up — one rung past hover, so on always reads as more than under the pointer. */
-.rail-btn[aria-pressed="true"] { background: var(--rl-active); color: var(--rl-text-bright); }
+.rail-btn[aria-pressed="true"] { background: var(--fill-3); color: var(--ink); }
 /* The glyph is what a count hangs off: the badge overhangs the glyph's shoulder, not the button's —
    its centre near the glyph's corner, so the glyph under it is still the glyph it is. */
 .rail-glyph { position: relative; display: grid; place-items: center; }
@@ -432,9 +431,9 @@ input.sb-space-name { flex: 1; }
 .rail-divider { flex: none; width: 20px; height: 1px; margin-bottom: 2px; background: var(--line-strong); }
 .rail-space, .rail-new-space { flex: none; }
 .rail-space-tile { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
-  color: var(--rl-text-dim); background: color-mix(in srgb, currentColor var(--space-tile-tint), transparent); }
+  color: var(--ink-2); background: color-mix(in srgb, currentColor var(--space-tile-tint), transparent); }
 .rail-space[aria-pressed="true"]::before { content: ""; position: absolute; left: -8px; top: 8px; bottom: 8px; width: 3px;
-  border-radius: 0 var(--r-xs) var(--r-xs) 0; background: var(--rl-text-bright); }
+  border-radius: 0 var(--r-xs) var(--r-xs) 0; background: var(--ink); }
 .rail-space[data-drag-over] { box-shadow: var(--shadow-drop-top); }
 /* Another profile has something waiting: the one amber dot, at the avatar's shoulder, ringed in the
    rail's ground so it reads off the picture under it. */
@@ -446,20 +445,20 @@ input.sb-space-name { flex: 1; }
    is a fill, not a size). While it downloads there is nothing to press, so it takes no hover; its
    share runs round the disc instead: a conic fill on a box a few px wider, masked to a 2px band, the
    rail's own progress track under the accent's run. */
-.rail-update, .rail-update:hover { color: var(--rl-accent-contrast); }
+.rail-update, .rail-update:hover { color: var(--on-accent); }
 .rail-update-disc { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-pill); corner-shape: round;
-  background: var(--rl-accent-fill); }
-.rail-update:is([data-pressed], :active:focus-visible) .rail-update-disc { background: var(--rl-accent-press); }
+  background: var(--accent-fill); }
+.rail-update:is([data-pressed], :active:focus-visible) .rail-update-disc { background: var(--accent-fill-press); }
 .rail-update[data-state="downloading"]:hover { background: none; }
 .rail-update[data-state="downloading"] .rail-update-disc::before { content: ""; position: absolute; inset: -4px; border-radius: var(--r-pill); corner-shape: round;
-  background: conic-gradient(var(--rl-accent) var(--update-progress, 0%), var(--mark) 0);
+  background: conic-gradient(var(--accent) var(--update-progress, 0%), var(--fill-3) 0);
   mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); }
 /* Laya installing itself: the update's ring in quiet ink round a plain glyph — news, not a request. */
-.rail-laya { color: var(--rl-text-dim); }
+.rail-laya { color: var(--ink-2); }
 .rail-laya-disc { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-pill); corner-shape: round; }
 .rail-laya[data-measured] .rail-laya-disc::before { content: ""; position: absolute; inset: -4px; border-radius: var(--r-pill); corner-shape: round;
-  background: conic-gradient(var(--rl-text-dim) var(--update-progress, 0%), var(--mark) 0);
+  background: conic-gradient(var(--ink-2) var(--update-progress, 0%), var(--fill-3) 0);
   mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); }
 /* A count at a rail glyph's shoulder — the bell's unread (`.rail-glyph`).
@@ -473,7 +472,7 @@ input.sb-space-name { flex: 1; }
   position: absolute; top: -4px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px;
   display: grid; place-items: center; border-radius: var(--r-pill); corner-shape: round;
   font-size: 11px; font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; line-height: 1;
-  color: var(--orange); background-color: var(--rl-frame);
+  color: var(--orange); background-color: var(--page);
   background-image: linear-gradient(var(--orange-tint), var(--orange-tint));
   box-shadow: var(--shadow-badge-cutout);
 }
@@ -516,9 +515,9 @@ input.sb-space-name { flex: 1; }
    as a Finder sidebar does. A folded column's `initial` (below) still outranks this. */
 .space-body { -webkit-app-region: no-drag; }
 
-.pill { font-size: 11px; padding: 2px 8px; border-radius: var(--r-pill); corner-shape: round; background: var(--inset); color: var(--ink-2); } /* W3: StatusPill neutral */
-.icon-btn { display: grid; place-items: center; width: 28px; --btn-h: 28px; height: var(--btn-h); border-radius: var(--r-sm); corner-shape: var(--corner-sm); color: var(--rl-text-dim); }
-.icon-btn:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+.pill { font-size: 11px; padding: 2px 8px; border-radius: var(--r-pill); corner-shape: round; background: var(--fill-1); color: var(--ink-2); } /* W3: StatusPill neutral */
+.icon-btn { display: grid; place-items: center; width: 28px; --btn-h: 28px; height: var(--btn-h); border-radius: var(--r-sm); corner-shape: var(--corner-sm); color: var(--ink-2); }
+.icon-btn:hover { background: var(--fill-2); color: var(--ink); }
 /* A toggle whose glyph does NOT change has to say so with its fill, and these had no on-state at all:
    the rich-text toolbar's Bold and the terminal drawer's ⌘J looked identical pressed and unpressed.
    One rung past hover, so "on" always reads as more than "under the pointer" — which is also why it
@@ -528,13 +527,13 @@ input.sb-space-name { flex: 1; }
    either way); `data-on` is for one whose name flips to its next action, which may not also claim a
    pressed state — "Unfocus Two, pressed" argues with itself. That is a difference in the accessible
    name, not in what the control looks like, so it may not be a second appearance. */
-.icon-btn[aria-pressed="true"], .icon-btn[data-on] { background: var(--hover-2); color: var(--rl-text-bright); }
+.icon-btn[aria-pressed="true"], .icon-btn[data-on] { background: var(--fill-3); color: var(--ink); }
 /* The picker is the one pressed state that is a MODE rather than a formatting toggle, so it takes
    accent where the others take a neutral fill — the same reading the browser's `driving` dot has,
    "Realm is acting here, watch". It also has to carry more weight than the rest: on Realm's side of
    the glass this button is the ONLY thing saying the mode is armed, because the highlight the user
    follows is Chrome's own overlay, drawn inside the native view where nothing of Realm's can paint. */
-.browser-pick[aria-pressed="true"], .browser-annotate[aria-pressed="true"] { background: color-mix(in srgb, var(--rl-accent) 18%, transparent); color: var(--rl-accent); }
+.browser-pick[aria-pressed="true"], .browser-annotate[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
 /* Hit-target extension (V-F8): the visual button stays small; the click target grows 6px each way.
    .tool-copy joins the list — its 20px box sits alone at its row's right edge, so the overhang
    never crosses another interactive element. */
@@ -546,7 +545,7 @@ input.sb-space-name { flex: 1; }
 
 /* SidebarNav's section label, sentence case. A section's name is read, so it takes the reading tier,
    not the hint tier. */
-.group-label { font-size: 13px; font-weight: var(--fw-medium); color: var(--rl-text-dim); padding: 12px 8px 4px; }
+.group-label { font-size: 13px; font-weight: var(--fw-medium); color: var(--ink-2); padding: 12px 8px 4px; }
 
 
 .item-list { display: flex; flex-direction: column; gap: 1px; }
@@ -560,12 +559,12 @@ input.sb-space-name { flex: 1; }
    the 2px accent tick and the 550 weight bump are gone (BUI actives never outline or embolden).
    The fills stay translucent (--rl-hover/--rl-active), the W1 vibrancy carve-out: BUI's opaque
    --hover-2 only reads on its own opaque ground, and this column is macOS material. */
-.item[data-active] { background: var(--rl-active); }
-.item[data-active] .item-row { color: var(--rl-text-bright); }
+.item[data-active] { background: var(--fill-3); }
+.item[data-active] .item-row { color: var(--ink); }
 /* A session with something you have not read: its title in ink at the title weight, the second
    half of the unread mark beside the dot — the half that does not depend on telling blue from green. */
-.sb-row[data-unread] .item-title { color: var(--rl-text-bright); font-weight: var(--fw-title); }
-.item-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; text-align: left; padding: 5px 8px; font-weight: var(--fw-medium); color: var(--rl-text-dim); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
+.sb-row[data-unread] .item-title { color: var(--ink); font-weight: var(--fw-title); }
+.item-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; text-align: left; padding: 5px 8px; font-weight: var(--fw-medium); color: var(--ink-2); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 /* One elastic column, and it is the title. The status dot and the glyph both used to carry
    `margin-left: auto`, which splits the free space BETWEEN them: a session that was both running and
    open parked its dot near the row's middle with the glyph jammed against it, and no two rows agreed
@@ -588,10 +587,10 @@ input.sb-space-name { flex: 1; }
    whatever fractions the layout's own `sizes` put them at, which is what lets any arrangement be
    drawn exactly rather than sorted into the nearest grid. */
 .item-glyph { width: 12px; height: 12px; flex: none; overflow: visible; }
-.item-glyph rect { fill: var(--mark-strong); }
+.item-glyph rect { fill: var(--line-strong); }
 /* Panes are neutral; the row's own pane lifts to ink (accent = ink now, V-C1 kept). */
-.item-glyph rect[data-on] { fill: var(--rl-text-dim); }
-.item[data-active] .item-glyph rect[data-on] { fill: var(--rl-text-bright); } /* W3: BUI active icons are ink, not accent */
+.item-glyph rect[data-on] { fill: var(--ink-2); }
+.item[data-active] .item-glyph rect[data-on] { fill: var(--ink); } /* W3: BUI active icons are ink, not accent */
 /* The row's far end is one slot with two occupants: its state at rest (the status dot and the pane
    glyph, as a pair), and its actions under the pointer. The actions used to sit after the row at
    opacity 0, which hid them and kept their width, so every row gave up ~50px of title to buttons it
@@ -635,38 +634,38 @@ input.sb-space-name { flex: 1; }
   .item[data-actions="0"] .item-trail:not(:empty) { display: flex; }
   .item[data-actions="0"] .item-row { padding-right: 8px; }
 }
-.item-close, .item-shelf, .item-delete, .item-disclose, .item-act { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--rl-text-dim); }
-.item-close:hover, .item-shelf:hover, .item-disclose:hover, .item-act:hover, .item-act[aria-expanded="true"] { background: var(--rl-hover); color: var(--rl-text-bright); }
+.item-close, .item-shelf, .item-delete, .item-disclose, .item-act { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--ink-2); }
+.item-close:hover, .item-shelf:hover, .item-disclose:hover, .item-act:hover, .item-act[aria-expanded="true"] { background: var(--fill-2); color: var(--ink); }
 /* The disclosure turns to say which way it is facing, on the shelf caret's timing. */
 .item-disclose svg { transition: transform var(--dur-pop) var(--ease-out-strong); }
 .item-disclose[aria-expanded="true"] svg { transform: rotate(90deg); }
 /* A tally: a count with the mark it stands for beside it — the dot keeps the far end, so a column of
    section heads lines its marks up with the session rows under them. */
 .item-tally { display: flex; align-items: center; gap: 6px; }
-.item-count { font-size: 12px; line-height: 1; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
+.item-count { font-size: 12px; line-height: 1; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 /* The space a session in a cross-space list belongs to (Needs you, Recent), after its title and
    quieter than it. The title is the unbounded half and gives way first; this keeps its own width up
    to a cap, so a four-letter space is never cut to "L." to make room for a long title. */
 .item-where { flex: none; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 12px; color: var(--rl-text-faint); }
+  font-size: 12px; color: var(--ink-3); }
 /* ── The column (direction A): one space's team and sessions, and Recent ──
    Every row is the same anatomy — a 16px mark, the title, the state or the age at the far end — so
    teammates and sessions share one column of titles and one of ages. */
 .sb-section { display: flex; flex-direction: column; }
-.sb-caret { flex: none; width: 12px; display: grid; place-items: center; color: var(--rl-text-faint);
+.sb-caret { flex: none; width: 12px; display: grid; place-items: center; color: var(--ink-3);
   transition: transform var(--dur-pop) var(--ease-out-strong); }
 .sb-caret[data-open] { transform: rotate(90deg); }
 .sb-space-icon { flex: none; display: grid; place-items: center; }
-.sb-gutter, .sb-lead { flex: none; width: 16px; display: grid; place-items: center; color: var(--rl-text-faint); }
+.sb-gutter, .sb-lead { flex: none; width: 16px; display: grid; place-items: center; color: var(--ink-3); }
 /* A fan-out's sessions sit one step in, under the fan-out's own title. */
 .sb-fanout-rows .sb-row > .item-row { padding-left: 34px; }
 /* "Show all" is a line of text on the titles' column, not a row: it cannot be mistaken for a session. */
 .sb-more { margin: 0 0 4px 28px; }
-.sb-start { color: var(--rl-text-faint); }
+.sb-start { color: var(--ink-3); }
 /* How long ago a row last moved, in the slot its state takes while it has one: quiet, and in figures
    that line up down the column. */
-.item-age { font-size: 12px; line-height: 1; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
-.item-spinner { color: var(--rl-text-bright); }
+.item-age { font-size: 12px; line-height: 1; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.item-spinner { color: var(--ink); }
 .sb-recent .sb-day:first-child > .group-label { padding-top: 4px; }
 /* The Activity view's cards (the owner, 10-12). A session there carries more than one line — where
    and when over what — and a list of those is a list of cards (design.md, Shape): air between them,
@@ -679,17 +678,17 @@ input.sb-space-name { flex: 1; }
 .sb-card > .item-row { flex-direction: column; align-items: stretch; gap: 2px; padding-block: 7px; padding-left: 8px; }
 .sb-card-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .sb-card-line:not(.sb-card-head) { gap: 10px; }
-.sb-card-head, .sb-card-foot { font-size: 12px; line-height: 16px; color: var(--rl-text-faint); }
+.sb-card-head, .sb-card-foot { font-size: 12px; line-height: 16px; color: var(--ink-3); }
 .sb-card-foot { gap: 6px; }
 .sb-card-foot > svg { flex: none; }
 .sb-card-space { flex: none; display: grid; place-items: center; width: 12px; height: 12px; }
 .sb-card-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sb-card-head .sb-card-text { font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+.sb-card-head .sb-card-text { font-weight: var(--fw-medium); color: var(--ink-2); }
 .sb-card-marks { flex: none; display: flex; align-items: center; gap: 6px; }
 .sb-card-marks > span { display: grid; place-items: center; }
 .sb-card-when { font-variant-numeric: tabular-nums; }
 .sb-card .item-title { line-height: 20px; }
-.item[data-active].sb-card .sb-card-head .sb-card-text { color: var(--rl-text-bright); }
+.item[data-active].sb-card .sb-card-head .sb-card-text { color: var(--ink); }
 /* Under the pointer (or the keyboard) the card's action takes the first line's far end and the time
    steps left by its width; the state on the second line stays where it is — the one thing a card
    keeps under the pointer that a one-line row gives up, because a card has a slot to spare. */
@@ -705,13 +704,13 @@ input.sb-space-name { flex: 1; }
 .sb-card .sb-caret { margin-right: -4px; }
 /* Nothing yet is its own composition, centred in the room the list would have used. */
 .sb-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 32px 12px; text-align: center;
-  color: var(--rl-text-faint); }
-.sb-empty-line { margin: 6px 0 0; font-size: 13px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
-.sb-empty-sub { margin: 0; font-size: 12px; line-height: 1.45; color: var(--rl-text-faint); text-wrap: balance; }
+  color: var(--ink-3); }
+.sb-empty-line { margin: 6px 0 0; font-size: 13px; font-weight: var(--fw-medium); color: var(--ink-2); }
+.sb-empty-sub { margin: 0; font-size: 12px; line-height: 1.45; color: var(--ink-3); text-wrap: balance; }
 /* Danger only on the way in and while armed — a row of red trash cans at rest would read as a list
    of problems rather than a list of things. Armed is filled, because the second click is the one
    that spends, and an armed control that looked like the resting one would be a trap. */
-.item-delete:hover { background: var(--rl-hover); color: var(--rl-danger); }
-.item-delete[data-confirming] { background: var(--rl-danger-fill); color: var(--rl-danger-contrast); }
+.item-delete:hover { background: var(--fill-2); color: var(--red); }
+.item-delete[data-confirming] { background: var(--danger-fill); color: var(--on-danger); }
 .item[data-dragging] { opacity: .45; }
-.rename { width: 100%; height: 28px; padding: 0 8px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--rl-line); background: var(--field); color: var(--rl-text-bright); outline: none; }
+.rename { width: 100%; height: 28px; padding: 0 8px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line); background: var(--fill-2); color: var(--ink); outline: none; }

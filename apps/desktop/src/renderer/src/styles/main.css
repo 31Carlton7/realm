@@ -47,27 +47,27 @@
 /* Focused-pane mark (§5): the header icon lifted to ink, and the title brightened. */
 /* Focused pane: the title brightens instead of underlining — the ink bar read as decoration
    (and as a permanent oddity with a single pane), but focus must stay legible in a split. */
-.panel .panel-title { color: var(--rl-text-dim); }
-.panel[data-focused] .panel-title { color: var(--rl-text-bright); }
-.panel[data-focused] .panel-icon { color: var(--rl-accent); }
+.panel .panel-title { color: var(--ink-2); }
+.panel[data-focused] .panel-title { color: var(--ink); }
+.panel[data-focused] .panel-icon { color: var(--accent); }
 /* A focused EMPTY leaf has no header to underline — the pane itself takes an accent top rule. */
 .panel[data-focused][data-empty] { box-shadow: var(--shadow-drop-top); }
-.panel-icon { color: var(--rl-text-dim); display: grid; place-items: center; }
+.panel-icon { color: var(--ink-2); display: grid; place-items: center; }
 .panel-title { font-weight: var(--fw-label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* Click-to-rename affordance (spec §A2): the title is a quiet button. */
 button.panel-title { text-align: left; padding: 2px 6px; margin-left: -6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
-button.panel-title:hover { background: var(--rl-hover); }
+button.panel-title:hover { background: var(--fill-2); }
 .panel-rename { display: flex; min-width: 120px; max-width: 280px; }
 /* A session's breadcrumb (Plan 27): the space it works in, its icon in the space's colour and its
    name, then the title. The title is the unbounded part and takes the slack; the space's name keeps a
    short cap, and a narrow pane gives up the name before anything of the title. The separator's margin
    pays back the crumb's own padding, so "›" sits evenly between the two words. */
 .panel-crumb { flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 6px; margin-left: -6px;
-  border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-weight: var(--fw-label); color: var(--rl-text-dim); }
-.panel-crumb:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+  border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-weight: var(--fw-label); color: var(--ink-2); }
+.panel-crumb:hover { background: var(--fill-2); color: var(--ink); }
 .panel-crumb-icon { flex: none; display: grid; place-items: center; }
 .panel-crumb-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.panel-crumb-sep { flex: none; margin-left: -6px; color: var(--rl-text-faint); }
+.panel-crumb-sep { flex: none; margin-left: -6px; color: var(--ink-3); }
 @container (max-width: 380px) { .panel-crumb-name, .panel-crumb-sep { display: none; } }
 /* A side pane's tab strip, in the title's place (PaneTabs). The strip takes the bar's slack and
    scrolls sideways past it; each tab gives up width before it gives up its name's first letters.
@@ -84,8 +84,8 @@ button.panel-title:hover { background: var(--rl-hover); }
    lying down in a narrow pane (and a skill's contents, which keep none standing up either), the
    activity calendar: the dissolve hands each its bar back, and each already says it runs on by fading. */
 :root:not([data-overlay-scrollbars]) :is(.documents-tabs, .page-rail, .cal-scroll):is([data-dissolve], [data-dissolve-x]) { scrollbar-width: none; }
-.pane-tabs-add { flex: none; color: var(--rl-text-faint); }
-.pane-tabs-add[aria-expanded="true"] { background: var(--rl-hover); color: var(--rl-text-bright); }
+.pane-tabs-add { flex: none; color: var(--ink-3); }
+.pane-tabs-add[aria-expanded="true"] { background: var(--fill-2); color: var(--ink); }
 /* A width rather than a flex basis: the strip is sized from its tabs now that the "+" follows them, and
    a basis is not what a flex container's own size is measured from — every tab came out at the width
    of its words, and a seven-letter name ran to an ellipsis in a pane with room for four of them.
@@ -95,19 +95,19 @@ button.panel-title:hover { background: var(--rl-hover); }
 .pane-tab { --tab-pad: 8px; --tab-close: 22px; --tab-close-in: 3px; position: relative; container-type: inline-size;
   display: flex; align-items: center; flex: 0 1 auto; width: 180px; min-width: calc(var(--tab-pad) * 2 + 14px); height: 28px;
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); transition: background-color var(--dur-hover) var(--ease-out-strong); }
-.pane-tab:hover { background: var(--rl-hover); }
-.pane-tab[data-active] { min-width: 88px; background: var(--hover-2); }
+.pane-tab:hover { background: var(--fill-2); }
+.pane-tab[data-active] { min-width: 88px; background: var(--fill-3); }
 /* Where a dragged tab will land: before this one, or — the pointer on its far half — after it. */
 .pane-tab[data-over] { box-shadow: var(--shadow-drop-left); }
 .pane-tab[data-over="after"] { box-shadow: var(--shadow-drop-right); }
 /* Between one session's run of tabs and the next, while several share the strip: a hairline, the
    strip's own boundary, at the height of a tab's label rather than the bar's. */
-.pane-tab-run { flex: none; align-self: center; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--rl-line-strong); }
+.pane-tab-run { flex: none; align-self: center; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--line-strong); }
 /* The close lies over the tab's end rather than beside the title (`.pane-tab-close`), so a tab that is
    not showing spends no width on a control it shows only under the pointer. The tab showing keeps its
    close, and its title stops short of it. */
 .pane-tab-label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; padding: 0 var(--tab-pad);
-  font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-dim); text-align: left; }
+  font-size: 13px; font-weight: var(--fw-label); color: var(--ink-2); text-align: left; }
 .pane-tab[data-active] .pane-tab-label { padding-right: calc(var(--tab-close) + var(--tab-close-in) * 2); }
 /* Under the pointer, a hidden tab's close arrives over the end of its title, which fades out beneath
    it rather than running under a button. */
@@ -116,7 +116,7 @@ button.panel-title:hover { background: var(--rl-hover); }
 /* Selection is the fill; focus is the ink, as a single pane's title brightens when its pane has the
    keyboard. The glyph follows the words: colour in a strip of tabs is an agent's, on its tile, and an
    accent glyph on the tab showing read as one more of them. */
-.panel[data-focused] .pane-tab[data-active] .pane-tab-label { color: var(--rl-text-bright); }
+.panel[data-focused] .pane-tab[data-active] .pane-tab-label { color: var(--ink); }
 /* The glyph is a column of its own, never a share of the shortfall. Left to the flex default it shrank
    with the title — an SVG's automatic minimum width is zero, since the UA clips its overflow — so every
    tab whose title ran to an ellipsis drew a smaller mark, the longer the title the smaller: a
@@ -156,7 +156,7 @@ button.panel-title:hover { background: var(--rl-hover); }
 .panel:is([data-owner-hover], [data-owner-active])::after { opacity: 1; transition: none; }
 
 .panel-rename .rename { height: 24px; }
-.panel-meta { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--rl-text-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.panel-meta { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .panel-actions { display: flex; align-items: center; gap: 2px; flex: none; }
 /* Narrow bar, in priority order. The title is the pane's identity — in a three-way split it is the
    only way to tell two sessions apart — and it was the one thing shrinking to nothing while a model
@@ -180,13 +180,13 @@ button.panel-title:hover { background: var(--rl-hover); }
 .panel-anchor { width: 0; height: 0; }
 /* Browser panes (W2.3): the header's actions are inline buttons, never a dropdown. The two-step
    delete confirm swaps the trash icon for a small labelled button in place. */
-.panel-actions .icon-btn.danger:hover { color: var(--rl-danger); }
-.panel-actions .panel-confirm { width: auto; padding: 0 8px; font-size: 12px; font-weight: var(--fw-title); white-space: nowrap; color: var(--rl-danger); }
+.panel-actions .icon-btn.danger:hover { color: var(--red); }
+.panel-actions .panel-confirm { width: auto; padding: 0 8px; font-size: 12px; font-weight: var(--fw-title); white-space: nowrap; color: var(--red); }
 .panel-body { flex: 1; min-height: 0; position: relative; display: flex; }
 .pane-slot { flex: 1; min-width: 0; min-height: 0; display: flex; }
 /* A side pane's browser tab behind the one showing: mounted, so its view lives, and out of the flow. */
 .pane-slot[hidden] { display: none; }
-.pane-placeholder { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; gap: 6px; color: var(--rl-text-dim); }
+.pane-placeholder { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; gap: 6px; color: var(--ink-2); }
 /* An empty page or pane (`EmptyState`): one glyph, one title, one line, at most one primary, centred
    in whatever it fills. The glyph stands alone in the quiet ink. It used to sit in a dashed tile, and
    a dashed frame at rest is an empty state asking to be filled where nothing could be dropped. */
@@ -194,13 +194,13 @@ button.panel-title:hover { background: var(--rl-hover); }
   flex: 1 1 auto; margin: auto; box-sizing: border-box; max-width: 440px; padding: 48px 24px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center;
 }
-.empty-state-mark { flex: none; margin-bottom: 6px; color: var(--rl-text-faint); }
-.empty-state-title { margin: 0; font-size: 18px; line-height: 24px; font-weight: var(--fw-title); color: var(--rl-text-bright); overflow-wrap: anywhere; text-wrap: balance; }
-.empty-state-path { margin: 0; font: 12px var(--font-mono); color: var(--rl-text-dim); overflow-wrap: anywhere; }
-.empty-state-line { margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); text-wrap: balance; overflow-wrap: anywhere; }
+.empty-state-mark { flex: none; margin-bottom: 6px; color: var(--ink-3); }
+.empty-state-title { margin: 0; font-size: 18px; line-height: 24px; font-weight: var(--fw-title); color: var(--ink); overflow-wrap: anywhere; text-wrap: balance; }
+.empty-state-path { margin: 0; font: 12px var(--font-mono); color: var(--ink-2); overflow-wrap: anywhere; }
+.empty-state-line { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-2); text-wrap: balance; overflow-wrap: anywhere; }
 .empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
-.empty-state-note { margin: 4px 0 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); text-wrap: balance; }
-.empty-state-note code { font-family: var(--font-mono); font-size: 12px; color: var(--rl-text-bright); }
+.empty-state-note { margin: 4px 0 0; font-size: 13px; line-height: 18px; color: var(--ink-2); text-wrap: balance; }
+.empty-state-note code { font-family: var(--font-mono); font-size: 12px; color: var(--ink); }
 /* The divider IS the resize handle: a 1px line whose real hit area is the ::after overhang.
 
    Its OWN token, not a heavier --line, for the same reason the sidebar seam is its own case (see
@@ -214,7 +214,7 @@ button.panel-title:hover { background: var(--rl-hover); }
 
    Not thicker: 1px is right, and a 2px seam between every pair of panes is the gridded look §3 spent
    a pass removing. The fix is the alpha, not the width. */
-.resize-handle { flex: 0 0 1px; background: var(--rl-divider); position: relative;
+.resize-handle { flex: 0 0 1px; background: var(--line); position: relative;
   /* Above the panels, so the lit line below reads the same on both sides of the seam. Handle i is
      rendered before panel i, both are positioned, and `.panel` is a stacking context of its own
      (`container-type` carries layout containment) — so without this the overhang is painted over on
@@ -228,7 +228,7 @@ button.panel-title:hover { background: var(--rl-hover); }
    pane the lit line below is a renderer paint next to a `WebContentsView`, which composites above
    the DOM unconditionally, so its overhang is simply not there. The 1px seam is real layout and
    survives that; the step on it is what still answers the pointer. */
-.resize-handle:hover, .resize-handle[data-resize-handle-active] { background: var(--rl-divider-hover); }
+.resize-handle:hover, .resize-handle[data-resize-handle-active] { background: var(--line-strong); }
 /* And it LIGHTS — the accent, a little thicker, faded rather than snapped.
    The thickness is pre-sized and only the opacity moves, for two reasons. A hover fill in this app
    touches colour and never geometry (§6 motion table), and a divider whose BOX grows is a divider
@@ -244,7 +244,7 @@ button.panel-title:hover { background: var(--rl-hover); }
    `data-resize-handle-state` as well as `:hover` because the library sets it from its own hit
    testing, and it is the state a CDP check can force when `:hover` cannot be driven. */
 .resize-handle::before {
-  content: ""; position: absolute; inset: 0; background: var(--rl-accent);
+  content: ""; position: absolute; inset: 0; background: var(--accent);
   opacity: 0; transition: opacity var(--dur-hover) var(--ease-out);
 }
 .resize-handle[data-panel-group-direction="horizontal"]::before { inset-inline: -1px; }
@@ -258,19 +258,19 @@ button.panel-title:hover { background: var(--rl-hover); }
 .panel-edge { cursor: col-resize; touch-action: none; }
 .panel-edge::before { inset-inline: -1px; }
 .panel-edge[data-resizing]::before, .panel-edge:focus-visible::before { opacity: 1; }
-.panel-edge[data-resizing] { background: var(--rl-divider-hover); }
+.panel-edge[data-resizing] { background: var(--line-strong); }
 .panel-edge:focus-visible { outline: none; }
 :root[data-panel-resizing] * { cursor: col-resize !important; user-select: none !important; }
 
 /* Only ever rendered while a drag is in progress (see PaneHost.tsx), so it's always meant to catch
    pointer events — no idle "none" state to switch out of. */
 .drop-overlay { position: absolute; inset: 0; z-index: var(--z-pane-drop-target); pointer-events: auto; }
-.drop-zone { position: absolute; background: color-mix(in srgb, var(--rl-accent) 18%, transparent);
-  border: 1.5px dashed var(--rl-accent); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); opacity: 0; }
+.drop-zone { position: absolute; background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border: 1.5px dashed var(--accent); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); opacity: 0; }
 .drop-zone[data-hot] { opacity: 1; }
 /* An edge a split has no room for lights in the quiet ink, and the pane says why across its middle:
    a drop there is refused, and what would make room is read before the drop, not after it. */
-.drop-zone[data-refused] { background: color-mix(in srgb, var(--rl-text-faint) 14%, transparent); border-color: var(--rl-text-faint); }
+.drop-zone[data-refused] { background: color-mix(in srgb, var(--ink-3) 14%, transparent); border-color: var(--ink-3); }
 /* It is about what is under the pointer, so it wears the tooltip's skin (`.tooltip`). */
 .drop-zone-why { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: max-content; max-width: min(280px, calc(100% - 32px));
   padding: 4px 8px; pointer-events: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--tooltip-bg); color: var(--tooltip-fg);
@@ -330,7 +330,7 @@ button.panel-title:hover { background: var(--rl-hover); }
      clickable put in it opts back out, as a pane bar's buttons do. */
   -webkit-app-region: drag; }
 .page-overlay-bar button { -webkit-app-region: no-drag; }
-.page-overlay-mark { flex: none; color: var(--rl-text-faint); }
+.page-overlay-mark { flex: none; color: var(--ink-3); }
 .page-overlay-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-dim); }
+  font-size: 13px; font-weight: var(--fw-label); color: var(--ink-2); }
 .page-overlay-body { flex: 1; min-height: 0; min-width: 0; display: flex; }

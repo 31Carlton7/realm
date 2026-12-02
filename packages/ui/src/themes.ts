@@ -3,6 +3,7 @@ import { contrast, css, emitted, hexToOklch, luminance, parseOklch, type Oklch, 
 export type { SyntaxSeed, ThemeSeed } from "@realm/contracts";
 import type { Mode } from "./theme";
 import { accentFill } from "./accent-fill";
+import { accentProperties, neutralOverlays, paletteContrast } from "./palette-colours";
 import { CODEX_EXTRA_VARS, CODEX_LIGHT_SEED, deriveCodex } from "./codex-theme";
 
 /** Custom themes.
@@ -174,15 +175,10 @@ export const CONTRAST_FLOOR = {
   series: 3,
 } as const;
 
-/** The grounds each ink tier actually lands on, read off styles.css rather than taken as the whole
- *  ladder: `--ink-2` never appears on `--hover-2` or `--field` (both are written with `--ink` in
- *  every rule that uses them), and `--ink-3` never leaves the resting surfaces. Widening these to the
- *  full cross-product would fail palettes over pairings the stylesheet never produces; narrowing them
- *  past what it does produce is how an unreadable pairing ships. */
 export const INK_GROUNDS = {
-  ink: ["--page", "--canvas", "--surface", "--inset", "--hover", "--hover-2", "--field"],
-  ink2: ["--page", "--canvas", "--surface", "--inset", "--hover"],
-  ink3: ["--page", "--canvas", "--surface", "--inset"],
+  ink: ["--page", "--canvas", "--prompter-ground", "--fill-1", "--fill-2", "--fill-3"],
+  ink2: ["--page", "--canvas", "--prompter-ground", "--fill-1", "--fill-2"],
+  ink3: ["--page", "--canvas", "--prompter-ground", "--fill-1"],
 } as const;
 
 /** The ink ramp's SPREAD, as a user control. 0–100 with 60 the shipped ramp, which is the range and
@@ -202,6 +198,10 @@ export const INK_GROUNDS = {
  *  collapsed to one flat tier is a hierarchy destroyed rather than a contrast raised. */
 export const CONTRAST_RANGE = { min: 0, max: 100, default: 60 } as const;
 const CONTRAST_SPAN = { lo: 0.72, hi: 1.28 } as const;
+const NEUTRAL_ALPHA = {
+  dark: [0.05, 0.08, 0.12, 0.08, 0.16],
+  light: [0.04, 0.065, 0.10, 0.08, 0.14],
+} as const;
 
 export const clampContrast = (x: number): number =>
   Math.round(clamp(x, CONTRAST_RANGE.min, CONTRAST_RANGE.max));
@@ -233,13 +233,16 @@ const step = (base: Oklch, dl: number, dc = 0): Oklch =>
  *  runs out, in which case the best effort is returned and the contrast suite fails the theme.
  *  Hue and chroma are untouched: what a theme states is a colour's identity, and identity is the one
  *  thing a correctness fix must not quietly edit. */
-export function lift(o: Oklch, ground: Oklch, floor: number, budget = LIFT_BUDGET): Oklch {
+export function lift(o: Oklch, ground: Oklch, floor: number, budget = LIFT_BUDGET,
+  overlayContrast?: (ink: Oklch) => number,
+): Oklch {
   const dir = luminance(o) >= luminance(ground) ? 1 : -1;
   const g = emitted(ground);
   let best = o;
   for (let d = 0; d <= budget + 1e-9; d += 0.002) {
     best = { ...o, l: clamp(o.l + dir * d, 0, 1) };
-    if (contrast(emitted(best), g) >= floor) return best;
+    const drawn = emitted(best);
+    if (contrast(drawn, g) >= floor && (!overlayContrast || overlayContrast(drawn) >= floor)) return best;
   }
   return best;
 }
@@ -248,14 +251,17 @@ export function lift(o: Oklch, ground: Oklch, floor: number, budget = LIFT_BUDGE
  *  never dimmer than `floor`. Solved by walking L rather than inverting the transfer function: the
  *  walk is exact to a step no display can resolve, and it stays correct where the naive inverse does
  *  not — at the gamut boundary, where raising L stops raising luminance. */
-function inkStep(ink: Oklch, ground: Oklch, exp: number, floor: number): Oklch {
+function inkStep(ink: Oklch, ground: Oklch, exp: number, floor: number,
+  overlayContrast: (ink: Oklch) => number,
+): Oklch {
   const g = emitted(ground);
   const target = Math.max(floor, contrast(ink, g) ** exp);
   const dir = luminance(ink) >= luminance(g) ? -1 : 1;
   let best = ink;
   for (let d = 0; d <= 1; d += 0.002) {
     const next = { ...ink, l: clamp(ink.l + dir * d, 0, 1) };
-    if (contrast(emitted(next), g) < target) break;
+    const drawn = emitted(next);
+    if (contrast(drawn, g) < target || overlayContrast(drawn) < floor) break;
     best = next;
   }
   return best;
@@ -265,11 +271,12 @@ function inkStep(ink: Oklch, ground: Oklch, exp: number, floor: number): Oklch {
  *  full set when the user returns to `realm` — a switch that only overwrote would leave whichever
  *  properties the new theme happened not to state pointing at the old one's values. */
 export const THEME_VARS = [
-  "--page", "--canvas", "--surface", "--inset", "--hover", "--hover-2", "--field",
+  "--page", "--canvas", "--prompter-ground",
+  "--fill-1", "--fill-2", "--fill-3", "--line", "--line-strong",
   "--ink", "--ink-2", "--ink-3",
-  "--accent", "--accent-ink", "--accent-tint", "--rl-accent-contrast",
-  "--accent-fill", "--accent-fill-hover", "--accent-fill-press",
-  "--danger-fill", "--danger-fill-hover", "--danger-fill-press", "--rl-danger-contrast",
+  "--accent", "--accent-ink", "--accent-tint", "--on-accent",
+  "--accent-fill", "--accent-hover-delta", "--accent-press-delta",
+  "--danger-fill", "--danger-fill-hover", "--danger-fill-press", "--on-danger",
   "--green", "--green-tint", "--orange", "--orange-tint", "--red", "--red-tint",
   "--tooltip-bg", "--tooltip-fg", "--tooltip-muted", "--tooltip-border",
   "--chart-surface",
@@ -294,7 +301,11 @@ export function themeVars(name: ThemeName, mode: Mode,
   { override = {}, contrast = CONTRAST_RANGE.default }: { override?: ThemeOverride; contrast?: number } = {},
 ): Record<string, string> {
   const seed = seedFor(name, mode, override);
-  return seed ? derivationFor(name)(seed, mode, contrast) : {};
+  if (seed) return derivationFor(name)(seed, mode, contrast);
+  if (name !== "realm" || clampContrast(contrast) === CONTRAST_RANGE.default) return {};
+  const derived = deriveVars(REALM_SEED[mode], mode, contrast);
+  const keys = ["--ink-2", "--ink-3", "--fill-1", "--fill-2", "--fill-3", "--line", "--line-strong"];
+  return Object.fromEntries(keys.map((key) => [key, derived[key]!]));
 }
 
 /** The derivation itself, on a bare seed. Exported so the guardrail can feed it the seeds tokens.css
@@ -310,6 +321,13 @@ export function deriveVars(seed: ThemeSeed, mode: Mode, contrastLevel: number = 
 
   const surf = (k: SurfaceStep): Oklch => step(bg, r.surfaces[k], r.chroma[k] ?? 0);
   const surface = surf("surface");
+  const canvas = css(surf("canvas"));
+  const alphas = NEUTRAL_ALPHA[mode];
+  const overlays = neutralOverlays(ink, alphas, spread);
+  const strongestCard = neutralOverlays(ink, alphas, CONTRAST_SPAN.hi)["--fill-1"];
+  const onCard = (colour: Oklch) => paletteContrast(colour, strongestCard, canvas);
+  const onFill = (token: "--fill-1" | "--fill-2") => (colour: Oklch) => paletteContrast(colour, overlays[token], canvas);
+
   /** The ground a tier has the least contrast against — its binding case, whichever step of the
    *  ladder that turns out to be, so the derivation does not have to know that dark ramps climb and
    *  light ramps sink. The tiers differ because the stylesheet's pairings do: `--ink-2` never lands
@@ -326,7 +344,7 @@ export function deriveVars(seed: ThemeSeed, mode: Mode, contrastLevel: number = 
    *  as a card needs to see it. A fill that carries a word is a different job, solved apart from it
    *  (`accentFill`), so a button's label can never cost the theme its own blue. */
   const seedAccent = hexToOklch(seed.accent);
-  const accent = lift(seedAccent, surface, CONTRAST_FLOOR.chrome);
+  const accent = lift(seedAccent, surface, CONTRAST_FLOOR.chrome, LIFT_BUDGET, onCard);
   const darkPole = luminance(ink) < luminance(bg) ? ink : bg;
   const filled = accentFill(seedAccent, { dark: darkPole });
   /** A destructive button is the same problem in red: white on Realm's dark red is 3.4 : 1. */
@@ -342,43 +360,35 @@ export function deriveVars(seed: ThemeSeed, mode: Mode, contrastLevel: number = 
    *  the series, not of the themes. */
   const chart = { ...surface, l: clamp(surface.l, r.chartL.min, r.chartL.max) };
 
-  const ink2 = inkStep(ink, worst(["canvas", "surface", "inset", "hover"]), r.ink2 * spread, CONTRAST_FLOOR.ink2);
-  const ink3 = inkStep(ink, worst(["canvas", "surface", "inset"]), r.ink3 * spread, CONTRAST_FLOOR.ink3);
+  const ink2 = inkStep(ink, worst(["canvas", "surface", "inset", "hover"]), r.ink2 * spread, CONTRAST_FLOOR.ink2, onFill("--fill-2"));
+  const ink3 = inkStep(ink, worst(["canvas", "surface", "inset"]), r.ink3 * spread, CONTRAST_FLOOR.ink3, onFill("--fill-1"));
   const tip = r.tooltip({ bg: page, ink, ink2 });
 
-  /** Chrome and syntax are stated as hues and corrected as lightnesses. Every one of these lands on
-   *  `--surface` — semantic text and chips on a card, code inside `.md-code` — so that is the ground
-   *  they are held against. */
-  const onSurface = (hex: string, floor: number): string => css(lift(hexToOklch(hex), surface, floor));
+  const lifted = (colour: Oklch, floor: number): Oklch => lift(colour, surface, floor, LIFT_BUDGET, onCard);
+  const onSurface = (hex: string, floor: number): string => css(lifted(hexToOklch(hex), floor));
   const syn = (k: keyof SyntaxSeed): string => onSurface(seed.syntax[k], CONTRAST_FLOOR.syntax);
-  const semantic = (hex: string): Oklch => lift(hexToOklch(hex), surface, CONTRAST_FLOOR.chrome);
+  const semantic = (hex: string): Oklch => lifted(hexToOklch(hex), CONTRAST_FLOOR.chrome);
   const [green, orange, red] = [semantic(seed.green), semantic(seed.orange), semantic(seed.red)];
   const comment = syn("comment");
 
   return {
     "--page": css(page),
-    "--canvas": css(surf("canvas")),
-    "--surface": css(surface),
-    "--inset": css(surf("inset")),
-    "--hover": css(surf("hover")),
-    "--hover-2": css(surf("hover-2")),
-    "--field": css(surf("field")),
+    "--canvas": canvas,
+    "--prompter-ground": css(surface),
+    ...overlays,
 
     "--ink": css(ink),
     "--ink-2": css(ink2),
     "--ink-3": css(ink3),
 
     "--accent": css(accent),
-    "--accent-ink": css(lift({ l: accent.l + (ink.l - accent.l) * r.accentInk.step, c: accent.c * r.accentInk.chroma, h: accent.h }, surface, CONTRAST_FLOOR.accentInk)),
+    "--accent-ink": css(lifted({ l: accent.l + (ink.l - accent.l) * r.accentInk.step, c: accent.c * r.accentInk.chroma, h: accent.h }, CONTRAST_FLOOR.accentInk)),
     "--accent-tint": tint(accent),
-    "--rl-accent-contrast": css(filled.label),
-    "--accent-fill": css(filled.fill),
-    "--accent-fill-hover": css(filled.hover),
-    "--accent-fill-press": css(filled.press),
+    ...accentProperties(filled),
     "--danger-fill": css(danger.fill),
     "--danger-fill-hover": css(danger.hover),
     "--danger-fill-press": css(danger.press),
-    "--rl-danger-contrast": css(danger.label),
+    "--on-danger": css(danger.label),
 
     "--green": css(green),
     "--green-tint": tint(green),
@@ -434,24 +444,26 @@ export function contrastMisses(seed: ThemeSeed, mode: Mode, contrastLevel: numbe
   const at = (token: string): Oklch => parseOklch(v[token]!);
   const out: ContrastMiss[] = [];
   const check = (role: string, token: string, grounds: readonly string[], floor: number): void => {
-    const ratio = Math.min(...grounds.map((g) => contrast(at(token), at(g))));
+    const ratio = Math.min(...grounds.map((g) => paletteContrast(at(token), v[g]!, v["--canvas"]!)));
     if (ratio < floor) out.push({ role, ratio, floor });
   };
   check("Foreground", "--ink", INK_GROUNDS.ink, CONTRAST_FLOOR.ink);
   check("Secondary text", "--ink-2", INK_GROUNDS.ink2, CONTRAST_FLOOR.ink2);
   check("Hint text", "--ink-3", INK_GROUNDS.ink3, CONTRAST_FLOOR.ink3);
   for (const [role, token] of [["Accent", "--accent"], ["Success", "--green"], ["Warning", "--orange"], ["Error", "--red"]] as const) {
-    check(role, token, ["--surface"], CONTRAST_FLOOR.chrome);
+    check(role, token, ["--fill-1"], CONTRAST_FLOOR.chrome);
   }
-  check("Link text", "--accent-ink", ["--surface"], CONTRAST_FLOOR.accentInk);
-  for (const fill of ["--accent-fill", "--accent-fill-hover", "--accent-fill-press"]) {
-    check("Button label", "--rl-accent-contrast", [fill], CONTRAST_FLOOR.onAccent);
+  check("Link text", "--accent-ink", ["--fill-1"], CONTRAST_FLOOR.accentInk);
+  const accentFill = at("--accent-fill");
+  for (const delta of [0, Number(v["--accent-hover-delta"]), Number(v["--accent-press-delta"])]) {
+    const ratio = contrast(at("--on-accent"), { ...accentFill, l: accentFill.l + delta });
+    if (ratio < CONTRAST_FLOOR.onAccent) out.push({ role: "Button label", ratio, floor: CONTRAST_FLOOR.onAccent });
   }
   for (const fill of ["--danger-fill", "--danger-fill-hover", "--danger-fill-press"]) {
-    check("Destructive button label", "--rl-danger-contrast", [fill], CONTRAST_FLOOR.onAccent);
+    check("Destructive button label", "--on-danger", [fill], CONTRAST_FLOOR.onAccent);
   }
   for (const token of THEME_VARS.filter((t) => t.startsWith("--syn-"))) {
-    check(`Code (${token.slice(6)})`, token, ["--surface"], CONTRAST_FLOOR.syntax);
+    check(`Code (${token.slice(6)})`, token, ["--fill-1"], CONTRAST_FLOOR.syntax);
   }
   return out;
 }
@@ -600,7 +612,7 @@ export const REALM_SEED: Record<Mode, ThemeSeed> = {
 export function themeSwatches(name: ThemeName, mode: Mode): [string, string, string, string, string] {
   const v = themeVars(name, resolveMode(name, mode));
   const s = v["--page"] ? v : deriveVars(REALM_SEED[mode], mode);
-  return [s["--page"]!, s["--surface"]!, s["--accent"]!, s["--syn-string"]!, s["--ink-3"]!];
+  return [s["--page"]!, s["--prompter-ground"]!, s["--accent"]!, s["--syn-string"]!, s["--ink-3"]!];
 }
 
 /**
