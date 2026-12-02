@@ -1,4 +1,4 @@
-import { CONNECTORS, connectorServerName, describeLink, expandLinkChips, keepLiveLinks, linkChipLabel, type LinkChip , type StoredTheme, type InstalledFont, type CatalogFont, MAX_SESSION_REFS, type SessionRef, type DelegationOutcome, type DelegatedChild, type ChildrenCursor, type DelegableModel, type AddTeammate } from "@realm/contracts";
+import { CONNECTORS, connectorServerName, describeLink, expandLinkChips, keepLiveLinks, linkChipLabel, type LinkChip , type StoredTheme, type InstalledFont, type CatalogFont, MAX_SESSION_REFS, type SessionRef, type DelegationOutcome, type DelegatedProgress, type DelegatedChild, type ChildrenCursor, type DelegableModel, type AddTeammate } from "@realm/contracts";
 import { CARET_DEFAULT, CARET_KEY, parseCaretPrefs, type CaretPrefs, type CaretShape, type UnlockPolicy, type UnlockPolicyStatus } from "@realm/contracts";
 import { SETTING_THEME_NAME, newId, type EditorTheme } from "@realm/contracts";
 import { destinationTarget } from "./page-item";
@@ -42,7 +42,7 @@ import { panelPlace, splitRefusal } from "./view-room";
 import type { LibraryAddInput, LibraryAddResult, LibraryRemoveInput, LibraryRemoveResult, LibraryRestoreInput, LibraryRestoreResult } from "@realm/contracts";
 import { getMachineHub } from "../panes/machine/machine-hub";
 import { CHILD_ORIGINS } from "../panes/session-labels";
-import { FALLBACK_AGENT, LAST_AGENT_SETTING, QUICK_CHAT_MODEL_SETTING, QUICK_CHAT_SETTING, type QuickChatModel } from "@realm/view";
+import { FALLBACK_AGENT, LAST_AGENT_SETTING, QUICK_CHAT_MODEL_SETTING, QUICK_CHAT_SETTING, planProgressOf, type QuickChatModel } from "@realm/view";
 import { CUE_BY_CATEGORY, cueVolume, type CueName } from "./cues";
 import { CONTRAST_RANGE, DEFAULT_FONTS, DEFAULT_GROUND_ALPHA, DEFAULT_PANE_ALPHA, DEFAULT_SELECTION, clampContrast, clampGroundAlpha, clampPaneAlpha, paneAlphaFromGround,
   isOverridden, parseFontPref, type FontPref,
@@ -1423,6 +1423,8 @@ export type AppState = TeammatesSlice & {
    *  answer only, and only for sessions that have done something since this window connected: a line
    *  nobody has heard yet is absent rather than invented (`session-activity.ts`). Never persisted. */
   sessionActivity: Record<string, SessionActivity>;
+  /** The latest checklist received by this window, even when the child transcript is closed. */
+  sessionPlanProgress: Record<string, DelegatedProgress>;
   /** Messages waiting for a session's current turn to end, oldest first, from `session.queue`. The
    *  key is dropped when a queue empties, so a session with nothing waiting holds nothing here. */
   sessionQueues: Record<string, QueuedPrompt[]>;
@@ -5184,7 +5186,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       laya: null,
       savedTurns: {}, savedTurnsRev: 0, promptFor: null,
       spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, librarySkill: {}, mcpPanelSpaceId: null,
-      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
+      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, turnPatches: {},
@@ -6345,7 +6347,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           const { [it.refId]: _drf, ...draftRefs } = get().draftRefs;
           const { [it.refId]: _dt, ...draftTabs } = get().draftTabs;
           const { [it.refId]: _ac, ...sessionActivity } = get().sessionActivity;
-          set({ sessionStatus, sessions, drafts, pendingAttachments, draftMentions, draftElements, draftSessionRefs, draftLinks, draftRefs, draftTabs, planReturn, sessionSpace, sessionUpdatedAt, sessionActivityAt, allSessions, sessionTerminals, sessionDock, sessionActivity });
+          const { [it.refId]: _pp, ...sessionPlanProgress } = get().sessionPlanProgress;
+          set({ sessionStatus, sessions, drafts, pendingAttachments, draftMentions, draftElements, draftSessionRefs, draftLinks, draftRefs, draftTabs, planReturn, sessionSpace, sessionUpdatedAt, sessionActivityAt, allSessions, sessionTerminals, sessionDock, sessionActivity, sessionPlanProgress });
         }
       },
       async splitFocused(dir) {
@@ -6865,10 +6868,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         return load;
       },
       applySessionEvent(ev) {
-        /* The activity line, derived before every early return below — it is the one thing here that
-           is wanted for sessions nobody has OPENED: a lead's sub-agents are all of them, and they are
-           the ones its Agents tab is following. The returns that follow are about a transcript, which
-           an unopened session has none of; what the agent is doing is answerable either way.
+        /* The activity line and checklist progress are derived before the transcript's early
+           returns so a lead can show what its sub-agents are doing while their transcripts are closed.
            Carried as a patch rather than written on the spot so it can ride along with whatever write
            this event was already going to make. A `set` of its own would have been a second store
            notification per event per streaming session — the cost `flushSessionDeltas` exists to
@@ -6876,6 +6877,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            so the streaming path stays exactly as cheap as it was. */
         const doing = activityOf(ev.event);
         const activity = doing ? { sessionActivity: { ...get().sessionActivity, [ev.sessionId]: doing } } : undefined;
+        const plan = !ev.ephemeral && ev.seq > 0 ? planProgressOf(ev.event, ev.seq) : undefined;
+        const progress = plan && plan.seq > (get().sessionPlanProgress[ev.sessionId]?.seq ?? 0)
+          ? { sessionPlanProgress: { ...get().sessionPlanProgress, [ev.sessionId]: plan } }
+          : undefined;
         /* …and the log's new length, for the rows that describe this session — another profile's as
            much as this one's (`logGrew`). Carried the same way, for the same reason. */
         const grew = !ev.ephemeral && ev.seq > 0 ? logGrew(ev.sessionId, ev.seq) : undefined;
@@ -6883,7 +6888,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            comes up — the server's `persist` keeps the same rule. */
         const spoke = !ev.ephemeral && (ev.event.type === "user_message" || ev.event.type === "assistant_text")
           ? movedAt(ev.sessionId, ev.event.ts) : undefined;
-        const also = activity || grew || spoke ? { ...grew, ...activity, ...spoke } : undefined;
+        const also = activity || progress || grew || spoke ? { ...grew, ...activity, ...progress, ...spoke } : undefined;
         /* An auth failure the server has already re-probed and given up on. Re-read the agents here
            too, and before the transcript returns below, because the answer is about the CLI rather
            than about this session: a signed-out `claude` is signed out for every pane, including the

@@ -1,8 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { sessionEvent, type DelegationGroup, type SessionEvent } from "@realm/contracts";
+import { sessionEvent, type DelegatedProgress, type DelegationGroup, type SessionEvent } from "@realm/contracts";
 import { afterEach, expect, it } from "vitest";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, session } from "../../state/store.test-fakes";
+import { delegationRoleIcon } from "./DelegationRoleGlyph";
 import { SessionPane } from "./SessionPane";
 import { lastUserMessage, reduceAll } from "./transcript-model";
 
@@ -25,13 +26,15 @@ const prompt = (text: string, kind?: "reports" | "follow-up") => sessionEvent("u
 });
 const finish = sessionEvent("delegation_completed", completed);
 
-async function mount({ groups = [], events = [] }: { groups?: DelegationGroup[]; events?: SessionEvent[] } = {}) {
+async function mount({ groups = [], events = [], progress }: {
+  groups?: DelegationGroup[]; events?: SessionEvent[]; progress?: DelegatedProgress;
+} = {}) {
   const api = fakeApi({
     sessions: [lead, child], items: { s1: [pane] },
     delegationGroups: { [lead.id]: groups },
     delegatedRuns: { [lead.id]: [{ sessionId: child.id, startedAt: waiting.startedAt, detached: true, owned: true }] },
     delegatedChildren: { [lead.id]: [{ session: child, goal: child.title, startedAt: waiting.startedAt,
-      settledAt: null, outcome: null, report: null, activity: null }] },
+      settledAt: null, outcome: null, report: null, activity: null, progress }] },
   });
   const store = createAppStore(api);
   await store.getState().boot();
@@ -71,6 +74,55 @@ it("loads the live group, updates member state, and keeps ordinary send availabl
     sessionId: lead.id, running: [], group: { ...waiting, members: completed.members },
   }));
   expect(within(tray).getByText("The test runner could not start.")).toBeVisible();
+});
+
+it.each([
+  ["Security review", "shieldCheck"], ["Audit dependency usage", "shieldCheck"], ["Check AUTH", "shieldCheck"],
+  ["Review test coverage", "testTube"], ["Spec check", "testTube"],
+  ["Review the docs", "library-page"], ["Update the README", "library-page"], ["Changelog", "library-page"],
+  ["Explore the checkout", "search"], ["Fix the bug", "bug"], ["Implement the picker", "tool"],
+  ["Prepare a handoff", "plan"],
+])("assigns %s its role glyph", (title, icon) => {
+  expect(delegationRoleIcon(title)).toBe(icon);
+});
+
+it("shows reported progress and updates it from the unopened child's plan", async () => {
+  const { store } = await mount({ groups: [waiting], progress: { seq: 1, done: 1, total: 4 } });
+  const bar = await screen.findByRole("progressbar", { name: child.title });
+  expect(bar.firstElementChild).toHaveStyle({ width: "25%" });
+  expect(bar).toHaveAttribute("aria-valuenow", "1");
+  expect(bar).toHaveAttribute("aria-valuemax", "4");
+
+  const events = [
+    sessionEvent("plan", { planId: "child-plan", steps: [
+      { text: "Find the tests", status: "completed" },
+      { text: "Run the tests", status: "completed" },
+      { text: "Summarize gaps", status: "in_progress" },
+      { text: "Send the report", status: "pending" },
+    ] }, 1),
+    sessionEvent("tool_call", { toolUseId: "read", name: "Read", input: { file_path: "tests.ts" }, parentToolUseId: null }, 3),
+  ];
+  act(() => events.forEach((event, i) => {
+    store.getState().applySessionEvent({ sessionId: child.id, seq: i + 2, ephemeral: false, event });
+  }));
+  expect(bar.firstElementChild).toHaveStyle({ width: "50%" });
+  expect(bar).toHaveAttribute("aria-valuenow", "2");
+
+  act(() => store.getState().applySessionEvent({ sessionId: child.id, seq: 4, ephemeral: false,
+    event: sessionEvent("tool_call", { toolUseId: "clear", name: "TodoWrite", input: { todos: [] }, parentToolUseId: null }, 4),
+  }));
+  expect(bar).not.toHaveAttribute("aria-valuenow");
+  expect(bar.firstElementChild).toHaveClass("delegation-wait-indeterminate");
+});
+
+it("paints a running track without reporting a percentage when the child has no checklist", async () => {
+  await mount({ groups: [waiting] });
+  const bar = await screen.findByRole("progressbar", { name: child.title });
+  expect(bar).not.toHaveAttribute("aria-valuenow");
+  expect(bar).not.toHaveAttribute("aria-valuemax");
+  expect(bar.firstElementChild).toHaveClass("delegation-wait-indeterminate");
+  const finished = screen.getByText("Examples are up to date.").closest("li")!;
+  expect(finished.querySelector('.delegation-wait-track > i')).toBeInTheDocument();
 });
 
 it("queues a composer draft against its group and gives the queued row the deferred actions", async () => {

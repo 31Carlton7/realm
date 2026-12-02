@@ -1,3 +1,5 @@
+import type { DelegatedProgress, SessionEvent } from "@realm/contracts";
+
 /** One item of TodoWrite's list. `activeForm` is optional in practice, so its absence is null. */
 export type Todo = { content: string; status: "pending" | "in_progress" | "completed"; activeForm: string | null };
 
@@ -18,4 +20,16 @@ export function parseTodos(input: Record<string, unknown>): Todo[] | null {
     out.push({ content, status, activeForm: str(bag, "activeForm") });
   }
   return out;
+}
+
+export function planProgressOf(event: SessionEvent, seq: number): DelegatedProgress | undefined {
+  let steps: readonly { status: Todo["status"] }[] | null | undefined;
+  if (event.type === "plan") {
+    steps = event.payload.steps;
+  } else if (event.type === "tool_call" && event.payload.name === "TodoWrite" && !event.payload.parentToolUseId) {
+    steps = parseTodos(event.payload.input);
+  } else {
+    return undefined;
+  }
+  return { seq, done: steps?.filter((step) => step.status === "completed").length ?? 0, total: steps?.length ?? 0 };
 }

@@ -163,6 +163,34 @@ describe("reading a transcript from its end (listBefore)", () => {
   });
 });
 
+it("reads the latest top-level checklist after later activity, including compressed TodoWrite events", () => {
+  const { db, space, env } = fresh();
+  const session = new SessionsStore(db).create(input(space.id, env.id));
+  const events = new SessionEventsStore(db);
+  const todo = { content: "Check the fixtures".repeat(50), status: "completed" };
+  const todos = [todo, { content: "Run the tests", status: "pending" }];
+  events.append(session.id, sessionEvent("tool_call", {
+    toolUseId: "todos", name: "TodoWrite", input: { todos }, parentToolUseId: null,
+  }, 1));
+  events.append(session.id, sessionEvent("tool_call", {
+    toolUseId: "nested", name: "TodoWrite", input: { todos: [todo] }, parentToolUseId: "agent",
+  }, 2));
+  events.append(session.id, sessionEvent("tool_call", {
+    toolUseId: "read", name: "Read", input: { file_path: "fixtures.ts" }, parentToolUseId: null,
+  }, 3));
+  expect(events.latestPlanProgress([session.id]).get(session.id)).toEqual({ seq: 1, done: 1, total: 2 });
+
+  events.append(session.id, sessionEvent("plan", {
+    planId: "next", steps: [{ text: "Finish the report", status: "in_progress" }],
+  }, 4));
+  expect(events.latestPlanProgress([session.id]).get(session.id)).toEqual({ seq: 4, done: 0, total: 1 });
+
+  events.append(session.id, sessionEvent("tool_call", {
+    toolUseId: "reset", name: "TodoWrite", input: { todos: [] }, parentToolUseId: null,
+  }, 5));
+  expect(events.latestPlanProgress([session.id]).get(session.id)).toEqual({ seq: 5, done: 0, total: 0 });
+});
+
 describe("a session's harness sub-agents (harnessLaunches)", () => {
   // Past `COMPRESS_MIN_BYTES`, so these rows are stored compressed and a call's name is read from
   // `event_tool_names`.

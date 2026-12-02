@@ -7,6 +7,7 @@ import { latestDoing } from "../../state/session-activity";
 import { useApp } from "../../state/store";
 import { StateMark } from "../agents-tab/StateMark";
 import { OUTCOME_STATE, reportSummary, STATE_LABEL } from "../agents-tab/subagent-state";
+import { DelegationRoleGlyph } from "./DelegationRoleGlyph";
 import { delegationGroupSize } from "./DelegationGroupCard";
 import type { SessionSubagent } from "./session-subagents";
 import { formatDuration } from "./tool-group";
@@ -20,18 +21,23 @@ function WaitRow({ leadId, member, child, now, onOpen }: {
   onOpen?: (childId: string) => void;
 }) {
   const live = useApp((s) => s.sessionActivity[member.sessionId]);
-  const fetched = useApp((s) => s.subagents[leadId]?.find((agent) => agent.session.id === member.sessionId)?.activity);
+  const fetched = useApp((s) => s.subagents[leadId]?.find((agent) => agent.session.id === member.sessionId));
+  const liveProgress = useApp((s) => s.sessionPlanProgress[member.sessionId]);
   const state = member.outcome ? OUTCOME_STATE[member.outcome] : child?.state ?? "working";
   const status = member.outcome === "gone" ? "Unavailable" : STATE_LABEL[state];
-  const doing = state === "working" ? latestDoing(live, fetched ?? null) : null;
+  const doing = state === "working" ? latestDoing(live, fetched?.activity ?? null) : null;
   const summary = member.summary ? reportSummary(member.summary) : "";
   const fileAction = !summary ? doing?.fileAction : undefined;
   const step = summary || doing?.text || status;
+  const progress = liveProgress && (!fetched?.progress || liveProgress.seq > fetched.progress.seq)
+    ? liveProgress : fetched?.progress;
+  const checklist = progress?.total ? progress : undefined;
+  const running = state === "working";
 
   return (
     <li className="delegation-wait-row" data-state={state}>
       <span className="delegation-wait-who">
-        <span className="delegation-wait-glyph"><Icon name="bot" size={14} /></span>
+        <DelegationRoleGlyph title={member.title} />
         <span className="delegation-wait-clip" title={member.title}>{member.title}</span>
       </span>
       <span className="delegation-wait-step">
@@ -43,7 +49,14 @@ function WaitRow({ leadId, member, child, now, onOpen }: {
           </span>
         ) : <span className="delegation-wait-clip" title={step}>{step}</span>}
       </span>
-      <span className="delegation-wait-track" aria-hidden="true">{state === "done" && <i />}</span>
+      {running ? (
+        <span className="delegation-wait-track" role="progressbar" aria-label={member.title}
+          aria-valuenow={checklist?.done} aria-valuemax={checklist?.total}>
+          {checklist
+            ? <i style={{ width: `${checklist.done / checklist.total * 100}%` }} />
+            : <i className="delegation-wait-indeterminate" />}
+        </span>
+      ) : <span className="delegation-wait-track" aria-hidden="true">{state === "done" && <i />}</span>}
       <span className="delegation-wait-time" aria-live="off">
         {child && formatDuration(Math.max(0, (child.endedAt ?? now) - child.startedAt))}
       </span>

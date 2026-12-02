@@ -564,6 +564,13 @@
 /* The same chip in the log wears the same mark and the same pill (`.msg-chip`). */
 .msg-chip-mark { flex: none; margin-right: 4px; }
 .msg-chip-app { width: 14px; height: 14px; }
+.session-pane .composer-dock:has(> .composer-wait) {
+  margin-block-end: max(16px, env(safe-area-inset-bottom));
+  inset-inline-start: -0.25px;
+}
+.session-pane .composer-dock:has(> .composer-wait) > .composer-understrip {
+  padding-block: 11px 1px;
+}
 /* The wait sits 22px under the lifted field's edge, with 6px of room between its siblings. */
 .composer-wait {
   --wait-gap: 6px;
@@ -665,7 +672,7 @@
   flex: none;
   font-weight: var(--t-weight-medium);
 }
-.delegation-wait-glyph {
+.delegation-role-glyph {
   width: 22px;
   height: 22px;
   flex: none;
@@ -691,8 +698,18 @@
 .delegation-wait-row[data-state="done"] .delegation-wait-step svg { color: var(--green); }
 .delegation-wait-row:is([data-state="failed"], [data-state="timeout"]) .delegation-wait-step svg { color: var(--red); }
 .delegation-wait-clip { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.delegation-wait-track { width: 72px; height: 4px; flex: none; border-radius: var(--r-pill); background: var(--fill-3); }
-.delegation-wait-track > i { display: block; height: 100%; border-radius: inherit; background: var(--green); }
+.delegation-wait-track { overflow: hidden; width: 72px; height: 4px; flex: none; border-radius: var(--r-pill); background: var(--fill-3); }
+.delegation-wait-track > i { display: block; height: 100%; min-width: 2px; border-radius: inherit; background: var(--accent); }
+.delegation-wait-row[data-state="done"] .delegation-wait-track > i { background: var(--green); }
+.delegation-wait-track > .delegation-wait-indeterminate { width: 40%; margin-inline-start: 30%; }
+@media (prefers-reduced-motion: no-preference) {
+  .delegation-wait-track > .delegation-wait-indeterminate {
+    margin-inline-start: 0;
+    animation: delegation-wait-sweep var(--loop-work) var(--ease-in-out-strong) infinite alternate;
+  }
+}
+:root[data-quiet] .delegation-wait-track > .delegation-wait-indeterminate { animation-play-state: paused; }
+@keyframes delegation-wait-sweep { to { transform: translateX(150%); } }
 .delegation-wait-time {
   width: 52px;
   text-align: right;

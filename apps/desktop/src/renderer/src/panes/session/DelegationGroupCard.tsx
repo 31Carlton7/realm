@@ -1,7 +1,7 @@
 import type { DelegationGroup } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { StateMark } from "../agents-tab/StateMark";
 import { OUTCOME_STATE, reportSummary, STATE_LABEL } from "../agents-tab/subagent-state";
+import { DelegationRoleGlyph } from "./DelegationRoleGlyph";
 import { formatDuration } from "./tool-group";
 
 export function delegationGroupSize(group: DelegationGroup): string {
@@ -33,11 +33,11 @@ export function DelegationGroupCard({ group, onOpen, onRetry }: {
           const summary = member.summary && reportSummary(member.summary);
           return (
             <li className="delegation-group-member" key={member.sessionId}>
-              <span className="delegation-group-mark" data-state={state}><StateMark state={state} /></span>
+              <DelegationRoleGlyph title={member.title} />
               <div className="delegation-group-text">
                 <div className="delegation-group-name">
                   <span data-tip="clipped"><span data-tip-text>{member.title}</span></span>
-                  <span className="delegation-group-state">{member.outcome === "gone" ? "Unavailable" : STATE_LABEL[state]}</span>
+                  <span className="delegation-group-state" data-state={state}>{member.outcome === "gone" ? "Unavailable" : STATE_LABEL[state]}</span>
                 </div>
                 {summary && <div className="delegation-group-report" data-selectable>{summary}</div>}
               </div>
