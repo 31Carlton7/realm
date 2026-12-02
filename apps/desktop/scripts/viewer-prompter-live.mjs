@@ -8,7 +8,7 @@
  * session on screen behind the viewer — and be in its transcript once the viewer closes. Dark, then
  * light.
  *
- * Ports: LIVE_SERVER_PORT (8788), LIVE_CDP_PORT (9223). Screenshots go to LIVE_OUT_DIR, named with
+ * Ports: LIVE_SERVER_PORT (8788), LIVE_CDP_PORT (9223). LIVE_MODES picks the passes (dark,light). Screenshots go to LIVE_OUT_DIR, named with
  * LIVE_TAG; the scratch home to LIVE_SCRATCH_DIR. Kills only what listens on its own ports. Needs ffmpeg.
  */
 import { execFileSync, spawnSync } from "node:child_process";
@@ -27,6 +27,7 @@ const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9223);
 const SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8788);
 const OUT_DIR = process.env.LIVE_OUT_DIR ?? os.tmpdir();
 const TAG = process.env.LIVE_TAG ?? "run";
+const MODES = (process.env.LIVE_MODES ?? "dark,light").split(",");
 fs.mkdirSync(OUT_DIR, { recursive: true });
 const scratchRoot = process.env.LIVE_SCRATCH_DIR ?? os.tmpdir();
 fs.mkdirSync(scratchRoot, { recursive: true });
@@ -226,10 +227,11 @@ async function main() {
   await evalIn(c, `(() => { for (const b of document.querySelectorAll('.panel-bar button[aria-label^="Close"]')) if (!b.closest('.panel').textContent.includes(${JSON.stringify(OPENER)})) b.click(); return true; })()`);
   await sleep(500);
   await openSideTool(c, OPENER, "Documents");
-  const libraryRow = `[...document.querySelectorAll('.docs-home section[aria-label="Library"] .docs-home-open')].find((b) => b.querySelector('.docs-home-name')?.textContent === 'wallpaper.png')`;
-  await until(() => evalIn(c, `!!${libraryRow}`), 20_000, "the picture in the Documents tab's Library");
+  // In the Library until a send attaches it to the opener, then under This session.
+  const libraryRow = `[...document.querySelectorAll('.docs-home .docs-home-open')].find((b) => b.querySelector('.docs-home-name')?.textContent === 'wallpaper.png')`;
+  await until(() => evalIn(c, `!!${libraryRow}`), 20_000, "the picture in the Documents tab");
 
-  for (const mode of ["dark", "light"]) {
+  for (const mode of MODES) {
     await evalIn(c, `(() => { document.documentElement.dataset.mode = ${JSON.stringify(mode)}; return true; })()`);
     await sleep(400);
     await evalIn(c, `(() => { ${libraryRow}.click(); return true; })()`);
