@@ -15,9 +15,11 @@ describe("the iPhone palette", () => {
 
   it("derives its neutrals from the four light and dark seeds", () => {
     const files = build();
-    expect(components(colorSet(files, "Page"), false).red).toBe("1.0000");
-    expect(components(colorSet(files, "Fill1"), false).red).not.toBe("1.0000");
-    expect(components(colorSet(files, "Fill1"), true).red).not.toBe("0.0941");
+    const lightPage = components(colorSet(files, "Page"), false);
+    const darkPage = components(colorSet(files, "Page"), true);
+    expect(lightPage.red).toBe("1.0000");
+    expect(Number(components(colorSet(files, "Fill1"), false).red)).toBeLessThan(Number(lightPage.red));
+    expect(Number(components(colorSet(files, "Fill1"), true).red)).toBeGreaterThan(Number(darkPage.red));
     expect(Number(components(colorSet(files, "Ink"), false).red)).toBeCloseTo(0.102, 2);
     expect(Number(components(colorSet(files, "Ink"), true).red)).toBeCloseTo(0.961, 2);
   });
