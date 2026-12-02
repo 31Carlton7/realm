@@ -245,7 +245,7 @@ struct WorkingChangesView: View {
     }
 }
 
-/// A line of a ship's report: its sentence, amber where the person has to act, and its link or retry.
+/// A line of a ship's report: its sentence, red where a step failed, and its link or retry.
 struct ShipLineRow: View {
     let line: ShipLine
     let retry: (ShipStep) -> Void

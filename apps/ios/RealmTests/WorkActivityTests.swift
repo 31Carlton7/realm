@@ -28,7 +28,7 @@ struct WorkActivityContentTests {
     @Test func aPermissionWaitingIsNeedsYouWithWhatItAsks() throws {
         let model = modelWithSession(status: .waiting, rows: [TranscriptRow(key: "r:3", seq: 3, content: .request(RowDrawingTests.permission))])
         let content = try #require(model.activityContent("s1", startedAt: Self.start))
-        #expect(content.phase == .needsYou && content.isAmber && content.step == "Allow Bash?")
+        #expect(content.phase == .needsYou && content.showsStatusGlyph && content.step == "Allow Bash?")
     }
 
     @Test func anIdleSessionIsDone() throws {

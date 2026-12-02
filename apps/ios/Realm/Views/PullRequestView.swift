@@ -170,7 +170,7 @@ private struct StatePill: View {
     }
 }
 
-/// One of the page's facts: a glyph and a sentence, amber only for what failed.
+/// One of the page's facts: a glyph and a sentence, red only for what failed.
 private struct FactRow: View {
     let fact: PullRequestWords.Fact
 
@@ -194,7 +194,7 @@ private struct FactRow: View {
     }
 }
 
-/// A check by name: amber where it failed, its run a press away where GitHub gives one.
+/// A check by name: red where it failed, its run a press away where GitHub gives one.
 private struct CheckRow: View {
     let check: PullRequest.Check
 

@@ -23,8 +23,7 @@ private struct RestingPulse: ViewModifier {
     }
 }
 
-/// How the link to the Mac looks beside its words: a shape for each state, and a tone that is only
-/// ever a state's — amber where something failed, the quiet ink otherwise, connected included.
+/// The link to the Mac has a glyph for each state. Failures use red and other states use quiet ink.
 extension LinkStatus.Kind {
     var glyph: String {
         switch self {

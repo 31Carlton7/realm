@@ -1,9 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-/** design.md: on the phone amber is the only colour a state wears, and it comes through
- *  `Tone.agentColor`. A diff's green and red are the diff's (`DiffInk`), a destructive action's red is
- *  the action's (`DestructiveInk`), and a teammate's or a profile's colour is who it is, never a state. */
 const app = new URL("../", import.meta.url);
 const sources = ["Realm/", "RealmActivity/", "RealmShare/", "RealmNotificationService/"].flatMap((dir) =>
   readdirSync(new URL(dir, app), { recursive: true, encoding: "utf8" })
@@ -16,10 +13,12 @@ const lines = (pattern: RegExp, files = outsideTheme) =>
   files.flatMap(({ path, text }) => text.split("\n").flatMap((line, i) => (pattern.test(line) ? [`${path}:${i + 1}: ${line.trim()}`] : [])));
 
 describe("a state's colour on the phone", () => {
-  it("is amber or the quiet ink, and Tone has no other colour to give", () => {
+  it("draws failures in red and waiting states in orange", () => {
     const tone = surfaces.match(/\nenum Tone \{[\s\S]*?\n}\n/)![0];
     expect([...tone.matchAll(/var (\w+): Color/g)].map((m) => m[1])).toEqual(["agentColor"]);
-    expect([...new Set(tone.match(/Palette\.\w+/g))].sort()).toEqual(["Palette.ink2", "Palette.orange"]);
+    expect(tone).toMatch(/case \.waiting:\s*Palette\.orange\b/);
+    expect(tone).toMatch(/case \.failed:\s*Palette\.red\b/);
+    expect(tone).toMatch(/case \.quiet, \.working, \.done:\s*Palette\.ink2\b/);
   });
 
   it("comes only through Tone.agentColor: no view names a state hue of its own", () => {
@@ -28,7 +27,7 @@ describe("a state's colour on the phone", () => {
     expect(lines(/(foregroundStyle|foregroundColor|fill|stroke|strokeBorder|background)\(\s*\.(red|green|orange|yellow|blue|mint|teal|cyan|purple|pink|indigo)\b/)).toEqual([]);
   });
 
-  it("leaves green and red to the diffs", () => {
+  it("uses DiffInk only for diffs", () => {
     const diffs = ["Realm/Views/ChangesViews.swift", "Realm/Views/TranscriptRows.swift"];
     expect(lines(/\bDiffInk\./).filter((line) => !diffs.some((path) => line.startsWith(`${path}:`)))).toEqual([]);
   });
