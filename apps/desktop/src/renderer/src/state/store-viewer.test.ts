@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_ATTACHMENT_BYTES, sessionEvent } from "@realm/contracts";
+import { MAX_ATTACHMENT_BYTES, itemIdOfLeaf, sessionEvent } from "@realm/contracts";
 import { createAppStore } from "./store";
 import { fakeApi, item, session } from "./store.test-fakes";
 import { VIEWER_SLOT, exchangeResults, exchangeStart, ownerOf } from "./viewer";
@@ -164,6 +164,29 @@ describe("asking about the file", () => {
     await store.getState().sendFromViewer("hi");
     expect(api.calls).toContain("createSession:codex");
     expect(store.getState().sessions[viewer(store).sessionId!]?.model).toBe("gpt-6-luna");
+  });
+
+  it("asks the session that opened it about a file another session made, and closes back onto it", async () => {
+    // A session's Documents tab lists Library files other sessions made. THE MUTANT: let the file's
+    // maker win over the opener, as it once did — the question runs in a session the person is not
+    // in, and closing the viewer shows them a session without it.
+    const { api, store } = await mount({
+      sessions: [session("lead", "s1", { title: "Logo rework" }), session("other", "s2", { title: "Banner" })],
+      items: { s1: [item("i-lead", "s1", { kind: "session", refId: "lead" })], s2: [item("i-other", "s2", { kind: "session", refId: "other" })] },
+    });
+    await store.getState().refreshAllSessions();
+    await store.getState().openItem("i-lead");
+    const focused = () => itemIdOfLeaf(store.getState().layout, store.getState().focusedLeafId);
+    expect(focused()).toBe("i-lead");
+    store.getState().openViewer({ sessionId: "lead", files: [{ path: "/banner/wallpaper.jpg",
+      from: { sessionId: "other", spaceId: "s2", sessionTitle: "Banner", kind: "output" } }] });
+    const v = viewer(store);
+    expect(ownerOf(v, v.files[v.index], () => true)).toBe("lead");
+    await store.getState().sendFromViewer("Make it warmer");
+    expect(api.sent.map((m) => m.id)).toEqual(["lead"]);
+    expect(api.calls.some((c) => c.startsWith("createSession:"))).toBe(false);
+    store.getState().closeViewer();
+    expect(focused()).toBe("i-lead");
   });
 
   it("asks a Library file's own session about it, file by file", async () => {
