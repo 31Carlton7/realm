@@ -18,10 +18,10 @@ import { PlanCard } from "./PlanCard";
 import { AnsweredQuestion } from "./QuestionCard";
 import { ToolCard, ToolCwd, ToolGroup, ToolWaiting } from "./ToolCard";
 import { LeadSessionContext } from "./DelegationLine";
-import { DelegationGroupCard } from "./DelegationGroupCard";
+import { DelegationGroupCard, delegationGroupSize } from "./DelegationGroupCard";
 import { DelegationWaitTray } from "./DelegationWaitTray";
 import { TeammateCallsContext } from "./TeammateCallLine";
-import { formatDuration, groupTranscript, newestTeammateCalls, withEnter } from "./tool-group";
+import { formatDuration, groupDelegationStarts, groupTranscript, newestTeammateCalls, withEnter } from "./tool-group";
 import { blockKey, goalTurnLabel, lastUserMessage, waitingToolIds, type Block, type Rating, type Transcript as TranscriptModel, type UserBlock } from "./transcript-model";
 import { dateFormat, stampLabel, stampTitle, useNow } from "./timestamps";
 import { touchedFiles, type FileLinkContext } from "./file-links";
@@ -828,7 +828,20 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         {(start > 0 || more) && (
           <button ref={earlierRef} type="button" className="btn-quiet transcript-earlier" onClick={showEarlier}>Show earlier messages</button>
         )}
-        {groupTranscript(shown, startKey).map((it, i, items) => {
+        {groupDelegationStarts(groupTranscript(shown, startKey)).map((it, i, items) => {
+          if (it.kind === "delegation-starts") {
+            return (
+              <details key={it.key} className="delegation-starts">
+                <summary className="delegation-transcript-note">
+                  Started {delegationGroupSize(it.count)}
+                  <Icon name="chevronRight" size={14} />
+                </summary>
+                {it.rows.map((step) => (
+                  <ToolCard key={step.key} block={step.block} sessionStatus={sessionStatus} nested={withEnter(step.nested, isEntering)} />
+                ))}
+              </details>
+            );
+          }
           if (it.kind === "group") {
             /* The turn ended on this run when nothing but its closing line (or the error that ended
                it) follows — no word from the agent, no further call. */
@@ -873,7 +886,6 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                     its bubble stays theirs; it is the clock that sent it, and the line above says so.
                     The note Realm added for the agent is under the pointer, not in the bubble. */}
                 {b.scheduled && <span className="msg-user-from" title={b.scheduled.note}>{scheduledLine(b.scheduled, b.ts)}</span>}
-                {b.afterResults && <span className="msg-user-from msg-user-after-results"><Icon name="clock" size={12} /> Queued for results</span>}
                 {b.attachments && <UserAttachments attachments={b.attachments} />}
                 {b.tabs && <UserTabs tabs={b.tabs} />}
                 {/* An attachment-only message has no text at all, and an empty bubble would read as a
@@ -881,6 +893,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                 {b.goal
                   ? <GoalTurn kind={b.goal} text={b.text} />
                   : b.text && <UserText text={b.text} mentionIds={mentionIds} refs={b.refs} appIcons={appIcons} />}
+                {b.afterResults && <span className="delegation-transcript-note"><Icon name="clock" size={14} /> Sent during the wait, ran when the results landed</span>}
                 {/* When it was sent, under the bubble — shown to the pointer, and to the keyboard,
                     which is why it takes focus: a time only a mouse can reveal is one a keyboard
                     reader never gets. */}

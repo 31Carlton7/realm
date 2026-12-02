@@ -168,24 +168,54 @@ it("queues a composer draft against its group and gives the queued row the defer
   expect(screen.queryByRole("region", { name: "Queued messages" })).toBeNull();
 });
 
-it("replays a folded completion with attributed reports and opens a report in the lead's Agents tab", async () => {
+it("shows completed reports with outcome pills on replay and opens a report in the lead's Agents tab", async () => {
   const { store } = await mount({ events: [
-    prompt("Review the change"), finish, prompt("Private instructions for the report turn", "reports"),
+    prompt("Review the change"),
+    sessionEvent("delegation_completed", { ...completed, members: [
+      ...completed.members,
+      { sessionId: "security", title: "Security review", outcome: "done",
+        summary: "**1 to fix**\n\n**One missing check.** The rest passed." },
+    ] }),
+    prompt("Private instructions for the report turn", "reports"),
     sessionEvent("assistant_text", { messageId: "answer", text: "I reviewed their findings." }),
     prompt("Write the findings down", "follow-up"),
   ] });
-  const title = screen.getByText("2 sub-agents finished");
-  const tray = title.closest("details")!;
-  expect(tray).not.toHaveAttribute("open");
+  const title = screen.getByText("3 sub-agents finished");
+  const tray = screen.getByRole("region", { name: "Sub-agent reports" });
+  expect(tray).toContainElement(title);
   expect(screen.queryByText("Private instructions for the report turn")).toBeNull();
-  expect(screen.getByText("Queued for results")).toBeVisible();
-  fireEvent.click(title.closest("summary")!);
+  expect(screen.getByText("Sent during the wait, ran when the results landed")).toBeVisible();
   expect(within(tray).getByText("The test runner could not start.")).toBeVisible();
-  expect(within(tray).getByText("Failed")).toBeVisible();
+  expect(within(tray).getByText("Failed")).toHaveAttribute("data-state", "failed");
+  expect(within(tray).getByText("Done")).toHaveAttribute("data-state", "done");
+  expect(within(tray).getByText("1 to fix")).toHaveAttribute("data-state", "warning");
+  expect(within(tray).getByText("Examples", { selector: "strong" })).toBeVisible();
   const focused = store.getState().focusedLeafId;
   fireEvent.click(within(tray).getByRole("button", { name: "Open Check the tests" }));
   await waitFor(() => expect(store.getState().agentsShown[lead.id]).toBe(child.id));
   expect(store.getState().focusedLeafId).toBe(focused);
+});
+
+it("groups consecutive successful launches while keeping their tool rows and deferred wait reachable", async () => {
+  const calls = ["Security review", "Test coverage", "Docs check", "Refused start"].flatMap((goal, i) => [
+    sessionEvent("tool_call", { toolUseId: `start-${i}`, name: "agent_start", parentToolUseId: null, input: { goal } }),
+    sessionEvent("tool_result", { toolUseId: `start-${i}`, content: i === 3 ? "Refused" : "Started", isError: i === 3 }),
+  ]);
+  const wait = [
+    sessionEvent("tool_call", { toolUseId: "wait", name: "agent_wait", parentToolUseId: null, input: { deferred: true } }),
+    sessionEvent("tool_result", { toolUseId: "wait", content: "Deferred", isError: false }),
+  ];
+  await mount({ events: [prompt("Review the change"), ...calls.slice(0, 6), ...wait, ...calls.slice(6)] });
+  const start = screen.getByText("Started 3 sub-agents");
+  const group = start.closest("details")!;
+  expect(group).not.toHaveAttribute("open");
+  expect(within(group).getByText("Wait deferred")).not.toBeVisible();
+  expect(document.querySelector("[data-tool-use-id=start-3]")).toBeVisible();
+  fireEvent.click(start);
+  expect(within(group).getByText("Security review")).toBeVisible();
+  expect(within(group).getByText("Test coverage")).toBeVisible();
+  expect(within(group).getByText("Docs check")).toBeVisible();
+  expect(within(group).getByText("Wait deferred")).toBeVisible();
 });
 
 it("keeps a concurrent answer in one block and never offers to resend a report turn as a user prompt", () => {
