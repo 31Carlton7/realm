@@ -175,6 +175,7 @@ contextBridge.exposeInMainWorld("realm", {
     setDoubleTapSide: (side: DoubleTapModifier): Promise<void> => ipcRenderer.invoke("keys:set-double-tap-side", side),
     setHold: (key: HoldKey): Promise<void> => ipcRenderer.invoke("keys:set-hold", key),
     setAssistant: (on: boolean): Promise<void> => ipcRenderer.invoke("keys:set-assistant", on),
+    setAssistantTyping: (on: boolean): Promise<void> => ipcRenderer.invoke("keys:set-assistant-typing", on),
     /** While a page watches, main says when it sees a double-tap or the held key (`onEvent`). */
     watch: (on: boolean): void => ipcRenderer.send("keys:watch", on),
     onEvent: (cb: (event: GlobalKeysEvent) => void): (() => void) => {

@@ -178,6 +178,8 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     available: () => capabilities().quickChatPanel },
   { id: "assistant-hold-key", tab: "keys", section: "From anywhere", label: "Hold for assistant shortcuts", terms: "fn globe right option command control ctrl modifier meeting hotkey", available: () => capabilities().accessibility },
   { id: "assistant-chords", tab: "keys", section: "From anywhere", label: "Assistant shortcuts", terms: "meeting fn hotkey chord keys listen answer", available: () => capabilities().accessibility },
+  { id: "assistant-takes-typing", tab: "keys", section: "From anywhere", label: "Typing goes to the open assistant", terms: "keyboard focus type keystrokes hidden meeting app in front",
+    available: () => capabilities().accessibility },
   ...ASSISTANT_CHORDS.map(({ key, label }): SettingEntry => ({ id: `assistant-chord:${key}`, tab: "keys", section: "From anywhere", label, terms: "meeting assistant fn shortcut",
     available: () => capabilities().accessibility })),
   { id: "keys-try", tab: "keys", section: "From anywhere", label: "Try it", terms: "test keyboard fn double-tap", available: () => capabilities().accessibility },

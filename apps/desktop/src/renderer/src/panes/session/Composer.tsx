@@ -1,3 +1,5 @@
+import { OnboardingGlyph as OnboardingIcon } from "../../components/OnboardingGlyph";
+import realmMark from "../../assets/realm-mark.svg";
 import { LINK_SERVICE_META, MAC_SKILL_ID, elementChipToken, scanElementChips, type LinkChip, type MentionRef, type SessionRef, type UnlabelledRef } from "@realm/contracts";
 import { AGENT_META, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_MODEL_LABEL, SELECTABLE_AGENT_KINDS, AGENT_SUPPORTS_PLAN_MODE, PERMISSION_MODES, SESSION_MODES, acpAskMode, acpPlanMode, sessionModeOf, attachmentDisposition, attachmentNote, attachmentSummary, basenameOf, formatAttachmentSize, isDirectoryMime, steerInterrupts, steerNote, tightestWindow, currentAlert, type AcpSessionMode, type MidTurnMode, type PlanLimits, type AgentKind, type DiffSummary, type Environment, type GitInfo, type McpServer, type ModelInfo, type QueuedPrompt, type QueueTurn, type MoveTarget, type Session, type SessionMode, type SessionStatus, type Skill } from "@realm/contracts";
 import { Icon, type IconName } from "@realm/ui";
@@ -309,8 +311,9 @@ export function connectorState(s: McpServer): { tone: "ok" | "warning" | "muted"
  * Plugins section: Realm has no plugin system, and parity with Codex's menu is not a reason to
  * invent one.
  */
-function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkills, onGoal, onAddSubAgent, connectors, onOpened, onManageConnections, modeRows, btnRef, compact = false }: {
+function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkills, onGoal, onAddSubAgent, connectors, onOpened, onManageConnections, modeRows, btnRef, compact = false, addIcon }: {
   onAttachPick: () => void; onAddFolder: () => void;
+  addIcon?: ReactNode;
   /** Point at a part of Realm and add it to this message, and the chord that does it too — the
    *  person's own, so a rebinding in Settings ▸ Keys is the hint here. Absent, there is no row. */
   selectInRealm?: { onSelect: () => void; kbd?: string };
@@ -382,7 +385,7 @@ function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkill
       <button ref={btn} type="button" className="icon-btn composer-attach" aria-label="Add"
         title={compact ? "Add files" : "Add files, a folder, skills or a goal, and set the mode"} aria-haspopup="menu" aria-expanded={open}
         onClick={() => { if (!open) onOpened(); setOpen(!open); }}>
-        <Icon name="add" size={16} />
+        {addIcon ?? <Icon name="add" size={16} />}
       </button>
       {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement="up" label="Add" inApp className="plus-menu" />}
     </>
@@ -433,7 +436,7 @@ function WorkingPill({ since }: { since: number | null }) {
   );
 }
 
-export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalActive = false, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null }: {
+export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalActive = false, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null }: {
   session: Session; status: SessionStatus; gitInfo: GitInfo | null;
   workingSince?: number | null;
   /** The checkout's changed files (`workspace.diff`), for the pill over the card. */
@@ -454,6 +457,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   bare?: boolean;
   /** What the empty box says. The media viewer's prompter names the file it is asking about. */
   placeholder?: string;
+  onboardingReady?: boolean;
+  onboardingInstall?: ReactNode;
   /**
    * A passage the reader selected in the transcript, waiting to be quoted into the draft.
    *
@@ -635,7 +640,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const kind = session.agentKind;
   // Quick chat, the viewer and code review keep an opaque prompter (styles.css), so glass is the
   // session pane's alone.
-  const glass = useLook() === "glass" && !compact;
+  const glass = useLook() === "glass" && !compact && !onboardingReady;
   // Hidden exactly like the model menu is empty when the agent has no models: an option Realm cannot
   // transmit is worse than no option at all.
   const canSetPermissionMode = AGENT_SUPPORTS_PERMISSION_MODES[kind];
@@ -1092,6 +1097,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       : "Stop (interrupt). ⌘↵ queues your message for when this turn ends."
     : "Stop (interrupt)";
   const send = () => {
+    if (onboardingInstall) return;
     /* A draft that IS a call to an argument-taking command runs it instead of going to the agent.
        This is the other half of `pickSlash`'s arming: by the time an objective has been typed after
        `/goal`, the picker has long since stepped aside (`slashQueryAt` closes it once the caret
@@ -1298,8 +1304,17 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   );
 
   return (
-    <div className="composer-dock" data-layout={compact ? undefined : "lifted"}>
-      {hero && (
+    <div className="composer-dock" data-layout={compact || onboardingReady ? undefined : "lifted"}>
+      {onboardingReady && (
+        <div className="hero-greeting onboarding-ready" data-yield={greetingYields || undefined}>
+          <img src={realmMark} alt="" width={44} style={{ height: 53 }} draggable={false} />
+          <h1>Your space is ready</h1>
+          <p>{onboardingInstall ? `Set up ${AGENT_META[kind].label} to send your first prompt.`
+            : "Edit the draft below or send it to start your first session."}</p>
+          {onboardingInstall}
+        </div>
+      )}
+      {hero && !onboardingReady && (
         /* The place the line names is a link to the space's page: a real button, so the keyboard
            reaches it, drawn as a link in prose. Click the person's name instead and the line nods
            back — the one flourish left, which nothing announces, nothing reaches by keyboard, and
@@ -1521,7 +1536,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
               onAddSubAgent={session.dispatchedBy && CHILD_ORIGINS.has(session.dispatchedBy.kind) ? null : () => setSubAgentOpen(true)}
               connectors={connectors} onOpened={() => onConnectorsOpened?.()}
               onManageConnections={() => onManageConnections?.()}
-              modeRows={modeRows} btnRef={plusRef} compact={compact} />}
+              modeRows={modeRows} btnRef={plusRef} compact={compact}
+              addIcon={onboardingReady ? <OnboardingIcon name="Add01" /> : undefined} />}
             {/* Left group order (prompter rework): "+" · permission · mode · branch. The permission
                 and mode chips sit against the attach button; the git chip trails them. */}
             {/* In Plan and in Ask the permission mode is not in effect — Claude's `plan` replaces it
@@ -1540,7 +1556,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                 — the red wash it used to sit on read as a second warning about one setting. */}
             {canSetPermissionMode && !compact && (
               <ChipMenu ariaLabel="Permission mode" warning={permission === "bypassPermissions"}
-                icon={permissionIcon(permission)} iconSize={14} caret={false}
+                icon={onboardingReady && !inReadOnly && permission === "default"
+                  ? <OnboardingIcon name="SecurityCheck" size={14} /> : permissionIcon(permission)}
+                iconSize={14} caret={onboardingReady}
                 title={inReadOnly ? `${MODE_LABEL[mode]} is read-only — this is what returning to Build will restore`
                   : `Permission mode: ${permissionLabel(permission)}`}
                 label={<PermissionWords id={permission} />} items={permissionItems} />
@@ -1583,9 +1601,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                 harness's mark, so nothing a harness chip said is lost. */}
             {!bare && <ModelPicker kind={kind} model={session.model} agentProbe={agentProbe} ran={ran} effort={effort} rows={rows} info={modelInfo}
               onToggleFavorite={onToggleModelFavorite}
-              onPick={onPickModel} fast={fast} eggs={eggs} account={account} onPlace={setModelPickerAbove}
+              onPick={onPickModel} fast={fast} eggs={eggs} account={account} onPlace={setModelPickerAbove} showAgentName={onboardingReady}
               switchAgent={handsOver && onSwitchAgent ? { busy: status === "running" || status === "waiting_permission", onSwitch: onSwitchAgent } : undefined} />}
-            {dictation && (
+            {dictation && !onboardingReady && (
               <button type="button" className="icon-btn composer-attach composer-dictate" aria-pressed={dictate.live !== null}
                 aria-label={dictate.live ? "Stop dictation" : "Dictate"} title={dictate.live ? "Stop dictation (Esc)" : "Dictate"}
                 disabled={dictate.live?.cleaning}
@@ -1609,9 +1627,10 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
               title={running ? stopTitle
                 : !draft.trim() && attachments.length > 0 && !deliverable ? `${AGENT_META[kind].label} ignores these attachments — add a message to send`
                 : "Send (⌘↵)"}
-              disabled={!running && !draft.trim() && !deliverable}
+              disabled={!running && (!!onboardingInstall || (!draft.trim() && !deliverable))}
               onClick={() => (running ? onStop() : send())}>
-              <Icon name="arrowUp" size={16} className="send-icon" />
+              {onboardingReady ? <OnboardingIcon name="ArrowUp02" className="send-icon" />
+                : <Icon name="arrowUp" size={16} className="send-icon" />}
               <Icon name="stop" size={14} className="stop-icon" />
             </button>
           </div>
@@ -1619,7 +1638,11 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       </div>
       {/* Under-strip (Plan 12 W1): where this session runs. In normal flow inside .composer-dock so
           the hero→docked move — one transform on the dock (§6: 320ms) — carries it untouched. */}
-      {!compact && (
+      {onboardingReady ? (
+        <div className="composer-understrip">
+          <OnboardingIcon name="Laptop" size={14} />This Mac<span>·</span>{spaceName}
+        </div>
+      ) : !compact && (
       <div className="composer-understrip">
         {machineName && (
           // Display only, deliberately: Realm runs agents on this Mac and no other. The selector
