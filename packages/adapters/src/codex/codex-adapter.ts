@@ -859,48 +859,54 @@ export class CodexAdapter implements AgentAdapter {
       ];
     };
 
+    /** The latest send. A stop that comes before its turn has an id, while the thread is still starting
+     *  or `turn/start` is unanswered, waits for it, so it lands on that turn instead of on nothing. */
+    let starting: Promise<void> | null = null;
+    const sendNow = async (m: UserMessage): Promise<void> => {
+      await boot; // boot reports its own failures; it never rejects
+      if (disposed || !conn || !threadId) { events.push(sessionEvent("error", { message: "session ended" })); return; }
+      const input = inputFor(m);
+      events.push(sessionEvent("status", { status: "running" }));
+      try {
+        if (activeTurnId) {
+          try {
+            const steered = obj(await conn.request("turn/steer", { threadId, expectedTurnId: activeTurnId, input }));
+            activeTurnId = liveTurn(str(steered.turnId) || activeTurnId);
+            return;
+          } catch (e) {
+            // The turn ended between the check and the call; `expectedTurnId` is a precondition, so this is
+            // a race, not a failure. Retried once as a fresh turn — never in a loop.
+            if (!(e instanceof JsonRpcCallError) || !/no active turn/i.test(e.message)) throw e;
+            activeTurnId = null;
+          }
+        }
+        turnFast = fastMode;
+        const started = obj(await conn.request("turn/start", {
+          threadId,
+          input,
+          additionalContext: realmAdditionalContext,
+          // Fast mode is a per-turn parameter Codex writes back onto the thread (it echoes as
+          // `thread/settings/updated.threadSettings.serviceTier`, which is what the mapper reports).
+          // Verified live on 0.153.4: `"priority"` is the tier the catalog names Fast; `null` clears it.
+          ...serviceTierParam(),
+          // The session's reasoning effort, the same way: per turn, sticky on the thread.
+          ...(await effortParam()),
+        }));
+        activeTurnId = liveTurn(str(obj(started.turn).id) || null);
+      } catch (e) {
+        events.push(sessionEvent("error", { message: message(e) }));
+        // A steer refused mid-turn leaves that turn running, and its own `turn/completed` settles it.
+        if (!activeTurnId) events.push(sessionEvent("status", { status: "idle" }));
+      }
+    };
+
     return {
       events,
-      send: async (m: UserMessage) => {
-        await boot; // boot reports its own failures; it never rejects
-        if (disposed || !conn || !threadId) { events.push(sessionEvent("error", { message: "session ended" })); return; }
-        const input = inputFor(m);
-        events.push(sessionEvent("status", { status: "running" }));
-        try {
-          if (activeTurnId) {
-            try {
-              const steered = obj(await conn.request("turn/steer", { threadId, expectedTurnId: activeTurnId, input }));
-              activeTurnId = liveTurn(str(steered.turnId) || activeTurnId);
-              return;
-            } catch (e) {
-              // The turn ended between the check and the call; `expectedTurnId` is a precondition, so this is
-              // a race, not a failure. Retried once as a fresh turn — never in a loop.
-              if (!(e instanceof JsonRpcCallError) || !/no active turn/i.test(e.message)) throw e;
-              activeTurnId = null;
-            }
-          }
-          turnFast = fastMode;
-          const started = obj(await conn.request("turn/start", {
-            threadId,
-            input,
-            additionalContext: realmAdditionalContext,
-            // Fast mode is a per-turn parameter Codex writes back onto the thread (it echoes as
-            // `thread/settings/updated.threadSettings.serviceTier`, which is what the mapper reports).
-            // Verified live on 0.153.4: `"priority"` is the tier the catalog names Fast; `null` clears it.
-            ...serviceTierParam(),
-            // The session's reasoning effort, the same way: per turn, sticky on the thread.
-            ...(await effortParam()),
-          }));
-          activeTurnId = liveTurn(str(obj(started.turn).id) || null);
-        } catch (e) {
-          events.push(sessionEvent("error", { message: message(e) }));
-          // A steer refused mid-turn leaves that turn running, and its own `turn/completed` settles it.
-          if (!activeTurnId) events.push(sessionEvent("status", { status: "idle" }));
-        }
-      },
+      send: (m: UserMessage) => { starting = sendNow(m); return starting; },
       respondPermission: respond,
       interrupt: async () => {
         denyAllPending();
+        if (!activeTurnId) await starting;
         if (!conn || !threadId || !activeTurnId) return;
         try { await conn.request("turn/interrupt", { threadId, turnId: activeTurnId }); }
         catch (e) { opts.onLog?.(`[codex] interrupt failed: ${message(e)}`); }

@@ -1,5 +1,5 @@
 import type { ITheme } from "@xterm/xterm";
-import { oklchToHex, parseOklch, sameProgram, TERMINALS_COLORS_DEFAULT, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_STYLE_DEFAULT, type CaretShape, type Oklch, type TerminalColorScheme, type TerminalCursorStyle, type TerminalProgram, type EventName, type EventPayload, type MethodName, type MethodParams, type MethodResult } from "@realm/contracts";
+import { hexToOklch, oklchToHex, parseOklch, sameProgram, TERMINALS_COLORS_DEFAULT, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_STYLE_DEFAULT, type CaretShape, type Oklch, type TerminalColorScheme, type TerminalCursorStyle, type TerminalProgram, type EventName, type EventPayload, type MethodName, type MethodParams, type MethodResult } from "@realm/contracts";
 import { ANSI_NAMES, terminalPalette } from "@realm/ui";
 import { rpc } from "../rpc/client";
 import { TerminalBuffer } from "./terminal-buffer";
@@ -49,14 +49,15 @@ const rootVar = (name: string, fallback: string, doc: Document): string =>
 /** The four tokens a terminal's palette is drawn from, as tokens.css states them for each face — the
  *  answer for a renderer whose stylesheet has not loaded (a component test). */
 const TOKEN_FALLBACK = {
-  dark: { "--canvas": "oklch(0.231 0.004 264.487)", "--ink": "oklch(0.964 0.002 247.839)", "--ink-2": "oklch(0.731 0.008 260.731)", "--accent": "oklch(0.68 0.173 253.301)" },
-  light: { "--canvas": "oklch(0.985 0.002 264)", "--ink": "oklch(0.235 0.006 264)", "--ink-2": "oklch(0.459 0.01 264)", "--accent": "oklch(0.6 0.2 256)" },
+  dark: { "--canvas": "#1c1d1f", "--ink": "#f2f3f4", "--ink-2": "#a5a8ad", "--accent": "#3d9aff" },
+  light: { "--canvas": "#ffffff", "--ink": "#1a1c1f", "--ink-2": "#606163", "--accent": "#3a83f7" },
 } as const;
 
-/** A colour token off `:root`, as OKLCH — the form tokens.css and every derived theme write. */
+/** Realm's authored palette uses hex. The theme derivation emits OKLCH. */
 const rootColor = (name: keyof (typeof TOKEN_FALLBACK)["dark"], mode: "dark" | "light", doc: Document): Oklch => {
   const fallback = TOKEN_FALLBACK[mode][name];
-  try { return parseOklch(rootVar(name, fallback, doc)); } catch { return parseOklch(fallback); }
+  const value = rootVar(name, fallback, doc);
+  try { return value.startsWith("#") ? hexToOklch(value) : parseOklch(value); } catch { return hexToOklch(fallback); }
 };
 
 /**

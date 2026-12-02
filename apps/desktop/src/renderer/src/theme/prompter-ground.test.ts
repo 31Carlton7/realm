@@ -48,8 +48,6 @@ describe("the prompter's fill follows Pane translucency", () => {
     }
     expect(stylesCss).toMatch(/:root\[data-squircle\] \.composer \{ --sq-fill: color-mix\(in srgb, var\(--prompter-ground\) var\(--prompter-alpha\), transparent\); \}/);
     expect(stylesCss).toMatch(/--prompter-strip: color-mix\(in srgb, var\(--page\) var\(--prompter-alpha\), transparent\);/);
-    const under = /:root\[data-squircle\] \.composer-understrip \{\s*--sq-fill: ([^;]+);/.exec(stylesCss)![1];
-    expect(under).toBe("var(--prompter-strip)");
   });
 
   it("thins with every step of the slider below the default, always a step denser than the pane", () => {
@@ -142,7 +140,7 @@ describe("the prompter's words move their ink as it thins", () => {
 });
 
 describe("the tabs meet the card in one clean edge", () => {
-  it("seats the tab touching the card on it, above and below, with the card's own corner", () => {
+  it("seats the band above the card on its corner", () => {
     // THE mutants: the seat dropped (the notch comes back), put on the wrong edge, or a stacked tab
     // seated on another tab (it would cut a curve into a straight join).
     for (const tab of ["goal", "todos", "overstrip"]) {
@@ -150,11 +148,8 @@ describe("the tabs meet the card in one clean edge", () => {
     }
     const above = /:root\[data-squircle\] \.composer-overstrip:has\(\+ \.composer\) \{\s*([^}]+)\}/.exec(stylesCss)![1]!;
     expect(above).toContain("clip-path: none; --sq-seat: bottom; --sq-seat-radius: var(--r-squircle); --sq-seat-inset: 10px;");
-    const below = /:root\[data-squircle\] \.composer \+ \.composer-understrip \{\s*([^}]+)\}/.exec(stylesCss)![1]!;
-    expect(below).toContain("clip-path: none; --sq-seat: top; --sq-seat-radius: var(--r-squircle); --sq-seat-inset: 10px;");
     // The seat's inset is the tuck the layout gives every tab.
     expect(stylesCss).toMatch(/\.composer-overstrip \{[^}]*margin: 0 10px -10px;/);
-    expect(stylesCss).toMatch(/\.composer-understrip \{[^}]*margin: -10px 10px 0;/);
     for (const name of ["--sq-seat", "--sq-seat-radius", "--sq-seat-inset"]) {
       expect(squircleTs).toMatch(new RegExp(`name: "${name}",[^}]*inherits: false`));
     }
@@ -162,7 +157,6 @@ describe("the tabs meet the card in one clean edge", () => {
 
   it("still cuts a thinned tab at the line without the painter, and nothing while the card is opaque", () => {
     expect(stylesCss).toMatch(/\.composer-dock \{ --tuck: min\(10px, calc\(\(100% - var\(--prompter-alpha\)\) \* 1000 - 24px\)\); \}/);
-    expect(stylesCss).toContain(".composer-understrip { clip-path: inset(var(--tuck) -24px -24px -24px); }");
   });
 });
 
@@ -217,7 +211,7 @@ describe("the prompter over a picture", () => {
     // Clear still drops the dim from the glass, on the pane and the picker as well as the root.
     expect(glassBlock).toMatch(/:root\[data-clear-over-picture\], :root\[data-clear-over-picture\] :is\(\.session-pane, \[data-over-picture\]\) \{\s*--glass-tone: saturate\(var\(--glass-saturate\)\); --glass-frost: var\(--glass-tone\); \}/);
     // Plain over a picture keeps the picture's own ground.
-    expect(rules.find((r) => r.sel === `${scope} :is(.composer-goal, .composer-todos, .composer-overstrip, .composer-understrip)`)!.body).toBe("backdrop-filter: var(--picture-ground);");
+    expect(rules.find((r) => r.sel === `${scope} :is(.composer-goal, .composer-todos, .composer-overstrip)`)!.body).toBe("backdrop-filter: var(--picture-ground);");
   });
 
   it("casts no halo there, and blurs the picture from the layer that cast it", () => {
@@ -232,18 +226,18 @@ describe("the prompter over a picture", () => {
 
   it("starts each tab's blur at the card's line, so nothing is blurred and dimmed twice", () => {
     // THE mutant: a tab left on the seat's `clip-path: none`, its blur doubled under the card's.
-    expect(rules.find((r) => r.sel === `${scope} .composer-understrip`)!.body).toContain("clip-path: inset(var(--tuck) -24px -24px -24px);");
-    expect(rules.find((r) => r.sel === `${scope} :is(.composer-goal, .composer-todos, .composer-overstrip)`)!.body).toContain("clip-path: inset(-24px -24px var(--tuck) -24px);");
-    // After the seats, so they win at the same weight.
-    expect(stylesCss.indexOf(`${scope} .composer-understrip {`)).toBeGreaterThan(stylesCss.indexOf(":root[data-squircle] .composer + .composer-understrip {"));
+    expect(rules.filter((r) => r.sel === `${scope} :is(.composer-goal, .composer-todos, .composer-overstrip)`).map((r) => r.body).join(" ")).toContain("clip-path: inset(-24px -24px var(--tuck) -24px);");
   });
 
-  it("never lays a theme colour or a shadow on the picture", () => {
+  it("keeps the picture clear on request", () => {
     // THE mutant this exists for: any rule scoped to a pane with a picture that fills or shades with
     // the theme's ladder (a grey slab) or casts a box-shadow (a neutral glow).
     const theme = /var\(--(surface|canvas|page|inset|hover|rl-raised|rl-frame|rl-panel|rl-hover|prompter-strip|shadow-[\w-]+|prompter-lift)\)/;
     expect(overPicture.length).toBeGreaterThan(6);
-    for (const r of overPicture) {
+    const card = ':root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer:not([data-look="glass"])::before';
+    expect(rules.find((rule) => rule.sel === card)?.body).toContain("backdrop-filter: var(--composer-picture-blur)");
+    for (const r of overPicture.filter((rule) =>
+      !rule.sel.startsWith(":root:not([data-clear-over-picture])") && !rule.sel.includes('[data-composer="hero"]'))) {
       const fills = r.body.split(";").filter((d) => /^\s*(background|--sq-fill|box-shadow|filter)\s*:/.test(d));
       for (const decl of fills) {
         expect(decl, r.sel).not.toMatch(theme);

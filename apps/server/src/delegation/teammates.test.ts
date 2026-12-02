@@ -102,6 +102,17 @@ describe("adding a teammate", () => {
     b.close();
   });
 
+  it("stops a teammate whose Stop came before its first step: it settles as stopped, never at its card", async () => {
+    // Its first step is held a whole second, so the Stop always lands before the card is raised.
+    const b = await boot({ script: WORKING_TEAMMATE, delayMs: 1_000 });
+    const { childId } = await b.call<{ childId: string }>("delegation.addTeammate", { sessionId: b.leadId, agentKind: "fake", brief: "Write the tests" });
+    await b.call("sessions.interrupt", { id: childId });
+    await waitFor(settled(childId));
+    expect(app.agentRuns.record(childId)?.outcome).toBe("stopped");
+    expect(app.sessions.events(childId, 0, 500).some((e) => e.event.type === "permission_request")).toBe(false);
+    b.close();
+  });
+
   it("works in the lead's own checkout when asked for the same folder — not the space's primary", async () => {
     const b = await boot();
     const envs = new EnvironmentsStore(app.db);

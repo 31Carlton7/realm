@@ -596,9 +596,9 @@ export const REALM_SEED: Record<Mode, ThemeSeed> = {
     syntax: { comment: "#6c6f75", keyword: "#3d9aff", string: "#3cbb72", number: "#f68f3c", title: "#f2f3f4", type: "#f2f3f4", attr: "#a5a8ad" },
   },
   light: {
-    bg: "#f9fafb", ink: "#1d1e21", accent: "#0c7cf4",
-    green: "#007c3a", orange: "#af4b00", red: "#c72d31",
-    syntax: { comment: "#696c72", keyword: "#0c7cf4", string: "#007c3a", number: "#af4b00", title: "#1d1e21", type: "#1d1e21", attr: "#55585e" },
+    bg: "#ffffff", ink: "#1a1c1f", accent: "#3a83f7",
+    green: "#00a240", orange: "#e25507", red: "#e02e2a",
+    syntax: { comment: "#8e8f90", keyword: "#3a83f7", string: "#00a240", number: "#e25507", title: "#1a1c1f", type: "#1a1c1f", attr: "#606163" },
   },
 };
 

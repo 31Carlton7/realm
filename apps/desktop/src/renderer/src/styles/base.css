@@ -54,10 +54,6 @@
 }
 
 :root {
-  /* type (Ara §1 revised): Inter is the UI face (BUI layout.tsx stacks); JetBrains Mono
-     survives in terminals, diffs, code and kbd. */
-  --font-ui: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   /* Prose — messages, markdown, the documents editor — reads in the UI face until Settings ▸
      Appearance names another. The two scales multiply every text size (`theme/text-scale.ts`); both
      are written by applyTheme, and 1 is the stylesheet exactly as drawn. */

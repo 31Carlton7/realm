@@ -183,6 +183,20 @@ describe("FakeAdapter lifecycle", () => {
     expect(got.at(-1)).toMatchObject({ type: "status", payload: { status: "idle", interrupted: true } });
     await h.dispose();
   });
+  it("a stop sent before the turn's first step runs ends the turn there, with no card raised", async () => {
+    // The first step is held a whole second, so the stop always lands before it. MUTANT: drop the
+    // check after the step's wait, and the card is raised anyway and waits for an answer for good.
+    const a = new FakeAdapter({ script: [{ on: "x", emit: [{ kind: "tool", name: "Bash", input: {}, needsPermission: true, result: "never" }] }], delayMs: 1_000 });
+    const h = a.start({ cwd: "/tmp", mcpServers: [] });
+    const got: SessionEvent[] = [];
+    const done = (async () => { for await (const e of h.events) { got.push(e); if (e.type === "permission_request" || (e.type === "status" && e.payload.status === "idle" && got.some((x) => x.type === "usage"))) break; } })();
+    await h.send({ text: "x", attachments: [] });
+    await h.interrupt();
+    await done;
+    expect(got.map((e) => e.type)).not.toContain("permission_request");
+    expect(got.at(-1)).toMatchObject({ type: "status", payload: { status: "idle", interrupted: true } });
+    await h.dispose();
+  });
   it("interrupt stops the running script without pushing idle itself; the turn ends naturally", async () => {
     const a = new FakeAdapter({ script: [{ on: "x", emit: [{ kind: "tool", name: "Bash", input: {}, needsPermission: true, result: "never" }, { kind: "text", text: "after" }] }] });
     const h = a.start({ cwd: "/tmp", mcpServers: [] }); const got: string[] = []; const st: string[] = [];
