@@ -25,7 +25,7 @@
    happened, and turned this row into a column. */
 .theme-vsc-list { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
 .theme-vsc-rows { --fold-gap: 2px; display: flex; flex-direction: column; gap: var(--fold-gap); }
-.theme-vsc { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: 13px; color: var(--ink-2); }
+.theme-vsc { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: var(--t-small); color: var(--ink-2); }
 /* The NAME is the elastic column and everything after it packs right — one growing item and no auto
    margins, rather than the two `margin-left: auto` this first had, which split the free space
    between the note and the button and left neither on an edge (design.md says this in as many
@@ -33,7 +33,7 @@
 .theme-vsc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 /* What the file did not state, in the warning tone: it is a caveat about fidelity, not a fact about
    the theme. */
-.theme-vsc-note { flex: none; font-size: 11px; color: var(--orange); white-space: nowrap; }
+.theme-vsc-note { flex: none; font-size: var(--t-micro); color: var(--orange); white-space: nowrap; }
 .theme-vsc .btn-quiet { flex: none; }
 .theme-vsc-add { align-self: flex-start; margin-top: 2px; }
 
@@ -44,12 +44,12 @@
    Mac and how much of it there is. */
 .font-library { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .font-installed { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.font-installed li { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: 13px; color: var(--ink-2); }
+.font-installed li { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: var(--t-small); color: var(--ink-2); }
 /* The name is set in its OWN family — the only honest preview of a typeface is the typeface — and it
    is the row's elastic column, so everything after it packs right. */
 .font-installed-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 13px; color: var(--ink); }
-.font-installed-size { flex: none; font: 11px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3); }
+  font-size: var(--t-small); color: var(--ink); }
+.font-installed-size { flex: none; font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3); }
 .font-installed li .btn-quiet, .font-results li .btn-quiet { flex: none; }
 .font-library-toggle { align-self: flex-start; }
 /* The browser, open. Two thousand families reach it, twenty at a time — the search is the way
@@ -58,9 +58,9 @@
   border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--page); }
 .font-results { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none;
   max-height: 220px; overflow-y: auto; overscroll-behavior: contain; --fade-h: 24px; --fade-top-h: 24px; }
-.font-results li { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 13px; }
+.font-results li { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: var(--t-small); }
 .font-result-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-.font-result-cat { flex: none; font-size: 11px; color: var(--ink-3); }
+.font-result-cat { flex: none; font-size: var(--t-micro); color: var(--ink-3); }
 
 
 /* The three seeds a palette can be edited on. A swatch and a hex per row: the OS colour picker
@@ -68,7 +68,7 @@
    colour. Wraps rather than scrolls — this sits in a pane whose width is wherever the split is. */
 .theme-overrides { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 2px 0 0; padding: 0; border: 0; }
 .theme-override { display: flex; align-items: center; gap: 6px; }
-.theme-override > span { font-size: 13px; color: var(--ink-2); }
+.theme-override > span { font-size: var(--t-small); color: var(--ink-2); }
 .theme-override input[type="color"] {
   width: 26px; height: 26px; padding: 2px; flex: none;
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line); background: var(--canvas);
@@ -79,7 +79,7 @@
 .theme-import textarea {
   width: 100%; box-sizing: border-box; resize: vertical; padding: 8px 10px;
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line); background: var(--fill-2);
-  color: var(--ink); font: 12px/1.6 var(--font-mono); outline: none;
+  color: var(--ink); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); outline: none;
 }
 .theme-import textarea:focus { border-color: var(--accent); }
 .theme-import-actions { display: flex; align-items: center; gap: 10px; }
@@ -107,7 +107,7 @@
    padding — which is how it came to be missing the one declaration that mattered (`appearance:
    none`) and drew a native arrow with a square focus ring inside a rounded toolbar. The padding
    keeps `padding-right` off the shorthand so the shared chevron still has its gutter. */
-.usage-scope select { height: 28px; padding-left: 8px; font-size: 13px; }
+.usage-scope select { height: 28px; padding-left: 8px; font-size: var(--t-small); }
 
 /* A segmented control: one row of radios wearing a shared track — the same track and the same lit
    segment as Settings' `.settings-tabs`, so a control is drawn one way wherever it stands. Usage once
@@ -121,7 +121,7 @@
 /* No transition: a segment is a choice, and a choice changes instantly both ways (design.md). This
    rule comes after the instant list, so a `transition` here handed the fade back to every segment. */
 .seg-opt {
-  min-height: calc(var(--seg-h) - 2 * var(--seg-pad)); padding: 3px 9px; font-size: 12px; line-height: 16px; color: var(--ink-2);
+  min-height: calc(var(--seg-h) - 2 * var(--seg-pad)); padding: 3px 9px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2);
   border-radius: var(--r-sm); corner-shape: var(--corner-sm); white-space: nowrap;
 }
 .seg-opt input { position: absolute; opacity: 0; pointer-events: none; }
@@ -130,7 +130,7 @@
 .seg-opt:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
 /* On a page a segment is read beside 14px labels, so it takes the page's scale. */
 .page .seg { --seg-h: 30px; }
-.page .seg-opt { padding: 4px 10px; font-size: 13px; line-height: 18px; }
+.page .seg-opt { padding: 4px 10px; font-size: var(--t-small); line-height: var(--t-small-line); }
 
 /* ——— stat tiles ——— */
 .usage-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
@@ -141,13 +141,13 @@
   display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px;
   border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--chart-surface); box-shadow: var(--card-lift);
 }
-.stat-label { font-size: 12px; color: var(--ink-2); }
+.stat-label { font-size: var(--t-meta); color: var(--ink-2); }
 /* Proportional figures, deliberately: `tabular-nums` gives every digit a zero's width, which makes
    a value like 121 look loose at display size. Tabular is for the tables below. */
-.stat-value { font-size: 24px; font-weight: var(--fw-title); letter-spacing: -0.02em; color: var(--ink); }
-.stat-value-hero { font-size: 34px; line-height: 1.1; }
+.stat-value { font-size: var(--t-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); color: var(--ink); }
+.stat-value-hero { font-size: var(--t-display); letter-spacing: var(--t-tracking-title); line-height: var(--t-display-line); }
 .stat-hero { grid-column: span 2; }
-.stat-delta { font-size: 12px; color: var(--ink-2); }
+.stat-delta { font-size: var(--t-meta); color: var(--ink-2); }
 .sparkline { width: 100%; height: 24px; margin-top: 6px; opacity: .8; }
 
 /* ——— cards ——— */
@@ -156,8 +156,8 @@
   border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--chart-surface); box-shadow: var(--card-lift);
 }
 .usage-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
-.usage-card-head h3 { margin: 0; font-size: 13px; font-weight: var(--fw-title); color: var(--ink); }
-.usage-card-head .usage-card-sub { font-size: 12px; color: var(--ink-2); }
+.usage-card-head h3 { margin: 0; font-size: var(--t-small); font-weight: var(--t-weight-semibold); color: var(--ink); }
+.usage-card-head .usage-card-sub { font-size: var(--t-meta); color: var(--ink-2); }
 .usage-card-head .seg { margin-left: auto; }
 
 /* ── The activity calendar (ActivityCalendar.tsx) ────────────────────────
@@ -179,10 +179,10 @@
 /* Reserves the label row's height and gives the absolutely-placed names something to sit in. The
    left inset matches the weekday gutter below it, so a month name lines up with its own first week. */
 .cal-months { position: relative; height: 12px; margin-left: 30px; }
-.cal-month { position: absolute; top: 0; font-size: 10px; line-height: 12px; color: var(--ink-3); white-space: nowrap; }
+.cal-month { position: absolute; top: 0; font-size: var(--t-micro); line-height: var(--t-micro-line); color: var(--ink-3); white-space: nowrap; }
 .cal-body { display: flex; gap: 6px; }
 .cal-weekdays { display: flex; flex-direction: column; gap: 2px; width: 24px; flex: none; }
-.cal-weekday { height: 12px; font-size: 10px; line-height: 12px; color: var(--ink-3); }
+.cal-weekday { height: 12px; font-size: var(--t-micro); line-height: var(--t-micro-line); color: var(--ink-3); }
 /* `flex: none` and `table-layout: fixed` together are what make the graph SCROLL instead of squash.
    A table is a shrinkable flex item and its auto layout will happily divide 53 columns across
    whatever width it is given: measured at 10–11px per cell in a settings pane, against a rule that
@@ -198,7 +198,7 @@
 /* Today is ringed rather than recoloured: its level is a fact about the day's traffic and must not
    be overwritten by the fact that it happens to be now. */
 .cal-cell[data-today] { box-shadow: var(--shadow-today); }
-.cal-legend { display: flex; align-items: center; gap: 4px; margin-left: auto; font-size: 11px; color: var(--ink-3); }
+.cal-legend { display: flex; align-items: center; gap: 4px; margin-left: auto; font-size: var(--t-micro); color: var(--ink-3); }
 .cal-key { display: inline-block; flex: none; }
 
 /* ——— the plot ——— */
@@ -208,14 +208,14 @@
    a threshold when it is only a grid. */
 .chart-grid-line { stroke: var(--line); stroke-width: 1; }
 .chart-axis-line { stroke: var(--chart-axis); stroke-width: 1; }
-.chart-tick { fill: var(--ink-3); font-size: 10px; font-variant-numeric: tabular-nums; }
+.chart-tick { fill: var(--ink-3); font-size: var(--t-micro); font-variant-numeric: tabular-nums; }
 /* The bar carries the series colour and nothing else: no stroke. Separation between touching
    segments is the 2px surface gap `stackSegments` subtracts, not a border — a border adds ink that
    is not data. */
 .chart-bar { transition: opacity var(--dur-hover) var(--ease-out); }
 .chart-crosshair { fill: var(--fill-2); }
 [data-active] .chart-bar { opacity: 1; }
-.chart-empty { margin: 0; padding: 28px 0; text-align: center; font-size: 12px; color: var(--ink-3); }
+.chart-empty { margin: 0; padding: 28px 0; text-align: center; font-size: var(--t-meta); color: var(--ink-3); }
 /* One focusable proxy for the whole plot: keyboard readers walk the same columns the pointer snaps
    to. Zero-size but focusable, so it never takes layout from the chart it stands in for. */
 .chart-kbd { position: absolute; inset: 0; outline: none; }
@@ -225,10 +225,10 @@
   position: absolute; z-index: var(--z-local-control); pointer-events: none; min-width: 132px; max-width: 240px;
   padding: 8px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   background: var(--tooltip-bg); color: var(--tooltip-fg); border: 1px solid var(--tooltip-border);
-  box-shadow: var(--shadow-float); font-size: 12px;
+  box-shadow: var(--shadow-float); font-size: var(--t-meta);
 }
 .chart-tip-title { margin-bottom: 4px; color: var(--tooltip-muted); }
-.chart-tip-row, .chart-tip-total { display: flex; align-items: center; gap: 6px; line-height: 17px; }
+.chart-tip-row, .chart-tip-total { display: flex; align-items: center; gap: 6px; line-height: var(--t-small-line); }
 .chart-tip-total { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--tooltip-border); }
 /* A short stroke, not a filled box: at tooltip density a box is data-weight ink doing a label's job. */
 .chart-tip-key { flex: none; width: 10px; height: 2px; border-radius: var(--r-xs); }
@@ -236,10 +236,10 @@
    the series and wants the number. */
 .chart-tip-val { font-variant-numeric: tabular-nums; color: var(--tooltip-fg); }
 .chart-tip-label { color: var(--tooltip-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chart-tip-total .chart-tip-val { font-weight: var(--fw-title); }
+.chart-tip-total .chart-tip-val { font-weight: var(--t-weight-semibold); }
 
 .chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none;
-  font-size: 12px; color: var(--ink-2); }
+  font-size: var(--t-meta); color: var(--ink-2); }
 .chart-legend li { display: flex; align-items: center; gap: 6px; }
 /* The legend mirrors the mark it stands for: a rect for bars and areas. */
 .chart-legend-swatch { width: 9px; height: 9px; border-radius: var(--r-xs); }
@@ -247,26 +247,26 @@
 /* ——— breakdown bars ——— */
 .bd-bars { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .bd-bar-row { display: grid; grid-template-columns: minmax(90px, 1.2fr) minmax(80px, 3fr) auto auto;
-  align-items: center; gap: 10px; font-size: 12px; }
+  align-items: center; gap: 10px; font-size: var(--t-meta); }
 .bd-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .bd-bar-track { height: 10px; border-radius: var(--r-xs); background: var(--fill-2); overflow: hidden; }
 /* Rounded at the data end only, square at the baseline. */
 .bd-bar-fill { display: block; height: 100%; border-radius: 0 var(--r-xs) var(--r-xs) 0;
   transition: width var(--dur-base) var(--ease-out-strong); }
 .bd-bar-value { font-variant-numeric: tabular-nums; color: var(--ink); }
-.bd-bar-caption { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.bd-bar-caption { font-size: var(--t-micro); color: var(--ink-3); white-space: nowrap; }
 
 /* ——— tables: every chart's twin, and the relief channel the light palette owes ——— */
-.usage-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.usage-table { width: 100%; border-collapse: collapse; font-size: var(--t-meta); }
 .usage-table caption { text-align: left; }
 .usage-table th, .usage-table td { padding: 6px 8px; text-align: left; border-bottom: var(--hairline-w) solid var(--line); }
-.usage-table thead th { font-weight: var(--fw-medium); font-size: 12px; color: var(--ink-2); }
-.usage-table tbody th { font-weight: var(--fw-medium); color: var(--ink); white-space: nowrap; }
+.usage-table thead th { font-weight: var(--t-weight-medium); font-size: var(--t-meta); color: var(--ink-2); }
+.usage-table tbody th { font-weight: var(--t-weight-medium); color: var(--ink); white-space: nowrap; }
 .usage-table td { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .usage-table tbody tr:last-child th, .usage-table tbody tr:last-child td { border-bottom: none; }
 .usage-swatch { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: var(--r-xs); vertical-align: baseline; }
 .usage-session-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30ch; }
-.usage-session-space, .usage-session-model { display: block; font-size: 12px; color: var(--ink-2); }
+.usage-session-space, .usage-session-model { display: block; font-size: var(--t-meta); color: var(--ink-2); }
 
 /* ——— budget ——— */
 .budget-meter { --budget-hue: var(--accent); }
@@ -282,16 +282,16 @@
    has already happened. */
 .budget-projection { position: absolute; top: -2px; bottom: -2px; width: 2px; border-radius: var(--r-xs);
   background: var(--ink-2); }
-.budget-line { margin: 0; font-size: 13px; color: var(--ink-2); }
+.budget-line { margin: 0; font-size: var(--t-small); color: var(--ink-2); }
 /* ——— the page's sections ———
    Two sections head the page in the settings head's own type (15/20, title weight): what the plan has
    left, then what the range came to. Everything under them is cards; the heads are not, because a
    head inside a card is a card that has to explain itself. */
 .usage-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .usage-section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.usage-section-head h2 { margin: 0; font-size: 15px; line-height: 20px; font-weight: var(--fw-title); color: var(--ink); }
-.usage-section-sub { font-size: 13px; line-height: 18px; color: var(--ink-2); }
-.usage-error { margin: 0; font-size: 13px; color: var(--red); }
+.usage-section-head h2 { margin: 0; font-size: var(--t-read); line-height: var(--t-read-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
+.usage-section-sub { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.usage-error { margin: 0; font-size: var(--t-small); color: var(--red); }
 
 /* ——— Plan limits ———
    One card per engine that reports, side by side where the page is wide enough for two to read as
@@ -302,19 +302,19 @@
 .plan-account { --plan-hue: var(--accent); display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 14px 16px;
   border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--chart-surface); box-shadow: var(--card-lift); }
 .plan-account-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
-.plan-account-name { font-size: 14px; font-weight: var(--fw-title); color: var(--ink); }
-.plan-account-tier, .plan-account-org { font-size: 13px; color: var(--ink-2); }
+.plan-account-name { font-size: var(--t-body); font-weight: var(--t-weight-semibold); color: var(--ink); }
+.plan-account-tier, .plan-account-org { font-size: var(--t-small); color: var(--ink-2); }
 /* The reading's age sits at the head's far end: read last, and only there when it is worth saying. */
-.plan-account-age { margin-left: auto; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.plan-account-age { margin-left: auto; font-size: var(--t-meta); color: var(--ink-2); white-space: nowrap; }
 .plan-windows { display: flex; flex-direction: column; gap: 14px; }
 .plan-window { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .plan-window[data-alert="approaching"] { --plan-hue: var(--orange); }
 .plan-window[data-alert="exceeded"] { --plan-hue: var(--red); }
 .plan-window-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.plan-window-label { font-size: 13px; color: var(--ink); }
-.plan-window-figure { font-size: 14px; font-weight: var(--fw-title); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plan-window-label { font-size: var(--t-small); color: var(--ink); }
+.plan-window-figure { font-size: var(--t-body); font-weight: var(--t-weight-semibold); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .plan-window[data-alert] .plan-window-figure { color: var(--plan-hue); }
-.plan-window[data-reset] .plan-window-figure { font-weight: var(--fw-label); color: var(--ink-2); }
+.plan-window[data-reset] .plan-window-figure { font-weight: var(--t-weight-medium); color: var(--ink-2); }
 /* The unfilled track is a lighter step of the SAME ramp, so state reads across the whole bar. */
 .plan-track { position: relative; height: 8px; border-radius: var(--r-pill); corner-shape: round;
   background: color-mix(in srgb, var(--plan-hue) 16%, transparent); }
@@ -323,11 +323,11 @@
 /* Where even spending would have the fill by now. A tick in the ink, taller than the track, because it
    is a position to compare against and not usage. */
 .plan-pace-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: var(--r-xs); background: var(--ink-2); }
-.plan-window-foot { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.plan-window-foot { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .plan-window-used { font-variant-numeric: tabular-nums; }
 .plan-window-pace[data-pace="ahead"] { color: var(--orange); }
-.plan-note { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-2); }
-.plan-note-silent { font-size: 12px; line-height: 16px; }
+.plan-note { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.plan-note-silent { font-size: var(--t-meta); line-height: var(--t-meta-line); }
 
 /* ——— the range's figures ———
    One strip, four cells divided by hairlines: one reading of one range, so one object. The spend
@@ -336,10 +336,10 @@
   border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--chart-surface); box-shadow: var(--card-lift); overflow: hidden; }
 .usage-figure { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px 16px;
   box-shadow: var(--shadow-chart-cell-seams); }
-.usage-figure-label { font-size: 12px; line-height: 16px; color: var(--ink-2); }
-.usage-figure-value { font-size: 24px; line-height: 30px; font-weight: var(--fw-title); letter-spacing: -0.02em; color: var(--ink); }
-.usage-figure-hero .usage-figure-value { font-size: 28px; }
-.usage-figure-sub { font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.usage-figure-label { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.usage-figure-value { font-size: var(--t-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); color: var(--ink); }
+.usage-figure-hero .usage-figure-value { font-size: var(--t-display); line-height: var(--t-display-line); letter-spacing: var(--t-tracking-title); }
+.usage-figure-sub { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .usage-skeleton-bar, .usage-skeleton-line { display: block; border-radius: var(--r-xs); background: var(--fill-2); }
 .usage-skeleton-bar { width: 6em; height: 24px; margin: 3px 0; }
 .usage-skeleton-line { width: 9em; height: 12px; margin: 2px 0; }
@@ -354,44 +354,44 @@
   padding: 7px 8px; border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: transparent; text-align: left; font: inherit; }
 .usage-session:hover { background: var(--fill-2); }
 .usage-session:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
-.usage-session-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--ink); }
-.usage-session-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--ink-2); }
-.usage-session-cost { grid-column: 2; grid-row: 1; text-align: right; font-size: 13px; line-height: 18px; color: var(--ink); font-variant-numeric: tabular-nums; }
-.usage-session-tokens { grid-column: 2; grid-row: 2; text-align: right; font-size: 12px; line-height: 16px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.usage-session-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
+.usage-session-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.usage-session-cost { grid-column: 2; grid-row: 1; text-align: right; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); font-variant-numeric: tabular-nums; }
+.usage-session-tokens { grid-column: 2; grid-row: 2; text-align: right; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
 .budget-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
-.budget-input { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); }
-.budget-input input { width: 130px; height: 28px; padding: 0 8px; font: inherit; font-size: 13px;
+.budget-input { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-meta); color: var(--ink-2); }
+.budget-input input { width: 130px; height: 28px; padding: 0 8px; font: inherit; font-size: var(--t-small);
   color: var(--ink); background: var(--page); border: var(--hairline-w) solid var(--line);
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-variant-numeric: tabular-nums; }
 .budget-thresholds { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0; border: none; }
-.budget-thresholds legend { float: left; margin-right: 8px; padding: 0; font-size: 12px; color: var(--ink-2); }
-.budget-threshold { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: 12px;
+.budget-thresholds legend { float: left; margin-right: 8px; padding: 0; font-size: var(--t-meta); color: var(--ink-2); }
+.budget-threshold { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: var(--t-meta);
   color: var(--ink-2); border: var(--hairline-w) solid var(--line); border-radius: var(--r-pill); corner-shape: round;
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .budget-threshold input { position: absolute; opacity: 0; pointer-events: none; }
 .budget-threshold[data-selected] { background: var(--fill-2); color: var(--ink); }
 .budget-threshold:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: 1px; }
-.budget-note { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); max-width: 78ch; }
+.budget-note { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); max-width: 78ch; }
 
 /* ——— activity ——— */
 .usage-activity { display: flex; flex-wrap: wrap; gap: 12px; }
 .usage-activity-stats { flex: 1 1 320px; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); align-content: start; gap: 12px; margin: 0; }
-.usage-activity-stats dt { font-size: 12px; line-height: 16px; color: var(--ink-2); }
-.usage-activity-stats dd { margin: 0; font-size: 20px; line-height: 26px; font-weight: var(--fw-title); color: var(--ink); }
-.usage-activity-stats dd.usage-activity-sub { font-size: 12px; line-height: 16px; font-weight: normal; color: var(--ink-2); }
+.usage-activity-stats dt { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.usage-activity-stats dd { margin: 0; font-size: var(--t-title); letter-spacing: var(--t-tracking-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
+.usage-activity-stats dd.usage-activity-sub { font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); color: var(--ink-2); }
 .usage-activity-lists { flex: 1 1 300px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
-.usage-toplist h4 { margin: 0 0 6px; font-size: 13px; font-weight: var(--fw-medium); color: var(--ink-2); }
+.usage-toplist h4 { margin: 0 0 6px; font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .usage-toplist ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
-.usage-toplist li { display: flex; align-items: baseline; gap: 8px; font-size: 12px; }
+.usage-toplist li { display: flex; align-items: baseline; gap: 8px; font-size: var(--t-meta); }
 .usage-toplist-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--ink-2); }
-.usage-toplist-note { flex: none; font-size: 12px; color: var(--red); }
+.usage-toplist-note { flex: none; font-size: var(--t-meta); color: var(--red); }
 .usage-toplist-value { flex: none; font-variant-numeric: tabular-nums; color: var(--ink); }
 
 /* ——— caveats: why a number is missing, named rather than left as a puzzle ——— */
 .usage-caveats { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
-.usage-caveats h3 { margin: 0 0 2px; font-size: 13px; font-weight: var(--fw-title); color: var(--ink); }
-.usage-caveats p { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); max-width: 88ch; }
-.usage-caveats strong { font-weight: var(--fw-medium); color: var(--ink-2); }
+.usage-caveats h3 { margin: 0 0 2px; font-size: var(--t-small); font-weight: var(--t-weight-semibold); color: var(--ink); }
+.usage-caveats p { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); max-width: 88ch; }
+.usage-caveats strong { font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .usage-caveats svg { display: inline-block; vertical-align: -2px; }

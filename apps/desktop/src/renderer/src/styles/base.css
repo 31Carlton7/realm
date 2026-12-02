@@ -9,11 +9,11 @@
 @font-face {
   font-family: "JetBrains Mono";
   src: url("../assets/fonts/JetBrainsMono-Medium.woff2") format("woff2");
-  font-weight: var(--fw-medium); font-style: normal; font-display: swap;
+  font-weight: 500; font-style: normal; font-display: swap;
 }
 /* Ligatures. JetBrains Mono draws `=>` `!==` `>=` as single glyphs through `calt`, which is on by default
-   — but Chromium switches ALL ligatures off for any run with non-zero tracking, and `body` carries
-   tembo's -0.1px (tokens.css). Measured live: `font-variant-ligatures: common-ligatures contextual`
+   — but Chromium switches ALL ligatures off for any run with non-zero tracking.
+   Measured live: `font-variant-ligatures: common-ligatures contextual`
    CANNOT override that; only zeroing the tracking brings the glyphs back. Tracking is a sans-serif
    correction anyway — a monospace face is drawn on a fixed advance and wants none of it — so every
    surface that reads --font-mono gives it up. styles.test.ts keeps this list in step with that set.
@@ -109,17 +109,6 @@
      bottom band has a whole card to hide behind, this one only has to soften a line of text passing
      an edge, and a tall one would blur the newest message the reader is scrolling toward. */
   --fade-top-h: 40px;
-  /* The weight ladder, from tembo: 450 is "medium", 560 is the one title weight.
-     Named rather than written per rule, so the ladder stays a ladder — the old
-     500/550/600/650 spread had two rungs a reader could not tell apart.
-     Every rung carries the same --fw-shift, which is how the UI font-weight preference reaches the
-     whole app from one place: an OFFSET, so the four rungs stay four rungs. Absolute weights from a
-     dropdown would flatten a label and a title into the same number on the way to making both
-     heavier. applyTheme() writes the shift; 0 here is what a renderer that never ran it gets. */
-  --fw-shift: 0;
-  --fw-body: calc(400 + var(--fw-shift));
-  --fw-medium: calc(450 + var(--fw-shift)); --fw-label: calc(500 + var(--fw-shift));
-  --fw-title: calc(560 + var(--fw-shift)); --fw-strong: calc(600 + var(--fw-shift));
 }
 :root[data-mode="light"] {
   --picture-outline: oklch(0 0 0 / 0.1);
@@ -143,7 +132,7 @@
 /* 14/20 rather than 14/1.5: tembo pairs every type step with an explicit line
    height, and 21px line boxes are what left Realm's chrome sitting a hair
    looser than the references it gets measured against. */
-html, body, #root { height: 100%; margin: 0; color: var(--ink); font: var(--fw-body) 14px/20px var(--font-ui); -webkit-font-smoothing: antialiased; }
+html, body, #root { height: 100%; margin: 0; color: var(--ink); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); -webkit-font-smoothing: antialiased; }
 /* §5 vibrancy: html/body/#root/.app stay transparent so the macOS material shows through the
    sidebar column; .main (and every pane) paints opaque --rl-panel, so text there renders on a solid
    ground. On non-mac the BrowserWindow keeps its opaque backgroundColor and this composes to the
@@ -194,15 +183,12 @@ body { -webkit-user-select: none; user-select: none; }
 :is(button, [role="button"], [role="menuitem"], .sidebar, .panel-bar, .menu) :is(img, svg) { -webkit-user-drag: none; }
 button:disabled { cursor: default; opacity: .45; }
 input, select, textarea { font: inherit; color: inherit; }
-kbd { font: 11px var(--font-mono); }
+kbd { font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-mono); }
 .muted { color: var(--ink-2); }
-/* The two small steps of tembo's type scale, each with the tracking that step
-   asks for. Tracking is a function of SIZE, so it cannot simply be inherited
-   from body: small text wants roughly twice the negative tracking body does. */
-.t-sm { font-size: 13px; line-height: 16px; letter-spacing: -.2px; }
-.t-xs { font-size: 11px; line-height: 14px; letter-spacing: -.2px; }
+.t-sm { font-size: var(--t-small); line-height: var(--t-small-line); letter-spacing: var(--t-tracking-body); }
+.t-xs { font-size: var(--t-micro); line-height: var(--t-micro-line); letter-spacing: var(--t-tracking-micro); }
 /* One title ramp — one weight, one tracking, whatever the size (tembo's `text-title-*`). */
-.t-title { font-weight: var(--fw-title); letter-spacing: -1.5%; }
+.t-title { font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); }
 :focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
 /* The ring lands the way AppKit's does: it arrives as a wider, clear halo and draws in onto the
    control, so the eye goes to where focus went instead of hunting for a ring that was simply there.
