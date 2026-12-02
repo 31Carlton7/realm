@@ -138,11 +138,12 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
   }
 
   const n = queued.length;
+  const ordinaryCount = queued.filter((q) => !q.afterGroupId).length;
   const note = steerNote(kind);
   // A row being edited here is never folded out of sight.
   const folded = n >= QUEUE_FOLD_AT && !unfolded && !editing;
   const heldCount = queued.filter((q) => q.held).length + (editing && !queued.find((q) => q.id === editing.id)?.held ? 1 : 0);
-  const when = n <= 1
+  const when = ordinaryCount <= 1
     ? (running ? "sends when this turn ends" : "sends when the next turn ends")
     : (running ? "in order, as each turn ends" : "in order, from the next turn's end");
 
@@ -168,12 +169,12 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
   /** One step up or down. The anchor is the id the message lands in front of, as the server takes it. */
   const step = (i: number, by: -1 | 1) => {
     const q = queued[i];
-    if (!q) return;
+    if (!q || q.afterGroupId) return;
     if (by === -1 && i > 0) actions.onMove(q.id, queued[i - 1]!.id);
-    if (by === 1 && i < n - 1) actions.onMove(q.id, queued[i + 2]?.id ?? null);
+    if (by === 1 && i < ordinaryCount - 1) actions.onMove(q.id, i + 2 < ordinaryCount ? queued[i + 2]!.id : null);
   };
   const onRowKey = (e: KeyboardEvent<HTMLLIElement>, i: number) => {
-    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown") || n < 2) return;
+    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown") || ordinaryCount < 2 || i < 0 || i >= ordinaryCount) return;
     if ((e.target as HTMLElement).tagName === "TEXTAREA") return; // the field's own ⌥-arrows move the caret
     e.preventDefault();
     const id = queued[i]!.id;
@@ -211,10 +212,10 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
     setDragging(null);
     setDropAt(null);
     const target = queued[i]!;
-    const before = side === "before" ? target.id : (queued[i + 1]?.id ?? null);
+    const before = side === "before" ? target.id : i + 1 < ordinaryCount ? queued[i + 1]!.id : null;
     if (before === moving) return;
     const from = queued.findIndex((q) => q.id === moving);
-    const to = before === null ? n : queued.findIndex((q) => q.id === before);
+    const to = before === null ? ordinaryCount : queued.findIndex((q) => q.id === before);
     if (to === from || to === from + 1) return; // dropped where it already is
     actions.onMove(moving, before);
   };
@@ -227,7 +228,7 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
         <span className="queue-head-next" title={queued[0]?.text}>
           <span className="queue-head-sep" aria-hidden="true">·</span>Next: {queued[0]?.text || "(attachments only)"}
         </span>
-      ) : (
+      ) : ordinaryCount > 0 && (
         <span className="queue-head-when"><span className="queue-head-sep" aria-hidden="true">·</span>{when}</span>
       )}
       {heldCount > 0 && folded && <span className="queue-head-held">· {heldCount} being edited</span>}
@@ -253,7 +254,10 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
             // Held and not by this field: another window is editing it, so this one only shows that.
             const elsewhere = q.held && !mine;
             const long = expanded.has(q.id);
-            const movable = n >= 2 && !leaving && !mine;
+            const reorderable = ordinaryCount >= 2 && !q.afterGroupId;
+            const movable = reorderable && !leaving && !mine;
+            const deferredLabel = q.deferredStatus === "retry" ? "Delivery needs a retry"
+              : q.deferredStatus === "ready" ? "Ready to send" : "Runs when results land";
             const runsOn = run && runsOnLabel(q, run);
             return (
               <li key={q.id} className="composer-queue-item" data-queued-id={q.id}
@@ -262,10 +266,10 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
                 data-dragging={dragging === q.id || undefined}
                 data-drop={dropAt?.id === q.id && dragging !== q.id ? dropAt.side : undefined}
                 onKeyDown={(e) => onRowKey(e, i)}
-                onDragOver={(e) => onDragOver(e, q.id)}
+                onDragOver={reorderable ? (e) => onDragOver(e, q.id) : undefined}
                 onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dropAt?.id === q.id) setDropAt(null); }}
-                onDrop={(e) => onDropRow(e, i)}>
-                {n >= 2 && (
+                onDrop={reorderable ? (e) => onDropRow(e, i) : undefined}>
+                {reorderable && (
                   <span className="queue-grip" draggable={movable} aria-hidden="true" title="Drag to reorder (⌥↑ ⌥↓)"
                     onDragStart={(e) => {
                       e.dataTransfer.setData(DRAG_TYPE, q.id);
@@ -293,6 +297,7 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
                         {q.text || <span className="queue-text-empty">Attachments only</span>}
                       </button>
                     )}
+                    {q.afterGroupId && <span className="queue-runs queue-deferred"><Icon name="clock" size={12} />{deferredLabel}</span>}
                     {/* Its words in a tooltip only once a narrow row has cut them short. */}
                     {runsOn && <span className="queue-runs" data-tip="clipped"><span data-tip-text>{runsOn}</span></span>}
                     {(mine || elsewhere) && (
@@ -315,14 +320,14 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
                     )}
                   </div>
                   <div className="queue-actions">
-                    {n >= 2 && (
+                    {reorderable && (
                       <span className="queue-steps">
                         <button type="button" className="queue-icon queue-up" aria-label="Move up" title="Move up (⌥↑)"
                           disabled={!movable || i === 0} onClick={() => step(i, -1)}>
                           <Icon name="chevronUp" size={12} />
                         </button>
                         <button type="button" className="queue-icon queue-down" aria-label="Move down" title="Move down (⌥↓)"
-                          disabled={!movable || i === n - 1} onClick={() => step(i, 1)}>
+                          disabled={!movable || i === ordinaryCount - 1} onClick={() => step(i, 1)}>
                           <Icon name="chevronDown" size={12} />
                         </button>
                       </span>
@@ -335,7 +340,7 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
                     )}
                     {/* Words where there is room, the send arrow where there is not: in a narrow pane
                         the two words took the width the message needed. */}
-                    <button type="button" className="queue-send" aria-label="Send now" title={note} disabled={mine || elsewhere}
+                    <button type="button" className="queue-send" aria-label="Send now" title={q.afterGroupId ? "Send without waiting for results" : note} disabled={mine || elsewhere}
                       // Clicked from an open field, the field's blur has already saved; this would only race it.
                       onMouseDown={(e) => { if (mine) e.preventDefault(); }}
                       onClick={() => actions.onRelease(q.id)}>

@@ -1,0 +1,130 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { sessionEvent, type DelegationGroup, type SessionEvent } from "@realm/contracts";
+import { afterEach, expect, it } from "vitest";
+import { StoreContext, createAppStore } from "../../state/store";
+import { fakeApi, item, session } from "../../state/store.test-fakes";
+import { SessionPane } from "./SessionPane";
+import { lastUserMessage, reduceAll } from "./transcript-model";
+
+const lead = session("lead", "s1");
+const child = session("child", "s1", { title: "Check the tests", status: "running" });
+const pane = item("i9", "s1", { kind: "session", title: "Review", refId: lead.id });
+const waiting: DelegationGroup = {
+  id: "group", status: "waiting", startedAt: Date.now() - 60_000, completedAt: null, elapsedMs: 60_000,
+  members: [
+    { sessionId: child.id, title: child.title, outcome: null, summary: null },
+    { sessionId: "docs", title: "Review the docs", outcome: "done", summary: "**Examples** are up to date." },
+  ],
+};
+const completed: DelegationGroup = {
+  ...waiting, status: "ready", completedAt: waiting.startedAt + 67_000, elapsedMs: 67_000,
+  members: [{ ...waiting.members[0]!, outcome: "failed", summary: "The test runner could not start." }, waiting.members[1]!],
+};
+const prompt = (text: string, kind?: "reports" | "follow-up") => sessionEvent("user_message", {
+  text, attachments: [], ...(kind ? { delegation: { kind, groupId: waiting.id, deliveryId: kind } } : {}),
+});
+const finish = sessionEvent("delegation_completed", completed);
+
+async function mount({ groups = [], events = [] }: { groups?: DelegationGroup[]; events?: SessionEvent[] } = {}) {
+  const api = fakeApi({
+    sessions: [lead, child], items: { s1: [pane] },
+    delegationGroups: { [lead.id]: groups },
+    delegatedRuns: { [lead.id]: [{ sessionId: child.id, startedAt: waiting.startedAt, detached: true, owned: true }] },
+    delegatedChildren: { [lead.id]: [{ session: child, goal: child.title, startedAt: waiting.startedAt,
+      settledAt: null, outcome: null, report: null, activity: null }] },
+  });
+  const store = createAppStore(api);
+  await store.getState().boot();
+  await store.getState().openItem(pane.id);
+  store.setState({ transcripts: { [lead.id]: { lastSeq: events.length, t: reduceAll(events) } } });
+  render(<StoreContext.Provider value={store}><SessionPane item={pane} visible /></StoreContext.Provider>);
+  await waitFor(() => expect(api.calls).toContain(`listDelegatedRuns:${lead.id}`));
+  return { api, store };
+}
+
+afterEach(cleanup);
+
+it("loads the live group, updates member state, and keeps ordinary send available", async () => {
+  const { api, store } = await mount({ groups: [waiting], events: [prompt("Review the change")] });
+  const transcript = screen.getByRole("log", { name: "Transcript" });
+  expect(await within(transcript).findByText("Waiting for 2 sub-agents")).toBeVisible();
+  expect(within(transcript).getByText("Working")).toBeVisible();
+  expect(within(transcript).getByText("Done")).toBeVisible();
+  expect(within(transcript).getByText("Examples are up to date.")).toBeVisible();
+
+  act(() => store.setState({ sessionStatus: { [lead.id]: "idle", [child.id]: "waiting_permission" } }));
+  expect(within(transcript).getByText("Needs you")).toBeVisible();
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "What else did you find?" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(api.sent).toContainEqual({ id: lead.id, text: "What else did you find?", attachments: [] });
+  expect(api.calls.some((call) => call.startsWith("sendAfterGroup:"))).toBe(false);
+
+  act(() => store.getState().applyDelegationChanged({
+    sessionId: lead.id, running: [], group: { ...waiting, members: completed.members },
+  }));
+  expect(within(transcript).getByText("The test runner could not start.")).toBeVisible();
+});
+
+it("queues a composer draft against its group and gives the queued row the deferred actions", async () => {
+  const { api, store } = await mount({ groups: [waiting], events: [prompt("Review the change")] });
+  await screen.findByText("Waiting for 2 sub-agents");
+  const draft = screen.getByRole("textbox", { name: "Message" });
+  act(() => store.setState({ pendingAttachments: { [lead.id]: [{ path: "/report.txt", mime: "text/plain", name: "report.txt", size: 128 }] } }));
+  fireEvent.change(draft, { target: { value: "Write the findings down" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "When results land" }));
+  await waitFor(() => expect(draft).toHaveValue(""));
+  expect(api.calls).toContain(`sendAfterGroup:${lead.id}:${waiting.id}`);
+  expect(api.sent).toContainEqual({ id: lead.id, text: "Write the findings down", attachments: [{ path: "/report.txt", mime: "text/plain" }] });
+
+  api.queuedPrompts.push({
+    id: "follow-up", text: "Write the findings down", attachments: [], ts: 1, held: false, afterGroupId: waiting.id, deferredStatus: "waiting",
+  });
+  act(() => store.getState().applySessionQueue(lead.id, [...api.queuedPrompts]));
+  const queue = screen.getByRole("region", { name: "Queued messages" });
+  expect(within(queue).getByText("Runs when results land")).toBeVisible();
+  expect(within(queue).queryByText(/when the next turn ends/)).toBeNull();
+  fireEvent.click(within(queue).getByRole("button", { name: /Edit queued message/ }));
+  const edit = await within(queue).findByRole("textbox", { name: "Edit queued message 1" });
+  fireEvent.change(edit, { target: { value: "Summarize the findings" } });
+  fireEvent.keyDown(edit, { key: "Enter" });
+  expect(api.calls).toContain(`editQueued:${lead.id}:follow-up=Summarize the findings`);
+  fireEvent.click(within(queue).getByRole("button", { name: "Send now" }));
+  fireEvent.click(within(queue).getByRole("button", { name: /Remove queued message/ }));
+  expect(api.calls).toContain(`releaseQueued:${lead.id}:follow-up`);
+  expect(api.calls).toContain(`dequeue:${lead.id}:follow-up`);
+});
+
+it("replays a folded completion with attributed reports and opens a report in the lead's Agents tab", async () => {
+  const { store } = await mount({ events: [
+    prompt("Review the change"), finish, prompt("Private instructions for the report turn", "reports"),
+    sessionEvent("assistant_text", { messageId: "answer", text: "I reviewed their findings." }),
+    prompt("Write the findings down", "follow-up"),
+  ] });
+  const title = screen.getByText("2 sub-agents finished");
+  const tray = title.closest("details")!;
+  expect(tray).not.toHaveAttribute("open");
+  expect(screen.queryByText("Private instructions for the report turn")).toBeNull();
+  expect(screen.getByText("Queued for results")).toBeVisible();
+  fireEvent.click(title.closest("summary")!);
+  expect(within(tray).getByText("The test runner could not start.")).toBeVisible();
+  expect(within(tray).getByText("Failed")).toBeVisible();
+  const focused = store.getState().focusedLeafId;
+  fireEvent.click(within(tray).getByRole("button", { name: "Open Check the tests" }));
+  await waitFor(() => expect(store.getState().agentsShown[lead.id]).toBe(child.id));
+  expect(store.getState().focusedLeafId).toBe(focused);
+});
+
+it("keeps a concurrent answer in one block and never offers to resend a report turn as a user prompt", () => {
+  const transcript = reduceAll([
+    prompt("Any news?"),
+    sessionEvent("assistant_delta", { messageId: "answer", delta: "First", at: 0 }),
+    finish,
+    sessionEvent("assistant_delta", { messageId: "answer", delta: " second", at: 5 }),
+    prompt("Report body", "reports"),
+  ]);
+  expect(transcript.blocks.filter((block) => block.kind === "assistant")).toMatchObject([{ text: "First second" }]);
+  expect(transcript.blocks.at(-1)?.kind).toBe("delegation_report");
+  expect(lastUserMessage(transcript)).toBeNull();
+});

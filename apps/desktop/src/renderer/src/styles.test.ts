@@ -3678,7 +3678,7 @@ describe("squircle surfaces", () => {
  *  in the composited window is cards-live.mjs's to measure; this pins what the stylesheet promises. */
 describe("one card", () => {
   /** The card family. A new card joins it here, or the fill check below names it. */
-  const CARDS = [".subagent-card", ".subagent-view-result", ".subagent-view-brief",
+  const CARDS = [".delegation-group", ".subagent-card", ".subagent-view-result", ".subagent-view-brief",
     ".edit-summary", ".permission-card", ".question-card", ".question-answered", ".plan-card", ".plan-decision", ".app-view-request",
     ".settings-row", ".sched-card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader", ".agent-card",
     ".stat-tile", ".usage-card", ".usage-figures", ".plan-account", ".market-card", ".tm-card", ".machine-route", ".sim-device"];

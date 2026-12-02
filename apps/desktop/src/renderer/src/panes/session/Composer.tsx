@@ -1,4 +1,4 @@
-import { LINK_SERVICE_META, MAC_SKILL_ID, elementChipToken, scanElementChips, type LinkChip, type MentionRef, type SessionRef, type UnlabelledRef } from "@realm/contracts";
+import { LINK_SERVICE_META, MAC_SKILL_ID, elementChipToken, scanElementChips, type LinkChip, type MentionRef, type SessionRef, type UnlabelledRef, type DelegationGroup } from "@realm/contracts";
 import { AGENT_META, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_MODEL_LABEL, SELECTABLE_AGENT_KINDS, AGENT_SUPPORTS_PLAN_MODE, PERMISSION_MODES, SESSION_MODES, acpAskMode, acpPlanMode, sessionModeOf, attachmentDisposition, attachmentNote, attachmentSummary, basenameOf, formatAttachmentSize, isDirectoryMime, steerInterrupts, steerNote, tightestWindow, currentAlert, type AcpSessionMode, type MidTurnMode, type PlanLimits, type AgentKind, type DiffSummary, type Environment, type GitInfo, type McpServer, type ModelInfo, type QueuedPrompt, type QueueTurn, type MoveTarget, type Session, type SessionMode, type SessionStatus, type Skill } from "@realm/contracts";
 import { Icon, type IconName } from "@realm/ui";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
@@ -16,6 +16,7 @@ import { effortInForce, effortOptions, fastModeAvailability, fastModeTip, modelR
 import { SkillPicker } from "./SkillPicker";
 import { ModelPicker, type AccountControl } from "./ModelPicker";
 import { ActiveAgents, useRowAgents } from "./ActiveAgents";
+import { delegationGroupSize } from "./DelegationGroupCard";
 import { AddSubAgent } from "./AddSubAgent";
 import { CHILD_ORIGINS } from "../session-labels";
 import { heroGreeting } from "./greeting";
@@ -305,7 +306,7 @@ export function connectorState(s: McpServer): { tone: "ok" | "warning" | "muted"
  * Plugins section: Realm has no plugin system, and parity with Codex's menu is not a reason to
  * invent one.
  */
-function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkills, onGoal, onAddSubAgent, connectors, onOpened, onManageConnections, modeRows, btnRef, compact = false }: {
+function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkills, onGoal, onAddSubAgent, connectors, onOpened, onManageConnections, modeRows, resultsRows, btnRef, compact = false }: {
   onAttachPick: () => void; onAddFolder: () => void;
   /** Point at a part of Realm and add it to this message, and the chord that does it too — the
    *  person's own, so a rebinding in Settings ▸ Keys is the hint here. Absent, there is no row. */
@@ -332,6 +333,7 @@ function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkill
   /** The Mode section's rows, built by the Composer, which owns the per-agent filtering that decides
    *  whether Plan or Ask is offered at all — and the single static row for an agent that offers none. */
   modeRows: MenuItem[];
+  resultsRows: MenuItem[];
   /** The plus button itself, so the Composer can anchor the skill picker on it. Shared rather than
    *  wrapped: the control row's left group is asserted by DOM order, and a wrapper element would be a
    *  new child of it. */
@@ -355,6 +357,7 @@ function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkill
     ...(onAddSubAgent ? [{ label: "Add sub-agent…", icon: <Icon name="team" size={16} />, detail: "Another agent, to help this one", onSelect: onAddSubAgent } as MenuItem] : []),
   ];
   if (!compact) items.push(
+    ...resultsRows,
     { kind: "header", label: "Mode" },
     ...modeRows,
     { kind: "header", label: "Connectors" },
@@ -419,7 +422,7 @@ function modeMeaning(mode: Exclude<SessionMode, "build">, kind: AgentKind, acpMo
   return "Plan means the agent researches and proposes, but does not edit";
 }
 
-export function Composer({ session, status, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceTint, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalActive = false, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null }: {
+export function Composer({ session, status, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceTint, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalActive = false, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, delegationGroups }: {
   session: Session; status: SessionStatus; gitInfo: GitInfo | null;
   /** The checkout's changed files (`workspace.diff`), for the pill over the card. */
   changes?: DiffSummary | null;
@@ -462,7 +465,8 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
   /** Dropped or pasted Files. The store resolves paths (and writes pathless pastes out). */
   onAttachFiles: (files: File[]) => void;
   onRemoveAttachment: (path: string) => void;
-  onSend: (text: string) => void; onStop: () => void; onOptions: (o: SessionOptions) => void;
+  delegationGroups?: readonly DelegationGroup[];
+  onSend: (text: string, afterGroupId?: string) => void; onStop: () => void; onOptions: (o: SessionOptions) => void;
   /** Dictation into this draft, where this prompter offers it (`voice/use-dictation.ts`). */
   dictation?: DictationPort | null;
   /** A control of the host's, set in the row beside send (the quick chat panel's meeting assistant). */
@@ -803,7 +807,10 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
   const [subAgentOpen, setSubAgentOpen] = useState(false);
   const [pickerAbove, setPickerAbove] = useState(false);
   const [modelPickerAbove, setModelPickerAbove] = useState(false);
-  const rowAgents = useRowAgents(session.id);
+  const agents = useRowAgents(session.id);
+  const waitingGroups = delegationGroups?.filter((group) => group.status === "waiting") ?? [];
+  const groupedAgents = new Set(waitingGroups.flatMap((group) => group.members.map((member) => member.sessionId)));
+  const rowAgents = groupedAgents.size === 0 ? agents : agents.filter((agent) => !groupedAgents.has(agent.id));
   // The over-strip: what the checkout changed, which a compact prompter does not carry, or who is working.
   const showOverstrip = (!compact && hasChanges(changes)) || rowAgents.length > 0;
   const plusRef = useRef<HTMLButtonElement>(null);
@@ -1073,20 +1080,33 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
       ? `Stop (interrupt). ⌘↵ sends your message instead — ${steerInterrupts(kind) ? "which also stops this turn" : `into the turn ${AGENT_META[kind].label} is running`}.`
       : "Stop (interrupt). ⌘↵ queues your message for when this turn ends."
     : "Stop (interrupt)";
-  const send = () => {
+  const slashCall = slashCallIn(draft, slashCommands);
+  const send = (afterGroupId?: string) => {
     /* A draft that IS a call to an argument-taking command runs it instead of going to the agent.
        This is the other half of `pickSlash`'s arming: by the time an objective has been typed after
        `/goal`, the picker has long since stepped aside (`slashQueryAt` closes it once the caret
        leaves the token), so Enter is the only gesture left to finish the gesture with. */
-    const call = slashCallIn(draft, slashCommands);
-    if (call) {
-      if (!call.rest) return; // `/goal ` on its own has nothing to run on; the box keeps waiting
+    if (slashCall) {
+      if (afterGroupId || !slashCall.rest) return;
       onDraftChange("");
-      call.command.run(call.rest);
+      slashCall.command.run(slashCall.rest);
       return;
     }
-    const t = draft.trim(); if (!t && !deliverable) return; onSend(t); onDraftChange("");
+    const text = draft.trim();
+    if (!text && !deliverable) return;
+    if (afterGroupId) onSend(text, afterGroupId);
+    else onSend(text);
+    onDraftChange("");
   };
+  const canDefer = (!!draft.trim() || deliverable) && !slashCall;
+  const resultsRows: MenuItem[] = waitingGroups.map((group) => ({
+    label: waitingGroups.length === 1 ? "When results land" : group.members.map((member) => member.title).join(", "),
+    detail: waitingGroups.length === 1 ? `After ${delegationGroupSize(group)} finish` : delegationGroupSize(group),
+    icon: <Icon name="clock" size={16} />,
+    disabled: !canDefer,
+    onSelect: () => send(group.id),
+  }));
+  if (resultsRows.length > 1) resultsRows.unshift({ kind: "header", label: "When results land" });
 
   /** Apply a list rewrite: the draft is the source of truth, so this is one `onDraftChange` plus the
    *  selection to restore once React has painted the new text (same channel a mention pick uses). */
@@ -1513,7 +1533,7 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
               onAddSubAgent={session.dispatchedBy && CHILD_ORIGINS.has(session.dispatchedBy.kind) ? null : () => setSubAgentOpen(true)}
               connectors={connectors} onOpened={() => onConnectorsOpened?.()}
               onManageConnections={() => onManageConnections?.()}
-              modeRows={modeRows} btnRef={plusRef} compact={compact} />}
+              modeRows={modeRows} resultsRows={resultsRows} btnRef={plusRef} compact={compact} />}
             {/* Left group order (prompter rework): "+" · permission · mode · branch. The permission
                 and mode chips sit against the attach button; the git chip trails them. */}
             {/* In Plan and in Ask the permission mode is not in effect — Claude's `plan` replaces it

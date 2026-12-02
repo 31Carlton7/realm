@@ -141,8 +141,7 @@ export function turnEdits(blocks: readonly Block[], opts: {
   const cards = new Map<string, TurnEdits>();
   const turns: TurnRecord[] = [];
   const root = (opts.root ?? opts.cwd ?? "").replace(/\/+$/, "");
-  let lastUser = -1;
-  blocks.forEach((b, i) => { if (b.kind === "user") lastUser = i; });
+  const lastPrompt = blocks.findLastIndex((b) => b.kind === "user" || b.kind === "delegation_report");
   let tools: Extract<Block, { kind: "tool" }>[] = [];
   let askedAt: number | null = null;
   let asked: string | null = null;
@@ -150,13 +149,19 @@ export function turnEdits(blocks: readonly Block[], opts: {
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i]!;
     if (b.kind === "tool") { tools.push(b); continue; }
-    if (b.kind === "user") { if (askedAt === null) { askedAt = b.ts; asked = b.from || b.goal ? null : b.text; } continue; }
+    if (b.kind === "user" || b.kind === "delegation_report") {
+      if (askedAt === null) {
+        askedAt = b.ts;
+        asked = b.kind === "user" && !b.from && !b.goal ? b.text : null;
+      }
+      continue;
+    }
     if (b.kind !== "run") continue;
     const key = blockKey(b, i + (opts.base ?? 0));
     const c = opts.changes?.[b.ts];
     const fronting = askedAt === null || lastRun === null ? null : frontingCheckpoint(opts.checkpoints ?? [], opts.sessionId, lastRun, askedAt);
     // Measured, or still to be: the newest turn a checkpoint fronted, with no message after it yet.
-    const pending = !c && fronting !== null && i > lastUser;
+    const pending = !c && fronting !== null && i > lastPrompt;
     if (c) {
       if (c.files.length > 0) cards.set(key, measured(c, asked, opts.cwd ? fromTools(tools, opts.cwd, root).map((f) => f.path) : []));
     } else if (!pending && opts.cwd) {

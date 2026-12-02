@@ -1,4 +1,4 @@
-import { appendDelta, bareToolName, type MovePlace, type MoveStep, type AcpSessionMode, type AppViewRef, type AskAnswers, type AskCard, type MentionRef, type SessionEvent, type TabCard, type SessionEventPayload, type TurnChanges, type FilesMade } from "@realm/contracts";
+import { appendDelta, bareToolName, type MovePlace, type MoveStep, type AcpSessionMode, type AppViewRef, type AskAnswers, type AskCard, type MentionRef, type SessionEvent, type TabCard, type SessionEventPayload, type TurnChanges, type FilesMade, type DelegationGroup } from "@realm/contracts";
 import { questionOf } from "@realm/view";
 
 export type PlanStep = NonNullable<SessionEventPayload<"plan">["steps"]>[number];
@@ -16,9 +16,12 @@ export type Block =
       /** A scheduled task's run began here (the event's `scheduled`). `text` is the task's instructions
        *  alone: the note Realm appended for the agent is taken out of it, and kept here. */
       scheduled?: { task: string; note: string; scheduleId?: string };
+      afterResults?: true;
       /** The `user_message` event this is, by its seq, when the log was read from the server: what a
        *  saved turn names (saved-turns.ts in contracts). Absent on a transcript built from bare events. */
       seq?: number; ts: number }
+  | { kind: "delegation_completed"; group: DelegationGroup; ts: number }
+  | { kind: "delegation_report"; ts: number }
   | { kind: "assistant"; messageId: string; text: string; streaming: boolean; ts: number }
   | { kind: "thinking"; messageId: string; text: string; ts: number }
   /** `parentToolUseId` is the Task/Agent call this one was made UNDER — Claude's
@@ -285,6 +288,7 @@ export { goalTurnLabel } from "@realm/contracts";
 export const lastUserMessage = (t: Transcript): UserBlock | null => {
   for (let i = t.blocks.length - 1; i >= 0; i--) {
     const b = t.blocks[i]!;
+    if (b.kind === "delegation_report") return null;
     if (b.kind === "user" && !b.from) return b;
   }
   return null;
@@ -324,7 +328,7 @@ function unsettledTurn(blocks: readonly Block[]): { startedAt: number; lastTs: n
   for (let i = blocks.length - 1; i >= 0; i--) {
     const b = blocks[i]!;
     if (b.kind === "run") return null;
-    if (b.kind === "user") return last ? { startedAt: b.ts, lastTs: last.ts, failed: last.kind === "error" } : null;
+    if (b.kind === "user" || b.kind === "delegation_report") return last ? { startedAt: b.ts, lastTs: last.ts, failed: last.kind === "error" } : null;
     if (!last && AGENT_OUTPUT.has(b.kind)) last = b;
   }
   return null;
@@ -350,7 +354,9 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
   const blocks = t.blocks.slice(); const last = blocks.at(-1);
   if (markUnseen && !blocks.some((b) => b.kind === "unseen-mark")) blocks.push({ kind: "unseen-mark", ts: e.ts });
   switch (e.type) {
-    case "delegation_completed": return t;
+    case "delegation_completed":
+      blocks.push({ kind: "delegation_completed", group: e.payload, ts: e.ts });
+      return { ...t, blocks };
     /* The hint is cleared here, and that is the whole of how a stale suggestion is prevented: it was
        written about the turn that had just ended, and the moment the user sends anything it is a
        suggestion about a turn that is no longer the last one. The prompter shows the deterministic
@@ -364,12 +370,20 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
       // reader has already seen.
       const open = t.run ? null : unsettledTurn(t.blocks);
       if (open) blocks.splice(t.blocks.length, 0, derivedRun(open, open.lastTs));
+      if (e.payload.delegation?.kind === "reports") {
+        blocks.push({ kind: "delegation_report", ts: e.ts });
+        return { ...t, blocks, promptHint: null, summary: null };
+      }
       const scheduled = e.payload.scheduled;
-      blocks.push({ kind: "user", text: scheduled ? withoutNote(e.payload.text, scheduled.note) : e.payload.text, ...(e.payload.attachments.length ? { attachments: e.payload.attachments } : {}), ...(e.payload.from ? { from: e.payload.from } : {}), ...(e.payload.goal ? { goal: e.payload.goal } : {}), ...(e.payload.refs?.length ? { refs: e.payload.refs } : {}), ...(e.payload.tabs?.length ? { tabs: e.payload.tabs } : {}), ...(scheduled ? { scheduled } : {}), ...(seq !== undefined ? { seq } : {}), ts: e.ts });
+      blocks.push({ kind: "user", text: scheduled ? withoutNote(e.payload.text, scheduled.note) : e.payload.text, ...(e.payload.attachments.length ? { attachments: e.payload.attachments } : {}), ...(e.payload.from ? { from: e.payload.from } : {}), ...(e.payload.goal ? { goal: e.payload.goal } : {}), ...(e.payload.refs?.length ? { refs: e.payload.refs } : {}), ...(e.payload.tabs?.length ? { tabs: e.payload.tabs } : {}), ...(scheduled ? { scheduled } : {}), ...(e.payload.delegation?.kind === "follow-up" ? { afterResults: true } : {}), ...(seq !== undefined ? { seq } : {}), ts: e.ts });
       return { ...t, blocks, promptHint: null, summary: null };
     }
     case "assistant_delta": {
-      if (last?.kind === "assistant" && last.messageId === e.payload.messageId && last.streaming) blocks[blocks.length - 1] = { ...last, text: appendDelta(last.text, e.payload.delta, e.payload.at) };
+      const i = last?.kind === "delegation_completed"
+        ? findLast(blocks, (b) => b.kind !== "delegation_completed" && b.kind !== "unseen-mark")
+        : t.blocks.length - 1;
+      const open = blocks[i];
+      if (open?.kind === "assistant" && open.messageId === e.payload.messageId && open.streaming) blocks[i] = { ...open, text: appendDelta(open.text, e.payload.delta, e.payload.at) };
       else blocks.push({ kind: "assistant", messageId: e.payload.messageId, text: e.payload.delta, streaming: true, ts: e.ts });
       return { ...t, blocks };
     }

@@ -242,6 +242,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const pendingMoveTo = useApp((s) => { const to = s.pendingMoves[id]; return to ? moveTargetLabel(to, s.environments) : null; });
   const openSession = useApp((s) => s.openSession);
   const sendMessage = useApp((s) => s.sendMessage);
+  const delegationGroups = useApp((s) => s.delegationGroups[id]);
+  const retryDelegationReports = useApp((s) => s.retryDelegationReports);
   const interruptSession = useApp((s) => s.interruptSession);
   const cleanDictation = useApp((s) => s.cleanDictation);
   const appStore = useAppStore();
@@ -738,6 +740,9 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         // A plan, or an answer, handed to other models: this session's Agents tab, with it as the work.
         onImplementWith={peek ? undefined : (text) => run(() => openAgentsTabFor(id, { plan: text }))}
         sessionId={id} brief={brief} report={report}
+        delegationGroups={delegationGroups} subagents={subagents}
+        onOpenSubagent={peek ? undefined : (childId) => run(() => openAgentsTabFor(id, { childId }))}
+        onRetryReports={peek ? undefined : (groupId) => run(() => retryDelegationReports(id, groupId))}
         mode={sessionModeOf(session.permissionMode)}
         eggs={easterEggs} packLabels={packLabels}
         onPath={(p, at) => setPathMenu({ path: p, at })} checkout={checkout} turnEditing={turnEditing}
@@ -784,7 +789,11 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
               else if (outcome === "full") setRefNote("That is as many sessions as one message can point at.");
               else setRefNote(null);
             }}
-            onSend={(text) => { setSends((n) => n + 1); run(() => sendMessage(id, text)); }}
+            delegationGroups={delegationGroups}
+            onSend={(text, afterGroupId) => {
+              if (!afterGroupId) setSends((n) => n + 1);
+              run(() => sendMessage(id, text, afterGroupId));
+            }}
             onStop={() => run(() => interruptSession(id))}
             dictation={dictation}
             onOptions={(o) => run(() => setSessionOptions(id, o))}

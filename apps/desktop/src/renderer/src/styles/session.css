@@ -391,6 +391,7 @@ a.msg-chip:hover { background: color-mix(in oklab, var(--accent-tint), var(--rl-
 .msg-user-row[data-from] { gap: 3px; }
 .msg-user-row[data-from] .msg-user { box-shadow: var(--shadow-delivered-message-edge); }
 .msg-user-from { font-size: 11px; font-weight: var(--fw-medium); color: var(--rl-text-faint); padding-right: 2px; }
+.msg-user-after-results { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); }
 /* Another teammate's message: on the agents' side, as prose, under a head with its icon and name. Its
    time is the person's message's, shown to the pointer at the row's own edge. */
 .msg-teammate-row { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 16px; }
@@ -1899,3 +1900,48 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .question-file-path, .question-file-pick, .question-link, .question-answered-path, .question-body[data-kind="branch"] .question-option-label {
   letter-spacing: normal;
 }
+
+.delegation-group {
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-squircle-card);
+  corner-shape: var(--corner-lg);
+  background: var(--rl-card);
+  box-shadow: var(--card-lift);
+  font-size: 13px;
+}
+.delegation-group-head,
+.delegation-group-member,
+.delegation-group-name,
+.delegation-group-retry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.delegation-group-head { min-height: 32px; list-style: none; }
+.delegation-group-head::-webkit-details-marker { display: none; }
+.delegation-group-head strong { font-weight: var(--fw-label); }
+.delegation-group-chevron { margin-inline-start: auto; flex: none; color: var(--ink-2); }
+.delegation-group[open] .delegation-group-chevron { transform: rotate(180deg); }
+.delegation-group-time { color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.delegation-group-members { list-style: none; margin: 0; padding: 0; }
+.delegation-group-member { min-height: 32px; padding-block: 4px; }
+.delegation-group-text { flex: 1; min-width: 0; }
+.delegation-group-name [data-tip] { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.delegation-group-state { color: var(--ink-2); font-size: 12px; flex: none; }
+.delegation-group-report {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.delegation-group-mark { width: 16px; flex: none; display: grid; place-items: center; }
+.delegation-group-done, .delegation-group-mark[data-state="done"] { color: var(--rl-success); }
+.delegation-group-warning, .delegation-group-mark[data-state="waiting"] { color: var(--rl-warning); }
+.delegation-group-mark:is([data-state="failed"], [data-state="timeout"]) { color: var(--rl-danger); }
+.delegation-group-open { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.delegation-group-retry { justify-content: space-between; color: var(--ink-2); }

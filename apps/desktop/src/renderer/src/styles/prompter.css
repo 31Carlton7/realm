@@ -208,6 +208,7 @@
    was queued: the held line's rung in the message's own ink, one line, and the first thing in the row
    to give way — it ends in an ellipsis rather than taking width from the words or the actions. */
 .composer-queue-item .queue-runs { display: flex; min-width: 0; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
+.composer-queue-item .queue-deferred { align-items: center; gap: 4px; }
 .composer-queue-item .queue-runs > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Says why Send now is off — the message is being written, not waiting — and, for the field open
