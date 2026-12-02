@@ -487,7 +487,7 @@ private struct TaskMenuItems: View {
 }
 
 /// One task as a line of the list. What it runs on is the agent's mark or the teammate's icon, and its
-/// last run wears a word only where that run is more than the ordinary: amber for needs you or failed,
+/// last run wears a word only where that run is more than the ordinary: orange for needs you, red for failure,
 /// the spinner while it works. Its title is bold until the last run is read.
 private struct TaskRow: View {
     let task: ScheduledTask
