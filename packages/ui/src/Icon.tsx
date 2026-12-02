@@ -55,7 +55,7 @@ import {
   // The rest of the kinds of file the transcript names (the renderer's `file-icon.ts`).
   ReactIcon, ThirdBracketSquareIcon, Html5Icon, Css3Icon, SqlIcon, Pdf01Icon, Xml01Icon, Svg01Icon, FileZipIcon, FileScriptIcon,
   // A turn's edits, put back (EditSummary.tsx).
-  Undo02Icon,
+  Undo02Icon, Redo02Icon,
   // A view an MCP server drew (AppView.tsx), as a tab and under its tool call.
   WebDesign01Icon,
   // The media viewer's zoom out, beside `add` for zoom in (components/viewer/ViewerStage.tsx).
@@ -242,7 +242,7 @@ export const icons = {
   filePdf: Pdf01Icon, fileXml: Xml01Icon, fileSvg: Svg01Icon, fileZip: FileZipIcon, fileCode: FileScriptIcon,
   /* The open arc turning back — the mark Codex sets beside its own Undo, and what every editor draws
      for it. Not `reload`, whose closed circle means "again", which is the opposite. */
-  undo: Undo02Icon,
+  undo: Undo02Icon, redo: Redo02Icon,
   /* A picture's zoom out, the plain bar beside the plain plus — the pair every image viewer's −/+
      is, which a magnifier holding either sign only restates at a size where the sign is a speck. */
   minus: MinusSignIcon,

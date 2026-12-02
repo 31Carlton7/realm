@@ -14,6 +14,7 @@ it("adds deferred delegation to a v71 database and preserves its rows when reapp
     CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
     INSERT INTO schema_version VALUES (71, 100);
     CREATE TABLE sessions (id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL, dispatched_by_session_id TEXT);
+    CREATE TABLE checkpoints (id TEXT PRIMARY KEY);
     INSERT INTO sessions VALUES ('lead', 'Lead', 'idle', NULL), ('child', 'Child', 'running', 'lead');
   `);
   old.close();
