@@ -57,7 +57,7 @@ struct SuggestionPanel: View {
         .scrollBounceBehavior(.basedOnSize)
         // As tall as its rows, up to five and a half, so a longer list shows that it scrolls.
         .frame(height: min(contentHeight, rowHeight * 5.5 + 12))
-        .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .background(Fill.floating, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         .floatingLift()
         .accessibilityElement(children: .contain)

@@ -13,42 +13,42 @@ export const SEEDS = {
 };
 
 export const TOKENS = [
-  ["page", "Page", "page", "The page ground"],
-  ["canvas", "Canvas", "canvas", "The working plane"],
-  ["fill-1", "Fill1", "fill1", "The first ink fill"],
-  ["fill-2", "Fill2", "fill2", "The second ink fill"],
-  ["fill-3", "Fill3", "fill3", "The strongest ink fill"],
-  ["surface", "Surface", "surface", "Cards and raised surfaces"],
-  ["inset", "Inset", "inset", "Wells inside cards"],
-  ["hover", "Hover", "hover", "A pressed row"],
-  ["hover-2", "Hover2", "hover2", "A pressed control on a raised surface"],
-  ["field", "Field", "field", "A text field"],
-  ["ink", "Ink", "ink", "Primary text"],
-  ["ink-2", "Ink2", "ink2", "Secondary text"],
-  ["ink-3", "Ink3", "ink3", "Quiet text"],
-  ["accent", "AccentColor", "accent", "Focus, selection, and links"],
-  ["accent-ink", "AccentInk", "accentInk", "Text on an accent tint"],
-  ["accent-tint", "AccentTint", "accentTint", "An accent wash"],
-  ["accent-fill", "AccentFill", "accentFill", "A filled accent control"],
-  ["accent-fill-press", "AccentFillPress", "accentFillPress", "A pressed accent control"],
-  ["danger-fill", "DangerFill", "dangerFill", "A destructive control"],
-  ["green", "Green", "green", "Done and allowed"],
-  ["green-tint", "GreenTint", "greenTint", "A green wash"],
-  ["orange", "Orange", "orange", "Needs attention"],
-  ["orange-tint", "OrangeTint", "orangeTint", "An orange wash"],
-  ["red", "Red", "red", "Failed and denied"],
-  ["red-tint", "RedTint", "redTint", "A red wash"],
-  ["line", "Line", "line", "A hairline"],
-  ["line-strong", "LineStrong", "lineStrong", "A stronger hairline"],
-  ["divider", "Divider", "divider", "A divider on one ground"],
-  ["mark", "Mark", "mark", "Tracks and idle marks"],
-  ["claude", "Claude", "claude", "Claude engine mark"],
-  ["claude2", "Claude2", "claude2", "Secondary Claude tone"],
-  ["codex", "Codex", "codex", "Codex engine mark"],
-  ["codex2", "Codex2", "codex2", "Secondary Codex tone"],
-  ...Array.from({ length: 8 }, (_, i) => [`series-${i + 1}`, `Series${i + 1}`, `series${i + 1}`, `Chart series ${i + 1}`]),
-  ["chart-grid", "ChartGrid", "chartGrid", "Chart gridlines"],
-  ["chart-axis", "ChartAxis", "chartAxis", "Chart axes"],
+  ["Page", "page"],
+  ["Canvas", "canvas"],
+  ["Fill1", "fill1"],
+  ["Fill2", "fill2"],
+  ["Fill3", "fill3"],
+  ["Surface", "surface"],
+  ["Inset", "inset"],
+  ["Hover", "hover"],
+  ["Hover2", "hover2"],
+  ["Field", "field"],
+  ["Ink", "ink"],
+  ["Ink2", "ink2"],
+  ["Ink3", "ink3"],
+  ["AccentColor", "accent"],
+  ["AccentInk", "accentInk"],
+  ["AccentTint", "accentTint"],
+  ["AccentFill", "accentFill"],
+  ["AccentFillPress", "accentFillPress"],
+  ["DangerFill", "dangerFill"],
+  ["Green", "green"],
+  ["GreenTint", "greenTint"],
+  ["Orange", "orange"],
+  ["OrangeTint", "orangeTint"],
+  ["Red", "red"],
+  ["RedTint", "redTint"],
+  ["Line", "line"],
+  ["LineStrong", "lineStrong"],
+  ["Divider", "divider"],
+  ["Mark", "mark"],
+  ["Claude", "claude"],
+  ["Claude2", "claude2"],
+  ["Codex", "codex"],
+  ["Codex2", "codex2"],
+  ...Array.from({ length: 8 }, (_, i) => [`Series${i + 1}`, `series${i + 1}`]),
+  ["ChartGrid", "chartGrid"],
+  ["ChartAxis", "chartAxis"],
 ];
 
 const STATES = {
@@ -61,13 +61,13 @@ const byte = (hex, index) => parseInt(hex.slice(index, index + 2), 16);
 const toLinear = (value) => { const c = value / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
 const toGamma = (value) => value <= 0.0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055;
 const mix = (a, b, amount) => a.map((v, i) => Math.round(v + (b[i] - v) * amount));
-const rgba = (hex) => [1, 3, 5].map((i) => byte(hex, i));
-const withAlpha = (surface, ink, alpha) => mix(rgba(surface), rgba(ink), alpha);
+const rgb = (hex) => [1, 3, 5].map((i) => byte(hex, i));
 const luminance = (rgb) => { const [r, g, b] = rgb.map(toLinear); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const contrast = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
-const WHITE = [255, 255, 255], BLACK = [0, 0, 0];
-// `color` moved toward `pole` only as far as it takes to read at 4.5:1 against `ground`.
-function solved(color, ground, pole) {
+const WHITE = [255, 255, 255];
+const BLACK = [0, 0, 0];
+
+function legibleColor(color, ground, pole) {
   for (let amount = 0; amount <= 1; amount += 0.01) {
     const moved = mix(color, pole, amount);
     if (contrast(moved, ground) >= 4.6) return moved;
@@ -86,24 +86,27 @@ function derive(seed, mode) {
   const dark = mode === "dark";
   const face = FACES[mode];
   const scale = seed.contrast / face.contrast;
-  // Fills are the ink laid on the surface and kept solid, since the phone's cards and menus float over content.
-  const laid = (alpha) => hex(withAlpha(seed.surface, seed.ink, Math.min(1, alpha * scale)));
-  // Lines stay alphas, so a hairline holds its step on a card as it does on the ground.
-  const sheer = (alpha) => ({ hex: seed.ink, alpha: Math.min(1, alpha * scale) });
-  const fills = face.fills.map(laid);
-  const mixTint = (color, amount) => hex(mix(rgba(seed.surface), rgba(color), amount));
+  const surfaceRGB = rgb(seed.surface);
+  const inkRGB = rgb(seed.ink);
+  const scaled = (alpha) => Math.min(1, alpha * scale);
+  const tint = (alpha) => ({ hex: seed.ink, alpha: scaled(alpha) });
+  const composite = (alpha) => hex(mix(surfaceRGB, inkRGB, scaled(alpha)));
+  const [fill1, fill2, fill3] = face.fills.map(tint);
+  const [line, lineStrong] = face.lines.map(tint);
+  const [surface, inset, pressed] = face.fills.map(composite);
+  const mixTint = (color, amount) => hex(mix(surfaceRGB, rgb(color), amount));
   const state = (name) => mixTint(STATES[name], dark ? 0.22 : 0.14);
-  const accentFill = solved(rgba(seed.accent), WHITE, BLACK);
+  const accentFill = legibleColor(rgb(seed.accent), WHITE, BLACK);
   return {
     page: seed.surface,
     canvas: seed.surface,
-    fill1: fills[0], fill2: fills[1], fill3: fills[2],
-    surface: fills[0], inset: fills[1], hover: fills[1], hover2: fills[2], field: fills[1],
+    fill1, fill2, fill3,
+    surface, inset, hover: inset, hover2: pressed, field: inset,
     ink: seed.ink,
-    ink2: laid(face.inks[0]),
-    ink3: laid(face.inks[1]),
+    ink2: composite(face.inks[0]),
+    ink3: composite(face.inks[1]),
     accent: seed.accent,
-    accentInk: hex(solved(rgba(seed.accent), rgba(fills[1]), dark ? WHITE : BLACK)),
+    accentInk: hex(legibleColor(rgb(seed.accent), rgb(inset), dark ? WHITE : BLACK)),
     accentTint: mixTint(seed.accent, dark ? 0.2 : 0.1),
     accentFill: hex(accentFill),
     accentFillPress: hex(mix(accentFill, BLACK, 0.14)),
@@ -111,23 +114,23 @@ function derive(seed, mode) {
     green: STATES.green, greenTint: state("green"),
     orange: STATES.orange, orangeTint: state("orange"),
     red: STATES.red, redTint: state("red"),
-    line: sheer(face.lines[0]),
-    lineStrong: sheer(face.lines[1]),
-    divider: sheer(face.lines[1]),
-    mark: sheer(face.fills[2]),
+    line,
+    lineStrong,
+    divider: lineStrong,
+    mark: fill3,
     claude: dark ? "#e0896b" : "#d97757",
     claude2: dark ? "#a5604a" : "#ecb39c",
     codex: dark ? "#1fbf95" : "#10a37f",
     codex2: dark ? "#17705a" : "#8fd3bf",
     ...Object.fromEntries(SERIES.map((color, i) => [`series${i + 1}`, color])),
-    chartGrid: sheer(face.lines[0]),
-    chartAxis: sheer(face.lines[1]),
+    chartGrid: line,
+    chartAxis: lineStrong,
   };
 }
 
 function colorEntry(color, appearance) {
   const { hex: solid, alpha } = typeof color === "string" ? { hex: color, alpha: 1 } : color;
-  const linear = rgba(solid).map(toLinear);
+  const linear = rgb(solid).map(toLinear);
   const p3 = [
     0.8225 * linear[0] + 0.1774 * linear[1],
     0.0332 * linear[0] + 0.9668 * linear[1],
@@ -144,13 +147,11 @@ export function build(seeds = SEEDS) {
   const faces = { light: derive(seeds.light, "light"), dark: derive(seeds.dark, "dark") };
   const files = new Map([[join(CATALOG, "Contents.json"), json({ info: INFO, properties: { "provides-namespace": false } })]]);
   const swift = ["// Generated by apps/ios/scripts/palette.mjs.", "import SwiftUI", "", "enum Palette {"];
-  for (const [token, set, name, purpose] of TOKENS) {
-    const key = name[0].toLowerCase() + name.slice(1);
-    const light = faces.light[key], dark = faces.dark[key];
-    if (!light || !dark) throw new Error(`Missing ${token} palette colour`);
+  for (const [set, name] of TOKENS) {
+    const light = faces.light[name], dark = faces.dark[name];
+    if (!light || !dark) throw new Error(`Missing ${name} palette colour`);
     files.set(join(CATALOG, `${set}.colorset`, "Contents.json"), json({ colors: [colorEntry(light), colorEntry(dark, "dark")], info: INFO }));
-    swift.push(`    /// ${purpose}.`);
-    swift.push(`    static let ${name === "AccentColor" ? "accent" : name} = Color("${set}")`);
+    swift.push(`    static let ${name} = Color("${set}")`);
   }
   swift.push("}", "");
   files.set(SWIFT, swift.join("\n"));

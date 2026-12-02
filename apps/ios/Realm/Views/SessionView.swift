@@ -437,7 +437,7 @@ private struct SessionPill: View {
                     .frame(minHeight: 40)
                 }
                 .buttonStyle(.plain)
-                .background(Fill.card, in: Capsule())
+                .background(Fill.floating, in: Capsule())
                 .floatingLift()
                 .disabled(trying || away == .connecting)
                 .accessibilityHint("Tries to reach your Mac again")
@@ -453,7 +453,7 @@ private struct SessionPill: View {
                         .frame(width: 40, height: 40)
                 }
                 .buttonStyle(.plain)
-                .background(Fill.card, in: Circle())
+                .background(Fill.floating, in: Circle())
                 .floatingLift()
                 .accessibilityLabel("Latest")
                 .accessibilityHint("Scrolls to the newest message")

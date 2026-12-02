@@ -179,7 +179,7 @@ struct CodeBlockView: View {
                 }
             }
             .padding(.leading, Spacing.sixteen)
-            .padding(.trailing, reason == nil ? Spacing.sixteen : 48)
+            .padding(.trailing, reason == nil ? Spacing.sixteen : Spacing.fortyEight)
             .padding(.top, 12)
             ScrollView(.horizontal) {
                 Text(text)

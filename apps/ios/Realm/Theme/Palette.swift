@@ -2,90 +2,47 @@
 import SwiftUI
 
 enum Palette {
-    /// The page ground.
     static let page = Color("Page")
-    /// The working plane.
     static let canvas = Color("Canvas")
-    /// The first ink fill.
     static let fill1 = Color("Fill1")
-    /// The second ink fill.
     static let fill2 = Color("Fill2")
-    /// The strongest ink fill.
     static let fill3 = Color("Fill3")
-    /// Cards and raised surfaces.
     static let surface = Color("Surface")
-    /// Wells inside cards.
     static let inset = Color("Inset")
-    /// A pressed row.
     static let hover = Color("Hover")
-    /// A pressed control on a raised surface.
     static let hover2 = Color("Hover2")
-    /// A text field.
     static let field = Color("Field")
-    /// Primary text.
     static let ink = Color("Ink")
-    /// Secondary text.
     static let ink2 = Color("Ink2")
-    /// Quiet text.
     static let ink3 = Color("Ink3")
-    /// Focus, selection, and links.
     static let accent = Color("AccentColor")
-    /// Text on an accent tint.
     static let accentInk = Color("AccentInk")
-    /// An accent wash.
     static let accentTint = Color("AccentTint")
-    /// A filled accent control.
     static let accentFill = Color("AccentFill")
-    /// A pressed accent control.
     static let accentFillPress = Color("AccentFillPress")
-    /// A destructive control.
     static let dangerFill = Color("DangerFill")
-    /// Done and allowed.
     static let green = Color("Green")
-    /// A green wash.
     static let greenTint = Color("GreenTint")
-    /// Needs attention.
     static let orange = Color("Orange")
-    /// An orange wash.
     static let orangeTint = Color("OrangeTint")
-    /// Failed and denied.
     static let red = Color("Red")
-    /// A red wash.
     static let redTint = Color("RedTint")
-    /// A hairline.
     static let line = Color("Line")
-    /// A stronger hairline.
     static let lineStrong = Color("LineStrong")
-    /// A divider on one ground.
     static let divider = Color("Divider")
-    /// Tracks and idle marks.
     static let mark = Color("Mark")
-    /// Claude engine mark.
     static let claude = Color("Claude")
-    /// Secondary Claude tone.
     static let claude2 = Color("Claude2")
-    /// Codex engine mark.
     static let codex = Color("Codex")
-    /// Secondary Codex tone.
     static let codex2 = Color("Codex2")
-    /// Chart series 1.
     static let series1 = Color("Series1")
-    /// Chart series 2.
     static let series2 = Color("Series2")
-    /// Chart series 3.
     static let series3 = Color("Series3")
-    /// Chart series 4.
     static let series4 = Color("Series4")
-    /// Chart series 5.
     static let series5 = Color("Series5")
-    /// Chart series 6.
     static let series6 = Color("Series6")
-    /// Chart series 7.
     static let series7 = Color("Series7")
-    /// Chart series 8.
     static let series8 = Color("Series8")
-    /// Chart gridlines.
     static let chartGrid = Color("ChartGrid")
-    /// Chart axes.
     static let chartAxis = Color("ChartAxis")
 }

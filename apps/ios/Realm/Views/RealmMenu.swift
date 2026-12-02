@@ -288,7 +288,7 @@ struct RealmMenuPanel<Content: View>: View {
             ScrollView { column }
                 .scrollBounceBehavior(.basedOnSize)
         }
-        .background(Fill.card, in: shape)
+        .background(Fill.floating, in: shape)
         .clipShape(shape)
         .overlay(shape.strokeBorder(Palette.lineStrong, lineWidth: 1 / displayScale))
         .floatingLift()

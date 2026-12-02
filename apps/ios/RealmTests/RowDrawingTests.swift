@@ -1009,8 +1009,6 @@ struct AppResourceTests {
         }
     }
 
-    /// The transcript stands on the canvas in dark and on the page's grey in light, so a white card
-    /// on it still measures a step.
     @Test func theTranscriptGroundTakesEachFacesOwnRung() {
         let dark = UITraitCollection(userInterfaceStyle: .dark), light = UITraitCollection(userInterfaceStyle: .light)
         let ground = UIColor(Ground.transcript)

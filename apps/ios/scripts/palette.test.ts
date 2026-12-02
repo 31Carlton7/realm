@@ -16,21 +16,22 @@ describe("the iPhone palette", () => {
   it("derives its neutrals from the four light and dark seeds", () => {
     const files = build();
     const lightPage = components(colorSet(files, "Page"), false);
-    const darkPage = components(colorSet(files, "Page"), true);
     expect(lightPage.red).toBe("1.0000");
-    expect(Number(components(colorSet(files, "Fill1"), false).red)).toBeLessThan(Number(lightPage.red));
-    expect(Number(components(colorSet(files, "Fill1"), true).red)).toBeGreaterThan(Number(darkPage.red));
     expect(Number(components(colorSet(files, "Ink"), false).red)).toBeCloseTo(0.102, 2);
     expect(Number(components(colorSet(files, "Ink"), true).red)).toBeCloseTo(0.961, 2);
   });
 
-  it("lays fills on the surface as solids and keeps lines as alphas of the ink", () => {
+  it("keeps fills and lines as alphas of the ink", () => {
     const files = build();
-    // White with the ink at 4% on it: 255 + (26 - 255) * 0.04 = 246.
-    expect(Number(components(colorSet(files, "Fill1"), false).red)).toBeCloseTo(246 / 255, 2);
-    expect(components(colorSet(files, "Fill1"), false).alpha).toBe("1.0000");
-    expect(components(colorSet(files, "Line"), false)).toMatchObject({ alpha: "0.0800", red: components(colorSet(files, "Ink"), false).red });
-    expect(components(colorSet(files, "LineStrong"), true).alpha).toBe("0.1600");
+    for (const dark of [false, true]) {
+      const ink = components(colorSet(files, "Ink"), dark);
+      const alphas = dark ? ["0.0500", "0.0800", "0.1200", "0.0800", "0.1600"]
+                          : ["0.0400", "0.0650", "0.1000", "0.0800", "0.1400"];
+      for (const [index, name] of ["Fill1", "Fill2", "Fill3", "Line", "LineStrong"].entries()) {
+        expect(components(colorSet(files, name), dark)).toEqual({ ...ink, alpha: alphas[index] });
+      }
+      expect(components(colorSet(files, "Surface"), dark).alpha).toBe("1.0000");
+    }
   });
 
   it("deepens the accent until a white word reads on its fill", () => {
@@ -46,7 +47,7 @@ describe("the iPhone palette", () => {
   it("scales the fills and lines with a theme's contrast", () => {
     const louder = build({ ...SEEDS, light: { ...SEEDS.light, contrast: 90 } });
     expect(components(colorSet(louder, "Line"), false).alpha).toBe("0.1600");
-    expect(Number(components(colorSet(louder, "Fill1"), false).red)).toBeCloseTo(237 / 255, 2);
+    expect(components(colorSet(louder, "Fill1"), false).alpha).toBe("0.0800");
   });
 
   it("keeps engine colors independent of the theme seeds", () => {
@@ -62,7 +63,7 @@ describe("the iPhone palette", () => {
   it("names every generated color once in Swift", () => {
     const files = build();
     const swift = [...files.entries()].find(([path]) => path.endsWith("Theme/Palette.swift"))![1];
-    for (const [, set, name] of TOKENS) expect(swift).toContain(`static let ${name === "AccentColor" ? "accent" : name} = Color("${set}")`);
-    expect(new Set(TOKENS.map(([, set]: string[]) => set)).size).toBe(TOKENS.length);
+    for (const [set, name] of TOKENS) expect(swift).toContain(`static let ${name} = Color("${set}")`);
+    expect(new Set(TOKENS.map(([set]: string[]) => set)).size).toBe(TOKENS.length);
   });
 });

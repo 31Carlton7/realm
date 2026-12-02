@@ -246,7 +246,7 @@ struct WaitingDock: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .clipShape(shape)
         }
-        .background(Fill.card, in: shape)
+        .background(Fill.floating, in: shape)
         // One shadow, the card's: without the group every pill and word on it casts its own.
         .compositingGroup()
         .floatingLift()

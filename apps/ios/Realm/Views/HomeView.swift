@@ -730,7 +730,7 @@ struct SearchBar: View {
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 48)
-            .background(Fill.card, in: Capsule())
+            .background(Fill.floating, in: Capsule())
             .floatingLift()
             if focused || !query.isEmpty {
                 Button("Close", systemImage: "xmark") {
@@ -741,7 +741,7 @@ struct SearchBar: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
                 .frame(width: 48, height: 48)
-                .background(Fill.card, in: Circle())
+                .background(Fill.floating, in: Circle())
                 .floatingLift()
                 .transition(.opacity)
             }

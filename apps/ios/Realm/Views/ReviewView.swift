@@ -595,7 +595,7 @@ private struct DecisionDock: View {
         .disabled(deciding)
         .padding(Spacing.sixteen)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
+        .background(floating ? Fill.floating : Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
         .floatingLift(floating)
         .padding(.horizontal, floating ? 12 : 0)
         .padding(.bottom, floating ? 8 : 0)

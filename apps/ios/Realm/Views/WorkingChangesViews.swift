@@ -203,7 +203,7 @@ struct WorkingChangesView: View {
         .padding(.leading, Spacing.twenty)
         .padding(.trailing, 6)
         .padding(.vertical, 6)
-        .background(Fill.card, in: Capsule())
+        .background(Fill.floating, in: Capsule())
         .floatingLift()
         .padding(.horizontal, 16)
         .padding(.bottom, 8)

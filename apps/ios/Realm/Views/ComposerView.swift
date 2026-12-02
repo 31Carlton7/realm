@@ -201,7 +201,7 @@ struct ComposerView: View {
             .layoutValue(key: ComposerPart.self, value: .primary)
         }
         // A solid card with Manus's soft lift: the composer is a thing to write on, not chrome.
-        .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
+        .background(Fill.floating, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
         .floatingLift()
         // Standing on the card's top edge, next to the keyboard. In the layout rather than over it, so
         // its rows take taps where they are drawn.

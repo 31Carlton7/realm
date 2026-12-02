@@ -8,6 +8,7 @@ import UIKit
 enum Radius {
     static let small: CGFloat = 10
     static let row: CGFloat = 14
+    static let appIconScale: CGFloat = 0.16
     /// A well inside a card: a command, a tool's output.
     static let well: CGFloat = 6
     /// A request, a run of tool calls, a fenced block, a table: panels the eye rests in.
@@ -35,31 +36,20 @@ enum Spacing {
     static let fortyEight: CGFloat = 48
 }
 
-/// The grounds things stand on. Both faces keep one depth order — the ground, then a card a step
-/// above it.
 enum Ground {
-    /// Home and Settings: the grouped ground the lists' cards stand on.
     static let grouped = Palette.page
-    /// The transcript.
     static let transcript = Color.dynamic(light: "Page", dark: "Canvas")
 }
 
-/// The fills Realm's own surfaces wear. They stay solid, and so does the chrome over them: the phone
-/// draws no glass and no material anywhere.
 enum Fill {
-    /// A card in the transcript, a row on Home.
     static let card = Palette.fill1
-    /// What the person sent: a step above the cards on the dark face, a grey bubble on the light one.
     static let bubble = Palette.fill2
-    /// A well inside a card, a step below it.
     static let well = Palette.fill2
-    /// A tool call's pill in the transcript, Manus's grey: the same step off the ground as what the
-    /// person sent, since both are things set down in the reading rather than the reading itself.
     static let pill = bubble
-    /// The one action, as Manus draws it: ink, not the accent — black on the light face, white on the
-    /// dark — for Send, Stop and a filled choice.
+
+    /// The card colour over an opaque ground so scrolled text cannot show through floating controls.
+    static let floating = Palette.surface
     static let primary = Palette.ink
-    /// A word or a glyph on `primary`: the paper it is printed on.
     static let onPrimary = Palette.canvas
 }
 
@@ -110,10 +100,10 @@ private struct ChipButtonLabel: View {
         let shape = PillShape(oneLine: max(36, lineHeight + 16))
         configuration.label
             .foregroundStyle(Palette.ink)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Spacing.sixteen)
             .padding(.vertical, 8)
             .frame(minHeight: 36)
-            .background(configuration.isPressed ? Palette.hover : Fill.card, in: shape)
+            .background(configuration.isPressed ? Palette.hover : Fill.floating, in: shape)
             .contentShape(shape)
     }
 }
@@ -130,7 +120,7 @@ private struct CapsuleLabel: View {
         configuration.label
             .font(.body.weight(.semibold))
             .foregroundStyle(ink)
-            .padding(.horizontal, 18)
+            .padding(.horizontal, Spacing.twenty)
             .padding(.vertical, 8)
             .frame(minHeight: 48)
             .background(fill, in: shape)
@@ -146,7 +136,7 @@ struct PillShape: Shape {
     let oneLine: CGFloat
 
     func path(in rect: CGRect) -> Path {
-        RoundedRectangle(cornerRadius: min(oneLine, rect.height) / 2).path(in: rect)
+        RoundedRectangle(cornerRadius: min(oneLine, rect.height) / 2, style: .continuous).path(in: rect)
     }
 }
 

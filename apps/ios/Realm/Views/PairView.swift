@@ -115,7 +115,7 @@ struct PairView: View {
                 }
             }
             .padding(.horizontal, 24)
-            .padding(.top, 32)
+            .padding(.top, Spacing.thirtyTwo)
             .padding(.bottom, 24)
             .frame(maxWidth: 540, alignment: .leading)
             .frame(maxWidth: .infinity)
@@ -368,7 +368,7 @@ struct ScannerScreen: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, Spacing.twenty)
                     .padding(.vertical, Spacing.sixteen)
-                    .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
+                    .background(Fill.floating, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
                     .floatingLift()
                     .contentTransition(.opacity)
                 Button("Cancel") { dismiss() }

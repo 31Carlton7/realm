@@ -655,7 +655,7 @@ struct WorkPill<Glyph: View, Label: View>: View {
         }
         .padding(.horizontal, Spacing.eight)
         .padding(.vertical, Spacing.eight)
-        .background(pressed ? Palette.hover2 : Fill.pill, in: RoundedRectangle(cornerRadius: Radius.well + 2, style: .continuous))
+        .background(pressed ? Palette.hover2 : Fill.pill, in: RoundedRectangle(cornerRadius: Radius.well + Spacing.two, style: .continuous))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

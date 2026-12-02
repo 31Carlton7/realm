@@ -110,7 +110,7 @@ struct WorkDock: View {
                     .transition(.opacity)
                 }
             }
-            .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.card - 4, style: .continuous))
+            .background(Fill.floating, in: RoundedRectangle(cornerRadius: Radius.card - Spacing.four, style: .continuous))
             .floatingLift()
             .animation(Motion.animation(reduceMotion), value: planOpen)
             .task(id: Watch(screen: live, connected: model.isConnected, active: scenePhase == .active)) {

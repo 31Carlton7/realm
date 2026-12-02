@@ -109,7 +109,7 @@ struct PaneRow: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: icon * 0.8, height: icon * 0.8)
-                        .clipShape(RoundedRectangle(cornerRadius: icon * 0.16, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: icon * Radius.appIconScale, style: .continuous))
                 } else {
                     Image(systemName: glyph)
                         .symbolRenderingMode(.hierarchical)

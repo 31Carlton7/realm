@@ -109,7 +109,7 @@ describe("Realm's menu", () => {
   const panel = menu.slice(menu.indexOf("struct RealmMenuPanel"), menu.indexOf("struct MenuColumn"));
 
   it("stands on the solid surface, with no glass or material behind it", () => {
-    expect(panel).toContain(".background(Fill.card, in: shape)");
+    expect(panel).toContain(".background(Fill.floating, in: shape)");
     expect(menu).not.toMatch(/Material|glassEffect|\.blur\(|UIVisualEffectView|UIBlurEffect/);
   });
 
