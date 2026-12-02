@@ -1,3 +1,4 @@
+import realmMark from "../../assets/realm-mark.svg";
 import { LINK_SERVICE_META, MAC_SKILL_ID, elementChipToken, scanElementChips, type LinkChip, type MentionRef, type SessionRef, type UnlabelledRef } from "@realm/contracts";
 import { AGENT_META, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_MODEL_LABEL, SELECTABLE_AGENT_KINDS, AGENT_SUPPORTS_PLAN_MODE, PERMISSION_MODES, SESSION_MODES, acpAskMode, acpPlanMode, sessionModeOf, attachmentDisposition, attachmentNote, attachmentSummary, basenameOf, formatAttachmentSize, isDirectoryMime, steerInterrupts, steerNote, tightestWindow, currentAlert, type AcpSessionMode, type MidTurnMode, type PlanLimits, type AgentKind, type DiffSummary, type Environment, type GitInfo, type McpServer, type ModelInfo, type QueuedPrompt, type QueueTurn, type MoveTarget, type Session, type SessionMode, type SessionStatus, type Skill } from "@realm/contracts";
 import { Icon, type IconName } from "@realm/ui";
@@ -419,7 +420,7 @@ function modeMeaning(mode: Exclude<SessionMode, "build">, kind: AgentKind, acpMo
   return "Plan means the agent researches and proposes, but does not edit";
 }
 
-export function Composer({ session, status, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceTint, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalActive = false, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null }: {
+export function Composer({ session, status, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceTint, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalActive = false, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null }: {
   session: Session; status: SessionStatus; gitInfo: GitInfo | null;
   /** The checkout's changed files (`workspace.diff`), for the pill over the card. */
   changes?: DiffSummary | null;
@@ -439,6 +440,8 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
   bare?: boolean;
   /** What the empty box says. The media viewer's prompter names the file it is asking about. */
   placeholder?: string;
+  onboardingReady?: boolean;
+  onboardingInstall?: ReactNode;
   /**
    * A passage the reader selected in the transcript, waiting to be quoted into the draft.
    *
@@ -1074,6 +1077,7 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
       : "Stop (interrupt). ⌘↵ queues your message for when this turn ends."
     : "Stop (interrupt)";
   const send = () => {
+    if (onboardingInstall) return;
     /* A draft that IS a call to an argument-taking command runs it instead of going to the agent.
        This is the other half of `pickSlash`'s arming: by the time an objective has been typed after
        `/goal`, the picker has long since stepped aside (`slashQueryAt` closes it once the caret
@@ -1274,7 +1278,16 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
 
   return (
     <div className="composer-dock">
-      {hero && (
+      {onboardingReady && (
+        <div className="hero-greeting onboarding-ready" data-yield={greetingYields || undefined}>
+          <img src={realmMark} alt="" width={40} height={48} draggable={false} />
+          <h1>Your space is ready</h1>
+          <p>{onboardingInstall ? `Set up ${AGENT_META[kind].label} to send your first prompt.`
+            : `Edit the draft or send it to start with ${AGENT_META[kind].label}.`}</p>
+          {onboardingInstall}
+        </div>
+      )}
+      {hero && !onboardingReady && (
         /* The place the line names is a link to the space's page: a real button, so the keyboard
            reaches it, drawn as a link in prose. Click the person's name instead and the line nods
            back — the one flourish left, which nothing announces, nothing reaches by keyboard, and
@@ -1604,7 +1617,7 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
               title={running ? stopTitle
                 : !draft.trim() && attachments.length > 0 && !deliverable ? `${AGENT_META[kind].label} ignores these attachments — add a message to send`
                 : "Send (⌘↵)"}
-              disabled={!running && !draft.trim() && !deliverable}
+              disabled={!running && (!!onboardingInstall || (!draft.trim() && !deliverable))}
               onClick={() => (running ? onStop() : send())}>
               <Icon name="arrowUp" size={16} className="send-icon" />
               <Icon name="stop" size={14} className="stop-icon" />

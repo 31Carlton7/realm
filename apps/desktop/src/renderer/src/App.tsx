@@ -76,29 +76,26 @@ export function AppShell() {
   // its slide and the head row's clip are all this number: one variable on the shell, read by
   // everything that has to agree with it.
   const width = useApp((s) => s.sidebarWidth);
-  /* First run takes the whole window. Nothing in the rail or the sidebar works before a space exists
-     — the destinations need one, and the list has nothing in it — so while onboarding is up they are
-     away, and what someone sees on their first launch is the one page that is asking them something. */
-  const firstRun = useApp((s) => s.booted && s.spaces.length === 0);
+  const firstRun = useApp((s) => s.booted && s.onboardingPending);
   return (
     <div className="app" data-sidebar-collapsed={collapsed || undefined} data-sidebar-folded={folded || undefined}
       data-sidebar-cut={cut || undefined} data-first-run={firstRun || undefined}
       style={{ "--sidebar-w": `${width}px` } as CSSProperties}>
-      <Rail />
+      {!firstRun && <Rail />}
       {/* Mounted whether or not it is showing, so collapsing is a MOVE rather than an unmount —
           there is no exit animation for an element React has already removed. `inert` is what makes
           that safe: a hidden sidebar must not answer the keyboard or a screen reader just because it
           is still in the tree. The cost is that a collapsed sidebar keeps its store subscriptions
           live, which is a list of a few rows re-rendering in the background and the price of the
           thing sliding instead of vanishing. */}
-      <Sidebar collapsed={collapsed} />
+      {!firstRun && <Sidebar collapsed={collapsed} />}
       {/* App-level pages, over the workspace and never inside it — but inside the column the panes
           are in, so the page's box IS the panes' box: it cannot be a frame behind or ahead of them
           while the sidebar moves, which it was as a window-fixed layer with an inset of its own. */}
       <main className="main"><Main /><PageOverlay /></main>
       {/* After the panes: see WindowLead on why document order is what keeps its buttons clickable. */}
-      <WindowLead folded={folded} />
-      <SidePaneToggle />
+      {!firstRun && <WindowLead folded={folded} />}
+      {!firstRun && <SidePaneToggle />}
     </div>
   );
 }
@@ -493,6 +490,7 @@ export function Main() {
   const spaceId = useApp((s) => s.activeSpaceId);
   const booted = useApp((s) => s.booted);
   const spaces = useApp((s) => s.spaces);
+  const onboardingPending = useApp((s) => s.onboardingPending);
   const focusedLeafId = useApp((s) => s.focusedLeafId);
   const focusLeaf = useApp((s) => s.focusLeaf);
   const closeFromLayout = useApp((s) => s.closeFromLayout);
@@ -536,10 +534,7 @@ export function Main() {
   useEffect(() => { if (booted) run(() => refreshTeammates()); }, [booted, spaceIds, run, refreshTeammates]);
   useEffect(() => { if (booted) run(() => hydrateTeamGroupFolds()); }, [booted, run, hydrateTeamGroupFolds]);
   useEffect(() => { if (booted) run(() => hydrateTeamAccessClosed()); }, [booted, run, hydrateTeamAccessClosed]);
-  // First run (W4): no spaces at all — the onboarding sheet, not a sentence pointing at a "+". It is
-  // gated on `booted` because an unbooted store also has zero spaces, and on the space COUNT rather than
-  // `activeSpaceId`, so it can never come back for someone who already has spaces.
-  if (booted && spaces.length === 0) return <Onboarding />;
+  if (booted && onboardingPending) return <Onboarding />;
   if (!spaceId) return <div className="pane-placeholder muted">Create a space with the + in the sidebar.</div>;
   return (
     <>

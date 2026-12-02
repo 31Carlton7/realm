@@ -1,63 +1,263 @@
-
-
-/* ── First run: the whole window, one page asking one thing at a time ──────────────────────────
-   What Realm is, the agent that will answer, the space it works in, Start — top to bottom in a column
-   that reads at a glance. The rail and the sidebar are away while it is up (`.app[data-first-run]`):
-   nothing in them works before a space exists, and a first launch should not open on controls that
-   do nothing. The top band stays a window-drag region, as the head row is everywhere else, so the
-   window can still be moved by its top; everything you can press opts out. */
-.app[data-first-run] > .app-rail, .app[data-first-run] > .sidebar { display: none; }
-/* One ground for the whole window: the frame's head-row band would read as an empty title bar over a
-   page that has no bars, and the panes' ground is the one the translucency is calibrated to read on. */
-.app[data-first-run] > .main { border-left: 0; background: var(--pane-ground); }
+/* ── First run: setup beside the workspace ─────────────────────────────────────────────────── */
+.app[data-first-run] > .main { border-left: 0; background: var(--page); }
 .app[data-first-run] > .main::before, .app[data-first-run] > .main::after { display: none; }
+.onboarding-shell {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--rail-w) minmax(156px, var(--sidebar-w)) minmax(0, 1fr);
+  grid-template-rows: var(--frame-top) minmax(0, 1fr);
+  grid-template-areas: "chrome chrome chrome" "rail sidebar scene";
+  background: var(--page);
+}
+.onboarding-chrome {
+  grid-area: chrome;
+  display: flex;
+  align-items: center;
+  padding-inline-start: calc(var(--rail-w) + var(--sidebar-w) + 12px);
+  background: var(--fill-1);
+  color: var(--ink-2);
+  font-size: 12px;
+  -webkit-app-region: drag;
+}
+.onboarding-rail, .onboarding-sidebar { padding: 12px 9px; }
+.onboarding-rail {
+  grid-area: rail;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding-top: 16px;
+  background: var(--fill-1);
+  color: var(--ink-2);
+}
+.onboarding-sidebar {
+  grid-area: sidebar;
+  color: var(--ink-2);
+  overflow: auto;
+  font-size: 13px;
+}
+.onboarding-sidebar-title, .onboarding-sidebar-agent span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding-inline: 8px;
+  color: var(--ink);
+}
+.onboarding-sidebar-title strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onboarding-space-tile {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-ctl);
+  color: white;
+}
+.onboarding-sidebar-label, .onboarding-sidebar-agent p { font-size: 12px; margin: 16px 8px 4px; }
+.onboarding-sidebar ol { padding: 0; margin: 0; list-style: none; }
+.onboarding-sidebar li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: var(--r-ctl);
+}
+.onboarding-sidebar [aria-current] { color: var(--ink); background: var(--fill-3); }
 .onboarding-stage {
-  position: relative; flex: 1; min-height: 0; overflow: auto; display: grid; justify-items: center;
-  align-content: safe center; padding: 56px 24px 40px; --fade-top-h: 24px; --fade-h: 40px;
+  grid-area: scene;
+  min-height: 0;
+  background-position: 55% center;
+  background-size: cover;
+  background-color: var(--canvas);
+  border-start-start-radius: var(--frame-r);
+  border-start-end-radius: var(--frame-r);
+  overflow: hidden;
 }
-.onboarding-stage::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 44px; -webkit-app-region: drag; }
-.onboarding { position: relative; width: min(640px, 100%); display: flex; flex-direction: column; gap: 30px;
-  -webkit-app-region: no-drag; }
-/* The page arrives in its parts — the welcome, the agent, the space, Start — each a beat after the
-   one before (design.md: stagger a composed entrance by semantic parts, not every child), on §6's
-   stagger: the rise rung, an 8px lift, 40ms steps. One shot, and gone under Reduce motion like
-   every keyframe here. */
-.onboarding > * { animation: onboarding-rise var(--dur-rise) var(--spring-smooth) both; }
-.onboarding > :nth-child(2) { animation-delay: calc(var(--stagger) * 2); }
-.onboarding > :nth-child(3) { animation-delay: calc(var(--stagger) * 4); }
-.onboarding > :nth-child(4) { animation-delay: calc(var(--stagger) * 6); }
-@keyframes onboarding-rise { from { opacity: 0; translate: 0 8px; } }
-.onboarding-hero { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
-/* The three-plane mark, as drawn: its blues read on the light face and the dark one alike, so it takes
-   no filter in either. */
-.onboarding-mark { width: 40px; height: 48px; margin-bottom: 6px; }
-.onboarding-hero h1 { margin: 0; font-size: 28px; line-height: 1.2; font-weight: var(--fw-title); letter-spacing: -0.02em; color: var(--ink); }
-.onboarding-lead { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink-2); text-wrap: balance; }
-/* A step: its number and name, one line under it saying what it is for, then the thing itself. */
-.onboarding-step { display: flex; flex-direction: column; gap: 12px; min-width: 0; margin: 0; padding: 0; border: none; }
-.onboarding-step-head { display: flex; align-items: center; gap: 10px; padding: 0; font-size: 18px; line-height: 24px; font-weight: var(--fw-title); color: var(--ink); }
-.onboarding-step-n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-pill); corner-shape: round;
-  font-size: 13px; font-weight: var(--fw-title); color: var(--accent-ink); background: var(--accent-tint); }
-.onboarding-step-sub { margin: -4px 0 0 34px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
-/* The two lead agents, side by side: a card each, its head the pick (a radio, so the arrows move
-   between them and the choice is one stop), its foot whatever that agent needs next. The card is a
-   tile — raised off the ground, ringed a rung lighter — and the chosen one wears the accent's ring. */
-.agent-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; }
+.onboarding-scroll {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: auto;
+  display: grid;
+  align-items: safe center;
+  justify-items: start;
+  padding: 24px clamp(24px, 6vw, 96px);
+}
+.onboarding, .onboarding-ready {
+  --onboarding-face: color-mix(in oklab, var(--canvas) 94%, transparent);
+  background: var(--onboarding-face);
+  border-radius: var(--r-squircle);
+  corner-shape: var(--corner-xl);
+}
+:root[data-squircle] .onboarding,
+:root[data-squircle] .onboarding-ready {
+  --sq-fill: var(--onboarding-face);
+  --sq-radius-top: var(--r-squircle);
+  --sq-radius-bottom: var(--r-squircle);
+  background: paint(rl-squircle);
+}
+.onboarding {
+  box-sizing: border-box;
+  width: min(520px, 100%);
+  display: grid;
+  gap: 16px;
+  padding: 28px;
+  -webkit-app-region: no-drag;
+}
+.onboarding-hero { display: grid; gap: 6px; animation: onboarding-rise var(--dur-rise) var(--spring-smooth) backwards; }
+.onboarding-mark { margin-bottom: 9px; }
+.onboarding-hero h1, .onboarding-ready h1 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: var(--fw-title);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.onboarding-hero h1:focus { outline: none; }
+@keyframes onboarding-rise { from { opacity: 0; translate: 0 4px; } }
+.onboarding-lead { margin: 0; font-size: 13px; color: var(--ink-2); text-wrap: pretty; }
+.onboarding-anatomy, .onboarding-anatomy span { display: flex; align-items: center; gap: 8px; }
+.onboarding-anatomy { gap: 16px; flex-wrap: wrap; color: var(--ink-2); font-size: 12px; }
+.onboarding-step, .onboarding-theme-choices { border: 0; margin: 0; padding: 0; min-width: 0; }
+.onboarding-foot, .onboarding-next { display: flex; align-items: center; gap: 6px; }
+.onboarding-next { margin-inline-start: auto; }
+.onboarding-foot > button, .onboarding-next > button { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; }
+.onboarding-space-fields { display: grid; gap: 15px; }
+.onboarding-theme-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.onboarding-theme-choice { display: grid; gap: 6px; min-width: 0; font-size: 13px; }
+.onboarding-theme-choice > span:last-child { display: flex; align-items: center; justify-content: space-between; gap: 3px; }
+.onboarding-theme-choice input { margin: 0; accent-color: var(--accent); }
+.onboarding-theme-preview {
+  --preview-frame: #e3e6ed;
+  --preview-sidebar: #eef0f5;
+  --preview-canvas: #fcfcfd;
+  --preview-mark: #a8b3c9;
+  min-height: 58px;
+  aspect-ratio: 1.65;
+  display: grid;
+  grid-template-columns: 1fr 2fr 6fr;
+  padding: 5px;
+  background: var(--preview-frame);
+  border-radius: var(--r-panel);
+}
+.onboarding-theme-preview[data-face="dark"], .onboarding-theme-preview[data-face="system"] {
+  --preview-frame: #22262f;
+  --preview-sidebar: #2d3340;
+  --preview-mark: #7d8ba5;
+}
+.onboarding-theme-preview[data-face="dark"] { --preview-canvas: #171c25; }
+.onboarding-theme-preview i { display: grid; align-content: center; justify-items: center; background: var(--preview-sidebar); }
+.onboarding-theme-preview i:last-child { background: var(--preview-canvas); border-radius: var(--r-chip); }
+.onboarding-theme-preview i::after { content: ""; width: 60%; height: 2px; background: var(--preview-mark); border-radius: var(--r-pill); }
+.onboarding-extra {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--fill-1);
+  border-radius: var(--r-ctl);
+  font-size: 13px;
+}
+.onboarding-extra + .onboarding-extra { margin-top: 4px; }
+.onboarding-extra > div { flex: 1; min-width: 0; }
+.onboarding-extra > svg { flex: none; color: var(--ink-2); }
+.onboarding-extra p { margin: 2px 0 0; font-size: 12px; color: var(--ink-2); }
+.onboarding-extra button { flex: none; min-height: 40px; }
+body:has(.onboarding-sheet) .onboarding { visibility: hidden; }
+.sheet-backdrop:has(.onboarding-sheet) { padding-inline-start: min(18vw, 280px); }
+.onboarding-pair-progress {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 16px;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.onboarding-pair-progress li {
+  padding-top: 6px;
+  border-top: var(--hairline-w) solid var(--line);
+}
+.onboarding-pair-progress [aria-current] { border-color: var(--accent); color: var(--ink); }
+.onboarding-testflight { display: grid; justify-items: center; gap: 12px; text-align: center; }
+.onboarding-import-status { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
+.onboarding-import-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.onboarding-import-list li { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; color: var(--ink-2); font-size: 13px; }
+.onboarding-import-list li div { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+.onboarding-import-list progress {
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  grid-column: 1 / -1;
+}
+.onboarding-import-list progress::-webkit-progress-bar { background: var(--fill-2); border-radius: var(--r-pill); }
+.onboarding-import-list progress::-webkit-progress-value { background: var(--accent); border-radius: var(--r-pill); }
+.session-pane[data-onboarding-ready] { --prompter-alpha: 94%; }
+.session-pane[data-onboarding-ready] > .composer-dock {
+  transform: translateY(max(calc(-45cqh + 50% + 12px), calc(100% - 100cqh + 72px)));
+}
+.onboarding-ready-art {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-local-background);
+  background-position: 55% center;
+  background-size: cover;
+  pointer-events: none;
+}
+.session-pane .onboarding-ready {
+  inset-inline: 0;
+  margin-inline: auto;
+  width: min(420px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 22px;
+  text-align: center;
+}
+.onboarding-ready p { margin: 0; font-size: 13px; line-height: 1.45; letter-spacing: normal; color: var(--ink-2); }
+.onboarding-ready > .composer-dock { display: contents; }
+.onboarding-ready .install-card { padding: 10px; margin-block-start: 4px; }
+@container (max-height: 470px) {
+  .session-pane[data-onboarding-ready] > .composer-dock { padding-top: 12px; transform: none; }
+  .session-pane[data-onboarding-ready] .onboarding-ready { display: flex; position: static; margin-block-end: 10px; }
+  .onboarding-ready > img { display: none; }
+}
+@media (max-width: 780px) {
+  .onboarding-shell { grid-template-columns: 0 minmax(125px, 22%) minmax(0, 1fr); }
+  .onboarding-rail { display: none; }
+  .onboarding-chrome { justify-content: center; padding-inline-start: 0; }
+  .onboarding-scroll { padding-inline: 16px; }
+  .onboarding { padding: 20px; }
+}
+@media (max-width: 510px) {
+  .onboarding-shell { grid-template-columns: minmax(0, 1fr); grid-template-areas: "chrome" "scene"; }
+  .onboarding-sidebar { display: none; }
+  .sheet-backdrop:has(.onboarding-sheet) { padding-inline-start: 0; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .onboarding, .onboarding-ready { --onboarding-face: var(--canvas); }
+}
+/* ── Agent selection ────────────────────────────────────────────────────────────────────────── */
+.agent-cards { display: grid; gap: 4px; }
 .agent-card {
-  display: flex; flex-direction: column; min-width: 0; border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
-  background: var(--fill-1); box-shadow: var(--card-lift);
-  transition: box-shadow var(--dur-hover) var(--ease-out);
+  display: flex; align-items: center; min-width: 0; border-radius: var(--r-ctl);
+  background: var(--fill-1);
 }
-.agent-card[data-selected] { box-shadow: var(--shadow-selection-thin); }
-.agent-card-pick { display: flex; align-items: center; gap: 12px; padding: 16px 16px 10px; }
-.agent-card-pick > input { position: absolute; opacity: 0; pointer-events: none; }
+.agent-card[data-selected] { background: var(--accent-tint); }
+.agent-card-pick { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 52px; padding: 6px 10px; }
+.agent-card-pick > input { margin: 0; accent-color: var(--accent); }
 .agent-card:has(.agent-card-pick > input:focus-visible) { box-shadow: var(--ring-focus); }
-.agent-card-mark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
+.agent-card-mark { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   background: var(--fill-2); }
 .agent-card-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .agent-card-name { font-size: 15px; font-weight: var(--fw-title); color: var(--ink); }
 .agent-card-by { font-size: 12px; color: var(--ink-2); }
-.agent-card-foot { display: flex; align-items: center; min-height: 52px; padding: 4px 16px 14px; }
+.agent-card-foot { display: flex; align-items: center; min-height: 40px; padding: 4px 10px; }
 .agent-card-signin { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; width: 100%; }
 .agent-card-status { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink-2); }
 /* Ready is a fact, not an alarm: the check in the state colour, the word in the row's ink. */
@@ -81,7 +281,7 @@
 .onboarding-more[aria-expanded="true"] svg { rotate: 180deg; }
 /* Two columns at most, so an agent's name keeps its width beside its state: in three of 190px,
    "GitHub …" and "DeepS…" were cut while "Not installed" was drawn whole. */
-.onboarding-others { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 2px 8px; margin: -4px 0 0 34px; }
+.onboarding-others { display: grid; gap: 2px; }
 .onboarding-other { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   font-size: 13px; color: var(--ink-2); }
 .onboarding-other:hover { background: var(--fill-2); }
@@ -89,9 +289,4 @@
 .onboarding-other input { margin: 0; accent-color: var(--accent); }
 .onboarding-other-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .onboarding-other-state { flex: none; font-size: 12px; color: var(--ink-2); }
-.onboarding-others > .onboarding-note { grid-column: 1 / -1; margin: 6px 8px 0; }
 .onboarding-note { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
-/* The space: its name (with how it will look) beside its folder — the two fields the New space sheet
-   is made of too, styled once below. */
-.onboarding-space-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); align-items: start; gap: 12px 16px; margin-left: 34px; }
-.onboarding-space-row .field > span { font-size: 13px; }

@@ -1666,11 +1666,11 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     /* It cannot be moved there, and Electron's full-screen region handling turns a click on a
        draggable row or tab inside a region into a drag on any display but the main one
        (electron/electron#55100). THE mutants: the rule dropped, made to lose to the regions the
-       stylesheet names, or left off the pseudo-element onboarding's strip is drawn with. */
+       stylesheet names, or left off onboarding's title strip. */
     const off = RULES.filter((r) => partsOf(r).includes(":root[data-fullscreen] *"));
     expect(off.map((r) => r.body)).toEqual(["-webkit-app-region: initial !important;"]);
     expect(partsOf(off[0]!)).toEqual([":root[data-fullscreen] *", ":root[data-fullscreen] ::before", ":root[data-fullscreen] ::after"]);
-    expect(bodiesFor(".onboarding-stage::before").join(" ")).toContain("-webkit-app-region: drag");
+    expect(bodiesFor(".onboarding-chrome").join(" ")).toContain("-webkit-app-region: drag");
   });
 
   it("the sidebar's lists scroll wherever the pointer is over them, not only over a row", () => {
@@ -3679,7 +3679,7 @@ describe("one card", () => {
   /** The card family. A new card joins it here, or the fill check below names it. */
   const CARDS = [".subagent-card", ".subagent-view-result", ".subagent-view-brief",
     ".edit-summary", ".permission-card", ".question-card", ".question-answered", ".plan-card", ".plan-decision", ".app-view-request",
-    ".settings-row", ".sched-card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader", ".agent-card",
+    ".settings-row", ".sched-card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader",
     ".stat-tile", ".usage-card", ".usage-figures", ".plan-account", ".market-card", ".tm-card", ".machine-route", ".sim-device"];
   /** Cards made of a run of boxes, one card a list long: each box takes its share of the corners. */
   const RUNS = [".settings-row", ".engine-card"];

@@ -403,7 +403,6 @@
 :root[data-squircle] .saved-turn-open,
 :root[data-squircle] .library-tile,
 :root[data-squircle] .memory-reader,
-:root[data-squircle] .agent-card,
 :root[data-squircle] .tm-card,
 :root[data-squircle] .stat-tile,
 :root[data-squircle] .usage-card,
@@ -429,7 +428,6 @@
 :root[data-squircle] .plan-decision,
 :root[data-squircle] .app-view-request { --sq-fill: var(--fill-1); }
 :root[data-squircle] .library-tile,
-:root[data-squircle] .agent-card { --sq-fill: var(--fill-1); }
 /* The two objects in the family keep an object's lift, which a card no longer has. */
 :root[data-squircle] .saved-turn-open,
 :root[data-squircle] .library-tile { box-shadow: var(--rl-object-shadow); }
@@ -459,9 +457,6 @@
 /* The marketplace's card is a well the page is cut into, not a card standing on it: the curve, with
    no lift. */
 :root[data-squircle] .market-card { --sq-fill: var(--page); box-shadow: none; }
-/* A chosen card, and keyboard focus in one, are the only edges a card shows — on the curve, inside it. */
-:root[data-squircle] .agent-card[data-selected] { --sq-ring: var(--accent); --sq-ring-w: 1.5px; box-shadow: var(--card-lift); }
-:root[data-squircle] .agent-card:has(.agent-card-pick > input:focus-visible) { --sq-ring: var(--accent); --sq-ring-w: var(--focus-width); box-shadow: var(--card-lift); }
 /* A sub-agent's card is its summary until it opens, so the summary's focus ring is the card's shape. */
 :root[data-squircle] .subagent-summary { border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
 /* A run of settings rows is one card, painted a row at a time: the first row takes the top corners,

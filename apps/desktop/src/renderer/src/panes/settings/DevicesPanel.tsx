@@ -1,6 +1,6 @@
 import type { PairRequest, PairedPhone, PairingWindow } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Sheet } from "../../components/Sheet";
 import { Spinner } from "../../components/Spinner";
 import { useApp, useAppStore } from "../../state/store";
@@ -33,51 +33,11 @@ export function DevicesPanel({ onOpenSetting }: { onOpenSetting: (id: string) =>
   const remoteError = useApp((s) => s.remoteError);
   const request = useApp((s) => s.pairRequest);
   const refreshRemote = useApp((s) => s.refreshRemote);
-  const startPairing = useApp((s) => s.startPairing);
-  const answerPairRequest = useApp((s) => s.answerPairRequest);
-  const run = useApp((s) => s.run);
-  const store = useAppStore();
-  /** The window this page opened, for as long as its sheet is up. */
-  const [shown, setShown] = useState<PairingWindow | null>(null);
-  const shownRef = useRef(shown);
-  shownRef.current = shown;
-  const [starting, setStarting] = useState(false);
-  /** Which answer is on its way to the server, so neither can be given twice. */
-  const [answering, setAnswering] = useState<boolean | null>(null);
+  const { shown, starting, answering, pair, answer, closeSheet } = usePhonePairing();
   const [removing, setRemoving] = useState<PairedPhone | null>(null);
-  // Stable, like `closeSheet`: a sheet re-takes focus whenever its close changes, and this page
-  // re-renders on every clock tick and every status broadcast.
+  // Stable because the sheet restores and re-takes focus whenever its close callback changes.
   const keepPhone = useCallback(() => setRemoving(null), []);
   const now = useClock(30_000);
-
-  /* Close a window this page opened — unless a phone is waiting on its answer, which a closed window
-     would decline, or it is no longer the open one: `remote.pair.cancel` closes whichever window is
-     open, and one another Realm window has opened since is not this page's to close. */
-  const endWindow = useCallback((windowId: string) => {
-    const st = store.getState();
-    if (st.pairRequest?.windowId === windowId) return;
-    if (st.remote !== null && st.remote.pairing?.windowId !== windowId) return;
-    st.run(() => st.cancelPairing());
-  }, [store]);
-  const closeSheet = useCallback(() => {
-    const w = shownRef.current;
-    setShown(null);
-    if (w) endWindow(w.windowId);
-  }, [endWindow]);
-  // Leaving the page with the sheet up is closing it.
-  useEffect(() => () => { const w = shownRef.current; if (w) endWindow(w.windowId); }, [endWindow]);
-
-  const pair = () => run(async () => {
-    setStarting(true);
-    try { setShown(await startPairing()); } finally { setStarting(false); }
-  });
-  const answer = (req: PairRequest, accept: boolean) => run(async () => {
-    setAnswering(accept);
-    try { await answerPairRequest(req.requestId, accept); } finally { setAnswering(null); }
-    // Answered either way, the code has done its job: the sheet goes, and the window with it.
-    if (shownRef.current?.windowId === req.windowId) setShown(null);
-    endWindow(req.windowId);
-  });
 
   if (remote === null) {
     return (
@@ -173,6 +133,65 @@ export function DevicesPanel({ onOpenSetting }: { onOpenSetting: (id: string) =>
   );
 }
 
+export function usePhonePairing() {
+  const startPairing = useApp((s) => s.startPairing);
+  const answerPairRequest = useApp((s) => s.answerPairRequest);
+  const run = useApp((s) => s.run);
+  const store = useAppStore();
+  /** The window this page opened, for as long as its sheet is up. */
+  const [shown, setShown] = useState<PairingWindow | null>(null);
+  const attemptRef = useRef(0);
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  const [starting, setStarting] = useState(false);
+  /** Which answer is on its way to the server, so neither can be given twice. */
+  const [answering, setAnswering] = useState<boolean | null>(null);
+  /* Close a window this page opened — unless a phone is waiting on its answer, which a closed window
+     would decline, or it is no longer the open one: `remote.pair.cancel` closes whichever window is
+     open, and one another Realm window has opened since is not this page's to close. */
+  const endWindow = useCallback((windowId: string) => {
+    const st = store.getState();
+    if (st.pairRequest?.windowId === windowId) return;
+    if (st.remote !== null && st.remote.pairing?.windowId !== windowId) return;
+    st.run(() => st.cancelPairing());
+  }, [store]);
+  const closeSheet = useCallback(() => {
+    attemptRef.current++;
+    const w = shownRef.current;
+    setShown(null);
+    setStarting(false);
+    if (w) endWindow(w.windowId);
+  }, [endWindow]);
+  // Leaving the page with the sheet up is closing it.
+  useEffect(() => () => {
+    attemptRef.current++;
+    const w = shownRef.current;
+    if (w) endWindow(w.windowId);
+  }, [endWindow]);
+
+  const pair = () => run(async () => {
+    setStarting(true);
+    const attempt = ++attemptRef.current;
+    try {
+      const pairing = await startPairing();
+      if (attempt === attemptRef.current) setShown(pairing);
+      else endWindow(pairing.windowId);
+    } finally {
+      if (attempt === attemptRef.current) setStarting(false);
+    }
+  });
+  const answer = (req: PairRequest, accept: boolean, onPaired?: () => void) => run(async () => {
+    setAnswering(accept);
+    try { await answerPairRequest(req.requestId, accept); } finally { setAnswering(null); }
+    // Answered either way, the code has done its job: the sheet goes, and the window with it.
+    if (shownRef.current?.windowId === req.windowId) setShown(null);
+    endWindow(req.windowId);
+    if (accept) onPaired?.();
+  });
+
+  return { shown, starting, answering, pair, answer, closeSheet };
+}
+
 /** One width for the page's sheets, so the code and the question it turns into are the same sheet. */
 const SHEET_WIDTH = 440;
 
@@ -180,18 +199,20 @@ const SHEET_WIDTH = 440;
 const CODE_PX = 264;
 
 /** A code's drawn side: a whole number of pixels per module, so every module is the same size. */
-function codePixels(size: number): number {
-  return size * Math.max(2, Math.round(CODE_PX / size));
+function codePixels(size: number, target = CODE_PX): number {
+  return size * Math.max(2, Math.round(target / size));
 }
 
 /**
  * The pairing link as a QR code, dark modules on white with the quiet zone round them, in both faces:
  * a code drawn light on dark is one that not every scanner reads.
  */
-function PairingCode({ code }: { code: { size: number; path: string } }) {
-  const px = codePixels(code.size);
+export function PairingCode({ code, label = "Pairing code", target = CODE_PX }: {
+  code: { size: number; path: string }; label?: string; target?: number;
+}) {
+  const px = codePixels(code.size, target);
   return (
-    <svg className="pairing-code" role="img" aria-label="Pairing code" width={px} height={px}
+    <svg className="pairing-code" role="img" aria-label={label} width={px} height={px}
       viewBox={`0 0 ${code.size} ${code.size}`} shapeRendering="crispEdges">
       <rect width={code.size} height={code.size} fill="#ffffff" />
       <path d={code.path} fill="#000000" />
@@ -207,21 +228,23 @@ function PairingCode({ code }: { code: { size: number; path: string } }) {
  * The decision sits in the foot, out of the body the sheet focuses into: a question that arrives under
  * the keyboard must not be answered by a Return meant for something else.
  */
-function PairSheet({ pairing, request, live, offline, starting, answering, onClose, onRestart, onAnswer }: {
+export function PairSheet({ pairing, request, live, offline, starting, answering, onClose, onRestart, onAnswer, onBack, className, progress }: {
   pairing: PairingWindow; request: PairRequest | null;
   /** The relay still has this window open — not closed, expired or replaced by another code. */
   live: boolean;
   offline: boolean; starting: boolean; answering: boolean | null;
-  onClose: () => void; onRestart: () => void; onAnswer: (accept: boolean) => void;
+  onClose: () => void; onRestart: () => void; onAnswer: (accept: boolean) => void; onBack?: () => void;
+  className?: string; progress?: ReactNode;
 }) {
   const now = useClock(1000);
   const left = pairing.expiresAt - now;
   const usable = live && left > 0;
   const code = useMemo(() => qrCode(pairing.url), [pairing.url]);
+  const codeSize = onBack ? 148 : CODE_PX;
 
   if (request) {
     return (
-      <Sheet title={`Pair ${request.name}?`} onClose={onClose} width={SHEET_WIDTH}
+      <Sheet title={`Pair ${request.name}?`} onClose={onClose} width={SHEET_WIDTH} className={className}
         footer={<>
           <button type="button" className="btn" disabled={answering !== null} onClick={() => onAnswer(false)}>Cancel</button>
           <button type="button" className="btn primary" disabled={answering !== null} onClick={() => onAnswer(true)}>
@@ -229,6 +252,7 @@ function PairSheet({ pairing, request, live, offline, starting, answering, onClo
             {answering === true ? "Pairing…" : "Pair"}
           </button>
         </>}>
+        {progress}
         <div className="pair-device">
           <Icon name="simulator" size={16} />
           <span>{phoneModelName(request.model)}</span>
@@ -239,13 +263,15 @@ function PairSheet({ pairing, request, live, offline, starting, answering, onClo
   }
 
   return (
-    <Sheet title="Pair an iPhone" onClose={onClose} width={SHEET_WIDTH}>
+    <Sheet title={onBack ? "Scan the pairing code" : "Pair an iPhone"} onClose={onClose} width={SHEET_WIDTH} className={className}
+      footer={onBack && <button type="button" className="btn" onClick={onBack}>Back</button>}>
+      {progress}
       {/* A code that has run out leaves its footprint and its two lines' room, emptied rather than
           taken away: the sheet holds still, and the new code lands where the button that asked for it
           was. "Scan this" under no code would be a sentence about nothing, so the lines go blank. */}
       <div className="pair-scan" data-gone={usable ? undefined : ""}>
-        {usable ? <PairingCode code={code} /> : (
-          <div className="pair-code-gone" style={{ width: codePixels(code.size), height: codePixels(code.size) }}>
+        {usable ? <PairingCode code={code} target={codeSize} /> : (
+          <div className="pair-code-gone" style={{ width: codePixels(code.size, codeSize), height: codePixels(code.size, codeSize) }}>
             <p>{left <= 0 ? "This code has expired." : "This code no longer works."}</p>
             <button type="button" className="btn" disabled={starting} onClick={onRestart}>
               {starting && <Spinner size={12} />}
