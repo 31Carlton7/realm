@@ -1,18 +1,19 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-/** design.md: the phone draws no Liquid Glass and no material anywhere. A bar over scrolling content
- *  takes the Photos edge (`softEdges`), and a bar's buttons sit on Realm's ground. iOS 26 puts glass
- *  under every toolbar button by default, so each one has to say otherwise. */
+/** Settings uses native glass for its navigation and the Add a device close button. The other bars
+ *  still take the Photos edge (`softEdges`) with buttons on Realm's ground. */
 const views = new URL("../Realm/", import.meta.url);
 const sources = readdirSync(views, { recursive: true, encoding: "utf8" })
   .filter((path) => path.endsWith(".swift"))
   .map((path) => ({ path, text: readFileSync(new URL(path, views), "utf8") }));
 
 describe("the iPhone's chrome", () => {
-  it("draws no glass and no material", () => {
+  it("uses glass only for the new device chrome", () => {
     const glass = /glassEffect|GlassEffectContainer|\.buttonStyle\(\.glass|Material\b|\.toolbarBackground\(|\.searchable\(/;
-    expect(sources.filter(({ text }) => glass.test(text)).map(({ path }) => path)).toEqual([]);
+    const close = /Button\("Close", systemImage: "xmark"\) \{ dismiss\(\) \}\s*\.labelStyle\(\.iconOnly\)\s*\.touchTarget\(\)\s*\.buttonStyle\(\.glass\)/;
+    expect(sources.filter(({ path, text }) => glass.test(path === "Views/PairView.swift" ? text.replace(close, "") : text))
+      .map(({ path }) => path)).toEqual([]);
   });
 
   it("asks on Realm's sheets, never the system's dialogs", () => {
@@ -22,8 +23,9 @@ describe("the iPhone's chrome", () => {
     expect(sources.filter(({ text }) => dialogs.test(text)).map(({ path }) => path)).toEqual([]);
   });
 
-  it("hides the glass under every toolbar button but a title", () => {
-    const counts = sources.map(({ path, text }) => {
+  it("hides glass under toolbars outside Settings", () => {
+    const counts = sources.map(({ path, text: source }) => {
+      const text = path === "Views/SettingsView.swift" ? source.replace(/\.sharedBackgroundVisibility\(\.visible\)/, ".sharedBackgroundVisibility(.hidden)") : source;
       const items = [...text.matchAll(/^\s*ToolbarItem(?:Group)?\((.*)$/gm)].filter((m) => !m[1]!.includes(".principal")).length;
       const hidden = text.match(/\.sharedBackgroundVisibility\(\.hidden\)/g)?.length ?? 0;
       return { path, items, hidden };
@@ -33,7 +35,8 @@ describe("the iPhone's chrome", () => {
 
   it("softens the edges of every list a bar sits over", () => {
     const lists = sources.filter(({ text }) => /\.scrollContentBackground\(\.hidden\)/.test(text));
-    expect(lists.filter(({ text }) => !text.includes(".softEdges(")).map(({ path }) => path)).toEqual([]);
+    expect(lists.filter(({ text }) => !text.includes(".softEdges(") && !text.includes(".scrollEdgeEffectStyle(.soft,"))
+      .map(({ path }) => path)).toEqual([]);
   });
 
   it("fades a session's foot from its card, not from over the chips", () => {

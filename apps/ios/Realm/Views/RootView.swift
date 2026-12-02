@@ -64,7 +64,7 @@ struct RootView: View {
                 }
                 // A link opened while a Mac is paired pairs over the top of it.
                 .sheet(isPresented: pairingOverTheTop) {
-                    NavigationStack { PairView(overTheTop: true) }
+                    PairView(presentation: .recovery)
                 }
                 // Before iOS asks, Realm says what the notifications are for.
                 .sheet(isPresented: notificationAsk) {
@@ -81,7 +81,7 @@ struct RootView: View {
         .labeledContentStyle(ValueInk())
         .overlay(alignment: .top) { ToastView() }
         // Over the top, the pairing sheet asks it instead: one sheet cannot present over another from here.
-        .pairConfirmation(shown: !pairingOverTheTop.wrappedValue)
+        .pairConfirmation(shown: !model.settingsShown && !pairingOverTheTop.wrappedValue)
     }
 
     private var subagentsLead: Binding<ShownLead?> {
@@ -112,7 +112,7 @@ struct RootView: View {
     }
 
     private var pairingOverTheTop: Binding<Bool> {
-        Binding(get: { model.pairing != .idle || model.pairingRequested }, set: { shown in
+        Binding(get: { !model.settingsShown && (model.pairing != .idle || model.pairingRequested) }, set: { shown in
             guard !shown else { return }
             model.pairingRequested = false
             if !model.pairing.isBusy { model.pairing = .idle }
