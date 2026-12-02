@@ -258,19 +258,6 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
   border-radius: var(--r-squircle) var(--r-squircle) 0 0; corner-shape: var(--corner-xl); }
 .composer-overstrip .ghost-chip { height: 22px; font-size: 11px; gap: 5px; color: var(--ink-3); max-width: 260px; }
 .composer-overstrip .ghost-chip:hover:not([data-static]) { color: var(--ink-2); }
-/* What changed (WhatChanged.tsx): the kinds of file involved, then what happened to them. The marks
-   overlap as a stack, each on a quiet disc, and the one behind is cut round the one in front by a mask
-   rather than ringed in the strip's colour — so the gap reads the same on the strip, under the
-   pointer's fill and on either face. The overlap is less than the margin round each mark, so the cut
-   takes the disc's edge and leaves the glyph whole. The disc's left edge sits closer to the chip's than
-   text would: a round edge reads further in than a straight one. */
-.composer-overstrip .what-changed { padding-left: 3px; }
-.what-changed-kinds { display: inline-flex; flex: none; }
-.what-changed-kind { display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--r-pill); corner-shape: round; background: var(--fill-2); }
-.what-changed-kind + .what-changed-kind { margin-left: -3px; }
-.what-changed-kind:not(:last-child) {
-  -webkit-mask: radial-gradient(circle at calc(100% + 6px) 50%, transparent 10px, #000 10.5px);
-  mask: radial-gradient(circle at calc(100% + 6px) 50%, transparent 10px, #000 10.5px); }
 /* Tabs stacked into one band. The corners belong to whichever is on TOP, and every strip below it
    goes square — each drawn from the strip that arrives underneath, never by reaching up into the one
    above to make room for itself. */
@@ -328,26 +315,6 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    (z-index 1 on .composer keeps the card on top). Drawn unconditionally — where a session runs is
    standing context, not a streaming state. In normal flow inside .composer-dock, so the hero→docked
    transform carries it untouched. ── */
-/* Same rung and same ring as the card above it, so the two read as one object rather than a tab
-   stuck under a card. The top 10px of the strip sit behind the card (the negative margin), so the
-   padding that SHOWS is top minus that overlap: 16 − 10 above the chips, 6 below. Symmetric on
-   screen is the point — the old 12/12 read as 2 above and 12 below, a strip hanging off the card by
-   its chin. The strip now also carries the branch group, which makes it the row a reader glances at
-   rather than one they read, so it is 10px shorter than it was: 6/6 around a 22px chip is 34px of
-   visible strip against the old 44. The height that leaves is still what lets the bottom corners
-   draw at the card's own --r-squircle: a corner may run the full height of a side it does not share
-   with another corner, and the top corners here are square, so nothing is clamped to half the box.
-
-   Nothing in the strip is selectable. Every one of these is a control or a label ON a control — a
-   branch name, a machine name, a percentage — and dragging across the row to open the diff would
-   otherwise leave the whole strip highlighted behind the pane that opened. The one thing a reader
-   might genuinely want to copy, the branch name, is on the button's own tooltip. */
-.composer-understrip { display: flex; align-items: center; gap: 2px; min-width: 0;
-  margin: -10px 10px 0; padding: 16px 10px 6px; background: var(--prompter-strip);
-  user-select: none; -webkit-user-select: none;
-  border-radius: 0 0 var(--r-squircle) var(--r-squircle); corner-shape: var(--corner-xl); }
-.composer-understrip .ghost-chip { height: 22px; font-size: 11px; gap: 5px; color: var(--ink-3); max-width: 260px; }
-.composer-understrip .ghost-chip:hover:not([data-static]) { color: var(--ink-2); }
 /* What the strip drops as it narrows. The machine label goes first: Realm runs agents on this Mac
    and no other, so at a narrow width the laptop glyph says everything the name does, and the name
    is on the tooltip. Then the glyph itself.
@@ -361,13 +328,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 @container (max-width: 420px) {
   .composer-understrip .strip-machine { display: none; }
 }
-/* The strip's trailing cluster: the run label, then the context meter pinned to the end. One flex
-   child rather than two `margin-left: auto` siblings, so "Thinking…" arriving mid-stream slides in
-   beside the meter instead of shoving it. */
 .understrip-end { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
-.composer-thinking { padding: 0 6px; font-size: 11px; color: var(--ink-2); }
-/* Plan 9 W3: the label shimmers (BUI LoadingState), not pulses — same gradient as .shimmer-text. */
-.composer-thinking span { display: inline-block; }
 
 /* ── The session's context meter (under-strip, far end) ──────────────────
    A ring, not a bar and not a number: the question it answers all day is "have I got room", which

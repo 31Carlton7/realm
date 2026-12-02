@@ -22,6 +22,16 @@
    When the loop stops it goes in one frame and the still is back in the same one. */
 .hero-backdrop[data-loop]:not([data-drawn]) { opacity: 0; }
 .hero-backdrop[data-under-loop] { visibility: hidden; }
+.hero-wallpaper-gradient {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-local-background);
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent 38%, color-mix(in srgb, var(--canvas) 38%, transparent) 78%, var(--canvas) 100%);
+  transition: opacity var(--dur-move) var(--spring-smooth);
+}
+.hero-wallpaper-gradient[data-settle] { opacity: 0; }
+
 /* Over a picture each face moves its ink, not the picture: quiet text goes halfway to body ink and
    links a step toward it too, so the picture is taken toward the ground far less to keep them
    readable (a bright sky stayed a sky; a dark theme whose links sat near 4.5:1 kept a picture at all).
@@ -1259,7 +1269,7 @@ button.edit-file:hover { background: var(--fill-2); }
    a label that is drawn anew (the next step, the next "Thinking…") starts its own three. `forwards`
    holds the last frame, where the bright band has left the box — without it the box would fall back
    to position 0, which leaves the band's edge lit on the right of the words. */
-.shimmer-text, .tool-group[data-working] .tool-group-summary, .composer-thinking span {
+.shimmer-text, .tool-group[data-working] .tool-group-summary {
   background-image: linear-gradient(90deg, var(--ink-3) 35%, var(--ink) 50%, var(--ink-3) 65%);
   background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
   animation: shimmer-text 1.4s linear 3 forwards; }

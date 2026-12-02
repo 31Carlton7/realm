@@ -134,7 +134,7 @@ describe("SessionPane", () => {
     expect(document.querySelector(".suggestions")).toBeNull();
     expect(document.querySelectorAll(".suggestion-chip")).toHaveLength(0);
     // And the placeholder no longer names the engine — what you can ask does not depend on it.
-    expect(screen.getByRole("textbox", { name: /message/i })).toHaveAttribute("placeholder", "Ask anything");
+    expect(screen.getByRole("textbox", { name: /message/i })).toHaveAttribute("placeholder", "Ask anything, @ for files, / for skills");
     expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute("data-state", "send"); // idle = send face up
   });
 
@@ -373,13 +373,11 @@ describe("SessionPane", () => {
     expect(resumed!.querySelector(".msg-user")!.textContent).toBe(`${goal}\n\nThe person supervising this run replied:\n\nUse the backlog.`);
   });
 
-  it("the Thinking… strip hides while the agent is blocked on the user (waiting_permission is not streaming)", async () => {
-    // §4 scopes the strip to streaming. waiting_permission is the opposite state — the agent is idle,
-    // waiting on a decision — so "Thinking…" there is a wrong-state message, not a slow one.
+  it("the working pill hides while the agent is blocked on the user (waiting_permission is not streaming)", async () => {
     const { store } = await mount("waiting_permission");
-    expect(document.querySelector(".composer-thinking")).toBeNull();
+    expect(document.querySelector(".composer-status")).toBeNull();
     act(() => store.getState().applySessionStatus("se1", "running"));
-    expect(document.querySelector(".composer-thinking")).toHaveTextContent("Thinking…");
+    expect(document.querySelector(".composer-status")).toHaveTextContent("Working");
   });
 
   it("Ctrl+Enter sends too — it is the only send gesture on Linux/Windows", async () => {
@@ -869,12 +867,11 @@ describe("what changed (the pill over the prompter)", () => {
     return { store, api, ...r };
   }
   const pill = () => document.querySelector(".composer-overstrip .what-changed");
-  const kinds = () => [...document.querySelectorAll(".what-changed-kind")].map((k) => k.getAttribute("data-kind"));
 
-  it("says what changed in plain words, with a mark per kind, and nothing about the branch or the lines", async () => {
+  it("says what changed in plain words, with a review action and nothing about the branch or the lines", async () => {
     await mountWithChanges(changed([["src/app.ts", "modified"], ["notes/plan.md", "untracked"], ["shots/hero.png", "modified"]]));
     expect(pill()).toHaveTextContent("Changed 3 files");
-    expect(kinds()).toEqual(["document", "image", "code"]);
+    expect(pill()).toHaveTextContent("Review");
     expect(pill()).toHaveAttribute("title", "Review what changed: 1 document, 1 image and 1 code file");
     // The strip held the branch and the +/− counts; both live inside the review now.
     const strip = document.querySelector(".composer-overstrip")!;
@@ -888,7 +885,6 @@ describe("what changed (the pill over the prompter)", () => {
   it("names the kind when there is only one, and the verb when every file had the same done to it", async () => {
     await mountWithChanges(changed([["a.png", "untracked"], ["b.jpg", "untracked"]]));
     expect(pill()).toHaveTextContent("Added 2 images");
-    expect(kinds()).toEqual(["image"]);
   });
 
   it("draws no strip at all when nothing changed, whatever branch the checkout is on", async () => {
@@ -905,7 +901,7 @@ describe("what changed (the pill over the prompter)", () => {
 
   it("opens the review of this session's checkout", async () => {
     const { api, store } = await mountWithChanges(changed([["notes.md", "modified"]]));
-    fireEvent.click(screen.getByRole("button", { name: "Changed 1 document" }));
+    fireEvent.click(screen.getByRole("button", { name: "Changed 1 document Review" }));
     await waitFor(() => expect(api.calls).toContain("createItem:s1|diff|env1"));
     expect(store.getState().items.find((i) => i.kind === "diff")).toMatchObject({ refId: "env1", title: "Changes" });
   });
@@ -2779,15 +2775,13 @@ describe("under-strip (Plan 12 W1)", () => {
     expect(document.querySelector(".composer-dock .composer-understrip")).not.toBeNull();
   });
 
-  it("streaming does not take the strip away — Thinking… rides INSIDE it, machine and workspace stay", async () => {
-    // Where a session runs is standing context: the strip must survive the status flip, and the
-    // answer must not move under the cursor as "Thinking…" comes and goes.
+  it("keeps machine and workspace in place when the working pill appears above the editor", async () => {
     const { store } = await mountStrip();
     const strip = document.querySelector(".composer-understrip")!;
-    expect(strip.querySelector(".composer-thinking")).toBeNull();
     act(() => store.getState().applySessionStatus("se1", "running"));
-    expect(document.querySelector(".composer-understrip")).toBe(strip); // same node, not a re-mount
-    expect(strip.querySelector(".composer-thinking")).toHaveTextContent("Thinking…");
+    expect(document.querySelector(".composer-understrip")).toBe(strip);
+    expect(document.querySelector(".composer-overstrip .composer-status")).toHaveTextContent("Working");
+    expect(strip).not.toHaveTextContent("Working");
     expect(strip).toHaveTextContent("Carlton's M4 MacBook Pro");
     expect(screen.getByRole("button", { name: "Workspace" }).closest(".composer-understrip")).toBe(strip);
   });
