@@ -14,6 +14,7 @@ import welcomeArt from "../assets/onboarding/welcome.jpg";
 import agentArt from "../assets/onboarding/agent.jpg";
 import spaceArt from "../assets/onboarding/space.jpg";
 import extrasArt from "../assets/onboarding/extras.jpg";
+import readyArt from "../assets/onboarding/ready.jpg";
 import { DEFAULT_SPACE_ICON, SpaceFolderField, SpaceIdentityField } from "./space-fields";
 import markUrl from "../assets/realm-mark.svg";
 
@@ -98,6 +99,15 @@ export function Onboarding() {
   const scroller = useRef<HTMLDivElement>(null);
   useDissolve(sidebar);
   useDissolve(scroller);
+
+  useEffect(() => {
+    for (const src of [agentArt, spaceArt, extrasArt, readyArt]) {
+      const image = new Image();
+      image.src = src;
+      // A CSS background swap can paint the bare canvas while the next image decodes.
+      void image.decode?.().catch(() => {});
+    }
+  }, []);
 
   /* The full probe can wait on a slow model listing. Ask for the two lead agents in parallel. */
   useEffect(() => {
