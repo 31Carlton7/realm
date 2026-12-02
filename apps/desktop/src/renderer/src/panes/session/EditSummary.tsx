@@ -86,6 +86,7 @@ export function EditSummary({ edits, undo, onOpen, onReview, onUndo, enter = fal
   return (
     <section className="edit-summary" aria-label={phrase} data-source={edits.source} data-enter={enter || undefined}>
       <div className="edit-summary-head">
+        <span className="edit-summary-tile"><Icon name="diff" size={16} /></span>
         <span className="edit-summary-title">{phrase}</span>
         {totals && <Counts additions={totals.additions} deletions={totals.deletions} />}
         <span className="edit-summary-actions">
@@ -95,8 +96,8 @@ export function EditSummary({ edits, undo, onOpen, onReview, onUndo, enter = fal
               Undo<Icon name="undo" size={12} />
             </button>
           )}
-          {undo.kind === "design" && <span className="edit-summary-quiet">Undo in Design mode</span>}
-          {undo.kind === "none" && <span className="edit-summary-quiet" title={undo.why}>No checkpoint</span>}
+          {undo.kind === "design" && <span className="edit-summary-quiet" tabIndex={0}>Undo in Design mode</span>}
+          {undo.kind === "none" && <span className="edit-summary-quiet" tabIndex={0} title={undo.why}>No checkpoint</span>}
           {onReview && <button type="button" className="btn" onClick={onReview}>Review</button>}
         </span>
       </div>

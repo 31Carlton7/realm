@@ -186,7 +186,7 @@ function decorate(html: string, cite: readonly string[]): string {
     head.className = "md-code-head";
     const label = doc.createElement("span");
     label.className = "md-code-lang";
-    label.textContent = lang;
+    label.textContent = lang === "typescript" ? "TypeScript" : lang;
     const copy = doc.createElement("button");
     copy.type = "button";
     copy.className = "md-copy tool-copy";

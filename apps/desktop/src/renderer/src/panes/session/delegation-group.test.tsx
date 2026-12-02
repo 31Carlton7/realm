@@ -83,6 +83,19 @@ it("loads the live group, updates member state, and keeps ordinary send availabl
   expect(within(tray).getByText("The test runner could not start.")).toBeVisible();
 });
 
+it("moves the wait tray into the transcript while the Agents pane is open", async () => {
+  const { store } = await mount({ groups: [waiting], events: [prompt("Review the change")] });
+  const transcript = screen.getByRole("log", { name: "Transcript" });
+  expect(await screen.findByRole("region", { name: "Waiting on 2 sub-agents" })).toBeVisible();
+
+  await act(() => store.getState().openAgentsTab(lead.id));
+  expect(screen.queryByRole("region", { name: "Waiting on 2 sub-agents" })).toBeNull();
+  const note = within(transcript).getByText(/Waiting on 1 sub-agent/);
+  expect(note.closest("details")).not.toHaveAttribute("open");
+  fireEvent.click(note);
+  expect(await within(transcript).findByText("Examples are up to date.")).toBeVisible();
+});
+
 it.each([
   ["Security review", "delegationSecurity"], ["Audit dependency usage", "delegationSecurity"], ["Check AUTH", "delegationSecurity"],
   ["Review test coverage", "testTube"], ["Spec check", "testTube"],

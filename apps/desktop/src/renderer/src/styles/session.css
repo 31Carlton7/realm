@@ -892,7 +892,23 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-switch-tab[data-state="failed"] .subagent-switch-mark, .subagent-switch-tab[data-state="timeout"] .subagent-switch-mark { color: var(--red); }
 .subagent-switch-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .subagent-view { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
-.subagent-view-head { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 12px 16px 10px; }
+.subagent-view-head {
+  position: relative; display: flex; flex: none; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 10px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
+}
+.subagent-view-head::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: var(--line); pointer-events: none; }
+.subagent-view-back, .subagent-view-open {
+  display: inline-flex; align-items: center; justify-content: center; width: var(--h-sm); height: var(--h-sm); flex: none;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); color: var(--ink-2);
+}
+:is(.subagent-view-back, .subagent-view-open):hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.subagent-view-open { margin-left: auto; }
+.subagent-view-crumb { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
+.subagent-view-crumb > span { color: var(--ink-2); white-space: nowrap; }
+.subagent-view-crumb > svg { flex: none; color: var(--ink-3); }
+.subagent-view-crumb .subagent-view-title {
+  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink);
+}
 .subagent-view-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--t-read); line-height: var(--t-read-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
 /* The facts under the title in the order the yield wants: the state and its clock never give way,
@@ -954,9 +970,14 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    the brief ran straight on into the work under it — its last line, then the sub-agent's first tool
    row, or in the viewer its answer — with nothing to say where the ask stopped. Its name heads it at
    the report's rung, so the two read as the pair they are. */
-.subagent-view-brief { padding: 14px 16px 18px; border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
+.subagent-view-brief { padding: 12px 14px; border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   background: var(--fill-1); box-shadow: var(--card-lift); }
-.subagent-view-brief > .subagent-view-section { margin-bottom: 14px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
+.subagent-view-brief > .subagent-view-section {
+  align-items: center; gap: 6px; margin: 0 0 6px;
+  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3);
+}
+.subagent-view-brief .subagent-brief { max-width: none; }
+.subagent-view-brief .subagent-brief-prose { color: var(--ink); line-height: var(--t-body-line); }
 .subagent-brief-part { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .subagent-brief-part > .subagent-brief-head ~ * { margin-left: 20px; }
 .subagent-brief-head { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
@@ -987,17 +1008,19 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .subagent-brief-note p { margin: 0; }
 /* The log: a delegated child's own transcript, set compact, or a harness agent's calls. */
 .subagent-view-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.subagent-view .transcript { padding: 8px 12px 16px; }
-.subagent-view-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 4px 16px 16px; }
+.subagent-view .transcript { padding: 18px 28px 16px; }
+.subagent-view .transcript-col { position: relative; gap: 0; }
+.subagent-view .msg-assistant { max-width: none; font-size: var(--t-body); line-height: 22px; }
+.subagent-view .msg-assistant p { margin: 10px 0; }
+.subagent-view-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 18px 28px 16px; }
 .subagent-view-section { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: var(--t-meta); font-weight: var(--t-weight-semibold); color: var(--ink-2); }
 .subagent-view-count { margin-left: auto; font-weight: var(--t-weight-medium); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .subagent-view-steps { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .subagent-view-empty { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
-/* What can be done about it: Stop and Open as session, then a line to it on the prompter's curve. */
+/* Stop and send a line directly to the sub-agent. */
 .subagent-view-foot { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px 16px 16px; }
 .subagent-view-actions { display: flex; align-items: center; gap: 4px; margin-left: -7px; }
 .subagent-view-actions .btn-quiet { display: inline-flex; align-items: center; gap: 5px; }
-.subagent-view-open { margin-left: auto; margin-right: -7px; }
 .subagent-view-compose { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: var(--r-squircle); corner-shape: var(--corner-xl); background: var(--fill-1); }
 .subagent-view-compose:focus-within { box-shadow: var(--shadow-group-focus-edge); }
 .subagent-view-compose input { flex: 1 1 auto; min-width: 0; height: 32px; padding: 0; border: none; outline: none; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-body); }
@@ -1891,9 +1914,13 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   margin-bottom: 4px;
 }
 .delegation-transcript-note svg { flex: none; color: var(--ink-3); }
+.delegation-wait-inline > summary { list-style: none; }
+.delegation-wait-inline > summary::-webkit-details-marker { display: none; }
+.delegation-wait-inline > summary .spinner { color: var(--accent); }
+.delegation-wait-inline > .delegation-wait-members { padding: 0; }
 .delegation-starts > summary { list-style: none; }
 .delegation-starts > summary::-webkit-details-marker { display: none; }
-.delegation-starts[open] > summary svg { transform: rotate(90deg); }
+.delegation-starts[open] > summary:not([data-viewing]) svg { transform: rotate(90deg); }
 .msg-user-row > .delegation-transcript-note { align-self: flex-start; }
 
 .delegation-group {
@@ -1984,3 +2011,148 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 }
 .delegation-group-open:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
 .delegation-group-retry { justify-content: space-between; color: var(--ink-2); }
+
+.session-pane .transcript { padding: 36px 20px 72px; scrollbar-gutter: stable both-edges; }
+.session-pane .transcript-wrap[data-delegation-review] .transcript { padding-top: 28px; }
+.session-pane .transcript-col { width: 720px; max-width: 100%; margin: 0 auto; position: relative; gap: 0; }
+
+.session-pane .transcript-col > .msg-assistant-row > .msg-assistant { max-width: none; color: var(--ink); }
+.session-pane .transcript-col .msg-assistant p { margin: 12px 0; }
+.session-pane .transcript-col .msg-assistant p strong { font-weight: var(--t-weight-semibold); }
+
+.session-pane .transcript-col > .msg-user-row { position: relative; margin: 0 0 16px auto; width: fit-content; max-width: 100%; gap: 6px; }
+.session-pane .transcript-col .msg-user {
+  width: fit-content; max-width: min(520px, 100%); padding: 10px 16px;
+  border-radius: var(--sq-xl); corner-shape: superellipse(var(--sq-k));
+}
+:root[data-squircle] .session-pane .transcript-col .msg-user {
+  border-radius: var(--sq-xl); background: var(--sq-fill);
+}
+:root[data-squircle] .session-pane .transcript-col .msg-user-row[data-from] .msg-user {
+  box-shadow: var(--shadow-delivered-message-edge);
+}
+.session-pane .transcript-col .msg-user-at { position: absolute; inset-inline-end: 0; inset-block-start: 100%; }
+.session-pane .transcript-col .msg-user-files { max-width: 100%; }
+.session-pane .transcript-col .msg-run[data-quiet] {
+  position: absolute; inset-inline-end: 0; margin-top: -16px; z-index: var(--z-local-control); opacity: 0; pointer-events: none;
+  background: var(--canvas);
+}
+.session-pane .transcript-col .msg-run[data-quiet]:is(:hover, :focus-within),
+.session-pane .transcript-col > :is(.msg-assistant-row, .edit-summary, .tool-group, .tool-card):hover + .msg-run[data-quiet] {
+  opacity: 1; pointer-events: auto;
+}
+
+.session-pane .msg-actions { position: relative; margin: -6px 0 16px -6px; }
+.session-pane .msg-actions[data-turn-footer] { height: 32px; margin: 8px 0 0 -6px; }
+.session-pane .msg-action {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5);
+  width: var(--h-sm); height: var(--h-sm); padding: 0; border-radius: var(--sq-sm);
+  corner-shape: superellipse(var(--sq-k));
+}
+.session-pane .msg-actions[data-turn-footer] .msg-action { color: var(--ink-2); }
+.session-pane .msg-action:hover:not(:disabled) { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.session-pane .msg-action-divider { width: 1px; height: 14px; background: var(--line-strong); margin: 0 8px 0 6px; }
+.session-pane .msg-footer-timing {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui);
+  color: var(--ink-2); font-variant-numeric: tabular-nums;
+}
+.session-pane .msg-footer-timing :is(.msg-timing-separator, svg) { color: var(--ink-3); }
+.session-pane .msg-implement-with { position: absolute; inset-inline-end: 0; opacity: 0; }
+.session-pane .msg-actions:is(:hover, :focus-within) .msg-implement-with { opacity: 1; }
+
+.session-pane .transcript-wrap[data-delegation-review] .msg-assistant p { margin: 0 0 14px; }
+.session-pane .transcript-wrap[data-delegation-review] .msg-user-row > .delegation-transcript-note { margin-bottom: 4px; }
+.session-pane .transcript-col > .delegation-starts { min-width: 0; }
+.delegation-transcript-note[data-viewing] { color: var(--ink); }
+.delegation-transcript-note[data-viewing] svg { color: inherit; }
+.delegation-viewing { margin-left: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--accent-ink); }
+.session-pane .scroll-track:not(:hover, :focus-within) { opacity: 0; }
+.session-pane .tool-group-row {
+  gap: 6px; height: 28px; padding: 0; margin-left: 0;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
+}
+.session-pane .tool-group-row > .tool-chevron { margin-left: 0; color: var(--ink-3); }
+.session-pane .tool-group-work :is(.tool-stat-add, .tool-stat-del) { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; }
+
+.session-pane .transcript-col .msg-assistant p code:not(.md-file, .md-path) {
+  font: var(--t-weight-medium) var(--t-meta)/var(--t-body-line) var(--font-mono); padding: 1px 6px; margin: 0 1px; color: var(--ink);
+  background: var(--tx-code); box-shadow: var(--tx-code-edge); border-radius: var(--r-xs);
+}
+:root .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p code:not(.md-file, .md-path) {
+  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-mono); line-height: 1; padding: 3px 6px; margin: 0; border-radius: var(--r-xs);
+  background: var(--fill-2); box-shadow: none;
+}
+:root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary) {
+  position: relative; margin: 16px 0;
+  background: var(--tx-face);
+  box-shadow: var(--tx-edge); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
+}
+:root .session-pane .transcript-col .md-code { border-radius: var(--sq-md); padding-bottom: 0; }
+.session-pane .transcript-col .md-code-head { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 6px 0 16px; }
+.session-pane .transcript-col .md-code-lang {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui);
+  color: var(--ink-2);
+}
+.session-pane .md-code-mark, .session-pane .md-copy { color: var(--ink-3); }
+.session-pane .md-copy { margin-left: auto; }
+.session-pane .transcript-col .md-code pre {
+  margin: 0 16px; padding: 0 0 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-body-line) var(--font-mono); color: var(--ink);
+}
+.session-pane .md-code .hljs { color: var(--ink); }
+.session-pane .md-code .hljs-keyword { color: #8ab4ff; }
+.session-pane .md-code :is(.hljs-number, .hljs-string) { color: #f0b072; }
+:root[data-mode="light"] .session-pane .md-code .hljs-keyword { color: #2c67c5; }
+:root[data-mode="light"] .session-pane .md-code :is(.hljs-number, .hljs-string) { color: #b25a10; }
+
+:root .session-pane .transcript-col .md-table { padding: 2px 0 4px; }
+.session-pane .transcript-col .md-table :is(th, td) { border: 0; padding-inline: 18px; vertical-align: middle; }
+.session-pane .transcript-col .md-table th {
+  height: 36px; font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3);
+}
+.session-pane .transcript-col .md-table tbody tr { position: relative; }
+.session-pane .transcript-col .md-table tbody tr::before {
+  content: ""; position: absolute; top: 0; left: 18px; right: 18px; height: 1px; background: var(--tx-rule); pointer-events: none;
+}
+.session-pane .transcript-col .md-table td {
+  height: 40px; padding-block: 10px; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink);
+}
+.session-pane .transcript-col .md-table tr:has(> :nth-child(2):last-child) > :first-child { width: 196px; }
+.session-pane .transcript-col .md-table .md-file {
+  display: inline-flex; align-items: center; gap: 6px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); color: var(--accent-ink);
+}
+.session-pane .transcript-col .md-table .md-file-mark { color: var(--ink-3); }
+
+:root .session-pane .transcript-col .edit-summary { padding: 6px 6px 8px; gap: 0; }
+.session-pane .edit-summary-head { position: relative; gap: 10px; height: 44px; padding: 0 4px 0 8px; }
+.session-pane .edit-summary-tile {
+  width: 28px; height: 28px; display: grid; place-items: center; color: var(--ink-2); background: var(--fill-2);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); flex: none;
+}
+.session-pane .edit-summary-actions > .btn {
+  height: var(--h-sm); padding: 0 var(--sp-2); background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+}
+.session-pane .edit-summary-actions :is(.edit-summary-undo, .edit-summary-quiet) {
+  position: absolute; inset-inline-end: 76px; opacity: 0;
+}
+.session-pane .edit-summary-head:is(:hover, :focus-within) :is(.edit-summary-undo, .edit-summary-quiet) { opacity: 1; }
+.session-pane .edit-file { height: 30px; padding: 0 12px 0 46px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); }
+.session-pane .edit-file-name { font-weight: inherit; }
+.session-pane .edit-counts { gap: 6px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; }
+
+@container (max-width: 520px) {
+  .session-pane .transcript, .session-pane .transcript-wrap[data-delegation-review] .transcript { padding: 24px 28px 72px; }
+  .session-pane .transcript-col .msg-user { max-width: min(340px, 100%); padding-inline: 14px; }
+  .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p { margin-bottom: 12px; }
+  .session-pane .msg-footer-timing { min-width: 0; flex-wrap: wrap; gap: 0 6px; }
+}
+
+.session-pane .tool-group-work :is(.tool-stat-add, .tool-stat-del),
+.session-pane .transcript-col .msg-assistant p code:not(.md-file, .md-path),
+:root .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p code:not(.md-file, .md-path),
+.session-pane .transcript-col .md-code pre,
+.session-pane .transcript-col .md-table .md-file,
+.session-pane .edit-file,
+.session-pane .edit-counts { letter-spacing: normal; }

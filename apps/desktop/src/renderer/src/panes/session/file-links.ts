@@ -191,7 +191,8 @@ export function upgradeFileRef(el: HTMLElement, path: string, root: string): voi
   link.setAttribute("data-file", path);
   if (line) link.setAttribute("data-line", line);
   link.title = line ? `Open ${rel} at line ${line}` : `Open ${rel}`;
-  link.innerHTML = iconSvg(fileIconFor(path), 14, "md-file-mark");
+  link.innerHTML = iconSvg(el.closest(".md-table") && documentKindFor(path) === "code"
+    ? "transcriptFileCode" : fileIconFor(path), 14, "md-file-mark");
   const name = doc.createElement("span");
   name.className = "md-file-name";
   name.textContent = label;

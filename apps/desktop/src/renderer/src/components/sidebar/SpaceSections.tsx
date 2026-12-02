@@ -49,7 +49,7 @@ function SpaceSessions({ space, rows, onChanged }: { space: Space; rows: Session
           onClick={() => newSessionIn(space.id)}><Icon name="add" size={14} /></button>
       </div>
       <div className="item-list">
-        {shown.map((r) => <ListRowView key={r.id} row={r} onChanged={onChanged} />)}
+        {shown.map((r) => <ListRowView key={r.id} row={r} nestSubagents onChanged={onChanged} />)}
       </div>
       {all.length > SECTION_ROWS && (
         <button type="button" className="sb-more" aria-expanded={expanded}

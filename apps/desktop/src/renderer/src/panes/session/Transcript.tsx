@@ -17,7 +17,7 @@ import { PendingRequest } from "./PendingRequest";
 import { PlanCard } from "./PlanCard";
 import { AnsweredQuestion } from "./QuestionCard";
 import { ToolCard, ToolCwd, ToolGroup, ToolWaiting } from "./ToolCard";
-import { LeadSessionContext } from "./DelegationLine";
+import { isDelegationLine, LeadSessionContext } from "./DelegationLine";
 import { DelegationGroupCard, delegationGroupSize } from "./DelegationGroupCard";
 import { DelegationWaitTray } from "./DelegationWaitTray";
 import { TeammateCallsContext } from "./TeammateCallLine";
@@ -248,20 +248,16 @@ function UserAttachments({ attachments }: { attachments: readonly { path: string
  * strip that appeared, changed and disappeared as the sentence completed would be worse than one
  * that waits for the full stop.
  */
-function AssistantMessage({ text, streaming, enter, cwd, actions = false, onRetry, retryBusy, rating, onRate, onPath, onImplementWith, sources = NO_SOURCES, fileLinks }: {
+function AssistantMessage({ text, streaming, enter, cwd, actions, onPath, sources = NO_SOURCES, fileLinks }: {
   text: string; streaming: boolean; enter: boolean; cwd: string | null;
-  /** Hand this answer to other models as the work to build — see `Transcript`'s prop. */
-  onImplementWith?: (text: string) => void;
   /** The checkout, for the files this message names — handed over only once it has finished, for
    *  the media strip's reason: half a path is a different path. */
   fileLinks?: FileLinkContext;
   /** A file path in the prose was clicked. Absent in the read-only mounts, which leave paths as
    *  plain text rather than drawing a control that opens nothing. */
   onPath?: (path: string, at: HTMLElement) => void;
-  /** Draw the copy/retry/rate bar under this message. True on the newest answer only — see the
-   *  `lastAssistantKey` note in `Transcript`. */
-  actions?: boolean;
-  onRetry?: () => void; retryBusy?: boolean; rating?: Rating | null; onRate?: (rating: Rating | null) => void;
+  /** Draw the action row under the newest answer when no edit summary follows it. */
+  actions?: ReactNode;
   /** The pages this turn actually fetched. Empty for the overwhelming majority of messages, which
    *  is the honest answer: an agent that ran no fetch tool read nothing to cite. */
   sources?: readonly Source[];
@@ -276,8 +272,7 @@ function AssistantMessage({ text, streaming, enter, cwd, actions = false, onRetr
       data-state={streaming ? "streaming" : "complete"} aria-busy={streaming}>
       <Markdown className="msg-assistant" text={text} cite={cite} onPath={onPath} arrive files={streaming ? undefined : fileLinks} />
       <MediaStrip files={files} />
-      {actions && !streaming && <MessageActions text={text} onRetry={onRetry} retryBusy={retryBusy} rating={rating} onRate={onRate}
-        onImplementWith={onImplementWith && (() => onImplementWith(text))} />}
+      {actions}
       {!streaming && sources.length > 0 && <MessageSources sources={sources} />}
     </div>
   );
@@ -301,9 +296,9 @@ function TeammateSender({ from, teammates }: { from: { title: string; teammateId
 }
 
 /** Scrolling message list. Follows the bottom while the reader is near it; otherwise offers a "new messages" pill.
- *  Content lives in a centered 680px `.transcript-col` so messages share rails with the prompter (§4);
+ *  Content lives in a centered 720px `.transcript-col` so messages share rails with the prompter (§4);
  *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
-export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports }: {
+export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, viewingAgents = false }: {
   transcript: TranscriptModel; sessionStatus: SessionStatus; onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => void; visible?: boolean;
   /** Take the turn a usage limit stopped onto another of the agent's accounts. Absent draws no offer. */
   onContinueOn?: (accountId: string) => void;
@@ -340,6 +335,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   sessionId?: string | null;
   delegationGroups?: readonly DelegationGroup[];
   subagents?: readonly SessionSubagent[];
+  viewingAgents?: boolean;
   onOpenSubagent?: (childId: string) => void;
   onRetryReports?: (groupId: string) => void;
   /** Hand a plan, or an answer, to other models: the Agents tab, opened with it. Absent in the
@@ -353,7 +349,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
    *  checkpoint in the checkout (what decides whether Undo is honest), and where Review and Undo go.
    *  Null in the read-only mounts, which draw no card. */
   turnEditing?: { sessionId: string; checkpoints: readonly Checkpoint[] | undefined;
-    onReview: (changes: TurnChanges, asked: string | null) => void; onUndo: (checkpointId: string) => void } | null;
+    onReview: (changes: TurnChanges, asked: string | null) => void; onUndo: (checkpointId: string) => void; onFork?: (checkpointId: string) => void } | null;
   /** Ask the last user message again. Offered on the newest assistant message only: "retry" names
    *  the turn that just finished, and a button on message three of forty would silently act on
    *  message forty instead. Absent in the read-only mounts the suite and the fork preview use. */
@@ -491,13 +487,9 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      acted on something the reader had scrolled past; the copy the reader actually reaches for is
      the answer that just arrived. Keyed rather than indexed so the bar follows the message, not a
      position: a block appended mid-render must not move the bar onto the wrong text. */
-  const lastAssistantKey = useMemo(() => {
-    for (let i = transcript.blocks.length - 1; i >= 0; i--) {
-      const b = transcript.blocks[i]!;
-      if (b.kind === "assistant") return blockKey(b, i + base);
-    }
-    return null;
-  }, [transcript.blocks, base]);
+  const lastAssistantIndex = useMemo(() => transcript.blocks.findLastIndex((b) => b.kind === "assistant"), [transcript.blocks]);
+  const lastAssistant = transcript.blocks[lastAssistantIndex];
+  const lastAssistantKey = lastAssistant ? blockKey(lastAssistant, lastAssistantIndex + base) : null;
   // Retry rides that same message, and only when there is something to ask again — a session whose
   // only messages came from a peer has nothing of the user's to re-send.
   const retryKey = onRetry && lastUserMessage(transcript) ? lastAssistantKey : null;
@@ -527,6 +519,20 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     ? turnEdits(transcript.blocks, { changes: transcript.changes, checkpoints: turnEditing.checkpoints, sessionId: turnEditing.sessionId, cwd, root: checkout?.root ?? null,
       base, ...(transcript.earlier ? { settledAt: transcript.earlier.settledAt } : {}) })
     : null), [transcript.blocks, transcript.changes, transcript.earlier, base, turnEditing, cwd, checkout?.root]);
+  const footerKey = useMemo(() => {
+    if (!settled || !sessionId || !edits || lastAssistantIndex < 0) return null;
+    for (let i = lastAssistantIndex + 1; i < transcript.blocks.length; i++) {
+      const block = transcript.blocks[i]!;
+      if (block.kind === "user" || block.kind === "delegation_report") break;
+      if (block.kind !== "run") continue;
+      if (block.failed || block.stopped) break;
+      const key = blockKey(block, i + base);
+      return edits.cards.has(key) ? key : null;
+    }
+    return null;
+  }, [settled, sessionId, edits, transcript.blocks, lastAssistantIndex, base]);
+  const delegationReview = useMemo(() => transcript.blocks.some((block) =>
+    block.kind === "delegation_completed" || (block.kind === "tool" && isDelegationLine(block))), [transcript.blocks]);
   /* What the window has just drawn further back is history, not news: it is told to the tracker as
      seen so it does not play the entrance new blocks get. */
   const startKey = start + base;
@@ -812,8 +818,22 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const fileLinks = useMemo<FileLinkContext | undefined>(() => (checkout && cwd && touched
     ? { cwd, root: checkout.root, known: touched, onOpen: checkout.onOpen } : undefined), [checkout, cwd, touched]);
 
+  const transcriptItems = groupDelegationStarts(groupTranscript(shown, startKey));
+  const viewingStart = viewingAgents ? transcriptItems.findLast((item) => item.kind === "delegation-starts")?.key : undefined;
+  const answerActions = (timing?: ReactNode, checkpoint?: string | null) => {
+    if (!settled || lastAssistant?.kind !== "assistant" || lastAssistant.streaming) return null;
+    const fork = turnEditing?.onFork;
+    return <MessageActions text={lastAssistant.text} timing={timing}
+      onRetry={retryKey ? onRetry : undefined} retryBusy={busy}
+      rating={transcript.feedback[lastAssistant.messageId] ?? null}
+      onRate={onRate && ((value) => onRate(lastAssistant.messageId, value))}
+      onImplementWith={onImplementWith && (() => onImplementWith(lastAssistant.text))}
+      onFork={checkpoint && fork && turnEditing?.checkpoints?.some((entry) => entry.id === checkpoint && entry.kind === "turn")
+        ? () => fork(checkpoint) : undefined} />;
+  };
+
   return (
-    <div className="transcript-wrap" ref={wrap}>
+    <div className="transcript-wrap" ref={wrap} data-delegation-review={delegationReview || undefined}>
       {/* Outside the scroller, and that is load-bearing: `.transcript` carries the edge dissolve,
           and a mask applies to everything its element paints. A bar mounted inside would be faded by
           it against the bottom end — the deeper of the two bands — which is measured rather than
@@ -828,13 +848,15 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         {(start > 0 || more) && (
           <button ref={earlierRef} type="button" className="btn-quiet transcript-earlier" onClick={showEarlier}>Show earlier messages</button>
         )}
-        {groupDelegationStarts(groupTranscript(shown, startKey)).map((it, i, items) => {
+        {transcriptItems.map((it, i) => {
           if (it.kind === "delegation-starts") {
+            const viewing = it.key === viewingStart;
             return (
               <details key={it.key} className="delegation-starts">
-                <summary className="delegation-transcript-note">
+                <summary className="delegation-transcript-note" data-viewing={viewing || undefined}>
+                  {viewing && <Icon name="team" size={14} />}
                   Started {delegationGroupSize(it.count)}
-                  <Icon name="chevronRight" size={14} />
+                  {viewing ? <span className="delegation-viewing">Viewing</span> : <Icon name="chevronRight" size={14} />}
                 </summary>
                 {it.rows.map((step) => (
                   <ToolCard key={step.key} block={step.block} sessionStatus={sessionStatus} nested={withEnter(step.nested, isEntering)} />
@@ -845,7 +867,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
           if (it.kind === "group") {
             /* The turn ended on this run when nothing but its closing line (or the error that ended
                it) follows — no word from the agent, no further call. */
-            const next = items[i + 1];
+            const next = transcriptItems[i + 1];
             const endsTurn = !next || (next.kind === "block" && (next.block.kind === "run" || next.block.kind === "error"));
             // The group container itself never animates in: when a run crosses the grouping
             // threshold the cards it swallows are already on screen, and wrapping them in a fresh
@@ -902,16 +924,13 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               </div>);
             case "assistant": {
               const message = <AssistantMessage key={key} text={b.text} streaming={b.streaming} enter={enter} cwd={cwd}
-                actions={settled && key === lastAssistantKey} onPath={onPath} onImplementWith={onImplementWith} fileLinks={fileLinks}
-                onRetry={key === retryKey ? onRetry : undefined} retryBusy={busy}
-                rating={transcript.feedback[b.messageId] ?? null}
-                onRate={onRate && ((r) => onRate(b.messageId, r))}
+                actions={key === lastAssistantKey && !footerKey ? answerActions() : null} onPath={onPath} fileLinks={fileLinks}
                 sources={sourcesByKey.get(key)} />;
               return report && settled && key === lastAssistantKey
                 ? <ReportFold key={key} id={report.id} text={b.text} failed={report.failed} className="msg-report">{message}</ReportFold>
                 : message;
             }
-            case "thinking": return <Thinking key={key} text={b.text} enter={enter} live={busy && i === items.length - 1} />;
+            case "thinking": return <Thinking key={key} text={b.text} enter={enter} live={busy && i === transcriptItems.length - 1} />;
             case "tool": return <ToolCard key={key} block={b} sessionStatus={sessionStatus} enter={enter} nested={withEnter(it.nested, isEntering)} />;
             case "plan": return <PlanCard key={key} text={b.text} steps={b.steps} enter={enter}
               onExpand={onExpandPlan && (() => onExpandPlan(b.planId))} onImplementWith={onImplementWith} />;
@@ -948,19 +967,30 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                  on one. */
               const edited = edits?.cards.get(key);
               const measured = transcript.changes?.[b.ts];
+              const quiet = !!(sessionId && !b.failed && !b.stopped);
               return <Fragment key={key}>
                 {edited && turnEditing && <EditSummary edits={edited} enter={isEntering(editKey(key))}
                   undo={undoOffer(edited, edits!.turns, turnEditing.checkpoints, turnEditing.sessionId)}
                   onOpen={(p) => checkout?.onOpen(p, null)}
                   onReview={measured ? () => turnEditing.onReview(inCardOrder(measured, edited), edited.asked) : undefined}
                   onUndo={turnEditing.onUndo} />}
-                <div className="msg-run muted" data-enter={enter || undefined}>
-                  <span>{runSummary(b, eggs, packLabels)}</span>
-                  {/* When it finished. A duration alone reads the same whether the run ended a minute
-                      ago or last Tuesday, and a transcript you come back to is where that matters.
-                      Dated from the settle itself, and the full date rides the tooltip. */}
-                  <time className="msg-run-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}>{stampLabel(b.ts, now)}</time>
-                </div>
+                {key === footerKey ? answerActions(
+                  <span className="msg-run msg-footer-timing">
+                    <span>{runSummary(b, eggs, packLabels)}</span>
+                    <span className="msg-timing-separator" aria-hidden="true">·</span>
+                    <time className="msg-run-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}>{stampLabel(b.ts, now)}</time>
+                    {edited?.asked && <span tabIndex={0} title={edited.asked} aria-label={`You asked: ${edited.asked}`}>
+                      <Icon name="info" size={14} />
+                    </span>}
+                  </span>, edited?.checkpointId,
+                ) : (
+                  <div className="msg-run muted" data-enter={!quiet && enter ? true : undefined} data-quiet={quiet || undefined}>
+                    <span>{runSummary(b, eggs, packLabels)}</span>
+                    {/* When it finished. A finished timestamp keeps the date it came from on its tooltip. */}
+                    <time className="msg-run-at" tabIndex={quiet ? 0 : undefined}
+                      dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}>{stampLabel(b.ts, now)}</time>
+                  </div>
+                )}
               </Fragment>;
             }
             // The seam. Everything above it is one agent's voice and everything below is another's,
@@ -1058,7 +1088,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             message in it. Draws nothing while a turn is live, and nothing on a session with nothing
             to count. */}
         {subagents && sessionId && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
-          <DelegationWaitTray key={group.id} leadId={sessionId} group={group} subagents={subagents} onOpen={onOpenSubagent} />
+          <DelegationWaitTray key={group.id} inline={viewingAgents} leadId={sessionId} group={group} subagents={subagents} onOpen={onOpenSubagent} />
         ))}
         <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />
         </TeammateCallsContext.Provider>

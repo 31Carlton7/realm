@@ -1,5 +1,5 @@
 import { Icon } from "@realm/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Rating } from "./transcript-model";
 
 /** How long a copy control holds its ✓ before swapping back — ToolCard's and Markdown's beat, so
@@ -16,8 +16,10 @@ const COPIED_MS = 1400;
  * relaunch every message is complete at once, and forty bars fading in together reads as a fault
  * rather than as forty arrivals.
  */
-export function MessageActions({ text, onRetry, retryBusy = false, rating = null, onRate, onImplementWith }: {
+export function MessageActions({ text, onRetry, retryBusy = false, rating = null, onRate, onImplementWith, onFork, timing }: {
   text: string;
+  onFork?: () => void;
+  timing?: ReactNode;
   /** Hand this answer to other models — the Agents tab, opened with it as the work. Absent where
    *  there is no tab to open (the read-only mounts). */
   onImplementWith?: () => void;
@@ -43,7 +45,7 @@ export function MessageActions({ text, onRetry, retryBusy = false, rating = null
     timer.current = setTimeout(() => setCopied(false), COPIED_MS);
   };
   return (
-    <div className="msg-actions" role="group" aria-label="Message actions">
+    <div className="msg-actions" data-turn-footer={timing ? "" : undefined} role="group" aria-label="Message actions">
       {/* §6 icon swap: both glyphs stay mounted and cross-fade, and the accessible name never
           changes — a tick is a change of state, not a change of control. */}
       <button className="msg-action" aria-label="Copy message" title="Copy"
@@ -60,6 +62,10 @@ export function MessageActions({ text, onRetry, retryBusy = false, rating = null
           <Icon name="reload" size={16} />
         </button>
       )}
+      {onFork && (
+        <button type="button" className="msg-action" aria-label="Fork from before this turn"
+          title="Fork from before this turn" onClick={onFork}><Icon name="fork" size={16} /></button>
+      )}
       {/* Pressing the verdict already showing takes it back, which is why these are `aria-pressed`
           toggles and not a two-way choice: the reader who mis-clicked has somewhere to go, and
           "unrated" stays reachable rather than being a state you can only leave. */}
@@ -69,7 +75,7 @@ export function MessageActions({ text, onRetry, retryBusy = false, rating = null
       {onImplementWith && (
         <button className="msg-action msg-implement-with" data-no-agent="sub-agent launch" aria-label="Implement with other models" title="Implement with… — hand this to sub-agents on other models"
           onClick={onImplementWith}>
-          <Icon name="fork" size={16} />
+          <Icon name="team" size={16} />
         </button>
       )}
       {onRate && ([["up", "thumbsUp", "Good response"], ["down", "thumbsDown", "Bad response"]] as const).map(([v, icon, label]) => (
@@ -78,6 +84,7 @@ export function MessageActions({ text, onRetry, retryBusy = false, rating = null
           <Icon name={icon} size={16} />
         </button>
       ))}
+      {timing && <><span className="msg-action-divider" aria-hidden="true" />{timing}</>}
     </div>
   );
 }

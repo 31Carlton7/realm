@@ -29,6 +29,7 @@ import { SessionFilesHost } from "./SessionFiles";
 import { GoalStrip } from "./GoalStrip";
 import { SessionBackdrop } from "./HeroBackdrop";
 import readyArt from "../../assets/onboarding/ready.jpg";
+import { visibleAgentsSession } from "../../state/view-room";
 import { useEarlierAgents, useSessionSubagents } from "./session-subagents";
 import { orchestratorOrder } from "../agents-tab/subagent-state";
 import { useAsSubagent } from "../agents-tab/SubagentViewer";
@@ -269,6 +270,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const setParkedPermission = useApp((s) => s.setParkedPermission);
   const openSheet = useApp((s) => s.openSheet);
   const openAgentsTabFor = useApp((s) => s.openAgentsTab);
+  const viewingAgents = useApp((s) => visibleAgentsSession(s) === id);
+  const forkFromCheckpoint = useApp((s) => s.forkFromCheckpoint);
   const setSessionOptions = useApp((s) => s.setSessionOptions);
   const setSessionAgent = useApp((s) => s.setSessionAgent);
   const switchSessionAgent = useApp((s) => s.switchSessionAgent);
@@ -512,8 +515,9 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const turnEditing = useMemo(() => (ownEnvironmentId ? {
     sessionId: id, checkpoints: envCheckpoints,
     onReview: (changes: TurnChanges, asked: string | null) => { run(() => reviewTurn(ownEnvironmentId, { changes, asked })); },
+    onFork: (checkpointId: string) => { run(() => forkFromCheckpoint(checkpointId)); },
     onUndo: (checkpointId: string) => { run(async () => { await openCheckpoints(ownEnvironmentId, id); await askRestoreCheckpoint(checkpointId); }); },
-  } : null), [id, ownEnvironmentId, envCheckpoints, run, reviewTurn, openCheckpoints, askRestoreCheckpoint]);
+  } : null), [id, ownEnvironmentId, envCheckpoints, run, reviewTurn, forkFromCheckpoint, openCheckpoints, askRestoreCheckpoint]);
   /* The whole pane takes a dropped file, not just the prompter: with a transcript on screen the card
      is a strip at the bottom, and aiming at it with a file in hand is the chore this removes. The
      session id is closed over here, so a four-pane split lands each file in the pane it was dropped
@@ -763,8 +767,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         onExpandPlan={(planId) => openSheet({ kind: "session-plan", sessionId: id, planId })}
         // A plan, or an answer, handed to other models: this session's Agents tab, with it as the work.
         onImplementWith={peek ? undefined : (text) => run(() => openAgentsTabFor(id, { plan: text }))}
-        sessionId={id} brief={brief} report={report}
-        delegationGroups={delegationGroups} subagents={peek || blocked ? subagents : undefined}
+        sessionId={id} brief={brief} report={report} viewingAgents={viewingAgents}
+        delegationGroups={delegationGroups} subagents={peek || blocked || viewingAgents ? subagents : undefined}
         onOpenSubagent={peek ? undefined : (childId) => run(() => openAgentsTabFor(id, { childId }))}
         onRetryReports={peek ? undefined : (groupId) => run(() => retryDelegationReports(id, groupId))}
         mode={sessionModeOf(session.permissionMode)}
@@ -807,7 +811,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
               else if (outcome === "full") setRefNote("That is as many sessions as one message can point at.");
               else setRefNote(null);
             }}
-            delegationGroups={delegationGroups} waitSubagents={subagents}
+            delegationGroups={delegationGroups} waitSubagents={subagents} viewingAgents={viewingAgents}
             onOpenSubagent={(childId) => run(() => openAgentsTabFor(id, { childId }))}
             onSend={(text, afterGroupId) => {
               if (afterGroupId || pendingPrompt || status === "running" || status === "waiting_permission") {

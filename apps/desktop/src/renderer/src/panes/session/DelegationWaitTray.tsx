@@ -68,19 +68,40 @@ function WaitRow({ leadId, member, child, now, onOpen }: {
   );
 }
 
-export function DelegationWaitTray({ leadId, group, subagents, onOpen }: {
+export function DelegationWaitTray({ leadId, group, subagents, onOpen, inline = false }: {
   leadId: string;
   group: DelegationGroup;
   subagents?: readonly SessionSubagent[];
   onOpen?: (childId: string) => void;
+  inline?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(!inline);
   const headingId = useId();
   const membersId = useId();
   const list = useRef<HTMLUListElement>(null);
   useDissolve(list);
   const elapsed = useElapsed(group.startedAt, true);
   const done = group.members.filter((member) => member.outcome === "done").length;
+  const members = (
+    <ul ref={list} className="delegation-wait-members" id={membersId} hidden={!expanded}>
+      {expanded && group.members.map((member) => (
+        <WaitRow key={member.sessionId} leadId={leadId} member={member}
+          child={subagents?.find((agent) => agent.id === member.sessionId)} now={group.startedAt + elapsed} onOpen={onOpen} />
+      ))}
+    </ul>
+  );
+  if (inline) {
+    return (
+      <details className="delegation-wait-inline" onToggle={(event) => setExpanded(event.currentTarget.open)}>
+        <summary className="delegation-transcript-note">
+          <Spinner size={12} />
+          Waiting on {delegationGroupSize(group.members.filter((member) => !member.outcome).length)}
+          <span aria-live="off">· {formatDuration(elapsed)}</span>
+        </summary>
+        {members}
+      </details>
+    );
+  }
   return (
     <section className="delegation-wait" aria-labelledby={headingId} data-expanded={expanded || undefined}>
       <div className="delegation-wait-head">
@@ -98,12 +119,7 @@ export function DelegationWaitTray({ leadId, group, subagents, onOpen }: {
           </button>
         </span>
       </div>
-      <ul ref={list} className="delegation-wait-members" id={membersId} hidden={!expanded}>
-        {expanded && group.members.map((member) => (
-          <WaitRow key={member.sessionId} leadId={leadId} member={member}
-            child={subagents?.find((agent) => agent.id === member.sessionId)} now={group.startedAt + elapsed} onOpen={onOpen} />
-        ))}
-      </ul>
+      {members}
     </section>
   );
 }

@@ -36,14 +36,15 @@ import { STATE_LABEL, childTitle, isLive, orchestratorOrder, sessionModelLabel, 
  */
 export function SubagentViewer({ leadId, shown }: { leadId: string; shown: ShownSubagent }) {
   const showSubagent = useApp((s) => s.showSubagent);
+  const back = () => showSubagent(leadId, null);
   const onKeyDownCapture = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== "Escape" || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     e.preventDefault(); e.stopPropagation();
-    showSubagent(leadId, null);
+    back();
   };
   return shown.kind === "harness"
-    ? <HarnessView leadId={leadId} agentId={shown.id} onKeyDownCapture={onKeyDownCapture} />
-    : <ChildView leadId={shown.leadId} child={shown.child} onKeyDownCapture={onKeyDownCapture} />;
+    ? <HarnessView leadId={leadId} agentId={shown.id} onBack={back} onKeyDownCapture={onKeyDownCapture} />
+    : <ChildView leadId={shown.leadId} child={shown.child} onBack={back} onKeyDownCapture={onKeyDownCapture} />;
 }
 
 /** What the tab has been asked to show, resolved: a harness agent of the lead's, or a delegated
@@ -204,15 +205,25 @@ export function SubagentSwitch({ leadId, agents, shown }: { leadId: string; agen
 }
 
 /** The viewer's frame: the head, the result once there is one, the body, and the foot if any. */
-function Frame({ title, facts, result, foot, children, onKeyDownCapture }: {
-  title: string; facts: ReactNode; result: ReactNode; foot?: ReactNode; children: ReactNode;
+function Frame({ title, facts, result, foot, children, onBack, onOpenSession, onKeyDownCapture }: {
+  title: string; facts: ReactNode; result: ReactNode; foot?: ReactNode; children: ReactNode; onBack: () => void;
+  onOpenSession?: () => void;
   onKeyDownCapture: (e: KeyboardEvent<HTMLElement>) => void;
 }) {
   return (
     <section className="subagent-view" aria-label={`Sub-agent: ${title}`} onKeyDownCapture={onKeyDownCapture}>
       <header className="subagent-view-head">
-        <h2 className="subagent-view-title" title={title}>{title}</h2>
+        <button type="button" className="subagent-view-back" aria-label="Back to sub-agents"
+          title="Back to sub-agents" onClick={onBack}><Icon name="chevronLeft" size={16} /></button>
+        <div className="subagent-view-crumb">
+          <span>Sub-agents</span><Icon name="chevronRight" size={14} />
+          <h2 className="subagent-view-title" title={title}>{title}</h2>
+        </div>
         <div className="subagent-view-facts">{facts}</div>
+        {onOpenSession && (
+          <button type="button" className="subagent-view-open" aria-label="Open as session"
+            title="Open it as a session, with its own prompter" onClick={onOpenSession}><Icon name="external" size={16} /></button>
+        )}
       </header>
       {result}
       <div className="subagent-view-body">{children}</div>
@@ -266,7 +277,7 @@ const NO_BLOCKS: readonly Block[] = [];
 const NO_REQUESTS = emptyTranscript().pendingPermissions;
 
 /** A delegated child: its own session's transcript, live, with its requests and a foot to act on it. */
-function ChildView({ leadId, child, onKeyDownCapture }: { leadId: string; child: DelegatedChild; onKeyDownCapture: (e: KeyboardEvent<HTMLElement>) => void }) {
+function ChildView({ leadId, child, onBack, onKeyDownCapture }: { leadId: string; child: DelegatedChild; onBack: () => void; onKeyDownCapture: (e: KeyboardEvent<HTMLElement>) => void }) {
   const id = child.session.id;
   const live = useApp((s) => s.sessionStatus[id]);
   const inFlight = useApp((s) => s.delegatedRuns[leadId]?.some((r) => r.sessionId === id) ?? false);
@@ -274,6 +285,7 @@ function ChildView({ leadId, child, onKeyDownCapture }: { leadId: string; child:
   const env = useApp((s) => s.environments[child.session.environmentId]);
   const probe = useApp((s) => s.agentProbe);
   const openSession = useApp((s) => s.openSession);
+  const openChild = useOpenChild();
   const respondPermission = useApp((s) => s.respondPermission);
   const run = useApp((s) => s.run);
   // A child nobody has opened has no transcript in this window yet; the viewer is what reads it, and
@@ -290,7 +302,7 @@ function ChildView({ leadId, child, onKeyDownCapture }: { leadId: string; child:
   const ended = !isLive(state);
   const brief = useAskedFor(child.goal, transcript?.blocks, { beside: leadId, environmentId: child.session.environmentId, cwd: child.session.cwd });
   return (
-    <Frame title={title} onKeyDownCapture={onKeyDownCapture}
+    <Frame title={title} onBack={onBack} onOpenSession={() => openChild(id)} onKeyDownCapture={onKeyDownCapture}
       facts={<Facts state={state} elapsed={elapsed} kind={kind} model={`${sessionModelLabel(kind, child.session.model, probe)} on ${AGENT_META[kind].label}`} where={whereLabel(env)} />}
       result={ended && child.report ? <Result id={id} text={child.report} failed={state === "failed" || state === "timeout"} /> : null}
       foot={<ChildFoot leadId={leadId} child={child} title={title} state={state} />}>
@@ -304,8 +316,7 @@ function ChildView({ leadId, child, onKeyDownCapture }: { leadId: string; child:
 }
 
 /**
- * What can be done about a child from here: stop it while it works, open it as the session it is,
- * and send it a line. Stop asks nothing first — a stopped sub-agent keeps its transcript and its lead
+ * Stop a working child or send it a line. Stop asks nothing first — a stopped sub-agent keeps its transcript and its lead
  * is told a person stopped it — and the message field says, once its run has ended, that the lead may
  * never read the reply.
  */
@@ -314,7 +325,6 @@ function ChildFoot({ leadId, child, title, state }: { leadId: string; child: Del
   const interruptSession = useApp((s) => s.interruptSession);
   const lead = useApp((s) => s.sessions[leadId] ?? s.allSessions[leadId]);
   const run = useApp((s) => s.run);
-  const openChild = useOpenChild();
   const [text, setText] = useState("");
   const id = child.session.id;
   const consequence = child.outcome !== null ? ` If its run was already collected, ${lead?.title ?? "its lead"} will not see the reply.` : "";
@@ -325,16 +335,13 @@ function ChildFoot({ leadId, child, title, state }: { leadId: string; child: Del
   };
   return (
     <footer className="subagent-view-foot">
-      <div className="subagent-view-actions">
-        {(state === "working" || state === "waiting") && (
+      {(state === "working" || state === "waiting") && (
+        <div className="subagent-view-actions">
           <button type="button" className="btn-quiet" title={`Stop ${title}`} aria-label={`Stop ${title}`} onClick={() => run(() => interruptSession(id))}>
             <Icon name="stop" size={14} />Stop
           </button>
-        )}
-        <button type="button" className="btn-quiet subagent-view-open" title="Open it as a session, with its own prompter" onClick={() => openChild(id)}>
-          <Icon name="session" size={14} />Open as session
-        </button>
-      </div>
+        </div>
+      )}
       {/* data-no-agent: words sent in the user's name to an agent — an agent driving the window must
           not be able to instruct its sibling through here. */}
       <div className="subagent-view-compose" data-no-agent="message to a sub-agent">
@@ -352,7 +359,7 @@ function ChildFoot({ leadId, child, title, state }: { leadId: string; child: Del
 
 /** One of the lead's own harness agents: the brief it was handed, the calls it has made under its
  *  launching call, the requests among them waiting on you, and its report once it has one. */
-function HarnessView({ leadId, agentId, onKeyDownCapture }: { leadId: string; agentId: string; onKeyDownCapture: (e: KeyboardEvent<HTMLElement>) => void }) {
+function HarnessView({ leadId, agentId, onBack, onKeyDownCapture }: { leadId: string; agentId: string; onBack: () => void; onKeyDownCapture: (e: KeyboardEvent<HTMLElement>) => void }) {
   const blocks = useApp((s) => s.transcripts[leadId]?.t.blocks ?? NO_BLOCKS);
   const kind = useApp((s) => (s.sessions[leadId] ?? s.allSessions[leadId])?.agentKind ?? "claude");
   const leadStatus = useApp((s) => s.sessionStatus[leadId] ?? "idle");
@@ -369,7 +376,7 @@ function HarnessView({ leadId, agentId, onKeyDownCapture }: { leadId: string; ag
   // result is what the agent came back with.
   const report = block && block.background === undefined && block.result ? block.result : null;
   return (
-    <Frame title={title} onKeyDownCapture={onKeyDownCapture}
+    <Frame title={title} onBack={onBack} onKeyDownCapture={onKeyDownCapture}
       facts={<Facts state={state} elapsed={elapsed} kind={kind} model={`${type} inside ${AGENT_META[kind].label}`} />}
       result={report && state !== "working" ? <Result id={agentId} text={report.content} failed={report.isError} /> : null}>
       {node === null
@@ -430,7 +437,7 @@ function HarnessLog({ leadId, node, working }: { leadId: string; node: ToolNode;
 function AskedFor({ text, files, env }: { text: string; files?: FileLinkContext; env?: { path: string; branch: string | null } | null }) {
   return (
     <section className="subagent-view-brief" aria-label="What it was asked">
-      <h3 className="subagent-view-section">What it was asked</h3>
+      <h3 className="subagent-view-section"><Icon name="team" size={12} />Brief</h3>
       <SubagentBrief text={text} files={files} env={env} />
     </section>
   );
