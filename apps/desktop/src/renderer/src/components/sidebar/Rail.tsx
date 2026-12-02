@@ -162,7 +162,7 @@ function RailSpaces() {
           }}
           onDrop={(e) => { e.preventDefault(); drop(sp.id); }} />
       ))}
-      <button type="button" className="rail-btn rail-new-space" aria-label="New space" title="New space"
+      <button type="button" className="rail-btn" aria-label="New space" title="New space"
         onClick={() => openSheet({ kind: "new-space" })}>
         <span className="rail-glyph"><Icon name="add" size={RAIL_GLYPH} /></span>
       </button>

@@ -66,10 +66,15 @@ button.panel-title:hover { background: var(--fill-2); }
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .panel-crumb:hover { background: var(--fill-2); color: var(--ink); }
 .panel-crumb-icon { flex: none; display: grid; place-items: center; width: 18px; height: 18px;
-  border-radius: var(--r-sm); corner-shape: var(--corner-sm); color: white; }
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm); background: currentColor; }
+.panel-crumb-icon > * { color: white; }
 .panel-crumb-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel-crumb-sep { flex: none; margin-left: -8px; color: var(--ink-3); }
-@container (max-width: 380px) { .panel-crumb-name, .panel-crumb-sep { display: none; } }
+.panel-crumb-sep > [aria-hidden] { display: flex; }
+@container (max-width: 380px) {
+  .panel-crumb-name, .panel-crumb-sep > [aria-hidden] { display: none; }
+  .panel-crumb-sep { display: contents; }
+}
 /* A side pane's tab strip, in the title's place (PaneTabs). The strip takes the bar's slack and
    scrolls sideways past it; each tab gives up width before it gives up its name's first letters.
    The "+" rides at the end of the tabs, not at the bar's far edge, and stays put while they scroll:

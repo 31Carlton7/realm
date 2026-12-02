@@ -1528,7 +1528,7 @@ const scenes = [
     name: "new-space",
     async run({ evaluate, home, click, press, park, shot, until, sleep }) {
       await home()
-      await click(".rail-new-space")
+      await click('.rail-spaces button[aria-label="New space"]')
       await until(() => evaluate(`!!document.querySelector('[role="dialog"][aria-label="New space"]')`), 8_000, "the New space sheet")
       await sleep(500)
       await evaluate(`(() => { const i = document.querySelector('[role="dialog"][aria-label="New space"] input[aria-label="Space name"]'); __capture.setInput(i, 'Garden journal'); return true; })()`)
