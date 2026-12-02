@@ -85,7 +85,9 @@ const settled = (childId: string) => () => app.agentRuns.record(childId)?.outcom
 
 describe("adding a teammate", () => {
   it("adds the teammate through agent_start's path: the lead's sub-agent, its run in the lead's registry, in the lead's mode", async () => {
-    const b = await boot({ leadMode: "acceptEdits" });
+    // Held at a permission card, so it is still running when the lead's live runs are read: a teammate
+    // that finishes first is rightly off that list.
+    const b = await boot({ leadMode: "acceptEdits", script: WORKING_TEAMMATE });
     const { childId } = await b.call<{ childId: string }>("delegation.addTeammate", { sessionId: b.leadId, agentKind: "fake", brief: "Write the tests" });
     const child = app.sessions.get(childId);
     expect(child.dispatchedBy).toEqual({ sessionId: b.leadId, kind: "agent_run" });
@@ -94,6 +96,8 @@ describe("adding a teammate", () => {
     expect(app.agentRuns.record(childId)).toMatchObject({ parentSessionId: b.leadId, mode: { granted: "acceptEdits", inherited: true } });
     const { running } = await b.call<{ running: { sessionId: string; owned: boolean; detached: boolean }[] }>("delegation.running", { sessionId: b.leadId });
     expect(running).toEqual([expect.objectContaining({ sessionId: childId, owned: true, detached: true })]);
+    await waitFor(() => app.sessions.get(childId).status === "waiting_permission");
+    await b.call("sessions.interrupt", { id: childId });
     await waitFor(settled(childId));
     b.close();
   });
