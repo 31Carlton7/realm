@@ -73,6 +73,49 @@
    opaque, so with reduced motion — which removes the animation — what is left is the text. */
 .md-arrival { animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
 
+.spinner {
+  --orbit-size: 16px;
+  --orbit-cell-radius: 1px;
+  --orbit-step: calc(var(--loop-work) / 8);
+  display: inline-grid;
+  flex: none;
+  width: var(--orbit-size);
+  height: var(--orbit-size);
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  gap: calc(var(--orbit-size) / 8);
+  vertical-align: middle;
+  animation: rl-fade-in var(--dur-pop) var(--ease-fade) var(--wait-show) both;
+}
+.spinner[data-size="12"] { --orbit-size: 12px; }
+.spinner[data-size="24"] { --orbit-size: 24px; --orbit-cell-radius: 2px; }
+
+.spinner-cell {
+  background: currentColor;
+  border-radius: var(--orbit-cell-radius);
+  opacity: .18;
+  animation: rl-orbit var(--loop-work) linear infinite;
+}
+.spinner-cell:nth-child(2) { animation-delay: calc(-7 * var(--orbit-step)); }
+.spinner-cell:nth-child(3) { animation-delay: calc(-6 * var(--orbit-step)); }
+.spinner-cell:nth-child(6) { animation-delay: calc(-5 * var(--orbit-step)); }
+.spinner-cell:nth-child(9) { animation-delay: calc(-4 * var(--orbit-step)); }
+.spinner-cell:nth-child(8) { animation-delay: calc(-3 * var(--orbit-step)); }
+.spinner-cell:nth-child(7) { animation-delay: calc(-2 * var(--orbit-step)); }
+.spinner-cell:nth-child(4) { animation-delay: calc(-1 * var(--orbit-step)); }
+.spinner-cell:nth-child(5) { animation: rl-orbit-center calc(2 * var(--loop-work)) var(--ease-in-out-strong) infinite; }
+
+@keyframes rl-orbit {
+  0% { opacity: 1; }
+  12.5% { opacity: .62; }
+  25% { opacity: .36; }
+  37.5%, 100% { opacity: .18; }
+}
+
+@keyframes rl-orbit-center {
+  0%, 100% { opacity: .18; }
+  50% { opacity: .5; }
+}
+
 /* The spaces overview uses the sheet entrance over the whole window. */
 .spaces-overview { animation: rl-sheet-in var(--dur-slow) var(--ease-out-strong); }
 .spaces-backdrop { animation: rl-fade-in var(--dur-swap) var(--ease-out-strong); }
@@ -165,10 +208,10 @@
   .panel-body .pane-slot { animation: rl-fade-in var(--dur-fast) var(--ease-fade) !important; }
   .toast:not([data-leaving]) { animation: rl-fade-in var(--dur-enter) var(--ease-fade) !important; }
   .toast[data-leaving] { transition: opacity var(--dur-exit) var(--ease-fade) !important; }
-  /* A frozen spinner reads as a hang (A-L5): hide it. .msg-working keeps its "Working…" text; the
-     running tool row gets a static ellipsis in the status slot instead. */
-  .spinner { display: none; }
-  .tool-card[data-state="running"] .tool-status::after { content: "…"; }
+  .spinner { animation: rl-fade-in var(--dur-pop) var(--ease-fade) var(--wait-show) both !important; }
+  .spinner-cell:nth-child(1) { opacity: 1; }
+  .spinner-cell:nth-child(4) { opacity: .62; }
+  .spinner-cell:nth-child(7) { opacity: .36; }
 }
 
 /* Session slots keep their wallpaper visible from the first frame. */

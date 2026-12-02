@@ -4,6 +4,7 @@ import type { Machine, MachineImageProgress, MachineState } from "@realm/contrac
 import type { PaneProps } from "../registry";
 import { useApp } from "../../state/store";
 import { useDissolve } from "../../components/ScrollFades";
+import { Spinner } from "../../components/Spinner";
 import { rpc } from "../../rpc/client";
 import { getMachineHub, loadRfb } from "./machine-hub";
 import { fitFramebuffer, scaleLabel, PICTURE_RADIUS, type FitMode } from "./fit";
@@ -667,7 +668,7 @@ function Screen({ machineId, state }: { machineId: string; state: MachineState }
       <MachineCursors machineId={machineId} framebuffer={fb} size={{ width: fit.cssWidth, height: fit.cssHeight }} />
       {!ready && (
         <div className="machine-starting" role="status">
-          <span className="spinner" aria-hidden="true" />
+          <Spinner size={24} />
           <span>Connecting…</span>
         </div>
       )}
@@ -717,7 +718,7 @@ function PolledScreen({ machineId, bundleId }: { machineId: string; bundleId: st
         ? <img className="machine-poll" src={src} alt={`The screen of ${bundleId}`} />
         : (
           <div className="machine-starting" role="status">
-            {!error && <span className="spinner" aria-hidden="true" />}
+            {!error && <Spinner size={24} />}
             <span>{error ?? "Capturing…"}</span>
           </div>
         )}

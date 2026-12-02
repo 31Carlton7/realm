@@ -200,37 +200,6 @@
   .status-dot[data-status="machine-booting"]::after,
   .status-dot[data-status="recording"]::after { animation: none; }
 }
-/* The one loading spinner — the G5 "Idling" orb (components/Spinner.tsx builds the dots and their
-   nine poses). Nothing here rotates: each dot walks its own pre-projected pose table, so the whole
-   animation is transform + opacity. `--orb-k` scales the 28px stage geometry to the caller's size,
-   dots included; the -1px margins still centre them because a transform scales about its own centre. */
-.spinner { position: relative; display: inline-block; flex: none; }
-/* No `will-change` here, unlike the upstream orb: hinting 40 dots would promote 40 layers for a 14px
-   glyph, and transform + opacity are composited anyway. */
-.spinner-dot { position: absolute; left: 50%; top: 50%; width: 2px; height: 2px; margin: -1px 0 0 -1px;
-  border-radius: var(--r-pill); corner-shape: round; background: currentColor; animation: rl-orb-breathe 3.6s linear infinite both; }
-/* The pose table's percentages are uneven on purpose: the 19%/44%/69%/94% steps are the slow crawls,
-   the 25%/50%/75%/100% ones the bursts that snap between them.
-
-   The transforms read their poses through `var()`, which means the compositor cannot take them and
-   the engine ticks all forty dots on the main thread. That was measured, on the suspicion that it
-   was the app's most expensive animation — it IS expensive, about 14% of a core per orb, but moving
-   the same poses to the Web Animations API as literal values measured exactly the same. The cost is
-   forty separately animated elements, not the indirection. So the tidy version stays, and what the
-   orb answers to instead is `:root[data-quiet]`: it runs while you are watching it and stops when
-   you are not. */
-@keyframes rl-orb-breathe {
-  0%   { transform: scale(var(--orb-k)) translate(var(--g0x), var(--g0y)); opacity: var(--g0o); }
-  19%  { transform: scale(var(--orb-k)) translate(var(--g1x), var(--g1y)); opacity: var(--g1o); }
-  25%  { transform: scale(var(--orb-k)) translate(var(--g2x), var(--g2y)); opacity: var(--g2o); }
-  44%  { transform: scale(var(--orb-k)) translate(var(--g3x), var(--g3y)); opacity: var(--g3o); }
-  50%  { transform: scale(var(--orb-k)) translate(var(--g4x), var(--g4y)); opacity: var(--g4o); }
-  69%  { transform: scale(var(--orb-k)) translate(var(--g5x), var(--g5y)); opacity: var(--g5o); }
-  75%  { transform: scale(var(--orb-k)) translate(var(--g6x), var(--g6y)); opacity: var(--g6o); }
-  94%  { transform: scale(var(--orb-k)) translate(var(--g7x), var(--g7y)); opacity: var(--g7o); }
-  100% { transform: scale(var(--orb-k)) translate(var(--g8x), var(--g8y)); opacity: var(--g8o); }
-}
-
 .transcript-wrap { flex: 1; min-height: 0; position: relative; display: flex; }
 /* The bottom pad is deliberately generous. It is what a scrolled-to-the-end transcript rests on, and
    40px put the last paragraph inside the fade band and a few pixels off the prompter's top edge —
@@ -1054,7 +1023,7 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
    line is for, and a timestamp mixed below it was a timestamp a reader had to squint at. */
 .msg-run-at { color: var(--rl-text-dim); }
 .move-progress { align-items: center; animation: rl-fade-in var(--dur-enter) var(--ease-out-strong); }
-.move-progress .spinner { flex: none; color: var(--rl-text-dim); }
+.move-progress .spinner { color: var(--rl-text-dim); }
 .move-progress .btn-quiet { flex: none; margin-left: auto; }
 .move-steps { display: flex; flex: 0 1 auto; align-items: baseline; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; white-space: nowrap; }
 .move-steps li { flex: none; }
@@ -1305,8 +1274,7 @@ button.edit-file:hover { background: var(--rl-hover); }
 .tool-summary[data-form="code"] { font: 12px var(--font-mono); }
 .tool-where { color: var(--ink-3); }
 .tool-status { display: grid; place-items: center; width: var(--tool-lead); height: var(--tool-lead); color: var(--ink-3); flex: none; }
-.tool-status > span { display: grid; place-items: center; }
-.tool-status::after { grid-area: 1 / 1; }
+.tool-status > span:not(.spinner) { display: grid; place-items: center; }
 .tool-card[data-state="error"] > .tool-row .tool-status { color: var(--rl-danger); }
 .tool-card[data-state="waiting"] > .tool-row .tool-status { color: var(--rl-warning); }
 .tool-card[data-state="running"] > .tool-row .tool-status { color: var(--ink-2); } /* nothing running-related uses accent */

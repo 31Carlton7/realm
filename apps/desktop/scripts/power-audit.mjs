@@ -62,7 +62,6 @@ const FIXTURE = `(() => {
   host.style.cssText = "position:fixed;inset:0;z-index:9999;pointer-events:none;display:flex;flex-wrap:wrap;gap:24px;padding:24px;align-content:flex-start";
   const orb = document.querySelector(".spinner");
   for (let i = 0; i < 7; i++) {
-    // A real orb, cloned from the app's own so the pose table and the keyframes are the real ones.
     if (orb) host.appendChild(orb.cloneNode(true));
     const dot = document.createElement("span");
     dot.className = "status-dot";
@@ -96,7 +95,7 @@ const CONDITIONS = [
   {
     id: "pings-only",
     label: "…and with the orbs alone stopped (what seven orbs cost)",
-    css: ".spinner-dot { animation: none !important; }",
+    css: ".spinner-cell { animation: none !important; }",
     idle: true,
   },
   {

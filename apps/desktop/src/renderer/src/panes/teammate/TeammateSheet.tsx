@@ -206,7 +206,7 @@ export function TeammateSheet({ spaceId, id }: { spaceId: string; id?: string })
             ? <p className="new-space-summary" role="alert" data-tone="danger">{failure}</p>
             : <p className="new-space-summary">{editing ? "" : "Opens a chat with it."}</p>}
           <button type="submit" className="btn primary" disabled={!ready || busy} aria-busy={busy || undefined}>
-            {busy ? <><Spinner size={14} /> {editing ? "Saving…" : "Creating…"}</> : editing ? "Save" : "Create"}
+            {busy ? <><Spinner size={16} /> {editing ? "Saving…" : "Creating…"}</> : editing ? "Save" : "Create"}
           </button>
         </div>
       </form>

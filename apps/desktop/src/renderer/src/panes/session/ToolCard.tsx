@@ -264,8 +264,6 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
           role="img" aria-label={STATE_LABEL[state]}>
           <span className="swap-off" data-glyph={glyph}><Icon name={glyph} size={14} /></span>
           <span className="swap-on">
-            {/* 16, not the 14 the glyphs use: the orb fills the slot, and 40 dots at 0.12–1 opacity
-                carry far less weight than a 1.5px stroke, so it reads lighter even so. */}
             {state === "running" && <Spinner size={16} />}
             {state === "waiting" && <Icon name="shieldQuestion" size={14} />}
             {state === "error" && <Icon name="errorCircle" size={14} />}
