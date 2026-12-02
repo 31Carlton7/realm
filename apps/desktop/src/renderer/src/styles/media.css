@@ -59,15 +59,15 @@
 .video-btn {
   display: grid; place-items: center; min-width: 28px; height: 28px; flex: none; padding: 0 4px;
   border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: none; color: inherit;
-  font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums;
+  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums;
   transition: background-color var(--dur-hover) var(--ease-out);
 }
 .video-btn:hover { background: oklch(from var(--on-media) l c h / .18); transition: none; }
 .video-btn[aria-pressed="true"] { background: oklch(from var(--on-media) l c h / .24); }
 .video-btn:focus-visible { outline: var(--outline-focus); outline-offset: 0; }
-.video-time { flex: none; margin-left: 4px; font: 12px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.video-time { flex: none; margin-left: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .video-time-total { opacity: .7; }
-.video-copy-note { flex: none; margin-left: 6px; font-size: 11px; opacity: .8; white-space: nowrap; }
+.video-copy-note { flex: none; margin-left: 6px; font-size: var(--t-micro); opacity: .8; white-space: nowrap; }
 /* Volume: a short track beside the mute, its filled half painted from --video-volume. */
 .video-volume {
   appearance: none; width: 64px; height: 3px; flex: none; border-radius: var(--r-pill); corner-shape: round;
@@ -87,7 +87,7 @@
   opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
 .video-scrub:hover .video-scrub-thumb, .video-scrub:focus-visible .video-scrub-thumb { opacity: 1; }
 .video-scrub-hover { position: absolute; bottom: 16px; translate: -50% 0; padding: 2px 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
-  background: oklch(from var(--scrim) l c h / .78); font: 12px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+  background: oklch(from var(--scrim) l c h / .78); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 /* A narrow frame keeps play, mute, the time and full screen; speed, loop, picture in picture and the
    volume track fold away (their keys still work), and a tiny one drops the speed too. */
 .video-player[data-size] :is(.video-volume, .video-loop, .video-pip, .video-copy-note) { display: none; }
@@ -99,8 +99,8 @@
 /* A video Realm cannot play: the sentence and the ways out, on the frame's own ground. */
 .video-failed { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 20px; text-align: center; }
 .video-failed-mark { color: var(--ink-3); }
-.video-failed-says { margin: 0; font-size: 14px; color: var(--ink); text-wrap: balance; }
-.video-failed-detail { margin: 0; font-size: 13px; color: var(--ink-2); max-width: 52ch; text-wrap: pretty; }
+.video-failed-says { margin: 0; font-size: var(--t-body); color: var(--ink); text-wrap: balance; }
+.video-failed-detail { margin: 0; font-size: var(--t-small); color: var(--ink-2); max-width: 52ch; text-wrap: pretty; }
 .video-failed-detail:empty { display: none; }
 .video-failed-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
 /* In the documents pane the player takes the pane, centred on its ground. */
@@ -110,18 +110,18 @@
 .documents-video .video-failed { width: min(560px, 100%); }
 
 .media-audio { display: flex; align-items: center; gap: 10px; padding: 9px 11px; }
-.media-audio-name { font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media-audio-name { font-size: var(--t-meta); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .media-audio .media-el { width: auto; flex: 1 1 auto; min-width: 0; }
 
 /* The footer names the file and offers the two things a reader wants from one they can see but not
    touch. Muted and small: the picture above it has already answered the question. */
-.media-meta { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; color: var(--ink-2); }
-.media-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 11px; }
+.media-meta { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--t-micro); color: var(--ink-2); }
+.media-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--t-micro); }
 .media-detail { flex: none; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .media-action {
   flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: auto;
   padding: 2px 5px; border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: none;
-  color: var(--ink-3); font: inherit; font-size: 11px;
+  color: var(--ink-3); font: inherit; font-size: var(--t-micro);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 .media-action + .media-action { margin-left: 0; }
@@ -151,10 +151,10 @@
    size beside it are a few characters that always fit. */
 .media-viewer-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
 .media-viewer-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 13px; font-weight: var(--fw-label); color: var(--ink); }
-.media-viewer-count, .media-viewer-detail { flex: none; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink); }
+.media-viewer-count, .media-viewer-detail { flex: none; font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .media-viewer-from { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 12px; color: var(--ink-2); }
+  font-size: var(--t-meta); color: var(--ink-2); }
 span.media-viewer-from { align-self: center; }
 .media-viewer-actions { flex: none; display: flex; align-items: center; gap: 2px; }
 
@@ -164,7 +164,7 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 10px; }
 .media-viewer-note { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 46ch;
-  text-align: center; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+  text-align: center; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 .media-viewer-glyph { color: var(--ink-3); }
 /* A text file: the documents pane's own view of it — rendered Markdown, highlighted source with its
    line numbers — on a sheet of the app's surface, under the object's edge and shadow (a file is a thing
@@ -198,7 +198,7 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-tools { flex: none; display: flex; align-items: center; gap: 2px; padding: 3px;
   border-radius: var(--r-pill); corner-shape: round; background: var(--fill-1); box-shadow: var(--shadow-card); }
 .media-viewer-zoom { min-width: 52px; height: 28px; padding: 0 8px; border: none; border-radius: var(--r-pill); corner-shape: round; background: none;
-  font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-2);
+  font-size: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--ink-2);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .media-viewer-zoom:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); transition: none; }
 .media-viewer-tools-sep { flex: none; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--line-strong); }
@@ -240,8 +240,8 @@ span.media-viewer-from { align-self: center; }
    is drawn here — both stay in the session's own transcript, where they mean something. */
 .media-viewer .transcript .media-el { max-height: 72px; }
 .media-viewer .msg-user-files:has(~ .msg-user), .media-viewer .msg-transcript-summary { display: none; }
-.media-viewer-waiting { margin: 0 4px 8px; font-size: 12px; color: var(--ink-3); }
-.media-viewer-owner { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0 6px 6px; font-size: 12px; color: var(--ink-3); }
+.media-viewer-waiting { margin: 0 4px 8px; font-size: var(--t-meta); color: var(--ink-3); }
+.media-viewer-owner { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0 6px 6px; font-size: var(--t-meta); color: var(--ink-3); }
 .media-viewer-owner-mark { flex: none; }
 .media-viewer-owner-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border: none;
   background: none; font: inherit; color: var(--ink-2); }
@@ -308,10 +308,10 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
    plain words in the corner: nothing runs under it to stand clear of. */
 .gen-res {
   position: absolute; top: 8px; right: 10px;
-  font-family: var(--font-mono); font-size: 11px; font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono); font-size: var(--t-micro); font-variant-numeric: tabular-nums;
   color: var(--ink-3);
 }
-.gen-meta { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 12px; }
+.gen-meta { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: var(--t-meta); }
 .gen-label { flex: none; }
 .gen-detail { color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -355,7 +355,7 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
 .slider-row input[type="range"]:focus-visible::-webkit-slider-thumb { outline: var(--outline-focus); outline-offset: 2px; }
 .slider-row input:disabled { cursor: default; opacity: .45; }
 /* Tabular so the readout does not shuffle the thumb sideways while it is being dragged. */
-.slider-value { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.slider-value { font-size: var(--t-small); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
 /* ——— Settings → Appearance: the previews ————————————————————————————————————————————
    Every preview below paints from CUSTOM PROPERTIES set inline on its own element, not from :root.
@@ -369,7 +369,7 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
    these sit in the page column, so only the words are the same, not the metrics. */
 .theme-detail > summary, .theme-other > summary {
   list-style: none; width: fit-content; padding: 4px 0;
-  font-size: 13px; color: var(--ink-2);
+  font-size: var(--t-small); color: var(--ink-2);
 }
 .theme-detail > summary::-webkit-details-marker, .theme-other > summary::-webkit-details-marker { display: none; }
 .theme-detail > summary:hover, .theme-other > summary:hover { color: var(--ink-2); }
@@ -392,7 +392,7 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
 .mode-card[data-selected] { background: var(--accent-tint); }
 .mode-card[data-selected] .mode-card-name { color: var(--accent-ink); }
 .mode-card:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: 2px; }
-.mode-card-name { font-size: 13px; font-weight: var(--fw-label); text-align: center; }
+.mode-card-name { font-size: var(--t-small); font-weight: var(--t-weight-medium); text-align: center; }
 /* The System card shows both faces side by side, each clipped to half the frame — the choice cannot
    promise which one you will get, so the card does not pretend to either. */
 .mode-card-preview { display: flex; gap: 0; border-radius: var(--r-chip); corner-shape: var(--corner-sm); overflow: hidden; }
@@ -414,7 +414,7 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
 .code-preview {
   margin: 2px 0 0; padding: 8px 0; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line);
   background: var(--fill-1); color: var(--syn-fg); overflow-x: auto;
-  font: 12px/1.7 var(--font-mono); white-space: pre;
+  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); white-space: pre;
 }
 .code-preview code { display: block; }
 .cp-line { display: block; padding: 0 10px; }
@@ -443,4 +443,4 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
    names, so every light palette's --surface dot sits on a --page within a step of it and would
    otherwise vanish into the card. A fixed hairline would be the invisible one on half the set. */
 .theme-card-swatches span { width: 14px; height: 14px; border-radius: var(--r-pill); corner-shape: round; }
-.theme-card-name { font-size: 13px; font-weight: var(--fw-label); }
+.theme-card-name { font-size: var(--t-small); font-weight: var(--t-weight-medium); }
