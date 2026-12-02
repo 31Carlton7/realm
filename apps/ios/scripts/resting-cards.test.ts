@@ -36,7 +36,7 @@ function shadowed(): string[] {
       for (const line of readFileSync(new URL(`${dir}/${name}`, root), "utf8").split("\n")) {
         const declared = line.match(/^(?:private |fileprivate )?(?:struct|enum|extension) (\w+)/);
         if (declared) type = declared[1]!;
-        if (/\.floatingLift\(\)|\.shadow\(/.test(line) && !line.includes("func floatingLift")) found.add(`${dir}/${name} ${type}`);
+        if (/\.floatingLift(?:\([^)]*\))?|\.shadow\(/.test(line) && !line.includes("func floatingLift")) found.add(`${dir}/${name} ${type}`);
       }
     }
   }

@@ -31,7 +31,7 @@ describe("thumb reach on a tall phone", () => {
 
   it("lets only the dock's card cast its shadow, not each option on it", () => {
     const dock = body(read("RequestViews.swift"), "struct WaitingDock: View");
-    expect(dock).toMatch(/\.compositingGroup\(\)\s*\.shadow\(/);
+    expect(dock).toMatch(/\.compositingGroup\(\)\s*\.floatingLift\(\)/);
   });
 
   it("keeps the question sheet's Send at its foot", () => {

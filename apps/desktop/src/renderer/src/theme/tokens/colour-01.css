@@ -1,0 +1,8 @@
+
+/* Toward white by the same share: contrast(k) then brightness(b) is c * b * k + b * (1 - k) / 2, which
+ * is (1 - d) * c + d when b = 1 + d and k = (1 - d) / (1 + d). */
+:root[data-mode="light"] {
+  --picture-tone: contrast(calc((1 - var(--picture-dim)) / (1 + var(--picture-dim)))) brightness(calc(1 + var(--picture-dim)));
+  --picture-veil: rgb(255 255 255 / var(--picture-dim));
+}
+:root[data-clear-over-picture] { --picture-ground: none; --picture-veil: transparent; }

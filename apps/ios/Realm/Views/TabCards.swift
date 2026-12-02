@@ -69,7 +69,7 @@ struct TabChip: View {
                 .font(.body)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(Palette.ink2)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: Spacing.two) {
                 Text(Mentions.tabName(tab))
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.ink)
@@ -87,11 +87,11 @@ struct TabChip: View {
             }
             if removable {
                 Image(systemName: "xmark")
-                    .font(.caption2.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(Palette.ink3)
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, Spacing.eight)
         .frame(maxWidth: 256, minHeight: 44, alignment: .leading)
     }
 }

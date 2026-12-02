@@ -26,14 +26,15 @@ const katexWoff2Only = (): Plugin => ({
     return out === code ? null : { code: out, map: null };
   },
 });
-/** The UI and code text-size preferences reach every size styles.css states by multiplying it at
+/** The UI and code text-size preferences reach every size the stylesheet states by multiplying it at
  *  build time rather than restating five hundred declarations by hand — see `theme/text-scale.ts`.
- *  At the default sizes the multiplier is 1 and the stylesheet renders exactly as written. */
+ *  At the default sizes the multiplier is 1 and the stylesheet renders exactly as written.
+ *
+ *  Vite inlines the area imports into styles/index.css before this transform runs. */
 const textScale = (): Plugin => ({
   name: "realm:text-scale",
-  enforce: "pre",
   transform(code: string, id: string) {
-    if (!/[\\/]src[\\/]renderer[\\/]src[\\/]styles\.css(?:\?.*)?$/.test(id)) return null;
+    if (!/[\\/]src[\\/]renderer[\\/]src[\\/]styles[\\/][^?]+\.css(?:\?.*)?$/.test(id)) return null;
     return { code: scaleTextSizes(code), map: null };
   },
 });

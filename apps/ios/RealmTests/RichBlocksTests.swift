@@ -19,8 +19,8 @@ struct RichBlocksTests {
 
     /// A diagram is drawn again for the other face; its colours are Realm's, resolved over the ground.
     @Test func eachFaceHasItsOwnDiagramColours() {
-        let dark = DiagramColors(dark: true, ground: Palette.surface)
-        let light = DiagramColors(dark: false, ground: Palette.surface)
+        let dark = DiagramColors(dark: true, ground: Palette.page)
+        let light = DiagramColors(dark: false, ground: Palette.page)
         #expect(dark != light)
         #expect(light.tokens["ground"] as? String == "#ffffff")
         #expect((dark.tokens["series"] as? [String])?.count == 8)
@@ -58,7 +58,7 @@ struct RichBlocksTests {
         let chart = #"{"kind":"columns","title":"Size","x":["a","b","c","d","e","f","g","h","i","j","k","l"],"series":[{"label":"s","values":[1,2,3,4,5,6,7,8,9,10,11,12]}]}"#
         for markdown in ["```realm-compare\n\(compare)\n```", "```realm-chart\n\(chart)\n```"] {
             let fitted = UIHostingController(rootView: MarkdownView(markdown)).sizeThatFits(in: CGSize(width: 360, height: 4_000))
-            #expect(fitted.width <= 360)
+            #expect(fitted.width <= 360, "\(fitted.width) wide: \(markdown.prefix(20))")
             #expect(fitted.height > 100)
         }
     }

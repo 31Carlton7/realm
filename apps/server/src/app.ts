@@ -774,7 +774,10 @@ export function defaultAdapters(): AdapterRegistry {
         { id: "gpt-5.6-sol", label: "GPT-5.6 Sol", efforts: [...upToMax, "ultra"], defaultEffort: "medium" }],
     };
     for (const kind of (process.env.REALM_FAKE_STANDS_IN ?? "").split(",").map((k) => k.trim()) as AgentKind[]) {
-      if (kind in catalogs) reg[kind] = fakeStandIn(reg.fake as FakeAdapter, kind, catalogs[kind] ?? null);
+      // Claude's stand-in answers about Ultra as Claude Code 2.1.333 did on 2026-12-01: Haiku 4.5
+      // cannot run it, and the other models Realm lists can.
+      if (kind in catalogs) reg[kind] = fakeStandIn(reg.fake as FakeAdapter, kind, catalogs[kind] ?? null,
+        kind === "claude" ? (model) => model !== "claude-haiku-4-5" : undefined);
     }
   }
   return reg;

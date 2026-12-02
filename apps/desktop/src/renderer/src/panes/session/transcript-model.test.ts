@@ -121,6 +121,19 @@ describe("transcript model", () => {
     const settled = t;
     expect(reduceTranscript(t, sessionEvent("status", { status: "idle" }))).toBe(settled);
   });
+  it("keeps Claude's answers about Ultra across a plain handshake of the same model, and drops them on another", () => {
+    const init = (model: string, ultra: { ultracodeAvailable?: boolean; ultracodeApplied?: boolean } = {}) =>
+      sessionEvent("init", { providerSessionId: "p", model, tools: [], cwd: "/x", ...ultra });
+    let t = reduceAll([init("claude-opus-5-5"), init("claude-opus-5-5", { ultracodeAvailable: true, ultracodeApplied: true })]);
+    expect(t.init).toMatchObject({ ultracodeAvailable: true, ultracodeApplied: true });
+    t = reduceTranscript(t, init("claude-opus-5-5"));
+    expect(t.init).toMatchObject({ ultracodeAvailable: true, ultracodeApplied: true });
+    // A newer answer replaces the older, a "no" included.
+    t = reduceTranscript(t, init("claude-opus-5-5", { ultracodeAvailable: false, ultracodeApplied: false }));
+    expect(t.init).toMatchObject({ ultracodeAvailable: false, ultracodeApplied: false });
+    t = reduceAll([init("claude-opus-5-5", { ultracodeAvailable: true, ultracodeApplied: true }), init("claude-haiku-4-5")], t);
+    expect(t.init).toEqual({ providerSessionId: "p", model: "claude-haiku-4-5", tools: [] });
+  });
   it("tracks concurrent permission requests and resolves them in either order", () => {
     const req = (id: string) => sessionEvent("permission_request", { requestId: id, toolName: "Bash", input: { command: id }, title: `Run ${id}?`, suggestions: [] });
     const res = (id: string) => sessionEvent("permission_response", { requestId: id, decision: "allow" });

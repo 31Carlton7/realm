@@ -1,5 +1,5 @@
 /**
- * Live check for Codex's ultra effort (run with: pnpm build && node apps/desktop/scripts/ultra-effort-live.mjs)
+ * Live check for the ultra effort, Codex's and Claude's (run with: pnpm build && node apps/desktop/scripts/ultra-effort-live.mjs)
  *
  * Boots the REAL app (built out/main + dist/main.js) on a scratch home, with the scripted agent
  * standing in for Claude and Codex under their own names (REALM_FAKE_STANDS_IN). The stand-in's
@@ -10,6 +10,15 @@
  *      track wears max's light (the heat, the fill's glass, the knob's glow);
  *   2. a turn at ultra runs on the scripted agent — its echo comes back;
  *   3. on Luna the track has five dots and End stops at Max.
+ *
+ * Then Claude, whose Ultra is Max with ultracode on, offered only while the session's own handshake
+ * says its model can run it. The stand-in answers as Claude Code 2.1.333 did: Haiku 4.5 cannot, and
+ * the other models can. In each face:
+ *
+ *   4. before the session's first message the track is Claude's five levels, as it was;
+ *   5. after it, on Opus 5.5, the track has six dots, End reaches Ultra and the session keeps "ultra";
+ *   6. on Haiku 4.5 Ultra is gone and the track shows Max, while the session still keeps "ultra";
+ *   7. back on Opus 5.5 the track is at Ultra again, with nothing pressed.
  *
  * Screenshots go to LIVE_OUT. Ports: LIVE_SERVER_PORT / LIVE_CDP_PORT (8811 / 9223). It touches
  * only its own scratch home, deletes it at the end, and kills only what holds its own two ports.
@@ -31,7 +40,8 @@ fs.mkdirSync(OUT_DIR, { recursive: true });
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-ultra-effort-"));
 const home = path.join(scratch, "home");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const CHIP = '.composer button[aria-label="Model"]';
+// The pane on show: a session opened over another leaves the first one's pane mounted and hidden.
+const CHIP = '.pane-slot:not([hidden]) .composer button[aria-label="Model"]';
 let electron = null;
 
 const check = (name, cond, detail) => {
@@ -251,11 +261,87 @@ async function boot() {
     codex.models.map((m) => [m.id, m.efforts]));
   await sleep(1500);
   const [sess] = await api.call("sessions.listAllFull", { profileId: null });
-  return { c, api, sessionId: sess.id };
+  return { c, api, sessionId: sess.id, probe };
+}
+
+const CLAUDE_TITLE = "Claude at Ultra";
+/** The track's levels by name, lowest first, and where it stands. */
+const ladder = (c) => evalIn(c, `(() => {
+  const t = document.querySelector('.mp-run [role=slider]'); if (!t) return null;
+  return { dots: t.querySelectorAll('.mp-track-dot').length, now: Number(t.getAttribute('aria-valuenow')), effort: t.dataset.effort ?? null,
+    level: document.querySelector('.mp-run-level')?.textContent ?? null, model: document.querySelector('.mp-run-model')?.textContent ?? null };
+})()`);
+const chipEffort = (c) => evalIn(c, `document.querySelector(${JSON.stringify(CHIP)} + ' .chip-effort')?.textContent ?? null`);
+
+/** A Claude session of its own, opened over the first: that one became Codex's above. */
+async function openClaude(c, api) {
+  const [space] = await api.call("spaces.list", {});
+  const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title: CLAUDE_TITLE, permissionMode: "default" });
+  const row = `[...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${JSON.stringify(CLAUDE_TITLE)}))`;
+  await until(() => evalIn(c, `!!${row}`), 20_000, "Claude session row");
+  await evalIn(c, `(${row}.click(), true)`);
+  await sleep(800);
+  await until(() => evalIn(c, `document.querySelectorAll(${JSON.stringify(CHIP)}).length === 1`), 10_000, "one prompter");
+  return session.id;
+}
+
+async function claude(c, api, mode, id, first) {
+  const row = async () => (await api.call("sessions.listAllFull", { profileId: null })).find((s) => s.id === id);
+  /** What the session's latest handshake said about Ultra. */
+  const said = async () => {
+    const init = (await api.call("sessions.events", { id, afterSeq: 0 })).map((e) => e.event).filter((e) => e.type === "init").at(-1)?.payload;
+    return init ? { available: init.ultracodeAvailable ?? null, applied: init.ultracodeApplied ?? null } : null;
+  };
+  const settle = (want, tag) => until(async () => { const l = await ladder(c); return l && want(l) ? l : null; }, 8000, tag).catch(() => ladder(c));
+
+  if (first) {
+    await openPicker(c);
+    const before = await ladder(c);
+    check(`${mode}: before its first message the Claude session's track is the five levels it had`, before?.dots === 5 && before.model === "Opus 5.5", before);
+    await closePicker(c);
+    const text = `claude turn ${Date.now()}`;
+    await api.call("sessions.send", { id, text, attachments: [], mentions: [] });
+    const echo = await until(async () => (await api.call("sessions.events", { id, afterSeq: 0 })).map((e) => e.event)
+      .filter((e) => e.type === "assistant_text").map((e) => e.payload.text).find((t) => t.includes(text)) ?? null, 30_000, "Claude echo").catch(() => null);
+    check("the Claude session's turn ran on the scripted agent, its echo comes back", echo === `echo: ${text}`, echo);
+    check("its handshake says Opus 5.5 can run Ultra, and that it is not on", JSON.stringify(await said()) === JSON.stringify({ available: true, applied: false }), await said());
+    await openPicker(c);
+    await settle((l) => l.dots === 6, "six dots");
+    await trackToEnd(c);
+  } else {
+    await openPicker(c);
+  }
+  const shown = await settle((l) => l.level === "Ultra", "Ultra");
+  check(`${mode}: on Opus 5.5 the track has six dots and stands at Ultra`, shown?.dots === 6 && shown.now === 5 && shown.level === "Ultra" && shown.effort === "ultra" && shown.model === "Opus 5.5", shown);
+  const light = await track(c);
+  check(`${mode}: Claude's Ultra wears max's light`, light?.heat === "1" && light.fillOverflow === "hidden" && light.knobGlow >= 3, light && { heat: light.heat, fill: light.fillOverflow, glow: light.knobGlow });
+  const kept = await until(async () => ((await row())?.effort === "ultra" ? await row() : null), 5000, "ultra saved").catch(() => row());
+  check(`${mode}: the Claude session keeps ultra`, kept?.effort === "ultra" && kept.model === "claude-opus-5-5" && kept.agentKind === "claude", kept && { effort: kept.effort, model: kept.model, agentKind: kept.agentKind });
+  check(`${mode}: the handshake says ultracode is applied`, JSON.stringify(await said()) === JSON.stringify({ available: true, applied: true }), await said());
+  await shootPicker(c, `${mode}-claude-ultra-shown`);
+  await closePicker(c);
+  check(`${mode}: the chip wears Ultra`, (await chipEffort(c)) === "Ultra", await chipEffort(c));
+
+  check(`${mode}: Claude Haiku 4.5 is a row to pick`, await pickRow(c, "Claude Haiku 4.5"));
+  await openPicker(c);
+  const hidden = await settle((l) => l.model === "Haiku 4.5" && l.level !== "Ultra", "Ultra gone");
+  check(`${mode}: on Haiku 4.5 Ultra is gone and the track stands at Max`, hidden?.dots === 5 && hidden.now === 4 && hidden.level === "Max" && hidden.effort === "max" && hidden.model === "Haiku 4.5", hidden);
+  const still = await row();
+  check(`${mode}: the session still keeps ultra, for a model that can run it`, still?.effort === "ultra" && still.model === "claude-haiku-4-5", still && { effort: still.effort, model: still.model });
+  check(`${mode}: the handshake says Haiku 4.5 cannot run it, and nothing is applied`, JSON.stringify(await said()) === JSON.stringify({ available: false, applied: false }), await said());
+  await shootPicker(c, `${mode}-claude-ultra-hidden`);
+  await closePicker(c);
+  check(`${mode}: the chip wears Max`, (await chipEffort(c)) === "Max", await chipEffort(c));
+
+  check(`${mode}: Claude Opus 5.5 is a row to pick`, await pickRow(c, "Claude Opus 5.5"));
+  await openPicker(c);
+  const back = await settle((l) => l.model === "Opus 5.5" && l.level === "Ultra", "Ultra back");
+  check(`${mode}: back on Opus 5.5 the track is at Ultra again, with nothing pressed`, back?.dots === 6 && back.level === "Ultra" && back.effort === "ultra", back);
+  await closePicker(c);
 }
 
 async function main() {
-  const { c, api, sessionId } = await boot();
+  const { c, api, sessionId, probe } = await boot();
   const mine = async () => (await api.call("sessions.listAllFull", { profileId: null })).find((s) => s.id === sessionId);
   try {
     await setTheme(c, api, "dark");
@@ -299,6 +385,14 @@ async function main() {
         luna?.dots === 5 && luna.now === 4 && luna.max === 4 && luna.level === "Max" && luna.effort === "max" && luna.model === "GPT-6 Luna", luna);
       await shootPicker(c, `${mode}-luna-max`);
       await closePicker(c);
+    }
+
+    const stand = probe.find((p) => p.kind === "claude");
+    check("Claude is the scripted agent standing in, so nothing is billed", stand?.version === "fake", { version: stand?.version });
+    const claudeId = await openClaude(c, api);
+    for (const mode of ["light", "dark"]) {
+      if (mode === "dark") await setTheme(c, api, "dark");
+      await claude(c, api, mode, claudeId, mode === "light");
     }
   } finally {
     api.close();

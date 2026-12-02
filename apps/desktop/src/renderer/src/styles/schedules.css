@@ -1,0 +1,105 @@
+
+/* ── Scheduled tasks (SchedulesPage.tsx) ─────────────────────────────────
+   Codex's layout. The page's own column — the tasks, their runs, the suggestions — and beside it what
+   is selected: a run's session in the real session pane, with the task's card docked at the top
+   right. The column is the sidebar's while the page is up (`.sb-page-nav`, above); these are its
+   rules wherever it is, and the ground and edge below are what it wears in the page, with the sidebar
+   folded away. It wears the sidebar's row anatomy (rows 8px in from a 16px inset, the active fill once
+   chosen, nothing lit under a passing pointer). */
+.schedules-page { flex-direction: row; }
+.sched-col { flex: none; width: 272px; min-height: 0; display: flex; flex-direction: column;
+  background: var(--rl-frame); border-right: var(--hairline-w) solid var(--rl-line); }
+/* Its title is set with every column's, at the column's first-row depth (`--col-head-top`, above). */
+.sched-col-head { flex: none; display: flex; align-items: center; gap: 4px; padding: var(--col-head-top) 12px 6px 24px; }
+.sched-col-search { flex: none; padding: 4px 16px 6px; }
+.sched-col-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column;
+  padding: 4px 16px 24px; --fade-top-h: 12px; --fade-h: 34px; }
+.sched-col-body > .group-label { padding-top: 14px; }
+.sched-col-note { margin: 0; padding: 4px 8px; font-size: 13px; color: var(--rl-text-faint); }
+/* A command rather than a row: the column's New space line, in its place and its ink. */
+.sched-new { flex: none; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 5px 8px;
+  border-radius: var(--r-ctl); corner-shape: squircle; font-size: 14px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+.sched-new:hover { color: var(--rl-text-bright); }
+.sched-tasks, .sched-runs, .sched-suggested, .sched-card-facts, .sched-card-list { list-style: none; margin: 0; padding: 0; }
+.sched-tasks, .sched-suggested { display: flex; flex-direction: column; gap: 2px; }
+/* A task: its name and the line under it are one hit, and folding its runs is a second, at the far
+   end — shown for the open task, and for any task under the pointer or the keyboard. */
+.sched-task-row { position: relative; display: flex; align-items: center; border-radius: var(--r-ctl); corner-shape: squircle; }
+.sched-task[data-active] > .sched-task-row { background: var(--rl-active); }
+.sched-task-hit { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; text-align: left;
+  border-radius: var(--r-ctl); corner-shape: squircle; }
+.sched-task-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sched-task-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 14px; line-height: 20px; font-weight: var(--fw-medium); color: var(--rl-text-bright); }
+.sched-task-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px;
+  color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
+/* The third line, what the task runs on: a flex line, so it is the model's name that ellipsizes and
+   never the level or the bolt after it. */
+.sched-task-model { display: flex; min-width: 0; }
+.sched-task-disclose { flex: none; margin-right: 4px; opacity: 0; }
+.sched-task-row:hover .sched-task-disclose, .sched-task-disclose:focus-visible, .sched-task-disclose[aria-expanded="true"] { opacity: 1; }
+/* A task's runs, one step in: each is a time, a word where the time alone would not say it, and
+   the same marks the sidebar draws for a session's state and for something unread. */
+.sched-runs { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 4px 12px; }
+.sched-run { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 5px 8px; text-align: left;
+  border-radius: var(--r-ctl); corner-shape: squircle; font-size: 14px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+.sched-run[data-active] { background: var(--rl-active); color: var(--rl-text-bright); }
+.sched-run-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sched-run-state { flex: none; font-size: 12px; font-weight: var(--fw-body); color: var(--rl-text-faint); }
+.sched-run-state[data-mark="error"] { color: var(--rl-danger); }
+.sched-run-state[data-mark="waiting_permission"] { color: var(--rl-warning); }
+/* A line of text on the runs' column, not a row: it cannot be mistaken for a run. */
+.sched-older { padding: 4px 8px; border-radius: var(--r-ctl); font-size: 13px; color: var(--rl-text-faint); }
+.sched-older:hover { color: var(--rl-text-dim); }
+.sched-suggestion { width: 100%; display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; text-align: left;
+  border-radius: var(--r-ctl); corner-shape: squircle; }
+.sched-suggestion-name { font-size: 14px; line-height: 20px; font-weight: var(--fw-medium); color: var(--rl-text-bright); }
+.sched-suggestion-blurb { font-size: 12px; line-height: 16px; color: var(--rl-text-dim);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.sched-main { flex: 1; min-width: 0; min-height: 0; display: flex; container: sched-main / inline-size; }
+.sched-view { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; }
+.sched-view-session { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.sched-details-toggle { display: none; }
+/* The task's card. A group of facts, so a card in Codex's grammar — a step above the ground under a
+   rim the rung lighter than both — and docked rather than floating, so it casts nothing. As tall as
+   what it holds, capped at the view it stands in. */
+.sched-card { flex: none; align-self: flex-start; width: 300px; max-height: calc(100% - 24px); overflow-y: auto; margin: 12px 12px 12px 0;
+  padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 10px;
+  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--rl-card); box-shadow: var(--card-lift); }
+.sched-card-head { display: flex; align-items: flex-start; gap: 2px; margin: -4px -8px -6px 0; }
+.sched-card-name { flex: 1; min-width: 0; margin: 4px 0 0; font-size: 14px; line-height: 20px; font-weight: var(--fw-label);
+  color: var(--rl-text-bright); overflow-wrap: anywhere; }
+.sched-card-when { margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-faint); }
+.sched-card-goal { margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); white-space: pre-wrap; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+/* The one rule inside the card, between what the task is and what it works with — Codex's. */
+.sched-card-facts { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: var(--hairline-w) solid var(--rl-line); }
+.sched-card-fact { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
+.sched-card-fact > svg { flex: none; color: var(--rl-text-faint); }
+.sched-card-fact[data-tone="warn"], .sched-card-fact[data-tone="warn"] > svg { color: var(--rl-warning); }
+/* A task's model in the prompter chip's own words (ScheduleRunText) — the mark, the model, the level
+   in force a shade quieter and the bolt beside it — on its card and in its row alike. */
+.sched-model { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.sched-model .chip-brand { flex: none; }
+.sched-model :is(.chip-effort, .chip-fast) { flex: none; color: var(--rl-text-faint); }
+.sched-card-sub { display: flex; align-items: center; justify-content: space-between; margin: 2px -8px 0 0; font-size: 13px; color: var(--rl-text-faint); }
+.sched-card-list { display: flex; flex-direction: column; gap: 2px; }
+.sched-card-list > li { min-width: 0; }
+.sched-card-source, .sched-card-link { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 26px; font-size: 13px; color: var(--rl-text-dim); }
+.sched-card-link { width: 100%; padding: 0; text-align: left; border-radius: var(--r-chip); }
+.sched-card-link:hover { color: var(--rl-text-bright); }
+.sched-card-quiet { color: var(--rl-text-faint); }
+.sched-card-source > svg, .sched-card-link > svg { flex: none; color: var(--rl-text-faint); }
+/* Narrow, a docked card would leave the transcript a column nobody can read, so it folds behind a
+   button and opens OVER the run — a floating panel now, so it takes the overlay's shadow. A task with
+   no runs has nothing to cover, and stands its card above its one line instead. */
+@container sched-main (max-width: 760px) {
+  .sched-details-toggle { display: grid; position: absolute; top: 8px; right: 8px; z-index: 2; }
+  .sched-view:not([data-task]) .sched-card { position: absolute; z-index: 2; top: 44px; right: 8px; margin: 0;
+    width: min(300px, calc(100% - 16px)); max-height: calc(100% - 56px);
+    background: var(--surface); border-color: transparent; box-shadow: var(--shadow-overlay); }
+  .sched-view:not([data-task]):not([data-details]) .sched-card { display: none; }
+  .sched-view[data-task] { flex-direction: column-reverse; justify-content: flex-end; }
+  .sched-view[data-task] .sched-card { width: auto; margin: 12px; }
+}

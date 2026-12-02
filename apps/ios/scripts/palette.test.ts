@@ -1,50 +1,84 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — a plain .mjs script with no type declarations
-import { CATALOG, TOKENS, TOKENS_CSS, build, drift, faces, parseColor, resolve } from "./palette.mjs";
+import { CATALOG, TOKENS, build, drift, SEEDS } from "./palette.mjs";
 
-const css = readFileSync(TOKENS_CSS, "utf8");
-const colorSet = (files: Map<string, string>, name: string) => JSON.parse(files.get(join(CATALOG, `${name}.colorset`, "Contents.json"))!);
-const components = (set: { colors: { appearances?: unknown[]; color: { components: Record<string, string> } }[] }, dark: boolean) =>
-  set.colors.find((c) => Boolean(c.appearances) === dark)!.color.components;
+const colorSet = (files: Map<string, string>, name: string) =>
+  JSON.parse(files.get(join(CATALOG, `${name}.colorset`, "Contents.json"))!);
+const components = (set: ReturnType<typeof colorSet>, dark: boolean) =>
+  set.colors.find((entry: { appearances?: unknown[] }) => Boolean(entry.appearances) === dark).color.components;
 
-describe("the iPhone's palette", () => {
-  it("is the desktop's tokens.css, colour for colour", () => {
-    // Fails when tokens.css changes and the colour sets were not regenerated, or the other way round.
+function luminance(files: Map<string, string>, name: string, dark: boolean): number {
+  const { red, green, blue } = components(colorSet(files, name), dark);
+  const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return 0.2289746 * linear(Number(red)) + 0.6917385 * linear(Number(green)) + 0.0792869 * linear(Number(blue));
+}
+
+describe("the iPhone palette", () => {
+  it("matches the generated Swift palette and color sets", () => {
     expect(drift(), "run: node apps/ios/scripts/palette.mjs").toEqual([]);
   });
 
-  it("notices a token that moves", () => {
-    const moved = css.replace("--page: oklch(0.209 0.004 264.477);", "--page: oklch(0.25 0.004 264.477);");
-    expect(moved).not.toBe(css);
-    expect(drift(build(moved))).toContain("apps/ios/Realm/Assets.xcassets/Palette/Page.colorset/Contents.json differs from tokens.css");
+  it("derives its neutrals from the four light and dark seeds", () => {
+    const files = build();
+    const lightPage = components(colorSet(files, "Page"), false);
+    expect(lightPage.red).toBe("1.0000");
+    expect(Number(components(colorSet(files, "Ink"), false).red)).toBeCloseTo(0.102, 2);
+    expect(Number(components(colorSet(files, "Ink"), true).red)).toBeCloseTo(0.961, 2);
   });
 
-  it("reads both faces, light laid over dark", () => {
-    const { dark, light } = faces(css);
-    for (const [token] of TOKENS) {
-      expect(() => parseColor(resolve(dark.get(`--${token}`), dark)), `--${token} (dark)`).not.toThrow();
-      expect(() => parseColor(resolve(light.get(`--${token}`), light)), `--${token} (light)`).not.toThrow();
+  it("keeps fills and lines as alphas of the ink", () => {
+    const files = build();
+    for (const dark of [false, true]) {
+      const ink = components(colorSet(files, "Ink"), dark);
+      const alphas = dark ? ["0.0500", "0.0800", "0.1200", "0.0800", "0.1600"]
+                          : ["0.0400", "0.0650", "0.1000", "0.0800", "0.1400"];
+      for (const [index, name] of ["Fill1", "Fill2", "Fill3", "Line", "LineStrong"].entries()) {
+        expect(components(colorSet(files, name), dark)).toEqual({ ...ink, alpha: alphas[index] });
+      }
+      expect(components(colorSet(files, "Surface"), dark).alpha).toBe("1.0000");
     }
-    // The ordinary line is an overlay, white over the dark ground and black over the light one.
-    const files = build();
-    const line = colorSet(files, "Line");
-    expect(components(line, true)).toMatchObject({ red: "1.0000", alpha: "0.0588" });
-    expect(components(line, false)).toMatchObject({ red: "0.0000", alpha: "0.0392" });
   });
 
-  it("converts OKLCH to Display P3 as a wide-gamut browser shows it", () => {
+  it("deepens the accent until a white word reads on its fill", () => {
     const files = build();
-    expect(components(colorSet(files, "Surface"), false)).toEqual({ alpha: "1.0000", red: "1.0000", green: "1.0000", blue: "1.0000" });
-    // The dark accent is just outside sRGB; Display P3 holds it.
-    expect(components(colorSet(files, "AccentColor"), true)).toEqual({ alpha: "1.0000", red: "0.3412", green: "0.5957", blue: "0.9709" });
-    expect(components(colorSet(files, "Page"), true)).toEqual({ alpha: "1.0000", red: "0.0913", green: "0.0942", blue: "0.1010" });
+    for (const dark of [false, true]) {
+      expect(1.05 / (luminance(files, "AccentFill", dark) + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
-  it("names every colour once, in Swift too", () => {
-    const swift = [...build().entries()].find(([path]) => path.endsWith("Theme/Palette.swift"))![1];
-    for (const [, set, name] of TOKENS) expect(swift).toContain(`static let ${name} = Color("${set}")`);
-    expect(new Set(TOKENS.map(([, set]: string[]) => set)).size).toBe(TOKENS.length);
+  it("keeps status and diff text readable on the strongest neutral fill", () => {
+    const files = build();
+    for (const dark of [false, true]) {
+      const ground = luminance(files, "Hover2", dark);
+      for (const name of ["Orange", "Green", "Red"]) {
+        const ink = luminance(files, name, dark);
+        const contrast = (Math.max(ground, ink) + 0.05) / (Math.min(ground, ink) + 0.05);
+        expect(contrast, name).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("scales the fills and lines with a theme's contrast", () => {
+    const louder = build({ ...SEEDS, light: { ...SEEDS.light, contrast: 90 } });
+    expect(components(colorSet(louder, "Line"), false).alpha).toBe("0.1600");
+    expect(components(colorSet(louder, "Fill1"), false).alpha).toBe("0.0800");
+  });
+
+  it("keeps engine colors independent of the theme seeds", () => {
+    const files = build();
+    expect(Number(components(colorSet(files, "Codex"), false).red)).toBeCloseTo(0.292, 2);
+    expect(Number(components(colorSet(files, "Codex"), false).green)).toBeCloseTo(0.628, 2);
+    expect(Number(components(colorSet(files, "Codex"), true).green)).toBeCloseTo(0.737, 2);
+    for (const name of ["Claude", "Claude2", "Codex", "Codex2"]) {
+      expect(files.has(join(CATALOG, `${name}.colorset`, "Contents.json"))).toBe(true);
+    }
+  });
+
+  it("names every generated color once in Swift", () => {
+    const files = build();
+    const swift = [...files.entries()].find(([path]) => path.endsWith("Theme/Palette.swift"))![1];
+    for (const [set, name] of TOKENS) expect(swift).toContain(`static let ${name} = Color("${set}")`);
+    expect(new Set(TOKENS.map(([set]: string[]) => set)).size).toBe(TOKENS.length);
   });
 });

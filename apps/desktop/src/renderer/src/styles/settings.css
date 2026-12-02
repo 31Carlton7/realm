@@ -1,0 +1,805 @@
+
+
+/* ── Worktree removal confirm (W3) ─────────────────────────────────────── */
+.wt-target { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wt-path { font-family: var(--font-mono); font-size: 11px; color: var(--rl-text-faint); word-break: break-all; }
+.wt-hazard { margin: 0; font-size: 13px; color: var(--rl-text-dim); }
+.wt-hazard[data-risky] { color: var(--rl-danger); }
+.wt-note { margin: 0; font-size: 12px; color: var(--rl-text-faint); }
+.wt-stale, .wt-blocked { margin: 0; font-size: 12px; color: var(--rl-warning); }
+.wt-branch { font-family: var(--font-mono); font-size: 12px; color: var(--rl-text-bright); }
+/* A choice that rides on the confirm: a box and the sentence it answers, the box on the text's first line. */
+.wt-choice { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
+.wt-choice > .checkbox { margin-top: 2px; flex: none; }
+.wt-sessions { display: flex; flex-direction: column; gap: 8px; }
+.wt-session-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.wt-session { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 13px; }
+.wt-session-title { flex: 1; min-width: 0; color: var(--rl-text-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wt-session-state { flex: none; font-size: 12px; color: var(--rl-text-dim); }
+/* The name a new worktree's branch will get, said as it is typed. */
+.wt-derived { margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
+
+/* Checkpoints (W4). Same vocabulary as the worktree sheet — hazard in danger ink, caveats in faint,
+   the stale-count warning in amber — because they are the same question asked about a different
+   destructive act, and two different-looking confirms would teach the user to stop reading. */
+.cp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; --fade-h: 24px; --fade-top-h: 24px; }
+.cp-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: var(--r-ctl); corner-shape: squircle; }
+.cp-row:hover { background: var(--rl-hover); }
+/* The undo point is the one row whose meaning differs from its neighbours, so it is the one row that
+   is allowed a colour. */
+.cp-row[data-kind="pre-restore"] .cp-kind { color: var(--rl-warning); }
+.cp-kind { flex: none; font-size: 12px; color: var(--rl-text-faint); width: 74px; }
+.cp-label { flex: 1; min-width: 0; font-size: 13px; color: var(--rl-text-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-when { flex: none; font-size: 11px; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
+.cp-target { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cp-hazard { margin: 0; font-size: 13px; color: var(--rl-text-dim); }
+.cp-hazard[data-risky] { color: var(--rl-danger); }
+.cp-note { margin: 0; font-size: 12px; color: var(--rl-text-faint); }
+.cp-report { margin: 0; font-size: 12px; color: var(--rl-text-dim); }
+.cp-stale, .cp-blocked { margin: 0; font-size: 12px; color: var(--rl-warning); }
+.sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+/* §3: destructive confirms are the ONE place a red-filled button is allowed. */
+.btn.destructive { --fill: var(--rl-danger-fill); color: var(--rl-danger-contrast); box-shadow: var(--fill-bevel); }
+.btn.destructive:hover:not(:disabled) { --fill: var(--rl-danger-fill-hover); }
+.btn.destructive:is([data-pressed], :active:focus-visible):not(:disabled) { --fill: var(--rl-danger-press); }
+.btn:disabled { opacity: .45; }
+/* A disabled primary must not wear the accent — 45% opacity on a filled blue button still reads as
+   THE action (caught in the W4 visual pass: "Commit, push & PR" looked live over "Nothing staged"). */
+/* …but it must still be a BUTTON. Its fill is the raised rung, and a sheet IS the raised rung, so in
+   the place a primary is most often disabled — a sheet's Create, waiting for a name — it lost its
+   fill, its ring and most of its label, and read as a stray word beside Cancel. A disabled default
+   button on a Mac keeps its bezel and greys its title; here that is the plain button's ring. The faint
+   label IS the dimming, so the opacity every other disabled button takes is put back to 1: both at
+   once drew "Create" at about 1.5:1 on its sheet, a word that was barely there. */
+.btn.primary:disabled { --fill: var(--rl-raised); color: var(--rl-text-faint); opacity: 1; box-shadow: 0 0 0 var(--hairline-w) var(--btn-ring); }
+:root[data-squircle] .btn.primary:disabled:not([aria-busy="true"]) { box-shadow: none; --sq-ring: var(--btn-ring); --sq-ring-w: var(--hairline-w); }
+/* Disabled-because-WORKING is not disabled-because-nothing-to-do. The rule above is for the latter,
+   and applied to a busy control it erased the button the user had just pressed — "Generating…" came
+   back as unfilled grey text at 45%, which reads as a dead surface, not as work in flight. A busy
+   button keeps its fill, one step down in emphasis. */
+.btn:disabled[aria-busy="true"] { opacity: .7; }
+.btn.primary:disabled[aria-busy="true"] { --fill: var(--rl-accent-fill); color: var(--rl-accent-contrast); }
+
+/* ── Space settings: the space's checkouts (W1/W2 made visible in W3) ───── */
+.env-empty { margin: 0; font-size: 13px; color: var(--rl-text-dim); }
+/* A GRID of cards, not a column of rows. A connections page is a set of things you scan for one you
+   want, and a stack of flush rows makes that a wall — the same problem the engines page had. Two
+   columns where there is room; one where there is not, so a narrow pane degrades to the list it
+   used to be rather than to two unreadable halves. */
+.env-list {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(248px, 1fr)); gap: 8px; align-items: start;
+}
+.env-row {
+  display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 12px 14px;
+  background: var(--rl-frame); border-radius: var(--r-panel); corner-shape: squircle;
+}
+/* A row that has unfolded something — an editor, a tool list, a circuit note — takes the whole
+   width. Half a form in a half-width card is not a card, it is a squeeze. */
+.env-list > .env-row:has(.mcp-form), .env-list > .env-row:has(.mcp-tools) { grid-column: 1 / -1; }
+.env-main { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--rl-text-dim); }
+.env-name { font-size: 13px; color: var(--rl-text-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* One fixed word of boilerplate: it keeps its width and never breaks. "BUILT-IN" broke at its own hyphen
+   the first time the column beside it needed room, and a kind is not the thing that should give. */
+.env-kind { flex: none; white-space: nowrap; font-size: 12px; color: var(--rl-text-faint); }
+.env-meta { grid-column: 1; display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: var(--rl-text-faint); }
+.env-path { font-family: var(--font-mono); font-size: 11px; word-break: break-all; }
+.page .env-path { font-size: 12px; }
+.env-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; gap: 4px; }
+/* The list's head carries the one way to make another: a worktree is made here, beside the ones there are. */
+.env-field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.env-field-head > .btn { display: inline-flex; align-items: center; gap: 4px; }
+/* One card a row here: a checkout's name is a branch of unbounded length and its path longer still,
+   and half the column left both an ellipsis and a path broken over seven lines. */
+.env-field .env-list { grid-template-columns: minmax(0, 1fr); }
+/* What git says now: the branch in mono, then only the counts that are not zero. */
+.env-git { grid-column: 1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 12px; color: var(--rl-text-dim); }
+.env-branch { font-family: var(--font-mono); font-size: 12px; color: var(--rl-text-bright); overflow-wrap: anywhere; }
+.env-sync { font-variant-numeric: tabular-nums; }
+.env-when { font-variant-numeric: tabular-nums; }
+
+/* ── Space settings: MCP servers, auth and per-tool policy (W6) ───── */
+/* .mcp-row inherits .env-row's `1fr auto` grid as-is (no override needed) — but its three appended
+   full-width blocks would otherwise auto-place into the grid's existing two columns, landing the
+   SECOND one beside the first in the narrow right column instead of below it (spec review defect 3;
+   confirmed in-browser: circuit banner + tools is the routine Retry case, not an edge case). */
+.mcp-row > .mcp-circuit, .mcp-row > .mcp-form, .mcp-row > .mcp-tools, .mcp-row > .mcp-views { grid-column: 1 / -1; }
+/* A server's views switch (MCP Apps), under its name like the tools list — the server's own setting,
+   kept off the actions column, where Enabled is the space's. */
+.mcp-views { display: flex; align-items: center; gap: 14px; padding: 2px 0 0 15px; }
+.mcp-enable { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--rl-text-dim); }
+/* What a provider cannot do on this Mac, where its switch would be. It is the one item on the row that
+   runs long, so it is the one that yields: it wraps inside a measure of its own rather than taking the
+   width the provider's name needs — which ellipsized to "realm-simula…" when it did. */
+.mcp-provider-state { max-width: 10em; text-align: right; font-size: 12px; line-height: 1.35; color: var(--rl-text-dim); }
+/* §3 status pills: tinted fill + full-strength colored text — the one thing the hub status dot alone
+   can't say (auth is a different axis from connectivity; see McpServerRow). */
+/* An MCP server's state is its word, as an engine's is. Connected is an ordinary state; a failed one
+   (an error, a tripped breaker) adds the one amber dot. */
+.mcp-state { flex: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12px; color: var(--rl-text-dim); }
+.mcp-state:is([data-state="error"], [data-state="circuit_open"])::before { content: ""; width: 6px; height: 6px;
+  border-radius: 50%; background: var(--rl-warning); }
+.mcp-reauth-badge { font-size: 11px; padding: 1px 6px; border-radius: var(--r-chip); line-height: 1.5;
+  background: color-mix(in srgb, var(--rl-warning) 14%, transparent); color: var(--rl-warning); }
+.mcp-form { padding: 10px 0 2px; margin-top: 8px; gap: 10px; }
+.mcp-auth-choice { display: flex; gap: 12px; font-size: 12px; color: var(--rl-text-dim); }
+.mcp-auth-choice label { display: flex; align-items: center; gap: 5px; }
+
+/* The execution sandbox's posture picker. A column rather than the row `.mcp-auth-choice` uses,
+   because each choice carries a sentence of consequence — "agents may write nowhere but…" — and a
+   radio whose detail wraps under the next radio is a detail attached to the wrong option.
+
+   Drawn the way `.env-row` is (frame fill, panel radius, squircle, no border) rather than with a
+   rule of its own: these are rows in a list of choices, and a bordered variant would be a second
+   visual language for the same thing. Selection is carried by the raised fill, not by an outline. */
+.sandbox-choice { display: flex; flex-direction: column; gap: 6px; }
+.sandbox-posture {
+  display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: baseline;
+  padding: 10px 12px; background: var(--rl-frame); border-radius: var(--r-panel);
+  corner-shape: squircle; }
+.sandbox-posture[data-selected] { background: var(--rl-raised); }
+.sandbox-posture input { grid-row: 1; }
+/* `.field input…` gives every input in a field the 30px text box, the radios here included, and a
+   30px box set on the name's baseline stood each radio half a line above the name it belongs to. A
+   radio keeps its own size and sits on the middle of the name's line. */
+.field .sandbox-choice .sandbox-posture input[type="radio"] { height: auto; align-self: center; }
+.sandbox-posture-name { grid-row: 1; font-size: 13px; }
+/* The app's checkbox is the input's own skin (`.checkbox`); its words sit beside it on one line. */
+.sandbox-network { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+/* Under the name, not under the radio: the sentence belongs to the choice, and indenting it past the
+   control is what keeps three of them from reading as one paragraph. */
+.sandbox-posture-detail { grid-column: 2; font-size: 12px; line-height: 1.5; color: var(--rl-text-dim); }
+.sandbox-roots > ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; }
+.sandbox-roots code { font-size: 11px; color: var(--rl-text-dim); }
+.mcp-secrets { gap: 6px; }
+.mcp-secret-row { display: flex; gap: 6px; }
+.mcp-secret-row input { flex: 1; min-width: 0; }
+.mcp-secret-hint, .mcp-secret-note { margin: 0; font-size: 11px; color: var(--rl-text-faint); line-height: 1.5; }
+.mcp-warning { margin: 0; font-size: 11px; color: var(--rl-warning); }
+/* W5's live-check result, on `.env-meta`'s wrapping flex row. A failure is the informative case and
+   wears the danger tone; a success is deliberately quiet (§3: nothing routine wears a success color),
+   which is also why "Testing…" and "reached" share the faint default. */
+.mcp-test { flex-basis: 100%; color: var(--rl-danger); }
+.mcp-test[data-reached="true"], .mcp-test[data-waiting] { color: var(--rl-text-faint); }
+.mcp-error { margin: 0; font-size: 11px; color: var(--rl-danger); }
+.mcp-hint { margin: 0; font-size: 11px; color: var(--rl-text-dim); }
+.mcp-circuit { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 11px; color: var(--rl-danger); }
+.mcp-circuit span { flex: 1; }
+.mcp-tools { padding: 6px 0 2px 15px; display: flex; flex-direction: column; gap: 4px; } /* 15px ≈ status-dot + gap, so tools sit under the server name */
+.mcp-tools-head { display: flex; align-items: center; justify-content: space-between; }
+.mcp-tool-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.mcp-tool-list label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--rl-text-dim); }
+.mcp-tool-name { font-family: var(--font-mono); font-size: 11px; }
+.mcp-agent-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
+/* The "MCP servers" label moved off `.field`'s direct child (a sibling "Activity" button joined it), so
+   its own label styling has to be restated here rather than inherited from `.field > span`. */
+.mcp-section-head { display: flex; align-items: center; justify-content: space-between; }
+.mcp-section-head > span { font-size: 12px; color: var(--rl-text-dim); }
+.mcp-section-head > :only-child { margin-left: auto; }
+
+/* ── Activity: Realm's log of every proxied MCP call (W7) ───── */
+.activity-filters { display: flex; flex-direction: column; gap: 6px; }
+.activity-filter-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* `.chip-filter` rides `.btn-quiet`'s hover/press feel (see the §6 transition lists above); this only
+   adds the toggled-on look, echoing `.icon-choice[data-selected]`'s accent-ring treatment. */
+.chip-filter[aria-pressed="true"] { color: var(--rl-accent); background: var(--rl-active); box-shadow: inset 0 0 0 1px var(--rl-accent); }
+.activity-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 420px; overflow-y: auto; --fade-h: 24px; --fade-top-h: 24px; }
+/* `.activity-row-main` layers onto `.tool-row` (full-width pressable row, no press-scale — see the §6
+   comment above `.tool-row` in the transitions block) with its own column grid. */
+.activity-row-main { display: grid; grid-template-columns: 56px 1fr auto 52px 18px; gap: 10px; }
+.activity-time, .activity-duration { font-family: var(--font-mono); font-size: 11px; color: var(--rl-text-faint); }
+.activity-duration { text-align: right; }
+.activity-session { font-size: 12px; color: var(--rl-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity-call { font-family: var(--font-mono); font-size: 12px; color: var(--rl-text-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Same language as `.tool-card[data-state]`'s status glyph (ToolCard.tsx): a settled ok is muted ink,
+   never green (BUI: nothing routine wears a success color); only a real failure gets the danger tone. */
+.activity-status { display: grid; place-items: center; color: var(--ink-3); }
+.activity-status[data-ok="false"] { color: var(--rl-danger); }
+.activity-detail { display: flex; flex-direction: column; gap: 8px; padding: 2px 4px 12px; }
+
+/* ── Space settings, W5: the skills / connections / memory tabs ───────────── */
+/* Tabs are native radios in segmented-control clothing (the onboarding idiom: arrows move, one tab
+   stop, checked state for free). Selected ≠ outlined — §2.7's translucent fill + bright text. */
+.settings-tabs { --seg-h: 36px; display: flex; gap: 2px; margin: 0 0 12px; min-height: var(--seg-h); padding: var(--seg-pad); border: none;
+  border-radius: calc(var(--seg-h) * var(--sq-ratio-ctl)); corner-shape: var(--corner-ctl); background: var(--rl-hover); }
+/* One line per option, always: a fieldset sizes to its min-content in a flex row, so a segment free to
+   wrap broke "For 5 minutes" over two lines beside a label that had the room to give. */
+.settings-tab { flex: 1; text-align: center; padding: 6px 12px; border-radius: calc(var(--seg-h) * var(--sq-ratio-ctl) - var(--seg-pad)); corner-shape: var(--corner-ctl); font-size: 13px; white-space: nowrap; color: var(--rl-text-dim); }
+.settings-tab:hover { color: var(--rl-text-bright); }
+.settings-tab[data-selected] { background: var(--rl-active); color: var(--rl-text-bright); font-weight: var(--fw-label); }
+.settings-tab input { position: absolute; opacity: 0; pointer-events: none; }
+.settings-tab:has(input:focus-visible) { outline: 1.5px solid var(--rl-accent); outline-offset: -1.5px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.settings-panel { min-width: 0; }
+/* Keys ▸ From anywhere ▸ Try it: a key and whether Realm has seen it. The key is lit while it is held
+   (a double-tap, which is never held, for a moment), and the word beside it says the same.
+   The chip's fill is a tint of its own ink: on a settings card the menus' `--hover-2` is the card's
+   colour on the light face, and the key read as bare text there. */
+.keys-try { flex: none; display: flex; gap: 16px; font-size: 13px; color: var(--rl-text-dim); }
+.keys-try-key { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.keys-try kbd { background: color-mix(in srgb, currentColor 12%, transparent); }
+.keys-try-key[data-lit] { color: var(--rl-text-bright); }
+.keys-try-key[data-lit] kbd { background: color-mix(in srgb, currentColor 24%, transparent); color: var(--rl-text-bright); }
+/* The two kinds of prose here: a NOTE is a disclosure the panel exists to make (always visible, dim,
+   set off by a left tick); a HINT is auxiliary fine print (faint). */
+.settings-note { margin: 0; padding: 6px 10px; border-left: 2px solid var(--rl-line-strong); font-size: 13px; line-height: 1.5; color: var(--rl-text-dim); }
+/* Browser origins (Plan 14 W4): the add form is one inline row inside the field. */
+.origin-add { display: flex; gap: 8px; }
+.origin-add input { flex: 1; }
+/* Sign-ins: one card per secret, with a lock to say what kind of thing it is. Single column —
+   an origin is a long string and two of them side by side would both ellipsize. */
+.creds-list { grid-template-columns: 1fr; }
+.creds-mark { flex: none; display: inline-flex; margin-top: 1px; color: var(--rl-text-faint); }
+/* The app's own icon. No outline and no tile: a macOS app icon is already a finished picture with
+   its own shape, and putting it in a box would be a frame around a frame. */
+.tcc-app-icon { flex: none; width: 22px; height: 22px; margin-top: 1px; }
+.tcc-row { display: flex; align-items: flex-start; }
+.creds-list .settings-row { display: flex; align-items: center; }
+/* Settings ▸ Passwords' head: the search takes the slack beside the title, the buttons keep theirs. */
+.settings-head-row > .passwords-search { flex: 0 1 200px; margin-left: auto; }
+.settings-head-row > .passwords-search input { --field-h: 30px; }
+/* An import's receipt is a sentence of counts, so it wraps rather than pushing the buttons off. */
+.share-note.passwords-import-note { white-space: normal; max-width: 260px; }
+.password-actions { display: inline-flex; align-items: center; gap: 8px; }
+/* A store Realm could not read and kept aside: the sentence takes the line, and the path in it may
+   break anywhere — it is one long word — rather than push the two buttons off the end. */
+.passwords-unreadable, .passwords-keychain { display: flex; align-items: center; gap: 8px; }
+.passwords-unreadable p, .passwords-keychain p { flex: 1; margin: 0; overflow-wrap: anywhere; }
+/* Share with ▸'s receipt: the copy went elsewhere, so nothing in this list changes — the line beside
+   the button is the only place that says it happened. Quiet, and on the button's own baseline. */
+.share-note { align-self: center; font-size: 12px; color: var(--rl-text-dim); white-space: nowrap; }
+/* The empty state is a row of the card it will fill — the card's shape is the promise of a list —
+   carrying the ONE thing a person needs before saving a secret: what happens to it. Its label is a
+   sentence about nothing yet, so it takes the secondary ink rather than a name's. */
+.creds-empty .settings-row-name { color: var(--rl-text-dim); font-weight: var(--fw-medium); }
+.creds-form { gap: 12px; }
+/* ── Memory: a document that keeps itself, then how it travels ─────────────────────────────── */
+/* The document's card is a scope-grouped row (`.scope-doc-row`) holding the page you write on: a
+   head with what the page has done with your words and the Write/Preview choice, the text at reading
+   size in the content face, and the count at the foot. No field inside the card — the card IS the
+   field, so its edge lights in the accent while you are in it, the way a text field's would — the one
+   time a card shows an edge, and only while the keyboard is in it. */
+/* Two classes, because `.settings-row` (declared further down) makes every row a flex ROW, and a
+   document beside nothing in a flex row sizes to its own content — a 160px column in a 700px card. */
+.settings-row.scope-doc-row { display: block; }
+.scope-doc-row:has(.memory-doc:focus) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rl-accent) 55%, transparent); }
+.memory-doc-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.memory-doc-head { display: flex; align-items: center; gap: 12px; min-height: 28px; }
+.memory-doc-status { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--rl-text-dim); }
+.memory-doc-status[data-tone="danger"], .memory-doc-count[data-tone="danger"] { color: var(--rl-danger); }
+.memory-doc-view { flex: none; }
+/* The editor grows with the document (MemoryDoc measures it), so the PAGE scrolls rather than a box
+   inside it — and it is prose, a person's standing instructions, so it is set as reading rather than
+   in the code face. */
+.memory-doc {
+  display: block; width: 100%; min-height: 220px; margin: 0; padding: 6px 0; border: none; background: none;
+  resize: none; overflow: hidden; outline: none;
+  font: 14px/1.65 var(--font-content); color: var(--rl-text-bright);
+}
+.memory-doc::placeholder { color: var(--rl-text-faint); }
+/* On a page that lists several documents, a short one is short: it starts at a few lines and grows,
+   so an empty document is not the largest thing on the page. */
+.memory-page .memory-doc, .memory-page .memory-preview, .memory-page .memory-preview-empty { min-height: 96px; }
+.memory-preview { min-height: 220px; padding: 6px 0; font-size: 14px; color: var(--rl-text-bright); }
+.memory-preview > :first-child { margin-top: 0; }
+.memory-preview-empty { margin: 0; min-height: 220px; padding: 6px 0; font-size: 14px; color: var(--rl-text-dim); }
+.memory-doc-foot { display: flex; align-items: center; gap: 12px; }
+/* The count recedes until it matters — it reports a limit almost nobody is near. */
+.memory-doc-count { font-size: 12px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
+/* Settings ▸ RAM. A category is a row that opens onto its parts — shut, its name and its size; open,
+   what it is made of, heaviest first, in the same card. Sizes are tabular, so a column of them reads
+   down; in the total's own sentence the size is the sentence's ink. */
+.ram-size { flex: none; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.settings-row-name > .ram-size { font-size: inherit; line-height: inherit; color: inherit; }
+.settings-row.ram-category { display: block; padding: 0; }
+.ram-category > details { border-radius: inherit; }
+.ram-category > details > summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; list-style: none; }
+.ram-category > details:not([open]) > summary { border-radius: inherit; }
+.ram-category > details > summary::-webkit-details-marker { display: none; }
+.ram-category > details > summary > .settings-row-name { flex: 1; min-width: 0; }
+.ram-category > details > summary:hover { background: var(--rl-hover); }
+.ram-category > details > summary:focus-visible { outline: 1.5px solid var(--rl-accent); outline-offset: -1.5px; }
+.ram-parts { list-style: none; margin: 0; padding: 0 16px 8px 36px; }
+.ram-part { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 8px 0; }
+.ram-part + .ram-part { border-top: var(--hairline-w) solid var(--rl-line); }
+.ram-part-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ram-part-name { font-size: 14px; line-height: 20px; color: var(--rl-text-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Settings ▸ Storage's confirm lists what it takes as the page lists a row's parts, flush with its sentence. */
+.storage-confirm .ram-parts { padding: 0; }
+/* A long path gives up its start, so the end that names the thing stays. */
+.storage-confirm .wt-path { font-size: 12px; line-height: 16px; color: var(--rl-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.storage-confirm-total { margin: 0; font-variant-numeric: tabular-nums; }
+.memory-path-row .env-path { word-break: normal; overflow-wrap: anywhere; }
+/* The memory repo's rows. Its state is words, toned only where a save would be refused. */
+.memory-repo-actions { flex: none; display: flex; align-items: center; gap: 8px; }
+.memory-repo-status[data-tone="warning"] { color: var(--rl-warning); }
+.memory-repo-status[data-tone="danger"] { color: var(--rl-danger); }
+.memory-repo-head { flex: none; color: var(--rl-text-dim); }
+.memory-repo-log { margin: 0; list-style: none; gap: 6px; }
+.memory-repo-log li { display: flex; align-items: baseline; gap: 12px; font-size: 13px; line-height: 18px; }
+.memory-repo-log-subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-text-bright); }
+.memory-repo-log-when { flex: none; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
+/* What Claude memory stays out: a long project name over its reason, which wraps rather than pushes. */
+.memory-left-out li { flex-direction: column; align-items: stretch; gap: 0; }
+.memory-left-out .memory-repo-log-when { white-space: normal; }
+/* A Claude project to place: its folder over why it waits, its size — so the big ones stand out — and
+   the one select that says where its memory goes. The name yields first; the size and select keep theirs. */
+.memory-left-out li.memory-claude-project { flex-direction: row; align-items: center; gap: 12px; }
+.memory-claude-project-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.memory-left-out .memory-claude-project-files { white-space: nowrap; }
+.memory-claude-project select { flex: none; max-width: 180px; }
+/* Sync: the remote's URL typed in place, the privacy question asked in place, and the one command
+   that resolves a diverged repo — copyable, never run by Realm. */
+.memory-repo .env-path { word-break: normal; overflow-wrap: anywhere; }
+.memory-sync-confirm { flex-basis: 100%; display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 13px; color: var(--rl-text-bright); }
+.memory-resolve-row .install-cmd { min-width: 0; max-width: 100%; margin-top: 8px; }
+/* A heading inside the folded diagnostic is a sub-heading, not a peer of the rows around it. */
+.memory-sub { font-size: 13px; color: var(--rl-text-dim); }
+.settings-note code, .settings-hint code, .settings-row-desc code { font: 12px var(--font-mono); }
+/* The foot note: separated by air and a rule above it rather than by a tinted box, which at the
+   bottom of a page reads as a banner nobody put there on purpose. */
+.settings-note-foot { margin-top: 20px; padding-top: 14px; border-top: var(--hairline-w) solid var(--rl-hairline); }
+/* Settings → Sign-ins: a stacked label+input inside a `.field`. Its own label line rather than
+   `.field > span`, which is already spoken for by the field's own heading. */
+.settings-input-label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--rl-text-dim); }
+/* A Realm text field: a fill and a curve, no outline. These were hairline rectangles — the browser
+   default with a colour on it — which in a sheet full of this app's own surfaces read as four bare
+   boxes. The focus ring REPLACES the border rather than adding to it, so focus is a change of state
+   and not a second edge appearing. */
+.settings-input-label input {
+  --field-h: 34px;
+  width: 100%; height: var(--field-h); padding: 0 12px;
+  border: none; border-radius: calc(var(--field-h) * var(--sq-ratio-ctl)); corner-shape: squircle;
+  background: var(--field); color: var(--rl-text-bright); font: inherit; font-size: 13px; outline: none;
+  transition: box-shadow var(--dur-hover) ease;
+}
+.settings-input-label input::placeholder { color: var(--rl-text-faint); }
+/* The light face's default palette (Codex's) fills a control with the sheet's own white, so a fill
+   alone left these fields invisible until focused. There they take the hairline every other field in
+   a light sheet wears. */
+:root[data-mode="light"] .settings-input-label input:not(:focus) { box-shadow: inset 0 0 0 var(--hairline-w) var(--rl-line); }
+.settings-input-label input:focus { box-shadow: 0 0 0 1.5px var(--rl-accent); }
+/* 12.5 in the secondary ink. It was 11px in the tertiary one, which measures 3.5:1 on the dark ground
+   — under AA for text that size — and a page of it is what read as "small and hard to read". */
+.settings-hint { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--rl-text-dim); }
+.settings-hint[data-tone="danger"] { color: var(--rl-danger); }
+/* A choice the app has carried out and is reporting on, not one it refused — the contrast a moved
+   colour actually landed at. Orange rather than red: the window still works.
+   --orange is load-bearing here rather than decorative. This line's whole job is to be readable on a
+   palette whose ground and ink have just been set to something illegible, and it is: the ground and
+   the ink are the two seeds nothing corrects, while every HUE is lifted to clear the floor against
+   the surface it lands on. So the sentence explaining the unreadable window is the one thing on it
+   that stays readable. */
+.settings-hint[data-tone="warn"] { color: var(--orange); }
+
+/* ── The friend packs' unlock field ──
+   A text field and, once a word has landed, the groups it opened. No list of what is locked and no
+   count: the packs are named after the words that open them, so anything drawn here about a group
+   you have not unlocked would be a hint at somebody else's passphrase. */
+.settings-packs { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.settings-pack-field { display: flex; align-items: center; gap: 10px; }
+.settings-pack-field input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: squircle;
+  border: var(--hairline-w) solid var(--rl-line); background: var(--field); color: var(--rl-text-bright);
+  font: inherit; font-size: 13px; }
+.settings-pack-field input:focus { outline: none; border-color: var(--rl-accent); }
+
+/* ── Who made this ──
+   Last thing on the last tab, above the fold of nothing. A rule rather than a surface: Settings is a
+   page of controls someone sits on all day, and wash-surfaces.test.ts holds it undecorated — so the
+   signature is a thing this row DOES, not a treatment the page wears. */
+.settings-attribution { display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+  margin-top: 30px; padding-top: 18px; border-top: var(--hairline-w) solid var(--rl-line); }
+.settings-signature { display: block; width: 150px; height: auto; color: var(--rl-text-faint); }
+.settings-attribution-line { margin: 0; font-size: 11px; color: var(--rl-text-faint); }
+.settings-attribution-line a { color: var(--rl-text-dim); text-underline-offset: 2px; }
+.settings-attribution-line a:hover { color: var(--rl-text-bright); }
+/* Ink at rest, written on hover: the strokes come up in the order he drew them, one 40ms step apart,
+   which is the stagger a composed entrance gets everywhere else. `backwards` holds a stroke at zero
+   through its own delay — without it every stroke would be visible for the wait and then blink.
+   They are filled outlines rather than centrelines, so stroke-dashoffset is not on the table; the
+   left-to-right order is what carries the reading, not the draw. Opacity is 1 whenever this is not
+   animating, which is also what someone with reduced motion sees. */
+.settings-attribution:hover .settings-signature path {
+  animation: eggs-ink var(--dur-slow) var(--ease-out-strong) backwards;
+  animation-delay: calc(var(--stroke, 0) * 40ms); }
+@keyframes eggs-ink { from { opacity: 0; } to { opacity: 1; } }
+
+/* Cards, not rows. The list used to be flush blocks of prose stacked with no separation — which on
+   the Library page, where every skill carries three lines of description, is the "text splattered
+   everywhere" this pass exists to end. Air and a surface separate them now; nothing draws a rule. */
+/* No gap: the rows mesh into one surface, and a gap is what would break the run back into cards. */
+.settings-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
+/* ── Grouped settings lists ────────────────────────────────────────────────
+   A settings row used to be a free-standing card: its own fill, its own 12px corner, 6px of air
+   under it. Ten of them made ten boxes, and the eye spent its first pass finding the boundaries
+   rather than reading the labels. They MESH now — one surface per run of adjacent rows, divided by
+   a hairline that starts where the text does, which is the grouped-list pattern every settings
+   screen worth copying uses.
+
+   Done entirely on the rows, with no wrapper class, because `.settings-row` appears under a dozen
+   different containers (`<ul>`s, `<div>`s, ScopeGroups' generated lists) and a class every one of
+   them had to adopt would be a class half of them forgot. A "run" is defined by adjacency: the
+   first row after anything that is not a row rounds its top, the last before anything that is not
+   a row rounds its bottom, and a lone row is a card again — which is right, because one row is not
+   a list. */
+.settings-row {
+  position: relative;
+  display: flex; align-items: center; gap: 12px; padding: 14px 16px;
+  background: var(--rl-card); border-radius: 0; corner-shape: squircle;
+}
+/* The run is ONE card, drawn as every card is: no edge round it, the curve at its four corners. A
+   row under another hands its top to the divider, which is inset from both
+   ends as Codex's is, so the card reads as one object ruled inside rather than as a stack of boxes.
+   The lift a free-standing card casts is not drawn per row — a row's shadow would fall across the
+   row above it — so the light face, whose white card needs it, casts it from the run's own list
+   (`:has`, below). */
+.settings-row:not(.settings-row + .settings-row) { border-start-start-radius: var(--r-squircle-card); border-start-end-radius: var(--r-squircle-card); }
+.settings-row:not(:has(+ .settings-row)) { border-end-start-radius: var(--r-squircle-card); border-end-end-radius: var(--r-squircle-card); }
+/* The divider, inset to the label's own edge. Drawn on the LOWER row, so a run's last row can never
+   end on a rule with nothing under it. */
+.settings-row + .settings-row::before {
+  content: ""; position: absolute; inset: 0 16px auto 16px; height: var(--hairline-w); background: var(--rl-line);
+}
+/* A run of rows that are NOT peers — a theme grid, a slider, a pair of selects — so the container
+   is a plain box rather than a list element claiming they are the same kind of thing. No gap, for
+   the same reason `.settings-list` has none: the rows mesh into one surface. */
+.settings-group { display: flex; flex-direction: column; }
+/* A row whose control is a grid of cards or a four-rung segmented control cannot put it beside the
+   label without pinching one of the two, so it stands the control UNDER the label and stays in the
+   run — breaking the surface costs more than a taller row.
+   `flex-wrap: nowrap` and the basis reset are load-bearing, not tidiness: the narrow container block
+   below wraps every row and gives its label `flex-basis: 100%`, both of which mean "the label takes
+   its own line" in a ROW and the opposite in a column — a wrapping column flex container lays its
+   overflow out in new COLUMNS, and a 100% basis is a height. Measured live, the theme grid grew
+   432px of empty rows under its last card at every pane below 640. */
+.settings-row[data-stack] { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; }
+.settings-row[data-stack] > .settings-row-main { flex: none; }
+/* The control side takes what it needs; the label takes the rest. Left to the row's free space a
+   slider or a select pair would resize every time the label beside it changed length. */
+.settings-row > .font-row, .settings-row > .slider-row { flex: none; }
+/* A text destination on a row: as wide as a URL needs, no wider than the row's control column. */
+.settings-row > .settings-text { flex: none; width: min(280px, 45%); height: 28px; padding: 0 9px; font: inherit; font-size: 13px;
+  border-radius: var(--r-ctl); corner-shape: squircle; border: var(--hairline-w) solid var(--rl-line); background: var(--field); color: var(--rl-text-bright); }
+.settings-row > .settings-text::placeholder { color: var(--rl-text-faint); }
+.settings-row > .settings-text:focus { outline: none; box-shadow: var(--focus-ring-field); }
+.settings-row > .settings-tabs { flex: none; margin: 0; }
+/* A segmented control too wide to stand beside its label goes under it at its own width, never
+   stretched: a capped 340px with equal segments drew one control two ways on one page. */
+.settings-row[data-stack] > .settings-tabs { align-self: flex-start; }
+.settings-row-main { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.settings-row-name { font-size: 14px; line-height: 20px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
+/* 13/18 — reading copy, not a caption, in the ink that stays legible at that size: on the Library
+   page it is three lines per card. A DETAIL is the same line by another name (a row's one sentence
+   under its label), and it had no rule at all — it ran on beside the label at the label's size. */
+.backdrop-credits { display: flex; flex-direction: column; gap: 6px; margin: 0; padding-left: 0; list-style: none; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
+.backdrop-credits strong { font-weight: var(--fw-medium); color: var(--rl-text-bright); }
+.settings-row-desc, .settings-row-detail { flex-basis: 100%; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
+/* A row that only leaves for a page (Settings ▸ General ▸ About). The link IS the row — it takes the
+   row's padding, so the whole row is the target — and the row's fill answers the pointer the way a
+   card that is a control does (`.saved-turn-open`). The arrow at its end says the page opens in the
+   browser, not here. */
+.settings-link-row { padding: 0; transition: background-color var(--dur-hover) ease, --sq-fill var(--dur-hover) ease; }
+.settings-link-row:hover { background: var(--rl-card-hover); transition-duration: 0s; }
+.settings-row-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 14px 16px;
+  border-radius: inherit; color: var(--rl-text-faint); text-decoration: none; }
+.settings-row-link > .settings-row-name { flex: 1; min-width: 0; }
+.settings-row-link:focus-visible { outline-offset: -2px; }
+/* An invalid skill is SHOWN, reason and all — the silence W1 designed against would start here. */
+.settings-row-problem { flex-basis: 100%; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--rl-warning); }
+.settings-chip { padding: 1px 7px; border-radius: 999px; font: 12px var(--font-mono); color: var(--rl-text-dim); background: var(--rl-hover); white-space: nowrap; }
+/* Laya's section (Settings ▸ Engines). The facts are machine state — a device, a checkpoint — so
+   they are mono, and the numbers beside them are tabular so a latency that updates does not make
+   the line jitter. A failure is the process's own words, verbatim, and reads as such. */
+.laya-facts { font-variant-numeric: tabular-nums; }
+.laya-facts code { font: 12px var(--font-mono); color: var(--rl-text-bright); }
+.laya-reason { font: 12px/1.5 var(--font-mono); color: var(--rl-text-bright); overflow-wrap: anywhere; }
+.settings-row-main > .laya-meter { flex-basis: 100%; margin-top: 4px; }
+.settings-row-main > .install-cmd, .settings-row-main > .laya-output { flex-basis: 100%; }
+.laya-output > summary { font-size: 12px; color: var(--rl-text-dim); }
+.laya-output > pre { max-height: 180px; margin: 6px 0 0; }
+
+.settings-agent-row { display: flex; align-items: flex-start; gap: 8px; padding: 5px 0; }
+.settings-agent-row > svg { flex: none; margin-top: 1px; }
+.settings-agent-note { font-size: 13px; line-height: 1.5; color: var(--rl-text-dim); }
+.settings-agent-note code { font: 12px var(--font-mono); }
+
+/* One switch idiom for every per-space toggle: a native checkbox drawn as a 30×17 pill. */
+/*
+ * The switch.
+ *
+ * Bigger (34×20, from 30×17) because at seventeen pixels the knob had two pixels of clearance and
+ * the whole control read as a smudge rather than as a thing with a position. The track carries an
+ * inset hairline so it is legible when OFF against a card that is nearly its own colour — the state
+ * that was hardest to see, and the one where "is this on?" is the actual question.
+ */
+.switch {
+  appearance: none; flex: none; width: 34px; height: 20px; margin: 0; border-radius: 999px;
+  background: var(--mark); box-shadow: inset 0 0 0 var(--hairline-w) var(--rl-line-strong);
+  position: relative;
+  /* Two rungs, because these are two different events: the TRACK's fill is hover feedback and rides
+     the hover rung with every other fill in the app, while the knob below is a state change and
+     stays on press. Both were on press, which is what made a hover read as a flick. */
+  transition: background var(--dur-hover) var(--ease-out-strong), box-shadow var(--dur-hover) ease;
+}
+.switch:hover:not(:disabled) { background: var(--mark-strong); }
+/* The knob carries its own small lift, which is what stops it reading as a hole in the track. */
+.switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px #0000003d;
+  transition: translate var(--dur-press) var(--ease-out-strong);
+}
+.switch:checked { background: var(--rl-accent); box-shadow: none; }
+/* On, the hover is the accent a step lighter in dark and deeper in light, never the off track's grey:
+   `.switch:hover:not(:disabled)` outranks `:checked`, so without this a lit switch went grey under
+   the pointer and read as switching itself off. */
+.switch:checked:hover:not(:disabled) { background: oklch(from var(--rl-accent) calc(l + var(--accent-hover-step)) c h); }
+.switch:checked::after { translate: 14px 0; }
+.switch:focus-visible { outline: 1.5px solid var(--rl-accent); outline-offset: 2px; }
+/* A checked switch keeps the accent at full strength when disabled, so without this a dependent
+   toggle reads as live and on. .45 is the disabled opacity every other control here uses. */
+.switch:disabled { opacity: .45; cursor: default; }
+
+/**
+ * The checkbox — Realm's, not the OS's.
+ *
+ * Nine of these shipped as the raw macOS control: a hard blue square with a system tick, sitting in
+ * lists that are otherwise entirely this app's. It read as an unstyled bug, which is exactly what it
+ * was.
+ *
+ * A checkbox rather than a switch, deliberately. A switch is a setting that takes effect the moment
+ * you flip it; a checkbox is a choice inside a set you are about to act on — which import rows to
+ * bring in, which tools to allow, which thresholds to watch. Using a switch for those would promise
+ * an immediacy the surrounding Import / Save button contradicts.
+ */
+.checkbox {
+  /* 16px on the chip rung, not a hand-picked 15/5: the radius ladder has no rung between the tick
+     and the chip, and a control that invents one is how a ladder stops being one. At half the side
+     the corner is a superellipse rather than a rounded square, which is the point. */
+  appearance: none; flex: none; width: 16px; height: 16px; margin: 0;
+  border: 1.5px solid var(--rl-line-strong); border-radius: var(--r-chip); corner-shape: squircle;
+  background: var(--field); position: relative;
+  transition: background var(--dur-press) var(--ease-out-strong),
+              border-color var(--dur-press) var(--ease-out-strong);
+}
+.checkbox:hover:not(:disabled) { border-color: var(--rl-accent); }
+.checkbox:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--hover-2); }
+.checkbox:checked:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--rl-accent-press); border-color: var(--rl-accent-press); }
+.checkbox:checked { background: var(--rl-accent-fill); border-color: var(--rl-accent-fill); }
+/* The tick is drawn, not typed: a glyph would inherit the reader's font stack and land at a
+   different size and baseline on every machine. Two borders of a rotated box is the same mark
+   everywhere. `--rl-accent-contrast` is the theme's own partner for the accent fill — the same
+   token `.btn.primary` sets its label in, so the tick can never go invisible on a light accent. */
+.checkbox::after {
+  content: ""; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px;
+  border: solid var(--rl-accent-contrast); border-width: 0 1.5px 1.5px 0;
+  rotate: 45deg; opacity: 0; scale: 0.25; filter: blur(4px);
+  transition: opacity var(--dur-press) var(--ease-out-strong), scale var(--dur-press) var(--ease-out-strong),
+              filter var(--dur-press) var(--ease-out-strong);
+}
+.checkbox:checked::after { opacity: 1; scale: 1; filter: blur(0px); }
+/* Indeterminate is its own mark, not a half-drawn tick: a bar says "some of these", where a faded
+   check says "we are not sure whether this is on". */
+.checkbox:indeterminate { background: var(--rl-accent-fill); border-color: var(--rl-accent-fill); }
+.checkbox:indeterminate::after {
+  left: 3px; top: 6.5px; width: 7px; height: 0; rotate: none;
+  border-width: 0 0 1.5px 0; opacity: 1; scale: 1; filter: none;
+}
+.checkbox:focus-visible { outline: 1.5px solid var(--rl-accent); outline-offset: 2px; }
+.checkbox:disabled { opacity: .45; cursor: default; }
+/* A checkbox is 15px, well under the 40px a pointer wants. The row it sits in is the real target
+   wherever there is one; where the input stands alone, this gives it the reach. */
+.checkbox::before { content: ""; position: absolute; inset: -8px; }
+
+
+.memory-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.settings-inline-toggle { display: flex; align-items: flex-start; gap: 10px; }
+.settings-source-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 6px 0; }
+.settings-source-row[data-missing] .env-path { color: var(--rl-text-faint); }
+
+/* ——— Page panes (Plan 12 W3). The space page is the first full "page" pane; Library, Notifications
+   and Settings (W4/W5/W6) copy this pattern: `.page-head` header, `.page-rail` (~180px) of the
+   sheet-era radio tabs stood upright, `.page-content` column capped at ~720px. ——— */
+/* `min-width: 0` is load-bearing. `.page` is a flex item of `.pane-slot`, so without it the page is
+   sized by its WIDEST child — the 180px rail plus a row of action buttons — and spills out of a
+   narrow pane, which `.panel` (overflow: hidden) then clips: head, rail and actions all cut off with
+   nothing to scroll. The inline-size container is the other half: every narrow rule below answers to
+   the PANE's width, never the window's, because a page is as likely to be a third of a split as it
+   is to be the whole screen. (The notifications page declared this container on itself first; it is
+   hoisted here so every page gets the same treatment from one place.) */
+.page { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: none; container-type: inline-size; }
+/* The overflow that proved it, before the container query above was added. A pane is a flex ITEM, and a flex item's default
+   `min-width: auto` floors it at its content's min-content width — so a page whose content did not
+   fit simply grew past its slot and was painted OVER by the neighbouring pane, with the covered
+   strip unclickable (`elementFromPoint` there returns the neighbour). Found by driving the real app
+   with three panes open: the Sessions tab was overflowing by 179px and the Tasks lens by 247px,
+   which put the run detail panel's Approve/Decline under the session pane. jsdom has no layout, so
+   no test in the suite could see it. */
+/* ——— The measure. A page is a column of content in a pane that is routinely twice as wide as the
+   column wants to be. Head, rail and content are therefore centred TOGETHER, as one block: centring
+   the content alone would leave the title at the pane's left edge introducing a form in the middle,
+   and centring it in the space BESIDE the rail would put the rail outside the thing it belongs to.
+   The number is what the page's own parts add up to, so below it nothing moves and above it the
+   surplus becomes equal margins rather than a right-hand void. */
+.page { --page-measure: 768px; }                                 /* 24px gutter + 720px column + 24px */
+.page:has(.page-rail) { --page-measure: 968px; }   /* + the 180px rail and its 20px gap */
+.page:has(.page-content[data-wide]) { --page-measure: 1348px; }  /* the Tasks lens's own 1100px cap */
+/* `width: 100%` is load-bearing: an auto cross-axis margin switches off a flex item's stretch, so
+   without it the band would shrink to fit its own longest line instead of filling the cap. */
+.page-body { width: 100%; max-width: var(--page-measure); margin-inline: auto; }
+.page { --page-rail-w: 180px; --page-rail-gap: 20px; }
+/* A page's head is the first thing IN its column (`PageScroll`), and scrolls away with what it names:
+   pinned above the column it read as a sticky header on every page (the owner, 10-05: "the header
+   shouldn't be sticky at all"). There it already starts where the content does — past the rail, over
+   the thing it names, which a head above the column had to be indented to reach — so it carries only
+   the band above and below the title. The rail beside the column starts level with that band. */
+.page { --page-head-top: 24px; }
+.page-head { display: flex; align-items: baseline; gap: 12px; padding: var(--page-head-top) 0 18px; }
+.page-body > .page-rail { margin-top: var(--page-head-top); }
+.page-glyph { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-ctl);
+  background: color-mix(in srgb, currentColor 14%, transparent); }
+.page-title { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+/* The one fact a page's sub-title was carrying that the title does not: which space it is seen from,
+   or how many of a thing it holds. Beside the title rather than under it, because it is an answer of
+   a few words and a paragraph's worth of chrome for it was most of what made these headers heavy. */
+.page-vantage { flex: none; margin-right: auto; font-size: 13px; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
+/* Nothing to the left of the actions? Then the title takes the slack. */
+.page-head > .page-title:last-of-type:not(:has(~ .page-vantage)) { margin-right: auto; }
+/* 22px, up from 17. The title is the only thing in the header now, so it carries the page on its
+   own — and the title rung is where design.md puts a product title. */
+/* `line-height` stated, and `overflow: hidden` gone with it.
+   At 22px the inherited line box is shorter than the glyphs, so descenders and the cap of a "g" or a
+   "y" were being clipped by the hidden overflow — the title read as sitting too low in its own box.
+   Ellipsis needs the clip, so the clip stays on a child rule that only applies when there is
+   something to ellipsize. */
+.page-title h1 { margin: 0; font-size: 24px; line-height: 1.3; font-weight: var(--fw-title);
+  letter-spacing: -0.02em; color: var(--rl-text-bright); white-space: nowrap;
+  text-overflow: ellipsis; min-width: 0; }
+.page-title { overflow: hidden; }
+/* `.page-sub` is gone with the glyph. Every one of them restated the page's own tab list in a
+   sentence — "Engines, spend and usage, app preferences, saved sign-ins…" above a rail already
+   reading Engines / Usage / App / Sign-ins. */
+.page-body { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: var(--page-rail-gap); padding: 0 24px 20px; }
+.page-rail { flex: none; width: var(--page-rail-w); display: flex; flex-direction: column; gap: 2px; align-self: flex-start;
+  margin: 0; padding: 0; border: none; background: none; }
+.page-rail .settings-tab { flex: none; display: flex; align-items: center; gap: 10px; text-align: left; padding: 6px 10px; font-size: 14px; border-radius: var(--r-ctl); corner-shape: squircle; }
+/* Each page beside its glyph, as Codex's settings column lists them: the glyph is found before the
+   word is read, so a column of eleven pages is scanned by shape. It takes the row's own ink — lit
+   with it when chosen — so it never outshouts the label it stands for. */
+.page-rail-glyph { flex: none; }
+/* The profile page's spaces (Plan 14 W2), now a second list in the rail rather than a chip strip
+   over the title. One list per kind of destination; the rail's own gap separates the rows inside a
+   list, and the bigger gap between the lists is what says they are not the same question.
+   `.page-rail-list` carries the fieldset reset too, because one of the two IS a fieldset. */
+.page-rail-list { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin: 0; padding: 0; border: none; background: none; }
+.page-rail:has(.page-rail-list) { gap: 16px; }
+/* Aligned to the rows' own text, not to the rail's edge, so the heading sits over the column it
+   names rather than 10px to the left of it. */
+.page-rail-head { padding: 0 10px 2px; font-size: 12px; font-weight: var(--fw-medium); color: var(--rl-text-faint); }
+.page-rail-space { display: flex; align-items: center; gap: 7px; }
+.page-rail-space-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Settings' rail: the search, then the pages under their headings. The headed lists are wrapped in
+   one box of their own so that narrow, where the rail lies down, the field keeps a full line and only
+   the pages become the scrolling strip — a search box that scrolled away with the tabs would be gone
+   exactly when the strip is too long to scan. */
+/* Nine pages under five headings are taller than the page at the smallest window the app allows
+   (530px against 479 at 600), so the lists scroll under a search that stays put rather than the
+   last pages falling off the bottom with nothing to scroll them back. */
+.page-rail.settings-rail { min-height: 0; max-height: calc(100% - var(--page-head-top, 0px)); }
+.settings-rail-lists { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain;
+  --fade-h: 24px; --fade-top-h: 24px; }
+.settings-search { flex: none; }
+/* `--field` is the canvas itself on the light face (both 0.961), so a field laid on this page's
+   ground had no edge at all there. The raised surface is the step the light cards already take off
+   the same ground, and a little more: measured, the field reads 1.12:1 against it where the rows
+   read 1.07. Dark keeps `--field`, a step up off its darker canvas. Under the painter `background`
+   is spent on `paint()`, so the fill goes through `--sq-fill` there and through `background` only
+   where nothing is painting it. */
+:root[data-mode="light"] .settings-page-pane .search-field { --sq-fill: var(--surface); }
+:root[data-mode="light"]:not([data-squircle]) .settings-page-pane .search-field { background: var(--surface); }
+/* The Library's search stands on the same ground, so it takes the same step. */
+:root[data-mode="light"] .library-search > .search-field { --sq-fill: var(--surface); }
+:root[data-mode="light"]:not([data-squircle]) .library-search > .search-field { background: var(--surface); }
+@container (max-width: 640px) {
+  .page-rail.settings-rail { flex-direction: column; gap: 8px; overflow: visible; max-height: none; }
+  .settings-rail-lists { flex-direction: row; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+  :root:not([data-overlay-scrollbars]) .settings-rail-lists[data-dissolve-x] { scrollbar-width: none; }
+  /* Each headed list keeps its own width in the strip. Left to shrink (`.page-rail-list` is
+     `min-width: 0`), the lists squeezed to the strip's width and their tabs ran over each other. */
+  .settings-rail-lists > .page-rail-list { flex: none; }
+}
+/* A search result is a row of the same list the pages draw, holding one button the width of the row:
+   the label takes the slack, and where it lives is a fixed column at the end. */
+.settings-result { padding: 0; }
+.settings-result-hit {
+  flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; padding: 12px 14px;
+  border: none; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left;
+  transition: background-color var(--dur-hover) ease;
+}
+.settings-result-hit > .settings-row-name { flex: 1; min-width: 0; }
+.settings-result-hit:hover { background: var(--rl-hover); }
+.settings-result-hit:focus-visible { outline: 1.5px solid var(--rl-accent); outline-offset: -1.5px; }
+.settings-result-place { flex: none; font-size: 12px; color: var(--rl-text-dim); }
+/* The row a search landed on, for a moment: an accent edge down its inside, the shape the engine
+   cards already use to make one row of a meshed list stand out. Not a ring — a ring on a meshed row
+   redraws the box the mesh removed and crosses the dividers either side of it. The transition is on
+   the resting row so the edge fades as it goes; under reduced motion it simply comes and goes. */
+.settings-page-pane .settings-row, .settings-page-pane .engine-card { transition: box-shadow var(--dur-slow) var(--ease-fade); }
+.settings-page-pane .settings-row[data-found], .settings-page-pane .engine-card[data-found] { box-shadow: inset 3px 0 0 var(--rl-accent); }
+/* A section a search landed on takes focus so the keyboard carries on from it, and shows none: the
+   heading is not a control, and a ring around it would say it was. */
+.settings-page-pane [data-setting][tabindex="-1"]:focus { outline: none; }
+/* `min-height: 0` matters once the narrow block below turns `.page-body` into a column: without it
+   the content column's auto minimum keeps it at full content height, and it overflows the pane
+   instead of scrolling inside it. */
+/* The column is a scroller, and a scroller clips at its padding edge — so a selected theme card's
+   2px ring, or the 2px-offset focus outline on any control at the column's left edge, was sliced off
+   flat. 4px of bleed on the three clipping sides, pulled back out by the same negative margin so the
+   column's content stays exactly where the rail and the head expect it. `content-box` keeps the
+   720px measure a measure of CONTENT: the bleed is outside it, and the page-measure arithmetic below
+   (and the test that checks it) go on reading the one number. */
+/* The scrolling column, and the bands that dissolve its ends. `.page-scroll` is exactly the column
+   — including the 4px focus-ring bleed it carries — and the bands hang off THAT, never off the body.
+   A band on the body spans the rail too: wide it smudged the first tab, and narrow, where the body
+   stands its parts up and the rail becomes the tab strip above the content, it smudged the whole
+   row. A navigation row that arrives blurred reads as a rendering fault, and it is the last thing on
+   the page that may go soft while the content under it scrolls.
+   `--fade-h`/`--fade-top-h` are set HERE rather than on the column: a custom property inherits, and
+   the bands are the column's SIBLINGS, so a depth declared on `.page-content` reached neither of
+   them — both fell back to the primitive's defaults and drew half again as deep as the
+   `scroll-padding` that is supposed to clear them. `scroll-padding` keeps a row landing under a band
+   fully reachable — an item you have to scroll past to click is worse than a hard edge. */
+.page-scroll { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex;
+  --fade-h: 34px; --fade-top-h: 24px; }
+/* The column bleeds 4px past `.page-scroll`'s box on three sides, for the focus-ring room above.
+   That is the column's own clip edge, and the dissolve is on the column, so the two cannot part
+   company the way a band pinned to the outer box did — it left a 4px strip at the top where cards
+   scrolled past sharp, right under the page title. */
+.page-scroll { --page-bleed: 4px; }
+.page-content { flex: 1; min-width: 0; min-height: 0; max-width: 720px; overflow-y: auto;
+  box-sizing: content-box; padding: var(--page-bleed) var(--page-bleed) 34px; margin: calc(-1 * var(--page-bleed)) calc(-1 * var(--page-bleed)) 0;
+  scroll-padding: 24px 0 34px; }
+/* The Tasks lens is the one tab that is a LIST BESIDE A PANEL rather than a single column of form,
+   so it opts out of the 720px measure the other tabs are set in. Nothing else does. */
+.page-content[data-wide] { max-width: none; }
+/* ── Narrow pane (Plan 12 W3, responsive pass) ────────────────────────────
+   A 180px rail beside a 60px reading column is two unusable columns, so under ~640px of PANE the
+   page stands its parts up: the rail becomes a scrolling tab strip above the content, the head lets
+   its trailing action fall under the title instead of crushing it, and every row's action cluster
+   takes its own line rather than pinching the text it acts on down to one character per line. */
+@container (max-width: 640px) {
+  .page-body { --page-head-top: 14px; }
+  .page-head { flex-wrap: wrap; gap: 10px; padding: var(--page-head-top) 0 10px; }
+  /* Only the trailing action is meant to fall to a second line. Given a shrinkable basis the title
+     stays beside its glyph; left at `auto` its full text is the basis, and the glyph ended up
+     stranded alone on the first line. */
+  .page-title { flex: 1 1 140px; }
+  /* Wide, the title ellipsizes so the head stays one line; narrow, there is no line to save and an
+     ellipsized "N…" is worse than two lines of "Notifications". */
+  .page-title h1 { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+  .page-body { flex-direction: column; gap: 12px; padding: 0 16px 16px; }
+  /* `min-width: 0` beats the UA's `min-inline-size: min-content` on a fieldset — without it the rail
+     refuses to shrink under the width of all its tabs laid out in a row, and scrolls nothing. */
+  .page-rail { flex-direction: row; width: auto; min-width: 0; align-self: stretch; gap: 4px;
+    overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .page-rail .settings-tab { white-space: nowrap; }
+  /* The rail lies down here, so its lists have to as well — left as columns they would stand two
+     short stacks side by side in a strip that is meant to read as one row of destinations. */
+  .page-rail-list { flex-direction: row; gap: 4px; }
+  .page-rail-head { align-self: center; padding: 0 2px 0 6px; }
+  /* The contents rail's indent says "under the heading above" — a claim a horizontal strip cannot
+     make, where it only reads as uneven spacing between peers. */
+  .skill-toc-link[data-level="2"] { padding-left: 10px; }
+  .page-content { max-width: none; padding-right: 0; }
+  /* The `1fr auto` row grid, stood up: the actions keep their own width and the path/name column
+     gets all of it back. */
+  .env-row { grid-template-columns: minmax(0, 1fr); }
+  .env-actions { grid-column: 1; grid-row: auto; flex-wrap: wrap; }
+  .settings-row, .engines-head { flex-wrap: wrap; } /* .settings-source-row and .scope-confirm already wrap */
+  .settings-row > .settings-row-main { flex-basis: 100%; }
+  /* A fieldset, as the rail is: `min-inline-size: 0` beats the UA's `min-content`, so the strip can be
+     held to its row and scroll there. Without it the strip stays as wide as its tabs, runs past the
+     column and scrolls nothing. Where its tabs fit it keeps its own width. */
+  .settings-tabs { min-inline-size: 0; max-inline-size: 100%; overflow-x: auto; scrollbar-width: none; }
+  .settings-tabs .settings-tab { flex: none; white-space: nowrap; }
+}

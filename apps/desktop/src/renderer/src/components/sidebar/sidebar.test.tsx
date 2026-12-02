@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, act, within, cleanup } from "@testing-library/react";
 import { allItems, findLeafOfItem, type Item, type Layout, type Session } from "@realm/contracts";
@@ -11,6 +8,7 @@ import { fakeApi, iconAsset, item, profile, session, space, type FakeData } from
 import { layoutOnScreen, paneMapOf } from "./ItemList";
 import { ALL_ITEMS_SETTLE_MS } from "./use-sidebar-model";
 import { exited } from "../popover-exit.test-fakes";
+import { readStyles } from "../../test-utils/read-styles";
 
 /**
  * The sidebar's list (Plan 27): the profile's spaces as sections of one list, the profile's pinned
@@ -158,7 +156,7 @@ describe("the column's title", () => {
   it("draws its ··· at rest in the quiet ink, not only under the pointer", () => {
     // jsdom lays out no stylesheet, so the rules are read as written. THE MUTANTS: the ··· hidden at
     // rest and shown on the title's hover again; its ink left to .item-act's, which is the body's.
-    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../styles.css"), "utf8");
+    const css = readStyles();
     const rules = [...css.matchAll(/([^{}]*\.sb-space-more[^{}]*)\{([^}]*)\}/g)].map((m) => ({ selector: m[1]!.trim(), body: m[2]! }));
     expect(rules.length).toBeGreaterThan(0);
     for (const r of rules) expect(r.body).not.toMatch(/opacity:\s*0|visibility:\s*hidden|display:\s*none/);

@@ -420,7 +420,7 @@ export const chipTitle = (fullName: string, kind: AgentKind, level: string | nul
   `${fullName} through ${AGENT_META[kind].label}${level ? ` · ${level} effort` : ""}${fast ? " · fast mode" : ""}`;
 
 // The levels a model takes, and their names, are `@realm/view`'s, so Realm Mobile offers the same ones.
-export { effortOptions, formatEffort, type EffortOptions } from "@realm/view";
+export { effortInForce, effortOptions, formatEffort, type EffortOptions } from "@realm/view";
 
 /** The effort control as the picker draws it: the levels, what the session asked for (null for the
  *  model's own default), and the default by name where it is known. */

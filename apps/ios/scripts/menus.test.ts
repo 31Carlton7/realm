@@ -109,12 +109,13 @@ describe("Realm's menu", () => {
   const panel = menu.slice(menu.indexOf("struct RealmMenuPanel"), menu.indexOf("struct MenuColumn"));
 
   it("stands on the solid surface, with no glass or material behind it", () => {
-    expect(panel).toContain(".background(Fill.card, in: shape)");
+    expect(panel).toContain(".background(Fill.floating, in: shape)");
     expect(menu).not.toMatch(/Material|glassEffect|\.blur\(|UIVisualEffectView|UIBlurEffect/);
   });
 
-  it("floats over what opened it, with the shared lift under its own deeper shadow", () => {
-    expect(panel).toMatch(/\.shadow\(color: \.black\.opacity\(0\.1\), radius: 24, y: 10\)\s*\.floatingLift\(\)/);
+  it("floats over what opened it with the shared lift", () => {
+    expect(panel).toContain(".floatingLift()");
+    expect(panel).not.toContain(".shadow(");
   });
 
   it("draws the chosen row's check in the row's own ink, not the accent", () => {

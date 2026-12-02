@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { AGENT_CURSOR, AGENT_CURSOR_FORMS, AGENT_CURSOR_PALETTE, AGENT_MOTION, CURSOR_FORM_FOR_CSS, CursorSlots, cursorColour, cursorIdentity, FRAME_LABEL_JS, type CursorFormName } from "./agent-cursor";
 import { LINGER_MS } from "./computer-driving";
+import { readStyles, readTokens } from "../renderer/src/test-utils/read-styles";
 
 /** The page's own line-writer, evaluated here and never in the module: the renderer imports this
  *  module too, and its CSP (`script-src 'self'`) refuses `new Function`, which blanked the app. */
@@ -25,8 +26,8 @@ function repoFile(rel: string): string {
   for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
   throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
 }
-const tokensCss = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
-const stylesCss = readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8");
+const tokensCss = readTokens();
+const stylesCss = readStyles();
 
 describe("the agent cursor's number table", () => {
   /* Realm now has two indicators that coalesce a burst of agent acts into one continuous showing:

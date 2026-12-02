@@ -151,12 +151,12 @@ struct ToastView: View {
                     .touchTarget()
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, Spacing.twenty)
             // Undo's own 44 points stand in for the height the words are padded to.
             .padding(.vertical, toast.undo == nil ? 12 : 0)
-            .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
+            .background(Fill.floating, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
             .floatingLift()
-            .padding(.horizontal, 24)
+            .padding(.horizontal, Spacing.twentyFour)
             .padding(.top, 8)
             .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             .task(id: toast.id) {

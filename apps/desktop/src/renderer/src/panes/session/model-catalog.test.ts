@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AGENT_NOTES, AGENT_SETUP_COMMANDS, DEFAULT_MODEL_LABEL, MODEL_NOTES, acpSessionConfig, canonicalModelKey, type ModelInfo } from "@realm/contracts";
 import {
-  agentRowHint, billingLead, chipLabel, effortCurrent, effortOptions, fastModeAvailability, fastModeHint, fastModeShown, fastModeTip, fastModeTitle, filterRows, flatten, groupRows, holdRows,
+  agentRowHint, billingLead, chipLabel, effortCurrent, effortInForce, effortOptions, fastModeAvailability, fastModeHint, fastModeShown, fastModeTip, fastModeTitle, filterRows, flatten, groupRows, holdRows,
   modelAbout, modelLabel, modelRows, usableModel, type FastMode, type ModelRow,
 } from "./model-catalog";
 import type { AgentProbe } from "../../state/store";
@@ -446,6 +446,36 @@ describe("effortOptions", () => {
     expect(ids(ask({ info: entry(["high", "medium", "low", "minimal"]) }))).toEqual(["low", "medium", "high"]);
     expect(ids(ask({ info: entry([]) }))).toEqual(["low", "medium", "high", "xhigh", "max"]);
     expect(ask({ info: entry(["low", "medium"]) }).defaultId).toBeNull(); // no `high` here to default to
+  });
+
+  it("puts Ultra on the end of Claude's levels only while the session's handshake says its model can run it", () => {
+    const five = ["low", "medium", "high", "xhigh", "max"];
+    expect(ids(ask({ init: { ultracodeAvailable: true } }))).toEqual([...five, "ultra"]);
+    expect(ask({ init: { ultracodeAvailable: true } }).levels.at(-1)).toEqual({ id: "ultra", label: "Ultra" });
+    expect(ask({ init: { ultracodeAvailable: true } }).defaultId).toBe("high");
+    // After the model's own levels, whatever they are.
+    expect(ids(ask({ model: "claude-sonnet-5", remembered: { "claude:claude-sonnet-5": ["low", "medium", "high"] }, init: { ultracodeAvailable: true } })))
+      .toEqual(["low", "medium", "high", "ultra"]);
+    // THE MUTANT: offer it regardless. A "no", and no answer at all, both leave the levels as they were.
+    for (const init of [{ ultracodeAvailable: false }, { model: "claude-opus-5-5" }, null, undefined]) expect(ask({ init })).toEqual(ask());
+    expect(ids(ask())).toEqual(five);
+    // Claude's answer is Claude's: Codex's Ultra comes from its catalog and nowhere else.
+    const codex = probe("codex", [{ id: "gpt-6-luna", label: "GPT-6 Luna", efforts: five, defaultEffort: "medium" }]);
+    expect(ids(ask({ kind: "codex", model: "gpt-6-luna", agentProbe: [codex], init: { ultracodeAvailable: true } }))).toEqual(five);
+  });
+
+  it("shows a Claude session's Ultra as Ultra only while Claude Code says it is applied, and as Max until then", () => {
+    expect(effortInForce("claude", "ultra", { ultracodeAvailable: true, ultracodeApplied: true })).toBe("ultra");
+    // Asked for, and not applied: the model cannot run it, or nothing has answered yet.
+    expect(effortInForce("claude", "ultra", { ultracodeAvailable: false, ultracodeApplied: false })).toBe("max");
+    expect(effortInForce("claude", "ultra", { ultracodeAvailable: true, ultracodeApplied: false })).toBe("max");
+    expect(effortInForce("claude", "ultra", { ultracodeAvailable: true })).toBe("max");
+    expect(effortInForce("claude", "ultra", null)).toBe("max");
+    // Every other level is the level asked for, and ultracode applied does not make one Ultra.
+    expect(effortInForce("claude", "xhigh", { ultracodeAvailable: true, ultracodeApplied: true })).toBe("xhigh");
+    expect(effortInForce("claude", null, { ultracodeAvailable: true, ultracodeApplied: true })).toBeNull();
+    // Codex's Ultra is a level of its own.
+    expect(effortInForce("codex", "ultra", null)).toBe("ultra");
   });
 
   it("takes Codex's levels and default from the model's own catalog row, the default row's from the marked model", () => {

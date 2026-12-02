@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { readStyles } from "../../test-utils/read-styles";
 
 /**
  * Every class name these components use must resolve to a rule in `styles.css`.
@@ -18,7 +19,7 @@ import { join } from "node:path";
  * worth doing, and not something to do in the same change that needed the guard.
  */
 const ROOT = join(__dirname, "..", "..");
-const CSS = readFileSync(join(ROOT, "styles.css"), "utf8");
+const CSS = readStyles();
 const DEFINED = new Set([...CSS.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]!));
 
 /** Components whose class names are checked. Add a file here when you add a panel. */

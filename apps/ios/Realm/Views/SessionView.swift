@@ -49,7 +49,7 @@ struct SessionView: View {
         // A teammate's chat is headed by the teammate, and its replies are the teammate's.
         let teammate = model.work.teammate(chat: sessionId)
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: Spacing.twenty) {
                 if drawn.count < items.count, let first = drawn.first {
                     // A quiet line, as ChatGPT says its earlier messages: the reading below it is the point.
                     Button {
@@ -79,7 +79,7 @@ struct SessionView: View {
                 }
                 let replies = TranscriptLayout.replyStarts(Array(drawn))
                 ForEach(drawn) { item in
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: Spacing.eight) {
                         if replies.contains(item.id), let teammate {
                             TeammateSpeaker(teammate: teammate)
                         } else if replies.contains(item.id), let row {
@@ -315,9 +315,9 @@ private struct SessionTitle: View {
     let subtitle: String
 
     var body: some View {
-        VStack(spacing: 1) {
+        VStack(spacing: Spacing.two) {
             Text(title)
-                .font(.headline)
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
             Text(subtitle)
                 .font(.caption)
@@ -417,7 +417,7 @@ private struct SessionPill: View {
                         trying = false
                     }
                 } label: {
-                    HStack(spacing: 7) {
+                    HStack(spacing: Spacing.eight) {
                         if trying || away == .connecting {
                             ProgressView().controlSize(.small)
                         } else {
@@ -430,14 +430,14 @@ private struct SessionPill: View {
                             .foregroundStyle(Palette.ink)
                             .multilineTextAlignment(.center)
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, Spacing.sixteen)
                     // As tall as its words: at the accessibility sizes they take two lines rather
                     // than lose the Retry at their end.
                     .padding(.vertical, 6)
                     .frame(minHeight: 40)
                 }
                 .buttonStyle(.plain)
-                .background(Fill.card, in: Capsule())
+                .background(Fill.floating, in: Capsule())
                 .floatingLift()
                 .disabled(trying || away == .connecting)
                 .accessibilityHint("Tries to reach your Mac again")
@@ -448,12 +448,12 @@ private struct SessionPill: View {
             if showsLatest {
                 Button(action: toLatest) {
                     Image(systemName: "arrow.down")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(Palette.ink)
                         .frame(width: 40, height: 40)
                 }
                 .buttonStyle(.plain)
-                .background(Fill.card, in: Circle())
+                .background(Fill.floating, in: Circle())
                 .floatingLift()
                 .accessibilityLabel("Latest")
                 .accessibilityHint("Scrolls to the newest message")
@@ -512,7 +512,7 @@ private struct SessionFoot: View {
         let delegated = !(model.work.subagents[sessionId] ?? []).isEmpty
         // The pill rides in the bar rather than over the transcript, so the newest row is never under it.
         let pill = showsLatest || !model.shownLinkStatus.isConnected
-        VStack(spacing: 10) {
+        VStack(spacing: Spacing.eight) {
             if pill {
                 SessionPill(showsLatest: showsLatest, toLatest: toLatest)
                     .transition(.opacity)
