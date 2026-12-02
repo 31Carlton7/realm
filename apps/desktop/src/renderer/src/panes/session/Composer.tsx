@@ -7,6 +7,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type C
 import { Menu, type MenuItem } from "../../components/Menu";
 import { SpaceIcon } from "../../components/SpaceIcon";
 import { Spinner } from "../../components/Spinner";
+import { ScrollFades } from "../../components/ScrollFades";
 import { useFileDrop } from "../../components/use-file-drop";
 import { useItemDrop } from "../../components/use-item-drop";
 import type { AgentProbe, DraftTab, PickedAttachment, SessionOptions, SubmitKey } from "../../state/store";
@@ -76,7 +77,7 @@ export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, i
   tint?: string; items: MenuItem[]; warning?: boolean;
   /** The chevron. Off for a control whose mark already says what it opens onto — see the permission
    *  control, which is a glyph and a word the way Codex's is. */
-  caret?: boolean; placement?: "up" | "down";
+  caret?: boolean | ReactNode; placement?: "up" | "down";
   /** No items YET, with an answer on its way that may bring some: the label keeps its place unseen,
    *  so the chip never draws one shape and then the other. */
   pending?: boolean }) {
@@ -99,7 +100,7 @@ export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, i
         data-warning={warning || undefined} onClick={() => setOpen((v) => !v)}>
         {glyph}
         <span className="chip-label">{label}</span>
-        {caret && <Icon name="chevronDown" size={12} className="chip-caret" />}
+        {caret === true ? <Icon name="chevronDown" size={12} className="chip-caret" /> : caret}
       </button>
       {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement={placement} label={ariaLabel} />}
     </>
@@ -1329,7 +1330,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       run={{ model: session.model, effort: session.effort, fastMode: session.fastMode, turn: queueTurn, modelName: (m) => sessionModelLabel(kind, m, agentProbe) }} />
   );
 
-  return (
+  const firstSessionScroll = useRef<HTMLDivElement>(null);
+  const dock = (
     <div className="composer-dock" data-layout={compact || onboardingReady ? undefined : "lifted"}>
       {onboardingReady && (
         <div className="hero-greeting onboarding-ready" data-yield={greetingYields || undefined}>
@@ -1590,9 +1592,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                 — the red wash it used to sit on read as a second warning about one setting. */}
             {canSetPermissionMode && !compact && (
               <ChipMenu ariaLabel="Permission mode" warning={permission === "bypassPermissions"}
-                icon={onboardingReady && !inReadOnly && permission === "default"
+                icon={onboardingReady
                   ? <OnboardingIcon name="SecurityCheck" size={14} /> : permissionIcon(permission)}
-                iconSize={14} caret={onboardingReady}
+                iconSize={14} caret={onboardingReady && <OnboardingIcon name="ArrowDown01" size={12} className="chip-caret" />}
                 title={inReadOnly ? `${MODE_LABEL[mode]} is read-only — this is what returning to Build will restore`
                   : `Permission mode: ${permissionLabel(permission)}`}
                 label={<PermissionWords id={permission} />} items={permissionItems} />
@@ -1674,7 +1676,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
           the hero→docked move — one transform on the dock (§6: 320ms) — carries it untouched. */}
       {onboardingReady ? (
         <div className="composer-understrip">
-          <OnboardingIcon name="Laptop" size={14} />This Mac<span>·</span>{spaceName}
+          <OnboardingIcon name="Laptop" size={14} />This Mac<span>·</span><span className="onboarding-space-title">{spaceName}</span>
         </div>
       ) : !compact && (
       <div className="composer-understrip">
@@ -1694,6 +1696,12 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       </div>
       )}
 
+    </div>
+  );
+  return (
+    <div className={onboardingReady ? "composer-position onboarding-first-session" : "composer-position"} ref={firstSessionScroll}>
+      {onboardingReady && <ScrollFades scroller={firstSessionScroll} />}
+      {dock}
     </div>
   );
 }
