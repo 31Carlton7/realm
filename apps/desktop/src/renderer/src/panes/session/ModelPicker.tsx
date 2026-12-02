@@ -175,7 +175,7 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
         title={chipTitle(fullName, kind, level, bolt)}
         aria-haspopup="dialog" aria-expanded={open}
         onClick={() => setOpen((v) => !v)}>
-        {showAgentName && model === null && !ran ? <><OnboardingAgentMark kind={kind} />{kind === "claude" ? "Claude Code" : AGENT_META[kind].label}</> : <>
+        {showAgentName && model === null && !ran ? <><OnboardingAgentMark kind={kind} size={14} />{kind === "claude" ? "Claude Code" : AGENT_META[kind].label}</> : <>
           <ModelChipText kind={kind} label={label} level={level} fast={bolt} />
           <Icon name="chevronDown" size={12} className="chip-caret" />
         </>}
