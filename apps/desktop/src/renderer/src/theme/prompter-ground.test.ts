@@ -33,7 +33,18 @@ const prompter = { dark: (v: number) => at(dark, v), light: (v: number) => at(li
 const slider = Array.from({ length: PANE_ALPHA_RANGE.max - PANE_ALPHA_RANGE.min + 1 }, (_, i) => PANE_ALPHA_RANGE.min + i);
 const faces = ["dark", "light"] as const;
 
-describe("the prompter's fill follows Pane translucency", () => {
+it("uses the approved Canvas fill for the plain lifted prompter", () => {
+  const canvas = "color-mix(in srgb, var(--canvas) 96%, transparent)";
+  expect(tokensCss).toContain(`--prompter-fill: ${canvas};`);
+  expect(tokensCss).toContain(`--prompter-fill: linear-gradient(var(--fill-1), var(--fill-1)), ${canvas};`);
+  expect(stylesCss).toContain(
+    ':root:not([data-glass], [data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] {\n  --composer-surface: var(--prompter-fill);',
+  );
+  expect(stylesCss).toMatch(/\.composer\[data-mode="build"\]:not\(\[data-dropping\]\) \{\s*background: var\(--composer-surface\);/);
+  expect(stylesCss).toMatch(/\.composer-status \{[^}]*background: var\(--composer-surface\);/);
+});
+
+describe("the Match pane prompter fill follows Pane translucency", () => {
   it("has no floor: it runs on down with the pane to slider 0, and the card and its tabs wear it", () => {
     // THE mutants: a floor put back (the card a solid slab over the window material at 0), or a rule
     // back on the opaque `--prompter-ground` / `--page`.

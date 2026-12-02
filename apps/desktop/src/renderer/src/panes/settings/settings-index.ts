@@ -144,6 +144,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "contrast", tab: "appearance", label: "Contrast", terms: "ink text legibility readability" },
   { id: "sidebar-translucency", tab: "appearance", label: "Sidebar translucency", terms: "transparency transparent vibrancy material opacity window" },
   { id: "pane-translucency", tab: "appearance", label: "Pane translucency", terms: "transparency transparent vibrancy material opacity window" },
+  { id: "prompter-ground", tab: "appearance", label: "Prompter on plain panes", terms: "composer canvas fill opacity transparency translucency match pane" },
   { id: "your-messages", tab: "appearance", label: "Your messages", terms: "bubble chat transparency see-through theme colour color solid" },
   { id: "prompter-over-picture", tab: "appearance", label: "Prompter over a picture", terms: "composer background blur clear transparency see-through" },
   { id: "look", tab: "appearance", label: "Controls", terms: "glass liquid plain material prompter composer picker switch toggle segmented transparency blur refraction" },

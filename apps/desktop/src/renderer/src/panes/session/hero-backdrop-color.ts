@@ -104,15 +104,15 @@ const cache = new Map<string, Screened>();
 
 /** Where an image `iw`×`ih` lands to cover a `w`×`h` box, top to bottom edge: centred across, and
  *  from the top, so the sky's upper edge stays in the window as it narrows. */
-export function coverFit(w: number, h: number, iw: number, ih: number): Rect {
+export function coverFit(w: number, h: number, iw: number, ih: number, centered = false): Rect {
   const scale = Math.max(w / iw, h / ih);
-  return { x: (w - iw * scale) / 2, y: 0, w: iw * scale, h: ih * scale };
+  return { x: (w - iw * scale) / 2, y: centered ? (h - ih * scale) / 2 : 0, w: iw * scale, h: ih * scale };
 }
 
 /** The image screened at `w`×`h` device px, cover-fit: worked out the first time and kept after. */
-export async function screened(pic: Picture, look: ColorLook, w: number, h: number): Promise<Screened & { cached: boolean }> {
+export async function screened(pic: Picture, look: ColorLook, w: number, h: number, centered = false): Promise<Screened & { cached: boolean }> {
   const cols = Math.ceil(w / look.cell), rows = Math.ceil(h / look.cell);
-  const key = `${pic.key}|${look.cell}|${look.depth}|${cols}x${rows}`;
+  const key = `${pic.key}|${look.cell}|${look.depth}|${cols}x${rows}|${centered}`;
   const hit = cache.get(key);
   if (hit) return { ...hit, cached: true };
   const img = new Image();
@@ -123,7 +123,7 @@ export async function screened(pic: Picture, look: ColorLook, w: number, h: numb
   bitmap.width = cols;
   bitmap.height = rows;
   const g = bitmap.getContext("2d", { willReadFrequently: true })!;
-  const fit = coverFit(cols, rows, img.naturalWidth, img.naturalHeight);
+  const fit = coverFit(cols, rows, img.naturalWidth, img.naturalHeight, centered);
   g.imageSmoothingQuality = "high";
   g.drawImage(img, fit.x, fit.y, fit.w, fit.h);
   const data = g.getImageData(0, 0, cols, rows);
@@ -231,7 +231,7 @@ export function guard(runs: TextRun[], under: (rect: Rect, hushes: Hush[]) => Ui
 export async function paintColorBackdrop(canvas: HTMLCanvasElement, w: number, h: number, look: ColorLook, pic: Picture,
   dpr: number, ground: Rgb, texts: () => TextRun[], stale: () => boolean): Promise<ColorRender | null> {
   if (!w || !h) return null;
-  const art = await screened(pic, look, w, h);
+  const art = await screened(pic, look, w, h, true);
   if (stale()) return null;
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   const start = performance.now();

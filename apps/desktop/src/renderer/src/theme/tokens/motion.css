@@ -10,6 +10,8 @@
   --dur-move: 320ms;
   --dur-land: 360ms;
   --dur-prompt-in: 50ms;
+  --dur-greeting: 200ms;
+  --dur-wallpaper: 420ms;
   --stagger: 40ms;
   --loop-work: 960ms;
   --wait-show: 400ms;

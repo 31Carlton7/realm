@@ -182,18 +182,64 @@ function SessionRefRow({ refs, onRemove }: { refs: readonly SessionRef[]; onRemo
   );
 }
 
-function AttachmentRow({ kind, attachments, onRemove }: { kind: AgentKind; attachments: PickedAttachment[]; onRemove: (path: string) => void }) {
-  if (attachments.length === 0) return null;
+function AttachmentRow({ kind, attachments, onRemove, lifted }: {
+  kind: AgentKind; attachments: PickedAttachment[]; onRemove: (path: string) => void; lifted: boolean;
+}) {
+  const row = useRef<HTMLUListElement>(null);
+  const disclosure = useRef<HTMLLIElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [shown, setShown] = useState(attachments.length);
+  const hidden = Math.max(0, attachments.length - shown);
+
+  useLayoutEffect(() => {
+    const list = row.current;
+    const more = disclosure.current;
+    if (!list || !more || typeof ResizeObserver === "undefined") return;
+    const chips = [...list.children].filter((chip) => chip !== more);
+    const measure = () => {
+      const { columnGap, paddingLeft, paddingRight } = getComputedStyle(list);
+      const gap = parseFloat(columnGap);
+      const available = list.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+      if (available <= 0) return;
+      const widths = chips.map((chip) => chip.getBoundingClientRect().width);
+      if (widths.reduce((sum, width) => sum + width, 0) + gap * (chips.length - 1) <= available) {
+        setShown(chips.length);
+        return;
+      }
+      let used = more.getBoundingClientRect().width;
+      const firstHidden = widths.findIndex((width) => {
+        used += width + gap;
+        return used > available;
+      });
+      setShown(firstHidden === -1 ? chips.length : firstHidden);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    observer.observe(more);
+    for (const chip of chips) observer.observe(chip);
+    measure();
+    return () => observer.disconnect();
+  }, [attachments, lifted]);
+
   return (
     <>
-      <ul className="composer-attachments" aria-label="Attachments">
-        {attachments.map((a) => (
-          <li key={a.path} className="composer-attach-item">
+      <ul ref={row} className="composer-attachments" data-chips={lifted || undefined} data-expanded={expanded || undefined} aria-label="Attachments">
+        {attachments.map((a, index) => (
+          <li key={a.path} className="composer-attach-item" data-overflow={lifted && !expanded && index >= shown || undefined}>
             <AttachmentTile path={a.path} mime={a.mime} name={a.name} disposition={attachmentDisposition(kind, a.mime)}
               detail={`${isDirectoryMime(a.mime) ? "Folder" : formatAttachmentSize(a.size)} · ${attachmentNote(kind, a.mime)}`}
-              onRemove={() => onRemove(a.path)} siblings={attachments} layout="card" size={isDirectoryMime(a.mime) ? undefined : a.size} />
+              onRemove={() => onRemove(a.path)} siblings={attachments} layout={lifted ? "chip" : "card"} size={isDirectoryMime(a.mime) ? undefined : a.size} />
           </li>
         ))}
+        {lifted && (
+          <li ref={disclosure} className="attachment-disclosure" data-overflow={hidden === 0 || undefined}>
+            <button type="button" className="attachment-chip attachment-chip-more" aria-expanded={expanded}
+              aria-label={expanded ? "Show fewer attachments" : `Show ${hidden} more attachments`}
+              onClick={() => setExpanded(!expanded)}>
+              {expanded ? "Show less" : `+${hidden}`}
+            </button>
+          </li>
+        )}
       </ul>
       {attachmentSummary(kind, attachments).map((row) => (
         <p key={row.disposition} className="composer-attach-note" data-disposition={row.disposition}>
@@ -1323,6 +1369,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
      model picker reports its own side, open or not. */
   const greetingYields = (pickerAbove && (slashOpen || mentionOpen || skillPickerOpen || subAgentOpen)) || modelPickerAbove;
 
+  const lifted = !compact && !onboardingReady;
   const queue = (
     <ComposerQueue kind={kind} queued={queued} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS} pendingMove={pendingMove}
       deferredPillHost={waitingGroups.length > 0 ? deferredPillHost : null}
@@ -1330,7 +1377,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   );
 
   return (
-    <div className="composer-dock" data-layout={compact || onboardingReady ? undefined : "lifted"}>
+    <div className="composer-dock" data-layout={lifted ? "lifted" : undefined}>
       {onboardingReady && (
         <div className="hero-greeting onboarding-ready" data-yield={greetingYields || undefined}>
           <img src={realmMark} alt="" width={44} style={{ height: 53 }} draggable={false} />
@@ -1399,7 +1446,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         {glass && <PrompterGlass />}
         {compact && <LimitRow limits={planLimits} />}
         {compact && queue}
-        <AttachmentRow kind={kind} attachments={attachments} onRemove={onRemoveAttachment} />
+        {attachments.length > 0 && <AttachmentRow kind={kind} attachments={attachments} onRemove={onRemoveAttachment} lifted={lifted} />}
         <DraftTabRow tabs={tabs} onRemove={onRemoveTab ?? (() => {})} />
         <SessionRefRow refs={sessionRefs} onRemove={onRemoveSessionRef ?? (() => {})} />
         {/* A mention whose skill vanished after typing (W4): warning tone, same row language as the
@@ -1571,7 +1618,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
               connectors={connectors} onOpened={() => onConnectorsOpened?.()}
               onManageConnections={() => onManageConnections?.()}
               modeRows={modeRows} resultsRows={resultsRows} btnRef={plusRef} compact={compact}
-              addIcon={onboardingReady ? <OnboardingIcon name="Add01" /> : undefined} />}
+              addIcon={!compact || onboardingReady ? <OnboardingIcon name="Add01" /> : undefined} />}
             {/* Left group order (prompter rework): "+" · permission · mode · branch. The permission
                 and mode chips sit against the attach button; the git chip trails them. */}
             {/* In Plan and in Ask the permission mode is not in effect — Claude's `plan` replaces it
@@ -1635,7 +1682,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                 harness's mark, so nothing a harness chip said is lost. */}
             {!bare && <ModelPicker kind={kind} model={session.model} agentProbe={agentProbe} ran={ran} effort={effort} rows={rows} info={modelInfo}
               onToggleFavorite={onToggleModelFavorite}
-              onPick={onPickModel} fast={fast} eggs={eggs} account={account} onPlace={setModelPickerAbove} showAgentName={onboardingReady}
+              onPick={onPickModel} fast={fast} eggs={eggs} account={account} onPlace={setModelPickerAbove} showAgentName={onboardingReady} lifted={lifted}
               switchAgent={handsOver && onSwitchAgent ? { busy: status === "running" || status === "waiting_permission", onSwitch: onSwitchAgent } : undefined} />}
             {dictation && !onboardingReady && (
               <button type="button" className="icon-btn composer-attach composer-dictate" aria-pressed={dictate.live !== null}
@@ -1663,15 +1710,17 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                 : "Send (⌘↵)"}
               disabled={!running && (!!onboardingInstall || (!draft.trim() && !deliverable))}
               onClick={() => (running ? onStop() : send())}>
-              {onboardingReady ? <OnboardingIcon name="ArrowUp02" className="send-icon" />
+              {!compact || onboardingReady ? <OnboardingIcon name="ArrowUp02" className="send-icon" />
                 : <Icon name="arrowUp" size={16} className="send-icon" />}
-              <Icon name="stop" size={14} className="stop-icon" />
+              {compact || onboardingReady ? <Icon name="stop" size={14} className="stop-icon" />
+                : <svg className="stop-icon" width={10} height={10} viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
+                  <rect width={10} height={10} rx={2} />
+                </svg>}
             </button>
           </div>
         </div>
       </div>
-      {/* Under-strip (Plan 12 W1): where this session runs. In normal flow inside .composer-dock so
-          the hero→docked move — one transform on the dock (§6: 320ms) — carries it untouched. */}
+
       {onboardingReady ? (
         <div className="composer-understrip">
           <OnboardingIcon name="Laptop" size={14} />This Mac<span>·</span>{spaceName}
@@ -1689,6 +1738,12 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         <ChipMenu ariaLabel="Workspace" icon={envIcon} iconSize={14} label={envLabel} items={envItems} pending={workspacePending}
           title={`Workspace: ${envLabel}${gitInfo && currentEnv?.kind !== "worktree" ? ` on ${gitInfo.branch}` : ""}${canSwitchAgent || movable ? "" : " — a session's checkout can only change before its first message"}`} />
         <div className="understrip-end">
+          {!hero && (draft.trim() || attachments.length > 0) && (
+            <span className="ghost-chip composer-target" data-static title={session.title}>
+              <OnboardingIcon name="BubbleChat" size={14} />
+              Sending to <b>{session.title}</b>
+            </span>
+          )}
           <SessionUsage usage={usage} contextWindow={contextWindow} />
         </div>
       </div>
