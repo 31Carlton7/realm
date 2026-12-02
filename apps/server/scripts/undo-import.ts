@@ -21,6 +21,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { openDatabase } from "../src/db/database";
+import { IMPORTED_SESSION_PREFIX } from "../src/import/service";
 import { EnvironmentsStore } from "../src/store/environments";
 import { ItemsStore } from "../src/store/items";
 import { SessionsStore } from "../src/store/sessions";
@@ -52,7 +53,10 @@ for (const r of rows) {
   sessions.delete(r.id);
 }
 // The install-once set has to go with them, or a re-import would skip every key it records.
-if (all) new SettingsStore(db).set("import.sources", []);
+if (all) {
+  new SettingsStore(db).set("import.sources", []);
+  db.prepare("DELETE FROM settings WHERE key GLOB ?").run(`${IMPORTED_SESSION_PREFIX}*`);
+}
 console.log(`deleted ${rows.length} imported session(s)`);
 
 /**

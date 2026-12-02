@@ -124,9 +124,21 @@ export class SessionsStore {
    *  column is small enough that reading it whole is cheaper than the round trips. Sessions with no
    *  provider id yet (created, never started) contribute nothing, which is right: they are not a
    *  record of any CLI conversation. */
-  providerSessionIds(): Set<string> {
-    const rows = this.db.prepare("SELECT provider_session_id AS id FROM sessions WHERE provider_session_id IS NOT NULL").all() as { id: string }[];
-    return new Set(rows.map((r) => r.id));
+  providerSessionIds(): Map<string, Set<string>> {
+    const rows = this.db.prepare("SELECT agent_kind, provider_session_id AS id FROM sessions WHERE provider_session_id IS NOT NULL")
+      .all() as { agent_kind: string; id: string }[];
+    const ids = new Map<string, Set<string>>();
+    for (const { agent_kind, id } of rows) {
+      const agentIds = ids.get(agent_kind) ?? new Set<string>();
+      agentIds.add(id);
+      ids.set(agent_kind, agentIds);
+    }
+    return ids;
+  }
+
+  hasProviderSession(agentKind: AgentKind, id: string): boolean {
+    return this.db.prepare("SELECT 1 FROM sessions WHERE agent_kind = ? AND provider_session_id = ? LIMIT 1")
+      .get(agentKind, id) !== undefined;
   }
   /**
    * `teammate` tags a teammate's home session, or a session a teammate's agent started. A child any

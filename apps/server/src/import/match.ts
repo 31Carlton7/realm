@@ -61,7 +61,7 @@ function walk(path: string): string[] {
  * Every result carries its evidence, so a match the user disagrees with can be seen to be wrong
  * rather than merely disliked — and re-pointed in the preview before anything is written.
  */
-export function matchSpace(cwd: string, world: MatchWorld): ImportMatch {
+export function matchSpace(cwd: string, world: MatchWorld, matchByName = true): ImportMatch {
   if (!cwd) return fallbackProfile("", world);
   const live = new Set(world.spaces.map((s) => s.id));
 
@@ -83,7 +83,7 @@ export function matchSpace(cwd: string, world: MatchWorld): ImportMatch {
     //    worktree checkouts conventionally sit in a sibling directory of that shape, and the branch
     //    checkouts under it are the same project by any honest reading.
     const name = basename(dir), key = norm(name);
-    if (key) {
+    if (matchByName && key) {
       const hit = uniqueBy(world.spaces, (s) => key === norm(s.name) || key === `${norm(s.name)}worktrees`);
       if (hit) return { spaceId: hit.id, fallbackProfileId: null, reason: "basename", evidence: `directory "${name}"` };
     }
