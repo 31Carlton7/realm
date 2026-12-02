@@ -1,9 +1,10 @@
+import { sessionEvent } from "@realm/contracts";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { EGG_RUN_LABELS, PLAN_RUN_LABEL, RUN_LABELS, runLabelFor } from "./run-label";
 import { stampLabel } from "./timestamps";
 import { Transcript } from "./Transcript";
-import type { Block, Transcript as TranscriptModel } from "./transcript-model";
+import { reduceAll, type Block, type Transcript as TranscriptModel } from "./transcript-model";
 
 afterEach(cleanup);
 
@@ -167,6 +168,18 @@ const model = (blocks: Block[], run: TranscriptModel["run"] = null): TranscriptM
   ({ blocks, run, pendingPermissions: [], usage: { costUsd: 0, inputTokens: 0, outputTokens: 0, numTurns: 0 }, init: null, feedback: {}, summary: null, promptHint: null });
 
 describe("what the transcript says about the run", () => {
+
+  it.each([[false, "Herded cats for 4s"], [true, "Plotted for 4s"]] as const)(
+    "keeps the exact settled label in a log without a pool version (eggs %s)",
+    (eggs, settled) => {
+      const transcript = reduceAll([
+        sessionEvent("status", { status: "running" }, NAMED_SEED),
+        sessionEvent("status", { status: "idle" }, NAMED_SEED + 4_000),
+      ]);
+      render(<Transcript transcript={transcript} eggs={eggs} sessionStatus="idle" onDecide={() => {}} />);
+      expect(screen.getByText(settled)).toBeTruthy();
+    },
+  );
 
   it("settles into the same verb, past tense, with how long it took", () => {
     const startedAt = 1_756_900_000_123;
