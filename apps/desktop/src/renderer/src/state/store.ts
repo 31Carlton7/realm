@@ -4118,7 +4118,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
      *  facts about one event, and two `set` calls for them is two notifications — a render of every
      *  subscribed pane — per event, per streaming session. */
     const setTranscript = (id: string, entry: TranscriptEntry, also?: Partial<AppState>) =>
-      set({ ...also, transcripts: { ...get().transcripts, [id]: entry } });
+      set({ ...also, transcripts: { ...get().transcripts, [id]: entry },
+        ...(get().onboardingSessionId === id && entry.t.blocks.length > 0 ? { onboardingSessionId: null } : {}) });
     const dropTranscript = (id: string) => { pendingDeltas.delete(id); tails.delete(id); const { [id]: _gone, ...rest } = get().transcripts; set({ transcripts: rest }); };
     /**
      * The end of a log as a first open draws it: the last screenful or so, starting on a prompt,
@@ -7124,7 +7125,6 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           }
           throw e;
         }
-        if (get().onboardingSessionId === id) set({ onboardingSessionId: null });
         // The quick chat's model is a throwaway choice, not the one the next session should start on.
         if (get().quickChat?.sessionId !== id) rememberSentOn(id);
         if (refs.length) set({ draftSessionRefs: { ...get().draftSessionRefs, [id]: [] } });

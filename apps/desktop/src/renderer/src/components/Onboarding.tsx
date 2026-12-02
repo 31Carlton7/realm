@@ -8,6 +8,7 @@ import { signInLive } from "./AccountSignIn";
 import { Spinner } from "./Spinner";
 import { useDissolve } from "./ScrollFades";
 import { SpaceIcon } from "./SpaceIcon";
+import { OnboardingArt } from "./OnboardingArt";
 import { OnboardingExtras } from "./OnboardingExtras";
 import type { ThemePref } from "../theme/useTheme";
 import welcomeArt from "../assets/onboarding/welcome.jpg";
@@ -72,6 +73,21 @@ const SETUP_STEPS = [
 const STEP_ART = [welcomeArt, agentArt, spaceArt, extrasArt, extrasArt];
 const THEME_CHOICES = { system: "System", light: "Light", dark: "Dark" } as const;
 
+export function OnboardingProgress({ step = SETUP_STEPS.length - 1 }: { step?: number }) {
+  return (
+    <>
+      <p className="onboarding-sidebar-label">Setup</p>
+      <ol className="onboarding-progress" aria-label="Setup progress">
+        {SETUP_STEPS.map(({ label, icon }, i) => (
+          <li key={label} aria-current={i === step ? "step" : undefined} data-complete={i < step || undefined}>
+            <Icon name={i < step ? "check" : icon} size={14} /><span>{label}</span>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
 export function Onboarding() {
   const agentProbe = useApp((s) => s.agentProbe);
   const agentsProbed = useApp((s) => s.agentsProbed);
@@ -104,7 +120,6 @@ export function Onboarding() {
     for (const src of [agentArt, spaceArt, extrasArt, readyArt]) {
       const image = new Image();
       image.src = src;
-      // A CSS background swap can paint the bare canvas while the next image decodes.
       void image.decode?.().catch(() => {});
     }
   }, []);
@@ -162,20 +177,21 @@ export function Onboarding() {
             <span className="onboarding-space-tile" style={{ background: color }}><SpaceIcon icon={icon} /></span><strong>{spaceName}</strong>
           </> : <><img src={markUrl} width={17} height={20} alt="" /><strong>Realm</strong></>}
         </div>
+        {step >= 3 && <div>
+          <p className="onboarding-sidebar-label">Sessions</p>
+          <div className="onboarding-sidebar-row"><Icon name="session" size={14} />No sessions yet</div>
+        </div>}
         {step >= 2 && <div className="onboarding-sidebar-agent">
-          <p>Default agent</p>
+          <p className="onboarding-sidebar-label">Default agent</p>
           <span><Icon name={AGENT_META[agent].icon} size={16} colored />{agentName}</span>
         </div>}
-        <p className="onboarding-sidebar-label">Setup</p>
-        <ol aria-label="Setup progress">
-          {SETUP_STEPS.map(({ label, icon }, i) => (
-            <li key={label} aria-current={i === step ? "step" : undefined}>
-              <Icon name={i < step ? "check" : icon} size={14} /><span>{label}</span>
-            </li>
-          ))}
-        </ol>
+        <OnboardingProgress step={step} />
+        {step >= 3 && <div className="onboarding-sidebar-row onboarding-sidebar-folder" title={folder ?? undefined}>
+          <Icon name="folder" size={14} /><span>{folder ?? "Realm folder"}</span>
+        </div>}
       </aside>
-      <div className="onboarding-stage" style={{ backgroundImage: `url("${STEP_ART[step]}")` }}>
+      <div className="onboarding-stage">
+        <OnboardingArt src={STEP_ART[step]!} />
         <div ref={scroller} className="onboarding-scroll">
           <form className="onboarding" data-step={page.label.toLowerCase()} aria-labelledby="onboarding-title"
             onSubmit={(e) => { e.preventDefault(); advance(); }}>

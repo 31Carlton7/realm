@@ -17,6 +17,7 @@ import { Composer } from "./Composer";
 import type { QueueActions } from "./ComposerQueue";
 import { useFileDrop } from "../../components/use-file-drop";
 import { InstallCard } from "./InstallCard";
+import { OnboardingArt } from "../../components/OnboardingArt";
 import { Transcript } from "./Transcript";
 import { TerminalDock } from "./TerminalDock";
 import { emptyTranscript } from "./transcript-model";
@@ -313,6 +314,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   // the composer reads it (`DraftedComposer`), so a keystroke re-renders the composer and not this.
   const setDraft = useApp((s) => s.setDraft);
   const onboardingSession = useApp((s) => s.onboardingSessionId === id);
+  const [firstRunSession] = useState(onboardingSession);
   /* `session` is not proven until the early return below, and a hook cannot move past it — hence the
      optional chain. The store refreshes this list when a session opens; the pane only reads it. */
   const sessionCommands = useApp((s) => s.sessionCommands[id] ?? EMPTY_COMMANDS);
@@ -729,7 +731,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       }),
     })),
   ];
-  const ready = onboardingSession && hero && session.lastEventSeq === 0 && status === "idle" && !peek;
+  const ready = onboardingSession && hero && !peek;
   const install = blocked && isBlocked(availability) ? (
     <InstallCard availability={availability} onRetry={reprobe}
       onOpenInTerminal={(command) => run(() => prefillTerminal(id, command))}
@@ -740,9 +742,9 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   ) : null;
   const body = (
     <div ref={setPane} className="session-pane" data-visible={visible || undefined} data-focused={focused || undefined} data-composer={hero ? "hero" : "docked"}
-      data-peek={peek || undefined} data-onboarding-ready={ready || undefined}
+      data-peek={peek || undefined} data-onboarding-ready={ready || undefined} data-first-run-session={firstRunSession || undefined}
       data-dropping={fileDrop.dropping || undefined} {...(peek ? {} : fileDrop.handlers)}>
-      {ready ? <div className="onboarding-ready-art" style={{ backgroundImage: `url("${readyArt}")` }} aria-hidden="true" />
+      {ready ? <OnboardingArt src={readyArt} ready />
         : !peek && <SessionBackdrop sessionId={id} hero={hero} shown={visible} />}
       <Transcript transcript={transcript} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
         saved={savedSeqs} onSave={onSaveTurn} reveal={promptFor} onRevealed={promptTaken} onEarlier={onEarlier}

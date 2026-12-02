@@ -23,12 +23,12 @@ try {
         const geometry = await page.eval(`(() => {
           const scroller = document.querySelector(".onboarding-scroll");
           const footer = document.querySelector(".onboarding-foot").getBoundingClientRect();
-          const scene = document.querySelector(".onboarding-stage");
+          const art = document.querySelector(".onboarding-stage .onboarding-art img");
           return {
             mode: document.documentElement.dataset.mode,
             clipped: scroller.scrollWidth > scroller.clientWidth + 1,
             footerInView: footer.bottom <= innerHeight,
-            fullBleed: getComputedStyle(scene).backgroundSize === "cover",
+            fullBleed: art.naturalWidth > 0 && getComputedStyle(art).objectFit === "cover",
             focused: document.activeElement?.getAttribute("aria-label"),
           };
         })()`);

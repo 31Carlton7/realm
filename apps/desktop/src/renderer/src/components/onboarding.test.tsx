@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { AGENT_META, SELECTABLE_AGENT_KINDS, SPACE_COLORS, allItems, platformCapabilities, type SessionImportProgress } from "@realm/contracts";
+import { AGENT_META, SELECTABLE_AGENT_KINDS, SPACE_COLORS, allItems, platformCapabilities, sessionEvent, type SessionImportProgress } from "@realm/contracts";
 import { AppShell, Main } from "../App";
 import { Onboarding } from "./Onboarding";
 import { StoreContext, SETTING_LAST_AGENT, createAppStore } from "../state/store";
@@ -194,6 +194,36 @@ describe("first-run onboarding", () => {
     const { container } = render(<StoreContext.Provider value={store}><AppShell /></StoreContext.Provider>);
     expect(container.querySelector(".app")).toHaveAttribute("data-first-run");
     expect(screen.getByText("Welcome to Realm")).toBeInTheDocument();
+  });
+
+  it("fills in the setup sidebar and keeps Ready until the first prompt reaches the transcript", async () => {
+    const api = fakeApi({ spaces: [], items: {}, agentProbe: [claudeReady] });
+    const store = createAppStore(api); await store.getState().boot();
+    const { container } = render(<StoreContext.Provider value={store}><AppShell /></StoreContext.Provider>);
+    const art = container.querySelector(".onboarding-art img");
+    expect(art).toHaveAttribute("src", expect.stringContaining("welcome"));
+    const setup = within(screen.getByRole("complementary", { name: "Setup" }));
+    expect(setup.queryByText("No sessions yet")).not.toBeInTheDocument();
+    toSpace();
+    expect(setup.getByText("Default agent")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: "Space name" }), { target: { value: "Northstar" } });
+    next();
+    expect(setup.getByText("Northstar")).toBeInTheDocument();
+    expect(setup.getByText("No sessions yet")).toBeInTheDocument();
+    expect(setup.getByText("Realm folder")).toBeInTheDocument();
+    next();
+    next();
+    await waitFor(() => expect(setupStep()).toHaveTextContent("Ready"));
+    expect(container.querySelector(".onboarding-ready-art img")).toBe(art);
+    expect(art).toHaveAttribute("src", expect.stringContaining("ready"));
+    const id = store.getState().onboardingSessionId!;
+    await waitFor(() => expect(store.getState().transcripts[id]).toBeDefined());
+    await act(() => store.getState().sendMessage(id, "First task"));
+    expect(setupStep()).toHaveTextContent("Ready");
+    act(() => store.getState().applySessionEvent({
+      sessionId: id, seq: 1, ephemeral: false, event: sessionEvent("user_message", { text: "First task", attachments: [] }),
+    }));
+    expect(screen.queryByRole("list", { name: "Setup progress" })).not.toBeInTheDocument();
   });
 
   it("focuses the name field and advances with Enter", async () => {

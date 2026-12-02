@@ -37,6 +37,7 @@ import { getTerminalHub } from "./panes/terminal-hub";
 import { getBrowserBridges } from "./panes/browser/browser-client";
 import { persistBrowserPages } from "./panes/browser/persist-pages";
 import { Onboarding } from "./components/Onboarding";
+import { OnboardingArtContext } from "./components/OnboardingArt";
 import { StoreContext, createAppStore, memoryRepoKey, useApp, useAppStore, whenBooted, type AppState } from "./state/store";
 import { drawnShare, panelPlace } from "./state/view-room";
 import { useStore, type StoreApi } from "zustand";
@@ -77,6 +78,8 @@ export function AppShell() {
   // everything that has to agree with it.
   const width = useApp((s) => s.sidebarWidth);
   const firstRun = useApp((s) => s.booted && s.onboardingPending);
+  const onboardingArtActive = useApp((s) => s.onboardingPending || s.onboardingSessionId !== null);
+  const onboardingArt = useMemo(() => onboardingArtActive ? { current: null as HTMLImageElement | null } : null, [onboardingArtActive]);
   return (
     <div className="app" data-sidebar-collapsed={collapsed || undefined} data-sidebar-folded={folded || undefined}
       data-sidebar-cut={cut || undefined} data-first-run={firstRun || undefined}
@@ -92,7 +95,10 @@ export function AppShell() {
       {/* App-level pages, over the workspace and never inside it — but inside the column the panes
           are in, so the page's box IS the panes' box: it cannot be a frame behind or ahead of them
           while the sidebar moves, which it was as a window-fixed layer with an inset of its own. */}
-      <main className="main"><Main /><PageOverlay /></main>
+      <main className="main">
+        <OnboardingArtContext.Provider value={onboardingArt}><Main /></OnboardingArtContext.Provider>
+        <PageOverlay />
+      </main>
       {/* After the panes: see WindowLead on why document order is what keeps its buttons clickable. */}
       {!firstRun && <WindowLead folded={folded} />}
       {!firstRun && <SidePaneToggle />}

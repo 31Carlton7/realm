@@ -33,10 +33,13 @@
 }
 .onboarding-sidebar {
   grid-area: sidebar;
+  display: flex;
+  flex-direction: column;
   color: var(--ink-2);
   overflow: auto;
   font-size: 13px;
 }
+.onboarding-sidebar > * { flex: none; }
 .onboarding-sidebar-title, .onboarding-sidebar-agent span {
   display: flex;
   align-items: center;
@@ -55,29 +58,47 @@
   border-radius: var(--r-ctl);
   color: white;
 }
-.onboarding-sidebar-label, .onboarding-sidebar-agent p { font-size: 12px; margin: 16px 8px 4px; }
-.onboarding-sidebar ol { padding: 0; margin: 0; list-style: none; }
-.onboarding-sidebar li {
+.onboarding-sidebar-label { color: var(--ink-2); font-size: 12px; margin: 16px 8px 4px; }
+.onboarding-progress { padding: 0; margin: 0; list-style: none; }
+.onboarding-progress li, .onboarding-sidebar-row {
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 30px;
   padding: 0 8px;
   border-radius: var(--r-ctl);
+  color: var(--ink-2);
 }
-.onboarding-sidebar [aria-current] { color: var(--ink); background: var(--fill-3); }
+.onboarding-progress li[aria-current] { color: var(--ink); background: var(--fill-3); }
+.onboarding-progress li[data-complete] > svg { color: var(--green); }
+.onboarding-sidebar-folder { margin-block-start: auto; padding-block-start: 12px; }
+.onboarding-sidebar-folder > svg { flex: none; }
+.onboarding-sidebar-folder > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onboarding-sidebar-progress { font-size: 13px; }
 .onboarding-stage {
   grid-area: scene;
+  position: relative;
   min-height: 0;
-  background-position: 55% center;
-  background-size: cover;
   background-color: var(--canvas);
   border-start-start-radius: var(--frame-r);
   border-start-end-radius: var(--frame-r);
   overflow: hidden;
 }
+.onboarding-art {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.onboarding-art > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 55% center;
+}
 .onboarding-scroll {
   box-sizing: border-box;
+  position: relative;
   height: 100%;
   overflow: auto;
   display: grid;
@@ -168,7 +189,8 @@
 .onboarding-extra p { margin: 2px 0 0; font-size: 12px; color: var(--ink-2); }
 .onboarding-extra button { flex: none; min-height: 40px; }
 body:has(.onboarding-sheet) .onboarding { visibility: hidden; }
-.sheet-backdrop:has(.onboarding-sheet) { padding-inline-start: min(18vw, 280px); }
+.sheet-backdrop:has(.onboarding-sheet) { padding-inline-start: min(18vw, 280px); animation: none; }
+.sheet.onboarding-sheet { animation: none; }
 .onboarding-pair-progress {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -201,14 +223,8 @@ body:has(.onboarding-sheet) .onboarding { visibility: hidden; }
 .session-pane[data-onboarding-ready] > .composer-dock {
   transform: translateY(max(calc(-45cqh + 50% + 12px), calc(100% - 100cqh + 72px)));
 }
-.onboarding-ready-art {
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-local-background);
-  background-position: 55% center;
-  background-size: cover;
-  pointer-events: none;
-}
+.onboarding-ready-art { z-index: var(--z-local-background); }
+.session-pane[data-first-run-session] .transcript-col > :nth-child(1 of .msg-user-row) { animation: none; }
 .session-pane .onboarding-ready {
   inset-inline: 0;
   margin-inline: auto;
