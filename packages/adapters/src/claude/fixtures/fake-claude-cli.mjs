@@ -18,7 +18,9 @@
  *
  * The flag layer starts from `--settings` — the SDK serialises `query()`'s inline `settings` into that
  * one argument as JSON — and `--effort`; `apply_flag_settings` merges into it the way the CLI's does
- * (null deletes a key). The turn's reply says what the layer holds — `effort <level>, fast <on|off>` —
+ * (null deletes a key, and a level sent without `ultracode` turns ultracode off). `get_settings` answers
+ * what is applied about ultracode as CLI 2.1.333 does: Haiku 4.5 cannot run it, and there the request
+ * is kept and nothing is applied. The turn's reply says what the layer holds — `effort <level>, fast <on|off>` —
  * so the transcript shows what a turn actually ran under. `fast_mode_state` on the result is `on`
  * only where the model's row says it can and the layer asked.
  *
@@ -86,8 +88,15 @@ function control(id, request) {
     case "set_permission_mode": answer(id, {}); return;
     case "apply_flag_settings":
       for (const [k, v] of Object.entries(request.settings ?? {})) { if (v === null) delete flags[k]; else flags[k] = v; }
+      if ("effortLevel" in (request.settings ?? {}) && !("ultracode" in request.settings)) delete flags.ultracode;
       answer(id, {});
       return;
+    case "get_settings": {
+      const ultracodeRequested = flags.ultracode === true, ultracodeAvailable = resolved(model) !== "claude-haiku-4-5";
+      answer(id, { effective: {}, sources: [], applied: { model: resolved(model), effort: flags.effortLevel ?? null,
+        ultracode: ultracodeRequested && ultracodeAvailable, ultracodeRequested, ultracodeAvailable } });
+      return;
+    }
     case "interrupt": answer(id, {}); return;
     case "mcp_status": answer(id, { mcpServers: [] }); return;
     default: refuse(id, `Unsupported control request subtype: ${request.subtype}`);
