@@ -57,7 +57,11 @@ export async function blockPicture(el: HTMLElement, ground: string, omit = ".ui-
   const w = Math.ceil(width), h = Math.ceil(height);
   const copy = inline(el, (e) => e.matches(".ui-diagram svg")) as HTMLElement;
   for (const gone of Array.from(copy.querySelectorAll(omit))) gone.remove();
-  Object.assign(copy.style, { margin: "0", background: ground, borderRadius: "16px", width: `${w}px`, height: `${h}px` });
+  const style = getComputedStyle(el);
+  Object.assign(copy.style, {
+    margin: "0", background: ground, borderRadius: style.getPropertyValue("--r-lg").trim(),
+    cornerShape: style.getPropertyValue("--corner-lg").trim(), width: `${w}px`, height: `${h}px`,
+  });
   const body = new XMLSerializer().serializeToString(copy);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><style>${await fontFaces()}</style>` +
     `<foreignObject x="0" y="0" width="${w}" height="${h}">${body}</foreignObject></svg>`;

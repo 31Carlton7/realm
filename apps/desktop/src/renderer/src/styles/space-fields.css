@@ -8,12 +8,12 @@
 .space-identity > .swatches { margin-top: 6px; }
 /* The GLYPH wears the space's colour, as the sidebar draws it; the tile under it is the quiet well
    the agent cards' marks sit in. A coloured tile would be decoration (design.md). */
-.space-tile { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-ctl); corner-shape: squircle;
+.space-tile { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   background: var(--rl-hover); color: var(--rl-text-bright); transition: background-color var(--dur-hover) ease; }
 .space-tile:hover { background: var(--rl-active); }
 .space-tile:is([data-pressed], :active:focus-visible) { background: var(--hover-2); }
 .space-tile[data-dropping] { background: var(--accent-tint); box-shadow: inset 0 0 0 1.5px var(--rl-accent); }
-.space-name { flex: 1; min-width: 0; height: 36px; padding: 0 11px; border-radius: var(--r-ctl); border: var(--hairline-w) solid var(--rl-line);
+.space-name { flex: 1; min-width: 0; height: 36px; padding: 0 11px; border-radius: var(--r-md); corner-shape: var(--corner-md); border: var(--hairline-w) solid var(--rl-line);
   background: var(--field); color: var(--rl-text-bright); font: inherit; font-size: 14px; outline: none; }
 .space-name::placeholder { color: var(--rl-text-faint); }
 .space-name:focus { box-shadow: var(--focus-ring-field); }
@@ -21,7 +21,7 @@
    drag is over it — a dashed box at rest is an empty state asking to be filled, and this one is
    optional. Under it, where the space works without one. */
 .space-optional { margin-left: 4px; color: var(--rl-text-faint); }
-.space-folder-control { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 34px; padding: 0 6px 0 0; border-radius: var(--r-ctl); corner-shape: squircle;
+.space-folder-control { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 34px; padding: 0 6px 0 0; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   outline: var(--hairline-w) dashed transparent; outline-offset: 2px; }
 .space-folder[data-dropping] .space-folder-control { outline-color: var(--rl-accent); background: var(--accent-tint); }
 .space-folder-control > .icon-btn { flex: none; }
@@ -49,7 +49,7 @@
 .new-space-row > select { min-width: 160px; }
 .new-space-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .new-space-note { font-size: 13px; color: var(--rl-text-dim); }
-.new-space-row .profile-add-row input, .new-space-memory { border-radius: var(--r-ctl); border: var(--hairline-w) solid var(--rl-line); background: var(--field);
+.new-space-row .profile-add-row input, .new-space-memory { border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--rl-line); background: var(--field);
   color: var(--rl-text-bright); font: inherit; outline: none; }
 .new-space-row .profile-add-row input { height: 30px; padding: 0 9px; }
 .new-space-memory { min-height: 64px; padding: 7px 9px; font-size: 14px; line-height: 20px; resize: vertical; }
@@ -74,9 +74,9 @@
 .onboarding-start { --btn-h: 36px; min-width: 112px; font-size: 14px; }
 /* Plan 9 W2 — BUI StatusPill: fully-round tint fill, full-strength colour text, and a leading dot
    on the coloured tones (atoms/StatusPill.tsx). Ready stays a bare label; muted stays neutral. */
-.status-pill { flex: none; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: var(--fw-medium); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-pill { flex: none; padding: 2px 8px; border-radius: var(--r-pill); corner-shape: round; font-size: 11px; font-weight: var(--fw-medium); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status-pill[data-tone="success"]::before, .status-pill[data-tone="warning"]::before {
-  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: var(--r-pill); corner-shape: round; background: currentColor; vertical-align: 1px; }
 .status-pill[data-tone="success"] { color: var(--green); background: var(--green-tint); }
 .status-pill[data-tone="ready"] { color: var(--rl-text-dim); background: none; padding-inline: 0; }
 .status-pill[data-tone="warning"] { color: var(--orange); background: var(--orange-tint); }
@@ -92,7 +92,7 @@ select { appearance: none; padding-right: 22px;
   background-repeat: no-repeat; background-position: right 6px center; }
 
 .agent-list { display: flex; flex-direction: column; gap: 4px; }
-.agent-choice { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-ctl); background: var(--rl-hover); text-align: left; }
+.agent-choice { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--rl-hover); text-align: left; }
 .agent-choice[data-selected] { background: var(--rl-active); box-shadow: inset 2px 0 0 var(--rl-accent); }
 .agent-error { font-size: 12px; color: var(--rl-danger); }
 .agent-hint-text { font-size: 11px; color: var(--rl-text-dim); } .agent-hint-text code { font: 11px var(--font-mono); }

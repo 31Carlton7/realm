@@ -25,7 +25,7 @@
   flex: 0 0 auto; overflow-y: hidden; scrollbar-width: none;
 }
 .documents-tab { --btn-h: 30px; display: flex; align-items: center; height: var(--btn-h); flex: 0 0 auto;
-  border-radius: calc(var(--btn-h) * var(--sq-ratio-ctl)); corner-shape: squircle;
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   --fill: transparent; background: var(--fill);
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, --sq-fill var(--dur-hover) ease; }
 .documents-tab:hover { --fill: var(--rl-hover); }
@@ -42,7 +42,7 @@
 .documents-tab-close:hover { opacity: 1; }
 /* Unsaved vs. needs-a-decision are different states and must not look alike: one resolves itself on
    the autosave tick, the other waits for the user. */
-.documents-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--rl-text-faint); flex: 0 0 auto; }
+.documents-dot { width: 5px; height: 5px; border-radius: var(--r-pill); corner-shape: round; background: var(--rl-text-faint); flex: 0 0 auto; }
 .documents-dot.conflict { background: var(--rl-warning); }
 .documents-new { flex: 0 0 auto; margin-left: 2px; }
 
@@ -56,7 +56,7 @@
 /* The name is a BUTTON, because it is the rename affordance: it has to invite a click on hover
    without looking like a control at rest. */
 .documents-name {
-  min-width: 0; max-width: 340px; padding: 2px 6px; margin-left: -6px; border-radius: var(--r-chip);
+  min-width: 0; max-width: 340px; padding: 2px 6px; margin-left: -6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
   font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
@@ -65,7 +65,7 @@
 .documents-name-ext { color: var(--rl-text-faint); }
 .documents-name-input {
   min-width: 0; flex: 0 1 340px; height: 24px; padding: 0 6px; margin-left: -6px;
-  border: none; border-radius: var(--r-chip); background: var(--field); color: var(--rl-text-bright);
+  border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--field); color: var(--rl-text-bright);
   font-size: 13px; font-weight: var(--fw-label); outline: none; box-shadow: 0 0 0 1px var(--rl-accent);
 }
 .documents-state { flex: none; }
@@ -73,9 +73,9 @@
 /* The view toggle sits at the far right of the head — a segmented control on the field fill, the
    same shape the rest of the app uses for a two-way choice. */
 .documents-modes { --seg-h: 30px; display: inline-flex; gap: 2px; flex: none; margin-left: auto; min-height: var(--seg-h); padding: var(--seg-pad);
-  border-radius: calc(var(--seg-h) * var(--sq-ratio-ctl)); corner-shape: var(--corner-ctl); background: var(--field); box-shadow: var(--shadow-hairline); }
+  border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--field); box-shadow: var(--shadow-hairline); }
 .documents-modes button {
-  padding: 3px 9px; border-radius: calc(var(--seg-h) * var(--sq-ratio-ctl) - var(--seg-pad)); corner-shape: var(--corner-ctl); font-size: 12px; color: var(--rl-text-dim);
+  padding: 3px 9px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: 12px; color: var(--rl-text-dim);
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
 .documents-modes button:hover { color: var(--rl-text-bright); }
@@ -132,7 +132,7 @@ span.documents-name:hover { background: none; }
    picker's own corner and shadow. */
 .documents-picker {
   position: absolute; z-index: 30; top: calc(100% + 4px); left: 12px; right: 12px; max-height: 60vh;
-  display: flex; flex-direction: column; overflow: hidden; padding: 4px; border-radius: var(--r-panel); background: var(--surface);
+  display: flex; flex-direction: column; overflow: hidden; padding: 4px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--surface);
   box-shadow: var(--shadow-overlay); animation: rl-menu-in var(--dur-pop) var(--spring-smooth);
 }
 .documents-picker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -141,7 +141,7 @@ span.documents-name:hover { background: none; }
   flex: 1 1 auto; min-height: 0; overflow-y: auto; --fade-h: 24px; --fade-top-h: 24px; scroll-padding-block: 24px; }
 .documents-picker-list button {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; text-align: left;
-  border-radius: var(--r-chip); color: var(--rl-text-bright); font-size: 13px;
+  border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--rl-text-bright); font-size: 13px;
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
 .documents-picker-list button > svg { flex: none; color: var(--rl-text-faint); }
@@ -185,7 +185,7 @@ span.documents-name:hover { background: none; }
 .docs-home-row { position: relative; display: flex; align-items: center; min-width: 0; }
 .docs-home-open {
   --btn-h: 32px; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: var(--btn-h); padding: 0 8px;
-  text-align: left; border-radius: calc(var(--btn-h) * var(--sq-ratio-ctl)); corner-shape: squircle; font-size: 13px; color: var(--rl-text-bright);
+  text-align: left; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: 13px; color: var(--rl-text-bright);
   --fill: transparent; background: var(--fill);
   transition: background-color var(--dur-hover) ease, --sq-fill var(--dur-hover) ease;
 }
@@ -243,7 +243,7 @@ span.documents-name:hover { background: none; }
 .docs-card {
   flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: var(--doc-card-inset) var(--doc-card-inset) 10px;
   border: none; text-align: left; font: inherit; color: var(--rl-text-bright);
-  border-radius: var(--r-squircle-card); corner-shape: squircle;
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   background: var(--doc-card-sheen), var(--doc-card-fill); box-shadow: var(--doc-card-edge), var(--doc-card-lift);
   transition: translate var(--dur-move) var(--spring-smooth), box-shadow var(--dur-hover) ease;
 }
@@ -254,11 +254,11 @@ span.documents-name:hover { background: none; }
    it cut to cover and anchored to its top, where a page names itself; it wears the picture outline. */
 .docs-card-preview {
   position: relative; flex: none; display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; contain: strict;
-  border-radius: calc(var(--r-squircle-card) - var(--doc-card-inset)); corner-shape: squircle;
+  border-radius: var(--r-md); corner-shape: var(--corner-md);
   background: var(--stripe); color: var(--rl-text-dim);
 }
 .docs-card-preview > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
-.docs-card-preview[data-shows="picture"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: squircle;
+.docs-card-preview[data-shows="picture"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit;
   box-shadow: inset 0 0 0 var(--hairline-w) var(--picture-outline); pointer-events: none; }
 .docs-card-preview[data-type="document"], .docs-card-preview[data-type="video"], .docs-card-preview[data-type="audio"] { color: var(--rl-accent); }
 .docs-card-preview[data-type="image"] { color: var(--rl-success); }
@@ -285,7 +285,7 @@ span.documents-name:hover { background: none; }
    keyboard as the row's is, on the preview's own ground so it reads over a picture. Its corner is the
    preview's less the gap between them, on the same curve, and it rises with the card so the gap holds. */
 .docs-card-cell > .docs-home-attach { --attach-gap: 4px; top: calc(var(--doc-card-inset) + var(--attach-gap)); right: calc(var(--doc-card-inset) + var(--attach-gap));
-  border-radius: max(6px, calc(var(--r-squircle-card) - var(--doc-card-inset) - var(--attach-gap))); corner-shape: squircle; translate: none;
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm); translate: none;
   background: color-mix(in srgb, var(--surface) 86%, transparent);
   transition: opacity var(--dur-hover) ease, background-color var(--dur-hover) ease, translate var(--dur-move) var(--spring-smooth); }
 .docs-card-cell:has(> .docs-card:hover:not([data-pressed], :active:focus-visible)) > .docs-home-attach { translate: 0 -1px; }
@@ -300,7 +300,7 @@ span.documents-name:hover { background: none; }
 .code-file-head { font-size: 12px; line-height: 16px; font-weight: var(--fw-title); color: var(--rl-text-dim); }
 .code-file-name > .search-field { --search-h: 30px; }
 .code-file-languages { flex: 0 1 auto; min-height: 0; max-height: 224px; overflow-y: auto; --fade-h: 24px; --fade-top-h: 24px; }
-.code-file-language { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: var(--r-chip); font-size: 13px; color: var(--rl-text-bright); }
+.code-file-language { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-size: 13px; color: var(--rl-text-bright); }
 .code-file-language:hover { background: var(--hover); }
 .code-file-language[aria-selected="true"] { background: var(--rl-active); }
 .code-file-language-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -346,10 +346,10 @@ span.documents-name:hover { background: none; }
 .documents-rich-surface a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .documents-rich-surface hr { margin: 1.4em 0; border: 0; border-top: var(--hairline-w) solid var(--rl-line-strong); }
 /* The transcript's inline code: the ink's tint, on the chip rung. */
-.documents-rich-surface code { font-family: var(--font-mono); font-size: 0.9em; background: var(--stripe); padding: 0.1em 0.3em; border-radius: var(--r-chip); }
+.documents-rich-surface code { font-family: var(--font-mono); font-size: 0.9em; background: var(--stripe); padding: 0.1em 0.3em; border-radius: var(--r-xs); }
 /* The surface wraps (`pre-wrap`) and a fence must not: code is columns, so a wide block scrolls sideways
    inside itself while the prose around it keeps wrapping. */
-.documents-rich-surface pre { background: var(--stripe); padding: 10px 12px; border-radius: var(--r-ctl); overflow: auto; tab-size: 2; }
+.documents-rich-surface pre { background: var(--stripe); padding: 10px 12px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); overflow: auto; tab-size: 2; }
 /* The one fence still drawn bare is a drawn block's source while it is edited, and that pre is both the
    rounded box and the scroller. Its inset is a transparent border instead of padding: the tint paints
    under a border, the bars run along the padding box inside it, and that box's corners are the curve
@@ -363,14 +363,14 @@ span.documents-name:hover { background: none; }
    rule's weight, and loads after it. */
 .documents-rich .documents-rich-surface pre { white-space: pre; overflow-wrap: normal; }
 .documents-rich-surface pre code { background: none; padding: 0; }
-.documents-rich-surface img { max-width: 100%; height: auto; border-radius: var(--r-panel); outline: 1px solid var(--picture-outline); outline-offset: -1px; }
+.documents-rich-surface img { max-width: 100%; height: auto; border-radius: var(--r-panel); corner-shape: var(--corner-lg); outline: 1px solid var(--picture-outline); outline-offset: -1px; }
 /* Tables. `fixed` layout because a table in a document pane must not widen the column it lives in —
    a long cell wraps instead, which is what a reader wants and what `auto` refuses to do. */
 /* Separate borders, because a collapsed table cannot round its corners: the rules are drawn INSIDE
    the table, under and between cells, and its edge is the curve of its tint. */
 .documents-rich-surface table {
   width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; margin: 0.9em 0; font-size: 13px;
-  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--stripe); overflow: hidden;
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--stripe); overflow: hidden;
 }
 .documents-rich-surface th, .documents-rich-surface td {
   padding: 7px 12px; text-align: left; vertical-align: top;
@@ -380,10 +380,10 @@ span.documents-name:hover { background: none; }
 .documents-rich-surface tr:last-child > :is(th, td) { border-bottom: 0; }
 .documents-rich-surface tr:nth-child(even) > td { background: var(--stripe); }
 /* The corner cells round with the table, in case its clip does not reach a cell's own tint. */
-.documents-rich-surface tr:first-child > :first-child { border-top-left-radius: calc(var(--r-squircle-card) / 2); }
-.documents-rich-surface tr:first-child > :last-child { border-top-right-radius: calc(var(--r-squircle-card) / 2); }
-.documents-rich-surface tr:last-child > :first-child { border-bottom-left-radius: calc(var(--r-squircle-card) / 2); }
-.documents-rich-surface tr:last-child > :last-child { border-bottom-right-radius: calc(var(--r-squircle-card) / 2); }
+.documents-rich-surface tr:first-child > :first-child { border-top-left-radius: var(--r-sm); corner-shape: var(--corner-sm); }
+.documents-rich-surface tr:first-child > :last-child { border-top-right-radius: var(--r-sm); corner-shape: var(--corner-sm); }
+.documents-rich-surface tr:last-child > :first-child { border-bottom-left-radius: var(--r-sm); corner-shape: var(--corner-sm); }
+.documents-rich-surface tr:last-child > :last-child { border-bottom-right-radius: var(--r-sm); corner-shape: var(--corner-sm); }
 /* The header row is the table's own label, so it carries the weight and the tint — a rule alone
    leaves a reader counting rows to find out which one names the columns. */
 .documents-rich-surface th { background: var(--stripe); font-weight: var(--fw-label); color: var(--rl-text-bright); }
@@ -399,7 +399,7 @@ span.documents-name:hover { background: none; }
 .documents-raw {
   font-family: var(--font-mono); font-size: 12px; white-space: pre;
   overflow-x: auto; padding: 8px 10px; border: 1px dashed var(--rl-line);
-  border-radius: var(--r-ctl); color: var(--rl-text-dim); background: var(--inset);
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); color: var(--rl-text-dim); background: var(--inset);
 }
 .documents-rich-surface .ProseMirror-selectednode { outline: 2px solid var(--rl-accent); }
 
@@ -441,7 +441,7 @@ span.documents-name:hover { background: none; }
 }
 .sheet-editor .dsg-add-row button, .sheet-editor .dsg-add-row input {
   background: var(--field); color: var(--rl-text-bright); box-shadow: var(--shadow-hairline);
-  border: none; border-radius: var(--r-chip); font: inherit; font-size: 11px;
+  border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font: inherit; font-size: 11px;
 }
 .sheet-editor .dsg-input { background: transparent; color: var(--rl-text-bright); }
 
@@ -471,7 +471,7 @@ span.documents-name:hover { background: none; }
    drawn it is paper: the object shadow a file wears wherever it is shown, and the picture outline
    (white at low alpha on dark, black on light) drawn over its edge, so a white page on the light
    ground still has one. Pages are never inverted for dark mode: the file is the file. */
-.pdf-page { position: absolute; overflow: hidden; border-radius: var(--r-sm); background: var(--rl-frame);
+.pdf-page { position: absolute; overflow: hidden; border-radius: var(--r-xs); background: var(--rl-frame);
   outline: 1px solid var(--picture-outline); outline-offset: -1px; }
 .pdf-page[data-painted] { background: #fff; box-shadow: var(--rl-object-shadow); }
 :root[data-mode="light"] .pdf-page { --picture-outline: oklch(0 0 0 / 0.14); }
@@ -503,10 +503,10 @@ span.documents-name:hover { background: none; }
 .textLayer.selecting .endOfContent { top: 0; }
 /* Find's hits, laid on the paper. Both faces show a white page, so both take the same marks: the
    accent at two strengths, the current hit the stronger. */
-.pdf-hit { border-radius: var(--r-sm); background: color-mix(in srgb, var(--rl-accent) 28%, transparent); }
+.pdf-hit { border-radius: var(--r-xs); background: color-mix(in srgb, var(--rl-accent) 28%, transparent); }
 .pdf-hit[data-current] { background: color-mix(in srgb, var(--rl-accent) 55%, transparent); }
 .pdf-links { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
-.pdf-link { position: absolute; pointer-events: auto; border-radius: var(--r-sm); }
+.pdf-link { position: absolute; pointer-events: auto; border-radius: var(--r-xs); }
 .pdf-link:hover { background: color-mix(in srgb, var(--rl-accent) 12%, transparent); }
 /* The page strip: a column on the pane's own ground beside the pages, told apart by being its own
    scroller rather than by a rule. Narrow, it is a sheet over the pages and takes a sheet's lift. */
@@ -514,7 +514,7 @@ span.documents-name:hover { background: none; }
   gap: 12px; padding: 24px 0; background: var(--rl-panel); }
 .pdf-strip[data-floating] { position: absolute; z-index: 3; inset: 0 auto 0 0; background: var(--surface); box-shadow: var(--shadow-overlay); }
 .pdf-thumb { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: none; background: none; }
-.pdf-thumb-page { position: relative; display: block; overflow: hidden; border-radius: var(--r-sm); background: var(--rl-frame);
+.pdf-thumb-page { position: relative; display: block; overflow: hidden; border-radius: var(--r-xs); background: var(--rl-frame);
   outline: 1px solid var(--picture-outline); outline-offset: -1px; }
 .pdf-thumb-page[data-painted] { background: #fff; box-shadow: var(--rl-object-shadow); }
 /* The page being read is the selection, and selection is the accent: a ring outside the sheet,
@@ -535,14 +535,14 @@ span.documents-name:hover { background: none; }
 .pdf-tools-page, .pdf-tools-zoom, .pdf-find { display: flex; align-items: center; gap: 2px; }
 .pdf-tools-of { padding: 0 4px 0 2px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--rl-text-dim); white-space: nowrap; }
 .pdf-page-field, .pdf-find-field {
-  height: 24px; padding: 0 6px; border: none; border-radius: var(--r-chip); background: var(--field);
+  height: 24px; padding: 0 6px; border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--field);
   box-shadow: var(--shadow-hairline); color: var(--rl-text-bright); font: inherit; font-size: 12px; outline: none; }
 .pdf-page-field { width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
 .pdf-page-field:focus, .pdf-find-field:focus { box-shadow: 0 0 0 1px var(--rl-accent); }
 .pdf-find-glyph { flex: none; margin-right: 4px; color: var(--rl-text-faint); }
 .pdf-find-field { width: 160px; }
 .pdf-find-count { padding: 0 6px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--rl-text-dim); white-space: nowrap; }
-.pdf-tools-fit { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: var(--r-ctl);
+.pdf-tools-fit { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   font-size: 12px; color: var(--rl-text-dim); white-space: nowrap;
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
 .pdf-tools-fit:hover { background: var(--rl-hover); color: var(--rl-text-bright); transition: none; }
@@ -568,7 +568,7 @@ span.documents-name:hover { background: none; }
    The render is OPAQUE edge to edge — `qlmanage -t` letterboxes into a square and fills it — so the
    element's box really is the page's box, and the app's standard image outline is what gives it an
    edge against a ground of the same tone. */
-.ql-page { max-width: min(100%, 900px); height: auto; border-radius: var(--r-sm);
+.ql-page { max-width: min(100%, 900px); height: auto; border-radius: var(--r-xs);
   outline: 1px solid var(--picture-outline); outline-offset: -1px; }
 .ql-note { margin: 0; max-width: 62ch; text-align: center; font-size: 12px; line-height: 1.5;
   color: var(--rl-text-faint); }
@@ -618,7 +618,7 @@ span.documents-name:hover { background: none; }
 .whats-new-none { margin: 16px 0 0; font-size: 14px; line-height: 20px; color: var(--rl-text-dim); text-align: center; text-wrap: balance; }
 .lecture-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow: auto; --fade-h: 24px; --fade-top-h: 24px; }
 .lecture-row {
-  display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: squircle;
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   background: none; color: var(--rl-text-bright); font: inherit; text-align: left;
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }

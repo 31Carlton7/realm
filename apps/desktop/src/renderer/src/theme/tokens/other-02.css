@@ -94,64 +94,12 @@
   /* How far the sidebar sits off the window's edges. Small: the point is that the surface is
      detached, not that it is floating in space. */
   --sidebar-inset: 8px;
-  --sq-ratio: 0.375;
-  /*
-   * The same curve for a CONTROL, which needs a larger proportion to read as the same shape.
-   *
-   * 0.375 is measured off the composer — 36px on a 96px card, on a box 720px wide. On a 30px field
-   * the identical ratio is 11px, and it reads as a rounded rectangle rather than as the app's
-   * corner: a corner is only legible against the flat run beside it, and at this size there is
-   * barely any run.
-   *
-   * 0.48, not 0.42, and not 0.5. A superellipse reads visually SMALLER than the circular arc of the
-   * same radius — the note on --r-squircle says so and this is where it bites hardest, because a
-   * painted 30px button at 12.6 read as square next to an unpainted one at the same number. 0.48
-   * puts that button at 14.4 and a 34px control at 16.3; 0.5 would be a pill, which is a different
-   * shape with a different meaning in this app (see --r-pill).
-   *
-   * It is also the CEILING, and that is worth knowing before reaching for this number again: a
-   * radius may not pass half the short side, so 0.48 already spends 96% of the room a 30px control
-   * has. A button that still reads square cannot be answered here — 0.5 buys six tenths of a pixel
-   * and turns every control that renders the circular FALLBACK into a literal pill. The corner that
-   * is left to win is the curve's, not the radius's, which is what --sq-n-ctl below is for.
-   */
-  --sq-ratio-ctl: 0.48;
   /* How much of a space's colour its tile is filled with, over whatever is under it. The rail's tiles
    * stand on the rail's own ground. A space page's head tile stands on the pane and thins with it by
    * the prompter's number, so it starts higher: at the pane's default, its 28% thinned to 40% is
    * 11%, where 16% came to 6% and the tile all but left the light face. */
   --space-tile-tint: 16%;
   --space-head-tint: 28%;
-  /* The radius a squircular MEDIA WELL takes, against the 0.48 a control takes.
-   *
-   * A tile is not a control, and the ceiling argument above is why it needs its own number rather
-   * than reusing that one: 0.48 spends almost all the room a small box has, and on the circular
-   * fallback this Chromium still renders it would turn a 44px thumbnail into a disc. This leaves a
-   * real flat run — 8.8px an edge on the prompter's tile — which is the part that makes the corner
-   * read as a squared shape with a soft corner rather than as a circle that got clipped.
-   *
-   * It is also bounded from ABOVE by the remove button, which is a 16px disc sitting on the tile's
-   * top-right corner: past roughly 0.45 the button's own circle escapes the well's corner arc and
-   * floats outside the visible edge. Raising this means moving `.attach-remove` inward to match. */
-  --sq-ratio-media: 0.4;
-  /* The superellipse exponent a painted CONTROL is drawn with, against the 4 the signature surfaces
-   * keep (public/squircle-paint.js registers 4 as the initial value of --sq-n).
-   *
-   * A superellipse is a corner plus the flat run beside it, and the run is what makes the corner
-   * read as a smooth departure from an edge rather than as a blunt one. A surface has that run: the
-   * prompter's 36px corner is a third of its height. A control does not — at --sq-ratio-ctl the
-   * corner IS the whole short side, so at n = 4 nothing is left of the shape but its squareness,
-   * which is exactly what the button looked like. Both Figma and iOS taper corner smoothing as the
-   * radius approaches half the box for this reason.
-   *
-   * 3, not 2. Two is a circle, and a circle at this ratio is a pill — the shape --r-pill means
-   * something by. Three halves the distance to it and keeps a visible flat top and bottom. */
-  --sq-n-ctl: 3;
-  /* The same control curve where Chromium draws the corner rather than the painter. `corner-shape:
-   * superellipse(K)` traces the exponent 2^K, so K is log2 of --sq-n-ctl, and at one radius the two land
-   * on the same device pixel at 2x (measured 11-19). A control whose corner is a backdrop blur, glass's
-   * chosen segment, takes this: only the blurring box's own border box can shape its blur. */
-  --corner-ctl: superellipse(log(var(--sq-n-ctl), 2));
   /* The inset between a segmented control's track and its chosen segment. The segment's corner is the
    * track's less this, so the two curves stay concentric. */
   --seg-pad: 2px;
@@ -364,13 +312,6 @@
   --font-weight-title: 560;
   --font-weight-semibold: 600;
 
-  /* Radii — tembo's ladder. Cards and windows are rounder than BUI's 10 / 14. */
-  --radius-sm: 2px;
-  --radius-chip: 6px;
-  --radius-control: 8px;
-  --radius-card: 12px;
-  --radius-window: 16px;
-  --radius-pill: 999px;
 }
 
 /* ══ SYNTAX AND THE CHART GROUND ══════════════════════════════════════════════

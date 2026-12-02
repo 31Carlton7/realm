@@ -13,7 +13,7 @@
 .media-item { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .media-video, .media-image, .media-audio {
   position: relative; display: block; width: 100%; padding: 0; border: none; overflow: hidden;
-  border-radius: var(--r-row); background: var(--rl-frame); box-shadow: var(--shadow-hairline);
+  border-radius: var(--r-row); corner-shape: var(--corner-md); background: var(--rl-frame); box-shadow: var(--shadow-hairline);
 }
 /* A picture's frame hugs the picture. A video's fills the column — it has a transport to hold and a
    poster that reads better large — but blowing a small image up to 680px is how an icon becomes a
@@ -31,7 +31,7 @@
    one thing the reader came to look at. */
 .media-play {
   position: absolute; inset: 0; margin: auto; width: 52px; height: 52px; display: grid; place-items: center;
-  border: none; border-radius: var(--r-pill); color: #fff; background: rgb(0 0 0 / .55);
+  border: none; border-radius: var(--r-pill); corner-shape: round; color: #fff; background: rgb(0 0 0 / .55);
   transition: transform var(--dur-swap) var(--ease-out-strong), background-color var(--dur-swap) var(--ease-out-strong);
 }
 .media-play:hover { transform: scale(1.06); background: rgb(0 0 0 / .7); }
@@ -58,7 +58,7 @@
 .video-bar-gap { flex: 1 1 auto; min-width: 0; }
 .video-btn {
   display: grid; place-items: center; min-width: 28px; height: 28px; flex: none; padding: 0 4px;
-  border: none; border-radius: var(--r-chip); corner-shape: squircle; background: none; color: inherit;
+  border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: none; color: inherit;
   font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums;
   transition: background-color var(--dur-hover) ease;
 }
@@ -70,23 +70,23 @@
 .video-copy-note { flex: none; margin-left: 6px; font-size: 11px; opacity: .8; white-space: nowrap; }
 /* Volume: a short track beside the mute, its filled half painted from --video-volume. */
 .video-volume {
-  appearance: none; width: 64px; height: 3px; flex: none; border-radius: var(--r-pill);
+  appearance: none; width: 64px; height: 3px; flex: none; border-radius: var(--r-pill); corner-shape: round;
   background: linear-gradient(to right, #fff var(--video-volume, 100%), rgb(255 255 255 / .3) var(--video-volume, 100%));
 }
-.video-volume::-webkit-slider-thumb { appearance: none; width: 10px; height: 10px; border-radius: var(--r-pill); background: #fff; border: none; }
+.video-volume::-webkit-slider-thumb { appearance: none; width: 10px; height: 10px; border-radius: var(--r-pill); corner-shape: round; background: #fff; border: none; }
 /* The seek bar: a 16px target round a 3px track, what has loaded drawn under what has played, and
    the time under the pointer above it before the click. The track thickens under the pointer. */
 .video-scrub { position: relative; height: 16px; display: flex; align-items: center; touch-action: none; outline: none; }
 .video-scrub[aria-disabled] { cursor: default; }
-.video-scrub-track { position: relative; flex: 1 1 auto; height: 3px; border-radius: var(--r-pill); background: rgb(255 255 255 / .25);
+.video-scrub-track { position: relative; flex: 1 1 auto; height: 3px; border-radius: var(--r-pill); corner-shape: round; background: rgb(255 255 255 / .25);
   transition: height var(--dur-hover) ease; }
 .video-scrub:hover .video-scrub-track, .video-scrub:focus-visible .video-scrub-track { height: 5px; }
-.video-scrub-buffered { position: absolute; top: 0; bottom: 0; border-radius: var(--r-pill); background: rgb(255 255 255 / .35); }
-.video-scrub-played { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--r-pill); background: var(--rl-accent); }
-.video-scrub-thumb { position: absolute; top: 50%; width: 11px; height: 11px; translate: -50% -50%; border-radius: var(--r-pill); background: #fff;
+.video-scrub-buffered { position: absolute; top: 0; bottom: 0; border-radius: var(--r-pill); corner-shape: round; background: rgb(255 255 255 / .35); }
+.video-scrub-played { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--r-pill); corner-shape: round; background: var(--rl-accent); }
+.video-scrub-thumb { position: absolute; top: 50%; width: 11px; height: 11px; translate: -50% -50%; border-radius: var(--r-pill); corner-shape: round; background: #fff;
   opacity: 0; transition: opacity var(--dur-hover) ease; }
 .video-scrub:hover .video-scrub-thumb, .video-scrub:focus-visible .video-scrub-thumb { opacity: 1; }
-.video-scrub-hover { position: absolute; bottom: 16px; translate: -50% 0; padding: 2px 6px; border-radius: var(--r-chip);
+.video-scrub-hover { position: absolute; bottom: 16px; translate: -50% 0; padding: 2px 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
   background: rgb(0 0 0 / .78); font: 12px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 /* A narrow frame keeps play, mute, the time and full screen; speed, loop, picture in picture and the
    volume track fold away (their keys still work), and a tiny one drops the speed too. */
@@ -120,7 +120,7 @@
 .media-detail { flex: none; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
 .media-action {
   flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: auto;
-  padding: 2px 5px; border: none; border-radius: var(--r-chip); corner-shape: squircle; background: none;
+  padding: 2px 5px; border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: none;
   color: var(--rl-text-faint); font: inherit; font-size: 11px;
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
@@ -172,7 +172,7 @@ span.media-viewer-from { align-self: center; }
    the stage's width, prose a reading measure. Clear of the ← and → that ride the stage's edges. */
 .media-viewer-text { justify-content: center; padding: 0 48px 12px; }
 .media-viewer-doc { display: flex; flex-direction: column; width: min(100%, 1240px); min-height: 0; max-height: 100%;
-  overflow: hidden; border-radius: var(--r-float); corner-shape: squircle; background: var(--surface);
+  overflow: hidden; border-radius: var(--r-float); corner-shape: var(--corner-xl); background: var(--surface);
   box-shadow: var(--rl-object-shadow); }
 .media-viewer-doc[data-view="markdown"] { width: min(100%, 820px); }
 .media-viewer-doc :is(.documents-code, .documents-rich) { display: flex; flex-direction: column; height: auto; min-height: 0; }
@@ -196,8 +196,8 @@ span.media-viewer-from { align-self: center; }
    the file rather than floating over it, so it takes the card's edge and lift: the overlay's long
    shadow reached up onto a page of a PDF as a grey smudge across its foot. */
 .media-viewer-tools { flex: none; display: flex; align-items: center; gap: 2px; padding: 3px;
-  border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--shadow-card); }
-.media-viewer-zoom { min-width: 52px; height: 28px; padding: 0 8px; border: none; border-radius: var(--r-pill); background: none;
+  border-radius: var(--r-pill); corner-shape: round; background: var(--surface); box-shadow: var(--shadow-card); }
+.media-viewer-zoom { min-width: 52px; height: 28px; padding: 0 8px; border: none; border-radius: var(--r-pill); corner-shape: round; background: none;
   font-size: 12px; font-variant-numeric: tabular-nums; color: var(--rl-text-dim);
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
 .media-viewer-zoom:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-text-bright); transition: none; }
@@ -218,7 +218,7 @@ span.media-viewer-from { align-self: center; }
 
 /* Previous and next, on the stage's two edges, while there is more than one file to walk. */
 .media-viewer-step { position: absolute; top: 50%; translate: 0 -50%; z-index: 1; display: grid; place-items: center;
-  width: 36px; height: 36px; border: none; border-radius: var(--r-pill); background: var(--surface); color: var(--rl-text-dim);
+  width: 36px; height: 36px; border: none; border-radius: var(--r-pill); corner-shape: round; background: var(--surface); color: var(--rl-text-dim);
   box-shadow: var(--shadow-overlay); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
 .media-viewer-step[data-dir="prev"] { left: 0; }
 .media-viewer-step[data-dir="next"] { right: 0; }
@@ -249,7 +249,7 @@ button.media-viewer-owner-name:hover { color: var(--rl-text-bright); text-decora
 .media-viewer .composer-dock { width: 100%; margin: 0 0 max(14px, env(safe-area-inset-bottom)); }
 /* A file held over the viewer: the pane's own glow round the whole window, naming the gesture in the
    middle of it, as the quick chat's does — over the file and the prompter alike, since both take it. */
-.media-viewer .media-viewer-drop { inset: 8px; z-index: 3; display: grid; place-items: center; border-radius: var(--r-float); }
+.media-viewer .media-viewer-drop { inset: 8px; z-index: 3; display: grid; place-items: center; border-radius: var(--r-float); corner-shape: var(--corner-xl); }
 
 /* The workspace's own frames are hidden while the viewer is up. A <video> is composited on its own
    layer, and Chromium painted that layer OVER the lightbox's 97% ground — translateZ, isolation,
@@ -277,7 +277,7 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
 .gen-canvas {
   position: relative; max-width: 100%; overflow: hidden;
   display: grid; place-items: center;
-  border-radius: var(--r-row); background: var(--rl-frame); box-shadow: var(--shadow-hairline);
+  border-radius: var(--r-row); corner-shape: var(--corner-md); background: var(--rl-frame); box-shadow: var(--shadow-hairline);
 }
 /* The mark carries the ring's numbers, so it is the same loader wherever a picture is on its way —
    the canvas's centre, or the icon picker's tile (`--gen-ring` set smaller there). */
@@ -291,7 +291,7 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
    is a compositor transform — no paint per frame, unlike a sweep of `background-position`. Linear,
    because an eased turn surges once a revolution, and a surge is what reads as a busy spinner. */
 .gen-spin {
-  grid-area: 1 / 1; width: 100%; height: 100%; border-radius: 50%;
+  grid-area: 1 / 1; width: 100%; height: 100%; border-radius: var(--r-pill); corner-shape: round;
   background: conic-gradient(transparent 0deg 250deg, var(--gen-arc) 360deg), var(--mark);
   mask-image: radial-gradient(farthest-side, transparent calc(100% - var(--gen-ring-w) - 0.5px), #000 calc(100% - var(--gen-ring-w)));
   animation: gen-turn var(--gen-turn) linear infinite;
@@ -338,7 +338,7 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
   flex: 1; min-width: 0; max-width: 260px; height: 20px; margin: 0; background: none;
 }
 .slider-row input[type="range"]::-webkit-slider-runnable-track {
-  height: 6px; border-radius: 999px;
+  height: 6px; border-radius: var(--r-pill); corner-shape: round;
   background: linear-gradient(to right, var(--rl-accent) 0 var(--fill, 0%), var(--rl-line) var(--fill, 0%) 100%);
   box-shadow: inset 0 0 0 var(--hairline-w) var(--rl-line-strong);
 }
@@ -346,7 +346,7 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
    disagreed about what a handle looks like read as two different apps. */
 .slider-row input[type="range"]::-webkit-slider-thumb {
   appearance: none; -webkit-appearance: none;
-  width: 16px; height: 16px; margin-top: -5px; border-radius: 50%;
+  width: 16px; height: 16px; margin-top: -5px; border-radius: var(--r-pill); corner-shape: round;
   background: #fff; box-shadow: 0 1px 2px #0000003d;
   transition: background-color var(--dur-press) var(--ease-out-strong);
 }
@@ -385,7 +385,7 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
    (the owner, 10-19). The chosen one is the accent's tint, a selection, never a ring round it. */
 .mode-card {
   display: flex; flex-direction: column; gap: 7px; padding: 7px;
-  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--rl-frame-raised);
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--rl-frame-raised);
   transition: background-color var(--dur-hover) ease, --sq-fill var(--dur-hover) ease;
 }
 .mode-card input { position: absolute; opacity: 0; pointer-events: none; }
@@ -395,24 +395,24 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
 .mode-card-name { font-size: 13px; font-weight: var(--fw-label); text-align: center; }
 /* The System card shows both faces side by side, each clipped to half the frame — the choice cannot
    promise which one you will get, so the card does not pretend to either. */
-.mode-card-preview { display: flex; gap: 0; border-radius: var(--r-chip); overflow: hidden; }
+.mode-card-preview { display: flex; gap: 0; border-radius: var(--r-chip); corner-shape: var(--corner-sm); overflow: hidden; }
 .mode-card-preview > * { flex: 1; min-width: 0; }
 .mode-card-preview[data-split] .mini-window:first-child { border-right: var(--hairline-w) solid var(--rl-line); }
 
 .mini-window { display: flex; height: 48px; background: var(--page); }
 .mini-sidebar { flex: none; width: 26%; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 4px; background: var(--canvas); }
-.mini-sidebar i { height: 3px; border-radius: 999px; background: var(--ink-3); }
+.mini-sidebar i { height: 3px; border-radius: var(--r-pill); corner-shape: round; background: var(--ink-3); }
 .mini-sidebar i:first-child { background: var(--accent); width: 70%; }
 .mini-body { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 5px; }
-.mini-card { display: flex; align-items: center; gap: 3px; padding: 4px; border-radius: 3px; background: var(--surface); }
-.mini-card i { height: 3px; flex: 1; border-radius: 999px; background: var(--ink-2); }
+.mini-card { display: flex; align-items: center; gap: 3px; padding: 4px; border-radius: var(--r-xs); background: var(--surface); }
+.mini-card i { height: 3px; flex: 1; border-radius: var(--r-pill); corner-shape: round; background: var(--ink-2); }
 .mini-card i.mini-accent { flex: none; width: 22%; background: var(--accent); }
 
 /* A diff in the palette the row above it names. The spans carry highlight.js's own class names, so
    this is coloured by the same `--syn-*` mapping a real transcript is — a preview with a private
    colour table would be a preview of nothing. */
 .code-preview {
-  margin: 2px 0 0; padding: 8px 0; border-radius: var(--r-ctl); border: var(--hairline-w) solid var(--rl-line);
+  margin: 2px 0 0; padding: 8px 0; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--rl-line);
   background: var(--surface); color: var(--syn-fg); overflow-x: auto;
   font: 12px/1.7 var(--font-mono); white-space: pre;
 }
@@ -430,7 +430,7 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
 .theme-grid { --fold-gap: 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: var(--fold-gap); }
 .theme-card {
   display: flex; flex-direction: column; gap: 8px; padding: 10px;
-  border: 1px solid; border-radius: var(--r-panel); corner-shape: squircle; box-shadow: var(--shadow-card-lift);
+  border: 1px solid; border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-card-lift);
   transition: box-shadow var(--dur-hover) ease;
 }
 .theme-card input { position: absolute; opacity: 0; pointer-events: none; }
@@ -442,5 +442,5 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
 /* The ring is drawn in the THEME's own hint ink, inline: the card is painted in the palette it
    names, so every light palette's --surface dot sits on a --page within a step of it and would
    otherwise vanish into the card. A fixed hairline would be the invisible one on half the set. */
-.theme-card-swatches span { width: 14px; height: 14px; border-radius: 999px; }
+.theme-card-swatches span { width: 14px; height: 14px; border-radius: var(--r-pill); corner-shape: round; }
 .theme-card-name { font-size: 13px; font-weight: var(--fw-label); }

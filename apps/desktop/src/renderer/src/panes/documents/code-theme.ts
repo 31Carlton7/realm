@@ -106,10 +106,10 @@ const surface = EditorView.theme({
   /* Find. The current match and the rest are the same tint and differ by a RING, rather than by two
      colours — which of twenty highlighted runs the editor is sitting on is a position, not a state,
      and a second hue would have to mean something. */
-  ".cm-searchMatch": { backgroundColor: "var(--accent-tint)", borderRadius: "var(--r-sm)" },
+  ".cm-searchMatch": { backgroundColor: "var(--accent-tint)", borderRadius: "var(--r-xs)" },
   ".cm-searchMatch.cm-searchMatch-selected": { boxShadow: "inset 0 0 0 1px var(--accent)" },
   ".cm-matchingBracket, &.cm-focused .cm-matchingBracket": {
-    backgroundColor: "var(--hover-2)", color: "inherit", borderRadius: "var(--r-sm)",
+    backgroundColor: "var(--hover-2)", color: "inherit", borderRadius: "var(--r-xs)",
   },
   ".cm-nonmatchingBracket, &.cm-focused .cm-nonmatchingBracket": { color: "var(--syn-deleted)" },
 
@@ -122,13 +122,13 @@ const surface = EditorView.theme({
   ".cm-panel.cm-search label": { fontSize: "11px", color: "var(--ink-2)", display: "inline-flex", alignItems: "center", gap: "4px" },
   ".cm-panel.cm-search input[type=text]": {
     font: "12px var(--font-mono)", color: "var(--ink)", backgroundColor: "var(--field)",
-    border: "var(--hairline-w) solid var(--line)", borderRadius: "var(--r-chip)",
+    border: "var(--hairline-w) solid var(--line)", borderRadius: "var(--r-sm)", cornerShape: "var(--corner-sm)",
     padding: "5px 8px", minWidth: "180px", outline: "none",
   },
   ".cm-panel.cm-search input[type=text]:focus": { borderColor: "var(--accent)" },
   ".cm-panel.cm-search button, .cm-panel.cm-search button[name=close]": {
     font: "12px inherit", color: "var(--ink-2)", backgroundColor: "var(--inset)", backgroundImage: "none",
-    border: "var(--hairline-w) solid var(--line)", borderRadius: "var(--r-chip)", padding: "4px 9px", cursor: "default",
+    border: "var(--hairline-w) solid var(--line)", borderRadius: "var(--r-sm)", cornerShape: "var(--corner-sm)", padding: "4px 9px", cursor: "default",
   },
   ".cm-panel.cm-search button:hover": { color: "var(--ink)", backgroundColor: "var(--hover)" },
   ".cm-panel.cm-search button[name=close]": {
@@ -137,7 +137,7 @@ const surface = EditorView.theme({
 
   ".cm-tooltip": {
     backgroundColor: "var(--surface)", color: "var(--ink)",
-    border: "none", borderRadius: "var(--r-panel)", boxShadow: "var(--shadow-hairline)",
+    border: "none", borderRadius: "var(--r-lg)", cornerShape: "var(--corner-lg)", boxShadow: "var(--shadow-hairline)",
   },
   ".cm-placeholder": { color: "var(--ink-3)" },
 });

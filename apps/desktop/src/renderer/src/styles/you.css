@@ -5,7 +5,7 @@
    picture a Mac gives an account before it has its own. A circle, the one shape a Mac draws a
    person's picture in; nothing else on this ladder is a person. Every size states its box: the
    rail's 24 had none, and its fallback came to a bare letter with no circle round it. */
-.avatar { flex: none; display: inline-grid; place-items: center; border-radius: 50%; object-fit: cover; }
+.avatar { flex: none; display: inline-grid; place-items: center; border-radius: var(--r-pill); corner-shape: round; object-fit: cover; }
 .avatar[data-size="56"] { width: 56px; height: 56px; }
 .avatar[data-size="24"] { width: 24px; height: 24px; }
 .avatar[data-size="16"] { width: 16px; height: 16px; }

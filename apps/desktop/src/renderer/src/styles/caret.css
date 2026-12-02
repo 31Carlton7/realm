@@ -70,10 +70,10 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
 .caret-clip { position: absolute; left: 0; top: 0; overflow: hidden; }
 .caret-layer .caret { position: absolute; left: 0; top: 0; background: var(--caret); animation: var(--caret-motion); }
 :root[data-caret^="underline"] .caret-layer .caret { animation: var(--caret-motion-x); }
-:root:is([data-caret="pill"], [data-caret="beam"]) .caret-layer .caret { border-radius: var(--r-pill); }
+:root:is([data-caret="pill"], [data-caret="beam"]) .caret-layer .caret { border-radius: var(--r-pill); corner-shape: round; }
 /* A bar that thins to nothing at both ends: read as light, not as a rule. */
 :root[data-caret="beam"] .caret-layer .caret { background: linear-gradient(transparent, var(--caret) 24%, var(--caret) 76%, transparent); }
-:root[data-caret^="block"] .caret-layer .caret { border-radius: var(--r-sm); }
+:root[data-caret^="block"] .caret-layer .caret { border-radius: var(--r-xs); }
 :root[data-caret="block-soft"] .caret-layer .caret { background: color-mix(in oklab, var(--caret) 34%, transparent); }
 :root[data-caret="block-outline"] .caret-layer .caret { background: none; box-shadow: inset 0 0 0 1px var(--caret); }
 .caret-glyph { display: none; }
@@ -109,11 +109,11 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
 .terminal-host[data-caret] .xterm .xterm-rows.xterm-focus .xterm-cursor.xterm-cursor-underline::before { left: 0; right: 0; bottom: 0; height: 2px; }
 .terminal-host[data-caret="line-thin"]:not([data-caret-program]) .xterm .xterm-rows.xterm-focus .xterm-cursor.xterm-cursor-bar::before { width: 1px; }
 .terminal-host:is([data-caret="pill"], [data-caret="beam"]):not([data-caret-program]) .xterm .xterm-rows.xterm-focus .xterm-cursor.xterm-cursor-bar::before {
-  width: 3px; border-radius: var(--r-pill); }
+  width: 3px; border-radius: var(--r-pill); corner-shape: round; }
 .terminal-host[data-caret="beam"]:not([data-caret-program]) .xterm .xterm-rows.xterm-focus .xterm-cursor.xterm-cursor-bar::before {
   background: linear-gradient(transparent, var(--caret) 24%, var(--caret) 76%, transparent); }
 .terminal-host:is([data-caret="block-soft"], [data-caret="block-outline"]):not([data-caret-program]) .xterm .xterm-rows.xterm-focus .xterm-cursor.xterm-cursor-bar::before {
-  right: 0; width: auto; border-radius: var(--r-sm); }
+  right: 0; width: auto; border-radius: var(--r-xs); }
 /* Behind the character, which keeps its own colour: the cell is its own stacking context above. */
 .terminal-host[data-caret="block-soft"]:not([data-caret-program]) .xterm .xterm-rows.xterm-focus .xterm-cursor.xterm-cursor-bar::before {
   z-index: -1; background: color-mix(in oklab, var(--caret) 34%, transparent); }
@@ -146,7 +146,7 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
    change at once both ways, as any choice from a row of them does. Each draws its shape standing
    before a letter, in the face the shape will stand in: the UI face, or a terminal's code face. */
 .caret-shapes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; margin: 0; padding: 0; border: 0; }
-.caret-shape { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-panel); }
+.caret-shape { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); }
 .caret-shape:hover { background: var(--rl-hover); }
 .caret-shape[data-selected] { background: var(--rl-hover); box-shadow: inset 0 0 0 2px var(--rl-accent); }
 .caret-shape input { position: absolute; opacity: 0; pointer-events: none; }
@@ -156,12 +156,12 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
 /* Untracked, as every surface in the code face is (the list at the top of this sheet says why). */
 .caret-shapes[data-mono] .caret-sample { letter-spacing: normal; }
 .caret-shape[data-selected] .caret-sample { color: var(--rl-text-bright); }
-.caret-sample-at { position: relative; border-radius: var(--r-sm); }
+.caret-sample-at { position: relative; border-radius: var(--r-xs); }
 .caret-sample-at:is([data-shape^="line"], [data-shape="pill"], [data-shape="beam"], [data-shape^="underline"])::before {
   content: ""; position: absolute; background: var(--caret); }
 .caret-sample-at:is([data-shape^="line"], [data-shape="pill"], [data-shape="beam"])::before { top: 0; bottom: 0; left: -1px; width: 2px; }
 .caret-sample-at[data-shape="line-thin"]::before { left: 0; width: 1px; }
-.caret-sample-at:is([data-shape="pill"], [data-shape="beam"])::before { left: -1.5px; width: 3px; border-radius: var(--r-pill); }
+.caret-sample-at:is([data-shape="pill"], [data-shape="beam"])::before { left: -1.5px; width: 3px; border-radius: var(--r-pill); corner-shape: round; }
 .caret-sample-at[data-shape="beam"]::before { background: linear-gradient(transparent, var(--caret) 24%, var(--caret) 76%, transparent); }
 .caret-sample-at[data-shape^="underline"]::before { left: 0; right: 0; bottom: 0; height: 2px; }
 .caret-sample-at[data-shape="underline-thin"]::before { height: 1px; }
@@ -170,6 +170,6 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
 .caret-sample-at[data-shape="block-outline"] { box-shadow: inset 0 0 0 1px var(--caret); }
 /* The preview, in the prompter's own type, so the caret is tried where it is most often seen. */
 .caret-preview { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 10px 12px; resize: none;
-  border: var(--hairline-w) solid var(--rl-line); border-radius: var(--r-ctl); background: var(--field); color: var(--rl-text-bright);
+  border: var(--hairline-w) solid var(--rl-line); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--field); color: var(--rl-text-bright);
   font: var(--fw-medium) 15px/1.55 var(--font-ui); }
 .caret-preview:focus { outline: none; box-shadow: var(--focus-ring-field); }
