@@ -11,7 +11,7 @@ struct SpeakerLabel: View {
         HStack(spacing: 8) {
             AgentMark(kind: session.agent, mark: session.agentMark, colored: true, size: 18, relativeTo: .body)
             Text(session.agentDisplayName)
-                .font(.body)
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
             if let model = session.modelDisplayName, !model.isEmpty {
                 Text(model)

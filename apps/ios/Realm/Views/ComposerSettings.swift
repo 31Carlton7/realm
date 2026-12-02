@@ -380,7 +380,7 @@ struct SettingsSheetFrame<Content: View>: View {
                         HStack(spacing: 6) {
                             if let kind { AgentMark(kind: kind, mark: mark, colored: true, size: 17, relativeTo: .body) }
                             Text(title)
-                                .font(.body)
+                                .font(.body.weight(.semibold))
                                 .foregroundStyle(Palette.ink)
                         }
                         .accessibilityElement(children: .combine)

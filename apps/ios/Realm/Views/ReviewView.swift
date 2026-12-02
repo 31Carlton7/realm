@@ -446,7 +446,7 @@ private struct ReviewItemView: View {
             }
             if let title = item.title, !title.isEmpty {
                 Text(title)
-                    .font(.body)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
             }

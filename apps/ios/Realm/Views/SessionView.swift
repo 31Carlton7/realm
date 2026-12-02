@@ -317,7 +317,7 @@ private struct SessionTitle: View {
     var body: some View {
         VStack(spacing: Spacing.two) {
             Text(title)
-                .font(.body)
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
             Text(subtitle)
                 .font(.caption)

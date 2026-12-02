@@ -5,9 +5,9 @@
         "color-space": "display-p3",
         "components": {
           "alpha": "1.0000",
-          "blue": "0.6313",
-          "green": "0.6273",
-          "red": "0.6242"
+          "blue": "0.5644",
+          "green": "0.5607",
+          "red": "0.5575"
         }
       },
       "idiom": "universal"
@@ -23,7 +23,7 @@
         "color-space": "display-p3",
         "components": {
           "alpha": "1.0000",
-          "blue": "0.5881",
+          "blue": "0.5876",
           "green": "0.5804",
           "red": "0.5804"
         }

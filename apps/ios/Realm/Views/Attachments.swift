@@ -483,6 +483,7 @@ private struct ExportTile: View {
                 .frame(width: 24, height: 24)
             Image(systemName: sending ? "arrow.up" : "video.fill")
                 .font(.caption.weight(sending ? .bold : .regular))
+                .imageScale(.small)
                 .foregroundStyle(ink)
         }
         .animation(.linear(duration: 0.1), value: progress)

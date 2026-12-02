@@ -65,12 +65,21 @@ const rgba = (hex) => [1, 3, 5].map((i) => byte(hex, i));
 const withAlpha = (surface, ink, alpha) => mix(rgba(surface), rgba(ink), alpha);
 const hex = (rgb) => `#${rgb.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
 
+// The design system's alphas of the ink at each face's default contrast; a theme's contrast scales them.
+const FACES = {
+  light: { contrast: 45, fills: [0.04, 0.065, 0.10], lines: [0.08, 0.14], inks: [0.695, 0.495] },
+  dark: { contrast: 60, fills: [0.05, 0.08, 0.12], lines: [0.08, 0.16], inks: [0.72, 0.56] },
+};
+
 function derive(seed, mode) {
   const dark = mode === "dark";
-  const alphaScale = seed.contrast / 60;
-  const fillAlpha = dark ? [0.05, 0.08, 0.12] : [0.04, 0.065, 0.10];
-  const lineAlpha = dark ? [0.08, 0.16] : [0.08, 0.14];
-  const fills = fillAlpha.map((alpha) => hex(withAlpha(seed.surface, seed.ink, Math.min(1, alpha * alphaScale))));
+  const face = FACES[mode];
+  const scale = seed.contrast / face.contrast;
+  // Fills are the ink laid on the surface and kept solid, since the phone's cards and menus float over content.
+  const laid = (alpha) => hex(withAlpha(seed.surface, seed.ink, Math.min(1, alpha * scale)));
+  // Lines stay alphas, so a hairline holds its step on a card as it does on the ground.
+  const sheer = (alpha) => ({ hex: seed.ink, alpha: Math.min(1, alpha * scale) });
+  const fills = face.fills.map(laid);
   const mixTint = (color, amount) => hex(mix(rgba(seed.surface), rgba(color), amount));
   const state = (name) => mixTint(STATES[name], dark ? 0.22 : 0.14);
   return {
@@ -79,8 +88,8 @@ function derive(seed, mode) {
     fill1: fills[0], fill2: fills[1], fill3: fills[2],
     surface: fills[0], inset: fills[1], hover: fills[1], hover2: fills[2], field: fills[1],
     ink: seed.ink,
-    ink2: hex(withAlpha(seed.surface, seed.ink, Math.min(0.92, 0.72 * alphaScale))),
-    ink3: hex(withAlpha(seed.surface, seed.ink, Math.min(0.78, 0.56 * alphaScale))),
+    ink2: laid(face.inks[0]),
+    ink3: laid(face.inks[1]),
     accent: seed.accent,
     accentInk: seed.accent,
     accentTint: mixTint(seed.accent, dark ? 0.2 : 0.1),
@@ -90,31 +99,31 @@ function derive(seed, mode) {
     green: STATES.green, greenTint: state("green"),
     orange: STATES.orange, orangeTint: state("orange"),
     red: STATES.red, redTint: state("red"),
-    line: hex(withAlpha(seed.surface, seed.ink, lineAlpha[0] * alphaScale)),
-    lineStrong: hex(withAlpha(seed.surface, seed.ink, lineAlpha[1] * alphaScale)),
-    divider: hex(withAlpha(seed.surface, seed.ink, (dark ? 0.18 : 0.18) * alphaScale)),
-    mark: hex(withAlpha(seed.surface, seed.ink, (dark ? 0.16 : 0.12) * alphaScale)),
+    line: sheer(face.lines[0]),
+    lineStrong: sheer(face.lines[1]),
+    divider: sheer(face.lines[1]),
+    mark: sheer(face.fills[2]),
     claude: dark ? "#e0896b" : "#d97757",
     claude2: dark ? "#a5604a" : "#ecb39c",
     codex: dark ? "#1fbf95" : "#10a37f",
     codex2: dark ? "#17705a" : "#8fd3bf",
     ...Object.fromEntries(SERIES.map((color, i) => [`series${i + 1}`, color])),
-    chartGrid: hex(withAlpha(seed.surface, seed.ink, 0.08 * alphaScale)),
-    chartAxis: hex(withAlpha(seed.surface, seed.ink, 0.14 * alphaScale)),
+    chartGrid: sheer(face.lines[0]),
+    chartAxis: sheer(face.lines[1]),
   };
 }
 
 function colorEntry(color, appearance) {
-  const rgb = rgba(color);
-  const linear = rgb.map((component) => toLinear(component));
+  const { hex: solid, alpha } = typeof color === "string" ? { hex: color, alpha: 1 } : color;
+  const linear = rgba(solid).map(toLinear);
   const p3 = [
     0.8225 * linear[0] + 0.1774 * linear[1],
     0.0332 * linear[0] + 0.9668 * linear[1],
-    0.0171 * linear[1] + 0.9829 * linear[2],
+    0.0171 * linear[0] + 0.0724 * linear[1] + 0.9108 * linear[2],
   ].map(toGamma);
   return {
     ...(appearance ? { appearances: [{ appearance: "luminosity", value: appearance }] } : {}),
-    color: { "color-space": "display-p3", components: { alpha: "1.0000", blue: p3[2].toFixed(4), green: p3[1].toFixed(4), red: p3[0].toFixed(4) } },
+    color: { "color-space": "display-p3", components: { alpha: alpha.toFixed(4), blue: p3[2].toFixed(4), green: p3[1].toFixed(4), red: p3[0].toFixed(4) } },
     idiom: "universal",
   };
 }

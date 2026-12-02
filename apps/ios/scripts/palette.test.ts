@@ -24,6 +24,21 @@ describe("the iPhone palette", () => {
     expect(Number(components(colorSet(files, "Ink"), true).red)).toBeCloseTo(0.961, 2);
   });
 
+  it("lays fills on the surface as solids and keeps lines as alphas of the ink", () => {
+    const files = build();
+    // White with the ink at 4% on it: 255 + (26 - 255) * 0.04 = 246.
+    expect(Number(components(colorSet(files, "Fill1"), false).red)).toBeCloseTo(246 / 255, 2);
+    expect(components(colorSet(files, "Fill1"), false).alpha).toBe("1.0000");
+    expect(components(colorSet(files, "Line"), false)).toMatchObject({ alpha: "0.0800", red: components(colorSet(files, "Ink"), false).red });
+    expect(components(colorSet(files, "LineStrong"), true).alpha).toBe("0.1600");
+  });
+
+  it("scales the fills and lines with a theme's contrast", () => {
+    const louder = build({ ...SEEDS, light: { ...SEEDS.light, contrast: 90 } });
+    expect(components(colorSet(louder, "Line"), false).alpha).toBe("0.1600");
+    expect(Number(components(colorSet(louder, "Fill1"), false).red)).toBeCloseTo(237 / 255, 2);
+  });
+
   it("keeps engine colors independent of the theme seeds", () => {
     const files = build();
     expect(Number(components(colorSet(files, "Codex"), false).red)).toBeCloseTo(0.292, 2);

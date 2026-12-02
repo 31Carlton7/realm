@@ -132,7 +132,7 @@ private struct SpaceTitle: View {
         HStack(spacing: 6) {
             SpaceGlyph(space: space, size: 18, relativeTo: .body)
             Text(space.name)
-                .font(.body)
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1)
         }

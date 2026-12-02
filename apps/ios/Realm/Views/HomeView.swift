@@ -521,7 +521,7 @@ struct ProfileTitle: View {
         VStack(spacing: Spacing.two) {
             HStack(spacing: 4) {
                 Text(name)
-                    .font(.body)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                 Image(systemName: "chevron.down")
                     .font(.caption.weight(.bold))

@@ -246,11 +246,15 @@ private struct PairingProgress: View {
 private struct ConfirmOnMac: View {
     let macName: String
     @State private var arrived = false
+    @ScaledMetric(relativeTo: .title) private var glyph: CGFloat = 64
 
     var body: some View {
         VStack(spacing: Spacing.twenty) {
             Image(systemName: "laptopcomputer.and.iphone")
-                .font(.title.weight(.light))
+                .resizable()
+                .scaledToFit()
+                .frame(height: glyph)
+                .fontWeight(.light)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(Palette.accent)
                 .symbolEffect(.bounce, value: arrived)

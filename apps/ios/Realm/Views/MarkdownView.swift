@@ -139,7 +139,7 @@ private struct BlockView: View {
             let intent = run.inlinePresentationIntent ?? []
             if intent.contains(.code) {
                 // Mono reads a size larger than the face beside it, so it sits a step down.
-                let style: Font.TextStyle = base == .body ? .body : base
+                let style: Font.TextStyle = base == .body ? .subheadline : base
                 text[run.range].font = RealmType.mono(style, medium: legibilityWeight == .bold)
                 text[run.range].backgroundColor = ground.panel
             } else {

@@ -431,7 +431,7 @@ struct TeammateTitle: View {
             TeammateMark(icon: teammate.icon, size: 24, lead: teammate.lead)
             VStack(alignment: .leading, spacing: Spacing.two) {
                 Text(teammate.name)
-                    .font(.body)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                 Text(line)
                     .font(.caption)
@@ -458,7 +458,7 @@ struct TeammateSpeaker: View {
         HStack(spacing: 8) {
             TeammateMark(icon: teammate.icon, size: 20, lead: teammate.lead)
             Text(teammate.name)
-                .font(.body)
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
         }
         .accessibilityElement(children: .combine)

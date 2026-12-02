@@ -188,7 +188,7 @@ private struct ViewOnlyNote: View {
 private struct PaneStatusLabel: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 6) {
-            configuration.icon.font(.caption)
+            configuration.icon.font(.caption).imageScale(.small)
             configuration.title.font(.footnote).foregroundStyle(Palette.ink).lineLimit(2)
         }
     }
@@ -242,7 +242,7 @@ struct BrowserViewer: View {
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: Spacing.two) {
                         Text(pane.name)
-                            .font(.body)
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(Palette.ink)
                         Text(PaneWords.browserLine(pane))
                             .font(.caption)
@@ -392,7 +392,7 @@ struct TerminalViewer: View {
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: Spacing.two) {
                         Text(pane.name)
-                            .font(.body)
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(Palette.ink)
                         Text(pane.detail)
                             .mono(.caption)

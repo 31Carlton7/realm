@@ -40,7 +40,7 @@ struct WorkActivityWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.center) {
                     Text(subject.title)
-                        .font(.headline)
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                         .island()
@@ -90,7 +90,7 @@ struct LockScreenActivity: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(subject.title)
-                        .font(.headline)
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)

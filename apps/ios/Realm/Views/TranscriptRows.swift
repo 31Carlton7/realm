@@ -872,7 +872,7 @@ struct PlanCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Label("Plan", systemImage: "checklist")
-                    .font(.body)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: 8)
                 if !steps.isEmpty {

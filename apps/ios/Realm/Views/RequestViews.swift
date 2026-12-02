@@ -50,7 +50,7 @@ struct RequestCard: View {
             }
             if let title = Self.title(request) {
                 Text(title)
-                    .font(.body)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
@@ -285,7 +285,7 @@ struct WaitingDock: View {
             // Cut short at the ordinary sizes, where the card stays a few lines tall; whole at the
             // accessibility ones, where three lines hold a few words.
             Text(headline)
-                .font(.body)
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -619,7 +619,7 @@ private struct QuestionSection: View {
                         .foregroundStyle(Palette.ink2)
                 }
                 Text(question.question)
-                    .font(.body)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 if let detail = question.detail, !detail.isEmpty {
