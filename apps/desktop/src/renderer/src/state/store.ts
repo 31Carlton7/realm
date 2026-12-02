@@ -8144,7 +8144,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ viewer: {
           look: ++looks,
           files: [...files], index: Math.max(0, Math.min(input.index ?? 0, files.length - 1)),
-          sessionId, spaceId: (sessionId && get().sessionSpace[sessionId]) || input.spaceId || null,
+          sessionId, started: null, spaceId: (sessionId && get().sessionSpace[sessionId]) || input.spaceId || null,
           thread: null, detached: null, pick: null, marking: null, opener: input.opener ?? focused,
         } });
         holdViewerSession();
@@ -8218,7 +8218,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           // The viewer's own from here — of this file and of every other with nobody to ask — and held
           // at once, so a second send while the first is in flight asks the same session.
           const now = get().viewer;
-          if (now) set({ viewer: { ...now, sessionId, spaceId: sid } });
+          if (now) set({ viewer: { ...now, started: sessionId, spaceId: sid } });
           await loadSpaceItems(sid);
         }
         if (!get().transcripts[sessionId]) await get().openSession(sessionId);
