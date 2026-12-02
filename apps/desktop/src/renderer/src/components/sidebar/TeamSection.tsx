@@ -153,7 +153,7 @@ function TeammateRow({ teammate: t, drag }: { teammate: Teammate; drag: Drag }) 
   const onContextMenu = (e: MouseEvent) => { e.preventDefault(); setMenuAt({ x: e.clientX, y: e.clientY }); };
   return (
     <div className="item sb-row sb-teammate" data-session={t.homeSessionId ?? undefined} data-active={focused || undefined} data-unread={signal.unread || undefined}
-      data-actions="0" data-dragging={drag.dragging === t.id || undefined} data-drag-over={over || undefined} draggable
+      data-needs-you={signal.needsYou || undefined} data-actions="0" data-dragging={drag.dragging === t.id || undefined} data-drag-over={over || undefined} draggable
       onDragStart={(e: DragEvent) => { e.dataTransfer.setData(TEAMMATE_DRAG_TYPE, t.id); e.dataTransfer.effectAllowed = "move"; drag.start(t.id); }}
       onDragEnd={() => drag.start(null)}
       onDragOver={(e) => { if (drag.dragging && drag.dragging !== t.id) { e.preventDefault(); setOver(true); } }}

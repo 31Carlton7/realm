@@ -42,6 +42,7 @@
   /* Edges, selection and drag indicators. */
   --shadow-app-icon-edge: 0 0 0 1px oklch(0 0 0 / 0.08);
   --shadow-badge-cutout: 0 0 0 2px var(--page);
+  --shadow-sidebar-attention: 0 0 0 3px var(--orange-tint);
   --shadow-button-edge: 0 0 0 var(--hairline-w) var(--line);
   --shadow-card-focus-edge: 0 0 0 var(--hairline-w) var(--line-strong);
   --shadow-charge-clear: 0 0 0 0 oklch(from var(--accent) l c h / 0);

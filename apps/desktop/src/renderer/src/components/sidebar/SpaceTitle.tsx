@@ -1,8 +1,8 @@
-import { Icon } from "@realm/ui";
 import { useRef, useState, type MouseEvent } from "react";
 import { useApp } from "../../state/store";
 import { Menu } from "../Menu";
 import { SpaceIcon } from "../SpaceIcon";
+import { SpaceMoreGlyph } from "./SidebarGlyphs";
 import { useSpaceMenu } from "./space-menu";
 import { useOpenSpacePage } from "./use-sidebar-model";
 
@@ -51,7 +51,7 @@ export function SpaceTitle() {
       )}
       <button ref={more} type="button" className="item-act sb-space-more" aria-label={`More for ${space.name}`} aria-haspopup="menu"
         aria-expanded={menu !== null} title="Space settings and more" onClick={() => setMenu((o) => (o ? null : { at: null }))}>
-        <Icon name="more" size={14} />
+        <SpaceMoreGlyph />
       </button>
       {menu && <Menu {...(menu.at ? { at: menu.at } : { anchorRef: more, align: "right" as const })} label={space.name}
         onClose={() => setMenu(null)} items={items} />}

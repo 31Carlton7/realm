@@ -331,8 +331,9 @@ describe("a session's row", () => {
     expect(trail().querySelector(".status-dot")).toBeNull();
     expect(trail().textContent).toBe("");
     expect(row()).toHaveAccessibleName("Alpha — working");
-    // Needs you: the amber dot, the only dot there is.
+    // Needs you: the amber dot, with a stronger title even when the session has been read.
     act(() => store.getState().applySessionStatus("a", "waiting_permission"));
+    expect(row().closest(".sb-row")).toHaveAttribute("data-needs-you");
     expect(trail().querySelector(".status-dot")).toHaveAttribute("data-status", "waiting_permission");
     expect(trail().querySelector(".spinner")).toBeNull();
     expect(row()).toHaveAccessibleName("Alpha — needs you");
@@ -597,6 +598,8 @@ describe("a fan-out", () => {
     }));
     const row = await within(section("Versed")).findByRole("button", { name: /^Fan-out: Migrate the API/ });
     expect(row).toHaveAccessibleName("Fan-out: Migrate the API — 3 sessions, 1 waiting on you, 2 running");
+    expect(row.querySelector(".item-trail")?.textContent).toBe("3");
+    expect(row.querySelector(".item-trail > :last-child")).toHaveAttribute("data-status", "waiting_permission");
     expect(within(section("Versed")).queryAllByRole("button", { name: /^Migrate the API/ })).toHaveLength(0);
     fireEvent.click(row);
     expect(row).toHaveAttribute("aria-expanded", "true");

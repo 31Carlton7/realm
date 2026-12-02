@@ -3975,6 +3975,10 @@ describe("§6 do-NOT-animate list", () => {
  *  invisible to the rest of the suite for the same reason §6's motion table is — jsdom has no
  *  layout — so the guard has to be against the declarations themselves. */
 describe("row and control layout", () => {
+  it("keeps the space sidebar's text at normal tracking", () => {
+    expect(bodiesFor(".sb-list").join(" ")).toContain("letter-spacing: normal");
+  });
+
   it("a button lays its glyph and label out as a centered row that cannot wrap or shrink", () => {
     // `.btn` was `display: block`: an icon-plus-label button ("+ New session", "Generate") put its
     // glyph on the baseline with only a JSX whitespace node for spacing, and shrank under its own
@@ -4061,12 +4065,12 @@ describe("row and control layout", () => {
        action to show, and W1's rule would still hide their state and pad their title for one. THE
        MUTANT is dropping this pair: the dot vanishes under the pointer for a slot with nothing in it. */
     expect(bodiesFor('.item[data-actions="0"]:hover .item-trail:not(:empty)').join(" ")).toContain("display: flex");
-    expect(bodiesFor('.item[data-actions="0"]:hover .item-row').join(" ")).toContain("padding-right: 8px");
+    expect(bodiesFor('.item[data-actions="0"]:hover .item-row').join(" ")).toContain("padding-right: var(--item-end-padding, 8px)");
     const focused = blockAfter("@container style(--item-focus: 1) {");
     expect(focused).toMatch(/\.item\[data-actions="0"\] \.item-trail:not\(:empty\) \{[^}]*display: flex/);
-    expect(focused).toMatch(/\.item\[data-actions="0"\] \.item-row \{[^}]*padding-right: 8px/);
-    // The resting inset is the same 8px, so a row with nothing to offer does not move at all.
-    expect(bodiesFor(".item-row").join(" ")).toContain("padding: 5px 8px");
+    expect(focused).toMatch(/\.item\[data-actions="0"\] \.item-row \{[^}]*padding-right: var\(--item-end-padding, 8px\)/);
+    // Keep the resting inset under the pointer and keyboard, including the space column’s wider inset.
+    expect(bodiesFor(".item-row").join(" ")).toContain("padding: 5px var(--item-end-padding, 8px) 5px 8px");
     // The disclosure is one of the row's own controls: the same box, the same hit area, the same hover.
     expect(bodiesFor(".item-disclose").join(" ")).toContain("width: 22px");
     expect(bodiesFor(".item-disclose::after").join(" ")).toContain("inset: -6px");

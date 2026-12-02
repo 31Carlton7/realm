@@ -150,7 +150,7 @@ button.sb-space-open:hover { background: var(--fill-2); }
   font: var(--fw-strong) 15px/20px var(--font-ui); color: var(--ink); }
 span.sb-space-open { flex: 1; }
 input.sb-space-name { flex: 1; }
-.item-act.sb-space-more { margin-left: auto; color: var(--ink-3); }
+.item-act.sb-space-more { margin-left: auto; margin-right: -6px; width: 28px; height: 28px; color: var(--ink-3); }
 .sb-profile-mark { flex: none; display: grid; place-items: center; }
 .sb-header-actions { flex: none; margin-left: auto; display: flex; align-items: center; gap: 2px; }
 .sb-header .icon-btn[data-dragging] { opacity: .45; }
@@ -220,7 +220,7 @@ input.sb-space-name { flex: 1; }
 .sb-section-head > .icon-btn { margin-left: auto; }
 .sb-section-head > .group-label, .sb-needs > .group-label {
   display: flex; align-items: flex-end; gap: 4px; height: 28px; padding: 0 10px 6px;
-  font-size: 13px; font-weight: var(--fw-label); color: var(--ink-3);
+  font: 400 13px/18px var(--font-ui); font-weight: var(--fw-label); color: var(--ink-3);
 }
 .sb-team-link { border-radius: var(--r-sm); corner-shape: var(--corner-sm); }
 .group-label.sb-team-link:is(:hover, :focus-visible) { color: var(--ink-2); }
@@ -374,7 +374,8 @@ input.sb-space-name { flex: 1; }
 }
 /* The list: one scroller holding Needs you, Pinned, the lens and the spaces, on the column's 16px
    inset. Its edges dissolve (below), and these two depths are the band each end dissolves over. */
-.sb-list { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: calc(12px + var(--frame-border)) 12px 0;
+.sb-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: calc(12px + var(--frame-border)) calc(12px + var(--frame-border)) 0 12px;
+  letter-spacing: normal;
   --fade-h: 44px;
   /* A shallower top band than the bottom's: it only has to soften a row sliding under the head row,
      not clear a row's height — at 32px rows, 12 does that. */
@@ -449,10 +450,9 @@ input.sb-space-name { flex: 1; }
    --hover-2 only reads on its own opaque ground, and this column is macOS material. */
 .item[data-active] { background: var(--fill-3); }
 .item[data-active] .item-row { color: var(--ink); }
-/* A session with something you have not read: its title in ink at the title weight, the second
-   half of the unread mark beside the dot — the half that does not depend on telling blue from green. */
 .sb-row[data-unread] .item-title { color: var(--ink); font-weight: var(--fw-title); }
-.item-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; text-align: left; padding: 5px 8px; font-weight: var(--fw-medium); color: var(--ink-2); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
+.sb-section .sb-row:is([data-unread], [data-needs-you]) .item-title { color: var(--ink); font-weight: var(--fw-strong); }
+.item-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; text-align: left; padding: 5px var(--item-end-padding, 8px) 5px 8px; font-weight: var(--fw-medium); color: var(--ink-2); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 /* One elastic column, and it is the title. The status dot and the glyph both used to carry
    `margin-left: auto`, which splits the free space BETWEEN them: a session that was both running and
    open parked its dot near the row's middle with the glyph jammed against it, and no two rows agreed
@@ -517,10 +517,10 @@ input.sb-space-name { flex: 1; }
 /* A row with nothing to offer under the pointer keeps its state there: the slot has one occupant,
    so nothing steps aside and the title gives nothing up — a failed row in Needs you, a fan-out. */
 .item[data-actions="0"]:hover .item-trail:not(:empty) { display: flex; }
-.item[data-actions="0"]:hover .item-row { padding-right: 8px; }
+.item[data-actions="0"]:hover .item-row { padding-right: var(--item-end-padding, 8px); }
 @container style(--item-focus: 1) {
   .item[data-actions="0"] .item-trail:not(:empty) { display: flex; }
-  .item[data-actions="0"] .item-row { padding-right: 8px; }
+  .item[data-actions="0"] .item-row { padding-right: var(--item-end-padding, 8px); }
 }
 .item-close, .item-shelf, .item-delete, .item-disclose, .item-act { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--ink-2); }
 .item-close:hover, .item-shelf:hover, .item-disclose:hover, .item-act:hover, .item-act[aria-expanded="true"] { background: var(--fill-2); color: var(--ink); }
@@ -540,8 +540,16 @@ input.sb-space-name { flex: 1; }
    Every row is the same anatomy — a 16px mark, the title, the state or the age at the far end — so
    teammates and sessions share one column of titles and one of ages. */
 .sb-section { display: flex; flex-direction: column; }
-.sb-list :is(.sb-sessions .sb-row, .sb-needs .item, .sb-teammate) { min-height: 28px; }
-.sb-list :is(.sb-sessions .sb-row, .sb-needs .item, .sb-teammate) > .item-row { align-self: stretch; min-height: 28px; padding-block: 0; padding-left: 10px; line-height: 20px; font-weight: 400; color: var(--ink); }
+.sb-list :where(.sb-sessions .sb-row, .sb-needs .item, .sb-teammate) { min-height: 28px; }
+.sb-list :where(.sb-sessions .sb-row, .sb-needs .item, .sb-teammate) > .item-row {
+  --item-end-padding: 10px;
+  align-self: stretch; min-height: 28px; padding: 0 var(--item-end-padding) 0 10px;
+  font: 400 14px/20px var(--font-ui); color: var(--ink);
+}
+.sb-session-glyph { color: var(--ink-2); }
+:is(.sb-needs, .sb-section) .item-status[data-status="waiting_permission"] { width: 8px; height: 8px; box-shadow: var(--shadow-sidebar-attention); }
+:is(.sb-needs, .sb-section) .item-status[data-status="waiting_permission"]::after { display: none; }
+.sb-section :is(.item-age, .item-count) { font: 400 12px/16px var(--font-ui); }
 .sb-caret { flex: none; width: 12px; display: grid; place-items: center; color: var(--ink-3);
   transition: transform var(--dur-pop) var(--ease-out-strong); }
 .sb-caret[data-open] { transform: rotate(90deg); }
@@ -550,6 +558,7 @@ input.sb-space-name { flex: 1; }
 .sb-gutter, .sb-lead { flex: none; width: 16px; display: grid; place-items: center; color: var(--ink-3); }
 /* A fan-out's sessions sit one step in, under the fan-out's own title. */
 .sb-fanout-rows .sb-row > .item-row { padding-left: 34px; }
+.sb-sessions .sb-fanout-rows { gap: 4px; }
 /* "Show all" is a line of text on the titles' column, not a row: it cannot be mistaken for a session. */
 .sb-more { margin: 0 0 4px 28px; }
 .sb-start { color: var(--ink-3); }
