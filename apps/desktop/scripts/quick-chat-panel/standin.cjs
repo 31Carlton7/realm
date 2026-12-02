@@ -20,7 +20,7 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({ frame: false, show: false, hasShadow: false, opacity: 1 / 255, width: 320, height: 200, x: b.x + b.width - 326, y: b.y + 100, skipTaskbar: true });
   win.setIgnoreMouseEvents(true);
   for (const e of ["focus", "blur"]) win.on(e, () => events.push(`window ${e}`));
-  await win.loadURL(`data:text/html,<input autofocus><script>window.log=[];for(const t of ['focus','blur'])window.addEventListener(t,()=>log.push(t));document.addEventListener('visibilitychange',()=>log.push('visibility '+document.visibilityState));document.addEventListener('keydown',e=>log.push('keydown '+e.key))</script>`);
+  await win.loadURL(`data:text/html,<input autofocus><script>window.log=[];for(const t of ['focus','blur'])window.addEventListener(t,()=>log.push(t));document.addEventListener('visibilitychange',()=>log.push('visibility '+document.visibilityState));for(const t of ['keydown','keyup'])document.addEventListener(t,e=>log.push(t+' '+e.key),true);document.addEventListener('input',e=>log.push('input '+e.data),true)</script>`);
   const page = () => win.webContents.executeJavaScript("({ log: window.log.splice(0), hasFocus: document.hasFocus(), visibility: document.visibilityState })");
   say({ ready: true, pid: process.pid });
   readline.createInterface({ input: process.stdin }).on("line", async (line) => {

@@ -1,6 +1,6 @@
 import {
   ASSISTANT_CHORDS, DOUBLE_TAP_MODIFIERS, DOUBLE_TAP_MODIFIER_DEFAULT, DOUBLE_TAP_MODIFIER_LABEL, HOLD_KEYS, HOLD_KEY_DEFAULT, HOLD_KEY_LABEL, KEYS_ASSISTANT_DEFAULT,
-  KEYS_ASSISTANT_KEY, KEYS_DOUBLE_TAP_DEFAULT, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, MEETING_CONSENT_KEY, isDoubleTapModifier,
+  KEYS_ASSISTANT_KEY, KEYS_ASSISTANT_TAKES_TYPING_DEFAULT, KEYS_ASSISTANT_TAKES_TYPING_KEY, KEYS_DOUBLE_TAP_DEFAULT, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, MEETING_CONSENT_KEY, isDoubleTapModifier,
   isHoldKey, meetingConsentAccepted, type DoubleTapModifier, type GlobalKeysState, type HoldKey,
 } from "@realm/contracts";
 import { useEffect, useState, type ReactNode } from "react";
@@ -37,6 +37,7 @@ export function GlobalKeysRows({ afterDoubleTap }: { afterDoubleTap?: ReactNode 
   const [side, setSide] = useState<DoubleTapModifier>(DOUBLE_TAP_MODIFIER_DEFAULT);
   const [hold, setHold] = useState<HoldKey>(HOLD_KEY_DEFAULT);
   const [chords, setChords] = useState(KEYS_ASSISTANT_DEFAULT);
+  const [takesTyping, setTakesTyping] = useState(KEYS_ASSISTANT_TAKES_TYPING_DEFAULT);
   /** Null until read. Main registers the chords only once the assistant's first-run sheet was accepted. */
   const [consented, setConsented] = useState<boolean | null>(null);
   const [state, setState] = useState<GlobalKeysState | null>(null);
@@ -53,6 +54,7 @@ export function GlobalKeysRows({ afterDoubleTap }: { afterDoubleTap?: ReactNode 
       void client.call("settings.get", { key: KEYS_DOUBLE_TAP_SIDE_KEY }).then((s) => { if (alive && isDoubleTapModifier(s.value)) setSide(s.value); }).catch(() => {});
       void client.call("settings.get", { key: KEYS_HOLD_KEY }).then((s) => { if (alive && isHoldKey(s.value)) setHold(s.value); }).catch(() => {});
       void client.call("settings.get", { key: KEYS_ASSISTANT_KEY }).then((s) => { if (alive && typeof s.value === "boolean") setChords(s.value); }).catch(() => {});
+      void client.call("settings.get", { key: KEYS_ASSISTANT_TAKES_TYPING_KEY }).then((s) => { if (alive && typeof s.value === "boolean") setTakesTyping(s.value); }).catch(() => {});
       void client.call("settings.get", { key: MEETING_CONSENT_KEY }).then((s) => { if (alive) setConsented(meetingConsentAccepted(s.value)); }).catch(() => {});
     } catch {
       // No socket in this host: the rows show the defaults, as the shortcuts list shows its loading state.
@@ -109,6 +111,11 @@ export function GlobalKeysRows({ afterDoubleTap }: { afterDoubleTap?: ReactNode 
     await Promise.all([rpc().call("settings.set", { key: KEYS_ASSISTANT_KEY, value: on }), window.realm?.keys?.setAssistant(on)]);
   });
 
+  const changeTakesTyping = (on: boolean) => run(async () => {
+    setTakesTyping(on);
+    await Promise.all([rpc().call("settings.set", { key: KEYS_ASSISTANT_TAKES_TYPING_KEY, value: on }), window.realm?.keys?.setAssistantTyping(on)]);
+  });
+
   const holdName = HOLD_KEY_LABEL[hold];
   const blind = state === "denied" || state === "needsInputMonitoring" || state === "missing";
   return (
@@ -154,6 +161,14 @@ export function GlobalKeysRows({ afterDoubleTap }: { afterDoubleTap?: ReactNode 
         <input type="checkbox" role="switch" className="switch" aria-label="Assistant shortcuts"
           checked={chords} onChange={(e) => changeChords(e.target.checked)} />
       </li>
+      {chords && (
+        <li className="settings-row" data-setting="assistant-takes-typing"
+          title="On, what you type while the assistant is open goes to it and never to the app in front. Off, Show, Listen and Answer leave typing with that app until you press Type.">
+          <div className="settings-row-main"><span className="settings-row-name">Typing goes to the open assistant</span></div>
+          <input type="checkbox" role="switch" className="switch" aria-label="Typing goes to the open assistant"
+            checked={takesTyping} onChange={(e) => changeTakesTyping(e.target.checked)} />
+        </li>
+      )}
       {chords && ASSISTANT_CHORDS.map(({ key, label }) => (
         <li key={key} className="settings-row" data-setting={`assistant-chord:${key}`}>
           <div className="settings-row-main">

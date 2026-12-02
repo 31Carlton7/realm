@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { ASSISTANT_CHORDS, KEYS_ASSISTANT_KEY, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, MEETING_CONSENT_KEY, type GlobalKeysEvent, type GlobalKeysState } from "@realm/contracts";
+import { ASSISTANT_CHORDS, KEYS_ASSISTANT_KEY, KEYS_ASSISTANT_TAKES_TYPING_KEY, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, MEETING_CONSENT_KEY, type GlobalKeysEvent, type GlobalKeysState } from "@realm/contracts";
 
-/** The section reads and writes its four settings, reads the assistant's consent, over the socket and holds no store state for them. */
+/** The section reads and writes its five settings, reads the assistant's consent, over the socket and holds no store state for them. */
 const stored: Record<string, unknown> = {};
 const calls: { method: string; params: any }[] = [];
 vi.mock("../../rpc/client", () => ({
@@ -32,6 +32,7 @@ function bridge(state: GlobalKeysState) {
     setDoubleTapSide: async (side: string) => { asked.push(`side:${side}`); },
     setHold: async (key: string) => { asked.push(`hold:${key}`); },
     setAssistant: async (on: boolean) => { asked.push(`assistant:${on}`); },
+    setAssistantTyping: async (on: boolean) => { asked.push(`typing:${on}`); },
     watch: (on: boolean) => { asked.push(`watch:${on}`); },
     onEvent: (cb: typeof onEvent) => { onEvent = cb; return () => { onEvent = () => {}; }; },
     onState: (cb: typeof onState) => { onState = cb; return () => { onState = () => {}; }; },
@@ -45,7 +46,7 @@ async function mount(api = fakeApi()) {
   const store = createAppStore(api);
   await store.getState().boot();
   const view = render(<StoreContext.Provider value={store}><ul><GlobalKeysRows /></ul></StoreContext.Provider>);
-  await waitFor(() => expect(calls.filter((c) => c.method === "settings.get")).toHaveLength(5));
+  await waitFor(() => expect(calls.filter((c) => c.method === "settings.get")).toHaveLength(6));
   return view;
 }
 
@@ -334,6 +335,25 @@ describe("Settings ▸ Keys ▸ the assistant's shortcuts", () => {
     await mount();
     await waitFor(() => expect(screen.getByRole("switch", { name: "Assistant shortcuts" })).not.toBeChecked());
     expect(row("assistant-chords").querySelector(".settings-row-desc")).toBeNull();
+  });
+
+  it("gives the open assistant the typing until somebody turns it off, then stores that and tells main", async () => {
+    const { asked } = bridge("active");
+    await mount();
+    const typing = screen.getByRole("switch", { name: "Typing goes to the open assistant" });
+    expect(typing).toBeChecked();
+    fireEvent.click(typing);
+    await waitFor(() => expect(stored[KEYS_ASSISTANT_TAKES_TYPING_KEY]).toBe(false));
+    expect(asked).toContain("typing:false");
+  });
+
+  it("shows the typing switch off when it was stored off, and drops it with the shortcuts", async () => {
+    stored[KEYS_ASSISTANT_TAKES_TYPING_KEY] = false;
+    bridge("active");
+    await mount();
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Typing goes to the open assistant" })).not.toBeChecked());
+    fireEvent.click(screen.getByRole("switch", { name: "Assistant shortcuts" }));
+    await waitFor(() => expect(row("assistant-takes-typing")).toBeNull());
   });
 
   it("shows it off when it was stored off", async () => {
