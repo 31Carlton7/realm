@@ -271,3 +271,71 @@ describe("the artifacts backfill", () => {
     expect(artifacts.readCursor()).toEqual({ done: 0, target: last.seq });
   });
 });
+
+describe("Library browse", () => {
+  it("uses the same searched file membership for sidebar counts, totals, and every sort page", () => {
+    const { db, events, session, artifacts, profile, space, home } = fresh();
+    const second = new SpacesStore(db, home).create({ profileId: profile.id, name: "Second", icon: "f" });
+    const epoch = Date.now();
+    for (const [offset, name] of ["beta.pdf", "alpha.pdf", "alpha.pdf", "alpha.png", "unrelated.pdf"].entries()) {
+      events.append(session.id, { ...write(`/files/${name}`), ts: epoch + offset });
+    }
+    events.append(session.id, sessionEvent("user_message", {
+      text: "Review", attachments: [{ path: "/files/alpha.pdf", mime: "application/pdf" }],
+    }));
+    db.prepare("INSERT INTO library_files VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run("added", profile.id, "/library/alpha.pdf", "Alpha.pdf", "pdf", 1, "a", epoch);
+    expect(artifacts.star({ profileId: profile.id, path: "/files/alpha.pdf", starred: true })).toBe(true);
+
+    const filters = [
+      [{ by: "recents" }, "recents", 4],
+      [{ by: "sessions" }, "sessions", 2],
+      [{ by: "you" }, "you", 2],
+      [{ by: "starred" }, "starred", 2],
+      [{ by: "kind", kind: "pdf" }, "kind:pdf", 3],
+      [{ by: "space", spaceId: space.id }, `space:${space.id}`, 3],
+      [{ by: "space", spaceId: second.id }, `space:${second.id}`, 0],
+    ] as const;
+    for (const [filter, facet, count] of filters) {
+      for (const sort of ["modified", "name", "kind"] as const) {
+        const params = { profileId: profile.id, query: "ALPHA", filter, sort };
+        const first = artifacts.browse({ ...params, limit: 1 });
+        const seen = [...first.entries];
+        let before = first.next;
+        while (before) {
+          const page = artifacts.browse({ ...params, limit: 1, before });
+          expect(page.total).toBe(count);
+          seen.push(...page.entries);
+          before = page.next;
+        }
+        expect(first.counts[facet] ?? 0).toBe(count);
+        expect(first.total).toBe(count);
+        expect(Object.values(first.days).reduce((sum, day) => sum + day, 0)).toBe(count);
+        expect(new Set(seen.map((entry) => `${entry.kind}:${entry.path}`)).size).toBe(count);
+        expect(seen.map((entry) => entry.id)).toEqual(artifacts.browse(params).entries.map((entry) => entry.id));
+      }
+    }
+
+    const made = artifacts.browse({ profileId: profile.id, filter: { by: "sessions" } });
+    expect(made.entries.every((entry) => entry.kind === "output" && entry.sessionTitle === "New session")).toBe(true);
+    const sorted = (sort: "name" | "kind") => artifacts.browse({ profileId: profile.id, sort }).entries;
+    expect(sorted("name").map((entry) => entry.name.toLowerCase())).toEqual(["alpha.pdf", "alpha.pdf", "alpha.pdf", "alpha.png", "beta.pdf", "unrelated.pdf"]);
+    expect(sorted("kind").map((entry) => entry.fileKind)).toEqual(["image", "pdf", "pdf", "pdf", "pdf", "pdf"]);
+  });
+
+  it("keeps a star when the same file is written again and rejects a different profile's file", () => {
+    const { db, events, session, artifacts, profile } = fresh();
+    const other = new ProfilesStore(db).create({ name: "Other", icon: "x", color: "#000" });
+    const path = "/files/report.pdf";
+    events.append(session.id, { ...write(path), ts: 100 });
+    expect(artifacts.star({ profileId: other.id, path, starred: true })).toBe(false);
+    expect(artifacts.star({ profileId: profile.id, path, starred: true })).toBe(true);
+    expect(artifacts.star({ profileId: profile.id, path, starred: true })).toBe(true);
+    events.append(session.id, { ...write(path), ts: 200 });
+    const query = { profileId: profile.id, filter: { by: "starred" } } as const;
+    expect(artifacts.browse(query).entries.map(({ ts, starred }) => [ts, starred])).toEqual([[200, true]]);
+    expect(artifacts.browse({ ...query, profileId: other.id }).total).toBe(0);
+    expect(artifacts.star({ profileId: profile.id, path, starred: false })).toBe(false);
+    expect(artifacts.browse(query).total).toBe(0);
+  });
+});

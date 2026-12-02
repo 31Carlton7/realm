@@ -1,6 +1,6 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Add01Icon, Cancel01Icon, Folder01Icon, Briefcase01Icon, MortarboardIcon, Home01Icon, UserIcon,
+  Add01Icon, Cancel01Icon, Folder01Icon, Book02Icon, HtmlFile01Icon, Sorting05Icon, ListViewIcon, Briefcase01Icon, MortarboardIcon, Home01Icon, UserIcon,
   ComputerTerminal01Icon, GlobeIcon, SmartPhone01Icon, File01Icon, BrainIcon, LayoutGridIcon,
   Settings01Icon, MoreHorizontalIcon, ChatIcon, Search01Icon, PinIcon, PinOffIcon, ArrowLeft01Icon, ArrowRight01Icon,
   Tick01Icon, Delete02Icon, PencilEdit02Icon, Sun03Icon, Moon02Icon, RefreshIcon,
@@ -143,6 +143,8 @@ export const icons = {
      square quartered by two rules — at 12px that reads as a single box, and it already stands for
      "All spaces…" and the simulator's element overlay. */
   grid: GridViewIcon,
+  libraryBook: Book02Icon, libraryDocument: File01Icon, libraryPdf: Pdf01Icon, libraryHtml: HtmlFile01Icon,
+  librarySort: Sorting05Icon, libraryList: ListViewIcon,
   /* An eye: a session LOOKED AT rather than opened. On the peek's tab it stands where the kind's
      glyph does, which is what marks the tab as one that will not stay. */
   peek: ViewIcon,

@@ -1,4 +1,4 @@
-import { artifactsFromEvent, extsOfType, KNOWN_EXTS, LibraryQuerySchema, type Artifact, type ArtifactKind, type ArtifactType, type LibraryEntry, type LibraryQuery } from "@realm/contracts";
+import { artifactsFromEvent, extsOfType, KNOWN_EXTS, LibraryBrowseSchema, libraryFilterKey, LibraryQuerySchema, type Artifact, type ArtifactKind, type ArtifactType, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryFileKind, type LibraryQuery, type LibraryStarInput } from "@realm/contracts";
 import type { Db } from "../db/database";
 import type { SettingsStore } from "./settings";
 import { parsePayload, type StoredPayload } from "./event-payload";
@@ -83,6 +83,22 @@ function narrow(src: Source, q: { type: ArtifactType | null; query: string }): v
 const sqlOf = (src: Source): string => `${src.select}${src.where.length > 0 ? ` WHERE ${src.where.join(" AND ")}` : ""}`;
 const argsOf = (sources: Source[]): (string | number)[] => sources.flatMap((src) => src.args);
 
+type BrowseRow = Row & { file_kind: LibraryFileKind; starred: number; day: string; sort_key: string | number };
+
+const extensionList = (type: "document" | "image" | "video") =>
+  extsOfType(type).map((ext) => `'${ext}'`).join(", ");
+const FILE_KIND = `CASE
+  WHEN substr(path, -1) = '/' THEN 'folder'
+  WHEN ext = 'pdf' THEN 'pdf'
+  WHEN ext IN ('html', 'htm') AND (instr(path, '/guides/') > 0 OR name LIKE '%.guide.html') THEN 'guide'
+  WHEN ext IN ('html', 'htm') THEN 'web'
+  WHEN ext IN (${extensionList("image")}) THEN 'image'
+  WHEN ext IN (${extensionList("video")}) THEN 'video'
+  WHEN ext IN (${extensionList("document")}) THEN 'document'
+  ELSE 'other' END`;
+
+const SORT_KEYS = { modified: "ts", name: "lower(name)", kind: "file_kind" } as const;
+
 /**
  * The Library's index over every file a session ever wrote or was given — read, for the page, together
  * with the files a person added to the Library themselves (`library_files`, `LibraryFilesStore`).
@@ -111,6 +127,87 @@ export class ArtifactsStore {
     const ins = this.db.prepare(
       "INSERT OR REPLACE INTO artifacts (id, session_id, seq, kind, path, name, ext, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
     for (const a of rows) ins.run(a.id, a.sessionId, seq, a.kind, a.path, a.name, a.ext, a.ts);
+  }
+
+  // A copy added to the Library and the attachment that used it retain distinct provenance.
+  // Repeated writes collapse within each facet, so the newest write in a space names its maker.
+  browse(input: LibraryBrowse): LibraryBrowseResult {
+    const q = LibraryBrowseSchema.parse(input);
+    const sources = sourcesFor({ profileId: q.profileId, spaceId: null, sessionId: null, kind: null });
+    for (const src of sources) narrow(src, { type: null, query: q.query });
+
+    const order = q.sort === "modified" ? "DESC" : "ASC";
+    const comparison = order === "DESC" ? "<" : ">";
+    const cursor = q.before === null ? [] : [q.before.key, q.before.id];
+    const browse = this.db.prepare(`
+      WITH files AS MATERIALIZED (
+        SELECT *, ${FILE_KIND} AS file_kind,
+          EXISTS (SELECT 1 FROM library_stars WHERE profile_id = ? AND path = catalog.path) AS starred
+        FROM (${sources.map(sqlOf).join(" UNION ALL ")}) catalog
+      ), membership AS MATERIALIZED (
+        SELECT files.id, files.path, files.kind, facet.value AS key
+        FROM files, json_each(json_array('recents',
+          CASE WHEN kind = 'output' THEN 'sessions' ELSE 'you' END,
+          CASE WHEN starred THEN 'starred' END,
+          'kind:' || file_kind, 'space:' || space_id)) facet
+        WHERE facet.value IS NOT NULL
+      ), facets AS (
+        SELECT key, COUNT(*) AS count FROM (SELECT DISTINCT key, path, kind FROM membership) GROUP BY key
+      ), ranked AS (
+        SELECT files.*, ROW_NUMBER() OVER (PARTITION BY path, kind ORDER BY ts DESC, id DESC) AS occurrence
+        FROM files
+        WHERE id IN (SELECT id FROM membership WHERE key = ?)
+      ), matches AS MATERIALIZED (
+        SELECT *, ${SORT_KEYS[q.sort]} AS sort_key,
+          CASE
+            WHEN ts >= unixepoch('now', 'localtime', 'start of day', 'utc') * 1000 THEN 'today'
+            WHEN ts >= unixepoch('now', 'localtime', 'start of day', '-1 day', 'utc') * 1000 THEN 'yesterday'
+            WHEN ts >= unixepoch('now', 'localtime', 'start of day', '-6 days', 'utc') * 1000 THEN 'week'
+            ELSE 'older' END AS day
+        FROM ranked WHERE occurrence = 1
+      ), page AS (
+        SELECT * FROM matches ${q.before === null ? "" : `WHERE (sort_key, id) ${comparison} (?, ?)`}
+        ORDER BY sort_key ${order}, id ${order} LIMIT ?
+      )
+      SELECT
+        (SELECT json_group_object(key, count) FROM facets) AS counts,
+        (SELECT json_group_object(day, count) FROM (SELECT day, COUNT(*) AS count FROM matches GROUP BY day)) AS days,
+        (SELECT COUNT(*) FROM matches) AS total,
+        (SELECT json_group_array(json_object(
+          'id', id, 'session_id', session_id, 'space_id', space_id, 'kind', kind,
+          'path', path, 'name', name, 'ext', ext, 'ts', ts, 'session_title', session_title,
+          'agent_kind', agent_kind, 'file_kind', file_kind, 'starred', starred, 'day', day,
+          'sort_key', sort_key) ORDER BY sort_key ${order}, id ${order}) FROM page) AS entries
+    `).get(q.profileId, ...argsOf(sources), libraryFilterKey(q.filter), ...cursor, q.limit + 1) as {
+        counts: string; days: string; total: number; entries: string;
+      };
+    const rows = JSON.parse(browse.entries) as BrowseRow[];
+    const last = rows[q.limit - 1];
+    return {
+      entries: rows.slice(0, q.limit).map((row) => ({
+        ...toEntry(row), fileKind: row.file_kind, starred: Boolean(row.starred), day: row.day,
+      })),
+      total: browse.total, counts: JSON.parse(browse.counts), days: JSON.parse(browse.days),
+      next: rows.length > q.limit && last ? { key: last.sort_key, id: last.id } : null,
+    };
+  }
+
+  star({ profileId, path, starred }: LibraryStarInput): boolean {
+    if (!starred) {
+      this.db.prepare("DELETE FROM library_stars WHERE profile_id = ? AND path = ?").run(profileId, path);
+      return false;
+    }
+    const sources = sourcesFor({ profileId, spaceId: null, sessionId: null, kind: null });
+    for (const src of sources) {
+      src.where.push(`${src.t}.path = ?`);
+      src.args.push(path);
+    }
+    return this.db.prepare(`
+      INSERT INTO library_stars (profile_id, path)
+      SELECT ?, ? WHERE EXISTS (${sources.map(sqlOf).join(" UNION ALL ")})
+      ON CONFLICT (profile_id, path) DO UPDATE SET path = excluded.path
+      RETURNING path
+    `).get(profileId, path, ...argsOf(sources)) !== undefined;
   }
 
   /**

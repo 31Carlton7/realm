@@ -35,6 +35,8 @@ export const liveApi = (): Api => ({
   listAllItems: () => rpc().call("items.listAll", {}),
   search: (profileId, query) => rpc().call("search.query", { profileId, query }),
   libraryArtifacts: (q) => rpc().call("library.artifacts", q),
+  browseLibrary: (query) => rpc().call("library.browse", query),
+  starLibraryFile: (input) => rpc().call("library.star", input),
   addLibraryFiles: (input) => rpc().call("library.add", input),
   removeLibraryFiles: (input) => rpc().call("library.remove", input),
   restoreLibraryFiles: (input) => rpc().call("library.restore", input),

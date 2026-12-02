@@ -1378,4 +1378,10 @@ export const migrations: string[] = [
     status TEXT NOT NULL DEFAULT 'pending');
   CREATE INDEX IF NOT EXISTS delegation_follow_ups_group ON delegation_follow_ups(group_id);
   `,
+  `
+  CREATE TABLE IF NOT EXISTS library_stars (
+    profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    PRIMARY KEY(profile_id, path));
+  `,
 ];

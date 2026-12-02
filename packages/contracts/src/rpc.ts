@@ -10,7 +10,7 @@ import { LayoutSchema } from "./layout";
 import { SpaceGroupsSchema } from "./groups";
 import { SessionEventTypeSchema, StoredSessionEventSchema, StreamedMessageSchema } from "./session-events";
 import { SAVED_TURNS_MAX, SavedTurnSchema } from "./saved-turns";
-import { LibraryAddResultSchema, LibraryAddSchema, LibraryEntrySchema, LibraryQuerySchema, LibraryRemoveResultSchema, LibraryRemoveSchema, LibraryRestoreResultSchema, LibraryRestoreSchema } from "./library";
+import { LibraryAddResultSchema, LibraryAddSchema, LibraryBrowseResultSchema, LibraryBrowseSchema, LibraryStarSchema, LibraryEntrySchema, LibraryQuerySchema, LibraryRemoveResultSchema, LibraryRemoveSchema, LibraryRestoreResultSchema, LibraryRestoreSchema } from "./library";
 import { SkillSchema, SkillDetailSchema, SkillIdSchema, SkillSourceSchema } from "./skills";
 import { CommandOriginKindSchema, UserCommandSchema } from "./commands";
 import { ScriptInputSchema, ScriptSchema } from "./scripts";
@@ -554,6 +554,8 @@ export const Methods = {
     params: LibraryQuerySchema,
     result: z.object({ entries: z.array(LibraryEntrySchema), total: z.number() }),
   },
+  "library.browse": { params: LibraryBrowseSchema, result: LibraryBrowseResultSchema },
+  "library.star": { params: LibraryStarSchema, result: z.object({ starred: z.boolean() }) },
   /** Every turn saved in a profile's sessions, the newest saved first: the Library's Saved section.
    *  `total` is how many there are, so a list cut at `limit` can say that it was. */
   "library.saved": {

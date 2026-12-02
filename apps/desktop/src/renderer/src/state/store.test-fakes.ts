@@ -2,7 +2,7 @@
 import { type CalendarAccess, CHILDREN_PAGE, COMPUTER_FORBIDDEN_BUNDLE_IDS, DEFAULT_FAILOVER_POLICY, LIBRARY_PAGE_SIZE, MCP_SECRET_STORAGE_NOTE, MEMORY_DOC_MAX, type ElementChip, type PlanLimits, type QueuedPrompt, type Goal, type UnlockedEggPack, type UnlockPolicy, unlockPolicyRank, sessionListRow } from "@realm/contracts";
 import type { MoveOptions, PendingMove, GuideProgress, Lecture, MeetingNotesList, PlynnMeeting, AgentsFileState, Attachment, BrowserCredential, Passkey, Checkpoint, DiffSummary, Environment, FileDiff, GitInfo, IconAsset, ImportApplyParams, ImportResult, ImportScan, Item, McpCall, McpServer, McpSignInOptions, McpTool, MemoryClaudeBackfill, MemoryClaudeImport, MemoryRemoteCheck, MemoryRepoCommit, MemoryRepoState, MemorySources, MemoryState, Notification, Profile, Project, RestorePreview, ReviewResult, DelegatedRun, Session, Ship, ShipResult, InstalledFont, CatalogFont, Skill, SkillResource, StoredTheme, EditorTheme, Space, StoredSessionEvent, StreamedMessage, WorktreeStatus, SkillSource, DocumentWorkspace, Run, RunAttempt, FailoverPolicy, LibraryEntry, UserCommand, Script, ScriptInput, SandboxState, ProjectGrepResult, ProjectFilesResult, InstalledEditor } from "@realm/contracts";
 import type { AddMcpServerInput, AgentProbe, Api, BranchList, CredentialStatus, DelegableModels, McpTestResult, PickedAttachment, UpdateMcpServerInput } from "./store";
-import { artifactTypeOf, basenameOf, expandCommand, extOf, LIBRARY_ADD_MAX, mimeForPath, nextFireOf, rankPaths, type InstalledApp, type LibraryAddInput, type LibraryAddResult, type MentionRef } from "@realm/contracts";
+import { artifactTypeOf, basenameOf, libraryFilterKey, type LibraryBrowseEntry, expandCommand, extOf, LIBRARY_ADD_MAX, mimeForPath, nextFireOf, rankPaths, type InstalledApp, type LibraryAddInput, type LibraryAddResult, type MentionRef } from "@realm/contracts";
 import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, ResourcePolicies, ResourceReport, StorageReport, Schedule, SearchResults, UsageDay, UsageRecords, UsageSummary, UsageTotals } from "@realm/contracts";
 import { TEAMMATE_CLOCK_PROMPT, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput } from "@realm/contracts";
 import { HARNESS_AGENT_TOOLS, PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
@@ -785,6 +785,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
   const updateWatchers = new Set<(status: UpdateStatus) => void>();
   const calendarWatchers = new Set<(access: CalendarAccess | null) => void>();
   let opensMeetings = true;
+  const libraryStars = new Map<string, Set<string>>();
   const api: FakeApi = {
     calls, disposed, destroyedBrowserViews, sent, savedScripts, queuedPrompts, planLimitRows, mcpWrites, importApplied, delays: {}, onCreateTerminal: null, data,
     emitUpdateStatus: (status) => { data.updateStatus = status; for (const cb of updateWatchers) cb({ ...status }); },
@@ -986,6 +987,54 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
         : matching.filter((a) => a.ts < before.ts || (a.ts === before.ts && a.id < before.id));
       const total = collapse(scoped).length;
       return { entries: after.slice(0, q.limit ?? LIBRARY_PAGE_SIZE), total };
+    },
+    browseLibrary: async (q) => {
+      calls.push(`browseLibrary:${q.profileId}:${libraryFilterKey(q.filter ?? { by: "recents" })}:${q.sort ?? "modified"}:${q.query ?? ""}`);
+      await wait("browseLibrary");
+      const needle = (q.query ?? "").trim().toLowerCase();
+      const matching = data.artifacts.filter((a) => a.name.toLowerCase().includes(needle)
+        && (a.spaceId === null ? data.addedProfiles[a.id] === q.profileId : data.spaces.find((x) => x.id === a.spaceId)?.profileId === q.profileId));
+      const facets = new Map<string, Map<string, LibraryBrowseEntry>>();
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      for (const a of [...matching].sort((a, b) => b.ts - a.ts || b.id.localeCompare(a.id))) {
+        const type = artifactTypeOf(a.ext);
+        const fileKind = a.path.endsWith("/") ? "folder"
+          : a.ext === "pdf" ? "pdf"
+          : a.ext === "html" || a.ext === "htm" ? (a.path.includes("/guides/") || a.name.endsWith(".guide.html") ? "guide" : "web")
+          : type === "document" || type === "image" || type === "video" ? type : "other";
+        const starred = libraryStars.get(q.profileId)?.has(a.path) ?? false;
+        const day = a.ts >= today.getTime() ? "today" : "older";
+        const entry: LibraryBrowseEntry = { ...a, fileKind, starred, day };
+        for (const key of ["recents", a.kind === "output" ? "sessions" : "you", `kind:${fileKind}`,
+          ...(starred ? ["starred"] : []), ...(a.spaceId ? [`space:${a.spaceId}`] : [])]) {
+          if (!facets.has(key)) facets.set(key, new Map());
+          const files = facets.get(key)!;
+          const identity = `${a.kind}:${a.path}`;
+          if (!files.has(identity)) files.set(identity, entry);
+        }
+      }
+      const selected = facets.get(libraryFilterKey(q.filter ?? { by: "recents" }));
+      const entries = [...selected?.values() ?? []];
+      const keyOf = (entry: LibraryBrowseEntry) => q.sort === "name" ? entry.name.toLowerCase() : q.sort === "kind" ? entry.fileKind : entry.ts;
+      if (q.sort === "name" || q.sort === "kind") entries.sort((a, b) =>
+        String(keyOf(a)).localeCompare(String(keyOf(b))) || a.id.localeCompare(b.id));
+      const before = q.before;
+      const start = before ? entries.findIndex((entry) => keyOf(entry) === before.key && entry.id === before.id) + 1 : 0;
+      const limit = q.limit ?? LIBRARY_PAGE_SIZE;
+      const visible = entries.slice(start, start + limit);
+      const last = visible.at(-1);
+      const days: Record<string, number> = {};
+      for (const entry of entries) days[entry.day] = (days[entry.day] ?? 0) + 1;
+      return { entries: visible, total: entries.length, counts: Object.fromEntries([...facets].map(([key, files]) => [key, files.size])),
+        days, next: last && start + limit < entries.length ? { id: last.id, key: keyOf(last) } : null };
+    },
+    starLibraryFile: async ({ profileId, path, starred }) => {
+      if (!libraryStars.has(profileId)) libraryStars.set(profileId, new Set());
+      const stars = libraryStars.get(profileId)!;
+      if (starred) stars.add(path);
+      else stars.delete(path);
+      return { starred };
     },
     addLibraryFiles: async (input) => {
       calls.push(`addLibraryFiles:${input.profileId}:${input.folders ? "folders:" : ""}${input.paths.join(",")}`);

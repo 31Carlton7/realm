@@ -1,33 +1,14 @@
 import { Icon } from "@realm/ui";
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref } from "react";
-import { ARTIFACT_KINDS, artifactTypeOf, LIBRARY_PAGE_SIZE, LIBRARY_QUERY_MAX, type ArtifactKind, type ArtifactType, type LibraryAddResult, type LibraryEntry } from "@realm/contracts";
-import { useApp, type FilesView } from "../../state/store";
+import { useCallback, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
+import { LIBRARY_FILE_KINDS, LIBRARY_PAGE_SIZE, LIBRARY_QUERY_MAX, LIBRARY_SORTS, libraryFilterKey, type LibraryAddResult, type LibraryBrowseEntry, type LibraryBrowseResult, type LibraryFilter, type LibrarySort, type Teammate } from "@realm/contracts";
+import { useApp, type LibraryTab } from "../../state/store";
 import { folderOffer, folderOfferText, nameList, offerCount } from "../../state/library-add";
-import { FileCard, FileRow } from "../../components/FileCard";
-import { Menu, type MenuItem } from "../../components/Menu";
 import { EmptyState } from "../../components/EmptyState";
-import { fileMenuItems, isMenuKey, removeOnDelete } from "../../components/file-menu";
-import { PageScroll } from "../../components/ScrollFades";
+import { LIBRARY_KINDS, LibraryItem, LibrarySpaceTile } from "../../components/library-item/LibraryItem";
+import { Menu } from "../../components/Menu";
+import { PageRail } from "../../components/page-nav";
+import { useDissolve } from "../../components/ScrollFades";
 import { tileToward } from "../../components/walk-grid";
-
-type Scope = "space" | "all";
-
-/* The tabs along the top, as Codex's library has them: what KIND of thing a file is, which is the
-   first thing a person narrows by ("the screenshot", "that CSV"). The other two narrowings — where it
-   was made and whether an agent made it — are rarer, so they live behind the filter button and show
-   themselves as chips only while they are narrowing something. */
-const TYPE_TABS: { id: ArtifactType | "all"; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "image", label: "Images" },
-  { id: "document", label: "Documents" },
-  { id: "code", label: "Code" },
-  { id: "data", label: "Data" },
-];
-
-const SCOPE_WORDS: Record<Scope, string> = { space: "In this space", all: "In every space" };
-/* "Attached" and "Added" are both the person's own files and different facts: one was handed to a
-   session with a message, the other was put in the Library itself, and belongs to no session. */
-const KIND_WORDS: Record<ArtifactKind | "all", string> = { all: "All files", output: "Made by agents", upload: "Attached by you", added: "Added by you" };
 
 /** The day a file landed, as a person asks about one. Groups the grid, the way a file browser does. */
 function dayLabel(ts: number, now = Date.now()): string {
@@ -57,58 +38,38 @@ export function groupByDay<T extends { ts: number }>(entries: T[], now = Date.no
   return out;
 }
 
-/** The time of day a file landed, for a row under its day's heading. */
-const timeOf = (ts: number): string => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+const QUICK_FILTERS = [
+  { by: "recents", label: "Recents", icon: "clock" },
+  { by: "sessions", label: "Made in sessions", icon: "sparkles" },
+  { by: "you", label: "Added by you", icon: "user" },
+  { by: "starred", label: "Starred", icon: "star" },
+] as const;
+const FILTER_KINDS = LIBRARY_FILE_KINDS.filter((kind) => kind !== "other");
+const SORT_LABELS = { modified: "Modified", name: "Name", kind: "Kind" } as const;
+const DAY_LABELS: Record<string, string> = { today: "Today", yesterday: "Yesterday", week: "Earlier this week", older: "Older" };
+const EMPTY: LibraryBrowseResult = { entries: [], total: 0, counts: {}, days: {}, next: null };
 
-/** Arrow keys walk the grid the way Finder's do (`tileToward`). */
-function walkGrid(e: ReactKeyboardEvent<HTMLElement>) {
-  if (e.metaKey || e.altKey || e.ctrlKey) return;
-  const from = (e.target as HTMLElement).closest<HTMLElement>(".library-tile");
+function walkGrid(event: KeyboardEvent<HTMLElement>) {
+  if (event.metaKey || event.altKey || event.ctrlKey) return;
+  const from = (event.target as HTMLElement).closest<HTMLElement>(".library-open");
   if (!from) return;
-  const best = tileToward(e.key, from, [...e.currentTarget.querySelectorAll<HTMLElement>(".library-tile")]);
-  if (!best) return;
-  e.preventDefault();
-  best.focus();
-  best.scrollIntoView({ block: "nearest" });
+  const next = tileToward(event.key, from, [...event.currentTarget.querySelectorAll<HTMLElement>(".library-open")]);
+  if (!next) return;
+  event.preventDefault();
+  next.focus();
+  next.scrollIntoView({ block: "nearest" });
 }
 
-/** What the Library page hands the files it takes from a drop. The page is the drop target — the whole
- *  of it, as a pane is a session's — and this column is what knows what to do with them. */
 export type LibraryFilesHandle = { drop(files: File[]): void };
 
-/**
- * Every file every session in this profile made or was given, browsable.
- *
- * Reads the server's `artifacts` index one keyset page at a time. It deliberately does NOT fold
- * transcripts the way the per-session summary does: that fold needs every block of every transcript
- * in memory, which is affordable for the one session you are looking at and is not for a home with
- * two hundred of them (packages/contracts/src/library.ts).
- *
- * Laid out as Codex's library is: one toolbar over the files — the kinds as tabs, then the filter,
- * the view and the search — and the files as tiles or rows under it. The toolbar stands OUTSIDE the
- * scroller, so it stays put and legible while the files move under it (design.md: chrome that must
- * stay legible belongs outside the scroller).
- *
- * Paging is driven by a sentinel at the end of the list rather than by a scroll handler, so the cost
- * of "am I near the bottom" is the browser's rather than a listener firing on every wheel tick.
- *
- * Files come IN here too (the owner, 10-05: "an add button so the user can upload files to realm"):
- * the toolbar's Add, or files dropped anywhere on the page. Realm keeps a copy of each under the
- * profile (`library.add`), and they are listed as any other file is, with "Added" where the others
- * name a session. A dropped folder is a question, not a copy: the page asks before its files come in.
- *
- * And they go back OUT (the owner, 10-05: "a way to remove files once added"): from a file's menu, its
- * ⋯, or Delete on the file in focus — only the person's own, since a session's files are its work —
- * with no question first, because the toast it ends in carries the Undo (`removeLibraryFiles`).
- */
-export function LibraryFiles({ spaceId, head, ref }: { spaceId: string;
-  /** The page's head, drawn first in this column and scrolling away with it, the toolbar under it. */
-  head?: ReactNode;
-  ref?: Ref<LibraryFilesHandle> }) {
-  const libraryArtifacts = useApp((s) => s.libraryArtifacts);
-  // "Every space" is every space of THIS window's profile — profiles are separate homes for their
-  // spaces, and the sidebar beside this page lists only its own.
-  const profileId = useApp((s) => s.spaces.find((x) => x.id === spaceId)?.profileId ?? null);
+export function LibraryFiles({ spaceId, onTab, ref }: { spaceId: string; onTab: (tab: LibraryTab) => void; ref?: Ref<LibraryFilesHandle> }) {
+  const browseLibrary = useApp((s) => s.browseLibrary);
+  const starLibraryFile = useApp((s) => s.starLibraryFile);
+  const allSpaces = useApp((s) => s.spaces);
+  const profileId = allSpaces.find((space) => space.id === spaceId)?.profileId;
+  const spaces = useMemo(() => allSpaces.filter((space) => space.profileId === profileId), [allSpaces, profileId]);
+  const teammates = useApp((s) => s.teammates);
+  const teammatesBySession = useMemo(() => new Map(Object.values(teammates).flatMap((list) => list.flatMap((teammate) => [teammate.homeSessionId, ...teammate.taskSessions.map((task) => task.id)].map((id) => [id, teammate] as const)))), [teammates]);
   const view = useApp((s) => s.libraryView);
   const setLibraryView = useApp((s) => s.setLibraryView);
   const openViewer = useApp((s) => s.openViewer);
@@ -117,130 +78,147 @@ export function LibraryFiles({ spaceId, head, ref }: { spaceId: string;
   const pickFiles = useApp((s) => s.pickFiles);
   const pathForFile = useApp((s) => s.pathForFile);
   const toast = useApp((s) => s.toast);
-  // Moves with every add from this window, which is what makes the page ask for its first page again.
   const revision = useApp((s) => s.libraryRevision);
   const run = useApp((s) => s.run);
 
-  const [scope, setScope] = useState<Scope>("all");
-  const [kind, setKind] = useState<ArtifactKind | "all">("all");
-  const [type, setType] = useState<ArtifactType | "all">("all");
+  const [filter, setFilter] = useState<LibraryFilter>({ by: "recents" });
+  const [sort, setSort] = useState<LibrarySort>("modified");
   const [query, setQuery] = useState("");
-  const [entries, setEntries] = useState<LibraryEntry[]>([]);
-  const [total, setTotal] = useState<number | null>(null);
-  const [done, setDone] = useState(false);
+  const search = useDeferredValue(query);
+  const params = useMemo(() => profileId ? { profileId, filter, sort, query: search } : null, [profileId, filter, sort, search]);
+  const [browse, setBrowse] = useState<{ params: typeof params; page: LibraryBrowseResult } | null>(null);
+  const { entries, total, days, next } = browse?.params === params ? browse.page : EMPTY;
+  const counts = browse?.params?.profileId === params?.profileId && browse?.params?.query === params?.query
+    ? browse?.page.counts ?? EMPTY.counts
+    : EMPTY.counts;
   const [loading, setLoading] = useState(true);
-  const [filtering, setFiltering] = useState(false);
-  /** The folders a drop left alone, while the page asks whether to add their files. */
-  const [offer, setOffer] = useState<LibraryAddResult["folders"] | null>(null);
+  const waiting = loading || (browse !== null && browse.params !== params);
+  const [sortOpen, setSortOpen] = useState(false);
+  const [sectionsOpen, setSectionsOpen] = useState(false);
+  const [offer, setOffer] = useState<LibraryAddResult["folders"]>([]);
   const [adding, setAdding] = useState(false);
-  const filterBtn = useRef<HTMLButtonElement>(null);
-  /* The card that was clicked, in the media viewer with the page's other files beside it — each with
-     the provenance the index joined on (which session, which space, made or uploaded), which is what
-     the viewer names and whom its prompter asks. Re-deriving that from a path would be a second query
-     for rows already in hand. */
-  const preview = (e: LibraryEntry) => openViewer({
-    files: entries.map((x) => ({ path: x.path, name: x.name,
-      from: { sessionId: x.sessionId, spaceId: x.spaceId, sessionTitle: x.sessionTitle, kind: x.kind },
-      // A file added to the Library lives in Realm's own folder, inside no checkout the documents pane
-      // can open — so the viewer offers its default app instead, rather than a button that is refused.
-      ...(x.kind === "added" ? { inPane: false } : {}) })),
-    index: entries.indexOf(e), spaceId,
-  });
+
+  const sortButton = useRef<HTMLButtonElement>(null);
+  const sectionsButton = useRef<HTMLButtonElement>(null);
+  const searchField = useRef<HTMLInputElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
-  /* Every fetch carries the generation it was started under. A filter changed mid-flight would
-     otherwise let an older page land on top of a newer one — the classic out-of-order-response bug,
-     and the one that makes a file browser show results for a search you have already retyped. */
-  const generation = useRef(0);
-
-  const params = useCallback((before: { ts: number; id: string } | null) => ({
-    spaceId: scope === "space" ? spaceId : null,
-    profileId,
-    kind: kind === "all" ? null : kind,
-    type: type === "all" ? null : type,
-    query, limit: LIBRARY_PAGE_SIZE, before,
-  }), [scope, spaceId, profileId, kind, type, query]);
-
-  /* First page, and every re-query a filter, the search box or a change to the Library causes. A new
-     narrowing starts at the top; the Library changing under the same one — an add, a removal, its
-     undo — asks again for as much as was showing, so a file taken out of the third page leaves the
-     page where it was rather than cut back to the first sixty. */
+  const scroller = useRef<HTMLDivElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const focusNext = useRef<string | null>(null);
+  const activeRequest = useRef(0);
   const showing = useRef(0);
   showing.current = entries.length;
-  const narrowedBy = useRef(params);
+  useDissolve(scroller);
+  useDissolve(sidebar);
+
+  const previousParams = useRef(params);
   useEffect(() => {
-    const gen = ++generation.current;
-    const limit = narrowedBy.current === params ? Math.min(LIBRARY_QUERY_MAX, Math.max(LIBRARY_PAGE_SIZE, showing.current)) : LIBRARY_PAGE_SIZE;
-    narrowedBy.current = params;
+    if (!params) return;
+    const same = previousParams.current === params;
+    const limit = same ? Math.min(LIBRARY_QUERY_MAX, Math.max(LIBRARY_PAGE_SIZE, showing.current)) : LIBRARY_PAGE_SIZE;
+    if (!same) scroller.current?.scrollTo?.(0, 0);
+    previousParams.current = params;
+    const request = ++activeRequest.current;
     setLoading(true);
     run(async () => {
-      const page = await libraryArtifacts({ ...params(null), limit });
-      if (generation.current !== gen) return;
-      setEntries(page.entries);
-      setTotal(page.total);
-      setDone(page.entries.length < limit);
-      setLoading(false);
+      try {
+        const first = await browseLibrary({ ...params, limit });
+        if (activeRequest.current === request) setBrowse({ params, page: first });
+      } catch (error) {
+        if (activeRequest.current === request) setBrowse({ params, page: EMPTY });
+        throw error;
+      } finally {
+        if (activeRequest.current === request) setLoading(false);
+      }
     });
-  }, [params, revision, libraryArtifacts, run]);
-
-  /* Delete on the file in focus hands the keyboard to the file after it, or before it at the end, as
-     the Finder does — once the list without it has come back. */
-  const focusNext = useRef<string | null>(null);
-  const column = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const id = focusNext.current;
-    if (id === null || !entries.some((e) => e.id === id)) return;
-    focusNext.current = null;
-    column.current?.querySelector<HTMLElement>(`[data-entry="${CSS.escape(id)}"] > :is(.library-tile, .library-row)`)?.focus();
-  }, [entries]);
-  const remove = (e: LibraryEntry) => run(async () => {
-    if (!profileId) return;
-    const held = document.activeElement instanceof HTMLElement && document.activeElement.closest(`[data-entry="${CSS.escape(e.id)}"]`) !== null;
-    const at = entries.indexOf(e);
-    const next = entries.slice(at + 1).find((x) => x.path !== e.path) ?? entries.slice(0, at).reverse().find((x) => x.path !== e.path);
-    const r = await removeLibraryFiles(profileId, [e.path]);
-    if (held && next && r?.removal) focusNext.current = next.id;
-  });
+    return () => { activeRequest.current++; };
+  }, [params, revision, browseLibrary, run]);
 
   const more = useCallback(() => {
-    const last = entries.at(-1);
-    if (!last || done || loading) return;
-    const gen = generation.current;
+    if (!params || !next || loading) return;
+    const request = ++activeRequest.current;
     setLoading(true);
     run(async () => {
-      const page = await libraryArtifacts(params({ ts: last.ts, id: last.id }));
-      if (generation.current !== gen) return;
-      setEntries((prev) => [...prev, ...page.entries]);
-      setDone(page.entries.length < LIBRARY_PAGE_SIZE);
-      setLoading(false);
+      try {
+        const following = await browseLibrary({ ...params, before: next });
+        if (activeRequest.current !== request) return;
+        setBrowse((prior) => prior && { params, page: { ...following, entries: [...prior.page.entries, ...following.entries] } });
+      } finally {
+        if (activeRequest.current === request) setLoading(false);
+      }
     });
-  }, [entries, done, loading, params, libraryArtifacts, run]);
+  }, [browseLibrary, loading, next, params, run]);
 
   useEffect(() => {
-    const el = sentinel.current;
-    if (!el || done) return;
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) more(); });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [more, done]);
+    if (!next || !sentinel.current) return;
+    const observer = new IntersectionObserver((observed) => { if (observed.some((row) => row.isIntersecting)) more(); });
+    observer.observe(sentinel.current);
+    return () => observer.disconnect();
+  }, [more, next]);
 
-  /**
-   * Add these paths to the Library and land on what came in: a narrowing that would hide a new file —
-   * a tab of another kind, a search it does not match, one space or the other kinds — is undone, the
-   * way making a thing lands you in it (design.md).
-   */
+  useEffect(() => {
+    const id = focusNext.current;
+    if (id === null || !entries.some((entry) => entry.id === id)) return;
+    focusNext.current = null;
+    scroller.current?.querySelector<HTMLElement>(`[data-entry="${CSS.escape(id)}"] > .library-open`)?.focus();
+  }, [entries]);
+
+  useEffect(() => {
+    const find = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.key !== "f") return;
+      if (!searchField.current?.getClientRects().length) return;
+      event.preventDefault();
+      searchField.current.focus();
+      searchField.current.select();
+    };
+    window.addEventListener("keydown", find);
+    return () => window.removeEventListener("keydown", find);
+  }, []);
+
+  const remove = (entry: LibraryBrowseEntry) => run(async () => {
+    if (!profileId) return;
+    const held = scroller.current?.querySelector(`[data-entry="${CSS.escape(entry.id)}"]`)?.contains(document.activeElement);
+    const at = entries.indexOf(entry);
+    const neighbor = entries[at + 1] ?? entries[at - 1];
+    if (held && neighbor) focusNext.current = neighbor.id;
+    const removed = await removeLibraryFiles(profileId, [entry.path]);
+    if (!removed?.removal) focusNext.current = null;
+  });
+
+  const preview = (entry: LibraryBrowseEntry) => {
+    if (entry.fileKind === "folder") {
+      run(async () => { await window.realm?.openAttachment?.(entry.path); });
+      return;
+    }
+    const files = entries.filter((file) => file.fileKind !== "folder");
+    openViewer({
+      files: files.map((file) => ({
+        path: file.path, name: file.name,
+        from: { sessionId: file.sessionId, spaceId: file.spaceId, sessionTitle: file.sessionTitle, kind: file.kind },
+        ...(file.kind === "added" ? { inPane: false } : {}),
+      })),
+      index: files.indexOf(entry), spaceId,
+    });
+  };
+
+  const active = libraryFilterKey(filter);
+  const choose = (nextFilter: LibraryFilter) => {
+    if (libraryFilterKey(nextFilter) !== active) setFilter(nextFilter);
+  };
+
   const add = async (paths: string[], folders = false) => {
     if (!profileId || paths.length === 0) return;
     setAdding(true);
     try {
       const r = await addLibraryFiles(profileId, paths, { folders });
       if (!r) return;
-      const hidden = (e: LibraryEntry) => (type !== "all" && artifactTypeOf(e.ext) !== type)
-        || (query.trim() !== "" && !e.name.toLowerCase().includes(query.trim().toLowerCase()));
-      if (r.added.some(hidden)) { setType("all"); setQuery(""); }
-      if (r.added.length > 0) { setScope("all"); if (kind !== "added") setKind("all"); }
+      if (r.added.length > 0) {
+        if (filter.by !== "you") choose({ by: "recents" });
+        if (r.added.some((entry) => !entry.name.toLowerCase().includes(query.trim().toLowerCase()))) setQuery("");
+      }
       const asked = folderOffer(r.folders);
       for (const notice of asked.notices) toast(notice);
-      setOffer(asked.offer);
+      setOffer(asked.offer ?? []);
     } finally { setAdding(false); }
   };
   const addFromPicker = () => run(async () => {
@@ -258,203 +236,138 @@ export function LibraryFiles({ spaceId, head, ref }: { spaceId: string;
     },
   }));
 
-  const groups = groupByDay(entries);
-  const narrowed = scope !== "all" || kind !== "all";
-  const filterItems: MenuItem[] = [
-    ...(["space", "all"] as const).map((s) => ({ label: SCOPE_WORDS[s], checked: scope === s, onSelect: () => setScope(s) })),
-    { kind: "separator" as const },
-    ...(["all", "output", "upload", "added"] as const).map((k) => ({ label: KIND_WORDS[k], checked: kind === k, onSelect: () => setKind(k) })),
-  ];
+  const space = filter.by === "space" ? spaces.find((candidate) => candidate.id === filter.spaceId) : undefined;
+  const title = filter.by === "kind" ? LIBRARY_KINDS[filter.kind].label
+    : filter.by === "space" ? space?.name ?? "Space"
+    : QUICK_FILTERS.find((row) => row.by === filter.by)!.label;
+  const spaceCount = `${spaces.length} ${spaces.length === 1 ? "space" : "spaces"}`;
+  const lede = search.trim() ? `${total} ${total === 1 ? "file matches" : "files match"} your search.` : {
+    recents: `Everything made or added in your ${spaceCount}${sort === "modified" ? ", newest first" : ""}.`,
+    sessions: `What your sessions made, across your ${spaceCount}.`,
+    you: "Files you dropped in, attached or added yourself.",
+    starred: "The files you starred, in every space.",
+    kind: `${total} ${title === "PDFs" ? title : title.toLowerCase()} across your ${spaceCount}${sort === "modified" ? ", newest first" : ""}.`,
+    space: `Everything in ${title}${sort === "modified" ? ", newest first" : ""}.`,
+  }[filter.by];
+
+  const row = (rowFilter: LibraryFilter, label: string, glyph: React.ReactNode) => {
+    const key = libraryFilterKey(rowFilter);
+    return <button key={key} type="button" className={`sb-row${key === active ? " on" : ""}`}
+      aria-pressed={key === active} onClick={() => choose(rowFilter)}>
+      {glyph}<span className="t">{label}</span><span className="n">{counts[key] ?? 0}</span>
+    </button>;
+  };
+
+  const groups = new Map<string, LibraryBrowseEntry[]>();
+  for (const entry of entries) {
+    const day = sort === "modified" ? entry.day : "";
+    if (!groups.has(day)) groups.set(day, []);
+    groups.get(day)!.push(entry);
+  }
 
   return (
-    <div className="library-files" ref={column}>
-      <PageScroll wide>
-        {head}
-        <div className="library-toolbar">
-          <div className="filter-chips library-types" role="group" aria-label="Kind of file">
-            {TYPE_TABS.map((t) => (
-              <button key={t.id} type="button" className="filter-chip" data-selected={type === t.id || undefined}
-                aria-pressed={type === t.id} onClick={() => setType(t.id)}>{t.label}</button>
-            ))}
-            {/* A narrowing the filter menu made, said where the tabs are — so a list that is shorter
-                than it should be says why — and undone from the same place. Only while it narrows. */}
-            {scope !== "all" && (
-              <button type="button" className="filter-chip library-narrowing" onClick={() => setScope("all")}
-                title="Show files from every space">
-                {SCOPE_WORDS[scope]} <Icon name="close" size={12} />
-              </button>
-            )}
-            {kind !== "all" && (
-              <button type="button" className="filter-chip library-narrowing" onClick={() => setKind("all")}
-                title="Show every file, made or uploaded">
-                {KIND_WORDS[kind]} <Icon name="close" size={12} />
-              </button>
-            )}
+    <div className="library-body">
+      <PageRail label="Library">
+        <nav ref={sidebar} className="library-sidebar" aria-label="Library filters">
+          <div className="library-sidebar-head"><span className="lib-glyph"><Icon name="libraryBook" size={16} /></span>Library
+            <button ref={sectionsButton} type="button" className="more" aria-label="Library sections"
+              aria-haspopup="menu" aria-expanded={sectionsOpen} onClick={() => setSectionsOpen(!sectionsOpen)}>
+              <Icon name="more" size={16} />
+            </button>
           </div>
-          <div className="library-tools">
-            <button ref={filterBtn} type="button" className="icon-btn library-filter" aria-label="Filter files"
-              aria-haspopup="menu" aria-expanded={filtering} data-on={narrowed || undefined}
-              title={`${SCOPE_WORDS[scope]} · ${KIND_WORDS[kind]}`}
-              onClick={() => setFiltering((v) => !v)}>
-              <Icon name="filter" size={16} />
-            </button>
-            <fieldset className="seg library-view">
-              <legend className="visually-hidden">View files as</legend>
-              {(["grid", "list"] as const).map((v) => (
-                <label key={v} className="seg-opt" data-selected={view === v || undefined} title={v === "grid" ? "Tiles" : "Rows"}>
-                  <input type="radio" name="library-view" value={v} checked={view === v}
-                    onChange={() => run(() => setLibraryView(v))} aria-label={v === "grid" ? "Tiles" : "Rows"} />
-                  <Icon name={v} size={14} />
-                </label>
-              ))}
-            </fieldset>
-            <label className="library-search">
-              <Icon name="search" size={14} />
-              <input className="search-field" type="search" aria-label="Search files" placeholder="Search files"
-                value={query} onChange={(e) => setQuery(e.target.value)} />
-            </label>
-            {/* The toolbar's one action, at its end: what the page holds is the work's, and this is the
-                way in for the person's own. */}
-            <button type="button" className="btn library-add" onClick={addFromPicker} disabled={adding} aria-busy={adding || undefined}
+          {sectionsOpen && <Menu label="Library sections" align="right" anchorRef={sectionsButton} onClose={() => setSectionsOpen(false)}
+            items={[{ label: "Saved", onSelect: () => onTab("saved") }, { label: "Skills", onSelect: () => onTab("skills") },
+              { label: "Memory", onSelect: () => onTab("memory") }]} />}
+          {QUICK_FILTERS.map(({ by, label, icon }) => row({ by }, label, <Icon name={icon} size={16} />))}
+          <div className="sb-label">Kinds</div>
+          {FILTER_KINDS.map((kind) => row({ by: "kind", kind }, LIBRARY_KINDS[kind].label, <Icon name={LIBRARY_KINDS[kind].icon} size={16} />))}
+          <div className="sb-label">Spaces</div>
+          {spaces.map((profileSpace) => row({ by: "space", spaceId: profileSpace.id }, profileSpace.name, <LibrarySpaceTile space={profileSpace} />))}
+        </nav>
+      </PageRail>
+      <main className="libpage library-items">
+        <header className="lp-head">
+          <div><h1>{title}</h1><div className="lede">{lede}</div></div>
+          <div className="end">
+            <button type="button" className="library-add" onClick={addFromPicker} disabled={adding} aria-busy={adding || undefined}
               title="Add files from this Mac to the Library. Realm keeps its own copy of each.">
-              <Icon name="add" size={14} />Add
+              <Icon name="add" size={16} />Add files
             </button>
+          </div>
+        </header>
+        <div className="lp-tools">
+          <div className="desktop-search">
+            <label className="search-glass"><Icon name="search" size={16} />
+              <input ref={searchField} type="search" aria-label="Search files" placeholder="Search every space"
+                value={query} onChange={(event) => setQuery(event.target.value)} />
+              <kbd className="library-kbd" aria-hidden="true">⌘F</kbd>
+            </label>
+            <button ref={sortButton} type="button" className="search-action" aria-label="Sort" title="Sort"
+              aria-haspopup="menu" aria-expanded={sortOpen} onClick={() => setSortOpen(!sortOpen)}>
+              <Icon name="librarySort" size={16} />
+            </button>
+          </div>
+          <div className="end">
+            <div className="library-view" role="group" aria-label="View files as">
+              {(["list", "grid"] as const).map((mode) => (
+                <button key={mode} type="button" className={`v-${mode}${view === mode ? " on" : ""}`}
+                  aria-label={mode === "list" ? "List" : "Grid"} title={mode === "list" ? "List" : "Grid"}
+                  aria-pressed={view === mode} onClick={() => run(() => setLibraryView(mode))}>
+                  <Icon name={mode === "list" ? "libraryList" : "grid"} size={16} />
+                </button>
+              ))}
+            </div>
           </div>
         </div>
-        {offer && (
+        {sortOpen && <Menu anchorRef={sortButton} label="Sort by" onClose={() => setSortOpen(false)}
+          items={LIBRARY_SORTS.map((order) => ({ label: SORT_LABELS[order], checked: sort === order, onSelect: () => setSort(order) }))} />}
+        {offer.length > 0 && (
           /* A decision, so it stays until it is answered, where the drop was — never a toast, which
              would leave before the person had read it. Escape leaves the page, and is no answer. */
           <div className="library-offer" role="group" aria-label="Add the files in a folder">
             <p className="library-offer-text">{folderOfferText(offer)}</p>
             <div className="library-offer-actions">
-              <button type="button" className="btn" onClick={() => setOffer(null)}>Not now</button>
+              <button type="button" className="btn" onClick={() => setOffer([])}>Not now</button>
               <button type="button" className="btn primary" disabled={adding}
-                onClick={() => { const paths = offer.map((f) => f.path); setOffer(null); run(() => add(paths, true)); }}>
+                onClick={() => { const paths = offer.map((f) => f.path); setOffer([]); run(() => add(paths, true)); }}>
                 Add {offerCount(offer) === 1 ? "1 file" : `${offerCount(offer)} files`}
               </button>
             </div>
           </div>
         )}
-        {filtering && <Menu items={filterItems} anchorRef={filterBtn} align="right" label="Filter files" onClose={() => setFiltering(false)} />}
-
-        {/* Two different emptinesses, and they need different words. "Nothing here yet" over a home
-            with four hundred files, because the search matched none of them, is a lie about the app. */}
-        {entries.length === 0 && !loading && (
-          total === 0 ? (
-            <EmptyState icon="artifact" title="No files yet"
-              actions={<button type="button" className="btn primary" onClick={addFromPicker} disabled={adding} aria-busy={adding || undefined}>Add files</button>}>
-              Every file a session writes, every file you attach to a message, and every file you add shows up here.
-            </EmptyState>
-          ) : <EmptyState icon="search" title="Nothing matches">No file here matches that.</EmptyState>
-        )}
-
-        {groups.map((g) => (
-          <section key={`${g.label}-${g.entries[0]!.id}`} className="library-day">
-            <h2 className="library-day-label">{g.label}</h2>
-            <ul className={view === "grid" ? "library-grid" : "library-rows"} onKeyDown={view === "grid" ? walkGrid : undefined}>
-              {g.entries.map((e) => (
-                <LibraryFile key={e.id} entry={e} view={view} onOpen={() => preview(e)}
-                  onRemove={e.kind === "added" ? () => remove(e) : null} />
-              ))}
-            </ul>
-          </section>
-        ))}
-
-        {/* The pager. Present only while there is more, so an exhausted list has no observer attached
-            and no spinner sitting under it forever. */}
-        {!done && <div ref={sentinel} className="library-more">{loading ? "Loading…" : ""}</div>}
-      </PageScroll>
+        <div className="lib-scroll" ref={scroller} aria-busy={waiting}>
+          {!waiting && !entries.length && (
+            (counts.recents ?? 0) === 0 && !search.trim() ? (
+              <EmptyState icon="artifact" title="No files yet">
+                Files made in sessions, attached to messages, or added to the Library appear here.
+              </EmptyState>
+            ) : <EmptyState icon="search" title="Nothing matches">No file here matches that.</EmptyState>
+          )}
+          {[...groups].map(([day, files], index) => (
+            <section key={day} aria-label={DAY_LABELS[day] ?? "Files"}>
+              <div className={`lib-h${view === "list" && index === 0 ? " cols" : ""}`}>
+                <span className="lbl">{DAY_LABELS[day] ?? "Files"}<span className="n">{day ? days[day] : total}</span></span>
+                {view === "list" && index === 0 && <>
+                  <span className="c">Space</span><span className="c">Made by</span>
+                  <span className={`c r${sort === "modified" ? " on" : ""}`}>Modified{sort === "modified" && <Icon name="arrowDown" size={12} />}</span>
+                </>}
+              </div>
+              <div className={view === "grid" ? "lib-grid" : "lib-rows"} role="list" onKeyDown={view === "grid" ? walkGrid : undefined}>
+                {files.map((entry) => (
+                  <LibraryItem key={entry.id} view={view} entry={entry} wide
+                    space={spaces.find((candidate) => candidate.id === entry.spaceId)} teammate={entry.sessionId ? teammatesBySession.get(entry.sessionId) : undefined}
+                    onOpen={() => preview(entry)}
+                    onStar={() => run(async () => {
+                      if (profileId) await starLibraryFile({ profileId, path: entry.path, starred: !entry.starred });
+                    })}
+                    onRemove={entry.kind === "added" ? () => remove(entry) : undefined} />
+                ))}
+              </div>
+            </section>
+          ))}
+          {(next || waiting) && <div ref={sentinel} className="library-more">{waiting ? "Loading…" : ""}</div>}
+        </div>
+      </main>
     </div>
   );
 }
-
-/**
- * One file of the page, as a tile or a row, and its menu: on a right-click, on the ⋯ that comes up
- * under the pointer or the focus — the grammar the Library's Skills rows use — and on Shift-F10. A file
- * the person added also goes on Delete, and its menu ends in the row that removes it; a session's file
- * has neither, because it is not the Library's to let go of.
- */
-function LibraryFile({ entry, view, onOpen, onRemove }: {
-  entry: LibraryEntry;
-  view: FilesView;
-  onOpen: () => void;
-  onRemove: (() => void) | null;
-}) {
-  const more = useRef<HTMLButtonElement>(null);
-  /** Open at the pointer that right-clicked, or under the ⋯. */
-  const [menu, setMenu] = useState<{ x: number; y: number } | "more" | null>(null);
-  const type = artifactTypeOf(entry.ext);
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLLIElement>) => {
-    // The file's own keys, not its ⋯'s: a key pressed on a control is that control's.
-    if (e.target !== e.currentTarget.firstElementChild) return;
-    if (isMenuKey(e)) { e.preventDefault(); setMenu("more"); return; }
-    removeOnDelete(onRemove)(e);
-  };
-  return (
-    <li data-entry={entry.id} className="library-file" onKeyDown={onKeyDown}
-      onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}>
-      {view === "grid" ? (
-        <FileCard path={entry.path} name={entry.name} type={type} title={entry.path} onOpen={onOpen}>
-          <Provenance entry={entry} />
-        </FileCard>
-      ) : (
-        <FileRow path={entry.path} name={entry.name} type={type} title={entry.path} time={timeOf(entry.ts)} onOpen={onOpen}>
-          <Provenance entry={entry} />
-        </FileRow>
-      )}
-      <button ref={more} type="button" className="icon-btn library-file-more" aria-label={`More for ${entry.name}`} title="More"
-        aria-haspopup="menu" aria-expanded={menu !== null} onClick={() => setMenu("more")}>
-        <Icon name="more" size={14} />
-      </button>
-      {menu !== null && (
-        <Menu label={entry.name} onClose={() => setMenu(null)}
-          {...(menu === "more" ? { anchorRef: more, align: "right" as const } : { at: menu })}
-          items={fileMenuItems({ path: entry.path, onOpen, shareFrom: () => (menu === "more" ? more.current : menu), ...(onRemove ? { onRemove } : {}) })} />
-      )}
-    </li>
-  );
-}
-
-/**
- * A Library card's second line: where the file came from, which is the question a file browser over
- * many sessions is really answering. The kind rides here too — "made" and "uploaded" are the same
- * file to the filesystem and very different facts to the reader. The card itself is shared with the
- * session's file browser (`FileCard`); this line is the one thing the Library knows that a folder
- * listing does not.
- *
- * Every card opens, and that is the change the picture is only half of. The grid used to draw a live
- * tile for a file the documents pane could render and an inert grey box for every other one — which
- * in a home whose sessions write archives, images and binaries is most of them, sitting there
- * refusing the mouse with no way to find out why. A card now opens the media viewer whatever the
- * file is, and the viewer is where "what can Realm actually do with this" gets answered honestly.
- */
-function Provenance({ entry }: { entry: LibraryEntry }) {
-  /* A file the person added has no session to name, and the line says the one thing true of it, in
-     the same quiet place and glyph-first shape: the Add button's mark, and "Added". */
-  if (entry.kind === "added") {
-    return (
-      <span className="library-tile-from" title="Added by you">
-        <Icon name="add" size={12} className="library-tile-kind" aria-hidden="true" />
-        <span className="library-tile-session" aria-hidden="true">Added</span>
-        <span className="visually-hidden">Added by you</span>
-      </span>
-    );
-  }
-  const fromLabel = `${entry.kind === "upload" ? "Attached to " : "Made in "}${entry.sessionTitle ?? "a session"}`;
-  return (
-    /* The kind is a GLYPH and the session title takes the whole line, which is the yielding order
-       the row could not otherwise get right: the title is user data of unbounded length and
-       "Made in " is eight fixed characters that always take their width first. On a 233px card
-       that prefix was the difference between "planning a cool new app" and "planning a cool ne…",
-       so the boilerplate was eating the only part of the line that varies. The sentence is not
-       lost — it is the accessible name and the tooltip, which is where a thing that reads the
-       same on every card in the grid belongs. */
-    <span className="library-tile-from" title={fromLabel}>
-      <Icon name={entry.kind === "upload" ? "attach" : "artifact"} size={12} className="library-tile-kind" aria-hidden="true" />
-      <span className="library-tile-session" aria-hidden="true">{entry.sessionTitle}</span>
-      <span className="visually-hidden">{fromLabel}</span>
-    </span>
-  );
-}
-
-export { ARTIFACT_KINDS };

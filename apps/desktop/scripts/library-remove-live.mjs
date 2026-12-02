@@ -172,12 +172,12 @@ async function rightClick(c, expr, tag, menuLabel) {
 const hover = async (c, expr, tag) => { const b = await centreOf(c, expr, tag); await c.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: b.x, y: b.y }); };
 
 /** The li of a Library file, by its name and — where two share one — by what the tile says it came from. */
-const FILE = (name, from = null) => `[...document.querySelectorAll('.library-file')].find((li) => li.querySelector('.library-tile-name, .library-row-name')?.textContent === ${JSON.stringify(name)}
-  && (${JSON.stringify(from)} === null || li.querySelector('.library-tile-session')?.textContent === ${JSON.stringify(from)}))`;
-const TILE = (name, from) => `(${FILE(name, from)})?.querySelector('.library-tile')`;
-const MORE = (name, from) => `(${FILE(name, from)})?.querySelector('.library-file-more')`;
+const FILE = (name, from = null) => `[...document.querySelectorAll('.libpage [data-entry]')].find((li) => li.querySelector('.nm')?.textContent === ${JSON.stringify(name)}
+  && (${JSON.stringify(from)} === null || li.querySelector('.library-open')?.getAttribute('aria-label').endsWith(${JSON.stringify(from === 'Added' ? 'Added by you' : from)})))`;
+const TILE = (name, from) => `(${FILE(name, from)})?.querySelector('.library-open')`;
+const MORE = (name, from) => `(${FILE(name, from)})?.querySelector('.glass-more, .library-row-more')`;
 /** The grid as it reads: each tile's name and the line under it. */
-const GRID = `[...document.querySelectorAll('.library-file')].map((li) => li.querySelector('.library-tile-name')?.textContent + ' · ' + li.querySelector('.library-tile-session')?.textContent)`;
+const GRID = `[...document.querySelectorAll('.libpage [data-entry]')].map((li) => li.querySelector('.nm')?.textContent + ' · ' + li.querySelector('.library-open')?.getAttribute('aria-label'))`;
 const menuRows = (c) => evalIn(c, `[...document.querySelectorAll('.menu [role^=menuitem]')].map((r) => r.querySelector('.menu-label')?.textContent)`);
 const pressRow = (c, label) => pressAt(c, `[...document.querySelectorAll('.menu [role^=menuitem]')].find((r) => r.querySelector('.menu-label')?.textContent === ${JSON.stringify(label)})`, label);
 /** The front toast: its words and whether it offers an Undo. */
@@ -308,15 +308,15 @@ async function main() {
     await press(c, `.app-rail .rail-btn[aria-label^="Library"]`);
     await until(() => evalIn(c, `!!document.querySelector('.library-add')`), 10_000, "the Library's Add");
     // Its first answer in: files, or the page saying there are none — never the moment before either.
-    await until(() => evalIn(c, `!!document.querySelector('.library-file, .empty-state')`), 10_000, "the Library's files");
+    await until(() => evalIn(c, `!!document.querySelector('.libpage [data-entry], .empty-state')`), 10_000, "the Library's files");
   };
   const addAll = async () => {
     const mime = { png: "image/png", jpg: "image/jpeg", pdf: "application/pdf", md: "text/markdown", csv: "text/csv" };
     const picked = ORDER.map((name) => ({ path: path.join(desk, name), mime: mime[name.split(".").pop()], name, size: fs.statSync(path.join(desk, name)).size }));
     await evalIn(c, `(() => { const picked = ${JSON.stringify(picked)}; window.__liveStore.setState({ pickFiles: async () => picked }); return true; })()`);
     await press(c, `.library-add`);
-    await until(() => evalIn(c, `${JSON.stringify(ORDER)}.every((n) => [...document.querySelectorAll('.library-tile-name')].some((t) => t.textContent === n))`), 15_000, "the added tiles");
-    await until(() => evalIn(c, `[...document.querySelectorAll('.library-tile[data-thumb] img')].length >= 2 && [...document.querySelectorAll('.library-tile[data-thumb] img')].every((i) => i.complete)`), 10_000, "the pictures").catch(() => null);
+    await until(() => evalIn(c, `${JSON.stringify(ORDER)}.every((n) => [...document.querySelectorAll('.nm')].some((t) => t.textContent === n))`), 15_000, "the added tiles");
+    await until(() => evalIn(c, `[...document.querySelectorAll('.gi .th .pv[style*="background-image"]')].length >= 2 `), 10_000, "the pictures").catch(() => null);
     await clearToasts(c);
   };
   await openLibrary();
@@ -332,7 +332,7 @@ async function main() {
   await until(() => evalIn(c, `!document.querySelector('.page-overlay')`), 5_000, "the Library put away");
   await until(() => evalIn(c, `!!document.querySelector('.msg-user-files .attach-tile[data-image]')`), 15_000, "the sent message's picture");
   await openLibrary();
-  await until(() => evalIn(c, `document.querySelectorAll('.library-file').length === 6`), 10_000, "six tiles (hero.png twice)");
+  await until(() => evalIn(c, `document.querySelectorAll('.libpage [data-entry]').length === 6`), 10_000, "six tiles (hero.png twice)");
   await sleep(600);
 
   for (const face of ["dark", "light"]) {
@@ -348,7 +348,7 @@ async function main() {
       await until(() => evalIn(c, `!document.querySelector('.page-overlay')`), 5_000, "the Library put away");
       await until(() => evalIn(c, `document.querySelectorAll('.msg-user-files .attach-tile[data-image]').length >= 2`), 15_000, "the new message's picture");
       await openLibrary();
-      await until(() => evalIn(c, `document.querySelectorAll('.library-file').length === 6`), 10_000, "six tiles again");
+      await until(() => evalIn(c, `document.querySelectorAll('.libpage [data-entry]').length === 6`), 10_000, "six tiles again");
       await sleep(600);
     }
     await shot(c, `1-library-${face}`);
@@ -363,7 +363,7 @@ async function main() {
     await shot(c, `2-tile-more-${face}`, tileBox);
     note("right-click", await rightClick(c, TILE("notes.md"), "notes.md", "notes.md"));
     const rows = await menuRows(c);
-    check(`${face}: a right-click on an added file opens its menu, ending in Remove from Library`, rows.at(-1) === "Remove from Library" && rows[0] === "Open", rows);
+    check(`${face}: a right-click on an added file opens its menu, ending in Remove from Library`, rows.at(-1) === "Remove from Library" && rows.includes("Open"), rows);
     await shot(c, `3-menu-${face}`);
     await escapeMenu(c);
     await pressAt(c, MORE("hero.png", "Atlas brief"), "the sent hero.png's ⋯");
@@ -414,7 +414,7 @@ async function main() {
     await evalIn(c, `(() => { (${TILE("brief.pdf")}).focus(); return true; })()`);
     await backspace(c);
     await until(() => evalIn(c, `!(${FILE("brief.pdf")})`), 5_000, "brief.pdf gone on Delete");
-    const focused = await until(() => evalIn(c, `document.activeElement?.closest('.library-file')?.querySelector('.library-tile-name')?.textContent ?? null`), 5_000, "the keyboard handed on");
+    const focused = await until(() => evalIn(c, `document.activeElement?.closest('.libpage [data-entry]')?.querySelector('.nm')?.textContent ?? null`), 5_000, "the keyboard handed on");
     check(`${face}: Delete takes the tile in focus out and hands the keyboard to the next one`, focused === nextAfterBrief, { focused, nextAfterBrief });
     await frontToast(c, "brief.pdf");
     await pressUndo(c);
@@ -428,7 +428,7 @@ async function main() {
     const sentSaid = await frontToast(c, "hero.png");
     check(`${face}: removing a file sent with a message says the message loses it`,
       sentSaid.text.startsWith("Removed hero.png from the Library. It's gone from the") && sentSaid.text.includes("it was sent with, too."), sentSaid);
-    await until(() => evalIn(c, `![...document.querySelectorAll('.library-tile-name')].some((t) => t.textContent === "hero.png")`), 5_000, "both hero.png tiles gone");
+    await until(() => evalIn(c, `![...document.querySelectorAll('.nm')].some((t) => t.textContent === "hero.png")`), 5_000, "both hero.png tiles gone");
     await hover(c, `document.querySelector('.toast[data-front] .toast-text')`, "the toast");
     await shot(c, `5-toast-sent-${face}`);
     await escape(c);
@@ -495,16 +495,16 @@ async function main() {
     // Delete on each added file in turn; a session's file — the message's copy of hero.png — goes with
     // the added one it is a copy of, and Delete on it alone would rightly do nothing.
     for (let n = 0; n < 8; n++) {
-      const left = await evalIn(c, `document.querySelectorAll('.library-file').length`);
+      const left = await evalIn(c, `document.querySelectorAll('.libpage [data-entry]').length`);
       if (left === 0) break;
-      const focusedOne = await evalIn(c, `(() => { const li = [...document.querySelectorAll('.library-file')].find((x) => x.querySelector('.library-tile-session')?.textContent === "Added");
-        if (!li) return false; li.querySelector('.library-tile').focus(); return true; })()`);
+      const focusedOne = await evalIn(c, `(() => { const li = [...document.querySelectorAll('.libpage [data-entry]')].find((x) => x.querySelector('.library-open')?.getAttribute('aria-label').endsWith('Added by you'));
+        if (!li) return false; li.querySelector('.library-open').focus(); return true; })()`);
       if (!focusedOne) break;
       await backspace(c);
-      await until(async () => (await evalIn(c, `document.querySelectorAll('.library-file').length`)) < left, 5_000, "a file out");
+      await until(async () => (await evalIn(c, `document.querySelectorAll('.libpage [data-entry]').length`)) < left, 5_000, "a file out");
     }
-    const empty = await until(() => evalIn(c, `document.querySelector('.library-files .empty-state')?.textContent ?? null`), 5_000, "the empty state");
-    check(`${face}: with the last file out, the page's empty state is back`, empty.startsWith("No files yet") && empty.includes("every file you add"), empty);
+    const empty = await until(() => evalIn(c, `document.querySelector('.libpage .empty-state')?.textContent ?? null`), 5_000, "the empty state");
+    check(`${face}: with the last file out, the page's empty state is back`, empty.startsWith("No files yet") && empty.includes("added to the Library"), empty);
     const left = fs.readdirSync(libraryDir).filter((n) => !n.startsWith("."));
     check(`${face}: …and the profile's folder holds no copy, the Desktop every original`,
       left.length === 0 && ORDER.every((n) => sha(path.join(desk, n)) === originals[n]), left);
@@ -533,7 +533,7 @@ await main().catch(async (e) => {
   // What the window held when it stopped: which page, which files, what had focus, what was up.
   if (page) {
     note("at the failure", await evalIn(page, `({ page: document.querySelector('.page-overlay')?.getAttribute('aria-label') ?? null,
-      files: [...document.querySelectorAll('.library-file')].map((li) => li.textContent.slice(0, 40)), menu: !!document.querySelector('.menu'),
+      files: [...document.querySelectorAll('.libpage [data-entry]')].map((li) => li.textContent.slice(0, 40)), menu: !!document.querySelector('.menu'),
       viewer: document.querySelector('.media-viewer')?.getAttribute('aria-label') ?? null, focus: document.activeElement?.className ?? null,
       toasts: [...document.querySelectorAll('.toast-text')].map((t) => t.textContent) })`).catch((x) => String(x)));
     await shot(page, "failure").catch(() => {});

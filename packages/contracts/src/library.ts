@@ -105,6 +105,59 @@ export const LibraryQuerySchema = z.object({
 });
 export type LibraryQuery = z.input<typeof LibraryQuerySchema>;
 
+export const LIBRARY_FILE_KINDS = ["document", "pdf", "image", "video", "guide", "web", "folder", "other"] as const;
+export type LibraryFileKind = (typeof LIBRARY_FILE_KINDS)[number];
+
+const libraryFilter = z.discriminatedUnion("by", [
+  z.object({ by: z.enum(["recents", "sessions", "you", "starred"]) }),
+  z.object({ by: z.literal("kind"), kind: z.enum(LIBRARY_FILE_KINDS) }),
+  z.object({ by: z.literal("space"), spaceId: IdSchema }),
+]);
+export type LibraryFilter = z.infer<typeof libraryFilter>;
+
+export const LIBRARY_SORTS = ["modified", "name", "kind"] as const;
+export type LibrarySort = (typeof LIBRARY_SORTS)[number];
+
+const libraryCursor = z.object({ key: z.union([z.string(), z.number()]), id: z.string() });
+export const LibraryBrowseSchema = z.object({
+  profileId: IdSchema,
+  filter: libraryFilter.default({ by: "recents" }),
+  query: z.string().default(""),
+  sort: z.enum(LIBRARY_SORTS).default("modified"),
+  limit: z.number().int().positive().max(LIBRARY_QUERY_MAX).default(LIBRARY_PAGE_SIZE),
+  before: libraryCursor.nullable().default(null),
+});
+export type LibraryBrowse = z.input<typeof LibraryBrowseSchema>;
+
+export const LibraryBrowseEntrySchema = LibraryEntrySchema.extend({
+  fileKind: z.enum(LIBRARY_FILE_KINDS),
+  starred: z.boolean(),
+  day: z.string(),
+});
+export type LibraryBrowseEntry = z.infer<typeof LibraryBrowseEntrySchema>;
+
+export const LibraryBrowseResultSchema = z.object({
+  entries: z.array(LibraryBrowseEntrySchema),
+  total: z.number().int(),
+  counts: z.record(z.number().int()),
+  days: z.record(z.number().int()),
+  next: libraryCursor.nullable(),
+});
+export type LibraryBrowseResult = z.infer<typeof LibraryBrowseResultSchema>;
+
+export const LibraryStarSchema = z.object({
+  profileId: IdSchema,
+  path: z.string().min(1),
+  starred: z.boolean(),
+});
+export type LibraryStarInput = z.infer<typeof LibraryStarSchema>;
+
+export function libraryFilterKey(filter: LibraryFilter): string {
+  if (filter.by === "kind") return `kind:${filter.kind}`;
+  if (filter.by === "space") return `space:${filter.spaceId}`;
+  return filter.by;
+}
+
 /** Files one add may bring in, a folder's included. Past this a drop is far more likely a mistake — a
  *  whole project, a home folder — than a choice, and saying so beats a copy that runs for a minute. */
 export const LIBRARY_ADD_MAX = 200;
