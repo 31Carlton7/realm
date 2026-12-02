@@ -2,6 +2,7 @@ import { AGENT_META, sessionModeOf, type AgentKind, type DelegatedChild, type En
 import { Icon } from "@realm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useDissolve } from "../../components/ScrollFades";
+import { Spinner } from "../../components/Spinner";
 import type { FileLinkContext } from "../session/file-links";
 import { useApp } from "../../state/store";
 import { harnessState, labelOf, useOpenChild } from "../session/DelegatedRuns";
@@ -239,8 +240,9 @@ function Facts({ state, elapsed, kind, model, where }: {
 }) {
   return (
     <>
-      <span className="subagent-view-state" data-state={state}><StateMark state={state} />{STATE_LABEL[state]}</span>
-      <span className="subagent-view-time">{formatDuration(elapsed)}</span>
+      <span className="subagent-view-state" data-state={state}>
+        {state === "working" ? <Spinner size={12} /> : <StateMark state={state} />}{STATE_LABEL[state]} · {formatDuration(elapsed)}
+      </span>
       <span className="subagent-view-model"><Icon name={AGENT_META[kind].icon} size={14} colored />{model}</span>
       {where && (
         <span className="subagent-view-where" data-branch={where.branch || undefined} title={where.path}>

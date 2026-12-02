@@ -904,7 +904,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 :is(.subagent-view-back, .subagent-view-open):hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
 .subagent-view-open { margin-left: auto; }
 .subagent-view-crumb { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
-.subagent-view-crumb > span { color: var(--ink-2); white-space: nowrap; }
+.subagent-view-crumb > span { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
 .subagent-view-crumb > svg { flex: none; color: var(--ink-3); }
 .subagent-view-crumb .subagent-view-title {
   font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink);
@@ -915,11 +915,17 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    the model takes what is left, and the branch — user data of any length — gives first. */
 .subagent-view-facts { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .subagent-view-facts > * + *::before { content: "·"; margin-right: 6px; color: var(--ink-3); }
-.subagent-view-state, .subagent-view-time { flex: none; display: inline-flex; align-items: center; gap: 6px; }
-.subagent-view-state > svg { color: var(--ink-3); }
-.subagent-view-state[data-state="failed"] > svg, .subagent-view-state[data-state="timeout"] > svg { color: var(--red); }
+.subagent-view-state {
+  display: inline-flex; align-items: center; gap: 5px; height: 20px;
+  margin-left: 6px; padding: 0 7px 0 6px; border-radius: var(--r-pill); flex: none;
+  font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-ui);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.subagent-view-state[data-state="working"] { color: var(--accent-ink); background: var(--accent-tint); }
+.subagent-view-state[data-state="working"] .spinner { --orbit-size: 10px; color: var(--accent); }
+.subagent-view-state[data-state="done"] { color: var(--green); background: var(--green-tint); }
+.subagent-view-state:is([data-state="failed"], [data-state="timeout"]) { color: var(--red); background: var(--red-tint); }
 .subagent-view-state[data-state="waiting"] { color: var(--ink); }
-.subagent-view-time { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .subagent-view-model, .subagent-view-where { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .subagent-view-model { flex: 0 1 auto; }
 .subagent-view-where { flex: 0 1000 auto; color: var(--ink-3); }
@@ -972,6 +978,9 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    the report's rung, so the two read as the pair they are. */
 .subagent-view-brief { padding: 12px 14px; border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   background: var(--fill-1); box-shadow: var(--card-lift); }
+.subagent-view .subagent-view-brief {
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--fill-1); box-shadow: none;
+}
 .subagent-view-brief > .subagent-view-section {
   align-items: center; gap: 6px; margin: 0 0 6px;
   font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3);
@@ -2017,13 +2026,16 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .session-pane .transcript-col { width: 720px; max-width: 100%; margin: 0 auto; position: relative; gap: 0; }
 
 .session-pane .transcript-col > .msg-assistant-row > .msg-assistant { max-width: none; color: var(--ink); }
-.session-pane .transcript-col .msg-assistant p { margin: 12px 0; }
+.session-pane .transcript-col .msg-assistant p { margin: 12px 0; text-wrap: pretty; }
 .session-pane .transcript-col .msg-assistant p strong { font-weight: var(--t-weight-semibold); }
 
 .session-pane .transcript-col > .msg-user-row { position: relative; margin: 0 0 16px auto; width: fit-content; max-width: 100%; gap: 6px; }
 .session-pane .transcript-col .msg-user {
   width: fit-content; max-width: min(520px, 100%); padding: 10px 16px;
   border-radius: var(--sq-xl); corner-shape: superellipse(var(--sq-k));
+}
+:root:not([data-theme-bubble]) .session-pane .transcript-wrap[data-delegation-review] .msg-user {
+  background: var(--fill-2);
 }
 :root[data-squircle] .session-pane .transcript-col .msg-user {
   border-radius: var(--sq-xl); background: var(--sq-fill);
@@ -2076,7 +2088,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .session-pane .tool-group-work :is(.tool-stat-add, .tool-stat-del) { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; }
 
 .session-pane .transcript-col .msg-assistant p code:not(.md-file, .md-path) {
-  font: var(--t-weight-medium) var(--t-meta)/var(--t-body-line) var(--font-mono); padding: 1px 6px; margin: 0 1px; color: var(--ink);
+  font: 500 calc(12.5px * var(--code-text-scale, 1))/var(--t-body-line) var(--font-mono); padding: 1px 6px; margin: 0 1px; color: var(--ink);
   background: var(--tx-code); box-shadow: var(--tx-code-edge); border-radius: var(--r-xs);
 }
 :root .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p code:not(.md-file, .md-path) {
@@ -2085,11 +2097,11 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 }
 :root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary) {
   position: relative; margin: 16px 0;
-  background: var(--tx-face);
+  background: var(--tx-face); backdrop-filter: var(--tx-blur);
   box-shadow: var(--tx-edge); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
 }
 :root .session-pane .transcript-col .md-code { border-radius: var(--sq-md); padding-bottom: 0; }
-.session-pane .transcript-col .md-code-head { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 6px 0 16px; }
+.session-pane .transcript-col .md-code-head { display: flex; align-items: center; height: 36px; padding: 0 6px 0 16px; }
 .session-pane .transcript-col .md-code-lang {
   display: inline-flex; align-items: center; gap: 6px;
   font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui);
@@ -2107,18 +2119,30 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 :root[data-mode="light"] .session-pane .md-code :is(.hljs-number, .hljs-string) { color: #b25a10; }
 
 :root .session-pane .transcript-col .md-table { padding: 2px 0 4px; }
-.session-pane .transcript-col .md-table :is(th, td) { border: 0; padding-inline: 18px; vertical-align: middle; }
+.session-pane .transcript-col .md-table :is(th, td) { border: 0; padding: 0 18px; vertical-align: middle; }
+.session-pane .transcript-col .md-table thead { position: sticky; top: 0; z-index: var(--z-local-overlay); }
 .session-pane .transcript-col .md-table th {
-  height: 36px; font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3);
+  position: static; height: 36px; background: none;
+  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3);
 }
-.session-pane .transcript-col .md-table tbody tr { position: relative; }
+.session-pane .transcript-col .md-table tbody tr { position: relative; background: none; }
 .session-pane .transcript-col .md-table tbody tr::before {
   content: ""; position: absolute; top: 0; left: 18px; right: 18px; height: 1px; background: var(--tx-rule); pointer-events: none;
 }
 .session-pane .transcript-col .md-table td {
   height: 40px; padding-block: 10px; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink);
 }
-.session-pane .transcript-col .md-table tr:has(> :nth-child(2):last-child) > :first-child { width: 196px; }
+.session-pane .transcript-col .md-table tr:has(> :nth-child(2):last-child) {
+  display: grid; grid-template-columns: 176px minmax(0, 1fr); column-gap: 20px; align-items: center; padding-inline: 18px;
+}
+.session-pane .transcript-col .md-table tbody tr:has(> :nth-child(2):last-child) {
+  min-height: 40px; padding-block: 10px;
+}
+.session-pane .transcript-col .md-table tr:has(> :nth-child(2):last-child) > :is(th, td) { height: auto; padding: 0; }
+.session-pane .transcript-col .md-table thead tr:has(> :nth-child(2):last-child) { height: 36px; }
+@container scroll-state(scrollable: top) {
+  .session-pane .transcript-col .md-table thead { background: var(--canvas); }
+}
 .session-pane .transcript-col .md-table .md-file {
   display: inline-flex; align-items: center; gap: 6px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); color: var(--accent-ink);
 }

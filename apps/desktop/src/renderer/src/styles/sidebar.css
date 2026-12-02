@@ -573,7 +573,7 @@ input.sb-space-name { flex: 1; }
 .sb-subagent-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
 .sb-subagent-status { display: flex; align-items: center; color: var(--ink-3); }
 .sb-subagent-status .spinner { color: var(--accent); }
-.sb-subagent-status[data-state="done"] { color: var(--ink-2); }
+.sb-subagent-status[data-state="done"] { color: var(--green); }
 .sb-subagent-status:is([data-state="failed"], [data-state="timeout"]) { color: var(--red); }
 .sb-subagent-row[aria-current="true"] { background: var(--fill-2); }
 .sb-subagent-row[aria-current="true"] .sb-subagent-title { color: var(--ink); }
