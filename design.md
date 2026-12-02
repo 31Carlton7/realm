@@ -226,72 +226,89 @@ and check it at every width it is laid out at; the words stay as written.
 
 ## Surfaces and depth
 
-Realm is dark-first. The base palette is a cool neutral ladder:
+Realm is dark-first. Its neutrals are ten tokens, and nothing is drawn in a grey outside them:
 
-- `--page`: window and sidebar ground
-- `--canvas`: the working plane
-- `--surface`: cards, menus, sheets, composer, and other raised objects
-- `--inset`: wells and recessed controls
-- `--hover` and `--hover-2`: interaction states
+- `--page`: the window ground, where the window's material shows through
+- `--canvas`: the pane's face, thinned by the transparency setting
+- `--fill-1`: cards, groups of settings, the prompter's floor, a well on a pane
+- `--fill-2`: hover, fields, chips at rest, a well inside a card
+- `--fill-3`: pressed, a selected row, a chosen segment, a switch's track when off
+- `--line`: every hairline
+- `--line-strong`: an edge beside focus, a radio's ring, a divider being dragged
 - `--ink`, `--ink-2`, `--ink-3`: primary, secondary, and quiet text
-- `--accent`, `--accent-ink`, `--accent-tint`: focus and active state
+
+The three fills and the two lines are alphas of the ink, not solid greys, so each takes the colour
+of the pane, the picture or the glass under it (the owner, 11-17, on transparency everywhere; 12-01:
+not a million greys, just enough to do the job). The order is the same in both faces: page, canvas,
+then the fills in turn, each a step toward the ink. A theme gives a surface, an ink, an accent and a
+contrast, and the contrast scales those five alphas.
+
+Colour past the neutrals is fenced into four sets:
+
+- One accent. `--accent` is the focus ring, selection, a switch that is on, the unread dot and
+  links; `--accent-ink` is accent text on the ground; `--accent-tint` is a selected row's wash;
+  `--accent-fill` is the primary button and send.
+- Three states, each an ink and a tint: green for done, added and allowed; orange for needs you and
+  warnings; red for failed, removed and destructive. Orange is never an error and red is never a
+  warning, and none of the three is decoration.
+- Identity colours (a space's colour, teammates, chart series, agent marks, syntax) say WHICH thing
+  it is. They never mark a state and never fill a button.
+- Engine colours are identity colours, one pair to an engine: `--claude` is Claude's orange and
+  `--codex` is ChatGPT's teal, chosen over blue so Codex never reads as the accent (the owner,
+  12-01). The first of a pair is the mark and its lines; the second is the quieter tone for fills
+  and stacked bars.
 
 Rules:
 
 - Let large work areas rest on `canvas`. Do not wrap every section in a surface.
 - Use surface contrast before adding a border.
-- Edges are quiet. The ordinary line (`--line`, `--line-strong`, `--btn-ring`, `--card-ring`) sits one
-  rung below where tembo puts it — 5.1% and 7.1% of full range on the dark panel, 3.9% and 5.6% on the
-  light one, measured by `border-softness-live.mjs` — because nearly every one of them runs beside a
-  change of surface that already carries the boundary. A window of controls each wearing a bright
-  ring reads as outlined rather than as surfaces. A FILL is not an edge: a switch's track, a progress
-  track, a scrollbar thumb or an idle dot uses `--mark`, which stays at the old weight, so softening
-  the edges can never make a control disappear.
+- Edges are quiet. The ordinary line (`--line`) is faint because nearly every one of them runs
+  beside a change of surface that already carries the boundary. A window of controls each wearing a
+  bright ring reads as outlined rather than as surfaces. A FILL is not an edge: a switch's track, a
+  progress track, a scrollbar thumb or an idle dot uses `--fill-3`, so softening the edges can never
+  make a control disappear.
 - A hairline earns its place only where content genuinely passes UNDER a fixed edge. A bar that
   is a flex sibling above a scroller is not that — the scroller clips at its own edge and
   nothing ever crosses the line. The test is mechanical: is the element sticky or absolutely
   positioned over the thing it is ruling? If not, the rule is decoration, however reasonable
   the story told about it. Chrome above content may take a seam; chrome above more chrome may
   not, and two stacked seams in the same 60px is the failure this rule exists to catch.
-- Hairlines separate structure. Shadows indicate elevation, and a card is not elevated: it is its fill
-  and nothing else. The owner took the edge off first (10-19: "I don't like having borders… it feels
-  cheap") and then the lift (11-15: "I dislike cards with shadows here, I think they shouldn't have any
-  if anything"), so `--card-lift` is none and nothing runs along any edge. Where a card stops reading
-  against its ground, the fix is the step between the two fills, never a ring, an edge or a shadow.
-  The light face's paper is white or a hair under it, so there a card steps the other way: under the
-  paper, toward the ink, as grey grouped boxes sit on a light window.
-  What floats over content keeps its shadow: menus, popovers, sheets, toasts and the prompter. A thing a person picks up rather than reads — a file
-  wherever it is shown, a saved turn, the device's toolbar — stands on the same surface through one
-  token of its own (`--rl-object-shadow`, the owner's 10-05 rule that they all match). A file named on
-  a line of a list is read rather than picked up, so there it is its mark alone, as a file tree draws
-  one: the Documents home once set every row's mark on a lifted tile, and a column of small raised
-  squares read as cards down the list (the owner, 11-17: "just show the icon itself and no
-  background"). A picture in the
-  transcript stays its own frame. Floating things — menus, popovers, sheets, toasts — are not cards:
-  they hang over whatever is behind them, and keep the overlay stack's edge.
+- Hairlines separate structure. Shadows indicate elevation, and a card is not elevated: it is its
+  fill and nothing else. The owner took the edge off first (10-19: "I don't like having borders… it
+  feels cheap") and then the lift (11-15: "I dislike cards with shadows here, I think they shouldn't
+  have any if anything"), so a card has no lift and nothing runs along any edge. Where a card stops
+  reading against its ground, the fix is the step between the two fills, never a ring, an edge or a
+  shadow. The light face's paper is white or a hair under it, so there a card steps the other way:
+  under the paper, toward the ink, as grey grouped boxes sit on a light window. What floats over
+  content keeps its shadow: menus, popovers, sheets and toasts, and the prompter keeps the raised
+  one (Elevation). A thing a person picks up rather than reads (a file wherever it is shown, a saved
+  turn, the device's toolbar) stands on the same surface through one lift of its own, the owner's
+  10-05 rule that they all match. A file named on a line of a list is read rather than picked up, so
+  there it is its mark alone, as a file tree draws one: the Documents home once set every row's mark
+  on a lifted tile, and a column of small raised squares read as cards down the list (the owner,
+  11-17: "just show the icon itself and no background"). A picture in the transcript stays its own
+  frame. Floating things (menus, popovers, sheets, toasts) are not cards: they hang over whatever is
+  behind them, and keep the floating lift.
 - No liquid glass, and no translucent slab, anywhere (the owner, 11-04: "I don't want this liquid
   glass like nav background anywhere else in the app"). A bar, a menu, a sheet, a card or a button
   never wears a backdrop blur or a see-through fill of its own, unless a person turns Glass on
-  (below). The window's material shows through
-  two grounds only, each on its own control: the frame (the rail, the sidebar's column and the strip
-  across the window's top), and the panes' one ground under the rim. The prompter is the surface that
-  follows a ground rather than standing on its own: an opaque card on a pane thinned by its slider
-  "sticks out like a sore thumb" (the owner, 11-16), so the card and the tabs above and below it take
-  the pane's alpha a step denser, all the way down with it, and go solid with the pane under Reduce
-  Transparency. Its words hold by moving their ink, not by holding the fill: as it thins, the hints
-  step toward the quiet ink and the quiet ink toward body ink. The tab that touches the card is
-  seated on the card's own curve, so see-through pieces meet along one edge, with no band and no
-  notch. On a plain pane it stays the same quiet fill, with no blur, no sheen and no bright edge (over a
-  picture its blur is the picture's own, below); its lift fades as it
-  thins, because a dark halo round a card you can see through reads as dirt rather than height. The
-  lift is its own, half a card's, and it is gone before the card is a tenth see-through (11-17: the
-  shadow "sticks out like a sore thumb"). With no picture it keeps that fill rather than going clear:
-  clear, its quiet words measured 3.95:1 over the worst material at pane 0 against 5.15 on the 40%
-  fill. The strip over the panes once
-  read as a frosted band because the reading dissolved up into it; nothing scrolls under it now.
-  The controls at the head of the Documents home follow the same number for the same reason: the
-  search field and New were the two solid things on a pane thinned to its end (the owner, 11-17), so
-  they thin with it in every state, and the pointer never brings a solid button back.
+  (below). The window's material shows through two grounds only, each on its own control: the frame
+  (the rail, the sidebar's column and the strip across the window's top), and the panes' one ground
+  under the rim. The prompter is the surface that follows a ground rather than standing on its own:
+  an opaque card on a pane thinned by its slider "sticks out like a sore thumb" (the owner, 11-16),
+  so the card and the tabs above and below it take the pane's alpha a step denser, all the way down
+  with it, and go solid with the pane under Reduce Transparency. Its words hold by moving their ink,
+  not by holding the fill: as it thins, the hints step toward the quiet ink and the quiet ink toward
+  body ink. The tab that touches the card is seated on the card's own curve, so see-through pieces
+  meet along one edge, with no band and no notch. Its lift is the raised one (Elevation), a contact
+  edge and a short fall, because a dark halo round a card you can see through reads as dirt rather
+  than height (11-17: the shadow "sticks out like a sore thumb"). With no picture it keeps its fill
+  rather than going clear: clear, its quiet words measured 3.95:1 over the worst material at pane 0
+  against 5.15 on the 40% fill. The strip over the panes once read as a frosted band because the
+  reading dissolved up into it; nothing scrolls under it now. The controls at the head of the
+  Documents home follow the same number for the same reason: the search field and New were the two
+  solid things on a pane thinned to its end (the owner, 11-17), so they thin with it in every state,
+  and the pointer never brings a solid button back.
 - A surface over a picture borrows the picture's colour, never the theme's grey. Over Synth Coast a
   denser prompter was a grey slab with a grey-brown halo, and neither carried the purple (the owner,
   11-17: "the coloring isn't the same like purplish coloring like the blur doesn't really follow
@@ -366,8 +383,8 @@ Rules:
   straight into a 6px one is the same doubling. The transcript (under the pane bar and the prompter)
   and a page's column wear it; Low Power and Reduce Transparency drop it and keep the mask.
 - Everything else is a plain surface. Menus, popovers, sheets, the palette, toasts and quick chat
-  are `--surface` with the overlay stack's edge; cards are their fill and lift. Nothing scrolls under
-  them, so a blur there has nothing to say. A scrim that dims what is behind a modal is a dim, not a
+  are an opaque `--canvas` with the floating lift; cards are their fill. Nothing scrolls under them,
+  so a blur there has nothing to say. A scrim that dims what is behind a modal is a dim, not a
   material.
 - The quick chat panel is the one window of Realm's that opens over another app, so it behaves as a
   guest there. It takes the keyboard without becoming the front app and gives it back when it goes,
@@ -407,37 +424,26 @@ Rules:
   corner rounds its content to it; a native view there still draws square. Move the CHROME a step,
   not the sheet: the grounds are the ones the translucency controls are calibrated on. The rim is
   the rung lighter than both sides of it, as Codex's is (chrome 60, sheet 47, rim 65, measured).
-- The sidebar's column stands a hair above the chrome: a very light shade off its LEFT edge, over the
-  rail (the owner, 10-05: "on the outside of it… a little bit elevated"), and none on the panes' edge.
-  A shadow belongs to what stands up and keeps to its shape: round the corner it runs out before the
-  rim turns along the top, never a band drawn up into the corner; it stops at the head row, chrome
-  that neither casts one nor takes one; and it is the column's own width through a fold, so it goes
-  with the column's last pixels instead of standing beside nothing. Moved to another ground, a shade
-  keeps its depth in levels, not its alpha — the dark rail is lighter than the panes, so the same
-  depth takes less black there — measured on solid grounds, where a capture is what the screen shows.
 - A group of settings is a card in Codex's grammar: a step ABOVE the ground it stands on, its rows
   divided by hairlines inset from both ends (Codex, measured: page 41, card 47; its file tiles go
   further, 16 levels up, because a tile is an object you pick up and a card is a group you read). It
-  is not a well. The rows were `--rl-frame`, a shade BELOW the page, and a group of controls that
-  reads as a hole in the page reads as nothing in particular. The fill is an overlay rather than a
-  colour, because the ground under a page is the pane's translucent canvas and the card has to lift
-  whatever that came to. The run of rows is one card: the first row takes the top corners, the last
-  the bottom corners, and a row under another hands its top to the divider. A row
-  cannot cast the lift — it would fall across the row above — so where the card needs it to be seen at
-  all (white on near-white, the light face) the list holding the run casts it as one shape.
+  is not a well. The rows were once a shade BELOW the page, and a group of controls that reads as a
+  hole in the page reads as nothing in particular. The fill is `--fill-1`, an alpha rather than a
+  colour, because the ground under a page is the pane's translucent canvas and the card has to step
+  off whatever that came to. The run of rows is one card: the first row takes the top corners, the
+  last the bottom corners, and a row under another hands its top to the divider.
 - The step is a card's boundary, and nothing is drawn round it. Codex rings its card a rung lighter
-  than both sides (rim 57); Realm's rim did the same until it measured brighter over the card than the
-  card stood over the ground (10-18, "a border fighting the card"), and softened to less than the fill
-  it still read as an outline (10-19). What a card has instead is its lift. A divider between a
-  card's rows, and the edge of a field written on one, is a line and keeps the line's weight — a
-  field is a place to type, not a card.
-- A hairline with NO change of surface beside it needs its own weight, and its own token. The
-  ordinary line is sized for the ordinary case, where a surface step carries most of the boundary
-  and the line only sharpens it. Where both sides are the same ground the line is the whole
-  boundary: the pane divider on `--line` measured 6.6% of full range in dark and 5.2% in light, and
-  panes read as one wash — reported as dividers that "disappear". Two tells that this is what you
-  are looking at: the surfaces either side resolve to the same token, and the reliable way to see
-  the line is to put the pointer on it, which is the hover state doing the resting state's job.
+  than both sides (rim 57); Realm's rim did the same until it measured brighter over the card than
+  the card stood over the ground (10-18, "a border fighting the card"), and softened to less than
+  the fill it still read as an outline (10-19). A divider between a card's rows is a line and keeps
+  the line's weight.
+- A hairline with NO change of surface beside it is the whole boundary. The ordinary line is sized
+  for the ordinary case, where a surface step carries most of the boundary and the line only
+  sharpens it. Where both sides are the same ground, as between two panes, nothing else is there,
+  and panes once read as one wash, reported as dividers that "disappear". Two tells that this is
+  what you are looking at: the surfaces either side resolve to the same token, and the reliable way
+  to see the line is to put the pointer on it, which is the hover state doing the resting state's
+  job. Measure such a line on the screen, in both faces, before trusting `--line` to carry it.
 - Do not assume the light face mirrors the dark one. Black on a near-white ground loses more of
   itself than white on a near-black ground, so the same step down the alpha ladder lands weaker in
   light — the divider needed a heavier step there to reach the same reading. A per-mode value that
@@ -483,8 +489,8 @@ Rules:
   tucks over it. The painter leaves a ring's top open (`--sq-ring-open`), and the sides run on into
   the card's own edge. An edge the fallback draws as a box-shadow is the fallback's alone: under the
   painter it traces the squared border box, a second ring with square corners and a seam.
-- Floating menus, palettes, sheets, composers, and overlays use the established layered shadow
-  stacks. Never invent a single heavy drop shadow.
+- Floating menus, palettes, sheets, composers, and overlays use the shared lifts named under
+  Elevation. Never invent a single heavy drop shadow.
 - The blue accent is a condiment: focus, selection, progress, links, and primary actions. It is not a
   background wash.
 - A word or a mark on a solid accent fill reads at 4.5:1 or better, in every theme, in both modes,
@@ -499,18 +505,6 @@ Rules:
   progress, dots and highlights — the marks that carry no word.
   A destructive button is the same rule in red: `--danger-fill`, solved the same way (Realm's dark
   red 0.102 deeper, white at 5.0:1), never the bare `--red`, which stays for error text and dots.
-- A chip drawn on a RAISED surface may not take its fill from the neutral ladder. One step off the
-  ground it sits on is a step nobody can see — the sent element chip was `inset` on `raised`, which
-  measures 1.05:1, so the chip existed only as text with a smudge behind it. A tint is what separates
-  a named thing from the prose around it, and it has to hold on both faces.
-- A shared component is shared down to its layers, not down to its fill, because a fill is a step
-  off the ground under it and the same card stands on different grounds. The file card is
-  `--rl-frame` on the Library's canvas; set into the Files dock's raised `--surface`, that one rung
-  measured 1.04:1 on the light face — a card with no edge — while dark's read at 1.15. The dock's
-  card takes a per-mode pair instead, its light value chosen by measuring until that face's step was
-  no weaker than dark's, and the well inside takes the same fill so the ladder within the card reads
-  alike on both faces. Share the component; let the ground choose the step.
-- Green, orange, and red communicate state. Never use them as decorative brand colors.
 - Images and screenshots get a one-device-pixel inset outline: pure white at low opacity on dark
   surfaces, pure black at low opacity on light surfaces. Its colour is one token
   (`--picture-outline`) that flips with the mode, so a new picture takes its edge rather than
@@ -570,37 +564,48 @@ Rules:
   and reads as a control leaving; under the edge blur it softens like the prose around it. So chrome
   that must stay legible while the content moves belongs OUTSIDE the scroller, and a z-index on a
   control inside one is a claim the browser ignores.
-- A decorative colour wash belongs on a surface a person passes through, such as a feed — never on a
+- A decorative colour wash belongs on a surface a person passes through, such as a feed, never on a
   page asking someone to decide something, which is why first run stays plain and earns its presence
-  from the mark, the type and the two agents' own marks instead. A page of controls someone sits on
-  all day stays plain.
-- An empty session is the one working surface that wears a picture (the owner, 11-10: "a bunch of
-  different options… custom images would be really cool"), and it is on by default. Its default is a picture
-  printed through the colour-kept dither, a soft sky by day and a deep-space picture at night, because a new session is a place passed through on the way to work. It stays for the whole chat
-  (the owner, 11-15: "persistent through the chats, but keep the blur a bit minimal so we have a clean
-  effect"): the first message settles the same picture behind the transcript on the dock's move, and
-  Reduce motion makes that a cut. Behind a transcript it is blurred once, by the edge blur's deeper
-  radius, into a still canvas, never a backdrop filter over moving words, and each pixel is taken toward
-  the ground only as far as the body, quiet and link inks need to keep 4.5:1 over it, since words
-  can scroll over any pixel, and toward black (light: white), never toward the theme's ground, so a
-  dimmed pixel keeps its hue. That is the least dim that reads, and a bright picture pays for it
-  with its brightness rather than the words: at night a sunset stays a tint of its colours, and the
+  from the mark, the type and the two agents' own marks instead.
+- An empty session is the one working surface that wears a picture in colour (the owner, 11-10: "a
+  bunch of different options… custom images would be really cool"), and it is on by default. Its
+  default is a picture printed through the colour-kept dither, a soft sky by day and a deep-space
+  picture at night, because a new session is a place passed through on the way to work. The picture
+  stays for the whole chat (the owner, 11-15: "persistent through the chats, but keep the blur a bit
+  minimal so we have a clean effect") and its colour does not: the first message settles the same
+  picture behind the transcript on the dock's move, in one colour, the theme canvas's own hue, so
+  GitHub dark gives blue-grey, a purple theme purple and a neutral one grey (the owner, 12-01).
+  Reduce motion makes that a cut. A space's wallpaper and a person's own picture are under the same
+  rule: colour only in the empty new session, before anything is sent. Behind a transcript the
+  picture is blurred once, by the edge blur's deeper radius, into a still canvas, never a backdrop
+  filter over moving words, and each pixel is taken toward the ground only as far as the body, quiet
+  and link inks need to keep 4.5:1 over it, since words can scroll over any pixel. That is the least
+  dim that reads, and a bright picture pays for it with its brightness rather than the words: the
   light face's link blue, which misses 4.5:1 on plain white already, is held to 3:1 so it leaves a
   picture at all. That hush and that blur belong to the transcript's TRACK, not the pane: the words
-  only ever sit in the column, so the column, a little wider each side, takes the whole hush, the whole
-  blur and a faint step toward black (light: white), and past it the picture keeps most of its light and its
-  focus, reached over a wide feather so the track has no edge (the owner, 11-17: on send the picture
-  "shouldn't get so much darker"). A pane with no column yet is all track. The still and the loop's
-  shader read one set of numbers (`TRACK`). The picture is printed, not pasted: a gallery look or a person's own image goes through a
-  dither in the theme's tones, or a colour-kept dither, so it changes with the face and the theme.
-  A person's own picture may be shown as it is, and even then it is under the same two rules as every
-  look: the prompter stands on the picture, blurred or clear as the rule above says, and a guard measures every run of text against the worst pixel behind it and lowers the picture
-  there until the greeting holds 3:1 and every other run holds what it had on the plain ground. A
-  busy picture costs the picture, never the words. The picture fills the pane to its bottom edge with
-  no fade there (the owner, 11-11: "this image should expand towards the bottom"): the pane's edge ends
-  it the way the top edge does, and a fade partway down only leaves a band of plain ground that reads as
-  the picture running out. The looks are data (`gallery.json`), and the same
-  file, the effects and the settings keys are what the phone reads.
+  only ever sit in the column, so the column, a little wider each side, takes the whole hush, the
+  whole blur and a faint step toward black (light: white), and past it the picture keeps most of its
+  light and its focus, reached over a wide feather so the track has no edge (the owner, 11-17: on
+  send the picture "shouldn't get so much darker"). A pane with no column yet is all track. The
+  still and the loop's shader read one set of numbers (`TRACK`). The picture is printed, not pasted:
+  a gallery look or a person's own image goes through a dither in the theme's tones, so it changes
+  with the face and the theme, and the colour-kept dither is the empty session's alone. The dither
+  sits behind everything: no dot of it shows through the prompter, a document pane or a card (the
+  owner, 12-01). Whatever the look, it is under the same two rules: the prompter stands on the
+  picture, blurred or clear as the rule above says, and a guard measures every run of text against
+  the worst pixel behind it and lowers the picture there until the greeting holds 3:1 and every
+  other run holds what it had on the plain ground. A busy picture costs the picture, never the
+  words. The picture fills the pane to its bottom edge with no fade there (the owner, 11-11: "this
+  image should expand towards the bottom"): the pane's edge ends it the way the top edge does, and a
+  fade partway down only leaves a band of plain ground that reads as the picture running out. The
+  looks are data (`gallery.json`), and the same file, the effects and the settings keys are what the
+  phone reads.
+- A full page (Home, the Library, Connections, Schedules, Changes, Settings, a profile) wears the
+  space's wallpaper too, quieter than a session does: nearly black and white, low in contrast,
+  blurred, and mixed into `--canvas`, so it reads as the page's own tint and the text stays easy to
+  read. A page is never a blank ground (the owner, 12-01). The wallpaper is a sibling under the
+  content with a filter of its own, so no ancestor of the content takes a filter, a mask or an
+  opacity, and glass on the page still has something to blur.
 
 The light theme is an equal mode, not an inverted dark screenshot. Use its authored token values.
 
@@ -613,104 +618,103 @@ darker and more saturated than near-white paper, so the dark face's alphas read 
 light. Judge light mode on a real screen over a dark, saturated wallpaper — a CDP capture has no
 material in it and looks fine either way.
 
-Both faces keep ONE depth order: the frame (sidebar, wells) under the canvas, the surface (cards, the
-composer, floating things) over it, about one perceptible step each way. Light mode once had its frame
-LIGHTER than its canvas, which made the sidebar the brightest region in the window and drew every
-well — a tool's output, a settings group — as a bright patch where dark mode draws a recess. The
-order is the light ramp in `packages/ui/src/themes.ts`, so every light theme takes it; a light theme's
-background is its paper, and the window ground sits a shade under it, which is a Mac sidebar beside
-light work and grey grouped boxes on light paper, the way System Settings is built.
+Quiet text is text. Text people must read sits on an ink that clears 4.5:1 on every ground it
+appears on, in both faces, and so does link ink. The light hint tier once measured 2.4:1, which was
+below the floor this file sets and well under its own dark counterpart; a light face may need
+different values from dark to reach the same contrast, and that is a reason to author them, not to
+accept less. That ink is `--ink-2`. `--ink-3` falls short of 4.5:1 in both faces, so it is left to
+what a reader may skip (a row's age, a count, a placeholder), and a section's name, a run's line and
+a session's closing line take `--ink-2`.
 
-Quiet text is text. Text people must read sits on an ink that clears 4.5:1 on every ground it appears
-on, in both faces, and so does link ink. The light hint tier once measured 2.4:1, which was below the
-floor this file sets and well under its own dark counterpart; a light face may need different values
-from dark to reach the same contrast, and that is a reason to author them, not to accept less.
-That ink is `--ink-2`. On the page, canvas, surface, inset and hover it measures 5.97 to 7.48:1 in
-Realm dark, 6.53 to 7.16:1 in Realm light and 5.59 to 6.21:1 in Codex light, the default light face.
-`--ink-3` measures 2.82 to 3.54:1 in Realm dark and 2.91 to 3.23:1 in Codex light, so it is left to
-what a reader may skip (a row's age, a count, a placeholder), and a section's name, a run's line and a
-session's closing line take `--ink-2`.
+## Elevation
+
+Lift has one order. From low to high: a card, which has none; the selected tab in a pane's strip
+(`--shadow-tab`); the window's frame (`--shadow-frame`); the prompter (`--shadow-raised`); a popover
+(`--shadow-float`); a sheet (`--shadow-sheet`).
+
+- Every lift is a contact edge and a short soft fall, tuned for each face, never a halo. One heavy
+  drop under the model menu in dark is the shadow the owner asked to have replaced (12-01), and
+  under Glass it read worst.
+- Three things are raised, a step below floating: the frame, the prompter and the selected tab (the
+  owner, 12-01, asked for all three to look a little raised). The frame's lift wraps its top as well
+  as its side. The selected tab stands on a strip with a ground of its own, so the light face gives
+  it something to stand on. What sits in a pane the way the prompter does shares its lift: its
+  status pill, the image viewer's turn card, the machine view's screen and the simulator's device.
+- What floats shares one lift: popovers, menus drawn in the app, toasts and the tooltip. A sheet
+  takes the same shape one step deeper.
+- A button with a fill carries the tab's feel one step quieter (`--shadow-control`): a faint rim and
+  a lit top edge. Primary and destructive buttons take the highlight alone, and send keeps its plain
+  fill.
+- An icon button is flat at rest, ghost or secondary: in the title bar, among a turn's actions, in
+  the prompter, in a pane's toolbar. It lifts only when hovered, pressed or chosen, or when it is
+  the primary. A row of raised icon boxes reads as clutter (the owner, 12-01).
+- Moved to another ground, a shade keeps its depth in levels, not its alpha: the dark rail is
+  lighter than the panes, so the same depth takes less black there. Measure it on solid grounds,
+  where a capture is what the screen shows.
 
 ## Shape
 
-Use the existing radius ladder:
+Every corner sits on one ladder of five rungs and a pill:
 
-- 2 px: ticks, rails, and code marks
-- 6 px: chips and compact inline controls
-- 8 px: buttons, inputs, and controls
-- 12 px: rows, menus, and panels
-- 20 px, painted: cards (`--r-squircle-card`), on the superellipse below
-- 16 px: sheets, palettes, and floating windows
-- Pill: statuses or controls whose shape communicates compact continuity
+- `--r-xs`, 6: keycaps, badges, inline code, marks too small to carry a curve. A plain round corner.
+- `--r-sm`, 10: buttons, icon buttons, segments, chips, list and sidebar rows
+- `--r-md`, 14: tall fields, menu rows, a well inside a card, a segmented track
+- `--r-lg`, 20: cards, menus, popovers, pickers, toasts
+- `--r-xl`, 28: sheets, the palette, the space switcher, the prompter, your own message
+- `--r-pill`: a switch, a status pill, send, avatars, dots. A true capsule.
+
+`--r-frame`, 16, is the one corner off the ladder: the window frame's two top corners, where the
+card's rung read as too round at window scale. A corner written as a number is the failure. Five
+rungs are few enough to remember and to check in review, and menus sit high on the ladder because
+the owner asked for fewer radii and higher ones, menus most of all (12-01).
+
+Every corner on the four rungs from 10 to 28 is a squircle at 60 % smoothing, always, and nothing on
+those rungs is a plain circle (the owner, 12-01: squircles in the right places, always, at 60 % and
+not 100 %). The squircle is Realm's signature corner, and one curve serves every size. There is no
+per-component ratio or exponent: a curve near full smoothing read square on a small control, which
+is what a ratio was there to correct, and 60 % does not. Where the curve cannot fit a short side the
+smoothing tapers, the way Figma and iOS taper it.
 
 Nested radii must be concentric: outer radius equals inner radius plus the padding between them. Do
-not put a 12 px child inside a 12 px parent with a narrow gap.
+not put a child inside a parent on the same rung with a narrow gap. The pairs fall out of the
+ladder, so nobody does arithmetic: a menu on `--r-lg` holds rows on `--r-md`, a sheet on `--r-xl`
+holds fields on `--r-md`, and a card on `--r-lg` holds a well on `--r-md` or, with more padding, a
+row on `--r-sm`.
 
-A corner is a curve plus the flat run beside it, and the run is what the curve is read against. That
-is why the superellipse the signature surfaces wear cannot simply be scaled down onto a control: a
-36 px corner is a third of the composer's height and has a run to depart from, while a control's
-corner is nearly the whole of its short side and has none, so the same exponent leaves nothing on
-screen but the squareness. A control therefore rounds the exponent DOWN rather than the radius up —
-the radius has nowhere to go, since it may never pass half the short side, and reaching for the last
-tenth of a pixel there only turns every control that renders the circular fallback into a pill.
-Figma and iOS taper corner smoothing near that same limit for the same reason.
+A segmented control stands on that ladder twice: its track on `--r-md` and its chosen segment on
+`--r-sm`, the track's corner less the gap between them. A glass segment's corner is a blur, which
+only its own border box can cut, so there Chromium draws the curve (a `corner-shape` fitted to the
+painter's), and the rim takes the curve along with the radius. With the radius alone the rim traced
+a circle round the squircle, lit unevenly and doubled at each corner, inside a track whose corner
+was not concentric with it (the owner, 11-19). `styles.test.ts` holds every track and segment to
+this.
 
-Every squircle sits on ONE ladder, stated once over `--r-squircle` in `styles.css` and nowhere
-per component: a surface takes a named rung (the prompter's, the screen's, the message's, the
-card's), a control takes its own height times the control ratio at the control's exponent, and a
-media well its tile times the media ratio. A corner written as a number is the failure. The
-document tabs wore a fixed 13px on the surfaces' exponent beside a search field and a New button
-on the control rung, and read as the square ones in the pane (the owner, 11-17: "the rounding is
-just smaller and could be a bit larger there"). The same number on two exponents is two shapes, so
-a control that moves onto the ladder moves onto the painter as well. `styles.test.ts` fails a
-painted corner off the ladder, and the count of controls still on the old fixed corner may only go
-down.
+A panel the eye rests in (the prompter, a fenced code block, a commit or review card, an install
+card) wears no hairline ring. A ring traced around a large radius is the one thing that reliably
+makes the radius read as a mistake instead of a decision; the surface fill is what separates the
+panel from what surrounds it, and it is enough. For the same reason, do not rule a squircled panel's
+own head off from its body: a language label and a copy control are chrome for the panel, not a
+section beside it.
 
-A segmented control stands on that ladder twice: its track takes its own height times the control
-ratio, and its chosen segment takes the track's corner less the gap between them, both on the
-control's curve. A glass segment's corner is a blur, which only its own border box can cut, so there
-Chromium draws the curve (`--corner-ctl`, the painter's exponent written as a `superellipse()`), and
-the rim takes the curve along with the radius. With the radius alone the rim traced a circle round the
-squircle, lit unevenly and doubled at each corner, inside a track whose corner was not concentric
-with it (the owner, 11-19). `styles.test.ts` holds every track and segment to this.
+Every card wears the squircle too, at the card's rung: the strip under a message, a request, a group
+of settings, a file's tile. A card on a circular corner next to the prompter's squircle is the
+"normal rounding" the owner called cheap (10-19); a card is a panel the eye rests in, and it gets
+the same considered corner.
 
-The large composer squircle is a product signature, and its role is broader than the composer. It
-belongs on any surface that is a **panel the eye rests in** rather than a row it scans past: the
-composer, a fenced code block, a commit or review card, an install card. What it does not belong on
-is a routine list row, a menu, a chip, or anything whose job is to be counted rather than read.
-
-Where the signature goes, the hairline ring comes off. A ring traced around a large radius is the
-one thing that reliably makes the radius read as a mistake instead of a decision; the surface fill
-is what separates the panel from what surrounds it, and it is enough. For the same reason, do not
-rule a squircled panel's own head off from its body — a language label and a copy control are chrome
-for the panel, not a section beside it.
-
-Every card wears it too, at the card rung — the strip under a message, a request, a group of
-settings, a file's tile. A card on a circular corner next to the prompter's superellipse is the
-"normal rounding" the owner called cheap (10-19); a card is a panel the eye rests in, and it gets the
-same considered corner.
-
-A painted card keeps a circular `border-radius` of half its curve, and that number is geometry, not
-taste: a circle of radius R/2 holds the superellipse of radius R and never sits more than 0.024R
-outside it, under half a pixel at the card rung. So the background clip never shaves the painted
-corner, and everything else a box does — its `box-shadow` lift, the clip of what it holds, a focus
-outline — follows the curve with no filter and no extra layer, which matters when a transcript or a
-Library holds dozens of cards. `styles.test.ts` works the containment out rather than trusting it.
-A card that draws on its own edge is the exception: the documents grid's card, with its lit edge and
-lift, the Library's tile, with its shadow and the picture it clips, and a saved turn, with its
-shadow. On screen that circle traced a tighter corner than the painted fill, so a hovered card
-showed two contours and its well followed neither (the owner, 11-19: "Fix the corners here too"),
-and a saved turn cast its shadow from the circle rather than the edge it painted. Their box states
-the card's curve itself (`corner-shape: squircle` at the card rung), which draws on the worklet's
-curve. A well inside one takes the card's corner less the card's padding, and a control in the
-well's corner takes the well's corner less its gap, on the same curve. `styles.test.ts` holds every
-file card to this.
+A card that draws on its own edge states the card's curve on its own box: the documents grid's card,
+with its lit edge and lift, the Library's tile, with its shadow and the picture it clips, and a
+saved turn, with its shadow. On a circle standing in for the curve that edge traced a tighter corner
+than the painted fill, so a hovered card showed two contours and its well followed neither (the
+owner, 11-19: "Fix the corners here too"), and a saved turn cast its shadow from the circle rather
+than the edge it painted. A well inside one takes the card's corner less the card's padding, and a
+control in the well's corner takes the well's corner less its gap, on the same curve.
+`styles.test.ts` holds every file card to this.
 
 `corner-shape: squircle` was inert in Electron 37's Chromium 138 and draws from 139, but the
 signature curve is the paint worklet's, so a surface that declares it must also be listed in the
-paint-worklet rule in `styles.css`. A panel that declares the curve
-without the paint renders a plain rounded rect next to a composer wearing a real one, which is worse
-than not having asked. `styles.test.ts` enforces this — the two can no longer drift.
+paint-worklet rule in `styles.css`. A panel that declares the curve without the paint renders a
+plain rounded rect next to a composer wearing a real one, which is worse than not having asked.
+`styles.test.ts` enforces this, so the two can no longer drift.
 
 The paint worklet draws a FILL, which is why the signature can only go on a surface whose corner is
 made of its own background. A box holding live content that paints itself — a canvas, a video, a
@@ -727,11 +731,10 @@ picture, where neither has a face of its own) cannot borrow the painter's curve 
 Measured on Chromium 156 (11-18): neither `mask-image: paint()` nor a `clip-path: shape()` cuts a
 backdrop blur on the box that owns it, and either one on an ancestor makes that ancestor the
 backdrop root, so the blur inside it sees nothing. Only the blurring box's own border box shapes it:
-`border-radius` with `corner-shape: squircle`, which at the same radius lands on the worklet's
-n = 4 curve to the device pixel. Two blurs that meet must not overlap, since the overlap is blurred
-and dimmed twice; where one tucks under the other's curve, split the corner by rect insets at the
-height the curve crosses the lower box's side, so each blur keeps its own corner and neither stubs
-past the other.
+`border-radius` with a `corner-shape` fitted to the painter's curve, a fit a test holds at each
+rung. Two blurs that meet must not overlap, since the overlap is blurred and dimmed twice; where one
+tucks under the other's curve, split the corner by rect insets at the height the curve crosses the
+lower box's side, so each blur keeps its own corner and neither stubs past the other.
 
 The prompter, the band above it and the strip below it are one object, so they wear one corner: the
 prompter's rung on the painter's curve, in Plain and in Glass, over a picture and without one. Its
@@ -749,34 +752,37 @@ a rule, which says the same thing twice.
 
 ## The type floor
 
-Nothing is set below 11px. The exceptions are geometry or typography, never taste, and each is named
-individually in `styles.test.ts` rather than tolerated by a range: a superscript sized against its
-own line, and text inside a box whose height is fixed by something other than the text. A 10.5px
-uppercase micro-label looks considered on its own; thirty-seven of them are why a page becomes
-unreadable.
+Nothing is set below 11px, and 11 is `--t-micro`: keycaps, badges and chart ticks, never a sentence.
+The one exception is geometry, not taste, and is named individually in `styles.test.ts` rather than
+tolerated by a range: a superscript sized against its own line. A 10.5px uppercase micro-label looks
+considered on its own; thirty-seven of them are why a page becomes unreadable.
 
 ## Typography
 
 Realm uses Inter for interface and reading text, and JetBrains Mono for code and operational data.
 Using the same families across the app and site is a brand decision.
 
-- Interface body: 14/20 in the desktop app.
-- Small UI: 13/16; captions and metadata: 12; tiny operational labels: 11/14; transcript reading: 15.
-- A page of settings reads at the body: a row's label 14/20, the line under it 13/18, a page's notes
-  12.5 — all in the secondary ink. The tertiary ink measures 3.5:1 on the dark ground, under AA at
-  those sizes, and a page whose explanations were 11px in it is a page people called hard to read.
-  Tertiary is for what a reader may skip (a count, a timestamp), never for what they must read.
-- Product titles: 18, 20, 24, or 28 with the shared title weight and tracking.
-- Those nine sizes are the whole ladder (`styles.test.ts` holds it), with ONE named exception: a
-  settings page's notes at 12.5, which was asked for by name when Settings moved to Codex's grammar
-  and is held to its selectors in the test rather than tolerated as a range. A size between two rungs is not a
-  finer distinction, it is a mistake a reader cannot name: the app had grown 11, 11.5, 12, 12.5, 13 and
-  13.5, so two labels doing one job sat half a pixel apart. The same drift hid a real bug — a code
-  rail at 11.5px beside its 12px code drifted a line off by the twenty-fourth. Pick the rung whose
-  role matches; columns that must line up share one font string, not two that agree today.
+- The ladder is eight sizes, each a token with one job: `--t-micro` for keycaps, badges and chart
+  ticks; `--t-meta` for timestamps, counts and the second line of a dense row; `--t-small` for
+  captions, notes and a row's secondary line; `--t-body` for the interface (row labels, buttons,
+  menus, fields); `--t-read` for the transcript and documents; `--t-title-s` for a sheet's title and
+  a section's; `--t-title` for a page's; `--t-display` for onboarding and the empty session's
+  greeting, and nowhere else.
+- A page of settings reads at the body: a row's label at `--t-body`, the line under it and a page's
+  notes at `--t-small`, all in the secondary ink. The tertiary ink measures 3.5:1 on the dark
+  ground, under AA at those sizes, and a page whose explanations were 11px in it is a page people
+  called hard to read. Tertiary is for what a reader may skip (a count, a timestamp), never for what
+  they must read.
+- Those eight sizes are the whole ladder, with no named exception. A size between two rungs is not a
+  finer distinction, it is a mistake a reader cannot name: the app had grown 11, 11.5, 12, 12.5, 13
+  and 13.5, so two labels doing one job sat half a pixel apart. The same drift hid a real bug: a
+  code rail at 11.5px beside its 12px code drifted a line off by the twenty-fourth. Pick the rung
+  whose role matches; columns that must line up share one font string, not two that agree today.
 - Marketing body: at least 16 px with a 1.5–1.6 line-height.
 - Marketing display type may scale fluidly, but keep one display statement per page.
-- Use the named weight ladder. Routine labels are 450–500; titles are 560; strong emphasis is 600.
+- Three weights: regular for body, medium for a label, semibold for a title. Three trackings: tight
+  on titles, none on body, a little open on micro. Nothing sits between them. Few sizes and little
+  weight contrast are most of why a dense screen reads calm.
 - The prompter's own text sits a rung up from body, at medium: what is being typed is the thing the
   card exists for. It is set on the editor box, never on one of its two layers, so the painted
   mirror and the caret's textarea cannot disagree about a glyph.
@@ -794,6 +800,54 @@ string staying that way. A section is named in sentence case at the caption rung
 in tracked capitals — the transform also disguises what it is fed: an import row printed its raw
 `space-folder` enum for months because uppercase made it look like a label. The one exception is an
 acronym that is uppercase anyway (a file extension on a tile).
+
+## Text
+
+Six rules hold on every screen and are checked in review. They answer one note from the owner
+(12-01): avoid text-heavy items, on every screen, and say each kind of message one way.
+
+- A paragraph is two lines at most at its column's width. One that needs three is rewritten or cut,
+  never clamped: a clamp hides the rest, and the fix is to write shorter.
+- An empty state's caption is two lines at most, under a title of five words or fewer.
+- One idea per line. A row is a label and its control, and a line under it must add something the
+  label and the control do not say.
+- Secondary information is tucked away or cut. In order of preference: cut it; make it the control's
+  tooltip; put it behind one info glyph whose popover holds it; put it in a fold. It never sits as a
+  third paragraph of fine print.
+- One way to say each kind of message: a title that is a short sentence, at most one line of body in
+  `--ink-2`, and at most one action. An error is a status row (a glyph, a sentence, one action),
+  never a red paragraph. A warning puts orange on its glyph and leaves its sentence in ink.
+- Colour is not hierarchy for prose. A consequence that matters ("This rewrites 1 commit") is body
+  ink with the number at medium weight. Red is for the destructive button.
+
+## Spacing
+
+Gaps and insets come from one scale, `--sp-*`: a four-point grid, with two tighter steps for the
+joins inside one control. A value between two steps is the type ladder's mistake again, two gaps
+doing one job a pixel apart. Choose the step by the relationship: the tight ones between the parts
+of one control, a middle one between peers, a larger one between groups. Weak grouping is fixed by
+the step, never by a one-off margin.
+
+## Heights
+
+Controls come in four heights and no others: `--h-xs` for keycaps and badges; `--h-sm` for compact
+buttons in a row, chips, icon buttons in bars and sidebar rows; `--h-md` for default buttons,
+segmented controls and menu rows; `--h-lg` for the primary button of a sheet or of onboarding.
+
+A field takes one of two of those heights, chosen by where it sits:
+
+- Compact, at `--h-md` on `--r-sm`: a field that lives in a sidebar, a toolbar or a list's head.
+  Settings search, the browser's address bar, the Library's search, a session list's, an inline
+  filter. It sits on one line with the buttons beside it, where a tall field stands over everything
+  around it (the owner, 12-01, on Settings search and the address bar).
+- Tall, at `--h-lg` on `--r-md`: a field that is the task. Schedule a task, New space, sign-in,
+  onboarding, a sheet or a form, and the head of a popover such as the model picker or the space
+  switcher. It lines up with the large button, so a form's field and its button sit flush (the
+  owner, 12-01: the tall input in Schedule a task is the good one).
+
+Both are `--fill-2` with no ring at rest and the accent ring on focus. A choice at the end of a
+settings row stays a button, not a field. The heights stay four, because each field height is a
+button's.
 
 ## Controls and interaction
 
@@ -1118,9 +1172,46 @@ its page: a prompt or attachment not sent, a commit message, a review being writ
 on disk, an open sheet. Unloading never costs work, only a reload. A window whose space starts work
 while it is unloaded loads at once, so the agent finds its panes there.
 
+## Icons
+
+Every glyph is Hugeicons Pro (the owner, 12-01: Hugeicons for everything). Stroke Rounded is the
+set, its stroke held to the text beside it as Controls says, and Solid Rounded draws the few marks
+that are filled.
+
+- Play and pause are always filled, never outlined.
+- A space's icon is a filled tile in the space's colour holding a white solid glyph, so a space is
+  recognised at sidebar size, which a grey outline folder never was.
+- A vendor's mark (Claude, Codex, an app) stays the vendor's own drawing. A logo is not ours to
+  redraw.
+- A missing glyph fails the build. It never draws a folder in its place, which is how a fallback hid
+  every glyph the free set lacks.
+- A chart stays a drawing of its data; its legend and its empty state take glyphs from the set.
+
 ## Motion
 
-Motion preserves continuity and confirms state. It does not decorate idle work.
+Motion preserves continuity and confirms state. Four rules hold all of it:
+
+- Motion explains where something came from or what changed, and never decorates idle work. A thing
+  seen a hundred times a day (a menu, a keyboard action, a switch of session) gets no entrance at
+  all.
+- Feedback lands on pointer-down. The fill steps the moment the press starts; an interface that
+  waits for the click to answer feels dead.
+- Things leave the way they came, faster. An exit is shorter than its entrance and travels the same
+  path, or none.
+- Surfaces arrive on a spring; fills answer with no curve. A spring starts from rest and settles,
+  which reads as an object arriving, where a cubic ease-out leaves at full speed, which reads as a
+  web page. Bounce only follows a gesture that carried momentum.
+
+Every moment is one of twelve named primitives, and a new moment picks one rather than writing a
+curve of its own: instant (menus, keyboard actions, a switch of session or space), press, hover, pop
+(a popover or picker out of its anchor), toggle (a switch's thumb, a radio's dot, a segment), swap
+(one glyph or label replacing another), insert (a row joining a list already on screen), toast, pane
+(a pane or sheet from the edge it lives on), land (a sent prompt carried to the top of the
+transcript), work (the loader, shown only once work has outlasted a short wait) and charge (the
+heavy effort levels and fast mode in the model picker). Their durations, curves and springs are the
+motion ladder in `apps/desktop/src/renderer/src/theme/tokens.css`, read by the rules in
+`styles.css`; none of those numbers is repeated here. Under Reduce motion every translate and scale
+collapses and the fades stay, because the fade is the state change.
 
 - Use transitions for hover, press, selection, resize, open, and close states so they can reverse.
 - Use keyframes only for one-shot entrances or ambient states that genuinely need a loop.
@@ -1134,12 +1225,8 @@ Motion preserves continuity and confirms state. It does not decorate idle work.
 - Interactive fills answer quickly; popovers and swaps are short; drawers and spatial moves may take
   longer. Use the duration and easing ladder in `tokens.css`.
 - Stagger a composed entrance by semantic parts, not every child.
-- Exits are shorter and quieter than entrances.
 - A menu has no entrance. It opens whole, at once, and leaves on a short fade with no travel —
   NSMenu's behaviour. A popover is a panel, not a menu, and grows out of its anchor.
-- Surfaces that arrive — popovers, sheets, the focus ring — travel on `--spring-smooth`, a critically
-  damped spring that starts from rest. A cubic ease-out leaves at full speed, and that launch is the
-  web transition's signature; a spring gathering and settling is what reads as an object.
 - Scrollers give at their ends. Chromium rubber-bands only the page body and every Realm surface
   scrolls inside a pane, so the long reading surfaces stretch with rising resistance while fingers
   are on the trackpad, spring home on lift, and bounce once when a coast reaches an end
@@ -1190,13 +1277,12 @@ Motion preserves continuity and confirms state. It does not decorate idle work.
   respects reduced motion like everything else, and any hue it paints is derived from the live accent
   rather than chosen — the palette's other hues already mean something. Amplitude is calibrated to the
   hero greeting's nod, not to what the effect could do.
-- One standing exception, the owner's: a session asked to run at XHigh or Max draws Realm's light in
-  the picker's effort track — the landing page's streams running into a core at the knob, over faint
-  facets of the mark, stronger at Max — and switching fast mode on is one short moment: the bolt
-  charges, a glint runs the track and then the chip's words. Each states something (the level in
-  force; a switch that just took), the light runs only while the picker is open on it, the moment
-  plays only on the way ON, and both still under Reduce motion and Low power. The easter eggs run the
-  same light hot rather than laying a second treatment over it.
+- One standing exception, the owner's, is charge: a session asked to run at a heavy effort level
+  draws its light in the picker's effort track and on the model chip, calmer with each level down
+  and loudest at Ultra, and switching fast mode on is one short moment: the bolt charges, a glint
+  runs the track and then the chip's words. Each states something (the level in force; a switch that
+  just took), the moment plays only on the way ON, and both still under Reduce motion and Low power.
+  The easter eggs run the same light hot rather than laying a second treatment over it.
 - The landing page is the one surface where motion carries the argument rather than confirming
   state, and the rules above give way there only inside these fences. Motion is scroll-linked or
   answers the pointer, so position is always the reader's: nothing scrolls the page for them, and a
