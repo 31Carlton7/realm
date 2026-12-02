@@ -746,7 +746,7 @@ describe("CodexAdapter", () => {
 
   it("stops a turn whose stop came while the thread was still starting", async () => {
     // The send waits on a slow boot, so the stop lands before there is a turn to interrupt. MUTANT:
-    // forget the stop owed to the starting turn, and HANG runs on with its command open.
+    // drop interrupt's wait for the starting send, and HANG runs on with its command open.
     const handle = newAdapter().start(startOpts({ env: { FAKE_CODEX_INITIALIZE_DELAY_MS: "300" } }));
     const { evs } = drain(handle);
     const sent = handle.send({ text: "HANG", attachments: [] });
