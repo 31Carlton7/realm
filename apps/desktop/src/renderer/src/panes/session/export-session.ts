@@ -122,6 +122,7 @@ function sectionFor(b: Block): string | null {
       : `> **Context compacted:** ${b.preTokens} tokens summarised to ${b.postTokens}.`;
     // And the sharpest version of the same warning: the agent that answered below this line had none
     // of the conversation above it. A reader of this file would otherwise read one continuous thread.
+    case "design_edit": return `> Applied design edit · ${b.label}`;
     case "context_reset": return `> **Context reset:** ${b.note}`;
     case "access_changed": return `> **Access:** ${b.note}`;
     case "space_made": return `> **Space:** ${b.note}`;

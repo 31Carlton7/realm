@@ -82,6 +82,7 @@ export type Block =
    * agent with nothing. Written when a session that held a provider session id came back without it —
    * the provider was asked to continue and declined, or the build could not be asked at all.
    */
+  | { kind: "design_edit"; label: string; ts: number }
   | { kind: "context_reset"; note: string; reason: "declined" | "unsupported"; ts: number }
   /**
    * A teammate's access changed from inside a chat (`access_changed`): the Lead's `team_set_access`,
@@ -490,6 +491,8 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
       return { ...t, blocks: [...dropPending(blocks),
         { kind: "handoff", from: e.payload.from, to: e.payload.to, note: e.payload.note, attempt: e.payload.attempt,
           ...(e.payload.summaryPath ? { summaryPath: e.payload.summaryPath } : {}), ts: e.ts }] };
+    case "design_edit":
+      return { ...t, blocks: [...blocks, { kind: "design_edit", label: e.payload.label, ts: e.ts }] };
     case "context_reset":
       return { ...t, blocks: [...dropPending(blocks),
         { kind: "context_reset", note: e.payload.note, reason: e.payload.reason, ts: e.ts }] };

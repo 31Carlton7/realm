@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import {
   AGENT_CONVERSATION_REWIND, newId,
-  type Checkpoint, type CheckpointKind, type FileDiff, type RestoreAck, type RestorePreview, type RestoreResult, type TurnChanges,
+  type Checkpoint, type CheckpointKind, type Session, type FileDiff, type RestoreAck, type RestorePreview, type RestoreResult, type TurnChanges,
 } from "@realm/contracts";
 import type { CheckpointsStore } from "../store/checkpoints";
 import type { EnvironmentsStore } from "../store/environments";
@@ -143,8 +143,52 @@ export class CheckpointService {
       await this.d.git.deleteRefs(env.path, [ref]).catch(() => {});
       throw e;
     }
-    await this.prune(env.id, env.path);
+    if (input.kind !== "design") await this.prune(env.id, env.path);
     return checkpoint;
+  }
+
+  async startDesign(session: Session, prompt: string): Promise<Checkpoint> {
+    const checkpoint = await this.capture({
+      environmentId: session.environmentId, sessionId: session.id, kind: "design", label: labelFrom(prompt),
+    });
+    if (!checkpoint) throw new RpcError("NOT_A_REPOSITORY", "Design edits need a Git checkout for undo and redo.");
+    return checkpoint;
+  }
+
+  async finishDesign(id: string): Promise<boolean> {
+    const before = this.d.checkpoints.require(id);
+    const { path } = this.environment(before.environmentId);
+    const after = await this.d.git.capture({
+      cwd: path, environmentId: before.environmentId, checkpointId: before.id,
+      message: "realm: applied design edit", previous: before.state,
+    });
+    if (after.commitSha === before.state.commitSha) {
+      await this.d.git.deleteRefs(path, [before.ref]);
+      this.d.checkpoints.delete([before.id]);
+      return false;
+    }
+    this.d.checkpoints.finishDesign(before.id, before.environmentId, after);
+    await this.prune(before.environmentId, path).catch((error) => console.error("[checkpoints] design retention failed", error));
+    return true;
+  }
+
+  designVersions(session: Session) {
+    return this.d.checkpoints.designVersions(session.environmentId, session.id)
+      .map(({ id, label, createdAt, applied }) => ({ id, label, createdAt, applied }));
+  }
+
+  async restoreDesign(session: Session, direction: "undo" | "redo"): Promise<boolean> {
+    const versions = this.d.checkpoints.designVersions(session.environmentId, session.id);
+    const version = direction === "undo" ? versions.find((v) => v.applied) : versions.reverse().find((v) => !v.applied);
+    if (!version) return false;
+    const { path } = this.environment(session.environmentId);
+    if (!await this.d.git.refIntact(path, checkpointRef(session.environmentId, version.id), version.after.commitSha)) {
+      throw new RpcError("CHECKPOINT_GONE", "This design version is no longer in the repository.");
+    }
+    const [expected, target] = direction === "undo" ? [version.after, version.before] : [version.before, version.after];
+    await this.d.git.restoreDesign(path, expected, target);
+    this.d.checkpoints.setDesignApplied(version.id, direction === "redo");
+    return true;
   }
 
   /** The git facts a checkpoint was captured with — what a move carries into its new checkout. */
@@ -270,7 +314,7 @@ export class CheckpointService {
       checkpointId: cp.id, environmentId: env.id, path: env.path, label: cp.label, createdAt: cp.createdAt,
       rewindsConversation: this.rewindsConversation(cp),
     };
-    if (!existsSync(env.path) || !await this.d.git.isRepository(env.path) || !await this.d.git.refIntact(env.path, cp.ref, cp.commitSha)) {
+    if (!existsSync(env.path) || !await this.d.git.isRepository(env.path) || !await this.d.git.refIntact(env.path, cp.ref, cp.designAfter?.commitSha ?? cp.commitSha)) {
       return { ...base, filesChanged: 0, commitsRolledBack: 0, headMovable: false, headReason: null, intact: false };
     }
     const h = await this.d.git.hazard({ cwd: env.path, state: cp.state });

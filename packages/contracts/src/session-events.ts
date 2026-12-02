@@ -426,6 +426,7 @@ const P = {
    * message steered into a running turn and a capture that failed have no "before", so they get no
    * event rather than a guess, and the transcript falls back to what the tool calls said.
    */
+  design_edit: z.object({ checkpointId: IdSchema, label: z.string() }),
   turn_changes: z.object({
     /** The `turn` checkpoint captured in front of the turn — the "before", and what Undo restores. */
     checkpointId: z.string(),
@@ -567,6 +568,7 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
   variant("plan"),
   variant("feedback"),
   variant("summary"),
+  variant("design_edit"),
   variant("turn_changes"),
   variant("files_made"),
   variant("turn_deliverables"),
@@ -601,7 +603,7 @@ export function sessionEvent<T extends SessionEventType>(type: T, payload: Sessi
 }
 
 /** Event types the server persists; the rest (assistant_delta) are ephemeral. */
-export const PERSISTED_EVENT_TYPES: SessionEventType[] = ["user_message", "delegation_completed", "assistant_text", "thinking", "tool_call", "tool_result", "background_task", "permission_request", "permission_response", "status", "error", "usage", "init", "plan", "feedback", "handoff", "compacted", "context_reset", "access_changed", "space_made", "signin_filled", "moving", "moved", "move_failed", "summary", "prompt_hint", "turn_changes", "files_made", "turn_deliverables"];
+export const PERSISTED_EVENT_TYPES: SessionEventType[] = ["user_message", "delegation_completed", "assistant_text", "thinking", "tool_call", "tool_result", "background_task", "permission_request", "permission_response", "status", "error", "usage", "init", "plan", "feedback", "handoff", "compacted", "context_reset", "access_changed", "space_made", "signin_filled", "moving", "moved", "move_failed", "summary", "prompt_hint", "design_edit", "turn_changes", "files_made", "turn_deliverables"];
 
 /**
  * `text` with `delta` joined on, where the delta starts at `at` in it. A delta the text already

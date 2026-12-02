@@ -19,7 +19,7 @@ export function forkTargets(ancestor: AgentKind | null): AgentKind[] {
 }
 
 const KIND_LABEL: Record<Checkpoint["kind"], string> = {
-  turn: "Turn", "pre-restore": "Undo point", manual: "Manual",
+  turn: "Turn", "pre-restore": "Undo point", manual: "Manual", design: "Design edit",
 };
 
 /** Coarse on purpose: a checkpoint list is scanned, not read. Seconds would be noise at the top and

@@ -1378,4 +1378,8 @@ export const migrations: string[] = [
     status TEXT NOT NULL DEFAULT 'pending');
   CREATE INDEX IF NOT EXISTS delegation_follow_ups_group ON delegation_follow_ups(group_id);
   `,
+  `
+  ALTER TABLE checkpoints ADD COLUMN design_after TEXT;
+  ALTER TABLE checkpoints ADD COLUMN design_applied INTEGER;
+  `,
 ];

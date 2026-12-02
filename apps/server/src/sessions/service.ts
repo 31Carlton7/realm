@@ -1,3 +1,4 @@
+import { designContext, type Checkpoint, type DesignElement, type DesignRun } from "@realm/contracts";
 import { realpathSync, statSync } from "node:fs";
 import { realpath, rm } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -68,6 +69,7 @@ export type SendMessage = { text: string; attachments: { path: string; mime: str
    *  was given. On the wire after the user's text, and never on the transcript, which keeps what the
    *  user typed. */
   note?: string;
+  designEdit?: true;
   /** The panes the user handed over as cards, as the prompter named them; read once, at `send`, into
    *  `tabs` — so a message that waits in the queue sends what the user saw as they pressed send. */
   tabRefs?: TabRef[];
@@ -194,6 +196,12 @@ export class SessionService {
   /** Sessions whose turn in flight the person started, and that nothing but the person has written
    *  into since. Cleared when the turn settles, so a turn the engine starts on its own is nobody's. */
   private personTurns = new Set<string>();
+  private designLocks = new Set<string>();
+  private designWakes = new Map<string, boolean>();
+  private designEdits = new Map<string, {
+    checkpoint: Checkpoint; startedAt: number; targetFile: string | null; model: string | null; finishing: boolean;
+  }>();
+
   /** Sessions a message has been written into since their last settle. Recorded as the message goes
    *  out, because the engine's `running` comes back through the pump a few ticks later, and a second
    *  message landing in between would otherwise read the session as idle and claim the turn as its own. */
@@ -592,6 +600,7 @@ export class SessionService {
    * delegation and run services send into children they have just created — reads the setting.
    */
   async send(id: string, msg: SendMessage, delivery: "auto" | "queue" | "steer" = "auto", opts: { forwardMentions?: boolean } = {}): Promise<void> {
+    if (!msg.designEdit) this.refuseDuringDesign(id);
     const mode = delivery === "auto" ? resolveMidTurnMode(this.d.settings.get(MID_TURN_MODE_KEY)) : delivery;
     let prepared = false;
     if (mode === "queue" && this.preparing.has(id)) {
@@ -622,6 +631,96 @@ export class SessionService {
       this.tellMessage(id, msg, false);
       await this.deliver(id, msg);
     });
+  }
+
+  async sendDesign(id: string, spaceId: string, element: DesignElement, prompt: string): Promise<void> {
+    const session = this.get(id);
+    if (session.spaceId !== spaceId) throw new RpcError("INVALID_PARAMS", "The browser and session must be in the same space.");
+    const checkpoints = this.designCheckpoints();
+    this.lockDesign(session);
+    try {
+      const checkpoint = await checkpoints.startDesign(session, prompt);
+      const init = this.d.events.lastOfType(id, "init");
+      this.designEdits.set(id, {
+        checkpoint, targetFile: element.source?.file ?? null, startedAt: Date.now(),
+        model: session.model ?? (init?.type === "init" ? init.payload.model : null), finishing: false,
+      });
+      await this.send(id, { text: prompt, attachments: [], byPerson: true, designEdit: true, note: designContext(element) }, "queue");
+    } catch (error) {
+      if (!this.designEdits.has(id)) this.unlockDesign(session.environmentId);
+      else if (!this.turnActive(id)) await this.finishDesign(id);
+      throw error;
+    }
+  }
+
+  designRuns(): DesignRun[] {
+    const now = Date.now();
+    return [...this.designEdits].filter(([, edit]) => !edit.finishing)
+      .map(([sessionId, edit]) => ({
+        sessionId, model: edit.model, targetFile: edit.targetFile, elapsedMs: Math.max(0, now - edit.startedAt),
+      }));
+  }
+
+  async restoreDesign(id: string, direction: "undo" | "redo"): Promise<boolean> {
+    const session = this.get(id);
+    const checkpoints = this.designCheckpoints();
+    this.lockDesign(session);
+    try {
+      const restored = await checkpoints.restoreDesign(session, direction);
+      if (restored) this.d.rpc.broadcast("checkpoints.changed", { environmentId: session.environmentId });
+      return restored;
+    } finally {
+      this.unlockDesign(session.environmentId);
+    }
+  }
+
+  private designCheckpoints(): CheckpointService {
+    if (!this.d.checkpoints) throw new RpcError("CHECKPOINT_FAILED", "Design checkpoints are unavailable.");
+    return this.d.checkpoints;
+  }
+
+  private refuseDuringDesign(id: string): void {
+    const session = this.d.sessions.get(id);
+    if (session && this.designLocks.has(session.environmentId)) {
+      throw new RpcError("CHECKPOINT_ENVIRONMENT_BUSY", "A design edit is using this checkout.");
+    }
+  }
+
+  private lockDesign(session: Session): void {
+    const busy = this.d.sessions.list(session.spaceId).some((s) => s.environmentId === session.environmentId
+      && (this.preparing.has(s.id) || this.turnActive(s.id) || this.moveAborts.has(s.id) || this.switching.has(s.id)));
+    if (busy || this.designLocks.has(session.environmentId)) {
+      throw new RpcError("CHECKPOINT_ENVIRONMENT_BUSY", "Wait for the current turn to finish in this checkout.");
+    }
+    this.designLocks.add(session.environmentId);
+  }
+
+  private unlockDesign(environmentId: string): void {
+    this.designLocks.delete(environmentId);
+    for (const [id, drain] of this.designWakes) {
+      const session = this.d.sessions.get(id);
+      if (session && session.environmentId !== environmentId) continue;
+      this.designWakes.delete(id);
+      if (session) this.wakeScheduler(id, drain);
+    }
+  }
+
+  private async finishDesign(id: string): Promise<void> {
+    const edit = this.designEdits.get(id);
+    if (!edit || edit.finishing) return;
+    edit.finishing = true;
+    try {
+      if (await this.designCheckpoints().finishDesign(edit.checkpoint.id)) {
+        this.onEvent(id, sessionEvent("design_edit", { checkpointId: edit.checkpoint.id, label: edit.checkpoint.label }));
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.onEvent(id, sessionEvent("error", { message: `Could not save the design version: ${message}` }));
+    } finally {
+      this.designEdits.delete(id);
+      this.unlockDesign(edit.checkpoint.environmentId);
+      this.d.rpc.broadcast("checkpoints.changed", { environmentId: edit.checkpoint.environmentId });
+    }
   }
 
   private async preparePrompt(id: string, msg: SendMessage, forwardMentions: boolean): Promise<SendMessage> {
@@ -826,6 +925,11 @@ export class SessionService {
     const [next, ...rest] = drainOrdinary ? this.queued.get(id) ?? [] : [];
     if (!deferred && !next) return false;
     if (this.turnActive(id)) return true;
+    const session = this.d.sessions.get(id);
+    if (session && this.designLocks.has(session.environmentId)) {
+      this.designWakes.set(id, drainOrdinary || this.designWakes.get(id) === true);
+      return true;
+    }
     if (this.preparing.has(id)) {
       this.wakeAfterPrepare.set(id, drainOrdinary || this.wakeAfterPrepare.get(id) === true);
       return true;
@@ -1124,7 +1228,7 @@ export class SessionService {
     // than fired off: a capture racing the agent's first write would record a tree that never existed.
     // It reports its own failures and returns null — a checkpoint is a safety net, and a safety net
     // that can refuse a message is a worse failure than not having one.
-    if (opts.checkpoint !== false) await this.checkpointTurn(id, msg.text);
+    if (!msg.designEdit && opts.checkpoint !== false) await this.checkpointTurn(id, msg.text);
     // An app the message mentions is granted BEFORE the handle starts, so a session that starts on
     // this message lists the computer tools from its first read of them.
     await this.grantMentionedApps(id, msg);
@@ -1141,6 +1245,7 @@ export class SessionService {
       return;
     }
     if (this.nativeTaskTurnActive(id)) {
+      if (msg.designEdit) throw new RpcError("CHECKPOINT_ENVIRONMENT_BUSY", "Wait for the current turn to finish in this checkout.");
       if (opts.queued) {
         this.queued.set(id, [opts.queued, ...(this.queued.get(id) ?? [])]);
         this.broadcastQueue(id);
@@ -1172,7 +1277,7 @@ export class SessionService {
     // Recorded BEFORE the message goes out, because the failure this enables recovery from can
     // arrive on the very first event back. A new turn also clears the previous one's retry budget
     // and chain position — those are per-turn, not per-session.
-    if (opts.deferred) this.d.failover?.cancel(id);
+    if (opts.deferred || msg.designEdit) this.d.failover?.cancel(id);
     else this.d.failover?.turnStarted(id, msg);
     if (opts.deferred?.kind !== "reports") this.maybeTitleFrom(id, msg.text);
     // The transcript records what the USER wrote — `@mac` and all. Only the wire below is rewritten.
@@ -1235,6 +1340,7 @@ export class SessionService {
     if (!this.d.sessions.get(id)) return; // deleted while a backoff was pending
     await this.ensurePorts(id);
     await this.reaping.get(id);
+    if (!msg.designEdit) this.refuseDuringDesign(id);
     const handle = this.ensureLive(id, undefined, msg.text);
     this.noteRealmTurn(id);
     this.written.add(id);
@@ -1356,12 +1462,14 @@ export class SessionService {
     const wasLive = this.live.has(id);
     await this.ensurePorts(id);
     await this.reaping.get(id);
+    this.refuseDuringDesign(id);
     const handle = this.ensureLive(id, undefined, msg.text);
     const interrupted = wasLive && opts.interruptFirst;
     if (interrupted) await this.interruptAndSettle(id, handle);
     // After the interrupt, not before: the turn it stopped is measured from that settle, and this
     // message's turn must not write until git has finished looking (`deliver` waits in its own place).
     await this.measuring.get(id);
+    this.refuseDuringDesign(id);
     // This turn is the peer's, so failover has nothing of the user's to replay if it fails.
     this.d.failover?.cancel(id);
     this.notePersonTurn(id, false);
@@ -1587,6 +1695,7 @@ export class SessionService {
   }
 
   private async switchOver(s: Session, o: { agentKind: AgentKind; model: string | null; effort: string | null; accountId: string | null }, sides: { from: string; to: string }): Promise<void> {
+    this.refuseDuringDesign(s.id);
     const written = (await this.d.handoffNotes?.write(s, sides)) ?? null;
     // Torn down the way an idle engine is (`reap`): the session is as idle as it was, and an engine
     // leaving is not news a reader needs beside the line that says why.
@@ -1719,6 +1828,7 @@ export class SessionService {
     // Asked before the refusals, so nothing awaits between them and the claim below.
     const work = req.when === "stop" ? [] : await this.engineWork(id);
     const s = this.get(id);
+    this.refuseDuringDesign(id);
     this.refuseMove(s, req);
     const plan = { moveId: newId(), to: req.to, keepSourceChanges: req.keepSourceChanges, stopping: req.when === "stop" };
     const midTurn = s.status === "running" || s.status === "waiting_permission";
@@ -2604,6 +2714,7 @@ export class SessionService {
    *  under a running tool call. A handle alone is not that: a session keeps its adapter between turns,
    *  and one idle there is writing nothing. */
   isEnvironmentBusy(environmentId: string): boolean {
+    if (this.designLocks.has(environmentId)) return true;
     for (const id of this.live.keys()) {
       const s = this.d.sessions.get(id);
       if (s?.environmentId === environmentId && (s.status === "running" || s.status === "waiting_permission")) return true;
@@ -2798,6 +2909,7 @@ export class SessionService {
         if (this.live.get(id)?.handle === handle) {
           this.live.delete(id);
           this.forgetHeld(id);
+          if (!this.closing) void this.finishDesign(id);
           this.d.gateway.release(id);
           if (this.deferredTurns.has(id) && !this.closing) this.onEvent(id, sessionEvent("status", { status: "error" }));
         }
@@ -3016,6 +3128,8 @@ export class SessionService {
     // transition, and only this side of the update still knows both ends of it.
     this.d.notifications?.handleSessionEvent(before, ev);
     if (ev.type === "init") {
+      const design = this.designEdits.get(id);
+      if (design && ev.payload.model) design.model = ev.payload.model;
       this.noteContextReset(before, ev.payload);
       if (ev.payload.resumeOutcome === "continued") this.dropMoveFallback(id);
       // A move's boot reports to the move, which writes the id only if it commits.
@@ -3071,6 +3185,7 @@ export class SessionService {
       // The end of a turn, from any live status — the same moment the transcript banks its run line.
       // Read here, ahead of `noteTurnCursor` below, which claims the checkpoint for its own purposes.
       const settled = turnClosed && (wasActive || settledWithoutStatus);
+      if (turnClosed) void this.finishDesign(id);
       const fronting = settled ? this.d.checkpoints?.frontingCheckpoint(id) ?? null : null;
       if (ev.payload.status === "running" && before.status !== "running" && before.status !== "waiting_permission" && !this.turnStarted.has(id)) {
         this.turnStarted.set(id, { ts: ev.ts, seq: before.lastEventSeq });
