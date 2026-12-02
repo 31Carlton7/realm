@@ -1,20 +1,36 @@
-import { AGENT_META, ImportSourceSchema, SYSTEM_BROWSER_FRAME, type ImportSource, type SessionImportProgress } from "@realm/contracts";
-import { Icon } from "@realm/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { PairingCode, PairSheet, usePhonePairing } from "../panes/settings/DevicesPanel";
+import { ImportSourceSchema, SYSTEM_BROWSER_FRAME, type ImportSource, type SessionImportProgress } from "@realm/contracts";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { PairingCode, PairSheet, useClock, usePhonePairing } from "../panes/settings/DevicesPanel";
 import { qrCode } from "../panes/settings/devices";
 import { rpc } from "../rpc/client";
+import { createPortal } from "react-dom";
 import { useApp } from "../state/store";
-import { Sheet } from "./Sheet";
-import { Spinner } from "./Spinner";
+import { OnboardingAgentMark, OnboardingGlyph as Glyph } from "./OnboardingGlyph";
 
 const TESTFLIGHT_INVITE = "https://testflight.apple.com/join/YJEqF6ZM";
 const testFlightCode = qrCode(TESTFLIGHT_INVITE);
 
+function OnboardingDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const panel = dialog.current;
+    panel?.showModal?.();
+    return () => { panel?.close?.(); };
+  }, []);
+  return createPortal(
+    <dialog ref={dialog} className="onboarding-sheet ob-dialog" aria-label={title}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      {...(typeof HTMLDialogElement.prototype.showModal !== "function" ? { open: true } : {})}>
+      {children}
+    </dialog>, document.body);
+}
+
 function PairProgress({ step }: { step: number }) {
-  return <ol className="onboarding-pair-progress" aria-label="Pairing progress">
+  return <ol className="flow-steps" aria-label="Pairing progress">
     {["Install Realm", "Pair iPhone", "Done"].map((label, i) =>
-      <li key={label} aria-current={step === i ? "step" : undefined}>{label}</li>)}
+      <li key={label} aria-current={step === i ? "step" : undefined}>
+        {i < step ? <Glyph name="Tick02" size={14} /> : i + 1}<span>{label}</span>
+      </li>)}
   </ol>;
 }
 
@@ -27,48 +43,58 @@ function PairPhone({ onClose, paired, onPaired }: { onClose: () => void; paired:
   const [copied, setCopied] = useState(false);
   const close = useCallback(() => { closeSheet(); onClose(); }, [closeSheet, onClose]);
   useEffect(() => { void refreshRemote(); }, [refreshRemote]);
+  const now = useClock(1000);
+  const live = !!shown && remote?.pairing?.windowId === shown.windowId;
+  const asked = shown && request?.windowId === shown.windowId ? request : null;
 
-  if (paired) {
-    return (
-      <Sheet title="iPhone paired" onClose={close} className="onboarding-sheet"
-        footer={<button type="button" className="btn primary" onClick={close}>Done</button>}>
-        <PairProgress step={2} />
-        <div className="onboarding-testflight"><Icon name="simulator" size={20} /><p className="onboarding-note">You can now follow sessions and reply from Realm on your iPhone.</p></div>
-      </Sheet>
-    );
-  }
-  if (shown) {
-    const asked = request?.windowId === shown.windowId ? request : null;
-    return <PairSheet pairing={shown} request={asked} live={remote?.pairing?.windowId === shown.windowId}
+  if (shown && asked) {
+    return <PairSheet pairing={shown} request={asked} live={live}
       offline={remote?.state === "offline"} starting={starting} answering={answering}
       onClose={close} onRestart={pair} onBack={closeSheet} className="onboarding-sheet" progress={<PairProgress step={1} />}
-      onAnswer={(accept) => { if (asked) answer(asked, accept, onPaired); }} />;
+      onAnswer={(accept) => answer(asked, accept, onPaired)} />;
   }
 
-  return (
-    <Sheet title="Get Realm on your iPhone" onClose={close} width={440} className="onboarding-sheet"
-      footer={<>
-        <button type="button" className="btn" onClick={() => run(async () => {
-          await navigator.clipboard.writeText(TESTFLIGHT_INVITE);
-          setCopied(true);
-        })}>{copied ? "Copied" : "Copy link"}</button>
-        <button type="button" className="btn primary" disabled={starting} onClick={pair}>
-          {starting ? "Making a code…" : "I have it installed"}
-        </button>
-      </>}>
-      <PairProgress step={0} />
-      <div className="onboarding-testflight">
-        <PairingCode code={testFlightCode} label="QR code for Realm’s TestFlight invite" target={148} />
-        <p className="onboarding-note">Scan with Camera to open the beta invite. Install TestFlight first if you need it.</p>
-        <a href={TESTFLIGHT_INVITE} target={SYSTEM_BROWSER_FRAME}>Open TestFlight invite</a>
-      </div>
-    </Sheet>
-  );
+  const title = paired ? "iPhone paired" : shown ? "Scan the pairing code" : "Get Realm on your iPhone";
+  const usable = shown && live && shown.expiresAt > now;
+  return <OnboardingDialog title={title} onClose={close}>
+    <PairProgress step={paired ? 2 : shown ? 1 : 0} />
+    <div className="pair-body">
+      {paired ? <div className="paired-mark"><Glyph name="SmartPhone01" size={38} /><span><Glyph name="Tick02" size={15} /></span></div>
+        : usable ? <PairingCode code={qrCode(shown.url)} target={148} />
+        : shown ? <div className="pair-code-gone">
+          <p>This code no longer works.</p>
+          <button type="button" className="ob-btn lg secondary" disabled={starting} onClick={pair}>Show a new code</button>
+        </div>
+        : <a href={TESTFLIGHT_INVITE} target={SYSTEM_BROWSER_FRAME} title="Open TestFlight invite">
+          <PairingCode code={testFlightCode} label="QR code for Realm’s public TestFlight invite" target={148} />
+        </a>}
+      <h2>{title}</h2>
+      <p>{paired ? "You can now follow sessions and reply from Realm on your iPhone."
+        : shown ? "Open Realm on your iPhone and tap Scan QR Code. Then approve the request on this Mac."
+        : "Scan with Camera to open the Realm beta invite. Install TestFlight first if you don’t have it."}</p>
+      {usable && <span className="pair-wait" role="status"><span className="waiting" />
+        {remote?.state === "offline" ? "Can’t reach the relay" : "Waiting for iPhone"}</span>}
+    </div>
+    <footer className="dialog-actions">
+      {paired ? <button type="button" className="ob-btn lg primary" onClick={close}>Done</button>
+        : shown ? <button type="button" className="ob-btn lg ghost" onClick={closeSheet}>Back</button>
+        : <>
+          <button type="button" className="ob-btn lg ghost" onClick={() => run(async () => {
+            await navigator.clipboard.writeText(TESTFLIGHT_INVITE);
+            setCopied(true);
+          })}>Copy link<Glyph name="Copy01" size={15} /></button>
+          <span className="copy-status" role="status">{copied ? "Copied" : ""}</span>
+          <button type="button" className="ob-btn lg primary" disabled={starting} onClick={pair}>
+            {starting ? "Making a code…" : "Realm is installed"}
+          </button>
+        </>}
+    </footer>
+  </OnboardingDialog>;
 }
 
 const SOURCE_NAMES: Record<ImportSource, string> = { claude: "Claude Code", codex: "Codex", cursor: "Cursor" };
 
-export function OnboardingExtras({ visible, profileId }: { visible: boolean; profileId: string }) {
+export function OnboardingExtras({ visible, profileId, onOpenLibrary }: { visible: boolean; profileId: string; onOpenLibrary: () => void }) {
   const keepOnboardingPending = useApp((s) => s.keepOnboardingPending);
   const [sheet, setSheet] = useState<"pair" | "import" | null>(null);
   const [paired, setPaired] = useState(false);
@@ -126,55 +152,69 @@ export function OnboardingExtras({ visible, profileId }: { visible: boolean; pro
   };
 
   const failure = error ?? progress?.error;
+  const done = progress?.phase === "completed";
   const title = failure ? "Couldn’t import past sessions"
-    : progress?.phase === "completed" ? "Past sessions imported"
+    : done ? `Imported ${progress.imported} ${progress.imported === 1 ? "session" : "sessions"} from ${progress.projectsImported} ${progress.projectsImported === 1 ? "project" : "projects"}`
     : progress?.phase === "cancelled" ? "Import cancelled"
     : scanning ? "Finding past sessions" : "Importing past sessions";
 
   if (!visible) return null;
   return (
     <>
-      <div className="onboarding-extras">
-        <div className="onboarding-extra">
-          <Icon name="simulator" size={20} />
-          <div><strong>Pair an iPhone</strong><p>{paired ? "iPhone paired" : "Read sessions and reply from your phone."}</p></div>
-          <button type="button" className="btn" onClick={() => setSheet("pair")}>{paired ? "View" : "Pair…"}</button>
+      <div className="extras-list">
+        <div className="onboarding-extra sq-lg">
+          <span className="row-glyph"><Glyph name="SmartPhone01" size={21} /></span>
+          <span className="row-copy"><strong>Pair an iPhone</strong><small>{paired ? "iPhone paired" : "Read sessions and reply from your phone."}</small></span>
+          <button type="button" className="ob-btn lg secondary" onClick={() => setSheet("pair")}>{paired ? "View" : "Pair…"}</button>
         </div>
-        <div className="onboarding-extra">
-          <Icon name="download" size={20} />
-          <div><strong>Import past sessions</strong><p>Bring over history from coding agents on this Mac.</p></div>
-          <button type="button" className="btn" onClick={() => void start()}>
-            {progress && active ? "View progress" : progress?.phase === "completed" ? "View results" : "Import…"}
+        <div className="onboarding-extra sq-lg">
+          <span className="row-glyph"><Glyph name="Download01" size={21} /></span>
+          <span className="row-copy"><strong>Import past sessions</strong><small>
+            {done ? `${progress.imported} sessions imported` : progress?.phase === "importing" ? "Importing in the background…" : "Bring over history from coding agents on this Mac."}
+          </small></span>
+          <button type="button" className="ob-btn lg secondary" onClick={() => void start()}>
+            {progress && (active || done) ? "View progress" : "Import…"}
           </button>
         </div>
       </div>
       {sheet === "pair" && <PairPhone onClose={close} paired={paired} onPaired={() => setPaired(true)} />}
       {sheet === "import" && (
-        <Sheet title={title} width={500} onClose={close} className="onboarding-sheet"
-          footer={active ? <>
-            <button type="button" className="btn" disabled={!jobId || cancelling} onClick={() => void cancel()}>
-              {cancelling ? "Cancelling…" : "Cancel import"}
-            </button>
-            <button type="button" className="btn" onClick={close}>Continue in background</button>
-          </> : <button type="button" className="btn primary" onClick={close}>Done</button>}>
-          {failure && <p role="alert" className="onboarding-note">{failure}</p>}
-          {active && scanning && <p className="onboarding-import-status" role="status"><Spinner size={14} /> Looking for coding agent history on this Mac. Source files are read-only.</p>}
-          {!active && progress && <p className="onboarding-import-status" role="status">
-            {progress.imported} {progress.imported === 1 ? "session" : "sessions"} imported from {progress.projectsImported} {progress.projectsImported === 1 ? "project" : "projects"}.
-          </p>}
-          <ul className="onboarding-import-list" aria-label="Import sources">
+        <OnboardingDialog title={title} onClose={close}>
+          <span className={done ? "import-glyph done" : "import-glyph"}><Glyph name={done ? "Tick02" : "Download01"} size={23} /></span>
+          <h2>{title}</h2>
+          {failure ? <p role="alert">{failure}</p> : <p>{
+            scanning ? "Looking for coding agent history on this Mac. Source files are read-only."
+              : done ? "Your past sessions are ready to open in Library."
+              : active ? "You can keep setting up Realm while the import finishes." : ""
+          }</p>}
+          <section className="import-sources" aria-label="Import sources">
             {ImportSourceSchema.options.map((source) => {
-              const result = progress?.sources.find((entry) => entry.source === source);
-              return <li key={source}>
-                <div><Icon name={AGENT_META[source === "cursor" ? "acp:cursor" : source].icon} size={16} colored />
-                  <span>{SOURCE_NAMES[source]}</span></div>
-                <span>{active && scanning ? "Checking…" : !result?.available ? "No history found" : active ? `${result.done} of ${result.total}` : `${result.imported} imported`}</span>
-                {active && !scanning && result && result.total > 0 &&
-                  <progress aria-label={`${SOURCE_NAMES[source]} import`} max={result.total} value={result.done} />}
-              </li>;
+              const entry = progress?.sources.find((row) => row.source === source);
+              return <div className="import-source" key={source}>
+                <OnboardingAgentMark kind={source === "cursor" ? "acp:cursor" : source} size={20} />
+                <div className="source-progress">
+                  <div><strong>{SOURCE_NAMES[source]}</strong>
+                    <span>{active && scanning ? "Checking…" : !entry?.available ? "No history found" : active ? `${entry.done} of ${entry.total}` : `${entry.imported} sessions`}</span>
+                  </div>
+                  {active && !scanning && entry && entry.total > 0 &&
+                    <progress aria-label={`${SOURCE_NAMES[source]} import`} max={entry.total} value={entry.done} />}
+                </div>
+              </div>;
             })}
-          </ul>
-        </Sheet>
+          </section>
+          <footer className="dialog-actions">
+            <span className="import-total" role="status">{active && !scanning ? `${progress?.imported ?? 0} of ${progress?.sources.reduce((total, source) => total + source.total, 0) ?? 0} sessions imported` : ""}</span>
+            {active ? <>
+              {jobId && <button type="button" className="ob-btn lg ghost" disabled={cancelling} onClick={() => void cancel()}>
+                {cancelling ? "Cancelling…" : "Cancel import"}
+              </button>}
+              <button type="button" className="ob-btn lg secondary" onClick={close}>Continue in background</button>
+            </> : done ? <>
+              <button type="button" className="ob-btn lg ghost" onClick={close}>Done</button>
+              <button type="button" className="ob-btn lg primary" onClick={() => { close(); onOpenLibrary(); }}>Open Library</button>
+            </> : <button type="button" className="ob-btn lg primary" onClick={close}>Done</button>}
+          </footer>
+        </OnboardingDialog>
       )}
     </>
   );

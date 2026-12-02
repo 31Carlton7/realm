@@ -21,15 +21,15 @@ try {
         await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: mode }] });
         await sleep(250);
         const geometry = await page.eval(`(() => {
-          const scroller = document.querySelector(".onboarding-scroll");
-          const footer = document.querySelector(".onboarding-foot").getBoundingClientRect();
-          const art = document.querySelector(".onboarding-stage .onboarding-art img");
+          const scroller = document.querySelector(".ob-stage");
+          const footer = document.querySelector(".ob-controls").getBoundingClientRect();
+          const art = document.querySelector(".ob-main .onboarding-art img");
           return {
             mode: document.documentElement.dataset.mode,
             clipped: scroller.scrollWidth > scroller.clientWidth + 1,
             footerInView: footer.bottom <= innerHeight,
             fullBleed: art.naturalWidth > 0 && getComputedStyle(art).objectFit === "cover",
-            focused: document.activeElement?.getAttribute("aria-label"),
+            focused: document.activeElement?.labels?.[0]?.textContent,
           };
         })()`);
         assert.equal(geometry.mode, mode);
@@ -44,7 +44,7 @@ try {
   }
   await until(() => page.eval(`!!document.querySelector("[data-onboarding-ready] textarea")`), 30_000, "first composer");
   assert.match(await page.eval(`document.querySelector("[data-onboarding-ready] textarea").value`), /first task/);
-  assert.equal(await page.eval(`!!document.querySelector(".sidebar") && !document.querySelector(".msg-user")`), true);
+  assert.equal(await page.eval(`!!document.querySelector(".ob-sidebar") && !document.querySelector(".msg-user")`), true);
   console.log(await app.screenshot(path.join(out, "onboarding-ready.png")));
 } finally {
   await app.stop();

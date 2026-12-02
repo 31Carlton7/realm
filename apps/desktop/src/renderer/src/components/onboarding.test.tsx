@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { AGENT_META, SELECTABLE_AGENT_KINDS, SPACE_COLORS, allItems, platformCapabilities, sessionEvent, type SessionImportProgress } from "@realm/contracts";
+import { AGENT_META, SELECTABLE_AGENT_KINDS, allItems, platformCapabilities, sessionEvent, type SessionImportProgress } from "@realm/contracts";
 import { AppShell, Main } from "../App";
-import { Onboarding } from "./Onboarding";
+import { DEFAULT_SPACE_COLOR, Onboarding } from "./Onboarding";
 import { StoreContext, SETTING_LAST_AGENT, createAppStore } from "../state/store";
 import { fakeApi, item, space, type FakeData } from "../state/store.test-fakes";
 
@@ -48,10 +48,10 @@ describe("first-run onboarding", () => {
     expect(within(card("Codex")).getByRole("button", { name: "Install Codex" })).toBeInTheDocument();
     // The rest are one line until asked for — and every one is there when they are.
     expect(screen.queryByText(AGENT_META["acp:cursor"].label)).toBeNull();
-    const more = screen.getByRole("button", { name: /more agents/ });
+    const more = screen.getByRole("button", { name: /More agents/i });
     expect(more).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(more);
-    for (const k of SELECTABLE_AGENT_KINDS) expect(screen.getAllByText(new RegExp(`^${k === "claude" ? "Claude" : k === "codex" ? "Codex" : AGENT_META[k].label}$`)).length).toBeGreaterThan(0);
+    for (const k of SELECTABLE_AGENT_KINDS) expect(screen.getAllByText(new RegExp(`^${k === "claude" ? "Claude Code" : k === "codex" ? "Codex" : AGENT_META[k].label}$`)).length).toBeGreaterThan(0);
     expect(within(radio("Cursor").closest("label") as HTMLElement).getByText("Signed out")).toBeInTheDocument();
   });
 
@@ -101,7 +101,7 @@ describe("first-run onboarding", () => {
     expect(api.calls).toEqual(expect.arrayContaining(["probeAgent:claude", "probeAgent:codex"]));
     expect(store.getState().agentsProbed).toBe(false);
     expect(container.querySelector("fieldset.onboarding-step")).not.toHaveAttribute("aria-busy");
-    fireEvent.click(screen.getByRole("button", { name: /more agents/ }));
+    fireEvent.click(screen.getByRole("button", { name: /More agents/i }));
     const cursor = () => radio("Cursor").closest("label") as HTMLElement;
     expect(within(cursor()).queryByText("Not installed")).toBeNull();
     expect(within(cursor()).queryByText("Signed out")).toBeNull();
@@ -174,7 +174,7 @@ describe("first-run onboarding", () => {
     getStarted();
     await waitFor(() => expect(within(card("Claude")).getByText("Signed in")).toBeInTheDocument());
     expect(radio("Claude")).toBeChecked();
-    fireEvent.click(screen.getByRole("button", { name: /more agents/ }));
+    fireEvent.click(screen.getByRole("button", { name: /More agents/i }));
     fireEvent.click(radio("Cursor"));
     await waitFor(() => expect(store.getState().lastAgentKind).toBe("acp:cursor"));
     expect(api.data.settings[SETTING_LAST_AGENT]).toBe("acp:cursor");
@@ -281,7 +281,7 @@ describe("first-run onboarding", () => {
     expect(within(install).getByRole("img", { name: /TestFlight invite/ })).toBeInTheDocument();
     expect(within(install).getByRole("link")).toHaveAttribute("href", "https://testflight.apple.com/join/YJEqF6ZM");
     expect(api.calls).not.toContain("startRemotePairing");
-    fireEvent.click(within(install).getByRole("button", { name: "I have it installed" }));
+    fireEvent.click(within(install).getByRole("button", { name: "Realm is installed" }));
     expect(await screen.findByRole("dialog", { name: "Scan the pairing code" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Pairing code" })).toBeInTheDocument();
     expect(api.calls).toContain("startRemotePairing");
@@ -307,11 +307,11 @@ describe("first-run onboarding", () => {
     // `createSpace`. The identity was always being chosen; it just was not being shown or asked.
     const { store } = await mountFresh();
     toSpace();
-    fireEvent.click(screen.getByRole("radio", { name: `Color ${SPACE_COLORS[3]}` }));
+    fireEvent.click(screen.getByRole("radio", { name: "Terracotta" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Space name" }), { target: { value: "Versed" } });
     finishFromSpace();
     await waitFor(() => expect(store.getState().spaces).toHaveLength(1));
-    expect(store.getState().spaces[0]!.color).toBe(SPACE_COLORS[3]);
+    expect(store.getState().spaces[0]!.color).toBe("#c75f43");
   });
 
   it("defaults the identity rather than leaving it blank, so Start works untouched", async () => {
@@ -319,8 +319,8 @@ describe("first-run onboarding", () => {
     toSpace();
     finishFromSpace();
     await waitFor(() => expect(store.getState().spaces).toHaveLength(1));
-    expect(store.getState().spaces[0]!.color).toBe(SPACE_COLORS[0]);
-    expect(store.getState().spaces[0]!.icon).toBe("folder");
+    expect(store.getState().spaces[0]!.color).toBe(DEFAULT_SPACE_COLOR);
+    expect(store.getState().spaces[0]!.icon).toBe("package");
   });
 
   it("marks exactly one colour as chosen", async () => {
@@ -328,9 +328,9 @@ describe("first-run onboarding", () => {
     // will do — and this one has a default, so "nothing checked" would be a lie about the outcome.
     await mountFresh();
     toSpace();
-    const checked = screen.getAllByRole("radio", { name: /^Color / }).filter((b) => b.getAttribute("aria-checked") === "true");
+    const checked = within(screen.getByRole("group", { name: "Space color" })).getAllByRole("radio", { checked: true });
     expect(checked).toHaveLength(1);
-    expect(checked[0]).toHaveAttribute("aria-label", `Color ${SPACE_COLORS[0]}`);
+    expect(checked[0]).toHaveAccessibleName("Blue");
   });
 
   it("finishing onboarding lands in a session, not the empty-state placeholder", async () => {
@@ -364,7 +364,7 @@ describe("first-run onboarding", () => {
          allocates, and the first act of every first run was hunting for "+ Add folder". */
       const { api, store } = await mountFresh();
       toSpace();
-      fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
+      fireEvent.click(screen.getByRole("button", { name: "Choose…" }));
       await waitFor(() => expect(screen.getByText("/tmp/picked-repo")).toBeInTheDocument());
       expect(screen.getByRole("textbox", { name: "Space name" })).toHaveAttribute("placeholder", "picked-repo");
       finishFromSpace();
@@ -379,12 +379,12 @@ describe("first-run onboarding", () => {
     it("dropped from the Finder is taken as the folder, and can be removed again", async () => {
       const { api, store } = await mountFresh();
       toSpace();
-      const zone = screen.getByRole("button", { name: "Choose folder…" }).parentElement!;
+      const zone = screen.getByRole("button", { name: "Choose…" }).parentElement!;
       const dir = Object.assign(new File([], "realm", { type: "" }), { path: "/Users/me/code/realm" });
       fireEvent.drop(zone, { dataTransfer: { types: ["Files"], files: [dir], dropEffect: "none" } });
-      expect(screen.getByText("/Users/me/code/realm")).toBeInTheDocument();
+      expect(screen.getByText("~/code/realm")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Remove folder" }));
-      expect(screen.queryByText("/Users/me/code/realm")).toBeNull();
+      expect(screen.queryByText("~/code/realm")).toBeNull();
       finishFromSpace();
       await waitFor(() => expect(store.getState().spaces).toHaveLength(1));
       expect(api.data.projects[store.getState().spaces[0]!.id] ?? []).toEqual([]);
@@ -396,16 +396,16 @@ describe("first-run onboarding", () => {
          than the one `completeOnboarding` makes it in. */
       const { api } = await mountFresh();
       toSpace();
-      expect(await screen.findByText("/home/work/home")).toBeInTheDocument();
+      expect(await screen.findByTitle("/home/work/home")).toBeInTheDocument();
       fireEvent.change(screen.getByRole("textbox", { name: "Space name" }), { target: { value: "Versed" } });
-      expect(await screen.findByText("/home/work/versed")).toBeInTheDocument();
+      expect(await screen.findByTitle("/home/work/versed")).toBeInTheDocument();
       expect(api.calls).toContain("spaceFolderFor:p1:Versed");
     });
 
     it("a typed name beats the folder's", async () => {
       const { store } = await mountFresh();
       toSpace();
-      fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
+      fireEvent.click(screen.getByRole("button", { name: "Choose…" }));
       await waitFor(() => expect(screen.getByText("/tmp/picked-repo")).toBeInTheDocument());
       fireEvent.change(screen.getByRole("textbox", { name: "Space name" }), { target: { value: "Versed" } });
       finishFromSpace();
@@ -448,7 +448,7 @@ describe("when Main shows onboarding", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Space name" }), { target: { value: "Versed" } });
     finishFromSpace();
     expect(await screen.findByRole("heading", { name: "Your space is ready" })).toBeInTheDocument();
-    expect(screen.getByText(/start with Claude/)).toBeInTheDocument();
+    expect(screen.getByText("Edit the draft below or send it to start your first session.")).toBeInTheDocument();
     expect(store.getState().spaces).toHaveLength(1);
   });
 

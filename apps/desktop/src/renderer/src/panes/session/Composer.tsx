@@ -1,3 +1,4 @@
+import { OnboardingGlyph as OnboardingIcon } from "../../components/OnboardingGlyph";
 import realmMark from "../../assets/realm-mark.svg";
 import { LINK_SERVICE_META, MAC_SKILL_ID, elementChipToken, scanElementChips, type LinkChip, type MentionRef, type SessionRef, type UnlabelledRef } from "@realm/contracts";
 import { AGENT_META, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_MODEL_LABEL, SELECTABLE_AGENT_KINDS, AGENT_SUPPORTS_PLAN_MODE, PERMISSION_MODES, SESSION_MODES, acpAskMode, acpPlanMode, sessionModeOf, attachmentDisposition, attachmentNote, attachmentSummary, basenameOf, formatAttachmentSize, isDirectoryMime, steerInterrupts, steerNote, tightestWindow, currentAlert, type AcpSessionMode, type MidTurnMode, type PlanLimits, type AgentKind, type DiffSummary, type Environment, type GitInfo, type McpServer, type ModelInfo, type QueuedPrompt, type QueueTurn, type MoveTarget, type Session, type SessionMode, type SessionStatus, type Skill } from "@realm/contracts";
@@ -623,7 +624,7 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
   const kind = session.agentKind;
   // Quick chat, the viewer and code review keep an opaque prompter (styles.css), so glass is the
   // session pane's alone.
-  const glass = useLook() === "glass" && !compact;
+  const glass = useLook() === "glass" && !compact && !onboardingReady;
   // Hidden exactly like the model menu is empty when the agent has no models: an option Realm cannot
   // transmit is worse than no option at all.
   const canSetPermissionMode = AGENT_SUPPORTS_PERMISSION_MODES[kind];
@@ -1280,10 +1281,10 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
     <div className="composer-dock">
       {onboardingReady && (
         <div className="hero-greeting onboarding-ready" data-yield={greetingYields || undefined}>
-          <img src={realmMark} alt="" width={40} height={48} draggable={false} />
+          <img src={realmMark} alt="" width={44} height={53} draggable={false} />
           <h1>Your space is ready</h1>
           <p>{onboardingInstall ? `Set up ${AGENT_META[kind].label} to send your first prompt.`
-            : `Edit the draft or send it to start with ${AGENT_META[kind].label}.`}</p>
+            : "Edit the draft below or send it to start your first session."}</p>
           {onboardingInstall}
         </div>
       )}
@@ -1545,11 +1546,11 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
                 — the red wash it used to sit on read as a second warning about one setting. */}
             {canSetPermissionMode && !compact && (
               inReadOnly
-                ? <ChipMenu ariaLabel="Permission mode" warning={parked === "bypassPermissions"} icon={permissionIcon(parked)} iconSize={14} caret={false}
+                ? <ChipMenu ariaLabel="Permission mode" warning={parked === "bypassPermissions"} icon={permissionIcon(parked)} iconSize={14} caret={onboardingReady}
                     title={`${MODE_LABEL[mode]} is read-only — this is what returning to Build will restore`}
                     label={<PermissionWords id={parked} />} items={parkedItems} />
                 : <ChipMenu ariaLabel="Permission mode" warning={session.permissionMode === "bypassPermissions"}
-                    icon={permissionIcon(session.permissionMode)} iconSize={14} caret={false}
+                    icon={permissionIcon(session.permissionMode)} iconSize={14} caret={onboardingReady}
                     title={`Permission mode: ${permissionLabel(session.permissionMode)}`}
                     label={<PermissionWords id={session.permissionMode} />} items={permissionItems} />
             )}
@@ -1591,9 +1592,9 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
                 harness's mark, so nothing a harness chip said is lost. */}
             {!bare && <ModelPicker kind={kind} model={session.model} agentProbe={agentProbe} ran={ran} effort={effort} rows={rows} info={modelInfo}
               onToggleFavorite={onToggleModelFavorite}
-              onPick={onPickModel} fast={fast} eggs={eggs} account={account} onPlace={setModelPickerAbove}
+              onPick={onPickModel} fast={fast} eggs={eggs} account={account} onPlace={setModelPickerAbove} showAgentName={onboardingReady}
               switchAgent={handsOver && onSwitchAgent ? { busy: status === "running" || status === "waiting_permission", onSwitch: onSwitchAgent } : undefined} />}
-            {dictation && (
+            {dictation && !onboardingReady && (
               <button type="button" className="icon-btn composer-attach composer-dictate" aria-pressed={dictate.live !== null}
                 aria-label={dictate.live ? "Stop dictation" : "Dictate"} title={dictate.live ? "Stop dictation (Esc)" : "Dictate"}
                 disabled={dictate.live?.cleaning}
@@ -1627,7 +1628,11 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
       </div>
       {/* Under-strip (Plan 12 W1): where this session runs. In normal flow inside .composer-dock so
           the hero→docked move — one transform on the dock (§6: 320ms) — carries it untouched. */}
-      {!compact && (
+      {onboardingReady ? (
+        <div className="composer-understrip">
+          <OnboardingIcon name="Laptop" size={14} />This Mac<span>·</span>{spaceName}
+        </div>
+      ) : !compact && (
       <div className="composer-understrip">
         {machineName && (
           // Display only, deliberately: Realm runs agents on this Mac and no other. The selector

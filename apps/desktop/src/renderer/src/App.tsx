@@ -36,7 +36,7 @@ import { PaneHost } from "./components/PaneHost";
 import { getTerminalHub } from "./panes/terminal-hub";
 import { getBrowserBridges } from "./panes/browser/browser-client";
 import { persistBrowserPages } from "./panes/browser/persist-pages";
-import { Onboarding } from "./components/Onboarding";
+import { Onboarding, OnboardingChrome, OnboardingSidebar } from "./components/Onboarding";
 import { OnboardingArtContext } from "./components/OnboardingArt";
 import { StoreContext, createAppStore, memoryRepoKey, useApp, useAppStore, whenBooted, type AppState } from "./state/store";
 import { drawnShare, panelPlace } from "./state/view-room";
@@ -78,20 +78,25 @@ export function AppShell() {
   // everything that has to agree with it.
   const width = useApp((s) => s.sidebarWidth);
   const firstRun = useApp((s) => s.booted && s.onboardingPending);
+  const readySpace = useApp((s) => !s.onboardingPending && s.onboardingSessionId !== null &&
+    s.sessions[s.onboardingSessionId]?.spaceId === s.activeSpaceId
+    ? s.spaces.find((space) => space.id === s.activeSpaceId) ?? null : null);
   const onboardingArtActive = useApp((s) => s.onboardingPending || s.onboardingSessionId !== null);
   const onboardingArt = useMemo(() => onboardingArtActive ? { current: null as HTMLImageElement | null } : null, [onboardingArtActive]);
   return (
-    <div className="app" data-sidebar-collapsed={collapsed || undefined} data-sidebar-folded={folded || undefined}
+    <div className={readySpace ? "app onboarding-ready-shell" : "app"} data-sidebar-collapsed={collapsed || undefined} data-sidebar-folded={folded || undefined}
       data-sidebar-cut={cut || undefined} data-first-run={firstRun || undefined}
       style={{ "--sidebar-w": `${width}px` } as CSSProperties}>
-      {!firstRun && <Rail />}
+      {!firstRun && !readySpace && <Rail />}
+      {readySpace && <OnboardingChrome space={readySpace} ready />}
       {/* Mounted whether or not it is showing, so collapsing is a MOVE rather than an unmount —
           there is no exit animation for an element React has already removed. `inert` is what makes
           that safe: a hidden sidebar must not answer the keyboard or a screen reader just because it
           is still in the tree. The cost is that a collapsed sidebar keeps its store subscriptions
           live, which is a list of a few rows re-rendering in the background and the price of the
           thing sliding instead of vanishing. */}
-      {!firstRun && <Sidebar collapsed={collapsed} />}
+      {!firstRun && !readySpace && <Sidebar collapsed={collapsed} />}
+      {readySpace && <OnboardingSidebar space={readySpace} />}
       {/* App-level pages, over the workspace and never inside it — but inside the column the panes
           are in, so the page's box IS the panes' box: it cannot be a frame behind or ahead of them
           while the sidebar moves, which it was as a window-fixed layer with an inset of its own. */}
@@ -100,8 +105,8 @@ export function AppShell() {
         <PageOverlay />
       </main>
       {/* After the panes: see WindowLead on why document order is what keeps its buttons clickable. */}
-      {!firstRun && <WindowLead folded={folded} />}
-      {!firstRun && <SidePaneToggle />}
+      {!firstRun && !readySpace && <WindowLead folded={folded} />}
+      {!firstRun && !readySpace && <SidePaneToggle />}
     </div>
   );
 }

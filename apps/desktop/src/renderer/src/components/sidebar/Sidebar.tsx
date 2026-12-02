@@ -5,7 +5,6 @@ import { useApp, useProfileSpaces } from "../../state/store";
 import { teammateOfHome } from "../../state/teammates-slice";
 import { usePageNavHost } from "../page-nav";
 import { useDissolve } from "../ScrollFades";
-import { OnboardingProgress } from "../Onboarding";
 import { NeedsYou } from "./NeedsYou";
 import { PinnedList, PinnedTeammate } from "./PinnedList";
 import { RecentList } from "./RecentList";
@@ -38,8 +37,6 @@ import { useAllItemsFresh, useOpenAnywhere, useProfileRows, useSidebarState } fr
  */
 export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
   const lens = useApp((s) => s.sidebarLens);
-  const onboardingReady = useApp((s) => s.onboardingSessionId !== null &&
-    s.sessions[s.onboardingSessionId]?.spaceId === s.activeSpaceId);
   // A page over the panes whose own rail has this column (components/page-nav.tsx). Its spaces stay
   // mounted underneath, hidden, so coming Back finds them as they were left.
   const pageNav = usePageNavHost();
@@ -69,7 +66,6 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
             {lens === "recent"
               ? <><SidebarLens /><RecentList rows={rows} onChanged={refresh} /></>
               : <SpaceSections state={state} rows={rows} onChanged={refresh} />}
-            {onboardingReady && <div className="onboarding-sidebar-progress"><OnboardingProgress /></div>}
           </div>
         </div>
       </div>

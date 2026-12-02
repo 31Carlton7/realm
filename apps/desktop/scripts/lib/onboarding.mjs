@@ -13,7 +13,7 @@ export async function setupLiveSpace(page, name) {
   await advanceSetup(page, "agent");
   await waitForSetup(page, "space");
   await page.eval(`(() => {
-    const input = document.querySelector('.onboarding .space-name');
+    const input = document.querySelector('.onboarding #onboarding-space-name');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(name)});
     input.dispatchEvent(new Event("input", { bubbles: true }));
   })()`);

@@ -53,7 +53,10 @@ one saved spatial context.
 
 ## Source of truth
 
-Inspect the existing implementation before designing.
+Inspect the existing implementation before designing. When an approved design runs as HTML, CSS
+and JavaScript, carry its structure, styles and motion into the product and connect them to live
+state. Compare captures at the same viewport and scale, with the same fixture content in both
+themes. The overlay should make any remaining platform or live-state differences easy to name.
 
 - Product tokens: `apps/desktop/src/renderer/src/theme/tokens/`, by family, joined in the order `index.css` imports them
 - Product component skin and layout: `apps/desktop/src/renderer/src/styles/`, by area, joined the same way
@@ -564,9 +567,8 @@ Rules:
   and reads as a control leaving; under the edge blur it softens like the prose around it. So chrome
   that must stay legible while the content moves belongs OUTSIDE the scroller, and a z-index on a
   control inside one is a claim the browser ignores.
-- A decorative colour wash belongs on a surface a person passes through, such as a feed, never on a
-  page asking someone to decide something, which is why first run stays plain and earns its presence
-  from the mark, the type and the two agents' own marks instead.
+- First run puts chapter artwork behind the setup panel, inside the workspace frame. The panel
+  carries the decision and keeps the same readable face as the artwork changes.
 - An empty session is the one working surface that wears a picture in colour (the owner, 11-10: "a
   bunch of different options… custom images would be really cool"), and it is on by default. Its
   default is a picture printed through the colour-kept dither, a soft sky by day and a deep-space
@@ -1005,10 +1007,10 @@ button's.
   state needs in place: Install, Sign in with Claude, Sign in with ChatGPT, a field for the code the
   sign-in page shows, Ready. No command to copy, no terminal, no space required first; Claude needs
   no install at all, because Realm carries the binary its sessions run. Where Realm cannot do the
-  step (no npm on the Mac), the card says why and points at what provides it. The page takes the whole
-  window: nothing in the rail or the sidebar works before a space exists, and a first launch should
-  not open on controls that do nothing. What the page leads with is asked for on its own: the two
-  cards are probed ahead of the agents behind the fold, because a card that says "Checking…" until
+  step (no npm on the Mac), the card says why and points at what provides it. The sidebar shows
+  progress and reflects the selected agent and space as they are chosen. Ready keeps that context
+  beside the live composer until the first prompt lands. Probe the two lead cards ahead of the
+  agents behind the fold, because a card that says "Checking…" until
   every agent has answered is waiting on the slowest one to say nothing about it.
 - A state on a settings card is its word, and the one amber dot joins it only where the card needs
   you or a check failed (Signed out, Couldn't check). Ready wore a green dot and every missing engine

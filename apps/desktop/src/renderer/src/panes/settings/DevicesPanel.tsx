@@ -7,7 +7,7 @@ import { useApp, useAppStore } from "../../state/store";
 import { clockLabel, phoneDetail, phoneModelName, qrCode } from "./devices";
 
 /** Re-renders every `ms`, for a label that counts — the code's time left, a phone's "Last seen". */
-function useClock(ms: number): number {
+export function useClock(ms: number): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), ms);

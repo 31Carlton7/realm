@@ -1355,7 +1355,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        wants depth gets a plain surface and its shadow instead. The edge blur was the one other
        exception, as two backdrop-filtered bands, until it was measured doubling every line under a
        bar (11-18); it is a filter on the scroller now (below). */
-    const filtering = RULES.filter((r) => /(^|;|\s)(-webkit-)?backdrop-filter:\s*(?!none)/.test(r.body)).flatMap(partsOf);
+    const filtering = RULES.filter((r) => /(^|;|\s)(-webkit-)?backdrop-filter:\s*(?!\s*none)/.test(r.body)).flatMap(partsOf);
     /* One named exception (the owner, 11-17): over a picture the prompter and its tabs blur the
        picture itself, so they keep its colour rather than wearing a theme grey on it. Those rules
        are scoped to a pane with a picture, read the one token, and paint no fill of their own. The
@@ -1365,7 +1365,14 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        Appearance sets and Reduce Transparency and the Mac's Low Power Mode clear. Every one reads the glass tokens
        or a shared lens, so the whole material is one set of numbers. */
     const glass = (sel: string) => sel.startsWith(":root[data-glass] ");
-    expect([...new Set(filtering.filter((sel) => !overPicture(sel) && !glass(sel)))].sort()).toEqual([]);
+    const onboardingArt = new Set([
+      ".onboarding-shell .onboarding",
+      ".onboarding-ready-shell .onboarding-ready",
+      ".onboarding-shell .step-body :is(.agent-card, .theme-choice):has(input:checked)",
+      ".session-pane[data-onboarding-ready] .composer",
+      ".session-pane[data-onboarding-ready] .composer-understrip",
+    ]);
+    expect([...new Set(filtering.filter((sel) => !overPicture(sel) && !glass(sel) && !onboardingArt.has(sel)))].sort()).toEqual([]);
     const glassRules = RULES.filter((r) => partsOf(r).some(glass) && /backdrop-filter:/.test(r.body));
     expect(glassRules.length).toBeGreaterThanOrEqual(5);
     for (const r of glassRules) expect(r.body).toMatch(/backdrop-filter: (var\(--glass-|url\(#rl-glass-)/);
@@ -3907,6 +3914,8 @@ describe("light mode", () => {
     // injected one is on a page, and white words on a palette colour that does not flip either.
     [".machine-cursor-glyph", "an agent's pointer is white on both faces"],
     [".machine-cursor[data-hue]", "ink on a palette colour that does not flip"],
+    [":is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet)", "approved light onboarding tokens"],
+    [':root[data-mode="dark"] :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet)', "approved dark onboarding tokens"],
   ]);
 
   it("no rule paints a raw black or white that the mode cannot reach", () => {
