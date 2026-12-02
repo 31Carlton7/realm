@@ -1,7 +1,7 @@
-import { readStyles, readTokens } from "./test-utils/read-styles";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readStyles } from "./test-utils/read-styles";
 
 /**
  * Everything a click acts on is something the pointer rule points at.

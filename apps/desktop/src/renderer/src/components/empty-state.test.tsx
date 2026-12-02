@@ -1,18 +1,11 @@
-import { readStyles, readTokens } from "../test-utils/read-styles";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { EmptyState } from "./EmptyState";
+import { readStyles } from "../test-utils/read-styles";
 
 const SOURCES = import.meta.glob("../**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const files = Object.entries(SOURCES).filter(([name]) => !name.includes(".test.") && !name.endsWith("/EmptyState.tsx"));
 
-function repoFile(rel: string): string {
-  let dir = process.cwd();
-  for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
-  throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
-}
 const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
 
 describe("every empty view draws through EmptyState", () => {

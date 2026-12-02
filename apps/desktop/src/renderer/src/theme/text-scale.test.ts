@@ -1,8 +1,8 @@
-import { readStyles, readTokens } from "../test-utils/read-styles";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { scaleTextSizes } from "./text-scale";
+import { readStyles } from "../test-utils/read-styles";
 
 function repoFile(rel: string): string {
   let dir = process.cwd();

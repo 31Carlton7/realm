@@ -1,9 +1,9 @@
-import { readStyles, readTokens } from "../renderer/src/test-utils/read-styles";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { AGENT_CURSOR, AGENT_CURSOR_FORMS, AGENT_CURSOR_PALETTE, AGENT_MOTION, CURSOR_FORM_FOR_CSS, CursorSlots, cursorColour, cursorIdentity, FRAME_LABEL_JS, type CursorFormName } from "./agent-cursor";
 import { LINGER_MS } from "./computer-driving";
+import { readStyles, readTokens } from "../renderer/src/test-utils/read-styles";
 
 /** The page's own line-writer, evaluated here and never in the module: the renderer imports this
  *  module too, and its CSP (`script-src 'self'`) refuses `new Function`, which blanked the app. */

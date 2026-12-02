@@ -1,7 +1,3 @@
-import { readStyles, readTokens } from "../../test-utils/read-styles";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, act, within, cleanup } from "@testing-library/react";
 import { allItems, findLeafOfItem, type Item, type Layout, type Session } from "@realm/contracts";
@@ -12,6 +8,7 @@ import { fakeApi, iconAsset, item, profile, session, space, type FakeData } from
 import { layoutOnScreen, paneMapOf } from "./ItemList";
 import { ALL_ITEMS_SETTLE_MS } from "./use-sidebar-model";
 import { exited } from "../popover-exit.test-fakes";
+import { readStyles } from "../../test-utils/read-styles";
 
 /**
  * The sidebar's list (Plan 27): the profile's spaces as sections of one list, the profile's pinned

@@ -1,10 +1,8 @@
-import { readStyles, readTokens } from "../test-utils/read-styles";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CONTRAST_FLOOR, REALM_SEED, THEMES, deriveVars, themeVars } from "@realm/ui/src/themes";
 import { hexToOklch, parseOklch, srgb, srgbLuminance } from "@realm/contracts";
 import { grainVars } from "./grain";
+import { readTokens } from "../test-utils/read-styles";
 
 /* The wash is decoration; the contrast floor is not. This walks every face the app can wear, paints
    the decoration over the ground the surface actually has, and reads the ratio back — because the
@@ -14,11 +12,6 @@ import { grainVars } from "./grain";
    Every number comes out of tokens.css and out of grain.ts. Nothing is restated, so the proof cannot
    go on describing a stylesheet that has changed. */
 
-function repoFile(rel: string): string {
-  let dir = process.cwd();
-  for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
-  throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
-}
 const tokensCss = readTokens();
 
 /** The grain section's two halves. The base :root is the dark face; light overrides it. */

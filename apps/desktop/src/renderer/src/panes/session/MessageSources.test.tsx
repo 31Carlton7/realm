@@ -1,12 +1,10 @@
-import { readStyles, readTokens } from "../../test-utils/read-styles";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { StoreApi } from "zustand";
 import { StoreContext, type AppState } from "../../state/store";
 import { MessageSources, SourcesCard } from "./MessageSources";
 import type { Source } from "./message-sources";
+import { readStyles } from "../../test-utils/read-styles";
 
 const suggest = vi.fn();
 vi.mock("../browser/browser-client", () => ({ getBrowserBridges: () => ({ server: { suggest } }) }));
@@ -69,11 +67,6 @@ describe("the sources card's stack", () => {
   });
 });
 
-function repoFile(rel: string): string {
-  let dir = process.cwd();
-  for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
-  throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
-}
 
 describe("the stack's stylesheet", () => {
   const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");

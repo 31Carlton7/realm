@@ -30,13 +30,11 @@ const katexWoff2Only = (): Plugin => ({
  *  build time rather than restating five hundred declarations by hand — see `theme/text-scale.ts`.
  *  At the default sizes the multiplier is 1 and the stylesheet renders exactly as written.
  *
- *  A transform is never handed an `@import`ed file, only the file that imports it. So this one takes
- *  `styles/index.css` and has no `enforce: "pre"`: it runs after Vite has inlined the area files into
- *  the index, and scales them all in one pass. */
+ *  Vite inlines the area imports into styles/index.css before this transform runs. */
 const textScale = (): Plugin => ({
   name: "realm:text-scale",
   transform(code: string, id: string) {
-    if (!/[\\/]src[\\/]renderer[\\/]src[\\/]styles[\\/]index\.css(?:\?.*)?$/.test(id)) return null;
+    if (!/[\\/]src[\\/]renderer[\\/]src[\\/]styles[\\/][^?]+\.css(?:\?.*)?$/.test(id)) return null;
     return { code: scaleTextSizes(code), map: null };
   },
 });

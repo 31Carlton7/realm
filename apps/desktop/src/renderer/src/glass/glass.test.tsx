@@ -1,6 +1,5 @@
-import { readStyles, readTokens } from "../test-utils/read-styles";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PAGE_REF_IDS } from "@realm/contracts";
@@ -16,12 +15,8 @@ import { GLASS_CONTROLS, GlassRoot } from "./GlassDefs";
 import { ROW_TINT } from "./glass-dim";
 import { reduceAll } from "../panes/session/transcript-model";
 import { LOOK_SETTING, PLAIN_REASON_TEXT, plainReason, shownLook, type GlassConditions } from "./look";
+import { readStyles, readTokens } from "../test-utils/read-styles";
 
-function repoFile(rel: string): string {
-  let dir = process.cwd();
-  for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
-  throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
-}
 const stylesCss = readStyles();
 const cssRules = [...stylesCss.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, sel, body]) => ({ sel: sel!.trim(), body: body! }));
 /** Every rule body whose selector list names the glass, so a test reads what the stylesheet does. */

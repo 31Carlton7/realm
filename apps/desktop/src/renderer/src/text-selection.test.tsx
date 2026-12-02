@@ -1,12 +1,10 @@
-import { readStyles, readTokens } from "./test-utils/read-styles";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import type { FileDiff } from "@realm/contracts";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { UnifiedPatch } from "./panes/diff/PatchView";
 import { Transcript } from "./panes/session/Transcript";
 import type { Block, Transcript as TranscriptModel } from "./panes/session/transcript-model";
+import { readStyles } from "./test-utils/read-styles";
 
 /**
  * What a drag selects. The window is chrome — nothing in it selects, as nothing in an AppKit window
@@ -24,11 +22,6 @@ import type { Block, Transcript as TranscriptModel } from "./panes/session/trans
  * The live half — a real drag in the built window — is calmer-surfaces-live.mjs.
  */
 
-function repoFile(rel: string): string {
-  let dir = process.cwd();
-  for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
-  throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
-}
 const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
 const RULES = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1]!.replace(/\s+/g, " ").trim(), body: m[2]!.replace(/\s+/g, " ").trim() }));
 const ruleWhere = (names: (selector: string) => boolean, value: "none" | "text", what: string) => {

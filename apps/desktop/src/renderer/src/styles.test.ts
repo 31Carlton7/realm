@@ -1,4 +1,3 @@
-import { indexedStyleFiles, readStyles, readTokens } from "./test-utils/read-styles";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,6 +8,7 @@ import { AGENT_FRAME, contrast, oklchToHex } from "@realm/contracts";
 import { AGENT_CURSOR, AGENT_CURSOR_PALETTE, AGENT_CURSOR_PILL, AGENT_MOTION, cursorColour, cursorHue } from "../../main/agent-cursor";
 import { PICTURE_RADIUS, SCREEN_INSET, SCREEN_PAD, SCREEN_RADIUS } from "./panes/machine/fit";
 import { PRESSABLE } from "./press-tracking";
+import { indexedStyleFiles, readStyles, readTokens } from "./test-utils/read-styles";
 
 /** §6's motion table and its "do NOT animate" list are enforceable only against the stylesheet
  *  itself — jsdom has no layout, no compositor and no CSSOM for a raw file, so nothing else in the
@@ -29,15 +29,25 @@ const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
  *  handful of scalars a stylesheet rule is written against. */
 const tokensCss = readTokens();
 
-it("indexes every stylesheet once and preserves the source order", () => {
-  const styles = indexedStyleFiles("styles");
-  const tokens = indexedStyleFiles("theme/tokens");
-  expect(styles.imports).toHaveLength(styles.files.length);
-  expect(new Set(styles.imports).size).toBe(styles.imports.length);
-  expect([...styles.imports].sort()).toEqual(styles.files);
-  expect(tokens.imports).toHaveLength(tokens.files.length);
-  expect(new Set(tokens.imports).size).toBe(tokens.imports.length);
-  expect([...tokens.imports].sort()).toEqual(tokens.files);
+const stylesheetOrder = {
+  "styles": [
+    "base", "sidebar", "menus", "session-dock", "skills", "model-picker", "simulator",
+    "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts",
+    "sheets", "session", "prompter", "connections", "controls", "glass", "onboarding",
+    "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "schedules",
+    "code-review", "library", "documents", "media", "themes-fonts", "you", "session-files",
+    "teammates",
+  ],
+  "theme/tokens": [
+    "other-01", "motion-01", "other-02", "colour-01", "other-03", "colour-02", "glass-01",
+    "other-04", "colour-03",
+  ],
+} as const;
+
+it.each(["styles", "theme/tokens"] as const)("%s indexes every stylesheet once in cascade order", (folder) => {
+  const { imports, files } = indexedStyleFiles(folder);
+  expect(imports).toEqual(stylesheetOrder[folder].map((name) => `${name}.css`));
+  expect([...imports].sort()).toEqual(files);
 });
 
 /** Flat (non-nested) rules: `selector { body }`. Bodies containing braces — @media, @keyframes —

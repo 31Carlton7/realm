@@ -1,10 +1,8 @@
-import { readStyles, readTokens } from "../test-utils/read-styles";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_GROUND_ALPHA, READING_PANE_ALPHA, deriveVars, PANE_ALPHA_RANGE, REALM_SEED, seedFor, THEMES, themeModes, type Mode, type ThemeName } from "@realm/ui";
 import { CONTRAST_FLOOR } from "@realm/ui/src/themes";
 import { parseOklch, srgb, srgbLuminance, type Oklch } from "@realm/contracts";
+import { readStyles, readTokens } from "../test-utils/read-styles";
 
 /** The panes show the macOS material through them, which means every line of text in the app is read
  *  on a ground nobody chose: whatever is on the desktop behind the window. The stylesheet cannot be
@@ -21,11 +19,6 @@ import { parseOklch, srgb, srgbLuminance, type Oklch } from "@realm/contracts";
  *  is back there. Measuring the material needs a real screen capture (`pane-material-live.mjs`) and
  *  Screen Recording permission; until someone runs that, the alpha is the one that holds even if the
  *  material did nothing at all. */
-function repoFile(rel: string): string {
-  let dir = process.cwd();
-  for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
-  throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
-}
 const tokensCss = readTokens();
 
 /** The DEFAULT `--pane-alpha`, as a fraction: the promise that body text clears AA over any desktop
