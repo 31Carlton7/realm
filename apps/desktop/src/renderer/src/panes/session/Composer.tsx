@@ -590,7 +590,7 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
   packGreetings?: readonly string[];
   /** This session's own handshake, where it has one — its model and what the harness said about
    *  that model's fast mode. */
-  sessionInit?: { model: string; supportsFastMode?: boolean; efforts?: { id: string; label: string }[]; defaultEffort?: string } | null;
+  sessionInit?: { model: string; supportsFastMode?: boolean; efforts?: { id: string; label: string }[]; defaultEffort?: string; ultracodeAvailable?: boolean; ultracodeApplied?: boolean } | null;
   /** What this agent's CLI ran the last time a session pinned no model (`MODEL_DEFAULTS_KEY`): the
    *  model in force until this session's own handshake says. */
   defaultModel?: string | null;
@@ -1236,7 +1236,8 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
   const levels = effortOptions({ kind, model: session.model, agentProbe, info: modelInfo[rows.find((r) => r.selected)?.key ?? ""],
     remembered: effortSupport, init: sessionInit });
   const effort: EffortControl | undefined = levels.levels.length === 0 ? undefined
-    : { ...levels, value: session.effort, onChange: (id) => onOptions({ effort: id }) };
+    : { ...levels, value: session.effort === "ultra" && !(sessionInit?.ultracodeAvailable && sessionInit.ultracodeApplied) ? "max" : session.effort,
+        onChange: (id) => onOptions({ effort: id }) };
   /* The switch and the truth, kept apart. `on` is what the session asked for and lives in its row;
      `state`/`reason` are what the last finished turn reported and live on the usage sample — see the
      `usage` event's own note for why those can differ, routinely. `availability` is what can be

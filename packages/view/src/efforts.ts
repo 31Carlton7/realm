@@ -47,7 +47,7 @@ export function effortOptions({ kind, model, agentProbe, info, remembered, init 
   /** `MODEL_EFFORTS_KEY`, as `readEffortSupport` reads it. */
   remembered: Record<string, string[]>;
   /** This session's own handshake, where it has one. */
-  init?: { model?: string; efforts?: EffortChoice[]; defaultEffort?: string } | null;
+  init?: { model?: string; efforts?: EffortChoice[]; defaultEffort?: string; ultracodeAvailable?: boolean } | null;
 }): EffortOptions {
   if (!AGENT_TAKES_EFFORT[kind]) return NO_EFFORT;
   if (kind === "claude") {
@@ -55,7 +55,7 @@ export function effortOptions({ kind, model, agentProbe, info, remembered, init 
     const listed = new Set(info?.efforts ?? []);
     const narrowed = CLAUDE_EFFORT_LEVELS.filter((l) => listed.has(l));
     const levels = said ?? (narrowed.length > 0 ? narrowed : [...CLAUDE_EFFORT_LEVELS]);
-    return { levels: choicesOf(levels), defaultId: levels.includes("high") ? "high" : null };
+    return { levels: choicesOf(init?.ultracodeAvailable ? [...levels, "ultra"] : levels), defaultId: levels.includes("high") ? "high" : null };
   }
   const probe = agentProbe.find((p) => p.kind === kind);
   if (kind === "codex") {

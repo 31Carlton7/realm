@@ -472,6 +472,9 @@ const P = {
     /** The reasoning levels the harness says each model it listed takes, keyed the same way; `[]` is
      *  a model that takes none (`MODEL_EFFORTS_KEY`). */
     effortModels: z.record(z.string(), z.array(z.string())).optional(),
+    /** Claude's session-scoped Ultra gate and effective state from `get_settings.applied`. */
+    ultracodeAvailable: z.boolean().optional(),
+    ultracodeApplied: z.boolean().optional(),
     /** THIS session's own reasoning levels, where they are a session setting — an ACP agent's
      *  `thought_level` option — and the one the agent started it on. */
     efforts: z.array(z.object({ id: z.string(), label: z.string() })).optional(),

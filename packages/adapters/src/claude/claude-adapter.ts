@@ -16,6 +16,7 @@ const MODEL_LIST_TIMEOUT_MS = 15_000;
 /** The keys `Settings` actually declares. The SDK's type ends in `[k: string]: unknown`, so a
  *  `satisfies Settings` passes any misspelling; this is the same type without that catch-all. */
 type DeclaredSettings = { [K in keyof Settings as string extends K ? never : number extends K ? never : K]?: Settings[K] };
+type ClaudeFlagSettings = DeclaredSettings & { ultracode?: boolean };
 /** A model id without its bracketed variant: `claude-opus-5-5[1m]` is the 1M-context build of
  *  `claude-opus-5-5`, the same model to everything but the window. */
 const modelBase = (id: string | undefined): string | undefined => id?.replace(/\[[^\]]*\]$/, "");
@@ -408,6 +409,8 @@ export class ClaudeAdapter implements AgentAdapter {
        one. */
     let fastRequested = opts.fastMode === true;
     let turnFast = fastRequested;
+    let ultracodeRequested = opts.effort === "ultra";
+    let activeInit: { providerSessionId: string; model: string; tools: string[]; cwd: string } | null = null;
 
     const onStderr = (data: string) => {
       for (const line of data.split("\n")) {
@@ -476,7 +479,7 @@ export class ClaudeAdapter implements AgentAdapter {
     const options: Options = {
       cwd: opts.cwd,
       model: opts.model ?? undefined,
-      effort: claudeEffort(opts.effort),
+      effort: opts.effort === "ultra" ? "max" : claudeEffort(opts.effort),
       permissionMode: claudeSdkPermissionMode(opts.permissionMode) as Options["permissionMode"],
       // On every launch and every resume, so Full access is reachable from whatever mode the session
       // started in. Without it the CLI takes `bypassPermissions` only in a session that STARTED there,
@@ -570,12 +573,13 @@ export class ClaudeAdapter implements AgentAdapter {
       // And a smaller compaction window. Without it a 1M-context model compacts at about 968K; with
       // 250K, at about 217K (measured on CLI 2.1.322). `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in the
       // environment takes precedence over this setting, so a value the user set there still wins.
-      ...(opts.fastMode || opts.memoryDirectory || opts.autoCompactWindow ? {
+      ...(opts.fastMode || opts.memoryDirectory || opts.autoCompactWindow || opts.effort === "ultra" ? {
         settings: {
           ...(opts.fastMode ? { fastMode: true } : {}),
           ...(opts.memoryDirectory ? { autoMemoryDirectory: opts.memoryDirectory } : {}),
           ...(opts.autoCompactWindow ? { autoCompactWindow: opts.autoCompactWindow } : {}),
-        } satisfies DeclaredSettings,
+          ...(opts.effort === "ultra" ? { effortLevel: "max", ultracode: true } : {}),
+        } satisfies ClaudeFlagSettings,
       } : {}),
       // A compaction keeps the system prompt and replaces the conversation with a summary. The CLI
       // starts the session again from the summary, and this hook's text is added beside it. The first
@@ -644,6 +648,25 @@ export class ClaudeAdapter implements AgentAdapter {
           ...(Object.keys(all).length > 0 ? { fastModeModels: all } : {}),
           ...(Object.keys(efforts).length > 0 ? { effortModels: efforts } : {}) }));
       } catch { /* the CLI declined; the capability stays unstated */ }
+    };
+
+    /** `get_settings` is a control request, not a model turn. It is the SDK's source of truth for
+     *  whether this session's model can run Ultra and whether the requested flag is effective. */
+    const reportUltracode = async (init = activeInit) => {
+      if (!init || !q) return;
+      try {
+        const request = (q as unknown as { request?: (body: { subtype: "get_settings" }) => Promise<unknown> }).request;
+        if (!request) return;
+        const result = await request.call(q, { subtype: "get_settings" }) as { response?: { applied?: Record<string, unknown> } };
+        const applied = result.response?.applied;
+        if (!applied || disposed) return;
+        const model = typeof applied.model === "string" ? applied.model : init.model;
+        events.push(sessionEvent("init", {
+          ...init, model,
+          ...(typeof applied.ultracodeAvailable === "boolean" ? { ultracodeAvailable: applied.ultracodeAvailable } : {}),
+          ...(typeof applied.ultracode === "boolean" ? { ultracodeApplied: applied.ultracode } : {}),
+        }));
+      } catch { /* the CLI declined; Ultra stays unavailable until it answers */ }
     };
 
     /** A utilization percentage, or null for anything that is not a finite number — the SDK types
@@ -791,10 +814,12 @@ export class ClaudeAdapter implements AgentAdapter {
             // makes `supportedModels` answerable, and never awaited on the message loop — a CLI that
             // declines leaves the capability unstated and the prompter offers nothing.
             const i = msg as { session_id?: unknown; model?: unknown; tools?: unknown; cwd?: unknown };
-            void reportFastModeSupport({
+            activeInit = {
               providerSessionId: String(i.session_id ?? ""), model: String(i.model ?? ""),
               tools: Array.isArray(i.tools) ? i.tools.map(String) : [], cwd: String(i.cwd ?? opts.cwd),
-            });
+            };
+            void reportFastModeSupport(activeInit);
+            void reportUltracode(activeInit);
             // The plan panel should be answerable before any limit moves, so it is read once here
             // rather than waiting for the first `rate_limit_event` — which on a quiet account may
             // never come. Off the message loop, like the fast-mode probe above it.
@@ -962,7 +987,11 @@ export class ClaudeAdapter implements AgentAdapter {
       setOptions: async (o) => {
         await qUp; // mid-carry there is no q yet; without the wait every change below would no-op
         // No model is the SDK's own "back to the default", as no level is for effort below.
-        if (o.model !== undefined) await q?.setModel(o.model ?? undefined);
+        if (o.model !== undefined) {
+          await q?.setModel(o.model ?? undefined);
+          if (activeInit) activeInit = { ...activeInit, model: o.model ?? activeInit.model };
+          await reportUltracode();
+        }
         // `fastMode` is a settings key, so the flag layer is how it moves mid-session — the same
         // layer `query()`'s inline `settings` writes, above user and project settings and below
         // managed policy. There is no `setFastMode`, and there does not need to be.
@@ -971,8 +1000,12 @@ export class ClaudeAdapter implements AgentAdapter {
         // default effort" (`applyFlagSettings`), which is what a reset in the picker means; a level the
         // SDK has no word for is not sent at all.
         if (o.effort !== undefined) {
-          const level = o.effort === null ? null : claudeEffort(o.effort);
-          if (level !== undefined) await q?.applyFlagSettings({ effortLevel: level });
+          const level = o.effort === "ultra" ? "max" : o.effort === null ? null : claudeEffort(o.effort);
+          if (level !== undefined) {
+            ultracodeRequested = o.effort === "ultra";
+            await q?.applyFlagSettings({ effortLevel: level, ultracode: ultracodeRequested });
+            await reportUltracode();
+          }
         }
         if (o.permissionMode) {
           // Realm's own record moves FIRST: it is what the gate above reads, and Ask must hold even

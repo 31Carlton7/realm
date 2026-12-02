@@ -577,10 +577,14 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
     case "init": {
       const sameModel = t.init?.model === e.payload.model;
       const fast = e.payload.supportsFastMode ?? (sameModel ? t.init?.supportsFastMode : undefined);
+      const ultracodeAvailable = e.payload.ultracodeAvailable ?? (sameModel ? t.init?.ultracodeAvailable : undefined);
+      const ultracodeApplied = e.payload.ultracodeApplied ?? (sameModel ? t.init?.ultracodeApplied : undefined);
       return { ...t, init: { model: e.payload.model, tools: e.payload.tools, providerSessionId: e.payload.providerSessionId,
         ...(e.payload.availableModes ? { availableModes: e.payload.availableModes } : {}),
         ...(e.payload.efforts ? { efforts: e.payload.efforts, ...(e.payload.defaultEffort ? { defaultEffort: e.payload.defaultEffort } : {}) } : {}),
-        ...(fast === undefined ? {} : { supportsFastMode: fast }) } };
+        ...(fast === undefined ? {} : { supportsFastMode: fast }),
+        ...(ultracodeAvailable === undefined ? {} : { ultracodeAvailable }),
+        ...(ultracodeApplied === undefined ? {} : { ultracodeApplied }) } };
     }
     case "status": {
       const run = t.run;
