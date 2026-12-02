@@ -8,7 +8,7 @@
    (layer 1), whose blur then cut across the middle of the hero card. The band is gone (the dissolve
    is a mask on the scroller), but the dock keeps its layer: the transcript passes UNDER the
    prompter, never over it, and that is a fact about the two elements rather than about the fade. */
-.composer-dock { position: relative; z-index: 2; flex: none; width: min(var(--prompter-w), 100% - 48px);
+.composer-dock { position: relative; z-index: var(--z-local-control); flex: none; width: min(var(--prompter-w), 100% - 48px);
   margin: 8px auto max(12px, env(safe-area-inset-bottom));
   transition: transform var(--dur-move) var(--ease-in-out-strong); }
 /* A peek's stand-in for the prompter (W11b): one quiet row on the prompter's column, what the tab is
@@ -104,9 +104,9 @@
    further down. */
 .composer { width: 100%; border-radius: var(--r-squircle); corner-shape: squircle;
   background: color-mix(in srgb, var(--surface) var(--prompter-alpha), transparent);
-  box-shadow: var(--shadow-card); display: flex; flex-direction: column; position: relative; z-index: 1; }
+  box-shadow: var(--shadow-card); display: flex; flex-direction: column; position: relative; z-index: var(--z-local-overlay); }
 .composer:focus-within {
-  box-shadow: 0 0 0 var(--hairline-w) var(--line-strong), var(--shadow-card-lift); }
+  box-shadow: var(--shadow-card-focus-edge), var(--shadow-card-lift); }
 /* ── The prompter wears its mode ─────────────────────────────────────────
    Ask and Plan both mean "the agent will not change anything on disk", which is the single most
    consequential fact about the next send. The row says it in words beside the permission chip; the
@@ -182,8 +182,8 @@
 .composer-queue-item[data-held] .queue-item-body { background: var(--rl-hover); }
 .composer-queue-item[data-dragging] .queue-item-body { opacity: .4; }
 /* Where a dragged message would land: a line in the accent on the edge it would land against. */
-.composer-queue-item[data-drop="before"] .queue-item-body { box-shadow: inset 0 2px 0 var(--rl-accent); }
-.composer-queue-item[data-drop="after"] .queue-item-body { box-shadow: inset 0 -2px 0 var(--rl-accent); }
+.composer-queue-item[data-drop="before"] .queue-item-body { box-shadow: var(--shadow-drop-top); }
+.composer-queue-item[data-drop="after"] .queue-item-body { box-shadow: var(--shadow-drop-bottom); }
 
 /* The handle, only once there is an order to change, and only under a pointer that can drag it. It
    hangs in the card's gutter, left of the text, so every message starts on the head's own edge
@@ -269,9 +269,9 @@
   field-sizing: content; min-height: 22px; max-height: calc(6 * 18px + 4px);
   font: inherit; font-size: 13px; line-height: 18px; color: var(--rl-text-bright);
   background: var(--surface); border: 0; border-radius: calc(var(--r-chip) - 2px); /* concentric with the row's 2px inset */
-  box-shadow: 0 0 0 var(--hairline-w) var(--rl-line); outline: none; }
+  box-shadow: var(--shadow-hairline); outline: none; }
 /* Focused, it is a field like the others: their ring, not a hairline in the accent. */
-.composer-queue-item .queue-edit:focus { box-shadow: var(--focus-ring-field); }
+.composer-queue-item .queue-edit:focus { box-shadow: var(--ring-focus); }
 
 /* Row 1 — pending attachments (Ara refresh §3: the context chips left this row for the control row;
    attachments stay ABOVE the textarea inside the card), wrapping, because a chip row that clips is a
@@ -359,7 +359,7 @@
   background: linear-gradient(to top, rgb(0 0 0 / .72), rgb(0 0 0 / 0)); }
 /* A file the agent will simply discard must not look like one it will read (§2.4: colour = state). */
 .attach-tile[data-disposition="ignored"] .attach-art { color: var(--orange); background: var(--orange-tint);
-  box-shadow: 0 0 0 var(--hairline-w) var(--orange), var(--shadow-card-lift); }
+  box-shadow: var(--shadow-ignored-attachment-edge), var(--shadow-card-lift); }
 .attach-tile[data-disposition="ignored"] .attach-glyph { color: var(--rl-warning); }
 /* The tip: the name the tile stopped spelling out. Above the tile, because the tile row sits at the
    top of the composer card and the text the user is writing is below it. Nothing between here and
@@ -368,9 +368,9 @@
    CONTAINING BLOCK, which here is a 44px tile — so without it the tip wrapped a filename into a
    76px-wide, 289px-tall column that ran off the top of the window. */
 .attach-tip { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%) translateY(2px);
-  z-index: 20; display: flex; flex-direction: column; gap: 1px; width: max-content; max-width: 260px; padding: 5px 8px;
+  z-index: var(--z-attachment-tooltip); display: flex; flex-direction: column; gap: 1px; width: max-content; max-width: 260px; padding: 5px 8px;
   border-radius: var(--r-chip); background: var(--tooltip-bg); color: var(--tooltip-fg);
-  box-shadow: var(--shadow-raised); pointer-events: none; opacity: 0;
+  box-shadow: var(--shadow-float); pointer-events: none; opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-out-strong), transform var(--dur-fast) var(--ease-out-strong); }
 .attach-tip-name { font-size: 12px; line-height: 1.35; font-weight: var(--fw-medium); overflow-wrap: anywhere; }
 .attach-tip-detail { font-size: 11px; line-height: 1.35; color: var(--tooltip-muted); }
@@ -408,7 +408,7 @@
 .attach-tile[data-layout="card"] .attach-remove { top: -6px; right: -6px; }
 /* A file this agent will discard says so on the card's own edge, as the square's well does. */
 .attach-tile[data-layout="card"][data-disposition="ignored"] .attach-open {
-  background-color: var(--orange-tint); box-shadow: 0 0 0 var(--hairline-w) var(--orange), var(--shadow-card-lift); }
+  background-color: var(--orange-tint); box-shadow: var(--shadow-ignored-attachment-edge), var(--shadow-card-lift); }
 /* A tab's card is the same card. Under the files it takes no second top gap. One that will be cut, or
    is closed, says so before the send with a word in its second line, and only that word wears the
    warning ink; a large one says so in the line's quiet ink. Its tip opens under it, clear of its ×. */
@@ -469,7 +469,7 @@
 .composer-highlight { position: absolute; inset: 0; overflow: hidden; pointer-events: none;
   font: inherit; font-size: 15px; line-height: calc(1.55 + var(--lh-shift)); padding: 14px 16px 10px;
   white-space: pre-wrap; overflow-wrap: break-word; color: var(--rl-text-bright); }
-.composer-input { border: none; outline: none; resize: none; background: transparent; color: transparent; font: inherit; font-size: 15px; line-height: calc(1.55 + var(--lh-shift)); padding: 14px 16px 10px; min-height: 44px; max-height: 186px; field-sizing: content; caret-color: var(--caret); position: relative; z-index: 1; }
+.composer-input { border: none; outline: none; resize: none; background: transparent; color: transparent; font: inherit; font-size: 15px; line-height: calc(1.55 + var(--lh-shift)); padding: 14px 16px 10px; min-height: 44px; max-height: 186px; field-sizing: content; caret-color: var(--caret); position: relative; z-index: var(--z-local-overlay); }
 /* The glyphs are the mirror's job. `-webkit-text-fill-color` is what actually hides them in Chromium;
    `color` alone still paints the text on some platforms. The placeholder has to opt back IN, since it
    has no mirror behind it — the mirror is empty in exactly the state the placeholder shows. */
@@ -527,7 +527,7 @@
   --chip-fill: var(--chip-tint);
   color: var(--chip-ink); background: var(--chip-fill);
   border-radius: calc(var(--chip-r) - var(--chip-spread));
-  box-shadow: var(--chip-dx) 0 0 var(--chip-spread) var(--chip-fill);
+  box-shadow: var(--shadow-inline-chip);
   -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 /* The tones. A token pair each, never a mix: the accent for what goes to the agent (a skill, an
    element, a link), the warning for a skill that will go as plain text, the success hue for the one
@@ -575,7 +575,7 @@
    the mirror takes no pointer events): at once, as a hover arrives, and back on the shared swap's
    rung when the pointer lets go (`.icon-swap`'s transition list carries the mark). */
 :is(.ch-mention, .ch-mention-stale, .ch-element)[data-hot] .chip-mark { opacity: 0; transition-duration: 0s; }
-.chip-remove { position: absolute; z-index: 2; display: grid; place-items: center; width: 16px; height: 16px; padding: 0;
+.chip-remove { position: absolute; z-index: var(--z-local-control); display: grid; place-items: center; width: 16px; height: 16px; padding: 0;
   border: none; border-radius: 50%; background: transparent; color: var(--accent-ink); }
 .chip-remove[data-kind="mention-stale"] { color: var(--rl-warning); }
 .chip-remove:hover { color: var(--rl-text-bright); }

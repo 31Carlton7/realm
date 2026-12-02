@@ -48,7 +48,7 @@
    the screen is a canvas here (`MachineCursors.tsx`). Laid over the canvas's own box, so a framebuffer
    point times the fit's scale is the pixel the input went to. The numbers are `main/agent-cursor.ts`'s,
    and `styles.test.ts` holds this block to them: the outline, the press, the pill and the palette. */
-.machine-cursors { position: absolute; left: 50%; top: 50%; z-index: 1; width: var(--machine-w); height: var(--machine-h);
+.machine-cursors { position: absolute; left: 50%; top: 50%; z-index: var(--z-local-overlay); width: var(--machine-w); height: var(--machine-h);
   translate: -50% -50%; pointer-events: none; }
 /* The slot's colour: the accent for the first session on the screen, then the palette by its word.
    One value on both faces, the light face's body, because the pill's words are white on it. */
@@ -109,7 +109,7 @@
 .machine-route:hover { background: var(--rl-card-hover); }
 /* Chosen, it wears the accent on its edge and keeps its fill: a wash under the card is the accent used
    as a background, which it is not. */
-.machine-route[data-on] { box-shadow: inset 0 0 0 1.5px var(--rl-accent), var(--card-lift); }
+.machine-route[data-on] { box-shadow: var(--shadow-selection-thin), var(--card-lift); }
 /* The marks, top-left and above the name. A fixed row height so a card with one mark and a card with
    three start their titles on the same line — otherwise the grid's rows shift against each other. */
 .machine-route-marks { display: flex; align-items: center; gap: 6px; height: 18px; margin-bottom: 4px; }

@@ -14,18 +14,18 @@
    What it cannot beat
    is a native `WebContentsView`, which composites above every pixel the renderer draws — so where it
    OPENS is chosen around the browser panes instead (`complementOf`, QuickChat.tsx). ── */
-.quick-chat { position: fixed; z-index: 70; display: flex; flex-direction: column; min-width: 0;
+.quick-chat { position: fixed; z-index: var(--z-quick-chat); display: flex; flex-direction: column; min-width: 0;
   background: var(--surface); color: var(--rl-text-bright);
   border-radius: var(--r-float); corner-shape: squircle; overflow: hidden;
-  box-shadow: 0 0 0 var(--hairline-w) var(--window-ring), var(--shadow-overlay);
+  box-shadow: var(--shadow-window-edge), var(--shadow-float);
   transition: box-shadow var(--dur-hover) ease;
   animation: rl-quick-chat-in var(--dur-base) var(--ease-out-strong); }
 /* The window's edge is the one line in this app that answers the pointer. It earns that: the window
    floats free over whatever is behind it and can be dragged anywhere, so the border is what says
    where it ends — and lighting it under the pointer is how a thing with no chrome of its own says
-   it is live and can be taken hold of. Stated ahead of `--shadow-overlay`'s own hairline rather than
+   it is live and can be taken hold of. Stated ahead of `--shadow-float`'s own hairline rather than
    instead of it: both rings are the same geometry, and the one listed first paints over the other. */
-.quick-chat:hover { box-shadow: 0 0 0 var(--hairline-w) var(--window-ring-hover), var(--shadow-overlay); }
+.quick-chat:hover { box-shadow: var(--shadow-window-edge-hover), var(--shadow-float); }
 /* From the corner it opens in, and only a little: it is a small window arriving, not a sheet. */
 @keyframes rl-quick-chat-in { from { translate: 0 10px; scale: 0.98; opacity: 0; } to { translate: 0 0; scale: 1; opacity: 1; } }
 /* The quick chat panel (main/quick-chat-panel.ts) is laid out after ChatGPT's companion bar, as the
@@ -70,7 +70,7 @@
    its content). It is not there until it is asked for, or the assistant is up. */
 :root[data-surface="quick-chat"] .quick-chat-card { position: relative; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column;
   background: var(--panel-ground); border-radius: var(--r-squircle-card);
-  box-shadow: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--panel-shine), var(--prompter-lift); }
+  box-shadow: var(--shadow-quick-chat-panel); }
 :root[data-surface="quick-chat"] .quick-chat:not([data-expanded]) .quick-chat-card { display: none; }
 :root[data-surface="quick-chat"] .quick-chat-empty { display: none; }
 :root[data-surface="quick-chat"] .quick-chat-body,
@@ -87,7 +87,7 @@
    as its title and two lines of what came back. A click shows the whole chat. */
 .quick-chat-answer { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; align-items: center;
   min-height: 40px; padding: 9px 18px; border-radius: var(--r-pill); text-align: start; color: var(--rl-text-dim);
-  background: var(--panel-ground); box-shadow: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--panel-shine), var(--prompter-lift);
+  background: var(--panel-ground); box-shadow: var(--shadow-quick-chat-panel);
   -webkit-app-region: no-drag; }
 .quick-chat-answer-mark { grid-column: 1; color: var(--rl-text-dim); }
 .quick-chat-answer[data-state="done"] .quick-chat-answer-mark { color: var(--green); }
@@ -102,7 +102,7 @@
 /* Three 40px cells, as ChatGPT's toolbar is (120pt measured), so a lit end cell is concentric with the
    pill's end. */
 .quick-chat-tools { display: flex; align-items: center; height: 40px; border-radius: var(--r-pill);
-  background: var(--panel-ground); box-shadow: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--panel-shine), var(--prompter-lift); }
+  background: var(--panel-ground); box-shadow: var(--shadow-quick-chat-panel); }
 .quick-chat-tools > .icon-btn { width: 40px; height: 40px; border-radius: 50%; corner-shape: round; }
 .quick-chat-tools .quick-chat-closing,
 .quick-chat-tools > .quick-chat-confirm { padding: 0 6px; }
@@ -116,7 +116,7 @@
 }
 :root[data-surface="quick-chat"] .quick-chat .composer,
 :root[data-surface="quick-chat"] .quick-chat .composer:focus-within {
-  box-shadow: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--panel-shine), var(--prompter-lift); }
+  box-shadow: var(--shadow-quick-chat-panel); }
 :root[data-surface="quick-chat"] .quick-chat .composer > * { grid-column: 1 / -1; }
 :root[data-surface="quick-chat"] .quick-chat .composer-bar { display: contents; }
 :root[data-surface="quick-chat"] .quick-chat .composer-opts { grid-column: 1; grid-row: 9; margin-bottom: 6px; -webkit-app-region: no-drag; }
@@ -157,12 +157,12 @@
   --sq-fill: var(--panel-ground); --sq-ring: var(--panel-rim); --sq-ring-w: var(--panel-rim-w);
   --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card);
 }
-:root[data-surface="quick-chat"][data-squircle] .quick-chat-card::before { content: ""; position: absolute; inset: 0; z-index: -1;
+:root[data-surface="quick-chat"][data-squircle] .quick-chat-card::before { content: ""; position: absolute; inset: 0; z-index: var(--z-local-background);
   pointer-events: none; border-radius: calc(var(--r-squircle-card) / 2); box-shadow: var(--prompter-lift); }
 :root[data-surface="quick-chat"][data-squircle] .quick-chat .composer,
 :root[data-surface="quick-chat"][data-squircle] .quick-chat .composer:focus-within {
   border-radius: var(--r-pill); background: var(--panel-ground);
-  box-shadow: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--panel-shine), var(--prompter-lift);
+  box-shadow: var(--shadow-quick-chat-panel);
 }
 :root[data-surface="quick-chat"][data-squircle] .quick-chat .composer::before,
 :root[data-surface="quick-chat"][data-squircle] .quick-chat .composer::after { display: none; }
@@ -177,7 +177,7 @@
 :root:not([data-surface="quick-chat"]) :is(.quick-chat-card, .quick-chat-foot) { display: contents; }
 :root:not([data-surface="quick-chat"]) .quick-chat-save { order: 1; }
 /* A sheet opened in the panel (the meeting assistant's first-run sheet) stands over the card. */
-:root[data-surface="quick-chat"] .sheet-backdrop { z-index: 80; }
+:root[data-surface="quick-chat"] .sheet-backdrop { z-index: var(--z-quick-chat-sheet); }
 .quick-chat-panel-note { position: fixed; inset: var(--panel-inset, 0); display: grid; place-items: center; margin: 0; padding: 0 16px;
   text-align: center; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); background: var(--panel-ground, var(--surface));
   border-radius: var(--r-pill); -webkit-app-region: drag; }
@@ -300,7 +300,7 @@
  * keeps the window's own curve less its inset on all four corners — the bottom pair included, so the
  * ring reads as a rounded rectangle resting above the prompter rather than a box cut off by it. */
 .quick-chat .session-drop {
-  inset: 6px; z-index: 3;
+  inset: 6px; z-index: var(--z-local-floating);
   border-radius: calc(var(--r-float) - 6px);
   display: grid; place-items: center;
 }
@@ -378,7 +378,7 @@
 .terminal-host { flex: 1; min-width: 0; min-height: 0; height: 100%; }
 /* Empty-terminal hint (V-F3): floats centered until the first output, then fades out. On the pane's
    inks, because it sits on the pane's ground. */
-.terminal-hint { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 4px;
+.terminal-hint { position: absolute; inset: 0; z-index: var(--z-local-overlay); display: grid; place-content: center; justify-items: center; gap: 4px;
   text-align: center; pointer-events: none; user-select: none; opacity: 1; transition: opacity var(--dur-slow) var(--ease); }
 .terminal-hint[data-hidden] { opacity: 0; }
 .terminal-hint-path { font: 12px var(--font-mono); color: var(--rl-text-dim); }

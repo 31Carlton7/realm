@@ -23,21 +23,19 @@
 :root {
   /* Tembo's neutral overlay ramps — one alpha ladder per direction, and the
    * source every border and ink step below is derived from. */
-  --overlay-lighten-50: #ffffff05;   --overlay-darken-50: #00000005;
+  --overlay-lighten-50: #ffffff05;
   --overlay-lighten-100: #ffffff0a;  --overlay-darken-100: #0000000a;
   --overlay-lighten-200: #ffffff0f;  --overlay-darken-200: #0000000f;
   --overlay-lighten-300: #ffffff14;  --overlay-darken-300: #00000014;
   --overlay-lighten-400: #ffffff1f;  --overlay-darken-400: #0000001f;
   --overlay-lighten-500: #ffffff29;  --overlay-darken-500: #00000029;
   --overlay-lighten-600: #ffffff33;  --overlay-darken-600: #00000033;
-  --overlay-lighten-700: #ffffff3d;  --overlay-darken-700: #0000003d;
-  --overlay-lighten-800: #ffffff52;  --overlay-darken-800: #00000052;
-  --overlay-lighten-900: #ffffff66;  --overlay-darken-900: #00000066;
-  --overlay-lighten-1000: #ffffff80; --overlay-darken-1000: #00000080;
-  --overlay-lighten-1100: #ffffff99; --overlay-darken-1100: #00000099;
-  --overlay-lighten-1200: #ffffffb8; --overlay-darken-1200: #000000b8;
-  --overlay-lighten-1300: #ffffffcc; --overlay-darken-1300: #000000cc;
-  --overlay-lighten-1400: #ffffffeb; --overlay-darken-1400: #000000eb;
+  --overlay-lighten-800: #ffffff52;
+  --overlay-lighten-900: #ffffff66;
+  --overlay-lighten-1000: #ffffff80;
+  --overlay-lighten-1100: #ffffff99;
+  --overlay-lighten-1300: #ffffffcc;
+  --overlay-lighten-1400: #ffffffeb;
 
   /* A hairline is one DEVICE pixel, not one CSS pixel. On the retina displays
    * Realm runs on, a 1px border is two device pixels — twice the line the design
@@ -192,26 +190,8 @@
   --scrim: oklch(0 0 0 / 0.45);      /* a surface that covers the window on purpose */
   --scrim-soft: oklch(0 0 0 / 0.35); /* ⌘K, which is transient and does not */
 
-  /* Shadow stacks: a RING plus a LIFT, the lift graduated across several soft
-   * layers. Dark-mode rings lighten — a light edge over a dark ground reads as
-   * the lit top face of a raised surface; light-mode rings darken. */
-  --shadow-bevel: inset 0 1px 0.5px #ffffff14;
-  /* The lit top edge of a FILLED control — primary, send, destructive. Deliberately does NOT flip
-   * with the mode, for the same reason --rl-accent-contrast does not: the fill under it is a
-   * saturated accent or red in both modes, and the light still comes from above. It is the ground
-   * that changes, not where the light is. (--shadow-bevel above is the other case — a bevel for a
-   * SURFACE, which does flip, because a white edge on a white card is nothing.) */
-  --fill-bevel: inset 0 1px 0 oklch(1 0 0 / 0.14);
-  --shadow-pill: 0 2px 9px 0 #00000052;
-  --shadow-btn: 0 0 0 var(--hairline-w) var(--overlay-lighten-300), 0 1px 2px #00000052;
-  /* The ring on its own, for the secondary button: the edge WITHOUT the lift. `--shadow-btn` keeps
-   * both layers because the SELECTED segment and the pressed documents-mode read as raised — a
-   * control inside a strip needs the drop to sit above its neighbours. A standalone button has
-   * nothing to sit above, and the drop under it was reading as a smudge rather than as depth. */
+  --shadow-btn: var(--shadow-control);
   --btn-ring: var(--overlay-lighten-300);
-  /* Same two layers, split, for a button the worklet paints. Its border box is a SQUARE there
-   * (border-radius: 0), so the ring goes to the painter and the drop becomes a filter, which
-   * follows the painted alpha instead of the box. Same numbers as above, deliberately. */
   /* The card stack, stated as its two halves and then composed. The squircle surfaces need them
    * apart: a box-shadow ring is always drawn on the `border-radius` rounded rect, so on a card whose
    * corner is a painted superellipse the ring cuts across the fill and the painter has to stroke the
@@ -226,9 +206,6 @@
    * if anything"). It is the surface step and nothing else; where a card does not read against its
    * ground, the fix is the fill's step, never a ring, an edge or a lift. */
   --card-lift: none;
-  /* What a card wore before, kept for an OBJECT: a thing picked up rather than read (a file's tile, a
-   * saved turn, the device's toolbar) still stands on the surface (`--rl-object-shadow`). */
-  --object-lift: 0 1px 2px #00000029, 0 4px 14px -4px #00000038;
   /* A card on the documents home's grid: the one card that keeps an edge and a lift, because it was
    * asked for by name (design.md, "A file's card on the documents grid"). Stow's light glass card,
    * a step fainter again: a face that catches a little light at the top, a lit top edge with a
@@ -268,14 +245,7 @@
   --shadow-overlay-filter:
     drop-shadow(0 4px 2px #00000047) drop-shadow(0 12px 10px #00000029) drop-shadow(0 20px 48px #00000059);
   --shadow-card: 0 0 0 var(--hairline-w) var(--card-ring), var(--shadow-card-lift);
-  --shadow-raised:
-    0 0 0 var(--hairline-w) var(--overlay-lighten-400),
-    0 8px 16px #00000038, 0 24px 117px #0000003d;
-  --shadow-overlay:
-    0 0 0 var(--hairline-w) var(--overlay-lighten-400),
-    0 4.4px 2.2px -4.4px #00000047, 0 19px 10px #00000029, 0 20px 64px #00000059;
   --shadow-hairline: 0 0 0 var(--hairline-w) var(--line);
-  --shadow-inset-field: inset 0 1px 2px #00000066;
 }
 
 :root[data-mode="light"] {
@@ -293,18 +263,12 @@
   --scrim: oklch(0 0 0 / 0.32);
   --scrim-soft: oklch(0 0 0 / 0.22);
 
-  --shadow-bevel: inset 0 1px 0.5px #00000026;
-  --shadow-pill: 0 2px 9px 0 #0000000f;
-  --shadow-btn: 0 0 0 var(--hairline-w) var(--overlay-darken-200), 0 1px 2px #03071214;
   --btn-ring: var(--overlay-darken-200);
   --card-ring: #0307120a; /* the same tint at the line's rung, for the dark face's reason */
   /* No lift in this face either: a card is its fill (11-15). The filter twin, for a card made of
      several boxes, goes with it. */
   --card-lift: none;
   --card-lift-filter: none;
-  /* An object keeps its lift (`--rl-object-shadow`): heavier than dark's in proportion, and falling
-     down, so it never reads as a soft line round all four edges. */
-  --object-lift: 0 1px 2px #0307121a, 0 2px 8px -2px #03071214;
   /* The grid's card on paper: white, most of the way opaque, under a lift that falls down. */
   --doc-card-fill: var(--overlay-lighten-1100);
   --doc-card-fill-hover: var(--overlay-lighten-1300);
@@ -323,12 +287,7 @@
   --shadow-card-lift-filter: drop-shadow(0 1px 1px #03071205) drop-shadow(0 4px 14px #03071205);
   --shadow-overlay-filter: drop-shadow(0 4px 6px #0307121f) drop-shadow(0 16px 32px #1c284024);
   --shadow-card: 0 0 0 var(--hairline-w) var(--card-ring), var(--shadow-card-lift);
-  --shadow-raised: 0 0 0 var(--hairline-w) #03071214, 0 8px 16px 0 #0307120a, 0 24px 117px 0 #1c284024;
-  --shadow-overlay:
-    0 0 0 var(--hairline-w) #0000000d,
-    0 4.4px 2.2px -4.4px #0000001a, 0 19px 10px 0 #00000008, 0 20px 64px 0 #0000000d;
   --shadow-hairline: 0 0 0 var(--hairline-w) var(--line);
-  --shadow-inset-field: inset 0 1px 2px #0000001f;
 }
 
 /* `static`, not a bare `@theme`: Tailwind drops any theme variable no generated
@@ -336,33 +295,7 @@
  * from utility classes. Without it, half of the scale below is documentation that
  * never reaches the browser — `var(--radius-card)` would resolve to nothing. */
 @theme static {
-  /* Type: every step carries its own line-height AND tracking. Tembo's scale
-   * verbatim — including the title ramp, which is one weight (560) and one
-   * tracking (-1.5%) across four sizes, so a heading never needs hand-tuning. */
-  --text-xs: 11px;
-  --text-xs--line-height: 14px;
-  --text-xs--letter-spacing: -0.2px;
-  --text-sm: 13px;
-  --text-sm--line-height: 16px;
-  --text-sm--letter-spacing: -0.2px;
-  --text-base: 14px;
-  --text-base--line-height: 20px;
-  --text-base--letter-spacing: -0.1px;
-  --text-lg: 16px;
-  --text-lg--line-height: 24px;
-  --text-lg--letter-spacing: -0.1px;
-
-  --text-title-xs: 18px;
-  --text-title-sm: 20px;
-  --text-title-base: 24px;
-  --text-title-lg: 28px;
-  --text-title--letter-spacing: -1.5%;
-
-  /* 450 for "medium", not 500: at 13px on a dark ground 500 already reads as
-   * emphasis, and a UI where every label is emphasised has no emphasis left. */
   --font-weight-medium: 450;
-  --font-weight-title: 560;
-  --font-weight-semibold: 600;
 
   /* Radii — tembo's ladder. Cards and windows are rounder than BUI's 10 / 14. */
   --radius-sm: 2px;

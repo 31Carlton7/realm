@@ -23,7 +23,7 @@
 .sb-team-group > .sb-caption > .item-trail { margin-left: auto; }
 .sb-team-group > .sb-caption:focus-visible { outline-offset: -2px; }
 .sb-teammate[data-dragging] { opacity: .5; }
-.sb-teammate[data-drag-over], .sb-team-group[data-drag-over] { box-shadow: inset 0 2px 0 var(--rl-accent); }
+.sb-teammate[data-drag-over], .sb-team-group[data-drag-over] { box-shadow: var(--shadow-drop-top); }
 
 /* A teammate's chat is headed by the teammate: its icon, its name, and what it does in one line,
    which is the part that gives way when the bar is narrow. */
@@ -131,7 +131,7 @@
 .tm-group { width: 180px; height: 30px; padding: 0 9px; border-radius: var(--r-ctl); border: var(--hairline-w) solid var(--rl-line);
   background: var(--field); color: var(--rl-text-bright); font: inherit; outline: none; }
 .tm-group::placeholder { color: var(--rl-text-faint); }
-.tm-group:focus { box-shadow: var(--focus-ring-field); }
+.tm-group:focus { box-shadow: var(--ring-focus); }
 /* Its check-in, a card of its own in Schedule a task's rows: the switch, WHEN, then what it is told. */
 .tm-clock .settings-row-main { flex-direction: column; align-items: flex-start; gap: 2px; }
 .tm-clock-prompt > textarea { flex: 1; min-height: 52px; }

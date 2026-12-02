@@ -139,7 +139,7 @@
 .diff-commit { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 6px 12px 12px; }
 .commit-card { display: flex; flex-direction: column; border-radius: var(--r-squircle); corner-shape: squircle;
   background: var(--surface); box-shadow: var(--shadow-card); }
-.commit-card:focus-within { box-shadow: 0 0 0 var(--hairline-w) var(--line-strong), var(--shadow-card-lift); }
+.commit-card:focus-within { box-shadow: var(--shadow-card-focus-edge), var(--shadow-card-lift); }
 .commit-message { border: none; outline: none; resize: none; background: transparent; color: var(--rl-text-bright);
   font: inherit; font-size: 14px; line-height: 1.5; padding: 12px 14px 4px; caret-color: var(--caret); }
 .commit-message::placeholder { color: var(--rl-text-faint); }

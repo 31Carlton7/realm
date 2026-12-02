@@ -48,10 +48,10 @@
   background: var(--rl-tile); box-shadow: var(--card-lift);
   transition: box-shadow var(--dur-hover) ease;
 }
-.agent-card[data-selected] { box-shadow: inset 0 0 0 1.5px var(--rl-accent); }
+.agent-card[data-selected] { box-shadow: var(--shadow-selection-thin); }
 .agent-card-pick { display: flex; align-items: center; gap: 12px; padding: 16px 16px 10px; }
 .agent-card-pick > input { position: absolute; opacity: 0; pointer-events: none; }
-.agent-card:has(.agent-card-pick > input:focus-visible) { box-shadow: inset 0 0 0 2px var(--rl-accent); }
+.agent-card:has(.agent-card-pick > input:focus-visible) { box-shadow: var(--ring-focus); }
 .agent-card-mark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-ctl); corner-shape: squircle;
   background: var(--rl-hover); }
 .agent-card-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -71,7 +71,7 @@
 .agent-code-row { display: flex; gap: 8px; width: 100%; }
 .agent-code { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: none; border-radius: var(--r-ctl); corner-shape: squircle;
   background: var(--field); color: var(--rl-text-bright); font: 13px var(--font-mono); outline: none; }
-.agent-code:focus { box-shadow: var(--focus-ring-field); }
+.agent-code:focus { box-shadow: var(--ring-focus); }
 /* The other agents: one line to open them, then a quiet list — still a pick, each a radio in the
    same group as the cards. */
 .onboarding-more { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-left: 28px; padding: 4px 8px;

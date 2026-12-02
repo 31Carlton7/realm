@@ -12,11 +12,11 @@
   background: var(--rl-hover); color: var(--rl-text-bright); transition: background-color var(--dur-hover) ease; }
 .space-tile:hover { background: var(--rl-active); }
 .space-tile:is([data-pressed], :active:focus-visible) { background: var(--hover-2); }
-.space-tile[data-dropping] { background: var(--accent-tint); box-shadow: inset 0 0 0 1.5px var(--rl-accent); }
+.space-tile[data-dropping] { background: var(--accent-tint); box-shadow: var(--shadow-selection-thin); }
 .space-name { flex: 1; min-width: 0; height: 36px; padding: 0 11px; border-radius: var(--r-ctl); border: var(--hairline-w) solid var(--rl-line);
   background: var(--field); color: var(--rl-text-bright); font: inherit; font-size: 14px; outline: none; }
 .space-name::placeholder { color: var(--rl-text-faint); }
-.space-name:focus { box-shadow: var(--focus-ring-field); }
+.space-name:focus { box-shadow: var(--ring-focus); }
 /* The folder: a control and its hint on one line, the whole field a drop target. Dashed only while a
    drag is over it — a dashed box at rest is an empty state asking to be filled, and this one is
    optional. Under it, where the space works without one. */
@@ -54,7 +54,7 @@
 .new-space-row .profile-add-row input { height: 30px; padding: 0 9px; }
 .new-space-memory { min-height: 64px; padding: 7px 9px; font-size: 14px; line-height: 20px; resize: vertical; }
 .new-space-row .profile-add-row input::placeholder, .new-space-memory::placeholder { color: var(--rl-text-faint); }
-.new-space-row .profile-add-row input:focus, .new-space-memory:focus { box-shadow: var(--focus-ring-field); }
+.new-space-row .profile-add-row input:focus, .new-space-memory:focus { box-shadow: var(--ring-focus); }
 /* The identity and the card are one fieldset, so Create can lock them together while it runs. The
    lock dims them a beat late: a Create that lands at once never flashes the form grey. One opacity
    for the whole form, rather than each control greying by its own disabled rule. */
@@ -93,7 +93,7 @@ select { appearance: none; padding-right: 22px;
 
 .agent-list { display: flex; flex-direction: column; gap: 4px; }
 .agent-choice { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-ctl); background: var(--rl-hover); text-align: left; }
-.agent-choice[data-selected] { background: var(--rl-active); box-shadow: inset 2px 0 0 var(--rl-accent); }
+.agent-choice[data-selected] { background: var(--rl-active); box-shadow: var(--shadow-drop-left); }
 .agent-error { font-size: 12px; color: var(--rl-danger); }
 .agent-hint-text { font-size: 11px; color: var(--rl-text-dim); } .agent-hint-text code { font: 11px var(--font-mono); }
 .agent-name { font-weight: var(--fw-label); } .agent-hint { margin-left: auto; font-size: 11px; color: var(--rl-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }

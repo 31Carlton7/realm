@@ -138,10 +138,10 @@
 .app-rail { background: linear-gradient(var(--chrome-tint), var(--chrome-tint)), var(--sidebar-ground); }
 /* The column's rim and corner are the COLUMN's, which does not slide: it closes from its right edge,
    so the sheet's corner stays where it always is, at the rail, until the column has gone. */
-.sidebar::before { content: ""; position: absolute; z-index: 1; pointer-events: none;
+.sidebar::before { content: ""; position: absolute; z-index: var(--z-local-overlay); pointer-events: none;
   top: var(--frame-top); left: 0; right: 0; bottom: 0; border-top: var(--hairline-w) solid var(--rl-line-strong);
   border-left: var(--hairline-w) solid var(--rl-line-strong); border-top-left-radius: var(--frame-r); }
-.sidebar::after { content: ""; position: absolute; z-index: 1; pointer-events: none; top: var(--frame-top); left: 0;
+.sidebar::after { content: ""; position: absolute; z-index: var(--z-local-overlay); pointer-events: none; top: var(--frame-top); left: 0;
   width: var(--frame-r); height: var(--frame-r);
   background: radial-gradient(circle at 100% 100%, transparent calc(var(--frame-r) - 0.5px), var(--chrome-tint) var(--frame-r)); }
 /* The panes' ground, under the frame's strip. Laid from the BORDER box: from the padding box, the
@@ -169,7 +169,7 @@
 /* The rim, over whatever the sheets hold and over a page, under everything that floats. Its top runs
    on from the sidebar's own and turns down at the window's right edge; folded, it comes down the left
    edge beside the rail and rounds that corner too, where the sidebar's rim was. */
-.main::after { content: ""; position: absolute; z-index: 35; pointer-events: none; inset: var(--frame-top) 0 0 0;
+.main::after { content: ""; position: absolute; z-index: var(--z-page); pointer-events: none; inset: var(--frame-top) 0 0 0;
   border-top: var(--hairline-w) solid var(--rl-line-strong); border-top-right-radius: var(--frame-r); }
 .app[data-sidebar-folded] > .main::after { border-left: var(--hairline-w) solid var(--rl-line-strong); border-top-left-radius: var(--frame-r); }
 /* The pane in each rounded corner rounds its content to it, so a picture or a page reaching the
@@ -301,7 +301,7 @@ input.sb-space-name { flex: 1; }
 .sb-mate-tile { position: relative; display: grid; place-items: center; width: 40px; height: 40px;
   border-radius: var(--r-ctl); corner-shape: squircle; background: var(--rl-hover); }
 .sb-mate-state { position: absolute; top: -3px; right: -3px; }
-.sb-mate-state.status-dot { width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--rl-frame); }
+.sb-mate-state.status-dot { width: 8px; height: 8px; box-shadow: var(--shadow-badge-cutout); }
 .sb-mate-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 12px; color: var(--rl-text-dim); }
 .sb-mate[data-unread] .sb-mate-name { color: var(--rl-text-bright); font-weight: var(--fw-title); }
@@ -352,13 +352,13 @@ input.sb-space-name { flex: 1; }
    saw, on the window they see it on. */
 :root { --seam-shade: oklch(0 0 0 / 0.053); --seam-w: 8px; }
 :root[data-mode="light"] { --seam-shade: oklch(0 0 0 / 0.009); }
-.sidebar-shade { position: fixed; z-index: 3; pointer-events: none;
+.sidebar-shade { position: fixed; z-index: var(--z-local-floating); pointer-events: none;
   top: var(--frame-top); bottom: 0; left: var(--rail-w); width: calc(var(--sidebar-w) * var(--sidebar-open));
   border-top-left-radius: var(--frame-r);
-  box-shadow: calc(-1 * var(--seam-w)) 0 calc(var(--seam-w) / 2) calc(var(--seam-w) / -2) var(--seam-shade);
+  box-shadow: var(--shadow-sidebar-seam);
   clip-path: inset(0 0 0 calc(-1 * var(--seam-w))); }
 .app[data-sidebar-folded] .sidebar-shade { display: none; }
-.app-rail { position: relative; z-index: 2; width: var(--rail-w); flex: none; min-height: 0;
+.app-rail { position: relative; z-index: var(--z-local-control); width: var(--rail-w); flex: none; min-height: 0;
   display: flex; flex-direction: column; align-items: center; gap: 8px; padding: calc(var(--frame-top) + 8px) 0 8px;
   border-radius: var(--r-float) 0 0 var(--r-float); corner-shape: squircle; -webkit-app-region: drag; }
 .app-rail button { -webkit-app-region: no-drag; }
@@ -368,7 +368,7 @@ input.sb-space-name { flex: 1; }
    over a head row still sliding out. Over whatever the row holds under it: above a page (35), under
    every scrim (40 and up). Its buttons opt out of the drag regions the bars under it lay down, and win
    because the lead comes after them in the document. */
-.window-lead { position: fixed; z-index: 36; top: 0; left: var(--lead-x); height: var(--frame-top);
+.window-lead { position: fixed; z-index: var(--z-window-chrome); top: 0; left: var(--lead-x); height: var(--frame-top);
   display: flex; align-items: center; gap: 4px; }
 .window-lead button { -webkit-app-region: no-drag; }
 .window-lead > .icon-btn { animation: rl-lead-in var(--dur-fast) var(--ease-out-strong); }
@@ -383,7 +383,7 @@ input.sb-space-name { flex: 1; }
    side panes are out. The bar under it — whichever pane is at the window's top right — leaves it room
    (`data-top-right`, PaneHost), and the bar's action budget follows, since it measures the bar's
    content box. Above the panes' bars in the document, so its button wins their drag regions. */
-.window-trail { position: fixed; z-index: 36; top: 0; right: 12px; height: var(--frame-top); display: flex; align-items: center; }
+.window-trail { position: fixed; z-index: var(--z-window-chrome); top: 0; right: 12px; height: var(--frame-top); display: flex; align-items: center; }
 .window-trail button { -webkit-app-region: no-drag; }
 .panel[data-top-right] > .panel-bar { padding-right: calc(12px + 28px + 6px); }
 /* ── Linux and Windows: the system's window controls (`data-window-controls`, platform.ts) ──
@@ -435,11 +435,11 @@ input.sb-space-name { flex: 1; }
   color: var(--rl-text-dim); background: color-mix(in srgb, currentColor var(--space-tile-tint), transparent); }
 .rail-space[aria-pressed="true"]::before { content: ""; position: absolute; left: -8px; top: 8px; bottom: 8px; width: 3px;
   border-radius: 0 2px 2px 0; background: var(--rl-text-bright); }
-.rail-space[data-drag-over] { box-shadow: inset 0 2px 0 var(--rl-accent); }
+.rail-space[data-drag-over] { box-shadow: var(--shadow-drop-top); }
 /* Another profile has something waiting: the one amber dot, at the avatar's shoulder, ringed in the
    rail's ground so it reads off the picture under it. */
 .rail-you-dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%;
-  background: var(--orange); box-shadow: 0 0 0 2px var(--rl-frame); }
+  background: var(--orange); box-shadow: var(--shadow-badge-cutout); }
 /* A newer Realm (RailUpdate): the accent disc Codex keeps at the foot of its rail. It is the one
    control here that wants a click soon, so it is the one filled thing in the column — white on the
    fill in both modes, as every accent-filled control is. A press darkens the fill (design.md: a press
@@ -475,7 +475,7 @@ input.sb-space-name { flex: 1; }
   font-size: 11px; font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; line-height: 1;
   color: var(--orange); background-color: var(--rl-frame);
   background-image: linear-gradient(var(--orange-tint), var(--orange-tint));
-  box-shadow: 0 0 0 2px var(--rl-frame);
+  box-shadow: var(--shadow-badge-cutout);
 }
 /* The list: one scroller holding Needs you, Pinned, the lens and the spaces, on the column's 16px
    inset. Its edges dissolve (below), and these two depths are the band each end dissolves over. */

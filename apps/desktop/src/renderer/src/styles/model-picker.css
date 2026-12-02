@@ -3,8 +3,8 @@
 /* ── Model picker (prompter): search, one list, the highlighted model's line, and how it runs ── */
 /* One column, Codex-compact, at the prompter pickers' shared width (tokens.css): a model's name, a
    second harness's mark beside it and the five effort levels each fit on one line. */
-.model-picker { z-index: 100; width: var(--picker-w); display: flex; flex-direction: column; overflow: hidden;
-  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); box-shadow: var(--shadow-raised); }
+.model-picker { z-index: var(--z-popover); width: var(--picker-w); display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); box-shadow: var(--shadow-float); }
 /* Over a picture the picker stands on the picture as the prompter does: no fill or lift of ours, the
    picture blurred and dimmed (`--picture-ground`), its wells and lit row on the tints. With no picture
    it keeps its surface: a plain pane cannot blur, so the transcript would read through it. Reduce
@@ -163,14 +163,14 @@
    the run between the first dot and the last, inset by half the track's height so the knob at either
    end sits inside it. */
 .mp-track { --inset: 11px; position: relative; height: 22px; border-radius: 999px; background: var(--hover); touch-action: none; }
-.mp-track:focus-visible { outline: 1.5px solid var(--rl-accent); outline-offset: 2px; }
+.mp-track:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
 .mp-track-fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--rl-accent);
   width: calc(var(--inset) * 2 + (100% - var(--inset) * 2) * var(--at, 0)); transition: width var(--dur-hover) var(--ease-out-strong); }
 .mp-track-dot { position: absolute; top: 50%; left: calc(var(--inset) + (100% - var(--inset) * 2) * var(--at, 0)); width: 4px; height: 4px; margin: -2px 0 0 -2px;
   border-radius: 50%; background: var(--mark-strong); pointer-events: none; }
 .mp-track-dot[data-passed] { background: color-mix(in oklab, var(--rl-accent-contrast) 55%, transparent); }
 .mp-track-knob { position: absolute; top: 50%; left: calc(var(--inset) + (100% - var(--inset) * 2) * var(--at, 0)); width: 18px; height: 18px; margin: -9px 0 0 -9px;
-  border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0000003d, 0 0 0 var(--hairline-w) #00000014; pointer-events: none;
+  border-radius: 50%; background: #fff; box-shadow: var(--shadow-knob), var(--shadow-knob-edge); pointer-events: none;
   transition: left var(--dur-hover) var(--ease-out-strong); }
 /* One line, always the same height (ModelPicker's note on why): a sentence too long for it ends in an
    ellipsis, and the whole of it is the line's tooltip. */
@@ -233,8 +233,7 @@
 /* The knob: the core's glow spilling past it, and a light going round it — the shimmer at the thumb.
    The ring is a conic arc masked to the knob's edge, so it turns as a `transform` and repaints nothing. */
 .mp-track[data-effort="xhigh"] .mp-track-knob, .mp-track[data-effort="max"] .mp-track-knob, .mp-track[data-effort="ultra"] .mp-track-knob {
-  box-shadow: 0 1px 2px #0000003d, 0 0 0 var(--hairline-w) #00000014,
-    0 0 calc(12px * var(--heat)) calc(2px * var(--heat)) oklch(from var(--rl-accent) calc(l + .12) calc(c * .8) calc(h - 6) / calc(.65 * var(--heat))); }
+  box-shadow: var(--shadow-knob), var(--shadow-knob-edge), var(--shadow-effort-heat); }
 .mp-track-shine { position: absolute; inset: -3px; border-radius: 50%; pointer-events: none;
   background: conic-gradient(transparent 0 52%, oklch(from var(--rl-accent) calc(l + .06) c h / var(--heat)) 74%,
     oklch(from var(--rl-accent) .97 .04 h / var(--heat)) 86%, transparent 94%);
@@ -321,8 +320,8 @@
 .model-picker[data-eggs] .mp-track[data-effort="max"] .mp-track-fill,
 .model-picker[data-eggs] .mp-track[data-effort="ultra"] .mp-track-fill { animation: eggs-bloom 1.4s ease-in-out infinite alternate; }
 @keyframes eggs-bloom {
-  from { box-shadow: 0 0 0 0 oklch(from var(--rl-accent) l c h / 0); }
-  to { box-shadow: 0 0 14px 1px oklch(from var(--rl-accent) calc(l + .1) c h / .45); }
+  from { box-shadow: var(--shadow-charge-clear); }
+  to { box-shadow: var(--shadow-charge-glow); }
 }
 
 /* Held still — the reader's Reduce motion, or the app's — the light stays and stops: the global kill

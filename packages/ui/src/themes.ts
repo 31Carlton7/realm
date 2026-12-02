@@ -63,7 +63,7 @@ export type ThemeName = BuiltinThemeName | (string & {});
  * from a dark page and gains a little chroma as it climbs; light climbs from a grey page to white
  * paper and sheds the page's tint as it goes. Changing a number here retunes every theme at once, which is the point — there is no
  * per-theme surface ladder to drift. */
-type SurfaceStep = "canvas" | "surface" | "inset" | "hover" | "hover-2" | "field" | "stripe-bg";
+type SurfaceStep = "canvas" | "surface" | "inset" | "hover" | "hover-2" | "field";
 
 type Ramp = {
   /** Where the seed's `bg` sits on the ladder: `--page` is the seed moved by this. Zero in dark,
@@ -114,7 +114,7 @@ type Ramp = {
 const DARK: Ramp = {
   page: { l: 0, c: 0 },
   paperMax: 1,
-  surfaces: { canvas: 0.022, surface: 0.051, inset: 0.034, hover: 0.08, "hover-2": 0.109, field: 0.084, "stripe-bg": 0.017 },
+  surfaces: { canvas: 0.022, surface: 0.051, inset: 0.034, hover: 0.08, "hover-2": 0.109, field: 0.084 },
   chroma: { surface: 0.002, hover: 0.002, "hover-2": 0.003, field: 0.002 },
   ink2: 0.7,
   ink3: 0.427,
@@ -131,8 +131,8 @@ const LIGHT: Ramp = {
   // (to 1), and the floors below re-derive every ink tier against the lighter ground.
   page: { l: -0.017, c: 0.002 },
   paperMax: 0.986,
-  surfaces: { canvas: 0, surface: 0.028, inset: 0.013, hover: -0.014, "hover-2": -0.047, field: -0.01, "stripe-bg": -0.002 },
-  chroma: { surface: -0.002, hover: 0.001, "hover-2": 0.002, "stripe-bg": -0.002 },
+  surfaces: { canvas: 0, surface: 0.028, inset: 0.013, hover: -0.014, "hover-2": -0.047, field: -0.01 },
+  chroma: { surface: -0.002, hover: 0.001, "hover-2": 0.002 },
   ink2: 0.689,
   ink3: 0.576,
   // The inversion: the chip is built off the INK, and the light text on it is the page.
@@ -265,7 +265,7 @@ function inkStep(ink: Oklch, ground: Oklch, exp: number, floor: number): Oklch {
  *  full set when the user returns to `realm` — a switch that only overwrote would leave whichever
  *  properties the new theme happened not to state pointing at the old one's values. */
 export const THEME_VARS = [
-  "--page", "--canvas", "--surface", "--inset", "--hover", "--hover-2", "--field", "--stripe-bg",
+  "--page", "--canvas", "--surface", "--inset", "--hover", "--hover-2", "--field",
   "--ink", "--ink-2", "--ink-3",
   "--accent", "--accent-ink", "--accent-tint", "--rl-accent-contrast",
   "--accent-fill", "--accent-fill-hover", "--accent-fill-press",
@@ -363,7 +363,6 @@ export function deriveVars(seed: ThemeSeed, mode: Mode, contrastLevel: number = 
     "--hover": css(surf("hover")),
     "--hover-2": css(surf("hover-2")),
     "--field": css(surf("field")),
-    "--stripe-bg": css(surf("stripe-bg")),
 
     "--ink": css(ink),
     "--ink-2": css(ink2),

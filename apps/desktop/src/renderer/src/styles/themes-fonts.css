@@ -127,7 +127,7 @@
 .seg-opt input { position: absolute; opacity: 0; pointer-events: none; }
 .seg-opt:hover { color: var(--rl-text-bright); }
 .seg-opt[data-selected] { background: var(--rl-active); color: var(--rl-text-bright); }
-.seg-opt:has(input:focus-visible) { outline: 1.5px solid var(--rl-accent); outline-offset: -1.5px; }
+.seg-opt:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
 /* On a page a segment is read beside 14px labels, so it takes the page's scale. */
 .page .seg { --seg-h: 30px; }
 .page .seg-opt { padding: 4px 10px; font-size: 13px; line-height: 18px; }
@@ -197,7 +197,7 @@
 .cal-cell[data-level="4"] { background: var(--rl-accent); }
 /* Today is ringed rather than recoloured: its level is a fact about the day's traffic and must not
    be overwritten by the fact that it happens to be now. */
-.cal-cell[data-today] { box-shadow: 0 0 0 1px var(--rl-text-dim); }
+.cal-cell[data-today] { box-shadow: var(--shadow-today); }
 .cal-legend { display: flex; align-items: center; gap: 4px; margin-left: auto; font-size: 11px; color: var(--rl-text-faint); }
 .cal-key { display: inline-block; flex: none; }
 
@@ -219,13 +219,13 @@
 /* One focusable proxy for the whole plot: keyboard readers walk the same columns the pointer snaps
    to. Zero-size but focusable, so it never takes layout from the chart it stands in for. */
 .chart-kbd { position: absolute; inset: 0; outline: none; }
-.chart-kbd:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: 2px; border-radius: var(--r-ctl); }
+.chart-kbd:focus-visible { outline: var(--outline-focus); outline-offset: 2px; border-radius: var(--r-ctl); }
 
 .chart-tip {
-  position: absolute; z-index: 2; pointer-events: none; min-width: 132px; max-width: 240px;
+  position: absolute; z-index: var(--z-local-control); pointer-events: none; min-width: 132px; max-width: 240px;
   padding: 8px 10px; border-radius: var(--r-ctl);
   background: var(--tooltip-bg); color: var(--tooltip-fg); border: 1px solid var(--tooltip-border);
-  box-shadow: var(--rl-shadow); font-size: 12px;
+  box-shadow: var(--shadow-float); font-size: 12px;
 }
 .chart-tip-title { margin-bottom: 4px; color: var(--tooltip-muted); }
 .chart-tip-row, .chart-tip-total { display: flex; align-items: center; gap: 6px; line-height: 17px; }
@@ -335,7 +335,7 @@
 .usage-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); min-width: 0;
   border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--chart-surface); box-shadow: var(--card-lift); overflow: hidden; }
 .usage-figure { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px 16px;
-  box-shadow: calc(-1 * var(--hairline-w)) 0 0 var(--rl-line), 0 calc(-1 * var(--hairline-w)) 0 var(--rl-line); }
+  box-shadow: var(--shadow-chart-cell-seams); }
 .usage-figure-label { font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
 .usage-figure-value { font-size: 24px; line-height: 30px; font-weight: var(--fw-title); letter-spacing: -0.02em; color: var(--rl-text-bright); }
 .usage-figure-hero .usage-figure-value { font-size: 28px; }
@@ -353,7 +353,7 @@
 .usage-session { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 1px; width: 100%;
   padding: 7px 8px; border: none; border-radius: var(--r-ctl); background: transparent; text-align: left; font: inherit; }
 .usage-session:hover { background: var(--rl-hover); }
-.usage-session:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: -2px; }
+.usage-session:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
 .usage-session-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--rl-text-bright); }
 .usage-session-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
 .usage-session-cost { grid-column: 2; grid-row: 1; text-align: right; font-size: 13px; line-height: 18px; color: var(--rl-text-bright); font-variant-numeric: tabular-nums; }
@@ -371,7 +371,7 @@
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
 .budget-threshold input { position: absolute; opacity: 0; pointer-events: none; }
 .budget-threshold[data-selected] { background: var(--rl-hover); color: var(--rl-text-bright); }
-.budget-threshold:has(input:focus-visible) { outline: 2px solid var(--rl-accent); outline-offset: 1px; }
+.budget-threshold:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: 1px; }
 .budget-note { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--rl-text-dim); max-width: 78ch; }
 
 /* ——— activity ——— */

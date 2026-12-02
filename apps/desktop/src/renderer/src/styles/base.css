@@ -5,7 +5,7 @@
    every component through the BRIDGE below: each legacy `--rl-*` token is redefined in terms of a
    BUI token, so the whole app changes skin in one place and nothing is ever half-themed.
    Shadow still means floating — detached surfaces (menus, palette, sheets, composer, banners)
-   wear `var(--rl-edge), var(--rl-shadow)`; nothing resting casts one. The space colour survives
+   wear `var(--shadow-float)`; nothing resting casts one. The space colour survives
    only as --rl-space (space dot + strip glyph), the one token still written at runtime by
    applyTheme() alongside `data-mode`. */
 /* Bundled mono face (V-X4, spec §A3): JetBrains Mono, © JetBrains — licensed under the SIL Open Font
@@ -170,11 +170,7 @@
   /* Chrome drawn over an attached PICTURE rather than over the theme: it has to stay legible on
      whatever the user attached, so it does not flip either. */
   --rl-on-media: oklch(1 0 0);
-  /* floating surfaces compose `var(--rl-edge), var(--rl-shadow)` — together they equal BUI's
-     --shadow-overlay: the hairline ring half and the layered-shadow half, split so the few
-     places using --rl-edge alone still get the BUI hairline ring. Light override below. */
   --rl-edge: var(--shadow-hairline);             /* BUI --shadow-hairline (0 0 0 1px line) */
-  --rl-shadow: 0 8px 28px oklch(0 0 0 / 0.34);   /* BUI dark --shadow-overlay, shadow half */
   /* radii: tembo's ladder — tick 2, chip 6, control 8, card 12, window 16 */
   --r-sm: 2px;                                   /* --radius-sm: ticks, rails, code marks */
   /* Raised a rung each. A superellipse reads visually SMALLER than the arc it replaces at the same
@@ -292,7 +288,6 @@
   --rl-tile: var(--rl-card);
   --rl-tile-hover: var(--rl-card-hover);
   --rl-tile-press: color-mix(in srgb, var(--canvas) 86%, var(--ink));
-  --rl-shadow: var(--shadow-lg);                 /* shadow-plugin's smooth lg stack (BUI light --shadow-overlay, shadow half) */
   /* Dark on the light face too: a guest machine's desktop is arbitrary, and a near-white surround
      would fight it. */
   --rl-terminal-bg: #1c1d1f;
@@ -376,7 +371,7 @@ kbd { font: 11px var(--font-mono); }
 .t-xs { font-size: 11px; line-height: 14px; letter-spacing: -.2px; }
 /* One title ramp — one weight, one tracking, whatever the size (tembo's `text-title-*`). */
 .t-title { font-weight: var(--fw-title); letter-spacing: -1.5%; }
-:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: 1px; }
+:focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
 /* The ring lands the way AppKit's does: it arrives as a wider, clear halo and draws in onto the
    control, so the eye goes to where focus went instead of hunting for a ring that was simply there.
    Only `from` is written, so a control that sets its own offset closes onto its own. Scoped to
@@ -406,8 +401,8 @@ kbd { font: 11px var(--font-mono); }
   --accent-tint-drained: color(from var(--accent-tint) xyz-d65 calc(y * 0.9505) y calc(y * 1.089) / alpha);
 }
 :root[data-window-inactive] body {
-  --accent: var(--accent-drained); --rl-accent: var(--accent-drained); --color-accent: var(--accent-drained);
-  --accent-tint: var(--accent-tint-drained); --color-accent-tint: var(--accent-tint-drained);
+  --accent: var(--accent-drained); --rl-accent: var(--accent-drained);
+  --accent-tint: var(--accent-tint-drained);
   --rl-accent-fill: var(--accent-fill-drained); --rl-accent-fill-hover: var(--accent-fill-hover-drained);
   --rl-accent-press: var(--accent-fill-press-drained);
 }

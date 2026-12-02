@@ -91,7 +91,7 @@
    radius: with the radius alone it traced a circle round a squircle, lit unevenly at each corner and
    doubled where the two curves part (the owner, 11-19, on the chosen segment). */
 :root[data-glass] :is(.composer-glass, .model-picker, .mention-picker, .skill-picker, .selection-bar, .documents-modes button[aria-pressed="true"], .seg-opt[data-selected], .settings-tabs > .settings-tab[data-selected], .mp-seg-opt[aria-pressed="true"])::before {
-  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; corner-shape: inherit;
+  content: ""; position: absolute; inset: 0; z-index: var(--z-local-overlay); pointer-events: none; border-radius: inherit; corner-shape: inherit;
   padding: var(--glass-rim-w); background: var(--glass-specular);
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 :root[data-glass] .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip, .composer-understrip) { backdrop-filter: var(--glass-frost); }
@@ -103,7 +103,7 @@
   --glass-ground-share: var(--glass-panel-ground);
   background: none;
   backdrop-filter: var(--glass-lens, var(--glass-panel-frost)) saturate(var(--glass-saturate));
-  box-shadow: var(--shadow-raised); }
+  box-shadow: var(--shadow-float); }
 /* Over a picture its quiet words take a step toward the secondary ink, as the prompter's do when it
    thins: the frost is the picture's own colour, and in light the specs line stood at 2.95:1 on it. In
    dark they take the whole step, as the prompter's do over a picture, because the dim is worked out
@@ -138,9 +138,9 @@
 /* A switch's knob is solid white, as macOS's glass switch draws it, with the glass rim round it. */
 :root[data-glass] .switch { --glass-bezel: var(--glass-control-bezel); --glass-bend: var(--glass-control-bend); --glass-frost-px: 0px; }
 :root[data-glass] .switch::after {
-  background: var(--glass-knob); box-shadow: var(--glass-rim), 0 1px 2px #0000003d;
+  background: var(--glass-knob); box-shadow: var(--glass-rim), var(--shadow-knob);
   backdrop-filter: var(--glass-lens, saturate(1)) saturate(var(--glass-saturate)); }
 :root[data-squircle] .install-card {
   --sq-fill: var(--rl-raised); --sq-ring: var(--line); --sq-ring-w: var(--hairline-w);
-  box-shadow: var(--rl-shadow);
+  box-shadow: var(--shadow-float);
 }

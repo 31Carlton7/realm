@@ -33,3 +33,9 @@ export function indexedStyleFiles(folder: StyleFolder): { imports: string[]; fil
   const { files, directory } = indexedFiles(folder);
   return { imports: files, files: readdirSync(directory).filter((file) => file.endsWith(".css") && file !== "index.css").sort() };
 }
+
+export function zIndexOf(body: string, tokens: string): number {
+  const token = /\bz-index:\s*var\((--z-[\w-]+)\)/.exec(body)?.[1];
+  if (!token) return NaN;
+  return Number(new RegExp(`${token}:\\s*(-?\\d+)\\s*;`).exec(tokens)?.[1]);
+}

@@ -8,7 +8,7 @@
    transcript. The pane isolates so the canvas can sit under its in-flow content without dropping
    under the pane's own ground. The prompter over it stays the opaque card it is. */
 .session-pane:is([data-composer="hero"], :has(> .hero-backdrop)) { isolation: isolate; }
-.hero-backdrop { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
+.hero-backdrop { position: absolute; inset: 0; z-index: var(--z-local-background); width: 100%; height: 100%; pointer-events: none; }
 /* While the pane is resized the empty session's picture keeps its last frame until the size settles,
    laid as the paint lays the picture (coverFit: across the middle, from the top), so it crops and
    grows rather than squeezing. The chat's is softened enough to simply stretch. */
@@ -42,9 +42,9 @@
    z-index 1 puts it under `.composer-dock` (2) and level with the transcript's fade band, which is
    the whole point: the highlight passes UNDER the prompter the way the transcript does. Above it,
    the blurred band would wash across the card — the bug `prompter-fade-live.mjs` exists to catch. */
-.session-drop { position: absolute; inset: 6px; z-index: 1; pointer-events: none;
+.session-drop { position: absolute; inset: 6px; z-index: var(--z-local-overlay); pointer-events: none;
   border-radius: calc(var(--r-float) + 4px); corner-shape: squircle;
-  box-shadow: inset 0 0 0 1.5px var(--rl-accent), inset 0 0 36px -6px var(--rl-accent);
+  box-shadow: var(--shadow-selection-thin), var(--shadow-session-drop-glow);
   animation: rl-fade-in var(--dur-drag) linear; }
 /* The soft half. It used to blur its backdrop as well; it cannot any more, and the reason is the
    pane it is drawn on — a filter over a translucent surface filters the window's own transparency
@@ -73,9 +73,9 @@
    four-way split a flush ring runs straight into its neighbour's and the two read as one target.
    There is no window-wide variant — an agent driving the whole interface is marked by the injected
    frame, in this same window's document. */
-.drive-frame { position: absolute; inset: 6px; z-index: 3; pointer-events: none;
+.drive-frame { position: absolute; inset: 6px; z-index: var(--z-local-floating); pointer-events: none;
   border-radius: calc(var(--r-float) + 4px); corner-shape: squircle;
-  box-shadow: inset 0 0 0 2px var(--rl-accent);
+  box-shadow: var(--shadow-selection-inset);
   animation: rl-fade-in var(--dur-enter) var(--ease-out-strong); }
 /* The soft half, and the only part that moves. Its own element rather than a ::before: the app-wide
    reduced-motion kill is `* { animation: none }` and `*` does not match a pseudo-element, so a glow
@@ -86,7 +86,7 @@
    reader would have to go find. */
 .drive-frame-glow { position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit;
   --pulse-rate: 1800ms;
-  box-shadow: inset 0 0 48px -12px var(--rl-accent);
+  box-shadow: var(--shadow-pane-drop-glow);
   animation: rl-drive-pulse var(--pulse-rate) ease-in-out infinite; }
 /* The SLOW rung of the in-flight ping family, not the 0.9s the `driving` dot takes. The dot is
    seven pixels and this is a whole pane, and the reason that difference decides the rate is already
@@ -133,7 +133,7 @@
    suspended are the only pair in the whole set with no hue available to separate them, so the
    difference has to be a shape. design.md, "readable without color alone". */
 .status-dot[data-status="machine-off"] { background: var(--rl-text-faint); }
-.status-dot[data-status="machine-suspended"] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--rl-text-dim); }
+.status-dot[data-status="machine-suspended"] { background: transparent; box-shadow: var(--shadow-suspended-edge); }
 @keyframes rl-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 
 /* The three states that mean "something is in flight" — a session running, a session waiting on the
@@ -389,7 +389,7 @@ a.msg-chip:hover { background: color-mix(in oklab, var(--accent-tint), var(--rl-
 /* Plan 20: a message another SESSION delivered. An attribution line plus a muted accent ring, so it
    reads as "an agent asked this" rather than as something the user typed. */
 .msg-user-row[data-from] { gap: 3px; }
-.msg-user-row[data-from] .msg-user { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rl-accent) 30%, transparent); }
+.msg-user-row[data-from] .msg-user { box-shadow: var(--shadow-delivered-message-edge); }
 .msg-user-from { font-size: 11px; font-weight: var(--fw-medium); color: var(--rl-text-faint); padding-right: 2px; }
 /* Another teammate's message: on the agents' side, as prose, under a head with its icon and name. Its
    time is the person's message's, shown to the pointer at the row's own edge. */
@@ -461,8 +461,8 @@ a.msg-chip:hover { background: color-mix(in oklab, var(--accent-tint), var(--rl-
    The same raised-surface language as `.menu` and `.mention-picker`: this is one more floating
    surface over the transcript, and a bar that invented its own fill and shadow would read as a
    different kind of object than the pickers the prompter already opens. */
-.selection-bar { position: absolute; z-index: 100; display: flex; align-items: center; gap: 2px; padding: 3px;
-  background: var(--surface); border-radius: var(--r-panel); corner-shape: squircle; box-shadow: var(--shadow-raised);
+.selection-bar { position: absolute; z-index: var(--z-popover); display: flex; align-items: center; gap: 2px; padding: 3px;
+  background: var(--surface); border-radius: var(--r-panel); corner-shape: squircle; box-shadow: var(--shadow-float);
   /* The bar sits over text the user is mid-gesture on. Without this, the drag that made the
      selection can continue INTO the bar and select its labels — and on the release the selection the
      bar exists to act on is gone. */
@@ -510,7 +510,7 @@ a.msg-chip:hover { background: color-mix(in oklab, var(--accent-tint), var(--rl-
 .msg-source-mark img { width: 100%; height: 100%; object-fit: cover; }
 .msg-sources-more { width: auto; padding: 0 5px; font-weight: inherit; font-variant-numeric: tabular-nums; }
 .msg-source-mark::after { content: ""; position: absolute; inset: 0; border-radius: inherit;
-  box-shadow: inset 0 0 0 1px var(--rl-line-strong); pointer-events: none; }
+  box-shadow: var(--shadow-edge-inset-strong); pointer-events: none; }
 /* An inline marker on a link the agent actually fetched. It sits on the same numbering as the list
    above, so [2] in a sentence and 2 in the disclosure are one page. */
 .md-cite { margin-left: 1px; padding: 0 3px; border-radius: var(--r-chip); vertical-align: super;
@@ -563,14 +563,14 @@ button.md-path { font: 12px var(--font-mono); padding: 1px 4px; border-radius: v
 .md .md-path { text-decoration: none;
   transition: color var(--dur-hover) ease; }
 .md .md-path:hover { color: var(--rl-accent); text-decoration: none; }
-.md .md-path:focus-visible { outline: 2px solid color-mix(in srgb, var(--rl-accent) 55%, transparent); outline-offset: 1px; }
+.md .md-path:focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
 /* A file in the session's checkout, named in the prose (file-links.ts): Codex's file reference — the
    file type's mark, then the path and the line — and otherwise a link like any other here: the
    accent and the label weight, no box, the underline on hover. Inline, so a long path wraps with the
    sentence; the mark sits on the text's x-height rather than its baseline. */
 .md .md-file { color: var(--rl-accent); font-weight: var(--fw-label); border-radius: var(--r-chip); }
 .md .md-file:hover .md-file-name { text-decoration: underline; text-underline-offset: 2px; }
-.md .md-file:focus-visible { outline: 2px solid color-mix(in srgb, var(--rl-accent) 55%, transparent); outline-offset: 1px; }
+.md .md-file:focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
 .md-file-mark { display: inline-block; margin-right: 4px; vertical-align: -2px; }
 .md pre { margin: 6px 0 8px; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--stripe); overflow-x: auto; }
 .md pre code { padding: 0; background: none; }
@@ -809,7 +809,7 @@ button.md-path { font: 12px var(--font-mono); padding: 1px 4px; border-radius: v
   transition: box-shadow var(--dur-slow) ease; }
 .subagent-summary { display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; padding: 10px 12px 11px; text-align: left;
   border: none; border-radius: var(--r-squircle-card); background: transparent; color: inherit; font: inherit; }
-.subagent-summary:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--rl-accent); }
+.subagent-summary:focus-visible { outline: none; box-shadow: var(--ring-focus); }
 /* Asked for from a transcript line: lit long enough to be found, then let go. */
 .subagent-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .subagent-caret { flex: none; display: inline-flex; margin-left: -2px; color: var(--ink-3); }
@@ -852,18 +852,18 @@ button.md-path { font: 12px var(--font-mono); padding: 1px 4px; border-radius: v
 /* A model to build with: a toggle, and on is the accent's tint — a selection, which is what the
    accent is for — the same one appearance whichever chip it is. */
 .subagents-pick { display: inline-flex; align-items: center; gap: 6px; height: 26px; max-width: 100%; padding: 0 9px; border: none;
-  border-radius: var(--r-chip); background: transparent; box-shadow: inset 0 0 0 var(--hairline-w) var(--line-strong);
+  border-radius: var(--r-chip); background: transparent; box-shadow: var(--shadow-hairline-inset-strong);
   font-size: 12px; font-weight: var(--fw-medium); color: var(--ink-2);
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
 .subagents-pick:hover:not(:disabled) { background: var(--rl-hover); color: var(--ink); transition: none; }
-.subagents-pick[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-ink); box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--rl-accent) 45%, transparent); }
+.subagents-pick[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-ink); box-shadow: var(--shadow-decision-edge); }
 .subagents-pick > svg { flex: none; }
 .subagents-pick-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .subagents-pick-own { flex: none; color: var(--ink-3); }
 .subagents-pick[aria-pressed="true"] .subagents-pick-own { color: inherit; opacity: .75; }
 .subagents-more { box-shadow: none; color: var(--ink-3); }
 .subagents-compose { position: relative; display: flex; flex-direction: column; border-radius: var(--r-squircle); corner-shape: squircle; background: var(--surface); }
-.subagents-compose:focus-within { box-shadow: 0 0 0 1px var(--line-strong); }
+.subagents-compose:focus-within { box-shadow: var(--shadow-group-focus-edge); }
 .subagents-work { display: block; width: 100%; min-height: 64px; max-height: 220px; field-sizing: content; padding: 13px 16px 6px; border: none; outline: none; resize: none;
   background: transparent; font: inherit; font-size: 14px; line-height: 20px; color: var(--ink); caret-color: var(--caret); }
 .subagents-work::placeholder { color: var(--ink-3); }
@@ -872,7 +872,7 @@ button.md-path { font: 12px var(--font-mono); padding: 1px 4px; border-radius: v
 .subagents-task-who { display: inline-flex; align-items: center; gap: 6px; max-width: 160px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--ink-2); }
 .subagents-task-who > svg { flex: none; }
 .subagents-task input { min-width: 0; height: 28px; padding: 0 9px; border: none; border-radius: var(--r-ctl); background: var(--field); color: var(--ink); font: inherit; font-size: 13px; outline: none; }
-.subagents-task input:focus { box-shadow: var(--focus-ring-field); }
+.subagents-task input:focus { box-shadow: var(--ring-focus); }
 .subagents-task input::placeholder { color: var(--ink-3); }
 .subagents-compose-foot { display: flex; align-items: center; gap: 8px; padding: 4px 8px 8px 12px; }
 .subagents-split[aria-pressed="true"] { background: var(--rl-active); color: var(--ink); }
@@ -905,7 +905,7 @@ button.md-path { font: 12px var(--font-mono); padding: 1px 4px; border-radius: v
   border-radius: var(--r-ctl); background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; transition: background-color var(--dur-hover) ease; }
 .subagent-switch-tab:hover { background: var(--rl-hover); color: var(--ink); transition: none; }
 .subagent-switch-tab[aria-selected="true"] { background: var(--rl-active); color: var(--ink); transition: none; }
-.subagent-switch-tab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--rl-accent); }
+.subagent-switch-tab:focus-visible { outline: none; box-shadow: var(--ring-focus); }
 .subagent-switch-tab > svg, .subagent-switch-mark { flex: none; display: inline-flex; color: var(--ink-3); }
 .subagent-switch-tab[data-state="failed"] .subagent-switch-mark, .subagent-switch-tab[data-state="timeout"] .subagent-switch-mark { color: var(--rl-danger); }
 .subagent-switch-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -948,7 +948,7 @@ button.md-path { font: 12px var(--font-mono); padding: 1px 4px; border-radius: v
 .subagent-view-result-toggle { display: flex; align-items: center; gap: 6px; width: calc(100% + 8px); min-width: 0; margin: -11px 0 -11px -8px; padding: 11px 10px 11px 8px;
   border: none; border-radius: var(--r-ctl); background: transparent; color: inherit; font: inherit; text-align: left; }
 /* Inset, so the ring stays inside the card's curve and clear of the report's first line. */
-.subagent-view-result-toggle:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--rl-accent); }
+.subagent-view-result-toggle:focus-visible { outline: none; box-shadow: var(--ring-focus); }
 .subagent-view-result-toggle > svg { flex: none; color: var(--ink-3); }
 .subagent-view-result[data-error] .subagent-view-result-toggle > svg:first-child { color: var(--rl-danger); }
 .subagent-view-result-name { flex: none; }
@@ -989,7 +989,7 @@ button.md-path { font: 12px var(--font-mono); padding: 1px 4px; border-radius: v
   font: inherit; font-size: 13px; line-height: 16px; white-space: nowrap; }
 /* The hover is the ladder's own step laid over the object's fill, which holds on both faces. */
 button.subagent-brief-chip:hover { background-image: linear-gradient(var(--rl-hover), var(--rl-hover)); }
-button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-object-shadow), 0 0 0 2px var(--rl-accent); }
+button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-object-shadow), var(--ring-focus); }
 .subagent-brief-chip > .file-mark { flex: none; }
 .subagent-brief-chip-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: var(--fw-label); }
 .subagent-brief-chip-path { display: flex; align-items: baseline; min-width: 0; }
@@ -1017,7 +1017,7 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .subagent-view-actions .btn-quiet { display: inline-flex; align-items: center; gap: 5px; }
 .subagent-view-open { margin-left: auto; margin-right: -7px; }
 .subagent-view-compose { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: var(--r-squircle); corner-shape: squircle; background: var(--surface); }
-.subagent-view-compose:focus-within { box-shadow: 0 0 0 1px var(--line-strong); }
+.subagent-view-compose:focus-within { box-shadow: var(--shadow-group-focus-edge); }
 .subagent-view-compose input { flex: 1 1 auto; min-width: 0; height: 32px; padding: 0; border: none; outline: none; background: transparent; color: var(--ink); font: inherit; font-size: 14px; }
 .subagent-view-compose input::placeholder { color: var(--ink-3); }
 
@@ -1108,7 +1108,7 @@ button.edit-file:hover { background: var(--rl-hover); }
   color: var(--rl-text-dim); font-variant-numeric: tabular-nums;
   animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
 .new-msgs-pill { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 12px;
-  background: var(--rl-accent-fill); color: var(--rl-accent-contrast); box-shadow: var(--rl-shadow); }
+  background: var(--rl-accent-fill); color: var(--rl-accent-contrast); box-shadow: var(--shadow-control-fill); }
 
 /* ── The scroll track (ScrollTrack.tsx) ───────────────────────────────────
    A tick down the log's left edge for each prompt, Codex's. It is an overlay in `.transcript-wrap`,
@@ -1124,7 +1124,7 @@ button.edit-file:hover { background: var(--rl-hover); }
    turn the reader SAVED is the one colour the track holds: the accent, the reader's own mark, as a
    selection is — a step under it at rest, so it reads beside the lit tick rather than over it. */
 .scroll-track { --track-x: clamp(3px, (100cqw - var(--prompter-w)) / 2 - 40px, 14px); --tick: var(--mark-strong);
-  position: absolute; z-index: 3; left: 0; top: var(--fade-top-h); bottom: var(--fade-top-h);
+  position: absolute; z-index: var(--z-local-floating); left: 0; top: var(--fade-top-h); bottom: var(--fade-top-h);
   width: calc(var(--track-x) + 13px); pointer-events: none; }
 /* A rung heavier on the light face, for the divider's reason: black on near-white loses more of
    itself than white on near-black. On `--mark-strong` a resting tick measured 1.16:1 on the light
@@ -1151,14 +1151,14 @@ button.edit-file:hover { background: var(--rl-hover); }
 /* The ring goes round the line it lights, not round the cell — a cell is as tall as the gap to its
    neighbours, and a ring that size would outline a stretch of the pane edge rather than a tick. */
 .track-tick:focus-visible { outline: none; }
-.track-tick:focus-visible .track-line { outline: 2px solid var(--rl-accent); outline-offset: 2px; }
+.track-tick:focus-visible .track-line { outline: var(--outline-focus); outline-offset: 2px; }
 /* What a tick says: a raised card like a menu, beside the lens and centred on its tick (placed in
    JS, which alone knows the card's height). It is the tooltip's timing and the tooltip's motion — a
    fade with a two-pixel travel out of the track, a shorter fade back. It takes the pointer only while
    it is up, for its bookmark, and a pointer that crosses to it from the track keeps it up. */
-.track-card { position: absolute; z-index: 1; left: calc(var(--track-x) + 30px); top: 0; width: min(300px, 100cqw - var(--track-x) - 42px);
+.track-card { position: absolute; z-index: var(--z-local-overlay); left: calc(var(--track-x) + 30px); top: 0; width: min(300px, 100cqw - var(--track-x) - 42px);
   display: flex; flex-direction: column; gap: 4px; padding: 10px 12px;
-  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); box-shadow: var(--shadow-raised);
+  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); box-shadow: var(--shadow-float);
   pointer-events: none; opacity: 0; visibility: hidden; translate: -2px 0;
   transition: opacity var(--dur-press) var(--ease-fade), visibility 0s linear var(--dur-press); }
 .track-card[data-open] { opacity: 1; visibility: visible; translate: 0 0; pointer-events: auto;
@@ -1556,9 +1556,9 @@ button.edit-file:hover { background: var(--rl-hover); }
 .todo-list { display: flex; flex-direction: column; gap: 3px; margin: 2px 0 0; padding: 0; list-style: none; }
 .todo-list li { display: flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 1.5; color: var(--rl-text-dim); }
 .todo-dot { flex: none; display: grid; place-items: center; width: 13px; height: 13px; border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px var(--mark-strong); color: var(--rl-accent-contrast); transform: translateY(2px); }
+  box-shadow: var(--shadow-selected-edge); color: var(--rl-accent-contrast); transform: translateY(2px); }
 .todo-list li[data-status="in_progress"] { color: var(--rl-text-bright); }
-.todo-list li[data-status="in_progress"] .todo-dot { box-shadow: inset 0 0 0 1.5px var(--rl-accent); background:
+.todo-list li[data-status="in_progress"] .todo-dot { box-shadow: var(--shadow-selection-thin); background:
   radial-gradient(circle, var(--rl-accent) 0 3.5px, transparent 3.5px); }
 .todo-list li[data-status="completed"] { color: var(--rl-text-faint); }
 /* Struck through, not hidden: the plan's history is the point — what the agent decided to do and in
@@ -1613,7 +1613,7 @@ button.edit-file:hover { background: var(--rl-hover); }
    The ground is the ink's tint, as code's is, and the rail runs inside the rounded box rather than
    squaring off one side of it. Under `.md` so it outranks the plain quote it is drawn from. */
 .md .md-callout { margin: 8px 0; padding: 10px 14px 10px 16px; border-left: 0; border-radius: var(--r-panel);
-  background: var(--stripe); box-shadow: inset 2px 0 0 var(--callout-rail, var(--rl-line-strong)); color: var(--rl-text-dim); }
+  background: var(--stripe); box-shadow: var(--shadow-callout-rail); color: var(--rl-text-dim); }
 .md-callout > :last-child { margin-bottom: 0; }
 .md-callout-head { margin-bottom: 3px; font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-dim); }
 .md-callout[data-kind="tip"] { --callout-rail: var(--green); } .md-callout[data-kind="tip"] .md-callout-head { color: var(--rl-success); }
@@ -1623,7 +1623,7 @@ button.edit-file:hover { background: var(--rl-hover); }
 /* GFM task lists. The bullet is dropped for the checkbox — two markers on one row is one too many. */
 .md li:has(> input[type="checkbox"]) { list-style: none; margin-left: -20px; }
 .md input[type="checkbox"] { appearance: none; width: 12px; height: 12px; margin-right: 7px; border-radius: 3px; vertical-align: -1px;
-  box-shadow: inset 0 0 0 1.5px var(--rl-line-strong); }
+  box-shadow: var(--shadow-edge-strong); }
 .md input[type="checkbox"]:checked { background: var(--rl-accent-fill) no-repeat center /8px 8px
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E");
   box-shadow: none; }
@@ -1798,7 +1798,7 @@ button.edit-file:hover { background: var(--rl-hover); }
 /* A long list's filter, and the file field's search: the field fill, the accent ring on focus. */
 .question-filter { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: var(--r-ctl); corner-shape: squircle;
   background: var(--field); color: var(--ink-3); }
-.question-filter:focus-within { box-shadow: var(--focus-ring-field); }
+.question-filter:focus-within { box-shadow: var(--ring-focus); }
 .question-filter input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 13px; color: var(--ink); }
 .question-filter input::placeholder { color: var(--ink-3); }
 
@@ -1814,7 +1814,7 @@ button.edit-file:hover { background: var(--rl-hover); }
 .question-tile[data-picked] { color: var(--ink); }
 .question-tile-pic { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden;
   border-radius: calc(var(--r-panel) - 6px); background: var(--inset); color: var(--ink-3); }
-.question-tile-pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 var(--hairline-w) var(--line-strong); pointer-events: none; }
+.question-tile-pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--shadow-hairline-inset-strong); pointer-events: none; }
 .question-tile-pic img { width: 100%; height: 100%; object-fit: cover; }
 .question-tile-label { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 2px; }
 .question-tile-label .question-num { align-self: center; }
@@ -1823,7 +1823,7 @@ button.edit-file:hover { background: var(--rl-hover); }
 
 /* A typed answer: the field fill, and a padlock for a secret — whose destination is said under it. */
 .question-text { display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: var(--r-ctl); corner-shape: squircle; background: var(--field); color: var(--ink-3); }
-.question-text:focus-within { box-shadow: var(--focus-ring-field); }
+.question-text:focus-within { box-shadow: var(--ring-focus); }
 .question-text-input { flex: 1; min-width: 0; height: 34px; padding: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 14px; color: var(--ink); color-scheme: inherit; }
 textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; resize: vertical; line-height: 20px; }
 .question-text-input::placeholder { color: var(--ink-3); }
@@ -1844,7 +1844,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .question-model-row .question-num { align-self: center; }
 .question-model-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 60%; height: 28px; padding: 0 8px 0 9px;
   border-radius: var(--r-chip); corner-shape: squircle; background: transparent; color: var(--ink);
-  box-shadow: inset 0 0 0 var(--hairline-w) var(--line-strong);
+  box-shadow: var(--shadow-hairline-inset-strong);
   font-size: 13px; font-weight: var(--fw-medium);
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
 .question-model-row[data-solo] .question-model-chip { max-width: 100%; }

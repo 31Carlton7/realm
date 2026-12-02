@@ -1,0 +1,132 @@
+:root {
+  --shadow-float: 0 0 0 0.5px rgb(0 0 0 / 0.5),
+    0 10px 30px -12px rgb(0 0 0 / 0.3);
+  --shadow-sheet: 0 0 0 0.5px rgb(0 0 0 / 0.5),
+    0 24px 60px -20px rgb(0 0 0 / 0.4);
+  --shadow-frame: inset 0 1px 0 rgb(255 255 255 / 0.05),
+    0 0 0 0.5px rgb(0 0 0 / 0.45),
+    0 0 3px rgb(0 0 0 / 0.18),
+    0 0 22px -6px rgb(0 0 0 / 0.55);
+  --shadow-raised: inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 0 0 0.5px rgb(0 0 0 / 0.45),
+    0 6px 18px -8px rgb(0 0 0 / 0.5);
+  --shadow-tab: inset 0 1px 0 rgb(255 255 255 / 0.08),
+    inset 0 -1px 0 rgb(0 0 0 / 0.25),
+    0 0 0 0.5px rgb(0 0 0 / 0.4),
+    0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.09),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.035),
+    0 0 0 0.5px rgb(0 0 0 / 0.32),
+    0 1px 1.5px rgb(0 0 0 / 0.22);
+  --shadow-control-fill: inset 0 0.5px 0 rgb(255 255 255 / 0.2),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.06),
+    0 0 0 0.5px rgb(0 0 0 / 0.3),
+    0 1px 1.5px rgb(0 0 0 / 0.22);
+  --tx-face: linear-gradient(rgb(255 255 255 / 0.025), rgb(255 255 255 / 0.025)), rgb(22 23 25 / 0.96);
+  --tx-blur: blur(28px) saturate(1.6);
+  --tx-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.13), inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
+  --focus-width: 2px;
+  --ring-focus: 0 0 0 var(--focus-width) var(--accent);
+  --outline-focus: var(--focus-width) solid var(--accent);
+
+  /* Compatibility names for one release. */
+  --shadow-overlay: var(--shadow-float);
+  --shadow-sm: var(--shadow-control);
+  --shadow-md: var(--shadow-raised);
+  --shadow-lg: var(--shadow-float);
+  --shadow-xl: var(--shadow-sheet);
+  --shadow-2xl: var(--shadow-sheet);
+  --shadow-pill: var(--shadow-control);
+  --object-lift: var(--shadow-raised);
+
+  /* Edges, selection and drag indicators. */
+  --shadow-app-icon-edge: 0 0 0 1px oklch(0 0 0 / 0.08);
+  --shadow-badge-cutout: 0 0 0 2px var(--rl-frame);
+  --shadow-button-edge: 0 0 0 var(--hairline-w) var(--btn-ring);
+  --shadow-card-focus-edge: 0 0 0 var(--hairline-w) var(--line-strong);
+  --shadow-charge-clear: 0 0 0 0 oklch(from var(--rl-accent) l c h / 0);
+  --shadow-charge-glow: 0 0 14px 1px oklch(from var(--rl-accent) calc(l + .1) c h / .45);
+  --shadow-chart-cell-seams: calc(-1 * var(--hairline-w)) 0 0 var(--rl-line), 0 calc(-1 * var(--hairline-w)) 0 var(--rl-line);
+  --shadow-decision-edge: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--rl-accent) 45%, transparent);
+  --shadow-delivered-message-edge: inset 0 0 0 1px color-mix(in srgb, var(--rl-accent) 30%, transparent);
+  --shadow-diff-added: inset 2px 0 0 var(--green);
+  --shadow-diff-removed: inset 2px 0 0 var(--red);
+  --shadow-drop-bottom: inset 0 -2px 0 var(--rl-accent);
+  --shadow-drop-left: inset 2px 0 0 var(--rl-accent);
+  --shadow-drop-right: inset -2px 0 0 var(--rl-accent);
+  --shadow-drop-top: inset 0 2px 0 var(--rl-accent);
+  --shadow-edge-inset-strong: inset 0 0 0 1px var(--rl-line-strong);
+  --shadow-edge-strong: inset 0 0 0 1.5px var(--rl-line-strong);
+  --shadow-group-focus-edge: 0 0 0 1px var(--line-strong);
+  --shadow-hairline-inset-strong: inset 0 0 0 var(--hairline-w) var(--rl-line-strong);
+  --shadow-hairline-inset: inset 0 0 0 var(--hairline-w) var(--rl-line);
+  --shadow-ignored-attachment-edge: 0 0 0 var(--hairline-w) var(--orange);
+  --shadow-knob-edge: 0 0 0 var(--hairline-w) #00000014;
+  --shadow-knob: 0 1px 2px #0000003d;
+  --shadow-pane-drop-glow: inset 0 0 48px -12px var(--rl-accent);
+  --shadow-pane-highlight: inset 0 0 0 1px color-mix(in oklch, var(--rl-accent) 55%, transparent);
+  --shadow-picture-edge-thick: inset 0 0 0 1px var(--picture-outline);
+  --shadow-picture-edge: inset 0 0 0 var(--hairline-w) var(--picture-outline);
+  --shadow-search-hit: inset 3px 0 0 var(--rl-accent);
+  --shadow-selected-edge: inset 0 0 0 1.5px var(--mark-strong);
+  --shadow-selection-hairline: inset 0 0 0 1px var(--rl-accent);
+  --shadow-selection-inset: inset 0 0 0 2px var(--rl-accent);
+  --shadow-selection-thin: inset 0 0 0 1.5px var(--rl-accent);
+  --shadow-selection: 0 0 0 2px var(--rl-accent);
+  --shadow-session-drop-glow: inset 0 0 36px -6px var(--rl-accent);
+  --shadow-sidebar-seam: calc(-1 * var(--seam-w)) 0 calc(var(--seam-w) / 2) calc(var(--seam-w) / -2) var(--seam-shade);
+  --shadow-today: 0 0 0 1px var(--rl-text-dim);
+  --shadow-window-edge-hover: 0 0 0 var(--hairline-w) var(--window-ring-hover);
+  --shadow-window-edge: 0 0 0 var(--hairline-w) var(--window-ring);
+}
+
+:root[data-mode="light"] {
+  --shadow-float: 0 0 0 0.5px rgb(0 0 0 / 0.08),
+    0 10px 30px -12px rgb(0 0 0 / 0.14);
+  --shadow-sheet: 0 0 0 0.5px rgb(0 0 0 / 0.08),
+    0 24px 60px -20px rgb(0 0 0 / 0.18);
+  --shadow-frame: 0 0 0 0.5px rgb(0 0 0 / 0.05),
+    0 0 2px rgb(0 0 0 / 0.05),
+    0 0 18px -6px rgb(0 0 0 / 0.16);
+  --shadow-raised: 0 0 0 0.5px rgb(0 0 0 / 0.07),
+    0 1px 2px rgb(0 0 0 / 0.04),
+    0 6px 16px -8px rgb(0 0 0 / 0.10);
+  --shadow-tab: inset 0 1px 0 rgb(255 255 255 / 0.9),
+    inset 0 -1px 0 rgb(0 0 0 / 0.035),
+    0 0 0 0.5px rgb(0 0 0 / 0.08),
+    0 1px 2px rgb(0 0 0 / 0.06);
+  --shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.7),
+    inset 0 0 0 0.5px rgb(0 0 0 / 0.035),
+    0 0 0 0.5px rgb(0 0 0 / 0.06),
+    0 1px 1.5px rgb(0 0 0 / 0.05);
+  --shadow-control-fill: inset 0 0.5px 0 rgb(255 255 255 / 0.22),
+    inset 0 0 0 0.5px rgb(0 0 0 / 0.08),
+    0 1px 1.5px rgb(0 0 0 / 0.08);
+  --tx-face: linear-gradient(rgb(26 28 31 / 0.02), rgb(26 28 31 / 0.02)), rgb(255 255 255 / 0.96);
+  --tx-blur: blur(28px) saturate(1.8);
+  --tx-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.9), inset 0 0 0 0.5px rgb(0 0 0 / 0.07);
+}
+
+:root[data-surface="quick-chat"] {
+  --shadow-quick-chat-panel: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--panel-shine), var(--prompter-lift);
+}
+
+.ch-mention, .ch-mention-stale, .ch-element, .ch-slash {
+  --shadow-inline-chip: var(--chip-dx) 0 0 var(--chip-spread) var(--chip-fill);
+}
+
+.md-callout {
+  --shadow-callout-rail: inset 2px 0 0 var(--callout-rail, var(--rl-line-strong));
+}
+
+.mp-track {
+  --shadow-effort-heat: 0 0 calc(12px * var(--heat)) calc(2px * var(--heat)) oklch(from var(--rl-accent) calc(l + .12) calc(c * .8) calc(h - 6) / calc(.65 * var(--heat)));
+}
+
+:root, .terminal-host {
+  --shadow-caret: inset 0 0 0 1px var(--caret);
+}
+
+.status-dot {
+  --shadow-suspended-edge: inset 0 0 0 1.5px var(--rl-text-dim);
+}

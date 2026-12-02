@@ -9,10 +9,10 @@
    the window. It arrives on a fade with a two-pixel travel out of its control, leaves on a shorter fade
    with none, and appears outright for the next control within the grace period. A chord in its title
    reads as a KEY, as a menu's does. It never takes the pointer. */
-.tooltip { position: fixed; z-index: 120; left: 0; top: 0; display: flex; align-items: center; gap: 6px;
+.tooltip { position: fixed; z-index: var(--z-tooltip); left: 0; top: 0; display: flex; align-items: center; gap: 6px;
   max-width: 280px; padding: 4px 8px; pointer-events: none;
   border-radius: var(--r-chip); background: var(--tooltip-bg); color: var(--tooltip-fg);
-  box-shadow: 0 0 0 var(--hairline-w) var(--tooltip-border), var(--shadow-card-lift);
+  box-shadow: var(--shadow-float);
   font: var(--fw-medium) 12px/16px var(--font-ui); text-wrap: pretty; overflow-wrap: anywhere;
   opacity: 0; visibility: hidden; translate: 0 -2px;
   transition: opacity var(--dur-press) var(--ease-fade), visibility 0s linear var(--dur-press); }
@@ -35,7 +35,7 @@
    get out, on the same dark skin, and is gone for the frames a capture of the window takes, as the
    outline is. Over everything it can point at, the tooltip included, and under only the drawn caret,
    which sits over every layer there is (caret.ts). */
-.app-picker { position: fixed; inset: 0; z-index: 125; pointer-events: none; }
+.app-picker { position: fixed; inset: 0; z-index: var(--z-app-picker); pointer-events: none; }
 .app-picker-box { position: absolute; left: 0; top: 0; box-sizing: border-box; opacity: 0;
   border: 1.5px solid var(--rl-accent); background: color-mix(in srgb, var(--rl-accent) 12%, transparent);
   transition: transform var(--dur-press) var(--ease-out-strong), width var(--dur-press) var(--ease-out-strong),
@@ -43,7 +43,7 @@
     opacity var(--dur-press) var(--ease-fade), background-color var(--dur-press) var(--ease-fade); }
 .app-picker-label { position: absolute; left: 0; top: 0; display: flex; gap: 6px; height: 20px; padding: 0 7px;
   border-radius: calc(var(--r-chip) - 4px); background: var(--tooltip-bg); color: var(--tooltip-fg);
-  box-shadow: 0 0 0 var(--hairline-w) var(--tooltip-border), var(--shadow-card-lift);
+  box-shadow: var(--shadow-float);
   font: var(--fw-strong) 11px/20px var(--font-ui); white-space: nowrap; opacity: 0;
   transition: transform var(--dur-press) var(--ease-out-strong), opacity var(--dur-press) var(--ease-fade); }
 .app-picker-component { font-weight: var(--fw-medium); color: var(--tooltip-muted); }
@@ -52,9 +52,9 @@
 /* The pick answered: a beat of deeper fill, then the fade — the web picker's confirmation. */
 .app-picker .app-picker-box[data-picked] { opacity: 0; background-color: color-mix(in srgb, var(--rl-accent) 26%, transparent);
   transition: background-color var(--dur-drag) var(--ease-fade), opacity var(--dur-swap) var(--ease-fade) var(--dur-drag); }
-.app-picker-hint { position: fixed; z-index: 125; top: 48px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 6px;
+.app-picker-hint { position: fixed; z-index: var(--z-app-picker); top: 48px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 6px;
   height: 28px; padding: 0 12px 0 10px; border-radius: var(--r-pill); pointer-events: none;
-  background: var(--tooltip-bg); color: var(--tooltip-fg); box-shadow: 0 0 0 var(--hairline-w) var(--tooltip-border), var(--shadow-card-lift);
+  background: var(--tooltip-bg); color: var(--tooltip-fg); box-shadow: var(--shadow-float);
   font: var(--fw-medium) 12px/16px var(--font-ui); white-space: nowrap;
   animation: rl-app-pick-hint var(--dur-slow) var(--spring-smooth) both; }
 .app-picker-sep { color: var(--tooltip-muted); }
@@ -77,19 +77,18 @@
    hidden, each a step narrower and a peek higher — and fanned out under the pointer so each can be
    read whole. Position, scale and height are the component's numbers; this only says how they move.
    The custom properties are written per toast, inline; the values here are only their defaults. */
-.toasts { position: fixed; z-index: 90; pointer-events: none; }
+.toasts { position: fixed; z-index: var(--z-toast); pointer-events: none; }
 /* Fanned out, the whole stack is one target, gaps included: moving between two toasts must not
    collapse it under the pointer. */
 .toasts[data-expanded] { pointer-events: auto; }
 .toast { position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden; pointer-events: auto;
   --toast-y: 0px; --toast-scale: 1; --toast-h: auto; --toast-life: 6000ms; --toast-tone: var(--rl-accent);
   height: var(--toast-h); transform: translateY(var(--toast-y)) scale(var(--toast-scale)); transform-origin: 50% 0;
-  border-radius: var(--r-panel); background: var(--surface); color: var(--rl-text-bright); box-shadow: var(--shadow-card);
+  border-radius: var(--r-panel); background: var(--surface); color: var(--rl-text-bright); box-shadow: var(--shadow-float);
   transition: transform var(--dur-move) var(--spring-smooth), height var(--dur-base) var(--ease-out-strong);
   animation: rl-toast-rise var(--dur-slow) var(--spring-smooth); }
 /* The front one floats on the raised stack, as a menu does. The ones tucked behind it take the card's:
    three toasts each casting the raised stack's widest layer pooled into a dark cloud over the corner. */
-.toast[data-front] { box-shadow: var(--shadow-raised); }
 .toast[data-tone="error"] { --toast-tone: var(--rl-danger); }
 .toast[data-tone="warning"] { --toast-tone: var(--rl-warning); }
 .toast[data-tone="success"] { --toast-tone: var(--rl-success); }

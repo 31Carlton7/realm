@@ -39,7 +39,7 @@
 .cp-stale, .cp-blocked { margin: 0; font-size: 12px; color: var(--rl-warning); }
 .sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 /* §3: destructive confirms are the ONE place a red-filled button is allowed. */
-.btn.destructive { --fill: var(--rl-danger-fill); color: var(--rl-danger-contrast); box-shadow: var(--fill-bevel); }
+.btn.destructive { --fill: var(--rl-danger-fill); color: var(--rl-danger-contrast); box-shadow: var(--shadow-control-fill); }
 .btn.destructive:hover:not(:disabled) { --fill: var(--rl-danger-fill-hover); }
 .btn.destructive:is([data-pressed], :active:focus-visible):not(:disabled) { --fill: var(--rl-danger-press); }
 .btn:disabled { opacity: .45; }
@@ -51,7 +51,7 @@
    button on a Mac keeps its bezel and greys its title; here that is the plain button's ring. The faint
    label IS the dimming, so the opacity every other disabled button takes is put back to 1: both at
    once drew "Create" at about 1.5:1 on its sheet, a word that was barely there. */
-.btn.primary:disabled { --fill: var(--rl-raised); color: var(--rl-text-faint); opacity: 1; box-shadow: 0 0 0 var(--hairline-w) var(--btn-ring); }
+.btn.primary:disabled { --fill: var(--rl-raised); color: var(--rl-text-faint); opacity: 1; box-shadow: var(--shadow-button-edge); }
 :root[data-squircle] .btn.primary:disabled:not([aria-busy="true"]) { box-shadow: none; --sq-ring: var(--btn-ring); --sq-ring-w: var(--hairline-w); }
 /* Disabled-because-WORKING is not disabled-because-nothing-to-do. The rule above is for the latter,
    and applied to a busy control it erased the button the user had just pressed — "Generating…" came
@@ -182,7 +182,7 @@
 .activity-filter-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 /* `.chip-filter` rides `.btn-quiet`'s hover/press feel (see the §6 transition lists above); this only
    adds the toggled-on look, echoing `.icon-choice[data-selected]`'s accent-ring treatment. */
-.chip-filter[aria-pressed="true"] { color: var(--rl-accent); background: var(--rl-active); box-shadow: inset 0 0 0 1px var(--rl-accent); }
+.chip-filter[aria-pressed="true"] { color: var(--rl-accent); background: var(--rl-active); box-shadow: var(--shadow-selection-hairline); }
 .activity-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 420px; overflow-y: auto; --fade-h: 24px; --fade-top-h: 24px; }
 /* `.activity-row-main` layers onto `.tool-row` (full-width pressable row, no press-scale — see the §6
    comment above `.tool-row` in the transitions block) with its own column grid. */
@@ -208,7 +208,7 @@
 .settings-tab:hover { color: var(--rl-text-bright); }
 .settings-tab[data-selected] { background: var(--rl-active); color: var(--rl-text-bright); font-weight: var(--fw-label); }
 .settings-tab input { position: absolute; opacity: 0; pointer-events: none; }
-.settings-tab:has(input:focus-visible) { outline: 1.5px solid var(--rl-accent); outline-offset: -1.5px; }
+.settings-tab:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .settings-panel { min-width: 0; }
@@ -263,7 +263,7 @@
 /* Two classes, because `.settings-row` (declared further down) makes every row a flex ROW, and a
    document beside nothing in a flex row sizes to its own content — a 160px column in a 700px card. */
 .settings-row.scope-doc-row { display: block; }
-.scope-doc-row:has(.memory-doc:focus) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rl-accent) 55%, transparent); }
+.scope-doc-row:has(.memory-doc:focus) { box-shadow: var(--ring-focus); }
 .memory-doc-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .memory-doc-head { display: flex; align-items: center; gap: 12px; min-height: 28px; }
 .memory-doc-status { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--rl-text-dim); }
@@ -299,7 +299,7 @@
 .ram-category > details > summary::-webkit-details-marker { display: none; }
 .ram-category > details > summary > .settings-row-name { flex: 1; min-width: 0; }
 .ram-category > details > summary:hover { background: var(--rl-hover); }
-.ram-category > details > summary:focus-visible { outline: 1.5px solid var(--rl-accent); outline-offset: -1.5px; }
+.ram-category > details > summary:focus-visible { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
 .ram-parts { list-style: none; margin: 0; padding: 0 16px 8px 36px; }
 .ram-part { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 8px 0; }
 .ram-part + .ram-part { border-top: var(--hairline-w) solid var(--rl-line); }
@@ -358,8 +358,8 @@
 /* The light face's default palette (Codex's) fills a control with the sheet's own white, so a fill
    alone left these fields invisible until focused. There they take the hairline every other field in
    a light sheet wears. */
-:root[data-mode="light"] .settings-input-label input:not(:focus) { box-shadow: inset 0 0 0 var(--hairline-w) var(--rl-line); }
-.settings-input-label input:focus { box-shadow: 0 0 0 1.5px var(--rl-accent); }
+:root[data-mode="light"] .settings-input-label input:not(:focus) { box-shadow: var(--shadow-hairline-inset); }
+.settings-input-label input:focus { box-shadow: var(--ring-focus); }
 /* 12.5 in the secondary ink. It was 11px in the tertiary one, which measures 3.5:1 on the dark ground
    — under AA for text that size — and a page of it is what read as "small and hard to read". */
 .settings-hint { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--rl-text-dim); }
@@ -382,7 +382,7 @@
 .settings-pack-field input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: squircle;
   border: var(--hairline-w) solid var(--rl-line); background: var(--field); color: var(--rl-text-bright);
   font: inherit; font-size: 13px; }
-.settings-pack-field input:focus { outline: none; border-color: var(--rl-accent); }
+.settings-pack-field input:focus { outline: none; box-shadow: var(--ring-focus); border-color: var(--rl-accent); }
 
 /* ── Who made this ──
    Last thing on the last tab, above the fold of nothing. A rule rather than a surface: Settings is a
@@ -462,7 +462,7 @@
 .settings-row > .settings-text { flex: none; width: min(280px, 45%); height: 28px; padding: 0 9px; font: inherit; font-size: 13px;
   border-radius: var(--r-ctl); corner-shape: squircle; border: var(--hairline-w) solid var(--rl-line); background: var(--field); color: var(--rl-text-bright); }
 .settings-row > .settings-text::placeholder { color: var(--rl-text-faint); }
-.settings-row > .settings-text:focus { outline: none; box-shadow: var(--focus-ring-field); }
+.settings-row > .settings-text:focus { outline: none; box-shadow: var(--ring-focus); }
 .settings-row > .settings-tabs { flex: none; margin: 0; }
 /* A segmented control too wide to stand beside its label goes under it at its own width, never
    stretched: a capped 340px with equal segments drew one control two ways on one page. */
@@ -515,7 +515,7 @@
  */
 .switch {
   appearance: none; flex: none; width: 34px; height: 20px; margin: 0; border-radius: 999px;
-  background: var(--mark); box-shadow: inset 0 0 0 var(--hairline-w) var(--rl-line-strong);
+  background: var(--mark); box-shadow: var(--shadow-hairline-inset-strong);
   position: relative;
   /* Two rungs, because these are two different events: the TRACK's fill is hover feedback and rides
      the hover rung with every other fill in the app, while the knob below is a state change and
@@ -526,7 +526,7 @@
 /* The knob carries its own small lift, which is what stops it reading as a hole in the track. */
 .switch::after {
   content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
-  background: #fff; box-shadow: 0 1px 2px #0000003d;
+  background: #fff; box-shadow: var(--shadow-knob);
   transition: translate var(--dur-press) var(--ease-out-strong);
 }
 .switch:checked { background: var(--rl-accent); box-shadow: none; }
@@ -535,7 +535,7 @@
    the pointer and read as switching itself off. */
 .switch:checked:hover:not(:disabled) { background: oklch(from var(--rl-accent) calc(l + var(--accent-hover-step)) c h); }
 .switch:checked::after { translate: 14px 0; }
-.switch:focus-visible { outline: 1.5px solid var(--rl-accent); outline-offset: 2px; }
+.switch:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
 /* A checked switch keeps the accent at full strength when disabled, so without this a dependent
    toggle reads as live and on. .45 is the disabled opacity every other control here uses. */
 .switch:disabled { opacity: .45; cursor: default; }
@@ -585,7 +585,7 @@
   left: 3px; top: 6.5px; width: 7px; height: 0; rotate: none;
   border-width: 0 0 1.5px 0; opacity: 1; scale: 1; filter: none;
 }
-.checkbox:focus-visible { outline: 1.5px solid var(--rl-accent); outline-offset: 2px; }
+.checkbox:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
 .checkbox:disabled { opacity: .45; cursor: default; }
 /* A checkbox is 15px, well under the 40px a pointer wants. The row it sits in is the real target
    wherever there is one; where the input stands alone, this gives it the reach. */
@@ -718,14 +718,14 @@
 }
 .settings-result-hit > .settings-row-name { flex: 1; min-width: 0; }
 .settings-result-hit:hover { background: var(--rl-hover); }
-.settings-result-hit:focus-visible { outline: 1.5px solid var(--rl-accent); outline-offset: -1.5px; }
+.settings-result-hit:focus-visible { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
 .settings-result-place { flex: none; font-size: 12px; color: var(--rl-text-dim); }
 /* The row a search landed on, for a moment: an accent edge down its inside, the shape the engine
    cards already use to make one row of a meshed list stand out. Not a ring — a ring on a meshed row
    redraws the box the mesh removed and crosses the dividers either side of it. The transition is on
    the resting row so the edge fades as it goes; under reduced motion it simply comes and goes. */
 .settings-page-pane .settings-row, .settings-page-pane .engine-card { transition: box-shadow var(--dur-slow) var(--ease-fade); }
-.settings-page-pane .settings-row[data-found], .settings-page-pane .engine-card[data-found] { box-shadow: inset 3px 0 0 var(--rl-accent); }
+.settings-page-pane .settings-row[data-found], .settings-page-pane .engine-card[data-found] { box-shadow: var(--shadow-search-hit); }
 /* A section a search landed on takes focus so the keyboard carries on from it, and shows none: the
    heading is not a control, and a ring around it would say it was. */
 .settings-page-pane [data-setting][tabindex="-1"]:focus { outline: none; }

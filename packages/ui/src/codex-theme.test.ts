@@ -17,7 +17,6 @@ const CODEX_RESOLVED: Record<string, string> = {
   "--canvas": "#ffffff", // --color-surface (main area)
   "--surface": "#ffffff", // --color-background-composer-surface = elevated-primary-opaque
   "--field": "#ffffff", // --color-background-control-opaque
-  "--stripe-bg": "#fafafa", // --color-surface-canvas
   "--ink": "#1a1c1f", // --app-color-text-foreground
   "--accent": "#3a83f7", // --app-color-border-focus / accent-blue (ChatGPT account blue-400)
   "--accent-ink": "#2c67c5", // --app-color-text-accent (blue-500)

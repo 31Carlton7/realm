@@ -288,7 +288,7 @@ describe("a user's own colours go through the same machinery", () => {
     const v = derived("one", "dark", { bg: "#101014" });
     const base = themeVars("one", "dark");
     for (const token of ["--page", "--canvas", "--surface", "--inset", "--hover", "--hover-2",
-      "--field", "--stripe-bg", "--tooltip-bg", "--tooltip-border", "--chart-surface"]) {
+      "--field", "--tooltip-bg", "--tooltip-border", "--chart-surface"]) {
       expect(v[token], token).not.toBe(base[token]);
     }
     expect(parse(v["--page"]!).l).toBeCloseTo(hexToOklch("#101014").l, 3);
