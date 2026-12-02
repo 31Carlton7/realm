@@ -147,6 +147,9 @@ const settled = (c) => evalIn(c, `Promise.race([
 async function shot(c, name) {
   await settled(c);
   await evalIn(c, `(() => { const r = document.documentElement; r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b"; return true; })()`);
+  // The machine chip reads the real ComputerName ("Name's MacBook Pro"); stills are posted, so drop the owner.
+  await evalIn(c, `(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/^[^\\n]*?[\\u2019']s (.*?Mac)/, "$1"); return true; })()`);
   const file = path.join(OUT_DIR, `${TAG}-${name}.png`);
   const { data } = await c.send("Page.captureScreenshot", { format: "png" });
   fs.writeFileSync(file, Buffer.from(data, "base64"));
