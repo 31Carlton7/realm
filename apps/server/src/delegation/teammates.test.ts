@@ -1,4 +1,4 @@
-import { describe, expect, it, afterEach } from "vitest";
+import { describe, expect, it, afterEach, vi } from "vitest";
 import WebSocket from "ws";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
@@ -10,6 +10,7 @@ import { ProfilesStore } from "../store/profiles";
 import { SpacesStore } from "../store/spaces";
 import { EnvironmentsStore } from "../store/environments";
 import { GoalsStore } from "../store/goals";
+import { CheckpointService } from "../checkpoints/service";
 import { waitFor } from "../test-utils";
 
 /**
@@ -28,7 +29,7 @@ import { waitFor } from "../test-utils";
  */
 
 let app: App;
-afterEach(async () => { await app?.close(); });
+afterEach(async () => { vi.restoreAllMocks(); await app?.close(); });
 
 /** Every message a session's agent is handed, by session — the wire, after Realm has added to it. */
 class WireFake extends FakeAdapter {
@@ -136,6 +137,15 @@ describe("adding a teammate", () => {
     await waitFor(() => app.sessions.get(b.leadId).status === "idle" && app.sessions.events(b.leadId, 0, 500).some((e) => e.event.type === "assistant_text"));
     const recap = (text: string) => sessionEvent("summary", { text, throughSeq: app.sessions.get(b.leadId).lastEventSeq });
     app.sessions.publishServerEvent(b.leadId, recap("You planned the release for Friday."));
+    // The first teammate's report reaches the lead as a turn of its own. Hold that turn at its
+    // checkpoint so the person's next message always arrives while it is on its way.
+    const original = CheckpointService.prototype.captureTurn;
+    let releaseReport!: () => void;
+    const reportHeld = new Promise<void>((resolve) => { releaseReport = resolve; });
+    const checkpoint = vi.spyOn(CheckpointService.prototype, "captureTurn").mockImplementation(async function (this: CheckpointService, sessionId, text, onLog) {
+      if (sessionId === b.leadId) await reportHeld;
+      return original.call(this, sessionId, text, onLog);
+    });
     const handed = async () => {
       const { childId } = await b.call<{ childId: string }>("delegation.addTeammate", { sessionId: b.leadId });
       await waitFor(() => b.fake.wire.some((w) => w.text.startsWith("You are a delegated agent.")));
@@ -145,8 +155,13 @@ describe("adding a teammate", () => {
     };
     expect(await handed()).toContain("Where the session stands: You planned the release for Friday.");
     // The person carries on before the next quiet spell: that recap no longer covers the session.
+    await waitFor(() => checkpoint.mock.calls.some(([sessionId]) => sessionId === b.leadId));
+    // Queued behind the report, the message is not said yet, and the lead still reads idle: wait for
+    // it to reach the transcript, not for the status.
     await app.sessions.send(b.leadId, { text: "Plan the release notes too", attachments: [] });
-    await waitFor(() => app.sessions.get(b.leadId).status === "idle");
+    releaseReport();
+    await waitFor(() => app.sessions.get(b.leadId).status === "idle"
+      && app.sessions.events(b.leadId, 0, 500).some((e) => e.event.type === "user_message" && e.event.payload.text === "Plan the release notes too"));
     b.fake.wire.length = 0;
     expect(await handed()).not.toContain("Where the session stands");
     b.close();
