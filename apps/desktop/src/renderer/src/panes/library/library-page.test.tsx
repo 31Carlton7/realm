@@ -34,8 +34,9 @@ describe("the Library page (Plan 12 W4)", () => {
 
   it("the Skills tab IS the shared grouped panel — same groups, same disclosures, no fork", async () => {
     await mount();
-    expect(screen.getByRole("radio", { name: "Files" })).toBeChecked();
-    fireEvent.click(screen.getByRole("radio", { name: "Skills" }));
+    expect(screen.queryByRole("radio", { name: "Skills" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Library sections" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Skills" }));
     // The shared panel's mandatory disclosure and the scope groups, exactly as the space page shows them.
     expect(await screen.findByText(/isolates this space's Claude sessions/)).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Everywhere" })).getByText("mac")).toBeInTheDocument();

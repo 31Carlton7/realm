@@ -1,5 +1,5 @@
 import { Icon } from "@realm/ui";
-import { useCallback, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useCallback, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { LIBRARY_FILE_KINDS, LIBRARY_PAGE_SIZE, LIBRARY_QUERY_MAX, LIBRARY_SORTS, libraryFilterKey, type LibraryAddResult, type LibraryBrowseEntry, type LibraryBrowseResult, type LibraryFilter, type LibrarySort, type Teammate } from "@realm/contracts";
 import { useApp, type LibraryTab } from "../../state/store";
 import { folderOffer, folderOfferText, nameList, offerCount } from "../../state/library-add";
@@ -62,11 +62,10 @@ function walkGrid(event: KeyboardEvent<HTMLElement>) {
 
 export type LibraryFilesHandle = { drop(files: File[]): void };
 
-export function LibraryFiles({ spaceId, visible, onTab, sectionSwitch, ref }: {
+export function LibraryFiles({ spaceId, visible, onTab, ref }: {
   spaceId: string;
   visible: boolean;
   onTab: (tab: LibraryTab) => void;
-  sectionSwitch: ReactNode;
   ref?: Ref<LibraryFilesHandle>;
 }) {
   const openLibrary = useApp((s) => s.openLibrary);
@@ -100,11 +99,13 @@ export function LibraryFiles({ spaceId, visible, onTab, sectionSwitch, ref }: {
     : EMPTY.counts;
   const [loading, setLoading] = useState(true);
   const waiting = loading || (browse !== null && browse.params !== params);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const [offer, setOffer] = useState<LibraryAddResult["folders"]>([]);
   const [adding, setAdding] = useState(false);
 
+  const filterButton = useRef<HTMLButtonElement>(null);
   const sortButton = useRef<HTMLButtonElement>(null);
   const sectionsButton = useRef<HTMLButtonElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
@@ -269,7 +270,7 @@ export function LibraryFiles({ spaceId, visible, onTab, sectionSwitch, ref }: {
     const key = libraryFilterKey(rowFilter);
     return <button key={key} type="button" className={`sb-row${key === active ? " on" : ""}`}
       aria-pressed={key === active} onClick={() => choose(rowFilter)}>
-      {glyph}<span className="t">{label}</span><span className="n">{counts[key] ?? 0}</span>
+      {glyph}<span className="t">{label}</span>{rowFilter.by !== "recents" && <span className="n">{counts[key] ?? 0}</span>}
     </button>;
   };
 
@@ -285,7 +286,8 @@ export function LibraryFiles({ spaceId, visible, onTab, sectionSwitch, ref }: {
       <PageRail label="Library">
         <div className="library-sidebar">
           <header className="library-sidebar-head">
-            <span className="lib-glyph"><Icon name="libraryBook" size={16} /></span>
+            {/* off-ladder: the Library book is 15px in the approved sidebar tile. */}
+            <span className="lib-glyph"><Icon name="libraryBook" size={15} /></span>
             <h2>Library</h2>
             <button ref={sectionsButton} type="button" className="more" aria-label="Library sections"
               aria-haspopup="menu" aria-expanded={sectionsOpen} onClick={() => setSectionsOpen(!sectionsOpen)}>
@@ -309,7 +311,6 @@ export function LibraryFiles({ spaceId, visible, onTab, sectionSwitch, ref }: {
         <header className="lp-head page-head">
           <div><h1>{title}</h1><div className="lede">{lede}</div></div>
           <div className="end">
-            {sectionSwitch}
             <button type="button" className="library-add" onClick={addFromPicker} disabled={adding} aria-busy={adding || undefined}
               title="Add files from this Mac to the Library. Realm keeps its own copy of each.">
               <Icon name="add" size={16} />Add files
@@ -323,6 +324,10 @@ export function LibraryFiles({ spaceId, visible, onTab, sectionSwitch, ref }: {
                 value={query} onChange={(event) => setQuery(event.target.value)} />
               <kbd className="library-kbd" aria-hidden="true">⌘F</kbd>
             </label>
+            <button ref={filterButton} type="button" className={`search-action${filter.by === "kind" ? " on" : ""}`}
+              aria-label="Filter" title="Filter" aria-haspopup="menu" aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}>
+              <Icon name="filter" size={16} />
+            </button>
             <button ref={sortButton} type="button" className="search-action" aria-label="Sort" title="Sort"
               aria-haspopup="menu" aria-expanded={sortOpen} onClick={() => setSortOpen(!sortOpen)}>
               <Icon name="librarySort" size={16} />
@@ -340,8 +345,18 @@ export function LibraryFiles({ spaceId, visible, onTab, sectionSwitch, ref }: {
             </div>
           </div>
         </div>
-        {sortOpen && <Menu anchorRef={sortButton} label="Sort by" onClose={() => setSortOpen(false)}
-          items={LIBRARY_SORTS.map((order) => ({ label: SORT_LABELS[order], checked: sort === order, onSelect: () => setSort(order) }))} />}
+        {filterOpen && <Menu inApp className="library-search-menu" align="right" anchorRef={filterButton} label="Browse by kind" onClose={() => setFilterOpen(false)}
+          items={[
+            { kind: "header", label: "Browse by kind" },
+            { label: "All kinds", checked: filter.by === "recents", onSelect: () => choose({ by: "recents" }) },
+            ...FILTER_KINDS.map((kind) => ({
+              label: LIBRARY_KINDS[kind].label,
+              checked: filter.by === "kind" && filter.kind === kind,
+              onSelect: () => choose({ by: "kind", kind }),
+            })),
+          ]} />}
+        {sortOpen && <Menu inApp className="library-search-menu" align="right" anchorRef={sortButton} label="Sort by" onClose={() => setSortOpen(false)}
+          items={[{ kind: "header", label: "Sort by" }, ...LIBRARY_SORTS.map((order) => ({ label: SORT_LABELS[order], checked: sort === order, onSelect: () => setSort(order) }))]} />}
         {offer.length > 0 && (
           /* A decision, so it stays until it is answered, where the drop was — never a toast, which
              would leave before the person had read it. Escape leaves the page, and is no answer. */
@@ -367,7 +382,9 @@ export function LibraryFiles({ spaceId, visible, onTab, sectionSwitch, ref }: {
           {[...groups].map(([day, files], index) => (
             <section key={day} aria-label={DAY_LABELS[day] ?? "Files"}>
               <div className={`lib-h${view === "list" && index === 0 ? " cols" : ""}`}>
-                <span className="lbl">{DAY_LABELS[day] ?? "Files"}<span className="n">{day ? days[day] : total}</span></span>
+                {view === "list" && index === 0
+                  ? <span className="lbl">{DAY_LABELS[day] ?? "Files"}<span className="n">{day ? days[day] : total}</span></span>
+                  : <>{DAY_LABELS[day] ?? "Files"}<span className="n">{day ? days[day] : total}</span></>}
                 {view === "list" && index === 0 && <>
                   <span className="c">Space</span><span className="c">Made by</span>
                   <span className={`c r${sort === "modified" ? " on" : ""}`}>Modified{sort === "modified" && <Icon name="arrowDown" size={12} />}</span>

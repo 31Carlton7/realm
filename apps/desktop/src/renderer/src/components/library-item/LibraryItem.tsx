@@ -1,5 +1,5 @@
 import { AGENT_META, artifactTypeOf, documentKindFor, formatUploadSize, type AgentKind, type LibraryBrowseEntry, type LibraryFileKind, type Space, type Teammate } from "@realm/contracts";
-import { Icon, TeammateIcon } from "@realm/ui";
+import { Icon, teammateFill } from "@realm/ui";
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { FileMark } from "../file-icon";
 import { fileDragProps, quickLookOnSpace } from "../file-actions";
@@ -15,7 +15,7 @@ export const LIBRARY_KINDS: Record<LibraryFileKind, { label: string; singular: s
   pdf: { label: "PDFs", singular: "PDF", icon: "libraryPdf" },
   image: { label: "Images", singular: "Image", icon: "image" },
   video: { label: "Videos", singular: "Video", icon: "video" },
-  guide: { label: "Study guides", singular: "Study guide", icon: "cap" },
+  guide: { label: "Study guides", singular: "Study guide", icon: "libraryGuide" },
   web: { label: "Web pages", singular: "Web page", icon: "libraryHtml" },
   folder: { label: "Folders", singular: "Folder", icon: "folder" },
   other: { label: "Other files", singular: "File", icon: "libraryDocument" },
@@ -30,18 +30,27 @@ export function LibrarySpaceTile({ space, thumb = false }: { space: Pick<Space, 
   );
 }
 
+const MAKER_COLORS: Partial<Record<Teammate["icon"]["color"], string>> = {
+  amber: "#e9a23b",
+  graphite: "#8b8f96",
+  teal: "#2aa79b",
+  lime: "#79a72a",
+};
+const MAKER_AGENTS = { claude: "var(--library-claude)", codex: "var(--library-codex)" };
+
 function Maker({ entry, teammate }: { entry: LibraryBrowseEntry; teammate?: Teammate }) {
   const agent = entry.agentKind && Object.hasOwn(AGENT_META, entry.agentKind) ? AGENT_META[entry.agentKind as AgentKind] : null;
-  if (entry.kind !== "output") return <span className="who"><span className="mk person">Y</span><span className="t">You</span></span>;
-  const name = teammate?.name ?? agent?.label ?? "Agent";
-  const color = (entry.agentKind === "claude" ? "var(--claude)" : entry.agentKind === "codex" ? "var(--codex)" : undefined);
+  const maker = entry.kind === "output" ? teammate : undefined;
+  const name = entry.kind !== "output" ? "You" : maker?.name ?? agent?.label ?? "Agent";
+  const color = entry.kind !== "output" ? undefined : maker
+    ? MAKER_COLORS[maker.icon.color] ?? teammateFill(maker.icon.color)
+    : entry.agentKind === "claude" || entry.agentKind === "codex" ? MAKER_AGENTS[entry.agentKind] : undefined;
   return (
     <span className="who">
-      {teammate ? <TeammateIcon icon={teammate.icon} size={16} lead={teammate.lead} /> : (
-        <span className={color ? "mk" : "mk person"} style={{ backgroundColor: color }}>
-          {agent ? <Icon name={agent.icon} size={12} /> : name[0]}
-        </span>
-      )}
+      <span className={color ? "mk" : "mk person"} style={{ backgroundColor: color }} aria-hidden="true">
+        {/* off-ladder: the maker logo fits inside the mockup’s 16px circle. */}
+        {maker?.lead ? "★" : maker ? null : color && agent ? <Icon name={agent.icon} size={11} /> : name[0]}
+      </span>
       <span className="t">{name}</span>
     </span>
   );
@@ -91,30 +100,49 @@ function GuidePreview({ entry, seen }: { entry: LibraryBrowseEntry; seen: boolea
             <span key={index} className={answer.correct ? "ok" : undefined}>{answer.text}</span>
           ))}
         </div>
-      ) : <Icon name="cap" size={20} />}
-      {percent !== null && <div className="bar" role="progressbar" aria-label="Study guide score" aria-valuenow={percent}
-        style={{ "--guide-score": `${percent}%` } as CSSProperties} />}
+      ) : <Icon name="libraryGuide" size={20} />}
+      {(question || percent !== null) && (
+        <div className="bar" role={percent === null ? undefined : "progressbar"} aria-hidden={percent === null || undefined}
+          aria-label={percent === null ? undefined : "Study guide score"} aria-valuenow={percent ?? undefined}
+          style={{ "--library-guide-progress": `${percent ?? 0}%` } as CSSProperties} />
+      )}
     </div>
   );
 }
 
-function Preview({ entry, thumb, sheet }: { entry: LibraryBrowseEntry; thumb: string | null; sheet: boolean }) {
-  if (thumb) return (
-    <div className="pv" style={{ backgroundImage: `url("${thumb}")` }}>
+function WebPreview({ entry, seen }: { entry: LibraryBrowseEntry; seen: boolean }) {
+  const head = useCardPreview(entry.path, "text", seen, entry.ts);
+  const accent = useMemo(() => {
+    if (head?.kind !== "text") return null;
+    const template = document.createElement("template");
+    template.innerHTML = head.text;
+    const color = template.content.querySelector('meta[name="theme-color"]')?.getAttribute("content")?.trim();
+    return color && /^#[\da-f]{6}$/i.test(color) ? color : null;
+  }, [head]);
+  return (
+    <div className="pv pv-html" style={accent ? { "--hero": `linear-gradient(120deg, ${accent}, #3a83f7)` } as CSSProperties : undefined}>
+      <div className="site">
+        <div className="top"><i /><i /><i /></div>
+        <div className="hero"><b /><i /></div>
+        <div className="row"><i /><i /><i /></div>
+      </div>
+    </div>
+  );
+}
+
+function Preview({ entry, thumb, sheet, duration }: { entry: LibraryBrowseEntry; thumb: string | null; sheet: boolean; duration: string | null }) {
+  if (thumb || entry.fileKind === "video") return (
+    <div className="pv" style={thumb ? { backgroundImage: `url("${thumb}")` } : undefined}>
       {entry.fileKind === "video" && <span className="play"><Icon name="play" size={14} /></span>}
+      {duration && <span className="dur">{duration}</span>}
     </div>
   );
   if (sheet) return <div className="pv pv-sheet" />;
   if (entry.fileKind === "pdf") return (
-    <div className="pv pv-pdf"><div className="sheet"><b /><i /><i className="s" /><div className="fig" /><i /><i /><i className="s" /></div></div>
+    <div className="pv pv-pdf"><div className="sheet"><b /><i /><i className="s" /><div className={entry.kind === "output" ? "fig warm" : "fig"} /><i /><i /><i className="s" /></div></div>
   );
   if (entry.fileKind === "document") return (
     <div className="pv pv-doc"><div className="sheet"><b /><i /><i /><i className="s" /><u /><i /><i /><i className="s" /></div></div>
-  );
-  if (entry.fileKind === "web") return (
-    <div className="pv pv-html"><div className="site">
-      <div className="top"><i /><i /><i /></div><div className="hero"><b /><i /></div><div className="row"><i /><i /><i /></div>
-    </div></div>
   );
   return <div className="pv pv-mark"><FileMark path={entry.path} size={32} folder={entry.fileKind === "folder"} /></div>;
 }
@@ -135,10 +163,12 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
   const grid = view === "grid";
   const isPicture = entry.fileKind === "image" || entry.fileKind === "video";
   const isGuide = grid && entry.fileKind === "guide";
-  const seen = useSeen(root, isPicture || isGuide);
+  const isWeb = grid && entry.fileKind === "web";
+  const seen = useSeen(root, isPicture || isGuide || isWeb);
   const thumb = useThumbnail(isPicture ? entry.path : null, grid ? "card" : "tile", seen);
   const kind = LIBRARY_KINDS[entry.fileKind];
   const sheet = documentKindFor(entry.path) === "sheet";
+  const glyph = sheet ? "librarySheet" : kind.icon;
   const label = sheet ? "Spreadsheet" : entry.ext === "md" || entry.ext === "markdown" ? "Markdown"
     : entry.fileKind === "image" || entry.fileKind === "other" ? (entry.ext === "jpg" ? "JPEG" : entry.ext.toUpperCase()) || kind.singular : kind.singular;
   const detail = detailLabel(entry);
@@ -178,15 +208,16 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
       {grid ? (
         <>
           <div className="th">
-            {isGuide ? <GuidePreview entry={entry} seen={seen} /> : <Preview entry={entry} thumb={thumb} sheet={sheet} />}
-            {duration && <span className="dur">{duration}</span>}
+            {isGuide ? <GuidePreview entry={entry} seen={seen} />
+              : isWeb ? <WebPreview entry={entry} seen={seen} />
+              : <Preview entry={entry} thumb={thumb} sheet={sheet} duration={duration} />}
             {unread}
             {space && <LibrarySpaceTile space={space} thumb />}
             {moreButton}
           </div>
           <div className="tx">
             <span className="nm">{entry.name}</span>
-            <span className="meta" title={typeAndDetail}><Icon name={kind.icon} size={12} /><span className="detail-text">{typeAndDetail}</span></span>
+            <span className="meta" title={typeAndDetail}><Icon name={glyph} size={12} /><span className="detail-text">{typeAndDetail}</span></span>
             <div className="ft-line">{maker}{date}</div>
           </div>
         </>
@@ -195,11 +226,12 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
           {unread}
           {thumb ? (
             <span className="ft thumb" style={{ backgroundImage: `url("${thumb}")` }}>
-              {entry.fileKind === "video" && <span className="play"><Icon name="play" size={12} /></span>}
+              {/* off-ladder: the list play mark fits inside its 18px badge. */}
+              {entry.fileKind === "video" && <span className="play"><Icon name="play" size={10} /></span>}
             </span>
           ) : (
             <span className="ft" data-kind={sheet ? "sheet" : entry.fileKind}>
-              {entry.fileKind === "other" ? <FileMark path={entry.path} type={artifactTypeOf(entry.ext)} size={20} /> : <Icon name={kind.icon} size={20} />}
+              {entry.fileKind === "other" && !sheet ? <FileMark path={entry.path} type={artifactTypeOf(entry.ext)} size={20} /> : <Icon name={glyph} size={20} />}
             </span>
           )}
           <div className="txt"><span className="nm">{entry.name}</span>

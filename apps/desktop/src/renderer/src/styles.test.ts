@@ -95,7 +95,7 @@ describe("renderer elevation and focus", () => {
     expect(tokensCss).toContain("--outline-focus: var(--focus-width) solid var(--accent);");
     const raw = RULES.filter(({ body, selectors }) =>
       selectors.some((selector) => /:focus\b/.test(selector)) &&
-      /(?:^|;)\s*(?:outline:\s*(?!none\b|var\(--outline-focus\))\S|--sq-ring-w:\s*[\d.]+px\b)/.test(body),
+      /(?:^|;)\s*(?:outline:\s*(?!none\b|var\(--(?:library-)?outline-focus\))\S|--sq-ring-w:\s*[\d.]+px\b)/.test(body),
     ).flatMap(({ selectors }) => selectors);
     expect(raw).toEqual([]);
   });
@@ -1352,7 +1352,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const glass = (sel: string) => sel.startsWith(":root[data-glass] ");
     const overThumbnail = new Set([
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
-      ".library-items .pv .play", ".library-items .th > .dur",
+      ".library-items .pv .play", ".library-items .pv .dur",
+      ".libpage .search-glass", ".libpage .search-action",
     ]);
     const wait = new Set([".composer-wait .delegation-wait", ".composer-wait .deferred-prompt-pill"]);
     const onboardingArt = new Set([
@@ -1418,6 +1419,12 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const weight = String.raw`var\(--t-weight-(?:regular|medium|semibold)\)`;
     const font = new RegExp(String.raw`^${weight} ${size}/${line} var\(--font-(?:ui|content|mono)\)$`);
     const sizeToken = new RegExp(`^${size}$`);
+    const miniatureFonts = new Map([
+      [".library-items .who .mk", "600 9px/1 var(--font-ui)"],
+      [".library-items .pv .dur", "500 11px/1 var(--font-ui)"],
+      [".library-items .pv-guide .q b", "600 10px/13px var(--font-ui)"],
+      [".library-items .pv-guide .q span", "500 8px/1 var(--font-ui)"],
+    ]);
     const relativeSizes = new Map([
       [".md-cite", "0.6em"],
       [".md a[data-footnote-ref]", "0.6em"],
@@ -1428,7 +1435,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
         if (type === "inherit") return [];
         if (property === "font" ? font.test(type) : sizeToken.test(type)) return [];
         return selectors.filter((selector) =>
-          property !== "font-size" || (
+          property === "font" ? miniatureFonts.get(selector) !== type : (
             relativeSizes.get(selector) !== type &&
             !([".textLayer > :not(.markedContent, .pdf-hit)", ".textLayer .markedContent span:not(.markedContent, .pdf-hit)"].includes(selector) && type === "calc(var(--text-scale-factor) * var(--font-height))")
           )).map((selector) => `${selector} { ${property}: ${type} }`);
@@ -3664,6 +3671,10 @@ describe("light mode", () => {
     [".attach-tile[data-image] .attach-ext", "on the attached picture"],
     // The Library tile's caption, which comes up over the file's own picture.
     [".library-tile-caption", "on the file's own picture"],
+    [":is(.library-sidebar, .library-items, .library-search-menu)", "approved paper, ink on previews, and media overlays"],
+    [':root[data-mode="dark"]:is(:not([data-theme]), [data-theme="realm"]) :is(.library-sidebar, .library-items, .library-search-menu)', "Library’s approved dark control edge"],
+    [".libpage .search-glass", "the search field’s glass highlight"],
+    [".libpage .search-action", "the search button’s glass highlight"],
     /* A switch knob is white in both modes, the way it is on every platform that has one. It used to
        take `--fill-1`, which flips — so in dark mode the OFF state was a dark dot on a light track,
        backwards from every switch a person has ever used, and the ON state was a dark dot on the
@@ -5426,7 +5437,7 @@ describe("segmented controls", () => {
   it("lets a track grow with its labels' text size", () => {
     // Segment labels scale with the UI text size (theme/text-scale.ts); a track fixed at its default
     // height kept its 26px at an 18px UI size while its labels grew to 26.6px, and they hung out of it.
-    for (const sel of [...TRACKS, ".page .seg", ".libpage .library-view", ".docs-home-view.seg"])
+    for (const sel of [...TRACKS, ".page .seg", ".docs-home-view.seg"])
       expect(bodiesFor(sel).join(" "), sel).not.toMatch(/(^|[ ;])(max-)?height:/);
     // A fieldset's min-height stops at the fieldset, so the segment holds the floor for an icon-only one.
     expect(bodiesFor(".seg-opt").join(" ")).toContain("min-height: calc(var(--seg-h) - 2 * var(--seg-pad));");
@@ -5493,6 +5504,16 @@ describe("file cards", () => {
       expect(decl(last.body, "border-radius"), card).toBe(CARD_R);
       expect(decl(last.body, "corner-shape"), card).toBe("var(--corner-lg)");
     }
+  });
+
+  it("keeps the approved Library preview colors and miniature type", () => {
+    const library = bodiesFor(":is(.library-sidebar, .library-items, .library-search-menu)").join(" ");
+    expect(library).toContain("--library-paper: #fff");
+    expect(library).toContain("--shadow-library-preview-paper: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.08)");
+    expect(bodiesFor(".library-items .pv-pdf .sheet").join(" ")).toContain("background: var(--library-paper)");
+    expect(bodiesFor(".library-items .pv-pdf .sheet .fig.warm").join(" ")).toContain("background: linear-gradient(135deg, #ffe9d6, #ffd9e2)");
+    expect(bodiesFor(".library-items .pv-html").join(" ")).toContain("--hero: linear-gradient(120deg, #e9a23b, #e5488f)");
+    expect(bodiesFor(".library-items .pv-guide .q span").join(" ")).toContain("font: 500 8px/1 var(--font-ui)");
   });
 
   it("keeps nested file card corners concentric", () => {
