@@ -20,7 +20,7 @@ import { ToolCard, ToolCwd, ToolGroup, ToolWaiting } from "./ToolCard";
 import { LeadSessionContext } from "./DelegationLine";
 import { TeammateCallsContext } from "./TeammateCallLine";
 import { formatDuration, groupTranscript, newestTeammateCalls, withEnter } from "./tool-group";
-import { blockKey, goalTurnLabel, lastUserMessage, waitingToolIds, type Block, type Rating, type Transcript as TranscriptModel } from "./transcript-model";
+import { blockKey, goalTurnLabel, lastUserMessage, waitingToolIds, type Block, type Rating, type Transcript as TranscriptModel, type UserBlock } from "./transcript-model";
 import { dateFormat, stampLabel, stampTitle, useNow } from "./timestamps";
 import { touchedFiles, type FileLinkContext } from "./file-links";
 import { EditSummary } from "./EditSummary";
@@ -38,6 +38,7 @@ import { useMediaFiles } from "./media/use-media";
 import { NEAR_END_PX, SETTLE_MS, applyScrollTop, markOf, recallScroll, rememberScroll, type ScrollMark } from "../scroll-memory";
 import { ScrollTrack } from "./ScrollTrack";
 import { samePrompts, trackPrompts, type TrackPrompt } from "./scroll-track";
+import { landPrompt, reserveLandingRoom } from "./transcript-landing";
 import { prefersReducedMotion } from "../../reduced-motion";
 
 /** Permission cards share the blocks' key space; the prefix keeps a requestId from colliding with one. */
@@ -298,7 +299,7 @@ function TeammateSender({ from, teammates }: { from: { title: string; teammateId
 /** Scrolling message list. Follows the bottom while the reader is near it; otherwise offers a "new messages" pill.
  *  Content lives in a centered 680px `.transcript-col` so messages share rails with the prompter (§4);
  *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
-export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove }: {
+export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove }: {
   transcript: TranscriptModel; sessionStatus: SessionStatus; onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => void; visible?: boolean;
   /** Take the turn a usage limit stopped onto another of the agent's accounts. Absent draws no offer. */
   onContinueOn?: (accountId: string) => void;
@@ -368,6 +369,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
    *  scrolled to — and because the pin is `atBottom` itself, it holds across the RPC until the
    *  `user_message` block lands, which is what stops a send answering itself with the pill. */
   sends?: number;
+  landing?: { prompt: UserBlock; key: string };
   /** Open a file path the agent named. Absent leaves prose paths inert — see `AssistantMessage`. */
   onPath?: (path: string, at: HTMLElement) => void;
   /** Skill ids the space currently offers — what a user bubble's `@name` is recognised against, by
@@ -400,6 +402,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   stage?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const colRef = useRef<HTMLDivElement>(null);
+  const tailRef = useRef<HTMLDivElement>(null);
   /* Where this reader was last time this log was on screen, read ONCE at mount. A space switch
      unmounts every pane in the space being left (store.selectSpace clears `items` and `sessions`),
      so coming back is a fresh mount over a transcript the store never threw away — and without this
@@ -408,6 +412,16 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      has. See scroll-memory.ts. */
   const [mark] = useState(() => (scrollKey ? recallScroll(scrollKey) : null));
   const atBottom = useRef(mark ? mark.atEnd : true);
+  const landedPrompt = useRef(mark?.landedPrompt);
+  const lastLocalPrompt = useRef<UserBlock | undefined>(undefined);
+  const landingTop = useRef<number | null>(null);
+  const landingTarget = useRef(0);
+  const stopLanding = useRef<(() => void) | null>(null);
+  const cancelLanding = () => {
+    stopLanding.current?.();
+    stopLanding.current = null;
+    landingTop.current = null;
+  };
   /* The offset the first paints owe this reader, and the flag that stops the two mount-time effects
      below from overruling it. Held until it LANDS rather than cleared on the first attempt: a
      transcript's media strips arrive several frames after its text (use-media resolves them through
@@ -484,7 +498,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      An agent that finishes a sentence and then runs six more tools has a complete message and an
      unfinished answer, and a Retry offered there would re-ask a question that is still being
      answered — while Copy would take half of what is coming. `busy` is exactly that distinction. */
-  const settled = !busy;
+  const settled = !busy && !landing;
   // Per message, not per transcript: a turn's fetches belong to the answer they were made for, and
   // one list at the bottom would credit the newest message with everything ever read.
   const sourcesByKey = useMemo(() => {
@@ -542,14 +556,20 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      be put back halfway up a log they had already asked to be at the bottom of. */
   const pin = (m: ScrollMark) => {
     atBottom.current = m.atEnd;
-    if (scrollKey) rememberScroll(scrollKey, { ...m, from: startRef.current + baseRef.current });
+    if (scrollKey) rememberScroll(scrollKey, {
+      ...m, from: startRef.current + baseRef.current, landedPrompt: landedPrompt.current,
+    });
   };
   /** Follow the content down, and record that this is where the reader chose to be. */
   const stick = (el: HTMLElement) => { el.scrollTop = el.scrollHeight; pin({ top: el.scrollTop, atEnd: true }); };
 
+  const hasLandingRoom = () => parseFloat(tailRef.current?.style.height ?? "") > 0;
   const onScroll = () => {
-    const el = ref.current; if (!el) return;
-    pin(markOf(el));
+    const el = ref.current; if (!el || stopLanding.current || restore.current !== null) return;
+    if (el.scrollTop === landingTop.current) return;
+    const mark = markOf(el);
+    if (hasLandingRoom()) mark.atEnd = false;
+    pin(mark);
     if (atBottom.current) setPill(false);
     // Leaving the bottom holds the window where it is, so the rows being read stay put while more
     // arrive below them.
@@ -612,7 +632,34 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     // Further back than the store holds: read back to it, and this runs again when it lands.
     else if (at < 0 && transcript.earlier && reveal.seq < transcript.earlier.from) onEarlier?.(reveal.seq);
   }, [reveal?.n, base]);
-  const scrollToBottom = () => { const el = ref.current; if (el) stick(el); else atBottom.current = true; setPill(false); };
+  const writeLanding = (el: HTMLElement, top: number) => {
+    el.scrollTop = top;
+    landingTop.current = el.scrollTop;
+    pin({ top: landingTop.current, atEnd: false });
+  };
+  const syncLandingRoom = () => {
+    const el = ref.current, tail = tailRef.current, key = landedPrompt.current;
+    if (!el || !tail || !key) return null;
+    const row = colRef.current?.querySelector<HTMLElement>(`[data-prompt="${key}"]`);
+    if (!row) return null;
+    const previous = landingTarget.current;
+    landingTarget.current = reserveLandingRoom(el, tail, row);
+    const shift = landingTarget.current - previous;
+    if (shift && landingTop.current !== null) writeLanding(el, landingTop.current + shift);
+    return row;
+  };
+  const clearLandingRoom = () => {
+    cancelLanding();
+    landedPrompt.current = undefined;
+    ref.current?.removeAttribute("data-landing");
+    tailRef.current?.style.removeProperty("height");
+  };
+  const scrollToBottom = () => {
+    clearLandingRoom();
+    const el = ref.current;
+    if (el) stick(el); else atBottom.current = true;
+    setPill(false);
+  };
   /* A prompt picked on the scroll track. The reader has chosen where to be, so it is recorded as their
      own scroll would be — and recorded FIRST: a smooth scroll reports itself a frame at a time, and a
      token arriving before the first frame would stick a log that was at its end straight back there.
@@ -621,9 +668,10 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const jumpRef = useRef((_top: number, _instant?: boolean) => {});
   jumpRef.current = (top, instant = false) => {
     const el = ref.current; if (!el) return;
+    cancelLanding();
     restore.current = null;
     const to = Math.max(0, Math.min(top, el.scrollHeight - el.clientHeight));
-    pin({ top: to, atEnd: el.scrollHeight - to - el.clientHeight < NEAR_END_PX });
+    pin({ top: to, atEnd: !hasLandingRoom() && el.scrollHeight - to - el.clientHeight < NEAR_END_PX });
     el.scrollTo({ top: to, behavior: instant || prefersReducedMotion() ? "instant" : "smooth" });
   };
   const jump = useCallback((top: number, instant?: boolean) => jumpRef.current(top, instant), []);
@@ -635,23 +683,56 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   useLayoutEffect(() => {
+    if (!visible) { cancelLanding(); return; }
+    const el = ref.current;
+    if (!el || !landing) return;
+    const fresh = lastLocalPrompt.current !== landing.prompt;
+    if (!fresh && landedPrompt.current === landing.key) return;
+
+    if (fresh) cancelLanding();
+    landedPrompt.current = landing.key;
+    el.setAttribute("data-landing", "");
+    const row = colRef.current?.querySelector<HTMLElement>(`[data-prompt="${landing.key}"]`);
+    if (!row) return;
+    row.setAttribute("data-land", "");
+    syncLandingRoom();
+    if (!fresh) return;
+
+    lastLocalPrompt.current = landing.prompt;
+    restore.current = null;
+    if (floor === null && startRef.current > 0) setFloor(startRef.current + baseRef.current);
+    setPill(false);
+    stopLanding.current = landPrompt(el, row, () => landingTarget.current,
+      (top) => writeLanding(el, top), () => { stopLanding.current = null; });
+  }, [visible, landing?.prompt, landing?.key]);
+
+  useLayoutEffect(() => cancelLanding, []);
+
+  const landingSettled = landedPrompt.current ? settled : null;
+  useLayoutEffect(() => {
     if (!visible) return;
     const el = ref.current;
     // Coming back to a reader who had scrolled up: put them where they were, and raise NO pill —
     // nothing arrived, the pane was simply rebuilt around the same log.
+    if (landedPrompt.current) {
+      const row = syncLandingRoom();
+      if (row) el?.setAttribute("data-landing", "");
+      else if (!landing && restore.current === null) {
+        clearLandingRoom();
+        if (el) pin(markOf(el));
+      }
+    }
     const top = restore.current;
     if (top !== null) { if (!el || applyScrollTop(el, top)) restore.current = null; return; }
     if (atBottom.current) { if (el) stick(el); }
-    else if (count > 0) setPill(true);
-  }, [count, lastLen, permissions.length, visible]);
-  // First paint of a restored transcript starts at the end, and so does every send — except the one
-  // paint that is putting a reader back where they were, which the effect above owns.
-  const firstPaint = useRef(true);
+    else if (count > 0 && !stopLanding.current && (!landedPrompt.current || (el && !markOf(el).atEnd))) setPill(true);
+  }, [count, lastLen, permissions.length, landingSettled, visible]);
+  const lastSend = useRef(sends);
   useLayoutEffect(() => {
-    const owned = firstPaint.current && restoring;
-    firstPaint.current = false;
-    if (!owned) scrollToBottom();
-  }, [sends]);
+    if (!visible || lastSend.current === sends) return;
+    lastSend.current = sends;
+    scrollToBottom();
+  }, [sends, visible]);
 
   /* A restore cannot stay owed forever. A log that has genuinely got SHORTER — a compaction, a
      session whose media is gone — would otherwise have every resize drag the scroller back to a
@@ -678,10 +759,11 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      this the reader is left looking at the top of a video whose controls are under the prompter.
      Only while already at the bottom — a reader who has scrolled up must not be yanked down. */
   useLayoutEffect(() => {
-    const col = ref.current?.querySelector(".transcript-col");
+    const col = colRef.current;
     if (!col) return;
     const ro = new ResizeObserver(() => {
       const el = ref.current; if (!el || !visibleRef.current) return;
+      if (landedPrompt.current && syncLandingRoom() === null && restore.current === null) clearLandingRoom();
       // A restore still owed takes the column growing as its cue: this observer fires exactly when
       // the media that was missing at mount lands, which is the frame the offset finally fits in.
       const top = restore.current;
@@ -729,9 +811,9 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
           it against the bottom end — the deeper of the two bands — which is measured rather than
           asserted (see `selection-bar-live.mjs`). */}
       <SelectionBar scrollRef={ref} wrapRef={wrap} onQuote={onQuote} />
-      <div className="transcript" ref={ref} onScroll={onScroll} role="log" aria-live="polite" aria-label="Transcript">
+      <div className="transcript" ref={ref} onScroll={onScroll} onWheel={cancelLanding} onPointerDown={cancelLanding} onKeyDown={cancelLanding} role="log" aria-live="polite" aria-label="Transcript">
         <LeadSessionContext.Provider value={sessionId}>
-        <div className="transcript-col">
+        <div className="transcript-col" ref={colRef}>
         <ToolCwd.Provider value={cwd}>
         <ToolWaiting.Provider value={waiting}>
         <TeammateCallsContext.Provider value={teammateCalls}>
@@ -951,6 +1033,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         </ToolCwd.Provider>
         </div>
         </LeadSessionContext.Provider>
+        {(landing || landedPrompt.current) && <div ref={tailRef} aria-hidden="true" />}
       </div>
       {/* Outside the scroller for the same reason, and AFTER it: the track reads the scroller's ref in
           its first layout effect, which React runs for an earlier sibling before this one's ref is

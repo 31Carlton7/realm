@@ -237,6 +237,8 @@
    the message the reader is most likely to still be reading was the one hardest to read. 72px clears
    the band (--fade-h, 68px) outright, so the final line lands on plain canvas. */
 .transcript { flex: 1; min-height: 0; overflow-y: auto; padding: 44px 24px 72px; }
+.transcript[data-landing] { overflow-anchor: none; --fade-top-h: 20px; }
+.transcript-col > .msg-user-row[data-land] { animation: rl-fade-in var(--dur-prompt-in) linear; }
 /* The bottom padding above is the fade band's clearance: scrolled to the end, the last line
    rests in the band's untouched top third rather than under its blur. */
 /* Shared rails (§4): content rides the prompter's 680px column; the scrollbar stays at the pane edge
