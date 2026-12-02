@@ -52,13 +52,13 @@ const teamList = () => screen.getByRole("group", { name: "Team" });
 const titles = () => [...teamList().querySelectorAll(".item-title")].map((t) => t.textContent);
 
 describe("the space's team", () => {
-  it("is one flat list, the Lead first, then each group under its name — and no Team caption", async () => {
-    // THE MUTANTS: the Lead in its sort order; the "Team" caption back over the list.
-    await mount();
+  it("puts the Lead first and opens Team settings from the header", async () => {
+    const { store } = await mount();
     await waitFor(() => expect(titles()).toEqual(["Lead", "cto", "Strat", "research"]));
-    // Team access heads the list as a setting, not a caption.
-    expect(screen.queryByRole("button", { name: /^Team(?! access$)/ })).toBeNull();
-    expect(within(teamList()).queryByText("Team")).toBeNull();
+    expect(within(teamList()).queryByRole("button", { name: "Team access" })).toBeNull();
+    fireEvent.click(within(teamList()).getByRole("button", { name: "Team" }));
+    expect(store.getState().pageOverlay).toMatchObject({ kind: "space-page", refId: "s1" });
+    expect(store.getState().spacePageTab.s1).toBe("team");
   });
 
   it("draws no disclosure on a teammate, and none of its sessions in the column", async () => {

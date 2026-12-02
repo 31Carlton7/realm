@@ -38,7 +38,7 @@ describe("which surfaces wear the decorative wash", () => {
        app wears `.wash` now — the rules and `theme/grain.ts` are still here and still tested, and
        this is the test that says nobody is using them. */
     await mount(<Onboarding />);
-    const card = screen.getByLabelText("Welcome to Realm");
+    const card = screen.getByRole("form", { name: "Welcome to Realm" });
     expect(card.classList.contains("wash")).toBe(false);
     expect(card.hasAttribute("data-grain")).toBe(false);
     for (const name of GEOMETRY) expect(card.style.getPropertyValue(name), name).toBe("");

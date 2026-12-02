@@ -937,6 +937,7 @@ export { SETTING_ACTIVE_SPACE, viewSettingKey };
 export const SETTING_ACTIVE_PROFILE = "ui.activeProfileId";
 /** In contracts, as `SETTING_SUBMIT_KEY` is: an agent's `settings_set` writes them (`AGENT_SETTINGS`). */
 export { SETTING_THEME };
+const SETTING_ONBOARDING_PENDING = "ui.onboardingPending";
 /** The palette, one key per face (`SETTING_THEME_NAME`, in contracts because `theme_import` writes
  *  it) — a second axis from `ui.theme`'s light/dark: that says which mode,
  *  these say what the colours are in it. A key each rather than one compound value so the two faces
@@ -1051,7 +1052,7 @@ export type SessionDock = { kind: "summary" } | { kind: "files" } | { kind: "ter
 
 /** The space page's tab rail (Plan 12 W3). "connections" is what the retired sheet called "mcp" —
  *  openers that used `tab: "mcp"` (the plus-menu's "Manage connections…") map to it. */
-export type SpacePageTab = "general" | "memory" | "skills" | "connections" | "scripts" | "sandbox" | "sessions" | "worktrees" | "tasks" | "history";
+export type SpacePageTab = "general" | "team" | "memory" | "skills" | "connections" | "scripts" | "sandbox" | "sessions" | "worktrees" | "tasks" | "history";
 /** The profile page's rail (Plan 14 W2). */
 export type ProfilePageTab = "general" | "skills" | "connections" | "memory";
 /** The Library page's sections. */
@@ -1101,9 +1102,11 @@ export type Sheet =
   | { kind: "teammate"; spaceId: string; id?: string };
 
 export type AppState = TeammatesSlice & {
-  /** False until `boot()` has finished once. First-run onboarding keys off "no spaces" — which is also
-   *  what an unbooted store looks like, so without this the sheet would flash on every launch. */
+  /** False until `boot()` has finished once. */
   booted: boolean;
+  /** Latched at boot. An import can create spaces while setup is still open. */
+  onboardingPending: boolean;
+  onboardingSessionId: string | null;
   profiles: Profile[];
   /** The profile this window shows (Plan 27). Every space of it is loaded at once — its items,
    *  sessions, checkouts and projects — and nothing unloads as the focus moves between them. Switching
@@ -2130,6 +2133,7 @@ export type AppState = TeammatesSlice & {
    * cannot say what it picked would be a form that picked nothing.
    */
   completeOnboarding(input: { name: string; agentKind: AgentKind; folder: string | null; icon: string; color: string }): Promise<void>;
+  keepOnboardingPending(): Promise<void>;
   /** A terminal in `spaceId` — the current space when none is named — opened into the target or
    *  focused pane. */
   newTerminal(targetLeafId?: string | null, spaceId?: string | null): Promise<void>;
@@ -3028,6 +3032,7 @@ export type AppState = TeammatesSlice & {
   openDestinationPage(kind: DestinationPageKind): void;
   /** Put the page overlay away. */
   closePageOverlay(): void;
+  homeRailSpaceId: string | null;
   /** The rail's Home: back to the work. Whatever page is up is put away, landing on the space and
    *  session that were in front of it — or, with nothing in front, on a fresh prompter. */
   goHome(): Promise<void>;
@@ -4120,7 +4125,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
      *  facts about one event, and two `set` calls for them is two notifications — a render of every
      *  subscribed pane — per event, per streaming session. */
     const setTranscript = (id: string, entry: TranscriptEntry, also?: Partial<AppState>) =>
-      set({ ...also, transcripts: { ...get().transcripts, [id]: entry } });
+      set({ ...also, transcripts: { ...get().transcripts, [id]: entry },
+        ...(get().onboardingSessionId === id && entry.t.blocks.length > 0 ? { onboardingSessionId: null } : {}) });
     const dropTranscript = (id: string) => { pendingDeltas.delete(id); tails.delete(id); const { [id]: _gone, ...rest } = get().transcripts; set({ transcripts: rest }); };
     /**
      * The end of a log as a first open draws it: the last screenful or so, starting on a prompt,
@@ -4907,7 +4913,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
      * An aborted `signal` (the sheet dismissed while this ran) starts nothing further and moves
      * nothing: whatever was already made stays made, and the window stays where the person went.
      */
-    const openNewSpace = async (input: CreateSpaceInput & { folder: string | null; memory?: string; agentKind: AgentKind; model?: string | null },
+    const openNewSpace = async (input: CreateSpaceInput & { folder: string | null; memory?: string; agentKind: AgentKind; model?: string | null; firstDraft?: string },
       made: NewSpaceProgress = {}, signal?: AbortSignal) => {
       const stopped = () => signal?.aborted === true;
       const before = profileSpaceIds();
@@ -4938,13 +4944,17 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     };
     /** A new space's first session, opened with the keyboard: where the New space sheet lands, and
      *  where an agent's `space_create` with `switchTo` lands too. */
-    const openFirstSession = async (spaceId: string, projectId: string | null, pick: { agentKind: AgentKind; model?: string | null },
+    const openFirstSession = async (spaceId: string, projectId: string | null, pick: { agentKind: AgentKind; model?: string | null; firstDraft?: string },
       opts: { stopped?: () => boolean; beforeOpen?: () => void } = {}) => {
       const { session, itemId } = await api.createSession({ spaceId, agentKind: pick.agentKind, model: pick.model ?? null, projectId });
       rememberAgent(pick.agentKind);
       if (inProfile(spaceId)) mergeSession(session);
       if (opts.stopped?.()) return;
       opts.beforeOpen?.();
+      if (pick.firstDraft !== undefined) {
+        get().setDraft(session.id, pick.firstDraft);
+        set({ onboardingSessionId: session.id });
+      }
       await adoptItem(spaceId, itemId, null);
       await get().openSession(session.id);
       set({ keyboardFor: { sessionId: session.id, n: (get().keyboardFor?.n ?? 0) + 1 } });
@@ -5169,10 +5179,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     let groundAlphaTimer: ReturnType<typeof setTimeout> | null = null;
     let paneAlphaTimer: ReturnType<typeof setTimeout> | null = null;
     let sidebarWidthTimer: ReturnType<typeof setTimeout> | null = null;
+    const onboardingSpace: NewSpaceProgress = {};
     let contrastTimer: ReturnType<typeof setTimeout> | null = null;
 
     return {
-      booted: false,
+      booted: false, onboardingPending: false, onboardingSessionId: null,
       sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, look: DEFAULT_LOOK, clearOverPicture: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
@@ -5200,7 +5211,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       activeIndex() { const id = get().activeSpaceId; return id ? get().spaces.findIndex((s) => s.id === id) : -1; },
 
       async boot() {
-        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, clearOverPicture, themeBubble, look] = await Promise.all([
+        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, clearOverPicture, themeBubble, look, onboardingPending] = await Promise.all([
           api.listProfiles(), api.listSpaces(), api.getSetting(SETTING_ACTIVE_SPACE), api.getSetting(SETTING_ACTIVE_PROFILE), api.getSetting(SETTING_THEME),
           api.getSetting(SETTING_THEME_NAME.light), api.getSetting(SETTING_THEME_NAME.dark), api.getSetting(SETTING_THEME_NAME_LEGACY), api.getSetting(SETTING_THEME_OVERRIDES), api.getSetting(SETTING_CONTRAST), api.getSetting(SETTING_FONTS), api.getSetting(SETTING_GROUND_ALPHA), api.getSetting(SETTING_PANE_ALPHA), api.getSetting(REDUCED_MOTION_KEY), api.getSetting(SETTING_LOW_POWER), api.getSetting(SETTING_SUBMIT_KEY), api.getSetting(SETTING_SIDEBAR_COLLAPSED), api.getSetting(SETTING_SIDEBAR_WIDTH), api.getSetting(SETTING_SIDEBAR_ACTIVITY_ORDER), api.getSetting(SETTING_CONFIRM_DELETE), api.getSetting(SETTING_LAST_AGENT),
           api.getSetting(SETTING_EASTER_EGGS), api.getSetting(SETTING_KONAMI_UNLOCKED),
@@ -5220,6 +5231,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           api.getSetting(SETTING_CLEAR_OVER_PICTURE),
           api.getSetting(SETTING_THEME_BUBBLE),
           api.getSetting(LOOK_SETTING),
+          api.getSetting(SETTING_ONBOARDING_PENDING),
         ]);
         /* Phase 1 kept the look in this window's localStorage. Carried into the setting once, if the
            setting is unset, and then forgotten; a window that never chose one writes nothing. */
@@ -5280,7 +5292,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            because the transcript's labels and greetings read them too. Not a dependency of boot. */
         void get().refreshEggPacks().catch(() => {});
         await hydrateSpaceIcons(spaces);
-        set({ spaces });
+        set({ spaces, onboardingPending: onboardingPending === true || spaces.length === 0 });
         /* Which profile this window shows. The bound one first — a window opened for a profile is that
            profile's — then the one it was last on, then (a home last run with rooms) the profile of the
            space it was in, then the first profile that has any space, then the first at all. */
@@ -5932,12 +5944,21 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       },
       pickFolder() { return api.pickFolder(); },
       pathForFile(file) { return api.pathForFile(file); },
+      async keepOnboardingPending() {
+        await api.setSetting(SETTING_ONBOARDING_PENDING, true);
+      },
       async completeOnboarding({ name, agentKind, folder, icon, color }) {
         // app.ts seeds a "Personal" profile on first boot; creating one here is belt-and-braces so
         // the very first screen can never be a dead end.
         const profileId = get().activeProfileId ?? get().profiles[0]?.id ?? (await get().createProfile("Personal")).id;
         await get().setDefaultAgent(agentKind);
-        await openNewSpace({ name, icon, color, profileId, folder, agentKind });
+        await get().keepOnboardingPending();
+        if (await api.getSetting(BACKGROUND_SETTING) == null) await get().setBackground("off");
+        const firstDraft = folder ? "Read the README and tell me how to run the tests." : "Help me plan the first task for this project.";
+        await openNewSpace({ name, icon, color, profileId, folder, agentKind, firstDraft }, onboardingSpace);
+        if (get().sidebarCollapsed) await get().toggleSidebar();
+        await api.setSetting(SETTING_ONBOARDING_PENDING, false);
+        set({ onboardingPending: false });
       },
       async pickAndLinkProject(spaceId = null) {
         const path = await api.pickFolder();
@@ -8772,7 +8793,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            one not read yet is read as it becomes current. While it is up, that space is the current one. A space
            of another profile is not this window's to show. */
         if (!inProfile(spaceId)) return;
-        set({ pageOverlay: { kind: "space-page", refId: spaceId, spaceId } });
+        set({ pageOverlay: { kind: "space-page", refId: spaceId, spaceId }, homeRailSpaceId: null });
       },
       openDestinationPage(kind) {
         /* The page lives over the ACTIVE space — that space is the vantage its scope groups
@@ -8780,7 +8801,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            (mid-boot) → no-op, as it always was. */
         const spaceId = get().activeSpaceId;
         if (!spaceId) return;
-        set({ pageOverlay: destinationTarget(kind, spaceId) });
+        set({ pageOverlay: destinationTarget(kind, spaceId), homeRailSpaceId: null });
       },
       setSpacePageTab(spaceId, tab) { set({ spacePageTab: { ...get().spacePageTab, [spaceId]: tab } }); },
       setSpaceSessionsView(spaceId, view) { set({ spaceSessionsView: { ...get().spaceSessionsView, [spaceId]: view } }); },
@@ -8795,7 +8816,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const space = get().spaces.find((x) => x.id === spaceId);
         if (!space || !spaceId) return;
         if (tab) get().setProfilePageTab(space.profileId, tab);
-        set({ pageOverlay: { kind: "profile-page", refId: PAGE_REF_IDS["profile-page"], spaceId } });
+        set({ pageOverlay: { kind: "profile-page", refId: PAGE_REF_IDS["profile-page"], spaceId }, homeRailSpaceId: null });
       },
       openSettingsPage(tab) {
         if (tab) get().setSettingsPageTab(tab);
@@ -8804,12 +8825,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       setSettingsPageTab(tab) { set({ settingsPageTab: tab }); },
       /** Put it away. Nothing is destroyed — a page has no object under it, which is why it can be a
        *  view in the first place. */
-      closePageOverlay() { set({ pageOverlay: null }); },
+      closePageOverlay() { set({ pageOverlay: null, homeRailSpaceId: null }); },
+      homeRailSpaceId: null,
       async goHome() {
         /* A page only ever covers the workspace, so putting it away IS the landing: the session that
            was in front, in its space, with nothing moved. With nothing in front — a view emptied by a
            delete — it is a fresh prompter, as closing the last pane gives, never the placeholder. */
         get().closePageOverlay();
+        set({ homeRailSpaceId: get().activeSpaceId });
         if (allItems(get().layout ?? emptyLayout()).length === 0) await get().newSessionInstant();
       },
       pickFiles() { return api.pickFiles(); },

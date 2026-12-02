@@ -3,20 +3,22 @@
 /* ── Teammates (Teams v2): the sidebar's Team list, a teammate's chat head, its computer, its sheet ──
    A space's teammates head the column under the pinned row: the Lead and the rest, their icons in the
    gutter so every name stands on the titles' column, then the groups the person made. */
-.sb-team { display: flex; flex-direction: column; }
-/* Team access heads the list as a lone settings card, its chip at the far end and the line under Full
-   access across the card's whole width. */
-.settings-row.sb-team-access { flex-wrap: wrap; gap: 4px 8px; padding: 8px 8px 8px 12px; margin-bottom: 6px; }
-/* Its close sits 2px after the chip, as the header's actions sit, quiet until the pointer is on it; the
-   × puts the card away for this space until the space's access next changes. Name, chip and close
-   share one line at the sidebar's default width, and a narrower one clips the name, never the row. */
-.sb-team-access-close { margin-left: -6px; color: var(--ink-3); }
-.sb-team-access > .settings-row-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sb-team-access > .settings-row-desc { padding: 0 4px 4px 0; }
+.sb-team { display: flex; flex-direction: column; gap: 4px; }
+.settings-row.space-team-access { flex-wrap: wrap; }
+.space-team-access > .settings-row-name { flex: 1; min-width: 0; }
+.space-team-access > .settings-row-desc { flex: 0 0 100%; }
+.sb-teammate-label { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sb-teammate-subtitle {
+  color: var(--ink-2); font-size: var(--t-meta); line-height: var(--t-meta-line);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sb-teammate > .item-row:has(.sb-teammate-subtitle) { padding-block: 4px; }
 /* A group the person made is a caption over its teammates, the column's one nesting. Its caret comes
    up under the pointer, after the name, and stays while the group is folded so a folded group says so. */
-.sb-team-group { min-height: 28px; }
-.sb-team-group > .sb-caption { gap: 4px; padding-top: 8px; padding-bottom: 2px; font-size: var(--t-small); color: var(--ink-3); }
+.sb-team-group { min-height: 24px; }
+.sb-team-members { display: flex; flex-direction: column; gap: 4px; }
+.sb-team-group > .sb-caption { align-self: stretch; align-items: flex-end; gap: 4px; padding: 0 10px 4px;
+  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
 .sb-team-group > .sb-caption > .item-title { flex: 0 1 auto; }
 .sb-team-group .sb-caret { opacity: 0; }
 .sb-team-group:hover .sb-caret, .sb-team-group .sb-caret:not([data-open]) { opacity: 1; }

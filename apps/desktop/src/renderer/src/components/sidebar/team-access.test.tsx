@@ -1,15 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { TeamAccessMode, TeammatePermissionMode } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, profile, space, teammate } from "../../state/store.test-fakes";
 import { TeammateSheet } from "../../panes/teammate/TeammateSheet";
-import { Sidebar } from "./Sidebar";
-
-/**
- * A space's Team access at the head of its Team list: the prompter's three rungs, Mixed once a
- * teammate is set on its own, and a control only the person may press.
- */
+import { TeamAccessRow } from "./TeamAccess";
 
 afterEach(cleanup);
 
@@ -35,7 +30,7 @@ async function mount(modes: [TeammatePermissionMode, TeammatePermissionMode], sp
   api.setTeamAccess = async (spaceId, mode) => { await setAccess(spaceId, mode); server.mode = mode; return answer(); };
   const store = createAppStore(api); await store.getState().boot();
   await act(() => store.getState().refreshTeammates());
-  const r = render(<StoreContext.Provider value={store}><Sidebar /></StoreContext.Provider>);
+  const r = render(<StoreContext.Provider value={store}><TeamAccessRow spaceId="s1" /></StoreContext.Provider>);
   await waitFor(() => expect(api.calls).toContain("teamAccess:s1"));
   return { api, store, server, ...r };
 }
@@ -49,14 +44,10 @@ const pick = async (name: RegExp) => {
 };
 const sets = (api: { calls: string[] }) => api.calls.filter((c) => c.startsWith("setTeamAccess:"));
 
-describe("Team access in the sidebar", () => {
-  it("heads the Team list and shows the team's mode in the prompter's words", async () => {
-    // THE MUTANTS: the row outside the Team list; the mode drawn with a word of its own.
+describe("Team access in Space settings", () => {
+  it("shows the team's mode in the prompter's words", async () => {
     await mount(["acceptEdits", "acceptEdits"], "acceptEdits");
-    const team = screen.getByRole("group", { name: "Team" });
-    expect(team.firstElementChild).toHaveClass("sb-team-access");
     await waitFor(() => expect(chip()).toHaveTextContent("Accept edits"));
-    expect(within(team).getByText("Team access")).toBeInTheDocument();
   });
 
   it("says Mixed while the teammates differ", async () => {
@@ -145,7 +136,7 @@ describe("Team access in the sidebar", () => {
     const { store, api } = await mount(["bypassPermissions", "bypassPermissions"], "bypassPermissions");
     await waitFor(() => expect(chip()).toHaveTextContent("Full access"));
     cleanup();
-    render(<StoreContext.Provider value={store}><Sidebar /><TeammateSheet spaceId="s1" id="ops" /></StoreContext.Provider>);
+    render(<StoreContext.Provider value={store}><TeamAccessRow spaceId="s1" /><TeammateSheet spaceId="s1" id="ops" /></StoreContext.Provider>);
     fireEvent.click(screen.getByRole("radio", { name: /Accept edits/ }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.calls.some((c) => c.startsWith("teammateUpdate:ops:") && c.includes('"permissionMode":"acceptEdits"'))).toBe(true));
@@ -161,52 +152,6 @@ describe("Team access in the sidebar", () => {
     expect(chip()).toHaveTextContent("Ask each time");
     await act(() => store.getState().teamAccessChanged("s1"));
     expect(chip()).toHaveTextContent("Accept edits");
-  });
-});
-
-describe("closing the Team access card", () => {
-  const close = () => screen.getByRole("button", { name: "Close Team access" });
-  const card = () => document.querySelector(".sb-team-access");
-
-  it("puts the card away and keeps it away in a fresh window", async () => {
-    // THE MUTANTS: a close held only in the window's memory; a close that hides every space's card.
-    const { api } = await mount(["acceptEdits", "acceptEdits"], "acceptEdits");
-    await waitFor(() => expect(chip()).toHaveTextContent("Accept edits"));
-    fireEvent.click(close());
-    await waitFor(() => expect(card()).toBeNull());
-    expect(api.calls).toContain("setSetting:ui.sidebarTeamAccessClosed=[object Object]");
-    cleanup();
-    const store = createAppStore(api); await store.getState().boot();
-    await act(() => store.getState().refreshTeammates());
-    await act(() => store.getState().hydrateTeamAccessClosed());
-    render(<StoreContext.Provider value={store}><Sidebar /></StoreContext.Provider>);
-    await waitFor(() => expect(store.getState().teamAccess.s1).toBeDefined());
-    expect(screen.getByRole("group", { name: "Team" })).toBeInTheDocument();
-    expect(card()).toBeNull();
-    expect(store.getState().teamAccessClosed).toEqual({ s1: "acceptEdits acceptEdits" });
-  });
-
-  it("comes back when the space's access changes, and only then", async () => {
-    // THE MUTANTS: a closed card that never returns; one that returns on any re-read of the same access.
-    const { store, server } = await mount(["default", "default"], "default");
-    await waitFor(() => expect(chip()).toHaveTextContent("Ask each time"));
-    fireEvent.click(close());
-    await waitFor(() => expect(card()).toBeNull());
-    await act(() => store.getState().refreshTeammates("s1"));
-    expect(card()).toBeNull();
-    await server.set("acceptEdits");
-    await act(() => store.getState().teamAccessChanged("s1"));
-    await waitFor(() => expect(chip()).toHaveTextContent("Accept edits"));
-  });
-
-  it("comes back when a teammate breaks off onto a mode of its own", async () => {
-    // THE MUTANT: a key of the space's mode alone, which a teammate set on its own never moves.
-    const { store } = await mount(["acceptEdits", "acceptEdits"], "acceptEdits");
-    await waitFor(() => expect(chip()).toHaveTextContent("Accept edits"));
-    fireEvent.click(close());
-    await waitFor(() => expect(card()).toBeNull());
-    await act(() => store.getState().updateTeammate({ id: "ops", permissionMode: "default" }));
-    await waitFor(() => expect(chip()).toHaveTextContent("Mixed"));
   });
 });
 

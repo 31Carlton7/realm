@@ -183,7 +183,7 @@ describe("a page's ground is the panes' ground", () => {
       expect(body, sel).toMatch(/background: none;/);
       expect(body, sel).not.toMatch(/--sheet-fill|--rl-panel|--pane-ground|--canvas/);
     }
-    expect(stylesCss).toMatch(/\.main \{[^}]*--sheet-fill: var\(--pane-ground\)/);
+    expect(rule(".main::before")).toContain("background: var(--pane-ground);");
   });
 
   it("hides the panes it covers, which would otherwise show through it", () => {

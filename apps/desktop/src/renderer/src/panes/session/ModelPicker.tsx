@@ -1,3 +1,4 @@
+import { OnboardingAgentMark } from "../../components/OnboardingGlyph";
 import { AGENT_META, accountName, type Account, type AgentKind, type AgentSignIn, type ModelInfo } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
@@ -126,7 +127,7 @@ function useChipSweep(ref: RefObject<HTMLButtonElement | null>, effort: string |
  * - **Open until you leave it.** A pick changes the model and leaves the card to set its level and its
  *   speed in the same visit; a click outside, the chip again, or Escape put the picker away.
  */
-export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows, info, onToggleFavorite, onPick, switchAgent, account, overflow, fast, eggs = false, onPlace }: {
+export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows, info, onToggleFavorite, onPick, switchAgent, account, overflow, fast, eggs = false, onPlace, showAgentName = false }: {
   kind: AgentKind;
   model: string | null;
   /** What names the chip while no model is pinned: the probe's marked default, and the model the
@@ -154,6 +155,7 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
   eggs?: boolean;
   /** Told whether the open picker sits above the chip, and `false` once it has gone. */
   onPlace?: (above: boolean) => void;
+  showAgentName?: boolean;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -173,8 +175,10 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
         title={chipTitle(fullName, kind, level, bolt)}
         aria-haspopup="dialog" aria-expanded={open}
         onClick={() => setOpen((v) => !v)}>
-        <ModelChipText kind={kind} label={label} level={level} fast={bolt} />
-        <Icon name="chevronDown" size={12} className="chip-caret" />
+        {showAgentName && model === null && !ran ? <><OnboardingAgentMark kind={kind} />{kind === "claude" ? "Claude Code" : AGENT_META[kind].label}</> : <>
+          <ModelChipText kind={kind} label={label} level={level} fast={bolt} />
+          <Icon name="chevronDown" size={12} className="chip-caret" />
+        </>}
       </button>
       {open && <ModelPopover kind={kind} name={label === "Default" ? "the default model" : label} rows={rows} info={info} anchorRef={btn} onClose={() => setOpen(false)} onPick={onPick}
         switchAgent={switchAgent} account={account} onToggleFavorite={onToggleFavorite} effort={effort} overflow={overflow} fast={fast} eggs={eggs} onPlace={onPlace} />}

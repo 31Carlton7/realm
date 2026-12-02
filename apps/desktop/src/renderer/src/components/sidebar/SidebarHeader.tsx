@@ -28,13 +28,13 @@ export function SidebarHeader() {
       <span className="sb-header-actions">
         <SidebarToggle />
         <button type="button" className="icon-btn" aria-label="Search" title={search ? `Search (${search})` : "Search"}
-          onClick={() => setPaletteOpen(true)}><Icon name="search" size={14} /></button>
+          onClick={() => setPaletteOpen(true)}><Icon name="search" size={16} /></button>
         {/* Draggable as the old row was: dropped on a pane, it puts a new session there. */}
         <button type="button" className="icon-btn" aria-label="New session" title={`New session${newSession ? ` (${newSession})` : ""}`}
           draggable data-dragging={dragging || undefined}
           onDragStart={(e) => { e.dataTransfer.setData(REALM_NEW_SESSION_TYPE, "new-session"); e.dataTransfer.effectAllowed = "copy"; setDragging(true); }}
           onDragEnd={() => setDragging(false)}
-          onClick={() => run(() => newSessionInstant())}><Icon name="edit" size={14} /></button>
+          onClick={() => run(() => newSessionInstant())}><Icon name="edit" size={16} /></button>
       </span>
     </div>
   );

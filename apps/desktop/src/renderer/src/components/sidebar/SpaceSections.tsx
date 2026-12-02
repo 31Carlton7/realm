@@ -34,38 +34,20 @@ export function SpaceSections({ state, rows, onChanged }: { state: SidebarState;
 /**
  * The space's own sessions — the ones no teammate started — under a "Sessions" caption: the five that
  * moved last, then "Show all N", which lists the rest of this space's in place. Activity, which spans
- * every space, stays on its own toggle: a count that names this space opens this space. An empty
- * space offers the shortest honest ways into it instead: a session, or — while it has none — a
- * teammate.
+ * every space, stays on its own toggle: a count that names this space opens this space.
  */
 function SpaceSessions({ space, rows, onChanged }: { space: Space; rows: SessionRow[]; onChanged: () => void }) {
   const newSessionIn = useNewSessionIn();
-  const openSheet = useApp((s) => s.openSheet);
-  const hasTeam = useApp((s) => (s.teammates[space.id]?.length ?? 0) > 0);
   const [expanded, setExpanded] = useState(false);
   const all = useMemo(() => newestRows(rows, Infinity), [rows]);
   const shown = expanded ? all : all.slice(0, SECTION_ROWS);
-  if (rows.length === 0) {
-    return (
-      <div className="item-list">
-        <div className="item sb-row" data-actions="0">
-          <button type="button" className="item-row sb-start" onClick={() => newSessionIn(space.id)}>
-            <Icon name="add" size={16} /><span className="item-title">New session</span>
-          </button>
-        </div>
-        {!hasTeam && (
-          <div className="item sb-row" data-actions="0">
-            <button type="button" className="item-row sb-start" onClick={() => openSheet({ kind: "teammate", spaceId: space.id })}>
-              <Icon name="team" size={16} /><span className="item-title">Add a teammate</span>
-            </button>
-          </div>
-        )}
-      </div>
-    );
-  }
   return (
     <div className="sb-sessions" role="group" aria-label="Sessions">
-      <div className="group-label">Sessions</div>
+      <div className="sb-section-head">
+        <span className="group-label">Sessions</span>
+        <button type="button" className="icon-btn" aria-label="New session in this space" title="New session"
+          onClick={() => newSessionIn(space.id)}><Icon name="add" size={14} /></button>
+      </div>
       <div className="item-list">
         {shown.map((r) => <ListRowView key={r.id} row={r} onChanged={onChanged} />)}
       </div>

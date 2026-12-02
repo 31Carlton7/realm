@@ -7,7 +7,7 @@ import { useApp, useAppStore } from "../../state/store";
 import { clockLabel, phoneDetail, phoneModelName, qrCode } from "./devices";
 
 /** Re-renders every `ms`, for a label that counts — the code's time left, a phone's "Last seen". */
-function useClock(ms: number): number {
+export function useClock(ms: number): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), ms);
@@ -33,51 +33,11 @@ export function DevicesPanel({ onOpenSetting }: { onOpenSetting: (id: string) =>
   const remoteError = useApp((s) => s.remoteError);
   const request = useApp((s) => s.pairRequest);
   const refreshRemote = useApp((s) => s.refreshRemote);
-  const startPairing = useApp((s) => s.startPairing);
-  const answerPairRequest = useApp((s) => s.answerPairRequest);
-  const run = useApp((s) => s.run);
-  const store = useAppStore();
-  /** The window this page opened, for as long as its sheet is up. */
-  const [shown, setShown] = useState<PairingWindow | null>(null);
-  const shownRef = useRef(shown);
-  shownRef.current = shown;
-  const [starting, setStarting] = useState(false);
-  /** Which answer is on its way to the server, so neither can be given twice. */
-  const [answering, setAnswering] = useState<boolean | null>(null);
+  const { shown, starting, answering, pair, answer, closeSheet } = usePhonePairing();
   const [removing, setRemoving] = useState<PairedPhone | null>(null);
-  // Stable, like `closeSheet`: a sheet re-takes focus whenever its close changes, and this page
-  // re-renders on every clock tick and every status broadcast.
+  // Stable because the sheet restores and re-takes focus whenever its close callback changes.
   const keepPhone = useCallback(() => setRemoving(null), []);
   const now = useClock(30_000);
-
-  /* Close a window this page opened — unless a phone is waiting on its answer, which a closed window
-     would decline, or it is no longer the open one: `remote.pair.cancel` closes whichever window is
-     open, and one another Realm window has opened since is not this page's to close. */
-  const endWindow = useCallback((windowId: string) => {
-    const st = store.getState();
-    if (st.pairRequest?.windowId === windowId) return;
-    if (st.remote !== null && st.remote.pairing?.windowId !== windowId) return;
-    st.run(() => st.cancelPairing());
-  }, [store]);
-  const closeSheet = useCallback(() => {
-    const w = shownRef.current;
-    setShown(null);
-    if (w) endWindow(w.windowId);
-  }, [endWindow]);
-  // Leaving the page with the sheet up is closing it.
-  useEffect(() => () => { const w = shownRef.current; if (w) endWindow(w.windowId); }, [endWindow]);
-
-  const pair = () => run(async () => {
-    setStarting(true);
-    try { setShown(await startPairing()); } finally { setStarting(false); }
-  });
-  const answer = (req: PairRequest, accept: boolean) => run(async () => {
-    setAnswering(accept);
-    try { await answerPairRequest(req.requestId, accept); } finally { setAnswering(null); }
-    // Answered either way, the code has done its job: the sheet goes, and the window with it.
-    if (shownRef.current?.windowId === req.windowId) setShown(null);
-    endWindow(req.windowId);
-  });
 
   if (remote === null) {
     return (
@@ -173,6 +133,65 @@ export function DevicesPanel({ onOpenSetting }: { onOpenSetting: (id: string) =>
   );
 }
 
+export function usePhonePairing() {
+  const startPairing = useApp((s) => s.startPairing);
+  const answerPairRequest = useApp((s) => s.answerPairRequest);
+  const run = useApp((s) => s.run);
+  const store = useAppStore();
+  /** The window this page opened, for as long as its sheet is up. */
+  const [shown, setShown] = useState<PairingWindow | null>(null);
+  const attemptRef = useRef(0);
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  const [starting, setStarting] = useState(false);
+  /** Which answer is on its way to the server, so neither can be given twice. */
+  const [answering, setAnswering] = useState<boolean | null>(null);
+  /* Close a window this page opened — unless a phone is waiting on its answer, which a closed window
+     would decline, or it is no longer the open one: `remote.pair.cancel` closes whichever window is
+     open, and one another Realm window has opened since is not this page's to close. */
+  const endWindow = useCallback((windowId: string) => {
+    const st = store.getState();
+    if (st.pairRequest?.windowId === windowId) return;
+    if (st.remote !== null && st.remote.pairing?.windowId !== windowId) return;
+    st.run(() => st.cancelPairing());
+  }, [store]);
+  const closeSheet = useCallback(() => {
+    attemptRef.current++;
+    const w = shownRef.current;
+    setShown(null);
+    setStarting(false);
+    if (w) endWindow(w.windowId);
+  }, [endWindow]);
+  // Leaving the page with the sheet up is closing it.
+  useEffect(() => () => {
+    attemptRef.current++;
+    const w = shownRef.current;
+    if (w) endWindow(w.windowId);
+  }, [endWindow]);
+
+  const pair = () => run(async () => {
+    setStarting(true);
+    const attempt = ++attemptRef.current;
+    try {
+      const pairing = await startPairing();
+      if (attempt === attemptRef.current) setShown(pairing);
+      else endWindow(pairing.windowId);
+    } finally {
+      if (attempt === attemptRef.current) setStarting(false);
+    }
+  });
+  const answer = (req: PairRequest, accept: boolean, onPaired?: () => void) => run(async () => {
+    setAnswering(accept);
+    try { await answerPairRequest(req.requestId, accept); } finally { setAnswering(null); }
+    // Answered either way, the code has done its job: the sheet goes, and the window with it.
+    if (shownRef.current?.windowId === req.windowId) setShown(null);
+    endWindow(req.windowId);
+    if (accept) onPaired?.();
+  });
+
+  return { shown, starting, answering, pair, answer, closeSheet };
+}
+
 /** One width for the page's sheets, so the code and the question it turns into are the same sheet. */
 const SHEET_WIDTH = 440;
 
@@ -188,10 +207,12 @@ function codePixels(size: number): number {
  * The pairing link as a QR code, dark modules on white with the quiet zone round them, in both faces:
  * a code drawn light on dark is one that not every scanner reads.
  */
-function PairingCode({ code }: { code: { size: number; path: string } }) {
+export function PairingCode({ code, className = "pairing-code" }: {
+  code: { size: number; path: string }; className?: string;
+}) {
   const px = codePixels(code.size);
   return (
-    <svg className="pairing-code" role="img" aria-label="Pairing code" width={px} height={px}
+    <svg className={className} role="img" aria-label="Pairing code" width={px} height={px}
       viewBox={`0 0 ${code.size} ${code.size}`} shapeRendering="crispEdges">
       <rect width={code.size} height={code.size} fill="#ffffff" />
       <path d={code.path} fill="#000000" />

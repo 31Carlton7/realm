@@ -131,10 +131,13 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
             <>
               <button type="button" className="panel-crumb" aria-label={`Open ${space.name}`} title="Open the space's page"
                 onClick={() => openSpacePage(space.id)}>
-                <span className="panel-crumb-icon" style={tint ? { color: tint } : undefined}><SpaceIcon icon={space.icon} size={14} /></span>
+                <span className="panel-crumb-icon" style={{ color: tint }}><SpaceIcon icon={space.icon} size={12} /></span>
                 <span className="panel-crumb-name">{space.name}</span>
               </button>
-              <span className="panel-crumb-sep" aria-hidden="true">›</span>
+              <span className="panel-crumb-sep">
+                <span aria-hidden="true"><Icon name="chevronRight" size={14} /></span>
+                <span className="visually-hidden">›</span>
+              </span>
             </>
           ) : <span className="panel-icon"><ItemIcon item={item} size={14} /></span>)}
           {(renaming || renameArmed)

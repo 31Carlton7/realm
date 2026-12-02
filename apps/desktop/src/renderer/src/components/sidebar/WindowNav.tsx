@@ -23,9 +23,9 @@ export function WindowNav() {
   return (
     <div className="rail-nav">
       <button type="button" className="rail-nav-btn" aria-label="Go back" title={back ? `Go back (${back})` : "Go back"}
-        disabled={!canBack} onClick={() => run(() => stepWindow(-1))}><Icon name="chevronLeft" size={14} /></button>
+        disabled={!canBack} onClick={() => run(() => stepWindow(-1))}><Icon name="chevronLeft" size={16} /></button>
       <button type="button" className="rail-nav-btn" aria-label="Go forward" title={forward ? `Go forward (${forward})` : "Go forward"}
-        disabled={!canForward} onClick={() => run(() => stepWindow(1))}><Icon name="chevronRight" size={14} /></button>
+        disabled={!canForward} onClick={() => run(() => stepWindow(1))}><Icon name="chevronRight" size={16} /></button>
     </div>
   );
 }
