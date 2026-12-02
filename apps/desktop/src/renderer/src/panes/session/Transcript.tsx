@@ -109,7 +109,7 @@ function runSummary(b: Extract<Block, { kind: "run" }>, eggs: boolean, packLabel
   if (b.stopped) return `Stopped after ${took}`;
   if (b.failed) return `Failed after ${took}`;
   if (b.derived) return `Worked for ${took}`;
-  return `${runLabelFor(b.startedAt, undefined, eggs, packLabels).past} for ${took}`;
+  return `${runLabelFor(b.startedAt, undefined, eggs, packLabels, b.runLabelPool).past} for ${took}`;
 }
 
 /** Stable empty default: a fresh array per render would re-run the label memo every keystroke. */
@@ -941,7 +941,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             The word is this run's (run-label.ts), and `run.startedAt` holds it still: seeding it on
             anything that moves would re-roll the verb on every streaming delta. */}
         {sessionStatus === "moving" && transcript.move && <MoveProgress step={transcript.move.step} agent={agentLabel} onCancel={onCancelMove} />}
-        {sessionStatus === "running" && (!lastText || lastText.kind !== "assistant" || !lastText.streaming) && <div className="msg-working muted"><span className="shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels).present}…</span></div>}
+        {sessionStatus === "running" && (!lastText || lastText.kind !== "assistant" || !lastText.streaming) && <div className="msg-working muted"><span className="shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</span></div>}
         {/* Last in the column, so it reads as the closing line of the session rather than as another
             message in it. Draws nothing while a turn is live, and nothing on a session with nothing
             to count. */}

@@ -41,9 +41,8 @@ export const RUN_LABELS: readonly RunLabel[] = [
  * What the easter-egg switch gives someone who has not unlocked a friend pack.
  *
  * A separate list rather than more entries in `RUN_LABELS`, because the two are picked differently:
- * lengthening the pool above would renumber it, and the settled line is recomputed from the event
- * log rather than stored, so every past run in the transcript would take a new verb the moment the
- * switch moved. These are drawn on a second roll that leaves the first one's answer alone.
+ * merging them into the pool above would change the roll for every run when the switch moved.
+ * These are drawn on a second roll that leaves the first one's answer alone.
  *
  * NO NAMES HERE, and that is the rule rather than an accident. The lines that name real people live
  * in the sealed packs (`egg-pack.ts`) and arrive at runtime from a group that typed its own word —
@@ -61,6 +60,11 @@ export const EGG_RUN_LABELS: readonly RunLabel[] = [
   { present: "Overthinking", past: "Overthought" },
   { present: "Doodling in the margins", past: "Doodled in the margins" },
 ];
+
+// Keep each version's entries and order. The event log stores the version, and the index is hashed.
+const RUN_LABEL_POOLS: Readonly<Partial<Record<number, { regular: readonly RunLabel[]; eggs: readonly RunLabel[] }>>> = {
+  1: { regular: RUN_LABELS, eggs: EGG_RUN_LABELS },
+};
 
 /**
  * What a run is called when the session is PLANNING.
@@ -81,7 +85,9 @@ export const PLAN_RUN_LABEL: RunLabel = { present: "Planning", past: "Planned" }
  * persisted event log on every reload, would name a different verb than the one the user actually
  * watched. Hashing the start time gives both for free: stable within a run, spread across runs.
  */
-export function runLabelFor(startedAt: number, mode?: string, eggs = false, packLabels: readonly RunLabel[] = []): RunLabel {
+export function runLabelFor(
+  startedAt: number, mode?: string, eggs = false, packLabels: readonly RunLabel[] = [], runLabelPool = 1,
+): RunLabel {
   if (mode === "plan") return PLAN_RUN_LABEL;
   // xorshift-multiply (splittable-hash shape): ms timestamps one prompt apart differ only in their
   // low bits, and taking those modulo the list length directly would walk the list in order.
@@ -101,6 +107,7 @@ export function runLabelFor(startedAt: number, mode?: string, eggs = false, pack
   const egg = Math.imul(spread ^ (spread >>> 16), 0x45d9f3b) >>> 0;
   /* With no pack unlocked there is nothing to name, so these stay one run in four: a joke that
      arrives every single time is the way the app talks, not an egg. */
-  if (eggs && egg % 4 === 0) return EGG_RUN_LABELS[(egg >>> 2) % EGG_RUN_LABELS.length]!;
-  return RUN_LABELS[spread % RUN_LABELS.length]!;
+  const pool = RUN_LABEL_POOLS[runLabelPool] ?? RUN_LABEL_POOLS[1]!;
+  if (eggs && egg % 4 === 0) return pool.eggs[(egg >>> 2) % pool.eggs.length]!;
+  return pool.regular[spread % pool.regular.length]!;
 }

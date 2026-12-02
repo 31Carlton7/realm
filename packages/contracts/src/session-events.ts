@@ -8,6 +8,8 @@ import { MoveConversationSchema, MovePlaceSchema, MoveStepSchema } from "./sessi
 import { IdSchema } from "./ids";
 import { DelegationGroupSchema } from "./delegation";
 
+export const RUN_LABEL_POOL_VERSION = 1;
+
 const P = {
   delegation_completed: z.lazy(() => DelegationGroupSchema),
   /** `from` is present ONLY when another session delivered this message (Plan 20's interjection).
@@ -111,7 +113,9 @@ const P = {
      *  Present only on the settle that an interrupt produced. It is what lets the transcript say
      *  "Stopped" instead of banking the harness's own diagnostic as an error the user has to read —
      *  a cancelled turn is not a fault, and reporting it as one is the loudest lie in the log. */
-    interrupted: z.boolean().optional() }),
+    interrupted: z.boolean().optional(),
+    /** The vocabulary in use when the run started. Older events have no version. */
+    runLabelPool: z.number().int().positive().optional() }),
   /**
    * The turn failed.
    *
