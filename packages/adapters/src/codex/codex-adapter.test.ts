@@ -744,6 +744,20 @@ describe("CodexAdapter", () => {
     await handle.dispose();
   });
 
+  it("stops a turn whose stop came while the thread was still starting", async () => {
+    // The send waits on a slow boot, so the stop lands before there is a turn to interrupt. MUTANT:
+    // drop interrupt's wait for the starting send, and HANG runs on with its command open.
+    const handle = newAdapter().start(startOpts({ env: { FAKE_CODEX_INITIALIZE_DELAY_MS: "300" } }));
+    const { evs } = drain(handle);
+    const sent = handle.send({ text: "HANG", attachments: [] });
+    await handle.interrupt();
+    await sent;
+    await waitFor(() => expect(of(evs, "tool_result")).toHaveLength(1));
+    expect(of(evs, "tool_result")[0]!.payload).toMatchObject({ content: "interrupted", isError: true });
+    expect(statuses(evs).at(-1)).toBe("idle");
+    await handle.dispose();
+  });
+
   it("does not send turn/interrupt when no turn is live", async () => {
     const { handle, evs } = await booted();
     await handle.interrupt();

@@ -32,7 +32,6 @@ import { useAsSubagent } from "../agents-tab/SubagentViewer";
 import { useSelectInRealm } from "../../app-pick/start";
 import { PathMenu, asRef } from "./PathMenu";
 import { moveTargetLabel } from "./move-place";
-import { useSpaceTint } from "../../components/sidebar/use-sidebar-model";
 import type { SlashCommand } from "./slash-commands";
 import { sessionAsker } from "./PendingRequest";
 import { MediaSessionContext } from "../../components/viewer/open";
@@ -546,8 +545,6 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const eggPacks = useApp((st) => st.eggPacks);
   const packLabels = useMemo(() => eggPacks.flatMap((p) => p.labels), [eggPacks]);
   const packGreetings = useMemo(() => eggPacks.flatMap((p) => p.greetings), [eggPacks]);
-  // The space's colour on the composer's space chip — one of the three places it marks (Plan 27).
-  const spaceTint = useSpaceTint(spaces.find((s) => s.id === session?.spaceId)?.color);
   // Where else the chip may move it: the profile's other spaces. Another profile's would take the
   // session out of this window, which is the sidebar menu's deliberate act, not a composer guess.
   const otherSpaces = useMemo(() => {
@@ -866,7 +863,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             onManageConnections={() => openSpacePage(session.spaceId, "connections")}
             submitKey={submitKey}
             eggs={easterEggs}
-            hero={hero} spaceName={space?.name ?? "this space"} spaceIcon={space?.icon} spaceTint={spaceTint} place={place}
+            hero={hero} workingSince={visible ? transcript.run?.startedAt ?? null : null} spaceName={space?.name ?? "this space"} spaceIcon={space?.icon} spaceColor={space?.color} place={place}
             promptHint={waitingOnGroup ? null : hint} usage={transcript.usage} slashCommands={slashCommands}
             packGreetings={packGreetings}
             goalActive={goal?.status === "active"}

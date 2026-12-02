@@ -56,6 +56,13 @@ it("loads the live group, updates member state, and keeps ordinary send availabl
   expect(within(tray).getByText("Examples are up to date.")).toBeVisible();
   const transcript = screen.getByRole("log", { name: "Transcript" });
   expect(transcript).not.toContainElement(tray);
+  const wait = tray.closest(".composer-wait");
+  expect(wait?.parentElement).toHaveAttribute("data-layout", "lifted");
+  expect(wait?.nextElementSibling).toHaveClass("composer");
+
+  act(() => store.setState({ sessionStatus: { [lead.id]: "running", [child.id]: "running" } }));
+  expect(wait?.previousElementSibling).toHaveClass("composer-overstrip");
+  expect(wait?.previousElementSibling).toHaveTextContent("Working");
 
   fireEvent.click(within(tray).getByRole("button", { name: "Collapse to a pill" }));
   expect(within(tray).queryByRole("list")).toBeNull();

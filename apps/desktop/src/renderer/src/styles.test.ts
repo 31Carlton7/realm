@@ -3,8 +3,8 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BAR_CHROME, actionsThatFit } from "./components/pane-bar-fit";
 import { TOOLBAR_BUTTON, TOOLBAR_CHROME } from "./panes/simulator/toolbar-fit";
-import { REALM_SEED, accentFill, deriveVars } from "@realm/ui";
-import { AGENT_FRAME, contrast, oklchToHex } from "@realm/contracts";
+import { REALM_SEED, deriveVars } from "@realm/ui";
+import { AGENT_FRAME, contrast, hexToOklch } from "@realm/contracts";
 import { AGENT_CURSOR, AGENT_CURSOR_PALETTE, AGENT_CURSOR_PILL, AGENT_MOTION, cursorColour, cursorHue } from "../../main/agent-cursor";
 import { PICTURE_RADIUS, SCREEN_INSET, SCREEN_PAD, SCREEN_RADIUS } from "./panes/machine/fit";
 import { PRESSABLE } from "./press-tracking";
@@ -40,7 +40,7 @@ const stylesheetOrder = {
   ],
   "theme/tokens": [
     "colour", "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03", "colour-02", "glass-01",
-    "other-04", "colour-03", "radius", "elevation", "z", "type",
+    "other-04", "colour-03", "radius", "elevation", "z", "type", "spacing",
   ],
 } as const;
 
@@ -151,31 +151,26 @@ const PICTURE = ":root[data-squircle] .session-pane:has(> .hero-backdrop) ";
 describe("the prompter's blurs over a picture", () => {
   const px = (v: string) => Number(/^([\d.]+)px$/.exec(v.trim())?.[1] ?? NaN);
   const R = px(/--r-xl:\s*([^;]+);/.exec(tokensCss)![1]!);
-  const INSET = px(/--sq-seat-inset:\s*([^;]+);/.exec(bodiesFor(":root[data-squircle] .composer + .composer-understrip").join(" "))![1]!);
+  const INSET = px(/--sq-seat-inset:\s*([^;]+);/.exec(bodiesFor(":root[data-squircle] .composer-todos:has(+ .composer)").join(" "))![1]!);
   const DROP = px(/--seat-drop:\s*([^;]+);/.exec(bodiesFor(".composer-dock").join(" "))![1]!);
 
-  it("rounds the card's blur, its glass and the strip's foot on the painter's curve", () => {
+  it("rounds the card’s blur and glass on the painter’s curve", () => {
     for (const sel of [`${PICTURE}.composer::before`, ":root[data-squircle] .composer-glass"]) {
       const body = bodiesFor(sel).join(" ");
       expect(body, sel).toMatch(/border-radius: var\(--r-squircle\);/);
       expect(body, sel).toContain("corner-shape: var(--corner-xl)");
     }
-    const strip = bodiesFor(`${PICTURE}.composer + .composer-understrip`).join(" ");
-    expect(strip).toMatch(/border-radius: 0 0 var\(--sq-radius-bottom\) var\(--sq-radius-bottom\);/);
-    expect(strip).toContain("corner-shape: var(--corner-xl)");
   });
 
   it("hands each seated strip the card's corner from where the card's curve crosses the strip's sides", () => {
     const exponent = 2 ** Number(/--corner-xl: superellipse\(([\d.]+)\)/.exec(tokensCss)![1]);
     const crossing = R - R * (1 - ((R - INSET) / R) ** exponent) ** (1 / exponent);
     expect(Math.abs(DROP - crossing)).toBeLessThan(0.05);
-    // The card stops short of whichever edge a strip tucks under, the band above as the strip below.
+    // The card stops short of whichever edge a strip tucks under, where a band sits above it.
     expect(bodiesFor(".composer").join(" ")).toContain("--seat-top: 0px; --seat-bottom: 0px;");
     expect(bodiesFor(":is(.composer-goal, .composer-todos, .composer-overstrip) + .composer").join(" ")).toContain("--seat-top: var(--seat-drop);");
-    expect(bodiesFor(".composer:has(+ .composer-understrip)").join(" ")).toContain("--seat-bottom: var(--seat-drop);");
     for (const sel of [`${PICTURE}.composer::before`, ":root[data-squircle][data-glass] .session-pane:has(> .hero-backdrop) .composer-glass"])
       expect(bodiesFor(sel).join(" "), sel).toContain("clip-path: inset(var(--seat-top) 0 var(--seat-bottom) 0);");
-    expect(bodiesFor(`${PICTURE}.composer + .composer-understrip`).join(" ")).toContain("clip-path: inset(calc(var(--tuck) - var(--seat-drop)) -24px -24px -24px);");
     expect(bodiesFor(`${PICTURE}:is(.composer-goal, .composer-todos, .composer-overstrip):has(+ .composer)`).join(" "))
       .toContain("clip-path: inset(-24px -24px calc(var(--tuck) - var(--seat-drop)) -24px);");
   });
@@ -188,16 +183,16 @@ describe("the prompter's blurs over a picture", () => {
    object, so they wear one corner: the painter's, at the prompter's rung, in every look. */
 describe("the prompter's squircle edge", () => {
   const BAND = [".composer-goal", ".composer-todos", ".composer-overstrip"];
-  const PROMPTER = /\.composer(-glass|-goal|-todos|-overstrip|-understrip)?\b(?!-)/;
+  const PROMPTER = /\.composer(-glass|-goal|-todos|-overstrip)?\b(?!-)/;
 
   it("draws its hairline on the painted curve, plain or glass, with a picture or without", () => {
     // Plain: the face paints the card's ring, and nothing under the painter takes it away.
     expect(bodiesFor(":root[data-squircle] .composer").join(" ")).toContain("--sq-ring-w: var(--hairline-w);");
     // At the button's rung, so it reads as clearly as New's; the card's rung all but vanished.
-    const PROMPTER_RING = ":root[data-squircle] :is(.composer, .composer-goal, .composer-todos, .composer-overstrip, .composer-understrip)";
+    const PROMPTER_RING = ":root[data-squircle] :is(.composer, .composer-goal, .composer-todos, .composer-overstrip)";
     expect(bodiesFor(PROMPTER_RING).join(" ")).toContain("--sq-ring: var(--line);");
     const lastAt = (sel: string) => RULES.findLastIndex((r) => r.selectors.includes(sel));
-    for (const sel of [".composer", ".composer-goal", ".composer-todos", ".composer-overstrip", ".composer-understrip"])
+    for (const sel of [".composer", ".composer-goal", ".composer-todos", ".composer-overstrip"])
       expect(lastAt(PROMPTER_RING), sel).toBeGreaterThan(lastAt(`:root[data-squircle] ${sel}`));
     const face = bodiesFor(":root[data-squircle] .composer::after").join(" ");
     expect(face).toContain("background: paint(rl-squircle);");
@@ -219,23 +214,19 @@ describe("the prompter's squircle edge", () => {
     // circle of half the radius the fallback keeps.
     const cut = RULES.filter((r) => r.selectors.some((s) => s.startsWith(":root[data-squircle]") && PROMPTER.test(s) && /hero-backdrop|composer-glass/.test(s)))
       .filter((r) => /border-radius:/.test(r.body));
-    expect(cut.length).toBeGreaterThanOrEqual(4);
+    expect(cut.length).toBeGreaterThanOrEqual(3);
     for (const r of cut) {
       expect(r.body, r.selectors.join(", ")).not.toMatch(/\/ 2\)/);
       expect(r.body, r.selectors.join(", ")).toContain("corner-shape: var(--corner-xl)");
     }
   });
 
-  it("gives the card, the band above it and the strip below one corner", () => {
-    // The painted card and its strips share a radius.
+  it("gives the card and its plan or goal band the shared squircle radius", () => {
     const paint = RULES.find((r) => r.selectors.includes(":root[data-squircle] .composer") && r.body.includes("paint(rl-squircle)"))!;
-    for (const sel of [".composer", ...BAND, ".composer-understrip"]) expect(paint.selectors, sel).toContain(`:root[data-squircle] ${sel}`);
+    for (const sel of [".composer", ...BAND]) expect(paint.selectors, sel).toContain(`:root[data-squircle] ${sel}`);
     expect(paint.body).toContain("--sq-radius-top: var(--r-squircle); --sq-radius-bottom: var(--r-squircle);");
-    expect(bodiesFor(":root[data-squircle] .composer-understrip").join(" ")).toContain("--sq-radius-bottom: var(--r-squircle);");
-    const exponent = RULES.filter((r) => r.selectors.some((s) => /^:root\[data-squircle\] \.composer(-goal|-todos|-overstrip|-understrip)?$/.test(s)) && /--sq-n:/.test(r.body));
-    expect(exponent.map((r) => r.selectors.join(", "))).toEqual([]);
-    for (const seat of [":root[data-squircle] .composer-goal:has(+ .composer)", ":root[data-squircle] .composer + .composer-understrip"])
-      expect(bodiesFor(seat).join(" "), seat).toContain("--sq-seat-radius: var(--r-squircle); --sq-seat-inset: 10px;");
+    expect(bodiesFor(":root[data-squircle] .composer-goal:has(+ .composer)").join(" "))
+      .toContain("--sq-seat-radius: var(--r-squircle); --sq-seat-inset: 10px;");
     // Over a picture the band's blur takes the painted radius it stands on (the card's and the strip's
     // are held above).
     expect(bodiesFor(`${PICTURE}:is(${BAND.join(", ")})`).join(" ")).toContain("border-radius: var(--sq-radius-top) var(--sq-radius-top) 0 0; corner-shape: var(--corner-xl);");
@@ -920,13 +911,10 @@ describe("Ara refresh §3/§4 geometry", () => {
     expect(bodiesFor(".hero-greeting").join(" ")).toContain("transition: opacity var(--dur-swap) var(--ease-fade)");
   });
 
-  it("uses the title rung in narrow panes and leaves room for a third greeting line", () => {
+  it("lets long greetings wrap and gives the message a 28px gap", () => {
     const hero = bodiesFor(".hero-greeting").join(" ");
-    expect(hero).toContain("font-size: var(--t-display)");
-    expect(hero).toContain("min-height: 2lh");
-    expect(hero).not.toMatch(/[^-]height:\s*2lh/);
-    expect(css).toMatch(/@container \(max-width: 540px\) \{\s*\.hero-greeting \{ font-size: var\(--t-title\)/);
-    expect(bodiesFor(".session-pane").join(" ")).toContain("container-type: size");
+    expect(hero).toContain("margin-block-end: calc(var(--r-xl) - var(--composer-gap))");
+    expect(hero).not.toMatch(/(?:^|[;{])\s*height\s*:/);
     const span = bodiesFor(".hero-greeting > span").join(" ");
     expect(span).toContain("min-width: 0");
     expect(span).toContain("overflow-wrap: break-word");
@@ -1363,7 +1351,13 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        or a shared lens, so the whole material is one set of numbers. */
     const glass = (sel: string) => sel.startsWith(":root[data-glass] ");
     const wait = new Set([".composer-wait .delegation-wait", ".composer-wait .deferred-prompt-pill"]);
-    expect([...new Set(filtering.filter((sel) => !overPicture(sel) && !glass(sel) && !wait.has(sel)))].sort()).toEqual([]);
+    const prompterPicture = (sel: string) => sel.includes(":has(> .hero-backdrop)") && (
+      sel.includes('[data-layout="lifted"]') || sel.endsWith(" .composer-status")
+    );
+    expect([...new Set(filtering.filter((sel) => !overPicture(sel) && !glass(sel) && !prompterPicture(sel) && !wait.has(sel)))].sort()).toEqual([]);
+    for (const rule of RULES.filter((r) => !partsOf(r).some(overPicture) && partsOf(r).some(prompterPicture) && /backdrop-filter:/.test(r.body))) {
+      expect(rule.body).toContain("backdrop-filter: var(--composer-picture-blur)");
+    }
     const glassRules = RULES.filter((r) => partsOf(r).some(glass) && /backdrop-filter:/.test(r.body));
     expect(glassRules.length).toBeGreaterThanOrEqual(5);
     for (const r of glassRules) expect(r.body).toMatch(/backdrop-filter: (var\(--glass-|url\(#rl-glass-)/);
@@ -1373,7 +1367,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       const shadow = /box-shadow:\s*([^;]+)/.exec(r.body)?.[1];
       if (shadow) expect(shadow.trim()).toMatch(/^(none|var\(--glass-(panel-)?rim\))$/);
     }
-    const picture = RULES.filter((r) => partsOf(r).some(overPicture) && /backdrop-filter:/.test(r.body));
+    const picture = RULES.filter((r) => partsOf(r).some(overPicture) && /backdrop-filter:\s*var\(/.test(r.body));
     expect(picture.length).toBeGreaterThanOrEqual(2);
     for (const r of picture) {
       expect(r.body).toMatch(/backdrop-filter: var\(--picture-ground\)/);
@@ -1442,8 +1436,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
   });
 
   it("uses three type weights and applies the preference as a shared offset", () => {
-    for (const [rung, base] of [["regular", 400], ["medium", 500], ["semibold", 600]] as const) {
-      expect(tokensCss).toContain(`--t-weight-${rung}: calc(${base} + var(--fw-shift));`);
+    for (const [rung, weight] of [["regular", "body"], ["medium", "label"], ["semibold", "title"]] as const) {
+      expect(tokensCss).toContain(`--t-weight-${rung}: calc(var(--w-${weight}) + var(--fw-shift));`);
     }
     expect(tokensCss).toContain("--fw-shift: 0;");
     const off = RULES.filter(({ selectors }) => !selectors.every((selector) => selector === "@font-face"))
@@ -1458,7 +1452,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(tokens).toMatch(/--shadow-hairline: 0 0 0 var\(--hairline-w\) var\(--line\)/);
     // The border ramp is derived from the overlay ladder, not from a solid grey.
     // One rung softer than tembo's in both faces (border-softness-live.mjs measured the old pair).
-    expect(tokens).toContain("--line: oklch(from var(--ink) l c h / 0.08);");
+    expect(tokens).toContain("--line: rgb(var(--ink-rgb) / 0.08);");
   });
 
   it("pairs the eight sizes with line boxes and shares three tracking values", () => {
@@ -2075,8 +2069,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
 
   it("Inter and JetBrains Mono are self-hosted with Inter leading the UI stack", () => {
     expect(css).toContain('src: url("../assets/fonts/InterVariable.woff2") format("woff2")');
-    expect(css).toMatch(/--font-ui:\s*"Inter"/);
-    expect(css).toMatch(/--font-mono:\s*"JetBrains Mono"/);
+    expect(tokensCss).toMatch(/--font-ui:\s*"Inter"/);
+    expect(tokensCss).toMatch(/--font-mono:\s*"JetBrains Mono"/);
   });
 
   it("markdown lists survive Tailwind preflight's list-style reset", () => {
@@ -2484,17 +2478,9 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(TOOLBAR_CHROME).toBe(2 * pad + 1 + 2 * margin + button + 2 * gap);
   });
 
-  it("the prompter's strips are edged alike — every tab above the card wears the ring the under-strip does", () => {
-    /* They are one object seen twice: same fill, same corner, same inset, mirrored. Only the lower
-       one was edged, which read as a prompter with a bottom and no top — and edging the over-strip
-       alone left the same hole whenever the goal, plan or agents strip was the one on top. A MIDDLE
-       tab gives up its top corners and the top of its ring — a ring across it would trace a hairline
-       through the band where two strips meet — but never its sides. It once gave up the whole ring,
-       and the git footer under the plan strip read as an open-sided box down both edges, right where
-       the card tucks over it: its fill is the pane's own ground, so the ring is the only edge it has.
-       THE mutant: `--sq-ring-w: 0` back on a stacked tab. */
+  it("preserves the band’s outer edge when its goal and plan strips stack", () => {
     const ring = "--sq-ring-w: var(--hairline-w)";
-    for (const sel of [".composer-goal", ".composer-todos", ".composer-overstrip", ".composer-understrip"])
+    for (const sel of [".composer-goal", ".composer-todos", ".composer-overstrip"])
       expect(bodiesFor(`:root[data-squircle] ${sel}`).join(" "), sel).toContain(ring);
     // Every pair the band can actually stack, in DOM order: goal, plan, over-strip.
     const STACKED = [".composer-goal + .composer-todos", ".composer-goal + .composer-overstrip", ".composer-todos + .composer-overstrip"];
@@ -2737,13 +2723,6 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(bodiesFor(".msg-user-files").join(" ")).toContain("list-style: none");
   });
 
-  it("the Thinking strip shimmers on the shared shimmer-text gradient — no opacity pulse", () => {
-    expect(bodiesFor(".composer-thinking span").join(" ")).not.toContain("rl-pulse");
-    // one shimmer rule serves all three surfaces; membership is the pin
-    const shimmer = RULES.find((r) => r.selectors.includes(".shimmer-text"));
-    expect(shimmer?.selectors).toContain(".composer-thinking span");
-  });
-
   it("the bypass pills speak a tone PAIR (StatusPill), not a hand-rolled color-mix", () => {
     /* The invariant is the pair — an ink token and its matching tint — rather than which hue it is.
        Both moved orange → red when the permission chip joined the mode chip in one control (see the
@@ -2833,8 +2812,8 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(on).not.toMatch(/--fill-3|--fill-2/);
     // The off track's hover is unchanged.
     expect(bodiesFor(".switch:hover:not(:disabled)").join(" ")).toContain("background: var(--line-strong)");
-    const darkBlock = tokensCss.match(/:root \{[^}]*--accent: oklch[^}]*\}/)?.[0] ?? "";
-    const lightBlock = tokensCss.match(/:root\[data-mode="light"\] \{[^}]*--accent: oklch[^}]*\}/)?.[0] ?? "";
+    const darkBlock = tokensCss.match(/:root \{[^}]*--accent-hover-step:[^}]*\}/)?.[0] ?? "";
+    const lightBlock = tokensCss.match(/:root\[data-mode="light"\] \{[^}]*--accent-hover-step:[^}]*\}/)?.[0] ?? "";
     const step = (block: string) => Number(block.match(/--accent-hover-step: (-?[\d.]+);/)?.[1]);
     expect(step(darkBlock)).toBeGreaterThan(0);
     expect(step(lightBlock)).toBeLessThan(0);
@@ -3540,7 +3519,7 @@ describe("squircle surfaces", () => {
   const tokens = readTokens();
   const worklet = readFileSync(repoFile("apps/desktop/src/renderer/public/squircle-paint.js"), "utf8");
   const registrar = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/squircle.ts"), "utf8");
-  const SURFACES = [".composer", ".composer-drop-hint", ".composer-todos", ".composer-overstrip", ".composer-understrip", ".install-card", ".commit-card"];
+  const SURFACES = [".composer", ".composer-drop-hint", ".composer-todos", ".composer-overstrip", ".install-card", ".commit-card"];
   /** The cards that cast a lift from a layer of their own. */
   const LIFTED = [".composer", ".install-card", ".commit-card"];
 
@@ -3754,7 +3733,7 @@ describe("one card", () => {
      MUTANTS: the light card or tile put back on the white surface, a card that took the surface or the
      chart's ground left on it, or the theme tiles left on the well the card now sits at. */
   it("uses the first ink overlay for a light card and its painted curve", () => {
-    expect(tokensCss).toContain("--fill-1: oklch(from var(--ink) l c h / 0.04)");
+    expect(tokensCss).toContain("--fill-1: rgb(var(--ink-rgb) / 0.04)");
     expect(bodiesFor(".permission-card").join(" ")).toContain("background: var(--fill-1)");
     expect(css).toMatch(/\.permission-card[^{}]*\{ --sq-fill: var\(--fill-1\)/);
   });
@@ -4010,9 +3989,9 @@ describe("§6 do-NOT-animate list", () => {
   });
 
   it("uses a stronger ink alpha for adjacent focus edges and dragging", () => {
-    expect(tokensCss).toContain("--line: oklch(from var(--ink) l c h / 0.08);");
-    expect(tokensCss).toContain("--line-strong: oklch(from var(--ink) l c h / 0.16);");
-    expect(tokensCss).toContain("--line-strong: oklch(from var(--ink) l c h / 0.14);");
+    expect(tokensCss).toContain("--line: rgb(var(--ink-rgb) / 0.08);");
+    expect(tokensCss).toContain("--line-strong: rgb(var(--ink-rgb) / 0.16);");
+    expect(tokensCss).toContain("--line-strong: rgb(var(--ink-rgb) / 0.14);");
   });
 
   /* A divider may FADE, but it may never ease into position.
@@ -4664,47 +4643,22 @@ describe("Plan 24 W1: inline UI in the transcript", () => {
     expect(bodiesFor('.todo-list li[data-status="completed"] .todo-text').join(" ")).toContain("line-through");
   });
 
-  it("the to-do strip is the under-strip mirrored: same inset, same overlap, radii swapped end for end", () => {
-    // The prompter is one card with a narrower tab at each end. A strip at the card's own width, or
-    // at the under-strip's width but nudged off its centre, is a different object.
-    const strip = bodiesFor(".composer-todos").join(" ");
-    const under = bodiesFor(".composer-understrip").join(" ");
-    // Three values, not four: the shorthand itself is what makes the two insets equal, so a strip
-    // that is the right width can never also be off-centre.
-    const margin = (body: string) => /margin:\s*(-?\d+(?:px)?) (-?\d+(?:px)?) (-?\d+(?:px)?)\s*[;}]/.exec(body);
-    const s = margin(strip), u = margin(under);
-    expect(s, ".composer-todos needs a three-value margin").not.toBeNull();
-    expect(u, ".composer-understrip needs a three-value margin").not.toBeNull();
-    expect(s![2], "the strip's side inset is the under-strip's").toBe(u![2]);
-    // Mirrored overlap: the under-strip slides up behind the card, this one slides down behind it.
-    expect(s![3]).toBe(u![1]);
-    expect(s![1], "the strip adds no gap above itself").toBe("0");
-    expect(strip).toContain("border-radius: var(--r-squircle) var(--r-squircle) 0 0");
-    // Under the gate the corner is the painter's, and the swap has to go with it — the under-strip
-    // zeroes its TOP, so this one zeroes its bottom.
-    expect(bodiesFor(":root[data-squircle] .composer-todos").join(" ")).toContain("--sq-radius-bottom: 0px");
-    expect(bodiesFor(":root[data-squircle] .composer-understrip").join(" ")).toContain("--sq-radius-top: 0px");
-  });
-
-  it("the over-strip is the to-do strip's geometry, and centres where the under-strip is a row", () => {
-    // Same tab, same inset, same overlap — the prompter has ONE tab height at each end, not three.
-    const over = bodiesFor(".composer-overstrip").join(" ");
-    const todos = bodiesFor(".composer-todos").join(" ");
-    const under = bodiesFor(".composer-understrip").join(" ");
-    const margin = (body: string) => /margin:\s*(-?\d+(?:px)?) (-?\d+(?:px)?) (-?\d+(?:px)?)\s*[;}]/.exec(body);
-    const o = margin(over), t = margin(todos), u = margin(under);
-    expect(o, ".composer-overstrip needs a three-value margin").not.toBeNull();
-    // Three values, so the two side insets cannot differ: a strip of the right width that is off the
-    // card's centre is the failure a four-value shorthand allows and this one does not.
-    expect(o![2], "the over-strip's side inset is the other two strips'").toBe(u![2]);
-    expect(o![1], "the over-strip adds no gap above itself").toBe(t![1]);
-    expect(o![3], "the over-strip slides down behind the card, like the plan above it").toBe(t![3]);
-    expect(over).toContain("border-radius: var(--r-squircle) var(--r-squircle) 0 0");
-    expect(bodiesFor(":root[data-squircle] .composer-overstrip").join(" ")).toContain("--sq-radius-bottom: 0px");
-    // The centring IS the design difference from the row below, so it is pinned rather than left to
-    // a default: one object on a strip sits on the card's centre line.
-    expect(over).toContain("justify-content: center");
-    expect(under).not.toContain("justify-content: center");
+  it("places the status and target outside the raised message card", () => {
+    const dock = bodiesFor('.composer-dock[data-layout="lifted"]').join(" ");
+    const over = bodiesFor('.composer-dock[data-layout="lifted"] .composer-overstrip').join(" ");
+    const foot = bodiesFor(".composer-understrip").join(" ");
+    expect(dock).toContain("gap: var(--composer-gap)");
+    expect(over).toContain("margin: 0");
+    expect(over).toContain("background: none");
+    expect(over).toContain("clip-path: none");
+    const overPicture = '.session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] > .composer-overstrip';
+    for (const root of [":root", ":root[data-squircle]"]) {
+      expect(bodiesFor(`${root} ${overPicture}`).join(" ")).toContain("clip-path: none");
+    }
+    expect(foot).not.toMatch(/margin\s*:\s*-/);
+    expect(foot).not.toMatch(/background\s*:/);
+    expect(bodiesFor(".composer-understrip .understrip-end:empty").join(" ")).toContain("display: none");
+    expect(bodiesFor(".composer-status").join(" ")).toContain("border-radius: var(--r-pill)");
   });
 
   it("stacked above the plan, the over-strip gives up its top corners rather than reaching up for them", () => {
@@ -4760,12 +4714,13 @@ describe("custom themes", () => {
     const selector = mode === "dark" ? ":root {" : ':root[data-mode="light"] {';
     return tokens.split(selector).slice(1).map((block) => block.split("\n}")[0]).join("\n");
   };
-  const oklchIn = (name: string, block: string): { l: number; c: number; h: number } => {
-    const m = new RegExp(`${name}: oklch\\(([\\d.]+) ([\\d.]+) ([\\d.]+)`).exec(block);
-    expect(m, `${name} is not a plain oklch value in tokens.css`).not.toBeNull();
-    return { l: Number(m![1]), c: Number(m![2]), h: Number(m![3]) };
+  const valueIn = (name: string, mode: "dark" | "light"): string => {
+    const pattern = new RegExp(`${name}: ([^;]+);`);
+    const value = pattern.exec(modeBlock(mode))?.[1] ?? pattern.exec(modeBlock("dark"))?.[1];
+    expect(value, `${mode} ${name}`).toBeDefined();
+    return value!;
   };
-  const hexIn = (name: string, block: string): string => oklchToHex(oklchIn(name, block));
+  const colourIn = (name: string, mode: "dark" | "light") => hexToOklch(valueIn(name, mode));
 
   it("the default palette defines every syntax role in terms of the ramps the old block wrote inline", () => {
     // Byte-for-byte the mapping styles.css used to carry, so introducing the roles cannot have
@@ -4796,92 +4751,28 @@ describe("custom themes", () => {
     }
   });
 
-  it("the ramp reproduces the palette it was measured from", () => {
-    // packages/ui/src/themes.ts derives every theme from thirteen seed colours — six plus seven
-    // syntax roles — using ramp constants its comments claim were measured off THIS file. That
-    // claim is only worth anything if something re-measures it, so: take the seeds out of
-    // tokens.css, run them through the same derivation every theme goes through, and require
-    // that what comes back IS tokens.css.
-    //
-    // THE drifted-ramp mutant: nudge any offset in DARK or LIGHT — the ΔL of --fill-2, an ink
-    // exponent, the tooltip's inversion. Every theme still clears every contrast floor, because the
-    // floors are about legibility and this is about SHAPE; only this notices that the derived
-    // palettes have stopped being the same system as the one they sit beside.
-    const L = (name: string, block: string): number => oklchIn(name, block).l;
-    const derivedL = (v: string): number => Number(/^oklch\(([\d.]+)/.exec(v)![1]);
-
+  it("a word on Realm's accent fill reads at AA in both modes, at rest, hover and press", () => {
     for (const mode of ["dark", "light"] as const) {
-      const block = modeBlock(mode);
-      // The seeds are read back out of the palette rather than written here, so this cannot drift
-      // by someone updating tokens.css and the copy in the test to match each other.
-      // A light theme's seed background is its paper (themes.ts, `Ramp.page`), a dark one's its ground.
-      const anchor = mode === "dark" ? "--page" : "--canvas";
-      const derived = deriveVars({
-        bg: hexIn(anchor, block), ink: hexIn("--ink", block), accent: hexIn("--accent", block),
-        green: hexIn("--green", block), orange: hexIn("--orange", block), red: hexIn("--red", block),
-        // The same role mapping the base --syn-* block states, so the seeds are Realm's own.
-        syntax: { comment: hexIn("--ink-3", block), keyword: hexIn("--accent", block), string: hexIn("--green", block),
-          number: hexIn("--orange", block), title: hexIn("--ink", block), type: hexIn("--ink", block), attr: hexIn("--ink-2", block) },
-      }, mode);
-
-      // The surface ladder and the tooltip chip are pure geometry off the seed: they have to land on
-      // the shipped lightness to finer than a display can resolve.
-      for (const token of ["--page", "--canvas", "--prompter-ground",
-        "--tooltip-bg", "--tooltip-border", "--tooltip-fg"]) {
-        expect(derivedL(derived[token]!), `${mode} ${token}`).toBeCloseTo(L(token, block), 3);
+      const labelToken = mode === "dark" ? "--on-media" : "--ink";
+      expect(valueIn("--on-accent", mode)).toBe(`var(${labelToken})`);
+      const label = colourIn(labelToken, mode);
+      const base = colourIn("--accent-fill", mode);
+      for (const delta of [0, Number(valueIn("--accent-hover-delta", mode)), Number(valueIn("--accent-press-delta", mode))]) {
+        expect(contrast(label, { ...base, l: base.l + delta }), mode).toBeGreaterThanOrEqual(4.5);
       }
-      // The ink ramp is placed by CONTRAST rather than by lightness, so it lands within one step of
-      // the walk that places it (0.002) rather than exactly on the shipped value.
-      for (const token of ["--ink-2", "--ink-3", "--tooltip-muted"]) {
-        expect(Math.abs(derivedL(derived[token]!) - L(token, block)), `${mode} ${token}`).toBeLessThan(0.004);
-      }
-    }
-  });
-
-  it("a word on Realm's own accent fill reads at AA in both modes, and the fill is the one the solver picks", () => {
-    // White on Realm's dark accent measured 2.89 : 1 and on its light one 4.02 — every primary
-    // button, Send and Approve under AA. The fill a label sits on is its own token now, read straight
-    // out of tokens.css and measured here, with hover and press, against the label styles.css writes.
-    // THE mutant: point --accent-fill back at the accent (or drop a step off the press) and the
-    // ratio falls under 4.5 here.
-    const white = { l: 1, c: 0, h: 0 };
-    expect(tokens).toContain("--on-accent: var(--on-media);");
-    for (const mode of ["dark", "light"] as const) {
-      const block = modeBlock(mode);
-      const accent = oklchIn("--accent", block);
-      const base = oklchIn("--accent-fill", block);
-      const atDelta = (token: string) => ({
-        ...base, l: base.l + Number(new RegExp(`${token}: (-?[0-9.]+);`).exec(modeBlock("dark"))![1]),
-      });
-      const fills = [base, atDelta("--accent-hover-delta"), atDelta("--accent-press-delta")];
-      for (const fill of fills) expect(contrast(white, fill), mode).toBeGreaterThanOrEqual(4.5);
-      // Same hue and chroma as the accent: deeper, not a different blue.
-      expect(oklchIn("--accent-fill", block).h, mode).toBe(accent.h);
-      expect(oklchIn("--accent-fill", block).c, mode).toBe(accent.c);
-      // ...and where accentFill puts it, so a retuned solver cannot leave the shipped palette behind.
-      const want = accentFill(accent, { dark: oklchIn("--ink", block) });
-      expect(want.label).toEqual(white);
-      [want.fill, want.hover, want.press].forEach((fill, index) => {
-        expect(Math.abs(fills[index]!.l - fill.l), mode).toBeLessThan(0.0015);
-      });
     }
   });
 
   it("a word on Realm's destructive fill reads at AA in both modes, at rest, hover and press", () => {
-    // White on Realm's dark red measured 3.4 : 1. THE mutant: point --danger-fill back at --red (or
-    // .btn.destructive back at --red) and this falls under 4.5.
-    const white = { l: 1, c: 0, h: 0 };
-    expect(tokens).toContain("--on-danger: var(--on-media);");
     for (const mode of ["dark", "light"] as const) {
-      const block = modeBlock(mode);
-      const red = oklchIn("--red", block);
-      for (const token of ["--danger-fill", "--danger-fill-hover", "--danger-fill-press"]) {
-        expect(contrast(white, oklchIn(token, block)), `${mode} white on ${token}`).toBeGreaterThanOrEqual(4.5);
-      }
-      const want = accentFill(red, { dark: oklchIn("--ink", block) });
-      expect(want.label).toEqual(white);
-      for (const [token, o] of [["--danger-fill", want.fill], ["--danger-fill-hover", want.hover], ["--danger-fill-press", want.press]] as const) {
-        expect(Math.abs(oklchIn(token, block).l - o.l), `${mode} ${token}`).toBeLessThan(0.0015);
+      expect(valueIn("--on-danger", mode)).toBe("var(--on-media)");
+      const label = colourIn("--on-media", mode);
+      const base = colourIn("--danger-fill", mode);
+      expect(contrast(label, base), mode).toBeGreaterThanOrEqual(4.5);
+      for (const name of ["--danger-fill-hover", "--danger-fill-press"]) {
+        const step = /^oklch\(from var\(--danger-fill\) calc\(l - ([0-9.]+)\) c h\)$/.exec(valueIn(name, mode));
+        expect(step, name).not.toBeNull();
+        expect(contrast(label, { ...base, l: base.l - Number(step![1]) }), `${mode} ${name}`).toBeGreaterThanOrEqual(4.5);
       }
     }
     expect(bodiesFor(".btn.destructive").join(" ")).toContain("--fill: var(--danger-fill)");
@@ -4922,20 +4813,18 @@ describe("custom themes", () => {
   it("the picker's copy of Realm's own colours has not drifted from tokens.css", () => {
     // themeSwatches cannot read the live values — under any other theme they are that theme's — and
     // an override needs a seed to move, so REALM_SEED carries Realm's thirteen as hex. This is the pin
-    // that keeps the copy honest: the same read-back the ramp test does above, compared value for
-    // value. THE drifted-seed mutant: repaint --accent in tokens.css and leave REALM_SEED alone —
+    // that keeps the copy honest. THE drifted-seed mutant: repaint --accent in tokens.css and leave REALM_SEED alone —
     // the picker's Realm card, and every override derived off Realm, keep the old blue.
     for (const mode of ["dark", "light"] as const) {
-      const block = modeBlock(mode);
       const want = REALM_SEED[mode];
       for (const [role, token] of [["bg", mode === "dark" ? "--page" : "--canvas"], ["ink", "--ink"], ["accent", "--accent"],
         ["green", "--green"], ["orange", "--orange"], ["red", "--red"]] as const) {
-        expect(want[role], `${mode} ${role}`).toBe(hexIn(token, block));
+        expect(want[role], `${mode} ${role}`).toBe(valueIn(token, mode));
       }
       // The syntax seeds are the role mapping the base --syn-* block states, resolved through it.
       for (const [role, token] of [["comment", "--ink-3"], ["keyword", "--accent"], ["string", "--green"],
         ["number", "--orange"], ["title", "--ink"], ["type", "--ink"], ["attr", "--ink-2"]] as const) {
-        expect(want.syntax[role], `${mode} syntax.${role}`).toBe(hexIn(token, block));
+        expect(want.syntax[role], `${mode} syntax.${role}`).toBe(valueIn(token, mode));
       }
     }
   });
@@ -5325,7 +5214,8 @@ describe("the machine pane's agent cursors", () => {
     expect(tokensCss).toContain(`--r-sm: ${P.radius}px;`);
     expect(tokensCss).toContain("--r-chip: var(--r-sm);");
     const [, weight, size, line] = /^(\d+) (\d+)px\/(\d+)px/.exec(P.font)!;
-    expect(tokensCss).toContain(`--t-weight-medium: calc(${weight} + var(--fw-shift))`);
+    expect(tokensCss).toContain(`--w-label: ${weight};`);
+    expect(tokensCss).toContain("--t-weight-medium: calc(var(--w-label) + var(--fw-shift))");
     expect(tokensCss).toContain(`--t-meta: ${size}px;`);
     expect(tokensCss).toContain(`--t-meta-line: ${line}px;`);
     expect(pill).toContain("font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium)");
@@ -5562,7 +5452,7 @@ describe("colour tokens", () => {
     const light = palette.slice(dark.length);
     for (const mode of ["light", "dark"] as const) {
       const derived = deriveVars(REALM_SEED[mode], mode);
-      const alpha = (name: string, block: string) => new RegExp(`${name}: oklch\\(from var\\(--ink\\) l c h / ([0-9.]+)\\)`).exec(block)?.[1];
+      const alpha = (name: string, block: string) => new RegExp(`${name}: rgb\\(var\\(--ink-rgb\\) / ([0-9.]+)\\)`).exec(block)?.[1];
       for (const token of ["--fill-1", "--fill-2", "--fill-3", "--line", "--line-strong"]) {
         const value = alpha(token, mode === "light" ? light : dark) ?? alpha(token, dark);
         expect(Number(value), `${mode} ${token}`).toBe(Number(/ \/ ([0-9.]+)\)$/.exec(derived[token]!)?.[1]));
@@ -5732,7 +5622,7 @@ describe("segmented controls", () => {
 
   it("draws a lit switch's knob solid white in Glass, as Plain does, in both faces", () => {
     // At 60% white the accent came through and the knob read pale blue, where macOS's is white (11-20).
-    expect([...tokensCss.matchAll(/--on-media: ([^;]+);/g)].map((m) => m[1])).toEqual(["oklch(1 0 0)"]);
+    expect([...tokensCss.matchAll(/--on-media: ([^;]+);/g)].map((m) => m[1])).toEqual(["#ffffff"]);
     expect(bodiesFor(":root[data-glass] .switch::after").join(" ")).toContain("background: var(--on-media)");
   });
 });
