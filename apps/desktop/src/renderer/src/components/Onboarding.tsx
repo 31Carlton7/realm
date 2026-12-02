@@ -108,7 +108,7 @@ export function OnboardingChrome({ space, ready, back, animate }: {
       {(["LayoutLeft", "Search01", "PencilEdit02"] as const).map((name, i) =>
         <span key={name} className="tb tb-sb ob-btn icon sm ghost" style={{ left: 238 + i * 30 }} aria-hidden="true"><Glyph name={name} /></span>)}
       <div className="ob-crumb">
-        <span className="onboarding-crumb">{ready && space ? <><SpaceTile space={space} size={18} glyph={12} />{space.name}<Glyph name="ArrowRight01" size={14} /><b>New session</b></> : "Set up Realm"}</span>
+        <span className="onboarding-crumb">{ready && space ? <><SpaceTile space={space} size={18} glyph={12} /><span className="onboarding-space-title">{space.name}</span><Glyph name="ArrowRight01" size={14} /><b>New session</b></> : "Set up Realm"}</span>
       </div>
     </div>
     <nav className="ob-rail" aria-hidden="true">
