@@ -4656,6 +4656,7 @@ describe("Plan 24 W1: inline UI in the transcript", () => {
     }
     expect(foot).not.toMatch(/margin\s*:\s*-/);
     expect(foot).not.toMatch(/background\s*:/);
+    expect(bodiesFor(".composer-understrip .understrip-end:empty").join(" ")).toContain("display: none");
     expect(bodiesFor(".composer-status").join(" ")).toContain("border-radius: var(--r-pill)");
   });
 
