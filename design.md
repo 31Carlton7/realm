@@ -389,7 +389,9 @@ Rules:
 - The quick chat panel is the one window of Realm's that opens over another app, so it behaves as a
   guest there. It takes the keyboard without becoming the front app and gives it back when it goes,
   it comes with no Realm window behind it, and Escape puts it away and deletes nothing: a key
-  pressed to get out of the way never costs a conversation. It is laid out after ChatGPT's companion
+  pressed to get out of the way never costs a conversation. A panel hidden from a share hides its
+  typing too: every key that opens it gives it the keyboard, so nothing typed into it lands in the
+  call's app (the owner, 12-02), and leaving typing with that app is a setting, not the default. It is laid out after ChatGPT's companion
   bar (the owner, 11-25: "mimic it as much as possible"): it opens as one capsule 40 pt tall in the
   display's bottom-right corner, with everything it offers inside that capsule, the assistant's mic
   beside send rather than a round button of its own. Once a question is answered the answer stands

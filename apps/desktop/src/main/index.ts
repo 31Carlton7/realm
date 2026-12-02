@@ -2431,7 +2431,7 @@ ipcMain.on("meeting-assistant:shown", (e, on: unknown) => {
   if (e.sender === quickChatPanel.window()?.webContents) assistantInbox.setShown(e.sender, on === true);
 });
 
-/** The keys' settings, read from the server when main (re)connects, as the sleep preference is: a
+/** The two settings, read from the server when main (re)connects, as the sleep preference is: a
  *  launch with no window still answers a double-tap. */
 async function readKeysPreferences() {
   try {

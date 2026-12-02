@@ -66,15 +66,15 @@ export class AssistantKeys {
     switch (action) {
       case "toggle":
         if (panel.isOpen() && this.deps.shown()) { panel.close(); return; }
-        this.open();
+        this.openPanel();
         this.deps.send(action);
         return;
       case "listen":
-        if (!this.deps.listening()) this.open();
+        if (!this.deps.listening()) this.openPanel();
         this.deps.send(action);
         return;
       case "answer":
-        this.open();
+        this.openPanel();
         this.deps.send(action);
         return;
       case "type":
@@ -92,7 +92,7 @@ export class AssistantKeys {
     }
   }
 
-  private open(): void {
+  private openPanel(): void {
     if (this.takesTyping) this.deps.panel.open();
     else this.deps.panel.openInactive();
   }
