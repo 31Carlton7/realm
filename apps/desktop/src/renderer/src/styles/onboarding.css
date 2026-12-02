@@ -119,6 +119,7 @@
   font-feature-settings: "cv11", "ss01";
   font-synthesis: none;
   letter-spacing: normal;
+  text-rendering: auto;
   color: var(--ink);
   --ob-width: 520px;
 }
@@ -443,7 +444,7 @@
   font: 400 11px/16px var(--font-mono);
 }
 :is(.onboarding-shell, .onboarding-ready-shell) .ob-sidebar-head [data-space-title] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.onboarding-shell .ob-stage { display: grid; place-items: safe center; }
+.onboarding-shell .ob-stage { display: grid; place-items: safe center; isolation: isolate; }
 .onboarding-shell .step-body :is(.agent-card, .onboarding-extra, .browser-card, .theme-choice) {
   background: color-mix(in srgb, var(--canvas) 94%, var(--ink));
 }
@@ -479,9 +480,7 @@
 .onboarding-shell .onboarding { margin-top: 0; }
 .onboarding-ready-shell .onboarding-ready { padding: var(--sp-5) var(--sp-8); }
 
-body:has(.onboarding-sheet) .onboarding { visibility: hidden; }
-.sheet-backdrop:has(.onboarding-sheet) { padding-inline-start: min(18vw, 280px); animation: none; }
-.sheet.onboarding-sheet { animation: none; }
+body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 .ob-dialog {
   margin: auto;
   width: min(500px, calc(100% - 40px));
@@ -495,7 +494,7 @@ body:has(.onboarding-sheet) .onboarding { visibility: hidden; }
   box-shadow: var(--shadow-sheet);
 }
 .ob-dialog::backdrop { background: var(--ob-dialog-scrim); }
-.ob-dialog h2 { font: var(--t-title-s); margin-top: var(--sp-3); }
+.ob-dialog h2 { font: var(--t-title-s); margin-top: var(--sp-3); text-wrap: wrap; overflow-wrap: anywhere; }
 .ob-dialog p { font: var(--t-body); color: var(--ink-2); margin-top: var(--sp-2); text-wrap: pretty; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-5); }
 .flow-steps {
@@ -518,7 +517,9 @@ body:has(.onboarding-sheet) .onboarding { visibility: hidden; }
 .flow-steps .hi { color: var(--green); }
 .pair-body { display: grid; justify-items: center; text-align: center; padding: var(--sp-6) var(--sp-2) 0; }
 .pair-body p { max-width: 370px; }
-.ob-dialog .pairing-code { display: block; width: 148px; height: 148px; border-radius: var(--ob-sq-md); corner-shape: superellipse(var(--ob-sq-k)); }
+.pair-code { display: block; border-radius: var(--ob-sq-md); corner-shape: superellipse(var(--ob-sq-k)); }
+.ob-dialog :is(.pair-code, .pair-code-placeholder) { width: 148px; height: 148px; }
+.pair-code-placeholder { display: grid; place-content: center; gap: var(--sp-2); }
 .pair-wait { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); font: var(--t-small); color: var(--ink-2); }
 .copy-status, .import-total { margin-right: auto; align-self: center; font: var(--t-small); color: var(--ink-2); }
 .copy-status { margin-left: auto; }
@@ -646,9 +647,9 @@ body:has(.onboarding-sheet) .onboarding { visibility: hidden; }
   padding: var(--sp-1-5) var(--sp-2) var(--sp-2);
 }
 .session-pane[data-onboarding-ready] :is(.composer-opts, .composer-actions) { gap: var(--sp-0-5); }
-.session-pane[data-onboarding-ready] .ghost-chip { font: var(--t-small); color: var(--ink-2); }
+.session-pane[data-onboarding-ready] .ghost-chip { gap: var(--sp-1-5); font: var(--t-body); }
+.session-pane[data-onboarding-ready] :is(.composer-attach, .chip-caret) { color: var(--ink-2); }
 .session-pane[data-onboarding-ready] .composer-send { width: var(--h-md); height: var(--h-md); background: var(--accent-fill); }
-.session-pane[data-onboarding-ready] .composer-understrip { font: var(--t-meta); color: var(--ink-2); }
 .session-pane[data-onboarding-ready] > .composer-dock {
   display: flex;
   flex-direction: column;
@@ -675,6 +676,8 @@ body:has(.onboarding-sheet) .onboarding { visibility: hidden; }
 .session-pane[data-onboarding-ready] .composer-understrip {
   align-self: flex-start;
   gap: var(--sp-0-5);
+  font: var(--t-body);
+  color: var(--ink);
   clip-path: none;
   margin: 0;
   padding: 0 var(--sp-3);

@@ -1,6 +1,6 @@
 import type { PairRequest, PairedPhone, PairingWindow } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sheet } from "../../components/Sheet";
 import { Spinner } from "../../components/Spinner";
 import { useApp, useAppStore } from "../../state/store";
@@ -199,20 +199,20 @@ const SHEET_WIDTH = 440;
 const CODE_PX = 264;
 
 /** A code's drawn side: a whole number of pixels per module, so every module is the same size. */
-function codePixels(size: number, target = CODE_PX): number {
-  return size * Math.max(2, Math.round(target / size));
+function codePixels(size: number): number {
+  return size * Math.max(2, Math.round(CODE_PX / size));
 }
 
 /**
  * The pairing link as a QR code, dark modules on white with the quiet zone round them, in both faces:
  * a code drawn light on dark is one that not every scanner reads.
  */
-export function PairingCode({ code, label = "Pairing code", target = CODE_PX }: {
-  code: { size: number; path: string }; label?: string; target?: number;
+export function PairingCode({ code, className = "pairing-code" }: {
+  code: { size: number; path: string }; className?: string;
 }) {
-  const px = codePixels(code.size, target);
+  const px = codePixels(code.size);
   return (
-    <svg className="pairing-code" role="img" aria-label={label} width={px} height={px}
+    <svg className={className} role="img" aria-label="Pairing code" width={px} height={px}
       viewBox={`0 0 ${code.size} ${code.size}`} shapeRendering="crispEdges">
       <rect width={code.size} height={code.size} fill="#ffffff" />
       <path d={code.path} fill="#000000" />
@@ -228,23 +228,21 @@ export function PairingCode({ code, label = "Pairing code", target = CODE_PX }: 
  * The decision sits in the foot, out of the body the sheet focuses into: a question that arrives under
  * the keyboard must not be answered by a Return meant for something else.
  */
-export function PairSheet({ pairing, request, live, offline, starting, answering, onClose, onRestart, onAnswer, onBack, className, progress }: {
+function PairSheet({ pairing, request, live, offline, starting, answering, onClose, onRestart, onAnswer }: {
   pairing: PairingWindow; request: PairRequest | null;
   /** The relay still has this window open — not closed, expired or replaced by another code. */
   live: boolean;
   offline: boolean; starting: boolean; answering: boolean | null;
-  onClose: () => void; onRestart: () => void; onAnswer: (accept: boolean) => void; onBack?: () => void;
-  className?: string; progress?: ReactNode;
+  onClose: () => void; onRestart: () => void; onAnswer: (accept: boolean) => void;
 }) {
   const now = useClock(1000);
   const left = pairing.expiresAt - now;
   const usable = live && left > 0;
   const code = useMemo(() => qrCode(pairing.url), [pairing.url]);
-  const codeSize = onBack ? 148 : CODE_PX;
 
   if (request) {
     return (
-      <Sheet title={`Pair ${request.name}?`} onClose={onClose} width={SHEET_WIDTH} className={className}
+      <Sheet title={`Pair ${request.name}?`} onClose={onClose} width={SHEET_WIDTH}
         footer={<>
           <button type="button" className="btn" disabled={answering !== null} onClick={() => onAnswer(false)}>Cancel</button>
           <button type="button" className="btn primary" disabled={answering !== null} onClick={() => onAnswer(true)}>
@@ -252,7 +250,6 @@ export function PairSheet({ pairing, request, live, offline, starting, answering
             {answering === true ? "Pairing…" : "Pair"}
           </button>
         </>}>
-        {progress}
         <div className="pair-device">
           <Icon name="simulator" size={16} />
           <span>{phoneModelName(request.model)}</span>
@@ -263,15 +260,13 @@ export function PairSheet({ pairing, request, live, offline, starting, answering
   }
 
   return (
-    <Sheet title={onBack ? "Scan the pairing code" : "Pair an iPhone"} onClose={onClose} width={SHEET_WIDTH} className={className}
-      footer={onBack && <button type="button" className="btn" onClick={onBack}>Back</button>}>
-      {progress}
+    <Sheet title="Pair an iPhone" onClose={onClose} width={SHEET_WIDTH}>
       {/* A code that has run out leaves its footprint and its two lines' room, emptied rather than
           taken away: the sheet holds still, and the new code lands where the button that asked for it
           was. "Scan this" under no code would be a sentence about nothing, so the lines go blank. */}
       <div className="pair-scan" data-gone={usable ? undefined : ""}>
-        {usable ? <PairingCode code={code} target={codeSize} /> : (
-          <div className="pair-code-gone" style={{ width: codePixels(code.size, codeSize), height: codePixels(code.size, codeSize) }}>
+        {usable ? <PairingCode code={code} /> : (
+          <div className="pair-code-gone" style={{ width: codePixels(code.size), height: codePixels(code.size) }}>
             <p>{left <= 0 ? "This code has expired." : "This code no longer works."}</p>
             <button type="button" className="btn" disabled={starting} onClick={onRestart}>
               {starting && <Spinner size={12} />}

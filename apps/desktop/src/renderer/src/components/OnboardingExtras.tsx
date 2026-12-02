@@ -1,14 +1,14 @@
 import { ImportSourceSchema, SYSTEM_BROWSER_FRAME, type ImportSource, type SessionImportProgress } from "@realm/contracts";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { PairingCode, PairSheet, useClock, usePhonePairing } from "../panes/settings/DevicesPanel";
-import { qrCode } from "../panes/settings/devices";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { PairingCode, useClock, usePhonePairing } from "../panes/settings/DevicesPanel";
+import testFlightCode from "../assets/onboarding/testflight.png";
+import { phoneModelName, qrCode } from "../panes/settings/devices";
 import { rpc } from "../rpc/client";
 import { createPortal } from "react-dom";
 import { useApp } from "../state/store";
 import { OnboardingAgentMark, OnboardingGlyph as Glyph } from "./OnboardingGlyph";
 
 const TESTFLIGHT_INVITE = "https://testflight.apple.com/join/YJEqF6ZM";
-const testFlightCode = qrCode(TESTFLIGHT_INVITE);
 
 function OnboardingDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -47,37 +47,40 @@ function PairPhone({ onClose, paired, onPaired }: { onClose: () => void; paired:
   const live = !!shown && remote?.pairing?.windowId === shown.windowId;
   const asked = shown && request?.windowId === shown.windowId ? request : null;
 
-  if (shown && asked) {
-    return <PairSheet pairing={shown} request={asked} live={live}
-      offline={remote?.state === "offline"} starting={starting} answering={answering}
-      onClose={close} onRestart={pair} onBack={closeSheet} className="onboarding-sheet" progress={<PairProgress step={1} />}
-      onAnswer={(accept) => answer(asked, accept, onPaired)} />;
-  }
-
-  const title = paired ? "iPhone paired" : shown ? "Scan the pairing code" : "Get Realm on your iPhone";
+  const code = useMemo(() => shown && qrCode(shown.url), [shown]);
   const usable = shown && live && shown.expiresAt > now;
+  const title = paired ? "iPhone paired" : asked ? `Pair ${asked.name}?`
+    : shown ? "Scan the pairing code" : "Get Realm on your iPhone";
+
   return <OnboardingDialog title={title} onClose={close}>
     <PairProgress step={paired ? 2 : shown ? 1 : 0} />
     <div className="pair-body">
       {paired ? <div className="paired-mark"><Glyph name="SmartPhone01" size={38} /><span><Glyph name="Tick02" size={15} /></span></div>
-        : usable ? <PairingCode code={qrCode(shown.url)} target={148} />
-        : shown ? <div className="pair-code-gone">
+        : (usable || asked) && code ? <PairingCode code={code} className="pair-code" />
+        : shown ? <div className="pair-code-placeholder">
           <p>This code no longer works.</p>
           <button type="button" className="ob-btn lg secondary" disabled={starting} onClick={pair}>Show a new code</button>
         </div>
         : <a href={TESTFLIGHT_INVITE} target={SYSTEM_BROWSER_FRAME} title="Open TestFlight invite">
-          <PairingCode code={testFlightCode} label="QR code for Realm’s public TestFlight invite" target={148} />
+          <img className="pair-code" src={testFlightCode} width={148} height={148} alt="QR code for Realm’s public TestFlight invite" />
         </a>}
       <h2>{title}</h2>
       <p>{paired ? "You can now follow sessions and reply from Realm on your iPhone."
-        : shown ? "Open Realm on your iPhone and tap Scan QR Code. Then approve the request on this Mac."
+        : asked ? `${phoneModelName(asked.model)}. It can read every session on this Mac and answer for you.`
+        : usable ? "Open Realm on your iPhone and tap Scan QR Code. Then approve the request on this Mac."
+        : shown ? "Open Realm on your iPhone when the new code is ready."
         : "Scan with Camera to open the Realm beta invite. Install TestFlight first if you don’t have it."}</p>
-      {usable && <span className="pair-wait" role="status"><span className="waiting" />
-        {remote?.state === "offline" ? "Can’t reach the relay" : "Waiting for iPhone"}</span>}
+      {(usable || asked) && <span className="pair-wait" role="status"><span className="waiting" />
+        {asked ? "Pairing request received" : remote?.state === "offline" ? "Can’t reach the relay" : "Waiting for iPhone"}</span>}
     </div>
     <footer className="dialog-actions">
       {paired ? <button type="button" className="ob-btn lg primary" onClick={close}>Done</button>
-        : shown ? <button type="button" className="ob-btn lg ghost" onClick={closeSheet}>Back</button>
+        : asked ? <>
+          <button type="button" className="ob-btn lg ghost" disabled={answering !== null} onClick={() => answer(asked, false)}>Cancel</button>
+          <button type="button" className="ob-btn lg primary" disabled={answering !== null} onClick={() => answer(asked, true, onPaired)}>
+            {answering === true ? "Pairing…" : "Approve pairing"}
+          </button>
+        </> : shown ? <button type="button" className="ob-btn lg ghost" onClick={closeSheet}>Back</button>
         : <>
           <button type="button" className="ob-btn lg ghost" onClick={() => run(async () => {
             await navigator.clipboard.writeText(TESTFLIGHT_INVITE);

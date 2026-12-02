@@ -26,7 +26,7 @@ export function TallyMarks({ tally }: { tally: Tally }) {
         <span className="item-tally"><span className="item-count">{waiting}</span><span className="status-dot item-status" data-status="waiting_permission" /></span>
       )}
       {tally.running > 0 && (
-        <span className="item-tally"><span className="item-count">{tally.running}</span><Spinner size={14} className="item-spinner" /></span>
+        <span className="item-tally"><span className="item-count">{tally.running}</span><Spinner size={12} className="item-spinner" /></span>
       )}
     </>
   );
@@ -38,7 +38,7 @@ export function TallyMarks({ tally }: { tally: Tally }) {
  */
 export function SignalTrail({ signal, at, now }: { signal: RowSignal; at: number | null; now: number }) {
   if (signal.needsYou) return <span className="status-dot item-status" data-status="waiting_permission" />;
-  if (signal.working) return <Spinner size={14} className="item-spinner" />;
+  if (signal.working) return <Spinner size={12} className="item-spinner" />;
   return at ? <span className="item-age">{age(at, now)}</span> : null;
 }
 

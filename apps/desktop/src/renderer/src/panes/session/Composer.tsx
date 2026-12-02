@@ -307,8 +307,9 @@ export function connectorState(s: McpServer): { tone: "ok" | "warning" | "muted"
  * Plugins section: Realm has no plugin system, and parity with Codex's menu is not a reason to
  * invent one.
  */
-function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkills, onGoal, onAddSubAgent, connectors, onOpened, onManageConnections, modeRows, btnRef, compact = false }: {
+function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkills, onGoal, onAddSubAgent, connectors, onOpened, onManageConnections, modeRows, btnRef, compact = false, addIcon }: {
   onAttachPick: () => void; onAddFolder: () => void;
+  addIcon?: ReactNode;
   /** Point at a part of Realm and add it to this message, and the chord that does it too — the
    *  person's own, so a rebinding in Settings ▸ Keys is the hint here. Absent, there is no row. */
   selectInRealm?: { onSelect: () => void; kbd?: string };
@@ -380,7 +381,7 @@ function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkill
       <button ref={btn} type="button" className="icon-btn composer-attach" aria-label="Add"
         title={compact ? "Add files" : "Add files, a folder, skills or a goal, and set the mode"} aria-haspopup="menu" aria-expanded={open}
         onClick={() => { if (!open) onOpened(); setOpen(!open); }}>
-        <Icon name="add" size={16} />
+        {addIcon ?? <Icon name="add" size={16} />}
       </button>
       {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement="up" label="Add" inApp className="plus-menu" />}
     </>
@@ -1281,7 +1282,7 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
     <div className="composer-dock">
       {onboardingReady && (
         <div className="hero-greeting onboarding-ready" data-yield={greetingYields || undefined}>
-          <img src={realmMark} alt="" width={44} height={53} draggable={false} />
+          <img src={realmMark} alt="" width={44} style={{ height: 53 }} draggable={false} />
           <h1>Your space is ready</h1>
           <p>{onboardingInstall ? `Set up ${AGENT_META[kind].label} to send your first prompt.`
             : "Edit the draft below or send it to start your first session."}</p>
@@ -1527,7 +1528,8 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
               onAddSubAgent={session.dispatchedBy && CHILD_ORIGINS.has(session.dispatchedBy.kind) ? null : () => setSubAgentOpen(true)}
               connectors={connectors} onOpened={() => onConnectorsOpened?.()}
               onManageConnections={() => onManageConnections?.()}
-              modeRows={modeRows} btnRef={plusRef} compact={compact} />}
+              modeRows={modeRows} btnRef={plusRef} compact={compact}
+              addIcon={onboardingReady ? <OnboardingIcon name="Add01" /> : undefined} />}
             {/* Left group order (prompter rework): "+" · permission · mode · branch. The permission
                 and mode chips sit against the attach button; the git chip trails them. */}
             {/* In Plan and in Ask the permission mode is not in effect — Claude's `plan` replaces it
@@ -1550,7 +1552,9 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
                     title={`${MODE_LABEL[mode]} is read-only — this is what returning to Build will restore`}
                     label={<PermissionWords id={parked} />} items={parkedItems} />
                 : <ChipMenu ariaLabel="Permission mode" warning={session.permissionMode === "bypassPermissions"}
-                    icon={permissionIcon(session.permissionMode)} iconSize={14} caret={onboardingReady}
+                    icon={onboardingReady && session.permissionMode === "default"
+                      ? <OnboardingIcon name="SecurityCheck" size={14} /> : permissionIcon(session.permissionMode)}
+                    iconSize={14} caret={onboardingReady}
                     title={`Permission mode: ${permissionLabel(session.permissionMode)}`}
                     label={<PermissionWords id={session.permissionMode} />} items={permissionItems} />
             )}
@@ -1620,7 +1624,8 @@ export function Composer({ session, status, gitInfo, changes = null, onOpenDiff,
                 : "Send (⌘↵)"}
               disabled={!running && (!!onboardingInstall || (!draft.trim() && !deliverable))}
               onClick={() => (running ? onStop() : send())}>
-              <Icon name="arrowUp" size={16} className="send-icon" />
+              {onboardingReady ? <OnboardingIcon name="ArrowUp02" className="send-icon" />
+                : <Icon name="arrowUp" size={16} className="send-icon" />}
               <Icon name="stop" size={14} className="stop-icon" />
             </button>
           </div>

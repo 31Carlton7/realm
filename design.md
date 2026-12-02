@@ -58,6 +58,11 @@ and JavaScript, carry its structure, styles and motion into the product and conn
 state. Compare captures at the same viewport and scale, with the same fixture content in both
 themes. The overlay should make any remaining platform or live-state differences easy to name.
 
+Keep the approved skin at the component's call site when it shares behavior with another surface.
+A shared QR renderer can draw the same code in onboarding and Settings while each surface owns
+its edge and spacing. A translucent card and the artwork it blurs need to share a compositing
+layer. Check the painted blur in the built app with detailed artwork behind it.
+
 - Product tokens: `apps/desktop/src/renderer/src/theme/tokens/`, by family, joined in the order `index.css` imports them
 - Product component skin and layout: `apps/desktop/src/renderer/src/styles/`, by area, joined the same way
 - Shared theme derivation: `packages/ui/src/theme.ts` and `packages/ui/src/themes.ts`

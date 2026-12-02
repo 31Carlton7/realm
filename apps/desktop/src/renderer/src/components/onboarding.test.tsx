@@ -62,6 +62,12 @@ describe("first-run onboarding", () => {
     expect(mark).toHaveAttribute("alt", "");
   });
 
+  it("keeps chapter art in the stage that blurs it", async () => {
+    const { container } = await mountFresh();
+    expect(container.querySelector(".ob-stage > .onboarding-art > img")).toBeInTheDocument();
+    expect(container.querySelector(".ob-stage > .onboarding")).toBeInTheDocument();
+  });
+
   it.each([["darwin", "Mac"], ["linux", "computer"], ["win32", "computer"]])("on %s, describes an absent agent on your %s", async (platform, machine) => {
     // The first screen of the Linux AppImage said "on your Mac" (an ubuntu-latest run's screenshot).
     (window as { realm?: unknown }).realm = { platform, capabilities: platformCapabilities(platform) };
@@ -273,18 +279,35 @@ describe("first-run onboarding", () => {
     await waitFor(() => expect(store.getState().onboardingPending).toBe(false));
   });
 
-  it("shows the public TestFlight QR before it requests a pairing code", async () => {
-    const { api } = await mountFresh();
+  it("shows the TestFlight invite, then scans and approves the phone in the same dialog", async () => {
+    const { api, store } = await mountFresh();
     toExtras();
     fireEvent.click(screen.getByRole("button", { name: "Pair…" }));
     const install = screen.getByRole("dialog", { name: "Get Realm on your iPhone" });
-    expect(within(install).getByRole("img", { name: /TestFlight invite/ })).toBeInTheDocument();
+    expect(within(install).getByRole("img", { name: /TestFlight invite/ })).toHaveClass("pair-code");
     expect(within(install).getByRole("link")).toHaveAttribute("href", "https://testflight.apple.com/join/YJEqF6ZM");
     expect(api.calls).not.toContain("startRemotePairing");
     fireEvent.click(within(install).getByRole("button", { name: "Realm is installed" }));
-    expect(await screen.findByRole("dialog", { name: "Scan the pairing code" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Pairing code" })).toBeInTheDocument();
+    const scan = await screen.findByRole("dialog", { name: "Scan the pairing code" });
+    const code = within(scan).getByRole("img", { name: "Pairing code" });
+    expect(code).toHaveClass("pair-code");
+    expect(code).not.toHaveClass("pairing-code");
     expect(api.calls).toContain("startRemotePairing");
+
+    const request = {
+      requestId: "proof-phone", windowId: api.data.remote.pairing!.windowId,
+      name: "My phone", model: "iPhone17,1",
+    };
+    api.data.remoteRequests[request.requestId] = request;
+    act(() => store.getState().applyPairRequest(request));
+    const approve = screen.getByRole("dialog", { name: "Pair My phone?" });
+    expect(approve).toBe(scan);
+    expect(within(approve).getByRole("img", { name: "Pairing code" })).toBe(code);
+    expect(within(approve).getByText(/read every session/)).toBeInTheDocument();
+    expect(api.calls).not.toContain("answerRemotePairing:proof-phone=true");
+    fireEvent.click(within(approve).getByRole("button", { name: "Approve pairing" }));
+    expect(await screen.findByRole("dialog", { name: "iPhone paired" })).toBe(scan);
+    expect(api.calls).toContain("answerRemotePairing:proof-phone=true");
   });
 
   it("opens the session importer, shows progress and sends Cancel to the same job", async () => {

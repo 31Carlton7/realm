@@ -130,7 +130,7 @@ function StateRow({ laya }: { laya: LayaStatus }) {
         // Plain, like an engine card's Install: the Engines page's one accent is Update all.
         <button type="button" className="btn" onClick={() => run(() => installLaya())}>Install</button>
       )}
-      {r.state === "installing" && <Spinner size={14} />}
+      {r.state === "installing" && <Spinner size={12} />}
       {r.state === "failed" && r.during === "install" && (
         <button type="button" className="btn" onClick={() => run(() => installLaya())}>Install again</button>
       )}

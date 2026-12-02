@@ -22,7 +22,7 @@ export function MoveProgress({ step, agent, onCancel }: { step: MoveStep; agent:
   const at = steps.indexOf(step);
   return (
     <div className="msg-run move-progress" role="status" aria-label={`Moving: ${moveStepLabel(step, agent)}`}>
-      <Spinner size={14} />
+      <Spinner size={16} />
       <ol className="move-steps">
         {steps.map((s, i) => (
           i < at

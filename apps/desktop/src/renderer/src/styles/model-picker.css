@@ -335,13 +335,13 @@
 /* ── Quiet: what the app stops doing when nobody is looking ──────────────────
    Measured rather than reasoned about (`scripts/power-audit.mjs`, against the built app with an
    agent streaming into it): every CSS animation stopped takes the window from about half a core PER
-   PANE to one percent of one. Almost all of the cost is decoration that never stops — the spinner's
-   forty dots and the status pings run for as long as an agent is working, which for someone who
+   PANE to one percent of one. Almost all of the cost is decoration that never stops — the loader
+   and the status pings run for as long as an agent is working, which for someone who
    leaves agents running is all day.
 
    So it pauses, rather than being taken away. `animation-play-state` freezes an animation where it
    stands and resumes it on the next frame after the attribute goes; nothing jumps, nothing restarts,
-   and a person who alt-tabs back sees the orb carry on from where it was.
+   and a person who alt-tabs back sees the Orbit carry on from where it was.
 
    The list is written out rather than being `*`, and it has to be: a blanket pause also catches the
    animations that run ONCE to bring something in — `rl-msg-in`, `rl-fade-in` — and those begin at
@@ -354,7 +354,7 @@
    `data-quiet` is set for three reasons — the window is not focused, nobody has touched it for half
    a minute (`idle`), or Low power is on — and the stylesheet treats them the same. The difference is
    only how long it lasts. */
-:root[data-quiet] .spinner-dot,
+:root[data-quiet] .spinner-cell,
 :root[data-quiet] .shimmer-text,
 :root[data-quiet] .tool-group[data-working] .tool-group-summary,
 :root[data-quiet] .composer-thinking span,

@@ -234,8 +234,8 @@ export function Onboarding() {
       <div className="ob-frame">
         <OnboardingSidebar step={step} space={step >= 3 ? space : null} agent={step >= 2 ? agent : undefined} folder={folder} />
         <section className="ob-main" aria-labelledby="onboarding-title">
-          <OnboardingArt src={STEP_ART[step]!} />
           <div ref={stage} className="ob-stage">
+            <OnboardingArt src={STEP_ART[step]!} />
             <form className="onboarding" data-step={signingIn ? "sign-in" : page.label.toLowerCase()} aria-labelledby="onboarding-title"
               onSubmit={(e) => { e.preventDefault(); advance(); }}
               onKeyDown={(e) => {
@@ -246,7 +246,7 @@ export function Onboarding() {
               }}>
               <header key={signingIn ? "sign-in" : step} className="onboarding-hero" data-animate={step > 0 || backwards || undefined}
                 style={backwards && !signingIn ? { "--ob-travel": "-6px" } as CSSProperties : undefined}>
-                {step === 0 && <img className="realm-mark onboarding-mark" src={markUrl} alt="" width={32} height={38} draggable={false} />}
+                {step === 0 && <img className="realm-mark onboarding-mark" src={markUrl} alt="" width={32} style={{ height: 38 }} draggable={false} />}
                 <h1 id="onboarding-title" tabIndex={-1} ref={heading}>{signingIn ? `Connect ${agentName}` : page.title}</h1>
                 <p>{signingIn ? `Finish signing in with ${agent === "codex" ? "ChatGPT" : agentName} in your browser.` : page.detail}</p>
               </header>
