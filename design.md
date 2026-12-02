@@ -628,9 +628,9 @@ a session's closing line take `--ink-2`.
 
 ## Elevation
 
-Lift is rationed, and it has one order. From low to high: a card, which has none; the selected tab
-in a pane's strip (`--shadow-tab`); the window's frame (`--shadow-frame`); the prompter
-(`--shadow-raised`); a popover (`--shadow-float`); a sheet (`--shadow-sheet`).
+Lift has one order. From low to high: a card, which has none; the selected tab in a pane's strip
+(`--shadow-tab`); the window's frame (`--shadow-frame`); the prompter (`--shadow-raised`); a popover
+(`--shadow-float`); a sheet (`--shadow-sheet`).
 
 - Every lift is a contact edge and a short soft fall, tuned for each face, never a halo. One heavy
   drop under the model menu in dark is the shadow the owner asked to have replaced (12-01), and
