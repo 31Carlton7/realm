@@ -1,20 +1,16 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { ThemeBridge } from "./App";
 import { TerminalHub, setTerminalHubForTests, type HubTransport, type TerminalLike } from "./panes/terminal-hub";
 import { StoreContext, createAppStore } from "./state/store";
 import { fakeApi } from "./state/store.test-fakes";
-import { setBrowserBridgesForTests } from "./panes/browser/browser-client";
-import { fakeBrowserBridges } from "./panes/browser/browser-bridges.test-fakes";
 
 /* xterm takes its colours when a terminal is made, so a terminal already open would keep the face it
    was opened in: white ink, after a switch to the light face, on a ground that is now near-white.
    THE mutants are the push never happening, and it keying off the preference rather than the face. */
-beforeEach(() => setBrowserBridgesForTests(fakeBrowserBridges()));
 afterEach(() => {
   cleanup();
   setTerminalHubForTests(null);
-  setBrowserBridgesForTests(null);
   vi.unstubAllGlobals();
   document.documentElement.removeAttribute("data-mode");
 });
@@ -47,6 +43,14 @@ it("re-colours the terminals already open when the face changes", async () => {
   act(() => store.setState({ themePref: "light" }));
   expect(term.options!.theme!.background).toBe("#ffffff00"); // the light default, Codex: its white canvas
   expect(term.options!.minimumContrastRatio).toBe(4.5);
+});
+
+it("passes the resolved palette accent to the native browser host when available", async () => {
+  const setAccent = vi.fn();
+  vi.stubGlobal("realm", { browser: { setAccent } });
+  const store = await bridge("dark");
+  act(() => store.setState({ themePref: "light" }));
+  expect(setAccent).toHaveBeenLastCalledWith(document.documentElement.style.getPropertyValue("--accent"));
 });
 
 it("follows the Mac's own switch under System, where the preference never changes", async () => {

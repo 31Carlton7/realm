@@ -397,7 +397,7 @@ export function ThemeBridge() {
   // Every input `useApplyTheme` takes is a dependency: any one of them can move the accent.
   useEffect(() => {
     const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
-    if (accent) getBrowserBridges().host.setAccent(accent);
+    if (accent) window.realm?.browser?.setAccent?.(accent);
   }, [color, mode, themes, overrides, contrast, fonts, groundAlpha, paneAlpha]);
   return <GlassRoot />;
 }
