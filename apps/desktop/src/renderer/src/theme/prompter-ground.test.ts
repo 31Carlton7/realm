@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { READING_PANE_ALPHA, PANE_ALPHA_RANGE, type Mode } from "@realm/ui";
 import { CONTRAST_FLOOR, DEFAULT_SELECTION, deriveVars, REALM_SEED, themeVars, type ThemeName } from "@realm/ui/src/themes";
 import { parseOklch, srgb, srgbLuminance, type Oklch } from "@realm/contracts";
+import { readStyles, readTokens } from "../test-utils/read-styles";
 
 /** The prompter thins with the pane (tokens.css, the owner 11-16) the whole range, a step denser, and
  *  its words hold by moving their ink (styles.css, the prompter on a thinned pane). */
@@ -12,8 +13,8 @@ function repoFile(rel: string): string {
   for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
   throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
 }
-const tokensCss = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
-const stylesCss = readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8");
+const tokensCss = readTokens();
+const stylesCss = readStyles();
 const squircleTs = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/squircle.ts"), "utf8");
 
 /** A `min`/`max`/`calc` expression over `var(--pane-alpha)` or `var(--prompter-alpha)`, evaluated at a

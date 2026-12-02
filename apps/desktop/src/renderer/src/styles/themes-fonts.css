@@ -1,0 +1,397 @@
+
+
+/* ── A long list folded after three rows (FoldedList.tsx) ─────────────────────
+   The rest opens in place under the rows shown: the row height grows from nothing (the disclosure's
+   0fr to 1fr) while the rows fade in, and closing is the shorter of the two. Each list names its own
+   gap as `--fold-gap`, so the folded rows start one gap under the shown ones. The clip reaches 4px past
+   its box, the room a tile's 2px selection ring and its 2px-offset focus outline take, so neither is
+   cut at the edge. Reduce motion makes both a cut through the global rule. */
+.fold { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fold-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.fold-rest { display: grid; grid-template-rows: 0fr; opacity: 0;
+  transition: grid-template-rows var(--dur-fast) var(--ease-in-out-strong), opacity var(--dur-fast) var(--ease-fade); }
+.fold-rest[data-open] { grid-template-rows: 1fr; opacity: 1; transition-duration: var(--dur-base); }
+.fold-clip { min-height: 0; overflow: clip; overflow-clip-margin: 4px; }
+.fold-clip > * { margin-top: 0; padding-top: var(--fold-gap); }
+.fold-more { align-self: flex-start; }
+
+/* ── Imported VS Code themes ──────────────────────────────────────────────
+   Under the grid, not in it. Importing is a thing you do once, and a card shaped like a palette that
+   is actually a file picker is a card that repaints nothing when pressed. Each import gets a LINE
+   because a card cannot say the two things an import owes you — where it came from, and how much of
+   it Realm had to work out. */
+/* `theme-vsc-*`, not `theme-import-*`: `.theme-import` is already the theme JSON textarea a few rules
+   below, and a second rule under that name is one the first one wins — which is exactly what
+   happened, and turned this row into a column. */
+.theme-vsc-list { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
+.theme-vsc-rows { --fold-gap: 2px; display: flex; flex-direction: column; gap: var(--fold-gap); }
+.theme-vsc { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: 13px; color: var(--rl-text-dim); }
+/* The NAME is the elastic column and everything after it packs right — one growing item and no auto
+   margins, rather than the two `margin-left: auto` this first had, which split the free space
+   between the note and the button and left neither on an edge (design.md says this in as many
+   words: one auto margin, or none plus a growing title; never two). */
+.theme-vsc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-text-bright); }
+/* What the file did not state, in the warning tone: it is a caveat about fidelity, not a fact about
+   the theme. */
+.theme-vsc-note { flex: none; font-size: 11px; color: var(--rl-warning); white-space: nowrap; }
+.theme-vsc .btn-quiet { flex: none; }
+.theme-vsc-add { align-self: flex-start; margin-top: 2px; }
+
+/* ── The font library ─────────────────────────────────────────────────────
+   Under the two font rows, not inside them: adding a family is a thing you do occasionally, and the
+   rows are a choice you make often. Each installed family is a LINE — name, size, remove — because a
+   card cannot carry the one fact that matters about a downloaded font, which is that it is on this
+   Mac and how much of it there is. */
+.font-library { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.font-installed { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.font-installed li { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: 13px; color: var(--rl-text-dim); }
+/* The name is set in its OWN family — the only honest preview of a typeface is the typeface — and it
+   is the row's elastic column, so everything after it packs right. */
+.font-installed-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13px; color: var(--rl-text-bright); }
+.font-installed-size { flex: none; font: 11px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--rl-text-faint); }
+.font-installed li .btn-quiet, .font-results li .btn-quiet { flex: none; }
+.font-library-toggle { align-self: flex-start; }
+/* The browser, open. Two thousand families reach it, twenty at a time — the search is the way
+   through a list that long, and a cap is what makes typing feel like it is doing something. */
+.font-browser { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding: 10px;
+  border-radius: var(--r-panel); background: var(--rl-frame); }
+.font-results { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none;
+  max-height: 220px; overflow-y: auto; overscroll-behavior: contain; --fade-h: 24px; --fade-top-h: 24px; }
+.font-results li { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 13px; }
+.font-result-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-text-bright); }
+.font-result-cat { flex: none; font-size: 11px; color: var(--rl-text-faint); }
+
+
+/* The three seeds a palette can be edited on. A swatch and a hex per row: the OS colour picker
+   cannot be typed into and a hex cannot be dragged, and both are how people actually arrive at a
+   colour. Wraps rather than scrolls — this sits in a pane whose width is wherever the split is. */
+.theme-overrides { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 2px 0 0; padding: 0; border: 0; }
+.theme-override { display: flex; align-items: center; gap: 6px; }
+.theme-override > span { font-size: 13px; color: var(--rl-text-dim); }
+.theme-override input[type="color"] {
+  width: 26px; height: 26px; padding: 2px; flex: none;
+  border-radius: var(--r-chip); border: var(--hairline-w) solid var(--rl-line); background: var(--rl-panel);
+}
+.theme-override .hex { width: 82px; text-transform: lowercase; }
+.theme-overrides .settings-hint { flex-basis: 100%; }
+.theme-import { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; }
+.theme-import textarea {
+  width: 100%; box-sizing: border-box; resize: vertical; padding: 8px 10px;
+  border-radius: var(--r-ctl); border: var(--hairline-w) solid var(--rl-line); background: var(--field);
+  color: var(--rl-text-bright); font: 12px/1.6 var(--font-mono); outline: none;
+}
+.theme-import textarea:focus { border-color: var(--rl-accent); }
+.theme-import-actions { display: flex; align-items: center; gap: 10px; }
+/* The face on screen, of the two palette rows. A dot rather than a highlight: both rows are equally
+   live controls, and the only thing that distinguishes them is which one the window is wearing while
+   you read the page. */
+.settings-row[data-live] .settings-row-name::after {
+  content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 6px; vertical-align: middle;
+  border-radius: 999px; background: var(--rl-accent);
+}
+
+/* ——— Settings → Usage ————————————————————————————————————————————————————————
+   Spend, tokens and activity. The palette itself lives in tokens.css (`--series-1..8`, validated as
+   a set against Realm's own chart surface in both modes); everything here is chrome, and chrome's
+   whole job on a chart is to recede. Hairline grid, no fills behind plots, no dashes. */
+.usage-panel { gap: 16px; }
+/* Refetch keeps the frame: the previous render holds at reduced opacity rather than collapsing to a
+   skeleton, so nothing jumps and the reader never loses their place mid-comparison. */
+.usage-panel[data-loading] > * { opacity: .55; transition: opacity var(--dur-fast) ease; }
+
+.usage-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.usage-refresh { margin-left: auto; }
+/* Only what is genuinely different from the shared select skin: this one is a compact chip in a
+   toolbar rather than a form control. It used to restate the whole skin — ground, border, radius,
+   padding — which is how it came to be missing the one declaration that mattered (`appearance:
+   none`) and drew a native arrow with a square focus ring inside a rounded toolbar. The padding
+   keeps `padding-right` off the shorthand so the shared chevron still has its gutter. */
+.usage-scope select { height: 28px; padding-left: 8px; font-size: 13px; }
+
+/* A segmented control: one row of radios wearing a shared track — the same track and the same lit
+   segment as Settings' `.settings-tabs`, so a control is drawn one way wherever it stands. Usage once
+   ringed its own in a hairline on the frame's fill, a third skin on the page that has two. A track's
+   height is a floor, not a size: its labels scale with the UI text size, and at 18px a fixed 26px track
+   left them hanging out of their segments. Its corner is still worked out from the floor. The segment
+   holds the floor too: a fieldset's min-height does not reach the box its segments are laid out in, so
+   an icon-only segment (Library, Documents home) would shrink to its glyph. */
+.seg { --seg-h: 26px; display: inline-flex; gap: 2px; margin: 0; min-height: var(--seg-h); padding: var(--seg-pad); border: none;
+  border-radius: calc(var(--seg-h) * var(--sq-ratio-ctl)); corner-shape: var(--corner-ctl); background: var(--rl-hover); }
+/* No transition: a segment is a choice, and a choice changes instantly both ways (design.md). This
+   rule comes after the instant list, so a `transition` here handed the fade back to every segment. */
+.seg-opt {
+  min-height: calc(var(--seg-h) - 2 * var(--seg-pad)); padding: 3px 9px; font-size: 12px; line-height: 16px; color: var(--rl-text-dim);
+  border-radius: calc(var(--seg-h) * var(--sq-ratio-ctl) - var(--seg-pad)); corner-shape: var(--corner-ctl); white-space: nowrap;
+}
+.seg-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.seg-opt:hover { color: var(--rl-text-bright); }
+.seg-opt[data-selected] { background: var(--rl-active); color: var(--rl-text-bright); }
+.seg-opt:has(input:focus-visible) { outline: 1.5px solid var(--rl-accent); outline-offset: -1.5px; }
+/* On a page a segment is read beside 14px labels, so it takes the page's scale. */
+.page .seg { --seg-h: 30px; }
+.page .seg-opt { padding: 4px 10px; font-size: 13px; line-height: 18px; }
+
+/* ——— stat tiles ——— */
+.usage-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+/* --chart-surface, not --rl-raised: the sparkline in this tile is drawn in the same eight series
+   colours the plots below use, and those are validated against a ground of a particular lightness
+   (tokens.css). On the shipped palette the two are the same value. */
+.stat-tile {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px;
+  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--chart-surface); box-shadow: var(--card-lift);
+}
+.stat-label { font-size: 12px; color: var(--rl-text-dim); }
+/* Proportional figures, deliberately: `tabular-nums` gives every digit a zero's width, which makes
+   a value like 121 look loose at display size. Tabular is for the tables below. */
+.stat-value { font-size: 24px; font-weight: var(--fw-title); letter-spacing: -0.02em; color: var(--rl-text-bright); }
+.stat-value-hero { font-size: 34px; line-height: 1.1; }
+.stat-hero { grid-column: span 2; }
+.stat-delta { font-size: 12px; color: var(--rl-text-dim); }
+.sparkline { width: 100%; height: 24px; margin-top: 6px; opacity: .8; }
+
+/* ——— cards ——— */
+.usage-card {
+  display: flex; flex-direction: column; gap: 10px; padding: 14px;
+  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--chart-surface); box-shadow: var(--card-lift);
+}
+.usage-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.usage-card-head h3 { margin: 0; font-size: 13px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
+.usage-card-head .usage-card-sub { font-size: 12px; color: var(--rl-text-dim); }
+.usage-card-head .seg { margin-left: auto; }
+
+/* ── The activity calendar (ActivityCalendar.tsx) ────────────────────────
+   A year of days, weeks across and weekdays down. 12px cells on a 14px pitch: small enough that 53
+   weeks fit a settings pane at its usual width, large enough to stay a pointer target. It scrolls
+   horizontally rather than shrinking, because a cell below ~10px stops being distinguishable from
+   its neighbour and the graph turns into a texture.
+
+   The four levels step the ACCENT's opacity rather than walking a hue. This is a sequential scale of
+   one quantity, and a rainbow across it would read as four categories; it also keeps the whole graph
+   inside the accent's role as a condiment for state and progress. Level 0 is a well, not a tint, so
+   an unused day reads as absence rather than as a very small amount. */
+/* No bar, like the app's other horizontal strips: at 12px per cell a scrollbar under this would be
+   as tall as a row of the graph itself and would read as an eighth weekday. Two-finger scroll reaches
+   the whole year, and the year is also summarised in words in the card's own subtitle, so nothing
+   here is only reachable by dragging. */
+.cal-scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; scrollbar-width: none; }
+.cal { display: inline-flex; flex-direction: column; gap: 4px; min-width: min-content; }
+/* Reserves the label row's height and gives the absolutely-placed names something to sit in. The
+   left inset matches the weekday gutter below it, so a month name lines up with its own first week. */
+.cal-months { position: relative; height: 12px; margin-left: 30px; }
+.cal-month { position: absolute; top: 0; font-size: 10px; line-height: 12px; color: var(--rl-text-faint); white-space: nowrap; }
+.cal-body { display: flex; gap: 6px; }
+.cal-weekdays { display: flex; flex-direction: column; gap: 2px; width: 24px; flex: none; }
+.cal-weekday { height: 12px; font-size: 10px; line-height: 12px; color: var(--rl-text-faint); }
+/* `flex: none` and `table-layout: fixed` together are what make the graph SCROLL instead of squash.
+   A table is a shrinkable flex item and its auto layout will happily divide 53 columns across
+   whatever width it is given: measured at 10–11px per cell in a settings pane, against a rule that
+   still said 12. That is the failure a stylesheet read cannot see, and the reason
+   apps/desktop/scripts/new-surfaces-live.mjs measures a cell rather than trusting the declaration. */
+.cal-grid { border-collapse: separate; border-spacing: 2px; margin: -2px; flex: none; table-layout: fixed; }
+.cal-cell { width: 12px; min-width: 12px; height: 12px; padding: 0; border-radius: var(--r-sm); background: var(--inset); }
+.cal-cell[data-empty] { background: transparent; }
+.cal-cell[data-level="1"] { background: color-mix(in srgb, var(--rl-accent) 28%, var(--inset)); }
+.cal-cell[data-level="2"] { background: color-mix(in srgb, var(--rl-accent) 52%, var(--inset)); }
+.cal-cell[data-level="3"] { background: color-mix(in srgb, var(--rl-accent) 76%, var(--inset)); }
+.cal-cell[data-level="4"] { background: var(--rl-accent); }
+/* Today is ringed rather than recoloured: its level is a fact about the day's traffic and must not
+   be overwritten by the fact that it happens to be now. */
+.cal-cell[data-today] { box-shadow: 0 0 0 1px var(--rl-text-dim); }
+.cal-legend { display: flex; align-items: center; gap: 4px; margin-left: auto; font-size: 11px; color: var(--rl-text-faint); }
+.cal-key { display: inline-block; flex: none; }
+
+/* ——— the plot ——— */
+.chart-wrap { position: relative; }
+.chart { display: block; width: 100%; height: 240px; overflow: visible; }
+/* Solid hairlines, one step off the surface. Never dashed — a dashed grid reads as a projection or
+   a threshold when it is only a grid. */
+.chart-grid-line { stroke: var(--chart-grid); stroke-width: 1; }
+.chart-axis-line { stroke: var(--chart-axis); stroke-width: 1; }
+.chart-tick { fill: var(--rl-text-faint); font-size: 10px; font-variant-numeric: tabular-nums; }
+/* The bar carries the series colour and nothing else: no stroke. Separation between touching
+   segments is the 2px surface gap `stackSegments` subtracts, not a border — a border adds ink that
+   is not data. */
+.chart-bar { transition: opacity var(--dur-hover) ease; }
+.chart-crosshair { fill: var(--rl-hover); }
+[data-active] .chart-bar { opacity: 1; }
+.chart-empty { margin: 0; padding: 28px 0; text-align: center; font-size: 12px; color: var(--rl-text-faint); }
+/* One focusable proxy for the whole plot: keyboard readers walk the same columns the pointer snaps
+   to. Zero-size but focusable, so it never takes layout from the chart it stands in for. */
+.chart-kbd { position: absolute; inset: 0; outline: none; }
+.chart-kbd:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: 2px; border-radius: var(--r-ctl); }
+
+.chart-tip {
+  position: absolute; z-index: 2; pointer-events: none; min-width: 132px; max-width: 240px;
+  padding: 8px 10px; border-radius: var(--r-ctl);
+  background: var(--tooltip-bg); color: var(--tooltip-fg); border: 1px solid var(--tooltip-border);
+  box-shadow: var(--rl-shadow); font-size: 12px;
+}
+.chart-tip-title { margin-bottom: 4px; color: var(--tooltip-muted); }
+.chart-tip-row, .chart-tip-total { display: flex; align-items: center; gap: 6px; line-height: 17px; }
+.chart-tip-total { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--tooltip-border); }
+/* A short stroke, not a filled box: at tooltip density a box is data-weight ink doing a label's job. */
+.chart-tip-key { flex: none; width: 10px; height: 2px; border-radius: 1px; }
+/* Values lead, labels follow — the legend's hierarchy inverted, because here the reader already has
+   the series and wants the number. */
+.chart-tip-val { font-variant-numeric: tabular-nums; color: var(--tooltip-fg); }
+.chart-tip-label { color: var(--tooltip-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chart-tip-total .chart-tip-val { font-weight: var(--fw-title); }
+
+.chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none;
+  font-size: 12px; color: var(--rl-text-dim); }
+.chart-legend li { display: flex; align-items: center; gap: 6px; }
+/* The legend mirrors the mark it stands for: a rect for bars and areas. */
+.chart-legend-swatch { width: 9px; height: 9px; border-radius: 2px; }
+
+/* ——— breakdown bars ——— */
+.bd-bars { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.bd-bar-row { display: grid; grid-template-columns: minmax(90px, 1.2fr) minmax(80px, 3fr) auto auto;
+  align-items: center; gap: 10px; font-size: 12px; }
+.bd-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-text-bright); }
+.bd-bar-track { height: 10px; border-radius: var(--r-sm); background: var(--rl-hover); overflow: hidden; }
+/* Rounded at the data end only, square at the baseline. */
+.bd-bar-fill { display: block; height: 100%; border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  transition: width var(--dur-base) var(--ease-out-strong); }
+.bd-bar-value { font-variant-numeric: tabular-nums; color: var(--rl-text-bright); }
+.bd-bar-caption { font-size: 11px; color: var(--rl-text-faint); white-space: nowrap; }
+
+/* ——— tables: every chart's twin, and the relief channel the light palette owes ——— */
+.usage-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.usage-table caption { text-align: left; }
+.usage-table th, .usage-table td { padding: 6px 8px; text-align: left; border-bottom: var(--hairline-w) solid var(--rl-line); }
+.usage-table thead th { font-weight: var(--fw-medium); font-size: 12px; color: var(--rl-text-dim); }
+.usage-table tbody th { font-weight: var(--fw-medium); color: var(--rl-text-bright); white-space: nowrap; }
+.usage-table td { color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
+.usage-table tbody tr:last-child th, .usage-table tbody tr:last-child td { border-bottom: none; }
+.usage-swatch { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 2px; vertical-align: baseline; }
+.usage-session-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30ch; }
+.usage-session-space, .usage-session-model { display: block; font-size: 12px; color: var(--rl-text-dim); }
+
+/* ——— budget ——— */
+.budget-meter { --budget-hue: var(--rl-accent); }
+.budget-meter[data-state="warn"] { --budget-hue: var(--rl-warning); }
+.budget-meter[data-state="over"] { --budget-hue: var(--rl-danger); }
+.budget-track { position: relative; height: 12px; border-radius: var(--r-pill); overflow: hidden;
+  /* The unfilled track is a lighter step of the SAME ramp, so state reads across the whole bar
+     rather than only where the fill happens to stop. */
+  background: color-mix(in srgb, var(--budget-hue) 16%, transparent); }
+.budget-fill { height: 100%; border-radius: var(--r-pill); background: var(--budget-hue);
+  transition: width var(--dur-base) var(--ease-out-strong); }
+/* A projection is a thin rule, not a second fill: drawing it as area would state it as spend that
+   has already happened. */
+.budget-projection { position: absolute; top: -2px; bottom: -2px; width: 2px; border-radius: 1px;
+  background: var(--rl-text-dim); }
+.budget-line { margin: 0; font-size: 13px; color: var(--rl-text-dim); }
+/* ——— the page's sections ———
+   Two sections head the page in the settings head's own type (15/20, title weight): what the plan has
+   left, then what the range came to. Everything under them is cards; the heads are not, because a
+   head inside a card is a card that has to explain itself. */
+.usage-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.usage-section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.usage-section-head h2 { margin: 0; font-size: 15px; line-height: 20px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
+.usage-section-sub { font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
+.usage-error { margin: 0; font-size: 13px; color: var(--rl-danger); }
+
+/* ——— Plan limits ———
+   One card per engine that reports, side by side where the page is wide enough for two to read as
+   peers, stacked where it is not. A window is a row of three lines: its name and what is LEFT (the
+   question asked), the bar (what is used), then the countdown and pace in words. The tone follows the
+   provider's own alert (`data-alert`), never a percentage compared against a threshold picked here. */
+.plan-accounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.plan-account { --plan-hue: var(--rl-accent); display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 14px 16px;
+  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--chart-surface); box-shadow: var(--card-lift); }
+.plan-account-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.plan-account-name { font-size: 14px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
+.plan-account-tier, .plan-account-org { font-size: 13px; color: var(--rl-text-dim); }
+/* The reading's age sits at the head's far end: read last, and only there when it is worth saying. */
+.plan-account-age { margin-left: auto; font-size: 12px; color: var(--rl-text-dim); white-space: nowrap; }
+.plan-windows { display: flex; flex-direction: column; gap: 14px; }
+.plan-window { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.plan-window[data-alert="approaching"] { --plan-hue: var(--rl-warning); }
+.plan-window[data-alert="exceeded"] { --plan-hue: var(--rl-danger); }
+.plan-window-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.plan-window-label { font-size: 13px; color: var(--rl-text-bright); }
+.plan-window-figure { font-size: 14px; font-weight: var(--fw-title); color: var(--rl-text-bright); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plan-window[data-alert] .plan-window-figure { color: var(--plan-hue); }
+.plan-window[data-reset] .plan-window-figure { font-weight: var(--fw-label); color: var(--rl-text-dim); }
+/* The unfilled track is a lighter step of the SAME ramp, so state reads across the whole bar. */
+.plan-track { position: relative; height: 8px; border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--plan-hue) 16%, transparent); }
+.plan-fill { height: 100%; border-radius: var(--r-pill); background: var(--plan-hue);
+  transition: width var(--dur-base) var(--ease-out-strong); }
+/* Where even spending would have the fill by now. A tick in the ink, taller than the track, because it
+   is a position to compare against and not usage. */
+.plan-pace-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--rl-text-dim); }
+.plan-window-foot { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
+.plan-window-used { font-variant-numeric: tabular-nums; }
+.plan-window-pace[data-pace="ahead"] { color: var(--rl-warning); }
+.plan-note { margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
+.plan-note-silent { font-size: 12px; line-height: 16px; }
+
+/* ——— the range's figures ———
+   One strip, four cells divided by hairlines: one reading of one range, so one object. The spend
+   leads at the title rung; the rest sit a rung down. The cells wrap to two-by-two, then one column. */
+.usage-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); min-width: 0;
+  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--chart-surface); box-shadow: var(--card-lift); overflow: hidden; }
+.usage-figure { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px 16px;
+  box-shadow: calc(-1 * var(--hairline-w)) 0 0 var(--rl-line), 0 calc(-1 * var(--hairline-w)) 0 var(--rl-line); }
+.usage-figure-label { font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
+.usage-figure-value { font-size: 24px; line-height: 30px; font-weight: var(--fw-title); letter-spacing: -0.02em; color: var(--rl-text-bright); }
+.usage-figure-hero .usage-figure-value { font-size: 28px; }
+.usage-figure-sub { font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
+.usage-skeleton-bar, .usage-skeleton-line { display: block; border-radius: var(--r-sm); background: var(--rl-hover); }
+.usage-skeleton-bar { width: 6em; height: 24px; margin: 3px 0; }
+.usage-skeleton-line { width: 9em; height: 12px; margin: 2px 0; }
+
+/* ——— two cards that share a row where the page is wide ——— */
+.usage-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start; }
+.usage-pair > * { min-width: 0; }
+
+/* ——— heaviest sessions: rows that open ——— */
+.usage-sessions { display: flex; flex-direction: column; margin: 0 -8px; padding: 0; list-style: none; }
+.usage-session { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 1px; width: 100%;
+  padding: 7px 8px; border: none; border-radius: var(--r-ctl); background: transparent; text-align: left; font: inherit; }
+.usage-session:hover { background: var(--rl-hover); }
+.usage-session:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: -2px; }
+.usage-session-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--rl-text-bright); }
+.usage-session-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
+.usage-session-cost { grid-column: 2; grid-row: 1; text-align: right; font-size: 13px; line-height: 18px; color: var(--rl-text-bright); font-variant-numeric: tabular-nums; }
+.usage-session-tokens { grid-column: 2; grid-row: 2; text-align: right; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
+
+.budget-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.budget-input { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--rl-text-dim); }
+.budget-input input { width: 130px; height: 28px; padding: 0 8px; font: inherit; font-size: 13px;
+  color: var(--rl-text-bright); background: var(--rl-frame); border: var(--hairline-w) solid var(--rl-line);
+  border-radius: var(--r-ctl); font-variant-numeric: tabular-nums; }
+.budget-thresholds { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0; border: none; }
+.budget-thresholds legend { float: left; margin-right: 8px; padding: 0; font-size: 12px; color: var(--rl-text-dim); }
+.budget-threshold { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: 12px;
+  color: var(--rl-text-dim); border: var(--hairline-w) solid var(--rl-line); border-radius: var(--r-pill);
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+.budget-threshold input { position: absolute; opacity: 0; pointer-events: none; }
+.budget-threshold[data-selected] { background: var(--rl-hover); color: var(--rl-text-bright); }
+.budget-threshold:has(input:focus-visible) { outline: 2px solid var(--rl-accent); outline-offset: 1px; }
+.budget-note { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--rl-text-dim); max-width: 78ch; }
+
+/* ——— activity ——— */
+.usage-activity { display: flex; flex-wrap: wrap; gap: 12px; }
+.usage-activity-stats { flex: 1 1 320px; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); align-content: start; gap: 12px; margin: 0; }
+.usage-activity-stats dt { font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
+.usage-activity-stats dd { margin: 0; font-size: 20px; line-height: 26px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
+.usage-activity-stats dd.usage-activity-sub { font-size: 12px; line-height: 16px; font-weight: normal; color: var(--rl-text-dim); }
+.usage-activity-lists { flex: 1 1 300px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.usage-toplist h4 { margin: 0 0 6px; font-size: 13px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+.usage-toplist ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+.usage-toplist li { display: flex; align-items: baseline; gap: 8px; font-size: 12px; }
+.usage-toplist-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--rl-text-dim); }
+.usage-toplist-note { flex: none; font-size: 12px; color: var(--rl-danger); }
+.usage-toplist-value { flex: none; font-variant-numeric: tabular-nums; color: var(--rl-text-bright); }
+
+/* ——— caveats: why a number is missing, named rather than left as a puzzle ——— */
+.usage-caveats { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
+.usage-caveats h3 { margin: 0 0 2px; font-size: 13px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
+.usage-caveats p { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--rl-text-dim); max-width: 88ch; }
+.usage-caveats strong { font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+.usage-caveats svg { display: inline-block; vertical-align: -2px; }

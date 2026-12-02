@@ -1,0 +1,584 @@
+
+
+/* ── The prompter (§4): one floating card, two states, one element moving ─ */
+/* The dock carries geometry + position for BOTH states; the greeting hangs off it
+   absolutely so the hero→docked move is a single transform transition (§6: 320ms, interruptible). */
+/* z-index: the hero transform below makes the dock a stacking context, which traps .composer's own
+   z-index inside it and drops the whole dock to layer 0 — under the transcript's old fade band
+   (layer 1), whose blur then cut across the middle of the hero card. The band is gone (the dissolve
+   is a mask on the scroller), but the dock keeps its layer: the transcript passes UNDER the
+   prompter, never over it, and that is a fact about the two elements rather than about the fade. */
+.composer-dock { position: relative; z-index: 2; flex: none; width: min(var(--prompter-w), 100% - 48px);
+  margin: 8px auto max(12px, env(safe-area-inset-bottom));
+  transition: transform var(--dur-move) var(--ease-in-out-strong); }
+/* A peek's stand-in for the prompter (W11b): one quiet row on the prompter's column, what the tab is
+   and the way to open it. No surface — it is not a place to type, and a card where the prompter
+   stood would read as one waiting to be clicked into. */
+.peek-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: min(var(--prompter-w), 100% - 48px); margin: 8px auto 12px; }
+.peek-where { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; color: var(--rl-text-dim); }
+.peek-where > svg { flex: none; }
+.peek-where-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.peek-bar .btn { flex: none; }
+/* Hero (§4): card centered at ~38% pane height. It stays bottom-anchored in flow and is lifted by
+   transform only — translateY % is own-height, cqh is pane height. The max() keeps the card from
+   crossing ~60px below the pane top in short panes. */
+.session-pane[data-composer="hero"] .composer-dock {
+  transform: translateY(max(calc(-62cqh + 50% + 12px), calc(100% - 100cqh + 72px))); }
+@media (prefers-reduced-motion: reduce) {
+  .composer-dock { transition: none; } /* the global kill also covers this; explicit for clarity */
+}
+/* Two lines' worth of box, always: the line wraps as soon as the pane is narrow (or the space and
+   the person both have long names), and a box that grew with it would move the greeting every time
+   a session opened in a thinner window. One line and two therefore sit in the same place, and
+   neither the card below nor the line above shifts.
+   It is a FLOOR rather than a fixed height, because a third line has to go somewhere: at 30px the
+   longest greeting needed three lines under about a 400px pane, and a fixed box centred them, so
+   the spare line spilled 18px past each edge — over the 20px gap and into the top of the card. The
+   box is bottom-anchored and the whole dock is lifted by transform, so growing costs the card
+   nothing: the extra line goes upward into the transcript's empty half, which is where a hero
+   greeting has room to go. Two lines still measure exactly 2.3em, which is the part that had to
+   stay true. */
+.hero-greeting { position: absolute; bottom: calc(100% + 20px); left: 0; right: 0;
+  display: flex; align-items: center; justify-content: center;
+  line-height: 1.15; min-height: 2.3em; text-align: center;
+  font-size: clamp(20px, 4.7cqi, 30px); font-weight: var(--fw-title); letter-spacing: -0.02em; color: var(--rl-text-bright); }
+/* The app's one display statement, and the only type in it that scales with the pane rather than
+   sitting on a rung. A pane is a column the user drags to whatever width the split leaves it, and
+   30px is sized for the width the prompter gets when it has the window — held at that size in a
+   third of it, the same sentence turns into four short stacks of words with the space's name alone
+   on the last. `cqi` is the SESSION PANE's inline size (it is the `container-type: size` box the
+   hero lift already measures against), not the viewport: two panes side by side each get the size
+   their own column earns. The ceiling keeps the wide case exactly as it was drawn; the floor is a
+   title rung, and stops a sliver of a pane from scaling the greeting down into body text. */
+/* min-width: 0 — the span is a flex ITEM, so its automatic minimum is its longest unbreakable run,
+   and a space named without spaces in it would push the line out past both edges of the pane rather
+   than wrap. With the floor lifted, `overflow-wrap` can do its job on the one word that needs it. */
+.hero-greeting > span { min-width: 0; text-align: center; text-wrap: balance; overflow-wrap: break-word; }
+/* A short pane — a row of a stack — holds the card at the lift's floor, 60px under its top, and two
+   lines of greeting over that ran up past the pane's top and under its bar (measured, splits-live:
+   a third of a 1000px window). The card is the next action and the greeting is the one thing here
+   that is not, so it is the greeting that gives way. 380 is where the floor starts to win. */
+@container (max-height: 380px) { .session-pane[data-composer="hero"] .hero-greeting { display: none; } }
+/* The same giving way, for a picker the card opens over the line (`/`, `@`, the + menu's skills and
+   agents, while they sit above the card): drawn under the list, the line's last row was cut in half
+   by the list's top edge. It leaves quickly and comes back on a fade once the list has gone,
+   and is hidden for real once faded, so the place it links to cannot be clicked or tabbed to unseen. */
+.hero-greeting { transition: opacity var(--dur-swap) var(--ease-fade); }
+.hero-greeting[data-yield] { opacity: 0; visibility: hidden;
+  transition: opacity var(--dur-press) var(--ease-fade), visibility 0s linear var(--dur-press); }
+.hero-greeting em { font-style: normal; }
+/* The place the greeting names, as a link to the space's page: a link in prose — the accent and the
+   line's own type, no underline until the pointer is on it (design.md). A button, so the keyboard
+   reaches it. A button lays out as one box whatever `display` asks for (Chromium computes `inline` to
+   `inline-block` — measured), so the name travels as a unit: it sits on the sentence's own baseline,
+   moves to the next line whole when the line breaks, and only a name longer than the line wraps
+   inside itself. The focus ring is the global one. */
+.hero-greeting-place { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit;
+  color: var(--rl-accent); text-align: inherit; border-radius: var(--r-chip); }
+.hero-greeting-place:hover { text-decoration: underline; text-decoration-thickness: 0.06em; text-underline-offset: 0.14em; }
+/* The greeting nods when its emphasised word is clicked (Composer.tsx sets the mark). Pivoting on
+   the baseline, so the line dips on the ruler it sits on rather than swinging around its middle;
+   the whole line moves rather than the word alone, because a transform needs a block box and giving
+   the inline <em> one would stop a long space name wrapping. */
+.hero-greeting[data-nod] { animation: rl-nod var(--dur-move) var(--ease-in-out-strong); transform-origin: 50% 100%; }
+@keyframes rl-nod { 45% { transform: rotate(-1.5deg) translateY(2px); } to { transform: none; } }
+
+/* Suggested prompts (Ara refresh §3): a single-column LIST at full prompter width under the card —
+   transparent rows, hover fill, one 14px title line behind a faint leading glyph. */
+/* The hero's suggestion chips are gone. They were four stock sentences under a box whose own
+   placeholder already offers a session-specific one, and the pair read as the app asking twice. */
+/* Stagger-in (§6): 220ms ease-out, 8px rise, 40ms steps — first render of a session's hero only
+   (the data-animate guard is set from a module-level seen-set, so tab-backs never replay). */
+
+/* The card (Plan 9 W3 — BUI PromptBar): a surface field on shadow-card (the hairline ring is part
+   of the stack), --r-float, borderless. Focus is BUI's border-brighten — the ring steps to
+   line-strong — replacing the old 30% accent glow (PromptBar's focus-within:border-line-strong).
+   It brightens and stays a hairline: the keyboard is in the prompter most of the day, and a ring that
+   doubled in width on focus was the heaviest edge in the window (the owner, 10-18). */
+/* Squircle prompter. What is written here is the FALLBACK — a circular corner at --r-squircle,
+   which is its own rung because a squircle reads visually smaller than a circular corner at the
+   same radius and the two scales cannot track by arithmetic — plus `corner-shape`,
+   which states the shape declaratively and draws from Chromium 139 (Electron 45 ships 156). The
+   curve itself is still drawn by the paint worklet, which predates that; see the squircle block
+   further down. */
+.composer { width: 100%; border-radius: var(--r-squircle); corner-shape: squircle;
+  background: color-mix(in srgb, var(--surface) var(--prompter-alpha), transparent);
+  box-shadow: var(--shadow-card); display: flex; flex-direction: column; position: relative; z-index: 1; }
+.composer:focus-within {
+  box-shadow: 0 0 0 var(--hairline-w) var(--line-strong), var(--shadow-card-lift); }
+/* ── The prompter wears its mode ─────────────────────────────────────────
+   Ask and Plan both mean "the agent will not change anything on disk", which is the single most
+   consequential fact about the next send. The row says it in words beside the permission chip; the
+   card says it under them, as a wash of the state's tone, so the mode is still there when a narrow
+   row has given the word up.
+
+   Green for Ask and orange for Plan, from the state ramp: these ARE states, which is the one job
+   colour has here. Build is the default and stays exactly as it was: a colour that is always on is
+   a colour that says nothing.
+
+   The wash is the ~6% the app uses everywhere it tints a surface by state, and nothing runs round
+   the card: a ring in the mode's colour was the loudest edge in the window, and the owner found it
+   ugly (11-18). The tone is mixed in AFTER the card's own alpha, so
+   it stays the same 6% of the state's colour over a pane thinned to nothing and over a picture, where
+   the card has no fill of its own to carry it. */
+.composer[data-mode="ask"] { background: color-mix(in srgb, color-mix(in srgb, var(--surface) var(--prompter-alpha), transparent), var(--rl-success) 6%); }
+.composer[data-mode="plan"] { background: color-mix(in srgb, color-mix(in srgb, var(--surface) var(--prompter-alpha), transparent), var(--rl-warning) 6%); }
+/* The painted card reads its fill from a custom property, not from `background`, so the worklet path
+   needs the same tones or the tint would vanish the moment the squircle gate turns on. */
+:root[data-squircle] .composer[data-mode="ask"] {
+  --sq-fill: color-mix(in srgb, color-mix(in srgb, var(--surface) var(--prompter-alpha), transparent), var(--rl-success) 6%); }
+:root[data-squircle] .composer[data-mode="plan"] {
+  --sq-fill: color-mix(in srgb, color-mix(in srgb, var(--surface) var(--prompter-alpha), transparent), var(--rl-warning) 6%); }
+/* The provider's limit warning, above the queue: it is about whether the next message will be
+   served at all, which outranks what is already waiting to go. Wears the attachment note's shape
+   rather than a card — it is one sentence, and a bordered box for it would shout. */
+.composer-limit { display: flex; align-items: baseline; gap: 5px; margin: 0; padding: 10px 12px 0;
+  font-size: 12px; line-height: 1.45; color: var(--rl-warning); }
+.composer-limit[data-alert="exceeded"] { color: var(--rl-danger); }
+
+/* Row 0 — the queue: messages typed during a turn that are waiting for it to end. Above the
+   attachments because it is what happens NEXT, while the attachments belong to the message still
+   being typed.
+
+   A tray in the prompter's own card, not a stack of fields above it: a head that says what this is
+   and when it goes, the messages as plain lines of the card's own ink with nothing filled behind
+   them, and a hairline under the lot where the box being typed in begins. Quiet by default — a queue
+   is a held intention, not an alert — and lighter than the prompter it belongs to: the gray bars it
+   replaced read as disabled text fields, two of them as one thing said twice. */
+.composer-queue { margin: 0 12px; padding: 10px 0 8px; border-bottom: var(--hairline-w) solid var(--rl-line);
+  animation: rl-fade-in var(--dur-enter) var(--ease-out-strong); }
+.composer-queue .queue-head { display: flex; align-items: center; gap: 6px; min-width: 0; height: 22px; padding: 0 2px 0 4px;
+  font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
+.composer-queue .queue-head-glyph { flex: none; color: var(--rl-text-faint); }
+.composer-queue .queue-head-title { flex: none; font-weight: var(--fw-label); color: var(--rl-text-bright); }
+.composer-queue :is(.queue-head-when, .queue-head-next) { display: flex; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-queue .queue-head-next { display: block; flex: 1; }
+.composer-queue .queue-head-sep { color: var(--rl-text-faint); margin-right: 6px; }
+.composer-queue .queue-head-when .queue-head-sep { margin-right: 0; }
+.composer-queue .queue-head-held { flex: none; color: var(--rl-text-faint); white-space: nowrap; }
+/* Show all / Show less: a word and its chevron at the head's far end, never a second header. */
+.composer-queue .queue-fold { flex: none; display: flex; align-items: center; gap: 3px; margin-left: auto; height: 22px; padding: 0 6px 0 8px;
+  border: 0; border-radius: var(--r-chip); background: transparent; font: inherit; font-size: 12px; color: var(--rl-text-dim);
+  transition: background var(--dur-hover) var(--ease-out-strong), color var(--dur-hover) var(--ease-out-strong); }
+.composer-queue .queue-fold:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-text-bright); transition-duration: 0s; }
+.composer-queue .queue-fold:disabled { opacity: .45; }
+
+/* A move waiting on the turn: the head's own grammar, its Cancel where Show all would be. */
+.composer-queue .queue-move + .queue-head { margin-top: 4px; }
+.composer-queue .queue-list { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 0; padding: 0; list-style: none; }
+/* A grid of one row so the row can fold to nothing and back: `grid-template-rows` animates where
+   `height: auto` cannot. The body clips while it folds; the tip the attachment tile hangs outside
+   itself is not drawn here (the name is on the chip), so the clip costs nothing. */
+.composer-queue-item { position: relative; display: grid; grid-template-rows: 1fr; min-width: 0;
+  animation: rl-queue-in var(--dur-enter) var(--ease-out-strong); }
+.composer-queue-item[data-leaving] { animation: rl-queue-out var(--dur-swap) var(--ease-fade) forwards; pointer-events: none; }
+@keyframes rl-queue-in { from { grid-template-rows: 0fr; opacity: 0; } }
+@keyframes rl-queue-out { to { grid-template-rows: 0fr; opacity: 0; } }
+.composer-queue-item .queue-item-body { display: flex; align-items: flex-start; gap: 6px; min-width: 0; min-height: 0; overflow: hidden;
+  padding: 5px 2px 5px 4px; border-radius: var(--r-chip); }
+/* A message held by an edit, here or in another window, sits on the card's field fill: it is the one
+   row that is not simply waiting. */
+.composer-queue-item[data-held] .queue-item-body { background: var(--rl-hover); }
+.composer-queue-item[data-dragging] .queue-item-body { opacity: .4; }
+/* Where a dragged message would land: a line in the accent on the edge it would land against. */
+.composer-queue-item[data-drop="before"] .queue-item-body { box-shadow: inset 0 2px 0 var(--rl-accent); }
+.composer-queue-item[data-drop="after"] .queue-item-body { box-shadow: inset 0 -2px 0 var(--rl-accent); }
+
+/* The handle, only once there is an order to change, and only under a pointer that can drag it. It
+   hangs in the card's gutter, left of the text, so every message starts on the head's own edge
+   whether or not the handle is showing. */
+.composer-queue-item .queue-grip { position: absolute; left: -12px; top: 5px; display: flex; align-items: center; justify-content: center; width: 12px; height: 18px;
+  color: var(--rl-text-faint); cursor: grab; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out-strong); }
+.composer-queue-item:is(:hover, :focus-within) .queue-grip { opacity: 1; transition-duration: 0s; }
+
+.composer-queue-item .queue-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+/* The message itself: the card's secondary ink at the small rung, two lines, and the rest on a click
+   — all of it: it is the user's own message, and they asked. A button, so the keyboard reaches it and ⌥↑ / ⌥↓ have a place
+   in the row to start from. */
+.composer-queue-item .queue-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  margin: 0; padding: 0; border: 0; background: none; text-align: left; font: inherit; font-size: 13px; line-height: 18px;
+  color: var(--rl-text-dim); white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--r-sm); }
+.composer-queue-item .queue-text[data-long] { display: block; -webkit-line-clamp: none; }
+.composer-queue-item .queue-text:hover { color: var(--rl-text-bright); }
+.composer-queue-item .queue-text-empty { font-style: italic; color: var(--rl-text-faint); }
+.composer-queue-item[data-held]:not([data-editing]) .queue-text { color: var(--rl-text-faint); }
+
+/* The model, level or fast mode the message runs on where the session has moved off them since it
+   was queued: the held line's rung in the message's own ink, one line, and the first thing in the row
+   to give way — it ends in an ellipsis rather than taking width from the words or the actions. */
+.composer-queue-item .queue-runs { display: flex; min-width: 0; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
+.composer-queue-item .queue-runs > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Says why Send now is off — the message is being written, not waiting — and, for the field open
+   here, the two keys that close it. */
+.composer-queue-item .queue-held { display: flex; align-items: center; gap: 5px; font-size: 12px; line-height: 16px; color: var(--rl-text-faint); }
+.composer-queue-item[data-editing] .queue-held { color: var(--rl-text-dim); }
+.composer-queue-item .queue-held-keys { color: var(--rl-text-faint); }
+
+/* The files going with it, as the prompter's own tile in miniature with the name beside it — a count
+   said how many, never which. */
+.composer-queue-item .queue-files { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 0; padding: 0; list-style: none; }
+.composer-queue-item .queue-file { display: inline-flex; align-items: center; gap: 6px; max-width: 200px; min-width: 0;
+  padding: 2px 8px 2px 2px; --btn-h: 24px; border-radius: calc(var(--btn-h) * var(--sq-ratio-ctl)); corner-shape: squircle;
+  background: var(--field); box-shadow: var(--shadow-hairline); font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
+.composer-queue-item .queue-file .attach-tile { --attach-tile: 20px; }
+.composer-queue-item .queue-file :is(.attach-ext, .attach-tip) { display: none; }
+.composer-queue-item .queue-file .attach-glyph, .composer-queue-item .queue-file .attach-glyph img { width: 12px; height: 12px; }
+.composer-queue-item .queue-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The row's actions, on its first line and always on screen: Edit, Send now and Remove are what a
+   queued message is FOR, so none of them waits for a hover. Only the steps of a reorder do, beside a
+   pointer that can drag — and stay out where there is no hover to find them by. */
+.composer-queue-item .queue-actions { flex: none; display: flex; align-items: center; gap: 2px; margin: -2px 0; }
+.composer-queue-item .queue-steps { display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out-strong); }
+.composer-queue-item:is(:hover, :focus-within) .queue-steps { opacity: 1; transition-duration: 0s; }
+@media (hover: none) {
+  .composer-queue-item .queue-steps { opacity: 1; }
+  .composer-queue-item .queue-grip { display: none; }
+}
+.composer-queue-item .queue-icon { flex: none; display: flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--r-chip); background: transparent;
+  color: var(--rl-text-faint); transition: background var(--dur-hover) var(--ease-out-strong), color var(--dur-hover) var(--ease-out-strong); }
+.composer-queue-item .queue-icon:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-text-bright); transition-duration: 0s; }
+.composer-queue-item .queue-send { flex: none; display: flex; align-items: center; height: 22px; padding: 0 8px; border: 0; border-radius: var(--r-chip);
+  background: transparent; color: var(--rl-text-dim); font-size: 12px; font-weight: var(--fw-label);
+  transition: background var(--dur-hover) var(--ease-out-strong), color var(--dur-hover) var(--ease-out-strong); }
+.composer-queue-item .queue-send:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-text-bright); transition-duration: 0s; }
+.composer-queue-item .queue-send-glyph { display: none; }
+.composer-queue-item :is(.queue-icon, .queue-send):disabled { opacity: .4; }
+@container (max-width: 420px) {
+  .composer-queue-item .queue-send { justify-content: center; width: 22px; padding: 0; }
+  .composer-queue-item .queue-send-glyph { display: block; }
+  .composer-queue-item .queue-send-label { display: none; }
+  .composer-queue .queue-head-when, .composer-queue-item .queue-held-keys { display: none; }
+}
+/* A container query cannot ask about the pointer, so the media query holds it. */
+@media (hover: hover) {
+  @container (max-width: 420px) {
+    /* The steps would take the width the message needs; the handle and ⌥↑ / ⌥↓ still move it. */
+    .composer-queue-item .queue-steps { display: none; }
+  }
+}
+
+/* A message being edited: the row's text grown into a field — the same size and ink, wrapping instead
+   of clamping, and only as tall as what is typed (up to six lines, then it scrolls). Its text opens
+   4px right of the resting line: the row's 4px inset is all the room the ring has, and holding the
+   text still would grow the row's held fill past the head's edge. */
+.composer-queue-item .queue-edit { min-width: 0; margin: -2px 0 0 -2px; padding: 2px 6px; resize: none;
+  field-sizing: content; min-height: 22px; max-height: calc(6 * 18px + 4px);
+  font: inherit; font-size: 13px; line-height: 18px; color: var(--rl-text-bright);
+  background: var(--surface); border: 0; border-radius: calc(var(--r-chip) - 2px); /* concentric with the row's 2px inset */
+  box-shadow: 0 0 0 var(--hairline-w) var(--rl-line); outline: none; }
+/* Focused, it is a field like the others: their ring, not a hairline in the accent. */
+.composer-queue-item .queue-edit:focus { box-shadow: var(--focus-ring-field); }
+
+/* Row 1 — pending attachments (Ara refresh §3: the context chips left this row for the control row;
+   attachments stay ABOVE the textarea inside the card), wrapping, because a chip row that clips is a
+   chip row that hides a file the user thinks is going. */
+/* The row of what is going with the message. It has real bottom padding now: the chips sat directly
+   on the first line of the draft, and a picture touching a sentence reads as part of it. */
+.composer-attachments { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 12px 16px 10px; list-style: none; }
+/* The sessions a message points at. The attachment row's geometry exactly — same padding, same gap,
+   same place in the card — because they are the same kind of statement: things travelling with this
+   message that are not part of its text. */
+.composer-refs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 10px 16px 0; list-style: none; }
+.composer-ref { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; min-width: 0;
+  padding: 4px 4px 4px 8px; --btn-h: 26px; border-radius: calc(var(--btn-h) * var(--sq-ratio-ctl)); corner-shape: squircle;
+  background: var(--field); box-shadow: var(--shadow-hairline); font-size: 12px; color: var(--rl-text-bright); }
+/* The agent's own mark in the agent's own colour — a session is recognised by which agent is running
+   it before anyone reads the title. `flex: none` so the title is what truncates, never the mark. */
+.composer-ref-mark { flex: none; }
+.composer-ref-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-ref-remove { display: grid; place-items: center; flex: none; width: 18px; height: 18px;
+  border: none; border-radius: var(--r-chip); corner-shape: squircle; background: none;
+  color: var(--rl-text-faint); transition: color var(--dur-hover) ease, background-color var(--dur-hover) ease; }
+.composer-ref-remove:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+.composer-attach-item { display: contents; }
+/* Attachment tiles (composer + sent message). An attachment is SHOWN, not named: the tile is a
+   square well holding either the real thumbnail (a data: URL minted in main — see the
+   `attachment-thumbnail` handler, which renders PDFs and the rest through QuickLook) or the file
+   glyph when there is nothing to render. The NAME lives in the tip, one hover away — a row of chips
+   spelling out "Screenshot 2026-09-02 at 14.31.07.png" costs the width of four more files to say
+   what the picture says better. */
+/* Two elements, not one, and the split is load-bearing: `attach-art` clips the picture to the
+   rounded well, and the TILE must not clip, because the hover tip lives outside its box. Merging
+   them makes the tip invisible. */
+/* The tile names its own display rather than waiting to be blockified by an ancestor, because its
+   two callers do not agree about that: the composer's <li> is `display: contents`, which makes the
+   tile a direct flex item, while the transcript's <li> is an ordinary flex item and leaves it
+   INLINE — where the width and height below are ignored, the square collapses, and `.attach-art`'s
+   `inset: 0` collapses with it. That is how sent attachments came to render as a 0×0 box. */
+/* One size property, because the RADIUS is derived from it (`--sq-ratio-media`): with the 44 and the
+   56 written as literals in two places, the two tiles disagreed about their corner by a third — 30%
+   of the box here against 21% there — for no reason either rule stated. */
+.attach-tile { --attach-tile: 44px; position: relative; display: inline-block;
+  width: var(--attach-tile); height: var(--attach-tile); flex: none; vertical-align: middle; }
+/* The well. `corner-shape` joins the 103 other surfaces that declare it, so this tile curves as they
+   do rather than becoming the one that curves differently. `overflow: hidden` is what
+   makes the thumbnail take the corner too, which is the point for MEDIA: the glyph tiles would look
+   the same either way, an image would not. */
+/* A file is an object wherever it is shown, and here too it stands under the object's border and
+   shadow rather than a flat ring. */
+.attach-art { position: absolute; inset: 0; display: grid; place-items: center;
+  border-radius: calc(var(--attach-tile) * var(--sq-ratio-media)); corner-shape: squircle;
+  background: var(--field); box-shadow: var(--rl-object-shadow);
+  color: var(--rl-text-faint); overflow: hidden; }
+.attach-thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* The whole face of the tile is the open control, and it adds no box of its own: the well underneath
+   already carries the ring and the rounding, and a second frame around it would read as a different
+   kind of thing. It fills the tile rather than wrapping it so that `.attach-art`'s `inset: 0` still
+   resolves against the 44px square, and so the remove button — a SIBLING, never a child — keeps the
+   corner to itself. */
+.attach-open { position: absolute; inset: 0; display: block; padding: 0; border: none; background: none; }
+/* A file that opens in the lightbox says so: zoom-in is the cursor for a picture that gets bigger in
+   place, and it would be a lie on the PDF that leaves for Preview. The mark lands only once main has
+   confirmed the file, which is also when the lightbox becomes the branch that runs. */
+.attach-tile[data-media] .attach-open { cursor: zoom-in; }
+/* The type badge rides the bottom of the well; over a photo it needs its own scrim to stay legible.
+ *
+ * The scrim RAMPS rather than filling a strip. A flat bar has a top edge, and that edge is a line
+ * across the picture at whatever height the badge happens to be — the thumbnail reads as two
+ * pictures stacked. A gradient has no edge to notice: it is dense under the letters and gone by the
+ * time it reaches anything worth seeing. The top padding is what buys the ramp its room; the text
+ * stays on the bottom edge, where it was.
+ *
+ * The same shape in both cases, because they are the same badge: over a picture it ramps to black
+ * (the picture is the same picture in both modes, so the scrim over it answers to the picture, not
+ * to the theme — `styles.test.ts` records that exemption), and over the empty well to the surface.
+ *
+ * And the letters carry the faintest halo of their own ink. Two colours of light meeting at an
+ * 8px glyph is what makes small type on a photograph read as pasted on; a glow in the type's own
+ * colour is the one that reads as the type being lit rather than laid over. */
+.attach-ext { position: absolute; left: 0; right: 0; bottom: 0; padding: 7px 2px 1px; text-align: center;
+  font-size: 8px; line-height: 1.25; font-weight: var(--fw-title); letter-spacing: .02em; text-transform: uppercase;
+  color: var(--ink-2);
+  background: linear-gradient(to top, color-mix(in srgb, var(--surface) 88%, transparent), transparent);
+  text-shadow: 0 0 4px color-mix(in srgb, currentColor 38%, transparent); }
+.attach-tile[data-image] .attach-ext { color: var(--rl-on-media);
+  background: linear-gradient(to top, rgb(0 0 0 / .72), rgb(0 0 0 / 0)); }
+/* A file the agent will simply discard must not look like one it will read (§2.4: colour = state). */
+.attach-tile[data-disposition="ignored"] .attach-art { color: var(--orange); background: var(--orange-tint);
+  box-shadow: 0 0 0 var(--hairline-w) var(--orange), var(--shadow-card-lift); }
+.attach-tile[data-disposition="ignored"] .attach-glyph { color: var(--rl-warning); }
+/* The tip: the name the tile stopped spelling out. Above the tile, because the tile row sits at the
+   top of the composer card and the text the user is writing is below it. Nothing between here and
+   the window may clip — the tile does not (see `.attach-art`), and neither does `.composer`. */
+/* `width: max-content` is load-bearing: an absolutely positioned box shrink-to-fits against its
+   CONTAINING BLOCK, which here is a 44px tile — so without it the tip wrapped a filename into a
+   76px-wide, 289px-tall column that ran off the top of the window. */
+.attach-tip { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%) translateY(2px);
+  z-index: 20; display: flex; flex-direction: column; gap: 1px; width: max-content; max-width: 260px; padding: 5px 8px;
+  border-radius: var(--r-chip); background: var(--tooltip-bg); color: var(--tooltip-fg);
+  box-shadow: var(--shadow-raised); pointer-events: none; opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out-strong), transform var(--dur-fast) var(--ease-out-strong); }
+.attach-tip-name { font-size: 12px; line-height: 1.35; font-weight: var(--fw-medium); overflow-wrap: anywhere; }
+.attach-tip-detail { font-size: 11px; line-height: 1.35; color: var(--tooltip-muted); }
+.attach-tile:hover .attach-tip, .attach-tile:focus-within .attach-tip {
+  opacity: 1; transform: translateX(-50%) translateY(0); }
+/* Remove rides the corner and only exists while the pointer is on the tile — at rest the tile is the
+   file, not a control. It stays for keyboard focus, which has no hover to trade on. */
+/* 4px, not 2: the well's corner arc grew with `--sq-ratio-media`, and this 16px disc has to stay
+   INSIDE it — at the old inset its own circle escaped the curve and floated past the visible edge. */
+.attach-remove { position: absolute; top: 4px; right: 4px; display: grid; place-items: center;
+  width: 16px; height: 16px; border-radius: 50%; color: var(--rl-on-media); background: rgb(0 0 0 / .62);
+  box-shadow: var(--shadow-btn); opacity: 0; transition: opacity var(--dur-hover) ease; }
+.attach-tile:hover .attach-remove, .attach-remove:focus-visible { opacity: 1; }
+.attach-remove:hover { background: rgb(0 0 0 / .82); }
+/* The prompter's card: a file that is not a picture, named. Its mark, its name and its kind and size,
+   on the same object fill and shadow the square's well wears — a file is picked up wherever it is
+   shown — at the square's own height, so a row of both is one row of files. The name is the row's one unbounded item, so
+   the card grows to a cap and the name is what gives way. A picture keeps the square: there the
+   picture is what says it is the right file. */
+.attach-tile[data-layout="card"] { width: auto; min-width: 0; max-width: 240px; }
+.attach-tile[data-layout="card"] .attach-open {
+  position: relative; inset: auto; display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; min-width: 0;
+  padding: 0 14px 0 12px; text-align: left; font: inherit;
+  border-radius: var(--r-panel); corner-shape: squircle; background-color: var(--field); box-shadow: var(--rl-object-shadow); }
+.attach-tile[data-layout="card"] button.attach-open:hover { background-image: linear-gradient(var(--rl-hover), var(--rl-hover)); }
+/* The mark alone, no well: the card is already the object, and a tile inside a tile is the
+   coloured-square icon design.md refuses. */
+.attach-card-mark { flex: none; display: grid; place-items: center; }
+.attach-card-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.attach-card-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13px; line-height: 16px; font-weight: var(--fw-medium); color: var(--rl-text-bright); }
+.attach-card-kind { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; line-height: 16px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
+/* Remove hangs off the card's corner rather than inside it: inside, it would sit on the name. */
+.attach-tile[data-layout="card"] .attach-remove { top: -6px; right: -6px; }
+/* A file this agent will discard says so on the card's own edge, as the square's well does. */
+.attach-tile[data-layout="card"][data-disposition="ignored"] .attach-open {
+  background-color: var(--orange-tint); box-shadow: 0 0 0 var(--hairline-w) var(--orange), var(--shadow-card-lift); }
+/* A tab's card is the same card. Under the files it takes no second top gap. One that will be cut, or
+   is closed, says so before the send with a word in its second line, and only that word wears the
+   warning ink; a large one says so in the line's quiet ink. Its tip opens under it, clear of its ×. */
+.composer-attachments + .composer-tabs { padding-top: 0; }
+.attach-tile[data-flag="truncated"] .tab-card-word, .attach-tile[data-flag="closed"] .tab-card-word { color: var(--rl-warning); }
+.composer-tabs .attach-tip { bottom: auto; top: calc(100% + 6px); }
+/* The honesty row: what THIS agent does with these files, named before the message goes. */
+/* No flex `gap`. The sentence carries a real trailing space for what is read and copied
+   (Composer.tsx), but a flex item drops the space at its end from what is drawn, so the names take a
+   space's width of margin instead. The glyph keeps its separation as a margin of its own. */
+.composer-attach-note { display: flex; align-items: baseline; margin: 6px 0 0; padding: 0 12px; font-size: 11px; line-height: 1.45; color: var(--rl-text-faint); }
+.composer-attach-note[data-disposition="ignored"] { color: var(--rl-warning); }
+.composer-attach-note .attach-note-glyph { flex: none; align-self: center; margin-right: 5px; }
+/* The sentence keeps its line and the file names take what is left: the names are the part of
+   unbounded length, so they are the part that gives way. */
+.composer-attach-note > span:not(.attach-note-files) { flex: none; max-width: 100%; }
+.composer-attach-note .attach-note-files { flex: 1 1 0; margin-left: .3em; }
+/* The one click that fixes what the note reports — Allow (or Repair) for Accessibility. It keeps the
+   note's line: a quiet button whose label is the next step, after the sentence that says why. */
+.composer-attach-note .composer-mention-allow { flex: none; align-self: center; margin-left: 8px; white-space: nowrap; }
+/* The names a person picked, in the interface face: a file's name here is what they called it, not a
+   path to type, and mono beside the sentence read as two kinds of text on one line. */
+.composer-attach-note .attach-note-files { color: var(--rl-text-faint); font-size: 11px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* After a clean-up, the one way back to exactly what was heard, on the note's own quiet line:
+   "Cleaned · Undo", and a × to put it away. It goes the moment the draft is edited or sent. */
+.composer-dictation-note { align-items: center; gap: 4px; padding: 0 16px; }
+.composer-dictation-note .composer-dictation-undo { --btn-h: 20px; padding: 0 5px; font-size: 11px; }
+.composer-dictation-note .composer-dictation-dismiss { width: 16px; height: 16px; margin-left: 2px; }
+
+/* Row 2 — input: 15px/1.55 (Ara refresh §1: placeholder and prose read at 15), 16px inline padding
+   (§2), grows to ~7 lines and then scrolls (matches MAX_ROWS_PX in Composer.tsx). Ten lines was a
+   third of a short window before anything else in the dock was counted — the strips, the model row
+   and the transcript it is supposed to leave visible. */
+/* Row 2 — the prompter's rich-text editor. Two layers, one control: `.composer-highlight` paints the
+   coloured runs and `.composer-input` (transparent text) keeps the caret, the selection, undo, IME and
+   every key handler. A contenteditable would own the text instead, and the draft — which the store,
+   the mention scan and all three agent wires read as a plain string — would stop being the truth.
+   The mirror is absolutely positioned so it never enters the autogrow measurement the textarea drives. */
+.composer-editor { position: relative; display: flex; flex-direction: column; min-width: 0;
+  /* Both ends dissolve. Past the cap the draft scrolls, and a hard edge put half a line of text
+     against the attachment chips above it and against the model row below — which reads as a
+     rendering fault rather than as more text. A MASK, not a backdrop-filtered band: design.md's rule
+     for a scrolling edge on a surface like this one, and the band would have had to be painted over
+     the chips it is dissolving under. The stops are the text box's own padding (14px at the top,
+     10px at the bottom), so a draft that fits is not touched at all — the fade lives entirely in the
+     margin above and below the glyphs, and only bites once something is scrolled under it. */
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 10px), transparent 100%);
+  /* The prompter's text is set at the medium rung, not the body's regular — what the user is typing
+     is the thing the card exists for. Declared HERE, on the box, and on neither layer: the mirror,
+     the textarea and the hint all take `font: inherit`, so a weight on one of them alone would be the
+     glyph drift this block forbids, and on the box they cannot disagree. */
+  font-weight: var(--fw-medium); }
+/* EVERY metric here must equal .composer-input's below — font, size, line-height, padding, wrapping —
+   or the painted glyphs slide off the caret sitting above them. `pre-wrap` + `break-word` is exactly
+   the UA's own textarea wrapping. Runs may change colour, background and underline, and nothing else
+   (a word being dictated also fades in: see `.ch-heard`). */
+.composer-highlight { position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+  font: inherit; font-size: 15px; line-height: calc(1.55 + var(--lh-shift)); padding: 14px 16px 10px;
+  white-space: pre-wrap; overflow-wrap: break-word; color: var(--rl-text-bright); }
+.composer-input { border: none; outline: none; resize: none; background: transparent; color: transparent; font: inherit; font-size: 15px; line-height: calc(1.55 + var(--lh-shift)); padding: 14px 16px 10px; min-height: 44px; max-height: 186px; field-sizing: content; caret-color: var(--caret); position: relative; z-index: 1; }
+/* The glyphs are the mirror's job. `-webkit-text-fill-color` is what actually hides them in Chromium;
+   `color` alone still paints the text on some platforms. The placeholder has to opt back IN, since it
+   has no mirror behind it — the mirror is empty in exactly the state the placeholder shows. */
+.composer-input, .composer-input::selection { -webkit-text-fill-color: transparent; }
+.composer-input::placeholder { color: var(--rl-text-faint); -webkit-text-fill-color: var(--rl-text-faint); }
+/* The suggested prompt (prompt-hint.ts), sitting exactly where the placeholder would: same font, same
+   padding box, one layer under the transparent textarea like the mirror is. Never a second line — the
+   empty box is one row tall — so the sentence ellipsizes and the ⇥ cap keeps its width. Click-through
+   on purpose: pressing ⇥ is the gesture, and a click here must still just place the caret. */
+.composer-hint { position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+  display: flex; align-items: baseline; gap: 8px;
+  font: inherit; font-size: 15px; line-height: calc(1.55 + var(--lh-shift)); padding: 14px 16px 10px; color: var(--rl-text-faint); }
+.composer-hint-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-hint kbd { flex: none; padding: 1px 5px; border: var(--hairline-w) solid var(--rl-line-strong); border-radius: var(--r-chip); color: var(--rl-text-faint); }
+/* No scrollbar past the 10-line cap: a classic (non-overlay) scrollbar takes width from the textarea's
+   text box and NOT from the mirror's, which would misalign every wrapped line under it. Scrolling
+   itself is untouched — wheel, drag-select and the caret's own scroll-into-view all still work. */
+.composer-input { scrollbar-width: none; }
+/* The palette (§4). Links wear the transcript's own link treatment, so a URL looks the same being
+   typed as it will once sent. A resolving @mention is filled, not just tinted — it is the one run
+   here that is a THING (a skill that will be handed over) rather than formatting. */
+/* Colour only: weight would change the glyph widths under the caret, which the mirror may not do. */
+.ch-link { color: var(--rl-accent); }
+/* Words being dictated, in the box at the caret. Each word fades in as it is heard, which moves no
+   glyph's box, so the line, the wrap and the caret stay where the textarea has them. A word the
+   recogniser may still change is in the quiet ink, which stays readable (`--ink-2`); a final one
+   takes the typed ink. Once the words land, any not yet final settle into it. Under Reduce motion the
+   global kill leaves each in its ink with no fade or ease. */
+.ch-dictating { color: var(--rl-text-dim); }
+.ch-heard { animation: rl-heard-in var(--dur-enter) var(--ease-out-strong) both;
+  transition: color var(--dur-base) var(--ease-fade); }
+.ch-heard[data-settled] { color: var(--rl-text-bright); }
+@keyframes rl-heard-in { from { opacity: 0; } }
+.ch-settling { animation: rl-heard-settle var(--dur-base) var(--ease-fade); }
+@keyframes rl-heard-settle { from { color: var(--rl-text-dim); } }
+/* ── The prompter's chips: one family ─────────────────────────────────────
+   Everything a chip names lands in the draft as a token, and every token is drawn the same way: a
+   pill on the app's chip rung, a quiet tint of its kind's tone, a mark and a name. A picked element
+   (its target), a link (its app's mark), a skill (its spark), a skill that has gone (the spark in
+   the warning tone), and the command opening the draft (its own `/`, in the tone that means "runs
+   here"). The square highlight a picked element used to wear was the textarea's own selection drawn
+   over a chip that had no shape of its own; a chip has a shape now, and a selected one draws it.
+
+   Everything a chip wants — padding, a border, a smaller face — is a metric change, and the caret
+   under this layer is the textarea's. So the pill is a `box-shadow` with a spread, which paints
+   OUTSIDE the run's box without the run occupying a pixel more than its glyphs do, and the room
+   inside it is the sigils' own: `@[` holds the mark and `]` is the far padding. The shadow's x
+   offset is what balances the two ends — an element's `]` is padding already, so its pill leans
+   left; a mention has no closing glyph, so its pill leans right. The corner is stated concentrically
+   with the spread, so the visible edge lands on the chip rung — the same `--r-chip` the row of
+   chips under the card is cut to, which is what makes the pill read as one of them rather than as a
+   squarer cousin. `clone` gives a chip that wraps its own corners on both lines. */
+.composer-highlight { --chip-spread: 1.5px; --chip-r: var(--r-chip); }
+.ch-mention, .ch-mention-stale, .ch-element, .ch-slash {
+  --chip-fill: var(--chip-tint);
+  color: var(--chip-ink); background: var(--chip-fill);
+  border-radius: calc(var(--chip-r) - var(--chip-spread));
+  box-shadow: var(--chip-dx) 0 0 var(--chip-spread) var(--chip-fill);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+/* The tones. A token pair each, never a mix: the accent for what goes to the agent (a skill, an
+   element, a link), the warning for a skill that will go as plain text, the success hue for the one
+   run that never goes at all (see `.ch-slash` below). The ink is `--accent-ink`, not the accent: it
+   is the link-and-prose blue, which clears 4.5:1 on the tint in both faces where the fill blue does
+   not, and text in a window that is not key keeps its colour on a Mac. */
+.ch-mention, .ch-element { --chip-ink: var(--accent-ink); --chip-tone: var(--rl-accent); --chip-tint: var(--accent-tint); --chip-dx: 0.75px; --chip-mark-x: 0.75px; }
+.ch-element { --chip-dx: -1px; --chip-mark-x: 4px; }
+/* An app chip's mark is the app's own icon — a picture with its own margin, so it sits a little left
+   of where a glyph does — and a chip whose app macOS will not let Realm drive takes the warning tone,
+   with the note under the card saying why. */
+.ch-element[data-ref="app"] { --chip-mark-x: 2.5px; }
+.ch-element[data-warn] { --chip-ink: var(--rl-warning); --chip-tone: var(--rl-warning); --chip-tint: var(--orange-tint); }
+.chip-sigil > .chip-mark.chip-app { width: 14px; height: 14px; }
+/* Declared but no longer resolvable: the `@` goes as plain text. Same warning tone as the note the
+   card already shows under it, so the two read as one statement about the same token; the dotted
+   underline is what says "this will not resolve" without colour alone saying it. */
+.ch-mention-stale { --chip-ink: var(--rl-warning); --chip-tone: var(--rl-warning); --chip-tint: var(--orange-tint); --chip-dx: 0.75px; --chip-mark-x: 0.75px;
+  text-decoration: underline dotted; text-underline-offset: 2px; }
+.ch-mention .chip-sigil, .ch-mention-stale .chip-sigil, .ch-element .chip-sigil { color: transparent; }
+/* Under the pointer the tint lifts toward its own tone — the pointer is over a mirror that takes no
+   clicks, so a fill is the one affordance this layer can wear (an underline would promise a link). */
+:is(.ch-mention, .ch-mention-stale, .ch-element, .ch-slash)[data-hot] { --chip-fill: color-mix(in oklab, var(--chip-tint), var(--chip-tone) 10%); }
+/* Selected whole — a click on it, or a range that is exactly it. The textarea's own selection steps
+   aside for that range (`.composer-input[data-chip-selected]`), and the chip lights in its own shape:
+   a deeper tint, and the bright ink, which is what keeps the name legible on it. Only while the
+   editor has focus, because that is when a selection is drawn at all. */
+.composer-editor:focus-within :is(.ch-mention, .ch-mention-stale, .ch-element, .ch-slash)[data-selected] {
+  --chip-fill: color-mix(in oklab, var(--chip-tint), var(--chip-tone) 30%); --chip-ink: var(--rl-text-bright); }
+.composer-input[data-chip-selected]::selection { background: transparent; }
+/* The mark hangs off the sigil — an inline box the hidden glyphs already occupy (~20px for `@[` at
+   15px type, ~15px for `@`) — at the rung for a box of 22px or less, so the chip run itself carries
+   no metric, which is what the guard in styles.test.ts holds it to. Its own ink: the sigil it hangs
+   off is transparent, and a mark that inherited that would be too.
+   Positioned, and NOT an inline-block. An inline-block is an atomic inline, and the line breaker
+   may wrap on either side of one — so the mirror broke `@mac` after its `@` where the textarea,
+   reading one word, moved it whole, and every glyph after it sat a line off the caret. The mark is
+   out of flow, and Chromium will still break after an out-of-flow box, so the sigil and the first
+   glyph of the name are held together (`.chip-lead`) — wrap MODE only, so every space the draft holds
+   is kept exactly as the textarea keeps it. */
+.chip-sigil { position: relative; }
+.chip-lead { text-wrap-mode: nowrap; }
+.chip-sigil > .chip-mark { position: absolute; left: var(--chip-mark-x, 1px); top: 50%; translate: 0 -50%; pointer-events: none; color: var(--chip-ink); }
+/* A hovered chip's mark gives its place to the × (`.chip-remove`, a button over the textarea, since
+   the mirror takes no pointer events): at once, as a hover arrives, and back on the shared swap's
+   rung when the pointer lets go (`.icon-swap`'s transition list carries the mark). */
+:is(.ch-mention, .ch-mention-stale, .ch-element)[data-hot] .chip-mark { opacity: 0; transition-duration: 0s; }
+.chip-remove { position: absolute; z-index: 2; display: grid; place-items: center; width: 16px; height: 16px; padding: 0;
+  border: none; border-radius: 50%; background: transparent; color: var(--accent-ink); }
+.chip-remove[data-kind="mention-stale"] { color: var(--rl-warning); }
+.chip-remove:hover { color: var(--rl-text-bright); }
+/* The same chip in the log wears the same mark and the same pill (`.msg-chip`). */
+.msg-chip-mark { flex: none; margin-right: 4px; }
+.msg-chip-app { width: 14px; height: 14px; }

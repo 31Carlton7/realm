@@ -1,0 +1,446 @@
+
+
+/* ── Inline media: playback and the generating canvas ──────────────────────
+   Media is the one thing in the transcript that is genuinely the subject rather than a report about
+   the subject, so it gets the column's full width, a hairline ring and nothing else — no card, no
+   shadow, no label above it. The frame IS the content; chrome around it would only compete.
+   Everything sits on `--rl-frame`, the sunken well the transcript already uses for code, so a
+   picture with transparency reads against the same ground as everything else. */
+.media-strip { list-style: none; margin: 10px 0 2px; padding: 0; display: grid; gap: 10px; }
+/* One file takes the column. Several become a wrapped grid: three mockups side by side is the
+   comparison the reader came for, and stacking them full-width puts two off the bottom. */
+.media-strip[data-count="many"] { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.media-item { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.media-video, .media-image, .media-audio {
+  position: relative; display: block; width: 100%; padding: 0; border: none; overflow: hidden;
+  border-radius: var(--r-row); background: var(--rl-frame); box-shadow: var(--shadow-hairline);
+}
+/* A picture's frame hugs the picture. A video's fills the column — it has a transport to hold and a
+   poster that reads better large — but blowing a small image up to 680px is how an icon becomes a
+   smear, so the image frame is fit-content and the picture keeps its own size. */
+.media-image { width: fit-content; max-width: 100%; cursor: zoom-in; line-height: 0; }
+/* Expansion is disabled in the full-size viewer; the image itself must stay undimmed. */
+.media-image:disabled { cursor: default; opacity: 1; }
+/* A tall render must not become a column-height wall; the cap is generous enough that a 9:16 phone
+   mockup is still watchable in place and short enough that the prose after it stays reachable. */
+.media-el { display: block; max-width: 100%; max-height: 420px; object-fit: contain; background: var(--rl-frame); }
+.media-video .media-el { width: 100%; cursor: default; }
+
+/* The pre-roll button. It is on the frame rather than beside it because the frame is what the eye is
+   already on, and it leaves once the video is running — a permanent overlay would sit on top of the
+   one thing the reader came to look at. */
+.media-play {
+  position: absolute; inset: 0; margin: auto; width: 52px; height: 52px; display: grid; place-items: center;
+  border: none; border-radius: var(--r-pill); color: #fff; background: rgb(0 0 0 / .55);
+  transition: transform var(--dur-swap) var(--ease-out-strong), background-color var(--dur-swap) var(--ease-out-strong);
+}
+.media-play:hover { transform: scale(1.06); background: rgb(0 0 0 / .7); }
+
+/* ── Realm's video player (components/video/VideoPlayer.tsx) ──
+   The transport rides ON the video: up while paused — a paused frame with no controls looks like a
+   picture — and while playing only for a moment after the pointer or a key last moved, so a film is
+   not watched through its controls. Chrome over a picture answers to the picture, so its ink is white
+   on a dark scrim on both faces. */
+.video-player { outline: none; }
+.video-player:focus-visible { box-shadow: var(--shadow-hairline), 0 0 0 2px var(--rl-accent); }
+.video-controls {
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 2px;
+  padding: 18px 10px 6px; color: #fff;
+  background: linear-gradient(to top, rgb(0 0 0 / .72), rgb(0 0 0 / 0));
+  opacity: 0; transition: opacity var(--dur-swap) var(--ease-out-strong);
+}
+.video-player:not([data-playing]) .video-controls,
+.video-player[data-active] .video-controls,
+.video-player:focus-within .video-controls { opacity: 1; }
+/* Playing with nothing moving, the pointer goes too, as every player's does. */
+.video-player[data-playing]:not([data-active]) .media-el { cursor: none; }
+.video-bar { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.video-bar-gap { flex: 1 1 auto; min-width: 0; }
+.video-btn {
+  display: grid; place-items: center; min-width: 28px; height: 28px; flex: none; padding: 0 4px;
+  border: none; border-radius: var(--r-chip); corner-shape: squircle; background: none; color: inherit;
+  font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums;
+  transition: background-color var(--dur-hover) ease;
+}
+.video-btn:hover { background: rgb(255 255 255 / .18); transition: none; }
+.video-btn[aria-pressed="true"] { background: rgb(255 255 255 / .24); }
+.video-btn:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: 0; }
+.video-time { flex: none; margin-left: 4px; font: 12px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.video-time-total { opacity: .7; }
+.video-copy-note { flex: none; margin-left: 6px; font-size: 11px; opacity: .8; white-space: nowrap; }
+/* Volume: a short track beside the mute, its filled half painted from --video-volume. */
+.video-volume {
+  appearance: none; width: 64px; height: 3px; flex: none; border-radius: var(--r-pill);
+  background: linear-gradient(to right, #fff var(--video-volume, 100%), rgb(255 255 255 / .3) var(--video-volume, 100%));
+}
+.video-volume::-webkit-slider-thumb { appearance: none; width: 10px; height: 10px; border-radius: var(--r-pill); background: #fff; border: none; }
+/* The seek bar: a 16px target round a 3px track, what has loaded drawn under what has played, and
+   the time under the pointer above it before the click. The track thickens under the pointer. */
+.video-scrub { position: relative; height: 16px; display: flex; align-items: center; touch-action: none; outline: none; }
+.video-scrub[aria-disabled] { cursor: default; }
+.video-scrub-track { position: relative; flex: 1 1 auto; height: 3px; border-radius: var(--r-pill); background: rgb(255 255 255 / .25);
+  transition: height var(--dur-hover) ease; }
+.video-scrub:hover .video-scrub-track, .video-scrub:focus-visible .video-scrub-track { height: 5px; }
+.video-scrub-buffered { position: absolute; top: 0; bottom: 0; border-radius: var(--r-pill); background: rgb(255 255 255 / .35); }
+.video-scrub-played { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--r-pill); background: var(--rl-accent); }
+.video-scrub-thumb { position: absolute; top: 50%; width: 11px; height: 11px; translate: -50% -50%; border-radius: var(--r-pill); background: #fff;
+  opacity: 0; transition: opacity var(--dur-hover) ease; }
+.video-scrub:hover .video-scrub-thumb, .video-scrub:focus-visible .video-scrub-thumb { opacity: 1; }
+.video-scrub-hover { position: absolute; bottom: 16px; translate: -50% 0; padding: 2px 6px; border-radius: var(--r-chip);
+  background: rgb(0 0 0 / .78); font: 12px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+/* A narrow frame keeps play, mute, the time and full screen; speed, loop, picture in picture and the
+   volume track fold away (their keys still work), and a tiny one drops the speed too. */
+.video-player[data-size] :is(.video-volume, .video-loop, .video-pip, .video-copy-note) { display: none; }
+.video-player[data-size="tiny"] .video-rate { display: none; }
+.video-player[data-size="tiny"] .video-time-total { display: none; }
+/* Full screen: the video takes the screen, letterboxed on black, and the transport keeps its place. */
+.video-player[data-full] { display: flex; align-items: center; justify-content: center; background: #000; border-radius: 0; }
+.video-player[data-full] .media-el { max-height: 100vh; max-width: 100vw; width: 100%; height: 100%; background: #000; }
+/* A video Realm cannot play: the sentence and the ways out, on the frame's own ground. */
+.video-failed { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 20px; text-align: center; }
+.video-failed-mark { color: var(--rl-text-faint); }
+.video-failed-says { margin: 0; font-size: 14px; color: var(--rl-text-bright); text-wrap: balance; }
+.video-failed-detail { margin: 0; font-size: 13px; color: var(--rl-text-dim); max-width: 52ch; text-wrap: pretty; }
+.video-failed-detail:empty { display: none; }
+.video-failed-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+/* In the documents pane the player takes the pane, centred on its ground. */
+.documents-video { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.documents-video .video-player { width: auto; max-width: 100%; max-height: 100%; }
+.documents-video .media-el { max-height: calc(100vh - 160px); max-width: 100%; width: auto; }
+.documents-video .video-failed { width: min(560px, 100%); }
+
+.media-audio { display: flex; align-items: center; gap: 10px; padding: 9px 11px; }
+.media-audio-name { font-size: 12px; color: var(--rl-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media-audio .media-el { width: auto; flex: 1 1 auto; min-width: 0; }
+
+/* The footer names the file and offers the two things a reader wants from one they can see but not
+   touch. Muted and small: the picture above it has already answered the question. */
+.media-meta { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; color: var(--rl-text-dim); }
+.media-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 11px; }
+.media-detail { flex: none; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
+.media-action {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: auto;
+  padding: 2px 5px; border: none; border-radius: var(--r-chip); corner-shape: squircle; background: none;
+  color: var(--rl-text-faint); font: inherit; font-size: 11px;
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+}
+.media-action + .media-action { margin-left: 0; }
+.media-action:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+
+/* ── The media viewer (components/viewer) ──
+   One file over the whole window, the session's prompter docked under it. Its ground is the window's
+   own canvas, so the file rests on the face the rest of the app wears — a light field in light mode,
+   as Codex's viewer is, rather than the near-black box the lightbox was in both. Opaque: at 97% the
+   workspace under it measured 7 levels through on either face, which is not context, it is every
+   label in the window ghosting beside the file's own name (media-viewer-live.mjs).
+   NOT a backdrop-filter, for two reasons it is worth keeping apart: a blur over the window's material
+   composites toward a smudge (design.md), and Chromium paints a <video> layer straight through a
+   filtered overlay however it is stacked (scripts/media-live.mjs measured it). Over the quick chat
+   (70) and under the toasts and menus, which it raises: its prompter's model list opens over it. */
+.media-viewer {
+  position: fixed; inset: 0; z-index: 75; display: flex; flex-direction: column; outline: none;
+  background: var(--canvas); color: var(--rl-text-bright);
+  animation: rl-fade-in var(--dur-swap) var(--ease-out-strong);
+}
+/* The window's top row, as every page's bar is: it moves the window, past the traffic lights, and its
+   controls opt out of the drag. */
+.media-viewer-head { flex: none; display: flex; align-items: center; gap: 12px; height: var(--frame-top);
+  padding: 0 12px 0 var(--lead-x); user-select: none; -webkit-user-select: none; -webkit-app-region: drag; }
+.media-viewer-head button { -webkit-app-region: no-drag; }
+/* The name is the one item of unbounded length in the row, so it alone yields; the count and the
+   size beside it are a few characters that always fit. */
+.media-viewer-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.media-viewer-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
+.media-viewer-count, .media-viewer-detail { flex: none; font-size: 12px; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
+.media-viewer-from { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; color: var(--rl-text-dim); }
+span.media-viewer-from { align-self: center; }
+.media-viewer-actions { flex: none; display: flex; align-items: center; gap: 2px; }
+
+.media-viewer-body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 4px 20px 0; }
+/* The file takes whatever the prompter and its exchange leave, and never less than a picture's worth. */
+.media-viewer-stagewrap { position: relative; flex: 1 1 auto; min-height: 160px; width: 100%; display: flex; }
+.media-viewer-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 10px; }
+.media-viewer-note { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 46ch;
+  text-align: center; font-size: 13px; line-height: 1.5; color: var(--rl-text-dim); }
+.media-viewer-glyph { color: var(--rl-text-faint); }
+/* A text file: the documents pane's own view of it — rendered Markdown, highlighted source with its
+   line numbers — on a sheet of the app's surface, under the object's edge and shadow (a file is a thing
+   picked up). As tall as the file and capped at the stage, where its own editor scrolls; source takes
+   the stage's width, prose a reading measure. Clear of the ← and → that ride the stage's edges. */
+.media-viewer-text { justify-content: center; padding: 0 48px 12px; }
+.media-viewer-doc { display: flex; flex-direction: column; width: min(100%, 1240px); min-height: 0; max-height: 100%;
+  overflow: hidden; border-radius: var(--r-float); corner-shape: squircle; background: var(--surface);
+  box-shadow: var(--rl-object-shadow); }
+.media-viewer-doc[data-view="markdown"] { width: min(100%, 820px); }
+.media-viewer-doc :is(.documents-code, .documents-rich) { display: flex; flex-direction: column; height: auto; min-height: 0; }
+.media-viewer-doc .documents-code .cm-editor { flex: 0 1 auto; height: auto; min-height: 0; }
+.media-viewer-doc .documents-code .cm-scroller { min-height: 0; }
+.media-viewer-doc .documents-rich-scroll { flex: 0 1 auto; }
+.media-viewer-doc .documents-rich-surface { padding: 24px 32px 28px; }
+
+/* A picture: fitted, never above its own size, and panned once it is bigger than the box. The canvas
+   is the scroller and at least the box's size, so a picture smaller than it sits centred in it. */
+.media-viewer-canvas { flex: 1 1 auto; min-height: 0; width: 100%; overflow: hidden; }
+.media-viewer-canvas[data-pans] { overflow: auto; cursor: grab; }
+.media-viewer-canvas[data-pans]:active { cursor: grabbing; }
+.media-viewer-canvas-inner { display: grid; place-items: center; min-width: 100%; min-height: 100%; }
+/* The edge every picture in the app gets (`.md img`): white at low alpha on dark, black on light —
+   drawn inside it, so a screenshot of a page on a ground of the same tone still has one. */
+.media-viewer-img { display: block; max-width: 100%; max-height: 100%; user-select: none; -webkit-user-select: none;
+  outline: 1px solid var(--picture-outline); outline-offset: -1px; }
+/* The zoom, a small pill under the picture — Codex's tool strip, holding the one tool a viewer owes
+   every picture. The readout is the way between fit and actual size. It rests on the ground beside
+   the file rather than floating over it, so it takes the card's edge and lift: the overlay's long
+   shadow reached up onto a page of a PDF as a grey smudge across its foot. */
+.media-viewer-tools { flex: none; display: flex; align-items: center; gap: 2px; padding: 3px;
+  border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--shadow-card); }
+.media-viewer-zoom { min-width: 52px; height: 28px; padding: 0 8px; border: none; border-radius: var(--r-pill); background: none;
+  font-size: 12px; font-variant-numeric: tabular-nums; color: var(--rl-text-dim);
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+.media-viewer-zoom:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-text-bright); transition: none; }
+.media-viewer-tools-sep { flex: none; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--line-strong); }
+/* Marks: the picture and its marks are one box, the marks an SVG in the picture's own pixels laid
+   exactly over it. The pen takes the crosshair, the cursor every markup tool draws with. */
+.media-viewer-frame { position: relative; line-height: 0; }
+.media-viewer-canvas[data-drawing] .media-viewer-frame { cursor: crosshair; touch-action: none; }
+.media-viewer-marks { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.media-viewer-marks polyline { fill: none; stroke: var(--rl-danger); stroke-linecap: round; stroke-linejoin: round; }
+.media-viewer-marks-note { flex: none; white-space: nowrap; color: var(--rl-text-dim); }
+/* A video or a sound keeps the transcript's own player, given the window's width. Resting, so no
+   shadow: the raised stack drew a dark halo the size of the window round a clip on the dark face. */
+.media-viewer-player { display: flex; justify-content: center; width: min(1200px, 100%); max-height: 100%; }
+.media-viewer-player .media-video { width: auto; max-width: 100%; max-height: 100%; background: transparent; }
+.media-viewer-player .media-el { max-height: calc(100vh - 260px); max-width: 100%; width: auto; background: transparent; }
+.media-viewer-player .media-audio { width: min(560px, 100%); background: var(--surface); }
+
+/* Previous and next, on the stage's two edges, while there is more than one file to walk. */
+.media-viewer-step { position: absolute; top: 50%; translate: 0 -50%; z-index: 1; display: grid; place-items: center;
+  width: 36px; height: 36px; border: none; border-radius: var(--r-pill); background: var(--surface); color: var(--rl-text-dim);
+  box-shadow: var(--shadow-overlay); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+.media-viewer-step[data-dir="prev"] { left: 0; }
+.media-viewer-step[data-dir="next"] { right: 0; }
+.media-viewer-step:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-text-bright); transition: none; }
+.media-viewer-step:disabled { color: var(--rl-text-faint); box-shadow: var(--shadow-hairline); }
+
+/* The quick chat about the file: its exchange, where its questions go, and the prompter — on the
+   prompter's own column, so the answer reads where the next question is typed. */
+.media-viewer-chat { flex: none; display: flex; flex-direction: column; min-height: 0; width: min(var(--prompter-w), 100%); }
+.media-viewer-thread { display: flex; min-height: 0; max-height: 30vh; }
+/* The transcript's metrics are a pane's; this is a strip under a picture. The ramps shorten and the
+   padding clears what is left of them, as the quick chat's do. */
+.media-viewer .transcript { padding: 14px 4px 16px; }
+.media-viewer .transcript-wrap { --fade-top-h: 16px; --fade-h: 18px; }
+.media-viewer .transcript-col { max-width: none; }
+/* A picture the answer names is already on the stage, so the exchange shows it small: a mark of the
+   result, which a click puts back on the stage. What the question carried is on the stage too, and
+   a closing line counting what this one exchange produced restates the answer above it, so neither
+   is drawn here — both stay in the session's own transcript, where they mean something. */
+.media-viewer .transcript .media-el { max-height: 72px; }
+.media-viewer .msg-user-files:has(~ .msg-user), .media-viewer .msg-transcript-summary { display: none; }
+.media-viewer-waiting { margin: 0 4px 8px; font-size: 12px; color: var(--rl-text-faint); }
+.media-viewer-owner { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0 6px 6px; font-size: 12px; color: var(--rl-text-faint); }
+.media-viewer-owner-mark { flex: none; }
+.media-viewer-owner-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border: none;
+  background: none; font: inherit; color: var(--rl-text-dim); }
+button.media-viewer-owner-name:hover { color: var(--rl-text-bright); text-decoration: underline; }
+.media-viewer .composer-dock { width: 100%; margin: 0 0 max(14px, env(safe-area-inset-bottom)); }
+/* A file held over the viewer: the pane's own glow round the whole window, naming the gesture in the
+   middle of it, as the quick chat's does — over the file and the prompter alike, since both take it. */
+.media-viewer .media-viewer-drop { inset: 8px; z-index: 3; display: grid; place-items: center; border-radius: var(--r-float); }
+
+/* The workspace's own frames are hidden while the viewer is up. A <video> is composited on its own
+   layer, and Chromium painted that layer OVER the lightbox's 97% ground — translateZ, isolation,
+   will-change and contain were each measured and none of them reorder it (scripts/media-live.mjs).
+   Over this opaque ground it measured nothing through with the rule taken out
+   (media-viewer-live.mjs), so the rule is a guard for the day the ground is not opaque, and it costs
+   nothing: the frames are behind a full-window overlay. Scoped to the app's own tree, because the
+   viewer's exchange is a transcript too and its frames are the point. */
+body[data-media-viewer] .app .media-el { visibility: hidden; }
+
+/* An embedded ![](…) sits in the prose that referred to it, so it keeps a paragraph's rhythm rather
+   than the strip's. The placeholder span is display:block for the same reason — it holds a frame. */
+.md-media-ref { display: block; margin: 10px 0; }
+.tool-media { margin-top: 6px; }
+
+/* ── The generating canvas ─────────────────────────────────────────────────
+   A placeholder the SHAPE of the thing being made, so the transcript holds still when it lands: a
+   quiet well, the kind's glyph at its centre in quiet ink, and one soft arc turning slowly round
+   the glyph. Nothing else moves and nothing is drawn across the well — the dotted lattice this
+   replaced was busy enough to read as content of its own (the owner, 10-23: "something cleaner"). */
+.gen-wrap { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 2px; }
+/* No max-width/max-height pair here: `aspect-ratio` clamps each side independently against them and
+   stops preserving the ratio, which turned a 9:16 canvas square. The width is computed from the
+   ratio in `genWidthPx`; `max-width` alone lets a narrow column shrink it with the shape intact. */
+.gen-canvas {
+  position: relative; max-width: 100%; overflow: hidden;
+  display: grid; place-items: center;
+  border-radius: var(--r-row); background: var(--rl-frame); box-shadow: var(--shadow-hairline);
+}
+/* The mark carries the ring's numbers, so it is the same loader wherever a picture is on its way —
+   the canvas's centre, or the icon picker's tile (`--gen-ring` set smaller there). */
+.gen-mark {
+  --gen-ring: 44px; --gen-ring-w: 1.5px; --gen-turn: 1.8s; --gen-arc: var(--ink);
+  position: relative; display: grid; place-items: center; width: var(--gen-ring); height: var(--gen-ring); color: var(--ink-3);
+}
+.gen-glyph { grid-area: 1 / 1; }
+/* The ring: a faint track on the fill rung (`--mark`, so it holds on both faces) with a third of a
+   turn fading in behind the arc's head. One element, masked to a ring and turned by `rotate`, so the loop
+   is a compositor transform — no paint per frame, unlike a sweep of `background-position`. Linear,
+   because an eased turn surges once a revolution, and a surge is what reads as a busy spinner. */
+.gen-spin {
+  grid-area: 1 / 1; width: 100%; height: 100%; border-radius: 50%;
+  background: conic-gradient(transparent 0deg 250deg, var(--gen-arc) 360deg), var(--mark);
+  mask-image: radial-gradient(farthest-side, transparent calc(100% - var(--gen-ring-w) - 0.5px), #000 calc(100% - var(--gen-ring-w)));
+  animation: gen-turn var(--gen-turn) linear infinite;
+}
+@keyframes gen-turn { to { rotate: 1turn; } }
+/* The arc's head is a rung brighter on the dark face: light ink on a near-black well loses more of
+   its fading tail than dark ink on near-white, and at the light face's rung the dark ring read as
+   standing still (the coordinator, 10-23). The track stays on `--mark` in both. */
+:root[data-mode="light"] .gen-mark { --gen-arc: var(--ink-2); }
+/* Simply drawn: a ring frozen mid-turn reads as a hang (A-L5), so it goes and the glyph stays — the
+   still form that carries the same state. The global `* { animation: none }` alone would leave it. */
+@media (prefers-reduced-motion: reduce) { .gen-spin { display: none; } }
+/* The frame size, when the command actually stated one. Machine state, so mono and tabular, and
+   plain words in the corner: nothing runs under it to stand clear of. */
+.gen-res {
+  position: absolute; top: 8px; right: 10px;
+  font-family: var(--font-mono); font-size: 11px; font-variant-numeric: tabular-nums;
+  color: var(--rl-text-faint);
+}
+.gen-meta { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 12px; }
+.gen-label { flex: none; }
+.gen-detail { color: var(--rl-text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ——— Settings → Appearance: the background transparency slider ——————————————————————
+   A native range on the app's accent, with the value beside it in tabular figures so the number does
+   not jitter as the thumb moves. Disabled off macOS, where the window has no material behind it. */
+.font-row { display: flex; align-items: center; gap: 8px; }
+/* Content-sized, not an even split. `flex: 1` gave the family and the weight the same width however
+   long their labels were, so "Regular" clipped beside a box of spare room. `0 1 auto` lets each take
+   what its longest option needs and yield only when the row runs out. */
+.font-row select { flex: 0 1 auto; min-width: 0; max-width: 220px; }
+.slider-row { display: flex; align-items: center; gap: 10px; }
+/*
+ * The track. It was the OS control tinted with `accent-color` — a hairline groove under an
+ * oversized knob, next to switches and cards that look nothing like it.
+ *
+ * The fill is a hard-stop gradient at `--fill`, which the component computes from the same three
+ * numbers the input is given. `accent-color` fills a native track but will not let you size it;
+ * `appearance: none` returns the geometry and takes the fill away. This is the only way to have
+ * both.
+ */
+.slider-row input[type="range"] {
+  appearance: none; -webkit-appearance: none;
+  flex: 1; min-width: 0; max-width: 260px; height: 20px; margin: 0; background: none;
+}
+.slider-row input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 999px;
+  background: linear-gradient(to right, var(--rl-accent) 0 var(--fill, 0%), var(--rl-line) var(--fill, 0%) 100%);
+  box-shadow: inset 0 0 0 var(--hairline-w) var(--rl-line-strong);
+}
+/* The same knob the switch wears, for the same reason: two round controls a few rows apart that
+   disagreed about what a handle looks like read as two different apps. */
+.slider-row input[type="range"]::-webkit-slider-thumb {
+  appearance: none; -webkit-appearance: none;
+  width: 16px; height: 16px; margin-top: -5px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px #0000003d;
+  transition: background-color var(--dur-press) var(--ease-out-strong);
+}
+/* Held, the knob dims the way an NSSlider's does rather than growing — the Press rule, for a knob. */
+.slider-row input[type="range"]:active::-webkit-slider-thumb { background: oklch(0.9 0 0); transition-duration: 0s; }
+.slider-row input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 1.5px solid var(--rl-accent); outline-offset: 2px; }
+.slider-row input:disabled { cursor: default; opacity: .45; }
+/* Tabular so the readout does not shuffle the thumb sideways while it is being dragged. */
+.slider-value { font-size: 13px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
+
+/* ——— Settings → Appearance: the previews ————————————————————————————————————————————
+   Every preview below paints from CUSTOM PROPERTIES set inline on its own element, not from :root.
+   That is what lets one page show a light window and a dark one at once: the token blocks in
+   tokens.css hang off `data-mode` at the root and cannot be flipped per subtree, so a preview built
+   on them could only ever show the mode already on screen. */
+.mode-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; max-width: 420px; }
+/* The two Appearance disclosures. Same quiet summary as `.engine-details` — a settings page's
+   folded-away detail should read as a line you may open, never as a control you have to decide
+   about. Their own rule rather than a shared class because the engines' sits inside a card and
+   these sit in the page column, so only the words are the same, not the metrics. */
+.theme-detail > summary, .theme-other > summary {
+  list-style: none; width: fit-content; padding: 4px 0;
+  font-size: 13px; color: var(--rl-text-dim);
+}
+.theme-detail > summary::-webkit-details-marker, .theme-other > summary::-webkit-details-marker { display: none; }
+.theme-detail > summary:hover, .theme-other > summary:hover { color: var(--rl-text-dim); }
+.theme-detail { display: flex; flex-direction: column; gap: 8px; }
+/* A closed disclosure is one line. The flex gap sits between the summary and the (hidden) content
+   box either way, and 8px of dead space at the bottom of a row shows now that these rows mesh into
+   one surface rather than floating in the page. */
+.theme-detail:not([open]) { gap: 0; }
+.theme-other { display: flex; flex-direction: column; }
+
+/* The three faces to choose from, set into the settings card: each a well in it — the step a card set
+   into a raised surface takes, measured for the light face's white — on the card's curve, with no edge
+   (the owner, 10-19). The chosen one is the accent's tint, a selection, never a ring round it. */
+.mode-card {
+  display: flex; flex-direction: column; gap: 7px; padding: 7px;
+  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--rl-frame-raised);
+  transition: background-color var(--dur-hover) ease, --sq-fill var(--dur-hover) ease;
+}
+.mode-card input { position: absolute; opacity: 0; pointer-events: none; }
+.mode-card[data-selected] { background: var(--accent-tint); }
+.mode-card[data-selected] .mode-card-name { color: var(--accent-ink); }
+.mode-card:has(input:focus-visible) { outline: 2px solid var(--rl-accent); outline-offset: 2px; }
+.mode-card-name { font-size: 13px; font-weight: var(--fw-label); text-align: center; }
+/* The System card shows both faces side by side, each clipped to half the frame — the choice cannot
+   promise which one you will get, so the card does not pretend to either. */
+.mode-card-preview { display: flex; gap: 0; border-radius: var(--r-chip); overflow: hidden; }
+.mode-card-preview > * { flex: 1; min-width: 0; }
+.mode-card-preview[data-split] .mini-window:first-child { border-right: var(--hairline-w) solid var(--rl-line); }
+
+.mini-window { display: flex; height: 48px; background: var(--page); }
+.mini-sidebar { flex: none; width: 26%; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 4px; background: var(--canvas); }
+.mini-sidebar i { height: 3px; border-radius: 999px; background: var(--ink-3); }
+.mini-sidebar i:first-child { background: var(--accent); width: 70%; }
+.mini-body { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 5px; }
+.mini-card { display: flex; align-items: center; gap: 3px; padding: 4px; border-radius: 3px; background: var(--surface); }
+.mini-card i { height: 3px; flex: 1; border-radius: 999px; background: var(--ink-2); }
+.mini-card i.mini-accent { flex: none; width: 22%; background: var(--accent); }
+
+/* A diff in the palette the row above it names. The spans carry highlight.js's own class names, so
+   this is coloured by the same `--syn-*` mapping a real transcript is — a preview with a private
+   colour table would be a preview of nothing. */
+.code-preview {
+  margin: 2px 0 0; padding: 8px 0; border-radius: var(--r-ctl); border: var(--hairline-w) solid var(--rl-line);
+  background: var(--surface); color: var(--syn-fg); overflow-x: auto;
+  font: 12px/1.7 var(--font-mono); white-space: pre;
+}
+.code-preview code { display: block; }
+.cp-line { display: block; padding: 0 10px; }
+/* The tint, not the hue: a diff band is a ground, and painting the line in --green would make the
+   added code itself unreadable in every palette whose green is near its surface. */
+.cp-line[data-diff="add"] { background: var(--green-tint); box-shadow: inset 2px 0 0 var(--green); }
+.cp-line[data-diff="del"] { background: var(--red-tint); box-shadow: inset 2px 0 0 var(--red); }
+
+/* ——— Settings → Appearance: the palette picker ——————————————————————————————————————
+   Each card is painted in the theme it names, so the row is a set of previews rather than a list of
+   words. auto-fill rather than a fixed column count: this field sits in a settings pane whose width
+   is whatever the user left the split at. */
+.theme-grid { --fold-gap: 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: var(--fold-gap); }
+.theme-card {
+  display: flex; flex-direction: column; gap: 8px; padding: 10px;
+  border: 1px solid; border-radius: var(--r-panel); corner-shape: squircle; box-shadow: var(--shadow-card-lift);
+  transition: box-shadow var(--dur-hover) ease;
+}
+.theme-card input { position: absolute; opacity: 0; pointer-events: none; }
+/* The selection ring is the APP's accent, not the card's: it belongs to the control the user is
+   operating, and a card whose own accent happened to match its ground would show no ring at all. */
+.theme-card[data-selected] { box-shadow: 0 0 0 2px var(--rl-accent), var(--shadow-card-lift); }
+.theme-card:has(input:focus-visible) { outline: 2px solid var(--rl-accent); outline-offset: 2px; }
+.theme-card-swatches { display: flex; gap: 4px; }
+/* The ring is drawn in the THEME's own hint ink, inline: the card is painted in the palette it
+   names, so every light palette's --surface dot sits on a --page within a step of it and would
+   otherwise vanish into the card. A fixed hairline would be the invisible one on half the set. */
+.theme-card-swatches span { width: 14px; height: 14px; border-radius: 999px; }
+.theme-card-name { font-size: 13px; font-weight: var(--fw-label); }

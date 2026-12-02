@@ -1,0 +1,276 @@
+
+
+/* ── Simulator pane ──
+   The machine pane's treatment, on the machine pane's tokens, because it is the same kind of thing:
+   somebody else's screen, inset from the window so it reads as a picture rather than as the app's
+   own content. What differs is only what a phone is — tall, so the letterbox is wide rather than
+   short, and `place-items: center` is doing more work here than it does there. */
+.sim-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* No ground of its own, and that is where it parts company with the machine pane. A guest desktop
+   fills its box, so the fill under it is a letterbox — a few pixels at two edges. A PHONE is
+   portrait in a landscape pane, so the same fill is most of what you see.
+   And it does not match the pane it sits in, for a reason that is invisible in the token: measured
+   in the built app, `--rl-terminal-bg` resolves to `--rl-panel` — the pane's own colour — but `.main`
+   paints that colour at 86% over the macOS vibrancy material, and this painted it at full opacity on
+   top. Same grey, twice as dense: a slab the eye reads as a panel nobody asked for, with a dark
+   device standing in the middle of it.
+   The device is already a picture with its own silhouette and its own shadow; it does not need a
+   rectangle behind it to be separated from the pane.
+   The corner goes with the fill. `border-radius` and `corner-shape` were rounding the slab, and a
+   curve on a box that paints nothing is a declaration with no picture in it — which is also why
+   this no longer appears in the paint-worklet rule (styles.test.ts enforces the pair).
+
+   The stage holds the device and its two rows — the toolbar over it, the Record row under it — as
+   ONE column centred in the room the pane has (SimulatorPane fits the device to what the rows leave),
+   so the toolbar stands on the device's top edge wherever the device ends up: a phone fitted to a
+   narrow pane's width does not float in the middle with its controls stranded at the two ends. */
+.sim-stage { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 12px;
+  margin: var(--sidebar-inset);
+  /* Breathing room, not a guard any more: with no round corner to clear, this is what keeps the
+     toolbar off the pane bar and the Record row off the pane's foot. */
+  padding: 12px;
+  /* Still earned: a device picture taller than the pane would otherwise spill into the bar. */
+  overflow: hidden; }
+.sim-above, .sim-under { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 100%; }
+/* The device. It takes touches and keys, so it is a control — but the global focus ring around a
+   whole box is a rectangle nobody needs to see. The picture's own outline says where focus is. */
+.sim-screen { position: relative; flex: none; display: grid; place-items: center; outline: none; }
+.sim-picture { display: block; width: var(--sim-w); height: var(--sim-h); clip-path: var(--sim-clip, none);
+  box-shadow: var(--shadow-hairline); object-fit: fill;
+  /* The pointer drives the device; a drag that started here must not become a picture drag. */
+  -webkit-user-drag: none; user-select: none; }
+/* Focus, on whatever the outermost shape is. The picture's own corner is a CLIP PATH, and a
+   box-shadow is drawn from the border box — so a ring on the picture is a rectangle around a rounded
+   screen however round the screen looks. Bare, that is merely blunt; inside a frame it would be a
+   blue rectangle laid over the device. Framed, the ring goes on the frame, which has a real corner
+   of its own for it to follow. */
+.sim-screen:focus-visible .sim-picture { box-shadow: var(--shadow-hairline), 0 0 0 2px var(--rl-accent); }
+.sim-screen:focus-visible .sim-chassis[data-frame="drawn"] { box-shadow: 0 0 0 2px var(--rl-accent); }
+.sim-screen:focus-visible .sim-chassis[data-frame] .sim-picture { box-shadow: var(--shadow-hairline); }
+/* On device art the ring traces the ART's own silhouette. A box-shadow would be a rectangle around a
+   picture clipped to a phone's corner, and that rectangle's corners show through the frame's own
+   transparent ones — a blue L in each corner of a black iPhone. `drop-shadow` follows rendered
+   alpha, so it outlines the phone. */
+.sim-screen:focus-visible .sim-art { filter: drop-shadow(0 0 0 var(--rl-accent)) drop-shadow(0 0 2px var(--rl-accent)); }
+
+/* ── The frame ──
+   The stream is the screen and nothing else, so something has to stand in for the device around it,
+   and there are two answers. Where Realm ships a picture of the device it is a real one — the art in
+   `assets/devices`, with the stream laid into the hole in it. Where it does not — a watch, an
+   Android tablet, an old 16:9 phone — the frame is REALM: one of the app's own surfaces with the
+   picture inset into it. What neither of them is is a drawing of hardware: the brushed rail and its
+   volume nubs read as neither this app nor that device. No Dynamic Island is drawn either way — on a
+   modern phone the island is black pixels the system draws into the framebuffer, so it arrives
+   inside the picture.
+
+   One element wears all three states, because the picture inside it is an `<img>` on an MJPEG stream
+   and re-parenting one drops the connection. The frame is a data attribute; the node never moves.
+
+   Every measurement comes in from the pane, because all of them are functions of how much room the
+   picture got: the border is a fraction of the screen's short edge, and the outer corner is the
+   inner one PLUS the border, which is what makes the two arcs parallel (design.md's rule for nested
+   radii — the difference between a screen set into a surface and a rectangle rounded twice). */
+.sim-chassis { position: relative; display: block; }
+.sim-chassis[data-frame="drawn"] { padding: var(--sim-bezel);
+  border-radius: var(--sim-outer-r); corner-shape: squircle;
+  /* A LIFT off the pane's own ground rather than a surface off the neutral ladder, because this
+     pane's ground is dark in both faces (`--rl-terminal-bg`, kept dark on the light face too).
+     `--rl-raised` there is white, and a white slab of frame around a phone was the loudest thing on
+     the light screen — louder than the device. A translucent white is the same quiet step above the
+     ground in both modes. No border and no shadow: the step IS the edge, and a resting object casts
+     nothing. */
+  background: var(--overlay-lighten-300); }
+/* The device art, over its own screen. Positioned and turned from the pane, which is the only side
+   that knows how the device is being held; `transform-origin` is the corner the rotation is composed
+   about (`device-art.ts` does the arithmetic in the same frame of reference). */
+.sim-art { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none;
+  -webkit-user-drag: none; user-select: none; }
+
+/* ── The device's own elements, over its picture ──
+   The picture is one node to the page — every icon and row inside it is pixels — so this is the only
+   thing that makes what is ON the device addressable: one box per element of the accessibility tree,
+   positioned from the frames the DEVICE reports. It lies over the glass and takes the corner with
+   it, because an outline running past a rounded screen is an outline of something else. */
+.sim-glass { position: relative; display: block; }
+.sim-ax { position: absolute; inset: 0; pointer-events: none; }
+/* Every box IS a control — it taps the thing it outlines — so it takes pointer events back. */
+.sim-ax-box { position: absolute; display: block; padding: 0; pointer-events: auto;
+  border: var(--hairline-w) solid color-mix(in srgb, var(--rl-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--rl-accent) 7%, transparent);
+  border-radius: 3px; overflow: hidden; text-align: left;
+  transition: background-color var(--dur-hover) ease, border-color var(--dur-hover) ease; }
+.sim-ax-box:hover { background: color-mix(in srgb, var(--rl-accent) 22%, transparent); border-color: var(--rl-accent); }
+.sim-ax-box:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: 1px; }
+/* A disabled element is still worth SEEING — it is why the screen is not doing what you expected —
+   so it is drawn, dashed, and picked like any other: why it is disabled is often the question. */
+.sim-ax-box[data-disabled] { border-style: dashed; border-color: color-mix(in srgb, var(--rl-text-faint) 60%, transparent); background: transparent; }
+/* For the frames a pick's picture is taken in (SimulatorPane's `pictureOf`), what Realm draws over the
+   device steps off it at once: the boxes, and the tooltip the press has just silenced, which would
+   otherwise still be fading out across the picture. The picture is of the device, not of Realm on it. */
+:root[data-pick-capture] :is(.sim-ax, .tooltip) { visibility: hidden; transition: none; }
+/* The label rides inside the box and disappears when there is no room for it, which on a dense
+   screen is most of them: a tooltip carries the full name, and forty overlapping captions would
+   hide the very thing they are naming. */
+/* 11px, the scale's own floor, and NOT a size chosen to make more of them fit: a box shorter than
+   the line is clipped to nothing, which is the right outcome on a dense screen — the ones large
+   enough to read a name in get one, and everything else is named by its tooltip and its accessible
+   name. Forty overlapping captions would hide the very thing they are naming. */
+.sim-ax-label { display: block; padding: 0 2px; overflow: hidden; white-space: nowrap;
+  font-size: 11px; line-height: 1.4; color: var(--rl-on-media); text-shadow: 0 0 3px rgb(0 0 0 / .8); }
+.sim-ax-bar { position: absolute; inset: auto 8px 8px; display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 5px 6px 5px 10px; pointer-events: auto;
+  border-radius: var(--r-ctl); corner-shape: squircle; background: var(--tooltip-bg); color: var(--tooltip-fg);
+  box-shadow: var(--shadow-raised); font-size: 12px; }
+.sim-ax-count { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The way out, said where the person is looking, as the app picker's hint says it — a key, so the
+   session's name keeps the width. The bar is the tooltip's dark chip in both faces, so its glyph
+   button takes the chip's ink rather than the pane's. */
+.sim-ax-esc { flex: none; color: var(--tooltip-muted); }
+.sim-ax-bar .icon-btn { flex: none; width: 24px; --btn-h: 24px; color: var(--tooltip-fg); }
+.sim-ax-bar .icon-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--tooltip-fg) 14%, transparent); color: var(--tooltip-fg); }
+
+/* ── Over and under the device ──
+   One pill wherever the device's own controls are: the toolbar over it (SimulatorBar.tsx), and under
+   it the Record control (LayaRecord.tsx), the recording it becomes, and a phone's offer to go live.
+   One height, fill and corner on one centre line, so above and below read as one instrument around
+   the device rather than as a strip of chrome and a stray button — and what sits inside a pill is a
+   pill too, its corner the outer one less the 2px or 4px between them. */
+.sim-toolbar, .sim-record-start, .sim-recording, .sim-live {
+  height: 32px; border-radius: 999px; background: var(--rl-raised); box-shadow: var(--rl-object-shadow); }
+/* The state, a rule, the four presses and the overflow. A narrow pane takes it apart in the order
+   `toolbar-fit.ts` states, and its numbers are this rule's: 2px of padding, 2px gaps, 28px buttons. */
+.sim-toolbar { display: flex; align-items: center; gap: 2px; max-width: 100%; padding: 2px; }
+.sim-toolbar .icon-btn { flex: none; border-radius: 999px; }
+/* What the stream is doing: a still dot, its word, and the device's resolution in mono. What a
+   narrow toolbar stops showing it still says to a screen reader, and on the tooltip. */
+.sim-toolbar-status { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 6px 0 10px;
+  font-size: 12px; line-height: 16px; color: var(--rl-text-dim); white-space: nowrap; }
+.sim-toolbar[data-status="word"] .machine-bar-size,
+.sim-toolbar[data-status="dot"] :is(.sim-toolbar-word, .machine-bar-size) {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sim-toolbar-rule { flex: none; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--rl-line); }
+/* A real iPhone's picture that is screenshots for a reason the person can change — and only then. */
+.sim-live { display: flex; align-items: center; gap: 8px; max-width: 100%; margin: 0; padding: 4px 4px 4px 12px;
+  color: var(--rl-text-dim); font-size: 12px; line-height: 16px; }
+.sim-live-btn { --btn-h: 24px; height: var(--btn-h); flex: none; padding: 0 10px; border-radius: 999px; font-size: 12px; }
+/* ── Recording the device for Laya ──
+   Under the device, the toolbar's counterpart (LayaRecord.tsx). What it records is the person's use of
+   the app on the device, so it sits with the device, where it has the room to say so in words — the
+   bar shares its width with the side pane's tabs, which keep it. */
+.sim-record { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; }
+/* With no device up — a stream stopped, a phone that locked — a recording's row is all that is left,
+   at the pane's foot. */
+.sim-pane > .sim-record { flex: none; padding: 0 var(--sidebar-inset) 20px; }
+/* A pill, not a `.btn`: a painted control trades its lift for a ring, and this one stands in the
+   toolbar's material. So its states are the toolbar's surface ladder, a rung up on hover. */
+.sim-record-start { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 0 14px 0 10px;
+  font-size: 12px; color: var(--rl-text-dim); white-space: nowrap;
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+.sim-record-start:hover:not(:disabled) { background: var(--hover); color: var(--rl-text-bright); }
+.sim-record-start:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--hover-2); color: var(--rl-text-bright); }
+.sim-record-start:disabled { color: var(--rl-text-faint); }
+.sim-record-start > svg { flex: none; }
+/* The recording itself, in the same pill: the live mark, what is being kept and how much, and Stop —
+   the state and the control that ends it as one object. What is kept takes the slack and gives it
+   back first; the count and Stop keep their width. */
+.sim-recording { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 4px 4px 4px 12px;
+  font-size: 12px; line-height: 16px; }
+.sim-recording-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-text-bright); }
+.sim-recording-count { flex: none; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sim-recording-stop { --btn-h: 24px; height: var(--btn-h); flex: none; padding: 0 12px; border-radius: 999px; font-size: 12px; }
+.sim-record-note { margin: 0; max-width: 62ch; text-align: center; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
+/* What a recording keeps, said before it starts. A glyph beside each fact's name, the grammar
+   Settings' sections use, so five short paragraphs are found by shape before they are read — and no
+   tile round the glyph, which is the coloured-square icon design.md refuses. */
+.laya-record-facts { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.laya-record-fact { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 12px; align-items: start; }
+.laya-record-fact > svg { margin-top: 1px; color: var(--rl-text-dim); }
+.laya-record-fact-title { display: block; font-size: 13px; line-height: 18px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
+.laya-record-fact-body { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); text-wrap: pretty; }
+.laya-record-fact-body code { font-size: 12px; overflow-wrap: anywhere; }
+.laya-record-refused { margin: 16px 0 0; font-size: 13px; line-height: 18px; color: var(--rl-danger); }
+/* The same recording at the foot of the rail (RailRecording.tsx), for while the device is out of
+   sight: a recording light with the stop square every Mac and phone draws on one, so the disc is the
+   state and its Stop at once. Still, unlike the row above: that one pings, and two moving marks for
+   one fact is the sidebar dots' mistake. */
+.rail-recording-disc { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--rl-danger); }
+.rail-recording-stop { width: 8px; height: 8px; border-radius: 2px; background: #ffffff; }
+
+/* The device list's ends dissolve over its own padding, so a card scrolled to either end clears the band. */
+.sim-body { flex: 1; min-height: 0; overflow-y: auto; display: grid; place-items: center; padding: 24px;
+  --fade-h: 24px; --fade-top-h: 24px; }
+.sim-rest { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 380px; }
+.sim-title { margin: 0; font-size: 18px; font-weight: var(--fw-title); letter-spacing: -0.01em; color: var(--rl-text-bright); }
+.sim-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--rl-text-faint); }
+.sim-reason { margin: 0; font-size: 13px; line-height: 1.5; color: var(--rl-text-bright); }
+/* Mono, because it is what a command said — the same treatment `.machine-detail` gives the same
+   kind of text. */
+.sim-detail { margin: 0; font: 12px var(--font-mono); line-height: 1.5; color: var(--rl-text-dim);
+  white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Two toolchains on one Mac, so the list is grouped — and the heading only appears when there is
+   more than one group, because a lone "iOS" label over every device on a Mac with no Android SDK is
+   a heading that labels nothing. The group gap is larger than the row gap so the split reads as a
+   split rather than as an uneven list. */
+.sim-device-group + .sim-device-group { margin-top: 12px; }
+/* The mark sits ON the label's baseline row, not above it: `align-items: center` with the text's own
+   line box, so a 12px glyph and 11px uppercase read as one line rather than as a glyph with a
+   caption. The gap is 6px — the same one `.machine-route-marks` uses between a mark and what it
+   labels, because it is the same relationship. */
+.sim-group-label { display: flex; align-items: center; gap: 6px; padding: 0 2px 5px; font-size: 12px;
+  font-weight: var(--fw-label); color: var(--rl-text-faint); }
+/* The glyph keeps its own colour and does not inherit the label's faint ink, which is the whole
+   point of drawing a logo rather than writing the word twice. Apple's mark declares no colour and
+   so still takes the label's, which is correct: black on this ground would be nothing. */
+.sim-group-label svg { flex: none; }
+.sim-devices { display: flex; flex-direction: column; gap: 6px; }
+.sim-device { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0;
+  padding: 10px 14px; border-radius: var(--r-squircle-card); corner-shape: squircle; border: 0;
+  background: var(--rl-card); box-shadow: var(--card-lift); color: var(--rl-text-dim); text-align: left; }
+.sim-device:hover { background: var(--rl-card-hover); }
+.sim-device[data-on] { box-shadow: inset 0 0 0 1.5px var(--rl-accent), var(--card-lift); color: var(--rl-text-bright); }
+.sim-device:disabled { opacity: .55; }
+.sim-device-name { font-size: 13px; font-weight: var(--fw-medium); color: var(--rl-text-bright); }
+.sim-device-facts { font-size: 12px; color: var(--rl-text-faint); }
+.sim-primary { align-self: flex-start; padding: 7px 14px; border: 0; border-radius: var(--r-ctl); corner-shape: squircle;
+  background: var(--rl-accent-fill); color: var(--rl-accent-contrast); font-size: 13px; font-weight: var(--fw-label); }
+
+/* ── Space icon picker (SpacePage's General tab): trigger + tabbed popover ── */
+.icon-picker-trigger { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--r-ctl);
+  border: var(--hairline-w) solid var(--rl-line); background: var(--rl-panel); color: var(--rl-text-dim); align-self: flex-start; }
+.icon-picker-trigger:hover { color: var(--rl-text-bright); }
+/* A drop target while a file is over it: the accent ring every other drop target in the app wears. */
+.icon-picker-trigger[data-dropping] { border-color: var(--rl-accent); color: var(--rl-accent); }
+.ip-drop-hint { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; pointer-events: none;
+  background: color-mix(in srgb, var(--surface) 82%, transparent); font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
+.ip-hint { margin: 0; font-size: 12px; color: var(--rl-text-faint); }
+.icon-picker { z-index: 100; width: 320px; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); box-shadow: var(--shadow-raised); }
+.ip-tabs { display: flex; border-bottom: var(--hairline-w) solid var(--rl-hairline); }
+/* Radius on the top corners only: the tab meets the header's bottom hairline flush, so rounding
+   all four would float the selected underline off its own tab. */
+.ip-tab { flex: 1; padding: 9px 8px; font-size: 12px; color: var(--rl-text-dim); border-bottom: 2px solid transparent;
+  border-radius: var(--r-ctl) var(--r-ctl) 0 0; }
+.ip-tab:hover { color: var(--rl-text-bright); background: var(--rl-hover); }
+.ip-tab[aria-selected="true"] { color: var(--rl-text-bright); border-bottom-color: var(--rl-accent); }
+.ip-search { display: flex; align-items: center; gap: 8px; padding: 8px 11px; border-bottom: var(--hairline-w) solid var(--rl-hairline); color: var(--rl-text-faint); }
+.ip-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 13px; color: var(--rl-text-bright); }
+.ip-search input::placeholder { color: var(--rl-text-faint); }
+.ip-emoji-groups { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px 8px; }
+.ip-emoji-group-btn { padding: 3px 7px; border-radius: var(--r-chip); corner-shape: squircle; font-size: 11px; color: var(--rl-text-dim); background: var(--rl-panel); }
+.ip-emoji-group-btn[aria-pressed="true"] { background: var(--hover-2); color: var(--rl-text-bright); }
+.ip-grid { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; max-height: min(46vh, 300px); overflow-y: auto;
+  --fade-h: 24px; --fade-top-h: 24px; scroll-padding-block: 24px; }
+.ip-emoji { font-size: 18px; }
+.ip-empty { padding: 14px 6px; text-align: center; font-size: 12px; color: var(--rl-text-dim); width: 100%; }
+.ip-generate { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.ip-generate-prompt { min-height: 56px; resize: vertical; padding: 8px; border-radius: var(--r-ctl); border: var(--hairline-w) solid var(--rl-line);
+  background: var(--rl-panel); color: var(--rl-text-bright); font: inherit; font-size: 13px; }
+.ip-generate .ip-grid { padding: 0; border-top: var(--hairline-w) solid var(--rl-hairline); padding-top: 10px; }
+.ip-pending .gen-mark { --gen-ring: 26px; }
+.ip-error { color: var(--rl-warning); font-size: 12px; }
+
+.group-new { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; padding: 4px 8px; border-radius: var(--r-ctl);
+  font-size: 12px; color: var(--rl-text-faint); }
+.group-new:hover { background: var(--rl-hover); color: var(--rl-text-dim); }

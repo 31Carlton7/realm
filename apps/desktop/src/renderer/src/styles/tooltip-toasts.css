@@ -1,0 +1,125 @@
+
+
+/* ── The tooltip (v2) ───────────────────────────────────────────────────────
+   One layer for the window (tooltips.ts): the `title` every control carries, in the app's own type a
+   fifth of a second after the pointer arrives, where the system's grey box took a second and a half.
+   Small and quiet — the caption rung at the label weight, the chip corner, the tooltip chip's own
+   ground (built per theme in themes.ts, inverted into a dark chip on the light face), a hairline rim
+   and the card's small lift rather than a menu's, because it floats over one control rather than over
+   the window. It arrives on a fade with a two-pixel travel out of its control, leaves on a shorter fade
+   with none, and appears outright for the next control within the grace period. A chord in its title
+   reads as a KEY, as a menu's does. It never takes the pointer. */
+.tooltip { position: fixed; z-index: 120; left: 0; top: 0; display: flex; align-items: center; gap: 6px;
+  max-width: 280px; padding: 4px 8px; pointer-events: none;
+  border-radius: var(--r-chip); background: var(--tooltip-bg); color: var(--tooltip-fg);
+  box-shadow: 0 0 0 var(--hairline-w) var(--tooltip-border), var(--shadow-card-lift);
+  font: var(--fw-medium) 12px/16px var(--font-ui); text-wrap: pretty; overflow-wrap: anywhere;
+  opacity: 0; visibility: hidden; translate: 0 -2px;
+  transition: opacity var(--dur-press) var(--ease-fade), visibility 0s linear var(--dur-press); }
+.tooltip[data-side="above"] { translate: 0 2px; }
+.tooltip[data-side="right"] { translate: -2px 0; }
+.tooltip[data-side="left"] { translate: 2px 0; }
+.tooltip[data-open] { opacity: 1; visibility: visible; translate: 0 0;
+  transition: opacity var(--dur-fast) var(--ease-out-strong), translate var(--dur-fast) var(--ease-out-strong); }
+.tooltip[data-instant] { transition: none; }
+.tooltip-label { min-width: 0; }
+/* Concentric with the tip's corner: four pixels in from its edge, so four off its radius. */
+.tooltip-key { flex: none; padding: 0 4px; border-radius: calc(var(--r-chip) - 4px);
+  background: var(--tooltip-border); color: var(--tooltip-muted); font: 11px/16px var(--font-ui); letter-spacing: .02em; }
+
+/* ── Select in Realm: the element picker over the app's own window (app-pick/) ──────────────
+   The web picker's outline (browser-agent.ts), drawn here in the app's tokens: a fine accent line over a
+   soft accent fill, its corner concentric with what it outlines — the geometry is the picker's, inline —
+   and a small label in the tooltip's dark skin naming the element the way its chip will. It glides
+   from one element to the next on the press rung and never takes the pointer. The hint says how to
+   get out, on the same dark skin, and is gone for the frames a capture of the window takes, as the
+   outline is. Over everything it can point at, the tooltip included, and under only the drawn caret,
+   which sits over every layer there is (caret.ts). */
+.app-picker { position: fixed; inset: 0; z-index: 125; pointer-events: none; }
+.app-picker-box { position: absolute; left: 0; top: 0; box-sizing: border-box; opacity: 0;
+  border: 1.5px solid var(--rl-accent); background: color-mix(in srgb, var(--rl-accent) 12%, transparent);
+  transition: transform var(--dur-press) var(--ease-out-strong), width var(--dur-press) var(--ease-out-strong),
+    height var(--dur-press) var(--ease-out-strong), border-radius var(--dur-press) var(--ease-out-strong),
+    opacity var(--dur-press) var(--ease-fade), background-color var(--dur-press) var(--ease-fade); }
+.app-picker-label { position: absolute; left: 0; top: 0; display: flex; gap: 6px; height: 20px; padding: 0 7px;
+  border-radius: calc(var(--r-chip) - 4px); background: var(--tooltip-bg); color: var(--tooltip-fg);
+  box-shadow: 0 0 0 var(--hairline-w) var(--tooltip-border), var(--shadow-card-lift);
+  font: var(--fw-strong) 11px/20px var(--font-ui); white-space: nowrap; opacity: 0;
+  transition: transform var(--dur-press) var(--ease-out-strong), opacity var(--dur-press) var(--ease-fade); }
+.app-picker-component { font-weight: var(--fw-medium); color: var(--tooltip-muted); }
+.app-picker :is(.app-picker-box, .app-picker-label)[data-on] { opacity: 1; }
+.app-picker [data-instant] { transition: none; }
+/* The pick answered: a beat of deeper fill, then the fade — the web picker's confirmation. */
+.app-picker .app-picker-box[data-picked] { opacity: 0; background-color: color-mix(in srgb, var(--rl-accent) 26%, transparent);
+  transition: background-color var(--dur-drag) var(--ease-fade), opacity var(--dur-swap) var(--ease-fade) var(--dur-drag); }
+.app-picker-hint { position: fixed; z-index: 125; top: 48px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 12px 0 10px; border-radius: var(--r-pill); pointer-events: none;
+  background: var(--tooltip-bg); color: var(--tooltip-fg); box-shadow: 0 0 0 var(--hairline-w) var(--tooltip-border), var(--shadow-card-lift);
+  font: var(--fw-medium) 12px/16px var(--font-ui); white-space: nowrap;
+  animation: rl-app-pick-hint var(--dur-slow) var(--spring-smooth) both; }
+.app-picker-sep { color: var(--tooltip-muted); }
+.app-picker-hint kbd { padding: 0 4px; border-radius: calc(var(--r-chip) - 4px); background: var(--tooltip-border);
+  color: var(--tooltip-muted); font: 11px/16px var(--font-ui); letter-spacing: .02em; }
+@keyframes rl-app-pick-hint { from { opacity: 0; translate: -50% -4px; } }
+/* While it is up, nothing in the window drags it — a pane's bar is a thing to point at — and no
+   frame takes the pointer away from the window's own document. */
+:root[data-app-picking] * { -webkit-app-region: no-drag !important; }
+:root[data-app-picking] iframe { pointer-events: none; }
+:root:not([data-app-picking]) .app-picker-hint,
+:root[data-app-pick-capturing] :is(.app-picker, .app-picker-hint) { visibility: hidden; }
+
+/* ── Toasts (v2) ────────────────────────────────────────────────────────────
+   The window's notices, at its foot (components/Toasts.tsx): a failed action, a refused file, a pane's
+   receipt. A raised card like a menu — the surface, the panel corner, the raised shadow stack —
+   because it floats over the work the way a menu does. The tone is a glyph and the line across the
+   foot, never a fill: three errors in a row read as three notices, not as an alarm.
+   The stack: newest in front, the two before it tucked behind — clipped to its height, their words
+   hidden, each a step narrower and a peek higher — and fanned out under the pointer so each can be
+   read whole. Position, scale and height are the component's numbers; this only says how they move.
+   The custom properties are written per toast, inline; the values here are only their defaults. */
+.toasts { position: fixed; z-index: 90; pointer-events: none; }
+/* Fanned out, the whole stack is one target, gaps included: moving between two toasts must not
+   collapse it under the pointer. */
+.toasts[data-expanded] { pointer-events: auto; }
+.toast { position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden; pointer-events: auto;
+  --toast-y: 0px; --toast-scale: 1; --toast-h: auto; --toast-life: 6000ms; --toast-tone: var(--rl-accent);
+  height: var(--toast-h); transform: translateY(var(--toast-y)) scale(var(--toast-scale)); transform-origin: 50% 0;
+  border-radius: var(--r-panel); background: var(--surface); color: var(--rl-text-bright); box-shadow: var(--shadow-card);
+  transition: transform var(--dur-move) var(--spring-smooth), height var(--dur-base) var(--ease-out-strong);
+  animation: rl-toast-rise var(--dur-slow) var(--spring-smooth); }
+/* The front one floats on the raised stack, as a menu does. The ones tucked behind it take the card's:
+   three toasts each casting the raised stack's widest layer pooled into a dark cloud over the corner. */
+.toast[data-front] { box-shadow: var(--shadow-raised); }
+.toast[data-tone="error"] { --toast-tone: var(--rl-danger); }
+.toast[data-tone="warning"] { --toast-tone: var(--rl-warning); }
+.toast[data-tone="success"] { --toast-tone: var(--rl-success); }
+/* The glyph that says what kind of notice it is, the words, and the way to dismiss it. The words select
+   (`data-selectable`, the owner, 10-19) so an error's wording can be copied; the glyph and the buttons
+   stay chrome. */
+.toast-body { display: flex; align-items: flex-start; gap: 10px; padding: 12px 8px 12px 12px;
+  transition: opacity var(--dur-swap) var(--ease-fade); }
+.toast-icon { flex: none; display: grid; place-items: center; height: 18px; color: var(--toast-tone); }
+.toast-text { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 18px; font-weight: var(--fw-medium);
+  overflow-wrap: anywhere; text-wrap: pretty; }
+/* Off its own line box at the top, so a 28px target does not make a one-line toast taller. */
+.toast-close { flex: none; margin: -5px 0; color: var(--rl-text-faint); }
+/* The one thing a toast can do, an Undo: a word in the link's ink at the toast's own size, on the
+   close's 28px off the line box, so offering it never makes the toast taller. Two classes, because the
+   quiet button's own size and ink are set further down and would otherwise win. */
+.toast .toast-action { --btn-h: 28px; flex: none; margin: -5px -2px; padding: 0 8px; font-size: 13px; font-weight: var(--fw-label); color: var(--rl-accent); }
+.toast .toast-action:hover:not(:disabled) { color: var(--rl-accent); }
+/* Tucked behind, a toast is its top edge and nothing more: three notices' words a few pixels apart
+   would be one illegible one. */
+.toasts:not([data-expanded]) .toast:not([data-front]) .toast-body { opacity: 0; }
+/* The line across the foot is the toast's time, running left to right on the clock the component
+   leaves on, and stopping with it under the pointer. A fill, so the tone's own colour, softened. */
+.toast-progress { position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; transform-origin: 0 50%; transform: scaleX(0);
+  background: color-mix(in oklch, var(--toast-tone) 70%, transparent);
+  animation: rl-toast-progress var(--toast-life) linear forwards; }
+.toast[data-paused] .toast-progress { animation-play-state: paused; }
+@keyframes rl-toast-progress { to { transform: scaleX(1); } }
+/* It rises from the window's foot on the spring a surface arrives on, and leaves on a short fade with
+   a little drop — quieter than it came. Reduced motion takes both away, and the line with them. */
+@keyframes rl-toast-rise { from { opacity: 0; translate: 0 calc(100% + 16px); } }
+.toast[data-leaving] { opacity: 0; translate: 0 6px; pointer-events: none;
+  transition: opacity var(--dur-swap) var(--ease-fade), translate var(--dur-swap) var(--ease-fade); }

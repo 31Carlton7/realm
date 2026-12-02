@@ -1,0 +1,3 @@
+
+:root[data-clear-over-picture], :root[data-clear-over-picture] :is(.session-pane, [data-over-picture]) {
+  --glass-tone: saturate(var(--glass-saturate)); --glass-frost: var(--glass-tone); }

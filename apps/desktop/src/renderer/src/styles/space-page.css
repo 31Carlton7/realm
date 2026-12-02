@@ -1,0 +1,153 @@
+
+/* ── A space's page: its head and its General tab ──────────────────────────────────────────────
+   The page is about one thing, so its head is that thing: the space's icon in its colour beside its
+   name at the title rung, and the section it shows on the line under, in the secondary ink.
+
+   General is the grouped card the Settings pages use, and its fields and buttons are the app's own
+   controls at a comfortable 36px: the search field's painted squircle (`.search-field`) and the
+   button's (`.btn`), both a proportion of their height, so they keep the Documents search field's and
+   its New button's shape at the larger size. Everything on the page thins with the pane, as those two
+   controls do (`--prompter-alpha`): the card's fill, the fields and the buttons are tints over the
+   pane rather than surfaces of their own, and nothing casts a shadow. */
+.space-page-head { align-items: center; gap: 14px; }
+/* The space's icon stands in its tile, as it does on the rail: the space's colour at the tile's tint,
+   on the control rung's curve at its own height, thinned with the pane like everything on the page.
+   The colour comes in as `--space-tint`, not `currentColor`: the painter's fill is a registered colour,
+   which keeps `currentcolor` as a keyword the worklet cannot read. */
+.space-page-icon { --tile-h: 36px; flex: none; display: grid; place-items: center; width: var(--tile-h); height: var(--tile-h);
+  border-radius: calc(var(--tile-h) * var(--sq-ratio-ctl)); corner-shape: squircle;
+  --space-icon-fill: color-mix(in srgb, color-mix(in srgb, var(--space-tint) var(--space-head-tint), transparent) var(--prompter-alpha), transparent); background: var(--space-icon-fill); }
+:root[data-squircle] .space-page-icon { border-radius: 0; background: paint(rl-squircle); --sq-fill: var(--space-icon-fill);
+  --sq-radius-top: calc(var(--tile-h) * var(--sq-ratio-ctl)); --sq-radius-bottom: calc(var(--tile-h) * var(--sq-ratio-ctl)); --sq-n: var(--sq-n-ctl); }
+.space-page-section { margin: 0; font-size: 14px; line-height: 20px; font-weight: var(--fw-label); color: var(--rl-text-dim); }
+.space-general { display: flex; flex-direction: column; gap: 24px; }
+.space-general { --space-card: color-mix(in srgb, var(--rl-card) var(--prompter-alpha), transparent);
+  --space-field: color-mix(in srgb, var(--field) var(--prompter-alpha), transparent); }
+.space-general .settings-row { min-height: 64px; padding: 14px 18px; background: var(--space-card); }
+:root[data-squircle] .space-general .settings-row { --sq-fill: var(--space-card); }
+/* A label column of one width, so the four controls start on one edge down the card. */
+.space-row > .settings-row-main { flex: 0 0 112px; }
+.space-general .search-field { --search-h: 36px; flex: 1; font-size: 14px; background: var(--space-field); }
+:root[data-squircle] .space-general .search-field { --sq-fill: var(--space-field); }
+.space-row-control { flex: 1; min-width: 0; display: flex; }
+.space-general .btn { --btn-h: 36px; padding: 0 14px; font-size: 14px;
+  --fill: color-mix(in srgb, var(--surface) var(--prompter-alpha), transparent); }
+.space-general .btn:hover:not(:disabled) { --fill: color-mix(in srgb, var(--hover) var(--prompter-alpha), transparent); }
+.space-general .btn.danger { --fill: transparent; }
+.space-general .btn.danger:hover:not(:disabled) { --fill: color-mix(in srgb, var(--hover) var(--prompter-alpha), transparent); }
+/* IconPicker's trigger is one of the page's buttons here (`buttonClass`); a file over it rings it. */
+.space-general .icon-picker-trigger:not([data-dropping]) { color: var(--rl-text-bright); }
+:root[data-squircle] .space-general .icon-picker-trigger[data-dropping] { --sq-ring: var(--rl-accent); --sq-ring-w: 1.5px; }
+.space-general .swatches { flex: 1; gap: 10px; }
+.space-general .swatch { width: 28px; height: 28px; }
+/* The selected colour is ringed a step off the swatch, so the ring reads on any hue and the gap is the
+   card itself rather than a fill of ours. */
+.space-general .swatch[data-selected] { border-color: transparent; outline: 2px solid var(--rl-text-bright); outline-offset: 2px; }
+.space-general .hex { flex: none; width: 116px; font: 13px var(--font-mono); }
+.space-general .hex { letter-spacing: normal; }
+/* The profile's select lies clear over the field's painted shape, its chevron drawn by the field. */
+.space-general .space-select { position: relative; display: flex; align-items: center; padding: 0; }
+/* Its own corner, the field's, so the app's focus ring follows the field rather than a square. */
+.space-select > select { flex: 1; min-width: 0; height: 100%; padding: 0 36px 0 12px; border: none; border-radius: calc(var(--search-h) * var(--sq-ratio-ctl));
+  background: none; color: inherit; font: inherit; appearance: none; outline: none; }
+.space-select > svg { position: absolute; right: 12px; color: var(--rl-text-faint); pointer-events: none; }
+.space-general .danger-zone { margin: 0; justify-content: flex-start; }
+.space-general .danger-zone > .settings-row-main { flex: 1; }
+/* Under Glass the page's controls take the shared bead, as a selected segment does — the fill only:
+   a painted control's border box is square, so the rim's inset shadow would draw a square edge. */
+:root[data-glass] .space-general :is(.search-field, .btn:not(.danger)) { --space-field: var(--glass-bead); --fill: var(--glass-bead); }
+/* Narrow, a row's label goes over its control, which keeps the whole width. */
+@container (max-width: 440px) { .space-row > .settings-row-main { flex-basis: 100%; } }
+/* The checkouts on the same page: the same tint for each card. */
+.space-page-pane .env-row { background: color-mix(in srgb, var(--rl-card) var(--prompter-alpha), transparent); }
+.page-lede { margin: 0; font-size: 14px; line-height: 1.55; color: var(--rl-text-dim); }
+.page-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.page-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; text-align: left;
+  border: none; border-radius: var(--r-ctl); corner-shape: squircle; background: none; color: var(--rl-text-dim); font-size: 13px; }
+.page-row:hover { background: var(--rl-hover); }
+/* The TITLE is the row's elastic column — it claims the free space and ellipsises, and everything
+   after it packs against the right edge. It used to size to its content while `.page-row-dim` and
+   `.item-status` BOTH carried `margin-left: auto`, so the leftover space split evenly between them
+   and every row parked its timestamp at a different x — a ragged column down the list. One auto
+   margin, or none plus a growing title; never two. */
+.page-row > svg { flex: none; }
+.page-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-text-bright); }
+.page-row-dim { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--rl-text-faint); }
+.page-row-dim + .page-row-dim { margin-left: 2px; } /* + the row's own 8px gap = the 10px these want */
+/* The Tasks lens's parent-session link (Plan 13 W2): a dim inline link inside the row button. */
+.page-row-link { text-decoration: underline; text-underline-offset: 2px; }
+.page-row-link:hover { color: var(--rl-text-dim); }
+.page-row .cp-kind { flex: none; }
+/* A ship row (Plan 14 W1) is a RECORD, not a door: no hover invitation, no pointer — only its PR
+   link is interactive. The kind badge keeps cp-kind's metrics so the two treatments align. */
+.ship-row { cursor: default; }
+.ship-row:hover { background: none; }
+.ship-kind { display: inline-flex; align-items: center; gap: 4px; }
+.ship-sha { font-size: 11px; }
+.ship-row a { display: inline-flex; align-items: center; gap: 3px; color: var(--rl-accent); text-decoration: none; }
+.ship-row a:hover { text-decoration: underline; }
+/* ——— A space's Sessions page. One-line rows on the canvas, 40px tall: the title is the row's
+   unbounded item, the state words beside it give way first, and the agents' count, the time and the
+   mark keep fixed places at the end so they line up down the list. The whole row opens its session
+   (the open button's ::before covers it); the controls on it stand above that layer. ——— */
+/* The wide measure, cut to what a row can use: past ~1100px the time is too far from the title for
+   the eye to join them. Measured with and without the rail in the page, so it stays centred. */
+.page:has(.page-content[data-wide] .space-sessions) { --page-measure: 1148px; }
+.page:has(.page-rail):has(.page-content[data-wide] .space-sessions) { --page-measure: 1348px; }
+.space-sessions-toolbar .space-sessions-new { margin-left: auto; }
+.space-sessions-count { margin-left: 4px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
+.space-sessions-head { margin: 20px 0 6px; padding-left: 32px; font-size: 12px; line-height: 16px; font-weight: var(--fw-label); color: var(--rl-text-dim); }
+.space-sessions-group:first-of-type .space-sessions-head { margin-top: 6px; }
+.space-sessions-list, .space-sessions-children { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.space-sessions-children { margin-top: 2px; }
+.space-sessions-row { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; border-radius: var(--r-row); }
+.space-sessions-row[data-child] { height: 36px; }
+.space-sessions-row:hover, .space-sessions-row[data-hit] { background: var(--rl-hover); }
+.space-sessions-row:has(.space-sessions-open:focus-visible) { outline: 1.5px solid var(--rl-accent); outline-offset: -1.5px; }
+.space-sessions-gutter { flex: none; width: 16px; display: grid; place-items: center; color: var(--rl-text-faint); }
+.space-sessions-caret { position: relative; z-index: 1; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: none; background: none; color: inherit; }
+.space-sessions-open { flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 8px; padding: 0;
+  border: none; background: none; color: inherit; font: inherit; text-align: left; outline: none; }
+.space-sessions-open::before { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.space-sessions-open > svg { flex: none; }
+.space-sessions-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 14px; line-height: 20px; font-weight: var(--fw-medium); color: var(--rl-text-bright); }
+.space-sessions-row[data-unread] .space-sessions-title { font-weight: var(--fw-title); }
+.space-sessions-row[data-empty] .space-sessions-title { color: var(--rl-text-dim); }
+.space-sessions-snippet { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
+.space-sessions-snippet[data-tone="warning"] { color: var(--rl-warning); }
+.space-sessions-snippet[data-tone="danger"] { color: var(--rl-danger); }
+.space-sessions-agents { position: relative; z-index: 1; flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px;
+  border: none; border-radius: var(--r-ctl); background: none; color: var(--rl-text-dim); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
+.space-sessions-agents:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+.space-sessions-time { flex: none; width: 64px; text-align: right; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
+.space-sessions-dot { flex: none; width: 12px; display: grid; place-items: center; }
+/* The time is in the secondary ink: the tertiary measured 3.35:1 on the dark canvas, under the floor
+   every ink tier has to clear (design.md, "Quiet text is text"). */
+/* A row's own controls, under the pointer or the keyboard (or while a delete waits on its second
+   ask): they take the mark's place at the far end, and the time stays. The state words give way. */
+.space-sessions-actions { position: relative; z-index: 1; flex: none; display: none; align-items: center; gap: 2px; margin-right: -4px; }
+.space-sessions-actions .btn { --btn-h: 28px; padding: 0 10px; }
+.space-sessions-row:is(:hover, :has(:focus-visible), [data-armed]) .space-sessions-actions { display: flex; }
+.space-sessions-row:is(:hover, :has(:focus-visible), [data-armed]):has(.space-sessions-actions) .space-sessions-dot { display: none; }
+.space-sessions-row .rename { flex: 1; min-width: 0; }
+.space-sessions-none { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.space-sessions-start { margin-top: 12px; }
+/* A narrow pane: the state words give way first, then the count's noun — the number stays. The
+   title keeps the slack; the time and the mark keep their places. */
+@container (max-width: 640px) {
+  .space-sessions-snippet, .space-sessions-noun { display: none; }
+  /* The search gives up width before New session gives up its line. */
+  .space-sessions-search { flex: 1 1 120px; width: auto; min-width: 0; }
+}
+/* ——— The Tasks lens: durable runs beside a detail panel. The list keeps `.page-list` metrics; the
+   panel is a fixed 340px column so the list's own columns do not reflow as runs are selected. ——— */
+/* Bounded even though the tab opts out of `.page-content`'s 720px measure: the opt-out exists to fit
+   a second COLUMN, not to let one column run the width of a 34" display. List + panel + gap. */
+.task-lens { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; max-width: 1100px; }
+/* WRAPS rather than clips. A space page is a PANE — it is routinely half a window wide with a
+   session beside it, and at that width a fixed 340px panel next to a flexing list simply overflowed
+   `.page-content` and was invisible (found by looking at the running app; jsdom has no layout, so no
+   test could have caught it). Both columns are `flex: 1 1 <basis>`, so the panel drops under the
+   list when the pane cannot hold them side by side. */

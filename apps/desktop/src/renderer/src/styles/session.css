@@ -1,0 +1,1901 @@
+
+
+/* ── Session pane ──────────────────────────────────────────────────────── */
+/* A size container so the prompter's hero lift can be expressed in cqh (pane-height units). */
+.session-pane { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: transparent; container-type: size; }
+/* A session's backdrop (HeroBackdrop.tsx): a picture printed in the theme's tones under the
+   greeting and the prompter, and once the chat begins the same picture, softened, under the
+   transcript. The pane isolates so the canvas can sit under its in-flow content without dropping
+   under the pane's own ground. The prompter over it stays the opaque card it is. */
+.session-pane:is([data-composer="hero"], :has(> .hero-backdrop)) { isolation: isolate; }
+.hero-backdrop { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
+/* While the pane is resized the empty session's picture keeps its last frame until the size settles,
+   laid as the paint lays the picture (coverFit: across the middle, from the top), so it crops and
+   grows rather than squeezing. The chat's is softened enough to simply stretch. */
+.hero-backdrop:not([data-phase="chat"]) { object-fit: cover; object-position: top; }
+/* The chat's picture is clear until drawn, and settles in over the empty session's on the dock's own
+   move, so the picture and the prompter arrive together. Reduce motion's global kill makes it a cut. */
+.hero-backdrop[data-phase="chat"]:not([data-drawn]) { opacity: 0; }
+.hero-backdrop[data-settle] { transition: opacity var(--dur-move) var(--ease-fade); }
+/* A moving background is a second canvas over its still (LoopBackdrop): clear until its loop draws a
+   frame, and the still hidden under it while it does, so the two are never seen through each other.
+   When the loop stops it goes in one frame and the still is back in the same one. */
+.hero-backdrop[data-loop]:not([data-drawn]) { opacity: 0; }
+.hero-backdrop[data-under-loop] { visibility: hidden; }
+/* Over a picture each face moves its ink, not the picture: quiet text goes halfway to body ink and
+   links a step toward it too, so the picture is taken toward the ground far less to keep them
+   readable (a bright sky stayed a sky; a dark theme whose links sat near 4.5:1 kept a picture at all).
+   Every step is made of the theme's own inks, so it holds for any theme. Light's link step is its own
+   deeper blue; dark's is the accent halfway to body ink. */
+:root { --ink-2-over-picture: color-mix(in oklab, var(--ink) 50%, var(--ink-2)); }
+:root[data-mode="light"] { --link-over-picture: var(--accent-ink); }
+:root[data-mode="dark"] { --link-over-picture: color-mix(in oklab, var(--accent) 50%, var(--ink)); }
+.session-pane:has(> .hero-backdrop[data-phase="chat"]) {
+  --rl-text-dim: var(--ink-2-over-picture); --chat-link: var(--link-over-picture); }
+/* A footnote's number and back arrow keep their quiet ink: this rule outranks theirs. */
+.session-pane:has(> .hero-backdrop[data-phase="chat"]) .md a:not(.msg-chip, [data-footnote-ref], [data-footnote-backref]) {
+  color: var(--chat-link, var(--rl-accent)); }
+/* Dropping a file anywhere on the pane. Inset from the panel edge rather than flush to it, so the
+   glow reads as this pane's — in a four-way split a flush ring would run straight into its
+   neighbour's and the two would look like one target.
+
+   z-index 1 puts it under `.composer-dock` (2) and level with the transcript's fade band, which is
+   the whole point: the highlight passes UNDER the prompter the way the transcript does. Above it,
+   the blurred band would wash across the card — the bug `prompter-fade-live.mjs` exists to catch. */
+.session-drop { position: absolute; inset: 6px; z-index: 1; pointer-events: none;
+  border-radius: calc(var(--r-float) + 4px); corner-shape: squircle;
+  box-shadow: inset 0 0 0 1.5px var(--rl-accent), inset 0 0 36px -6px var(--rl-accent);
+  animation: rl-fade-in var(--dur-drag) linear; }
+/* The soft half. It used to blur its backdrop as well; it cannot any more, and the reason is the
+   pane it is drawn on — a filter over a translucent surface filters the window's own transparency
+   and composites toward black, so the glow came out as a dark square with a ring around it. The
+   ring and the wash are what say "this pane takes the file", and they said it without the blur
+   under reduced transparency already. */
+.session-drop::before { content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: color-mix(in srgb, var(--rl-accent) 12%, transparent);
+  mask-image: radial-gradient(farthest-side at 50% 50%, transparent 42%, #000 100%);
+  -webkit-mask-image: radial-gradient(farthest-side at 50% 50%, transparent 42%, #000 100%); }
+/* ── An agent is controlling this ──────────────────────────────────────
+   Realm's own half of the mark the browser and simulator panes already wear. There it is injected
+   INTO the page over CDP, because a WebContentsView composites above all DOM and nothing drawn
+   beside one can reach it; a terminal pane is ordinary DOM in this window, so here it is an ordinary
+   overlay. `main/agent-cursor.ts` named this arrangement before either half existed: two surfaces,
+   two transports, one appearance.
+
+   What is held equal to the injected copy is what carries the meaning — the 2px accent ring, the
+   48px/-12px glow, the 1800ms pulse, the 1500ms linger — and `styles.test.ts` asserts every one of
+   them against that table. What is NOT copied is the geometry: the injected frame is flush to the
+   viewport because inside a page the pane's edge is somewhere else entirely, and the rule six lines
+   up from `.session-drop` is the reason a pane-scoped one cannot be — "in a four-way split a flush
+   ring would run straight into its neighbour's and the two would look like one target". So this
+   insets and takes the pane's corner, exactly as the drop highlight beside it does. */
+/* Inset from the pane edge rather than flush to it, for `.session-drop`'s reason six lines up: in a
+   four-way split a flush ring runs straight into its neighbour's and the two read as one target.
+   There is no window-wide variant — an agent driving the whole interface is marked by the injected
+   frame, in this same window's document. */
+.drive-frame { position: absolute; inset: 6px; z-index: 3; pointer-events: none;
+  border-radius: calc(var(--r-float) + 4px); corner-shape: squircle;
+  box-shadow: inset 0 0 0 2px var(--rl-accent);
+  animation: rl-fade-in var(--dur-enter) var(--ease-out-strong); }
+/* The soft half, and the only part that moves. Its own element rather than a ::before: the app-wide
+   reduced-motion kill is `* { animation: none }` and `*` does not match a pseudo-element, so a glow
+   drawn there would keep pulsing for a reader who turned motion off. */
+/* The rate is a custom property, not a literal in the shorthand, and that is the ping family's own
+   idiom for the same reason (`--ring-rate`): §6's ladder is durations of CHANGES, and a loop period
+   is a tempo. Declaring it here keeps it off a ladder it would misfit, and out of the exempt list a
+   reader would have to go find. */
+.drive-frame-glow { position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit;
+  --pulse-rate: 1800ms;
+  box-shadow: inset 0 0 48px -12px var(--rl-accent);
+  animation: rl-drive-pulse var(--pulse-rate) ease-in-out infinite; }
+/* The SLOW rung of the in-flight ping family, not the 0.9s the `driving` dot takes. The dot is
+   seven pixels and this is a whole pane, and the reason that difference decides the rate is already
+   written down beside the ping. */
+@keyframes rl-drive-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+/* Says which of the two pointers is Realm's, in words, because the ring alone cannot. Bottom-centre
+   so it never lands on a terminal's active line, which is the top-left half of the pane. */
+.drive-frame-label { position: absolute; left: 50%; bottom: 12px; translate: -50% 0;
+  padding: 4px 10px; border-radius: var(--r-chip); white-space: nowrap;
+  background: var(--rl-accent-fill); color: var(--rl-accent-contrast);
+  font-size: 12px; font-weight: var(--font-weight-medium);
+  box-shadow: var(--shadow-pill); }
+
+/* The session's terminal drawer (W4): a split INSIDE the session pane, not a layout leaf. Its divider is
+   the same 1px .resize-handle the pane host uses; the terminal keeps its full-pane treatment (§5 — no
+   border, no radius), separated from the transcript by the panel→terminal-bg luminance step alone.
+   Deliberately not animated: opening it is a resize, and §6 does not animate those. */
+.session-split { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.session-split > [data-panel] { display: flex; min-width: 0; }
+/* position: relative so the in-flight ring below has something to hang off; the dot itself is the
+   only box in the row's trailing column, and the ring is absolute, so nothing here changes layout. */
+.status-dot { position: relative; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--rl-text-faint); flex: none; }
+/* §3 session status: colour = state, never chrome. Running is success (nothing running-related uses accent). */
+.status-dot[data-status="running"] { background: var(--rl-success); }
+.status-dot[data-status="waiting_permission"] { background: var(--rl-warning); }
+.status-dot[data-status="error"] { background: var(--rl-danger); }
+.status-dot[data-status="idle"] { background: var(--mark-strong); } /* idle is a state, not a verdict (V-C5) */
+.status-dot[data-status="ended"] { background: var(--rl-text-faint); opacity: .6; }
+/* W4: an agent act is in flight on a browser. Accent, not success — this is "Realm is acting here,
+   watch", a pointer to activity, not a session verdict. */
+.status-dot[data-status="driving"] { background: var(--rl-accent); }
+/* Something happened here while you were looking elsewhere. Accent for `driving`'s reason — it is a
+   pointer, not a verdict — and filled, as Mail's unread dot is. It was a hollow 2px ring, the
+   faintest mark in the column, and a finished turn nobody had read went unnoticed beside it. The dot
+   is told from running (success) and waiting (warning) by hue, and never by hue alone: an unread row
+   also brightens and lifts its title (`.sb-row[data-unread]`), which no other state does. It is only
+   ever drawn on a row with no status dot, so the two never sit side by side. */
+.status-dot[data-status="unseen"] { background: var(--rl-accent); }
+/* Machines (Plan 25 W3). Three values, and only three, because the rest of the vocabulary already
+   means what a machine needs: `running` is running and `failed` is an error.
+   `machine-off` is DECLARED rather than defaulted, so a typo in a status cannot silently render as
+   "not connected" — which is the one state a reader would never question.
+   `machine-suspended` is the app's one RING rather than a disc, and it earns the exception: off and
+   suspended are the only pair in the whole set with no hue available to separate them, so the
+   difference has to be a shape. design.md, "readable without color alone". */
+.status-dot[data-status="machine-off"] { background: var(--rl-text-faint); }
+.status-dot[data-status="machine-suspended"] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--rl-text-dim); }
+@keyframes rl-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+
+/* The three states that mean "something is in flight" — a session running, a session waiting on the
+   user, an agent driving a browser — share one idiom: a solid core inside a ring that pings outward
+   from it. Only the ring moves; the core is untouched, so the row's dot column never jitters.
+   Replaces a whole-dot opacity throb that was doing no work. Frozen it was an ordinary dot, and
+   running it was a 6px circle changing brightness by a third — nothing an eye finds without being
+   told where to look, which is the opposite of what a live indicator is for.
+   The ring is authored at full strength with NO transform, so its un-animated form is a steady halo,
+   not a half-scaled ghost: the state still reads as hot when the animation is taken away.
+   `circuit_open` is deliberately not in this family. A tripped breaker is a fault that is PERSISTING,
+   not an act in progress, and the alarm idiom for that is a blink. */
+.status-dot[data-status="running"]::after,
+.status-dot[data-status="waiting_permission"]::after,
+.status-dot[data-status="driving"]::after,
+.status-dot[data-status="machine-booting"]::after,
+.status-dot[data-status="recording"]::after {
+  content: ""; position: absolute; inset: -3px; border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--ring) 60%, transparent);
+  animation: rl-ping var(--ring-rate) var(--ease-out-strong) var(--ring-pings),
+    rl-halo-in var(--dur-slow) var(--ease-fade) calc(var(--ring-rate) * var(--ring-pings)) forwards;
+}
+/* A few pings, then the steady halo. A ring pinging for as long as a turn runs kept the window
+   producing a frame every vsync for minutes — 120 frames a second composited for a 13px circle, about
+   ten points of CPU on its own (the 2026-10-12 power audit). The pings are what catches the eye when a state begins;
+   once it has been seen the halo says the same thing standing still, as it does under Reduce motion.
+   The ring comes back with its pings whenever it is drawn again: a status that changes, or a window
+   coming back from quiet (which takes the ring away, below). The halo fades in from the last ping's
+   end — scale(1), nothing visible — so the hand-over has no jump. */
+.status-dot::after { --ring-pings: 3; }
+@keyframes rl-halo-in { from { opacity: 0; } }
+/* Told apart by colour AND rate, never by rate alone — 1.8s against 0.9s of the same motion is not a
+   distinction anyone makes at a glance, but success-slow against warning-fast is. waiting_permission
+   is the one that needs a human, so it is the loudest in BOTH motion modes: fastest ping with motion,
+   and without it the warning-toned halo still outranks the success-toned one. */
+/* The sidebar's dots do not ping. A running session shows a dot in its pane bar AND a row in the
+   sidebar, and both pinging is the same fact told twice — at the cost of a second forever-animating
+   element per session, which on a sidebar listing a day's work is most of the animations in the
+   window. The row still carries the colour, which is what says the session is running; the ping is
+   for the pane you are in. */
+.item-status::after { content: none; }
+.status-dot[data-status="running"]::after { --ring: var(--rl-success); --ring-rate: 1.8s; }
+.status-dot[data-status="waiting_permission"]::after { --ring: var(--rl-warning); --ring-rate: 0.9s; }
+.status-dot[data-status="driving"]::after { --ring: var(--rl-accent); --ring-rate: 0.9s; }
+/* Joins the in-flight ping family rather than borrowing `driving`, whose comment above says it means
+   an agent act is in flight — a different fact about a different actor. Accent, at the fast rate:
+   reaching a machine is something a person is waiting on. */
+.status-dot[data-status="machine-booting"] { background: var(--rl-accent); }
+.status-dot[data-status="machine-booting"]::after { --ring: var(--rl-accent); --ring-rate: 0.9s; }
+/* A recording for Laya (LayaRecord.tsx) is an act in progress — Realm keeping what a person does — so
+   it joins the family, in the red every recording light is, at the slow rate: nobody waits on it. */
+.status-dot[data-status="recording"] { background: var(--rl-danger); }
+.status-dot[data-status="recording"]::after { --ring: var(--rl-danger); --ring-rate: 1.8s; }
+/* Ends at scale(1) rather than growing past the authored box: the halo the reduced-motion reader
+   sees is the same 13px circle the ping resolves to, so the two forms are the same shape. */
+@keyframes rl-ping { from { transform: scale(.45); opacity: .85; } 70%, to { transform: scale(1); opacity: 0; } }
+/* The global reduced-motion block uses `*`, which does NOT match pseudo-elements — without this the
+   ping would be the one animation on the page that survives the preference. Only the motion goes;
+   the halo stays painted, because that is what carries the state with no motion left to carry it. */
+@media (prefers-reduced-motion: reduce) {
+  .status-dot[data-status="running"]::after,
+  .status-dot[data-status="waiting_permission"]::after,
+  .status-dot[data-status="driving"]::after,
+  .status-dot[data-status="machine-booting"]::after,
+  .status-dot[data-status="recording"]::after { animation: none; }
+}
+/* The one loading spinner — the G5 "Idling" orb (components/Spinner.tsx builds the dots and their
+   nine poses). Nothing here rotates: each dot walks its own pre-projected pose table, so the whole
+   animation is transform + opacity. `--orb-k` scales the 28px stage geometry to the caller's size,
+   dots included; the -1px margins still centre them because a transform scales about its own centre. */
+.spinner { position: relative; display: inline-block; flex: none; }
+/* No `will-change` here, unlike the upstream orb: hinting 40 dots would promote 40 layers for a 14px
+   glyph, and transform + opacity are composited anyway. */
+.spinner-dot { position: absolute; left: 50%; top: 50%; width: 2px; height: 2px; margin: -1px 0 0 -1px;
+  border-radius: 50%; background: currentColor; animation: rl-orb-breathe 3.6s linear infinite both; }
+/* The pose table's percentages are uneven on purpose: the 19%/44%/69%/94% steps are the slow crawls,
+   the 25%/50%/75%/100% ones the bursts that snap between them.
+
+   The transforms read their poses through `var()`, which means the compositor cannot take them and
+   the engine ticks all forty dots on the main thread. That was measured, on the suspicion that it
+   was the app's most expensive animation — it IS expensive, about 14% of a core per orb, but moving
+   the same poses to the Web Animations API as literal values measured exactly the same. The cost is
+   forty separately animated elements, not the indirection. So the tidy version stays, and what the
+   orb answers to instead is `:root[data-quiet]`: it runs while you are watching it and stops when
+   you are not. */
+@keyframes rl-orb-breathe {
+  0%   { transform: scale(var(--orb-k)) translate(var(--g0x), var(--g0y)); opacity: var(--g0o); }
+  19%  { transform: scale(var(--orb-k)) translate(var(--g1x), var(--g1y)); opacity: var(--g1o); }
+  25%  { transform: scale(var(--orb-k)) translate(var(--g2x), var(--g2y)); opacity: var(--g2o); }
+  44%  { transform: scale(var(--orb-k)) translate(var(--g3x), var(--g3y)); opacity: var(--g3o); }
+  50%  { transform: scale(var(--orb-k)) translate(var(--g4x), var(--g4y)); opacity: var(--g4o); }
+  69%  { transform: scale(var(--orb-k)) translate(var(--g5x), var(--g5y)); opacity: var(--g5o); }
+  75%  { transform: scale(var(--orb-k)) translate(var(--g6x), var(--g6y)); opacity: var(--g6o); }
+  94%  { transform: scale(var(--orb-k)) translate(var(--g7x), var(--g7y)); opacity: var(--g7o); }
+  100% { transform: scale(var(--orb-k)) translate(var(--g8x), var(--g8y)); opacity: var(--g8o); }
+}
+
+.transcript-wrap { flex: 1; min-height: 0; position: relative; display: flex; }
+/* The bottom pad is deliberately generous. It is what a scrolled-to-the-end transcript rests on, and
+   40px put the last paragraph inside the fade band and a few pixels off the prompter's top edge —
+   the message the reader is most likely to still be reading was the one hardest to read. 72px clears
+   the band (--fade-h, 68px) outright, so the final line lands on plain canvas. */
+.transcript { flex: 1; min-height: 0; overflow-y: auto; padding: 44px 24px 72px; }
+/* The bottom padding above is the fade band's clearance: scrolled to the end, the last line
+   rests in the band's untouched top third rather than under its blur. */
+/* Shared rails (§4): content rides the prompter's 680px column; the scrollbar stays at the pane edge
+   because .transcript itself is the scroller. Cluster-then-breathe rhythm (V-S1): 8px inside a turn,
+   16px before each new user turn. */
+.transcript-col { width: 100%; max-width: var(--prompter-w); margin-inline: auto; display: flex; flex-direction: column; gap: 8px; }
+
+/* Ara §4: text does not stop at the prompter, it passes under it — and it does so by RUNNING OUT,
+   not by being painted over.
+ *
+ * The dissolve — one primitive, every scroller.
+ *
+ * It is a `mask-image` on the scroller itself: over the last `--fade-h` the content's own alpha
+ * ramps to zero, and nothing at all is drawn on top. What that reveals is whatever was already
+ * behind the text — the window's material through a translucent pane, or the opaque page tone under
+ * reduced transparency — so the dissolve is right on every ground without being told which one it is
+ * on. This is the sidebar's list treatment (`.space-body`), now the app's only one.
+ *
+ * It replaced two absolutely-positioned bands that blurred their backdrop and washed to a fixed
+ * tone. Both halves of that need an OPAQUE surface under them, and the panes are no longer opaque: a
+ * backdrop-filter over a translucent surface filters the window's own transparency and composites
+ * toward black, which renders as a dark smudge, and a wash to any fixed colour stripes the surface
+ * with a tone the material shows straight through. The bands also cost a second filtered pass per
+ * scrolled frame, which was most of what the transcript spent on the battery.
+ *
+ * `--fade-h` and `--fade-top-h` set the two depths, `--fade-w` the side ones; a surface that wants a
+ * shallower band sets the token and the mask follows. `ScrollFades.tsx` writes `data-dissolve` when
+ * there is genuinely something under an end — a list that fits wears none — and leaves the attribute
+ * in place with no ends named so the depths can ANIMATE to and from zero. Removing the attribute
+ * instead would take the mask away in one frame, which is the pop the old bands' opacity transition
+ * existed to avoid.
+ *
+ * The depths are registered so they interpolate. An unregistered custom property computes to a token
+ * stream, and token streams do not animate — the same registration the painter's inputs need, and
+ * the same failure if it is skipped. */
+/* Leading, written by `fontVars()` as a ratio to ADD to each surface's own. Registered for the same
+   reason `--zoom` is: unregistered and unset, `calc(1.6 + var(--lh-shift))` is invalid at
+   computed-value time and the declaration is dropped entirely — a renderer with no preload bridge
+   would lay its prose out on the UA's default leading rather than on 1.6. */
+@property --lh-shift { syntax: "<number>"; inherits: true; initial-value: 0; }
+/* The page zoom, written by `theme/zoom.ts`. Registered so it has a TYPED initial value: unregistered
+   and unset, `calc(720px * var(--zoom))` is invalid at computed-value time and takes `--prompter-w`
+   with it — a renderer with no preload bridge (a test, a browser) would have no prompter column at
+   all. Inherited, because it is a fact about the window rather than about one box. */
+@property --zoom { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --dissolve-top { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --dissolve-bottom { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --dissolve-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --dissolve-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+/* The side band's depth, typed with its default: no surface sets its own now, and an unset depth
+   read with no definition anywhere is the silent failure the bridge test exists to catch. Inherited,
+   so a strip's wrapper can still set a shallower one for the scroller inside it. */
+@property --fade-w { syntax: "<length>"; inherits: true; initial-value: 28px; }
+
+[data-dissolve] {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--dissolve-top),
+    #000 calc(100% - var(--dissolve-bottom)), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--dissolve-top),
+    #000 calc(100% - var(--dissolve-bottom)), transparent);
+  transition: --dissolve-top var(--dur-fast) ease, --dissolve-bottom var(--dur-fast) ease;
+}
+[data-dissolve~="start"] { --dissolve-top: var(--fade-top-h, 40px); }
+[data-dissolve~="end"] { --dissolve-bottom: var(--fade-h, 68px); }
+
+/* The edge blur (`useEdgeBlur` in ScrollFades.tsx, drawn by components/edge-blur.ts): where chrome
+   sits over a scroller (the pane bar and the prompter over the transcript, the pane bar over a
+   page's column), the content blurs progressively as it reaches the bar, as it does under Photos'
+   toolbar. It is a filter on the scroller, named as `--edge-blur` only while an end is open, so what
+   passes under the bar is replaced by its blurred self rather than doubled by a blurred copy laid
+   over it. The fade itself is the scroller's mask above; the filter paints no colour. */
+/* The scroller's parent is a backdrop root, so a backdrop filter drawn over the content (the
+   selection bar's glass) takes the content and never the window ground behind it: over a
+   translucent pane, a blur that reached the ground filtered the window's own transparency and laid a
+   grey stripe with a step at its end (measured on a real capture, 2–4 levels). Opacity is the
+   backdrop-root trigger that leaves `position: fixed` children alone. */
+.transcript-wrap, .page-scroll { opacity: 0.999; }
+.transcript, .page-scroll > .page-content { filter: var(--edge-blur, none); }
+.session-pane[data-composer="hero"] .transcript { filter: none; }
+/* Low Power: the blur re-filters on every frame an agent writes under it, so it goes and the mask
+   alone fades the edge. Not merely unfocused — a blur that came and went with focus would be the one
+   thing in the window to change as someone clicked back into it. */
+:root[data-quiet="always"] .transcript, :root[data-quiet="always"] .page-scroll > .page-content { filter: none; }
+/* Asked for less translucency: the mask still fades the edge; the blur goes. */
+@media (prefers-reduced-transparency: reduce) {
+  .transcript, .page-scroll > .page-content { filter: none; }
+}
+
+/* The same on its side, for a strip that scrolls sideways. A horizontal scroller that dissolved by
+   some other recipe would be a second material for one idea. */
+[data-dissolve-x] {
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--dissolve-start),
+    #000 calc(100% - var(--dissolve-end)), transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--dissolve-start),
+    #000 calc(100% - var(--dissolve-end)), transparent);
+  transition: --dissolve-start var(--dur-fast) ease, --dissolve-end var(--dur-fast) ease;
+}
+[data-dissolve-x~="start"] { --dissolve-start: var(--fade-w, 28px); }
+[data-dissolve-x~="end"] { --dissolve-end: var(--fade-w, 28px); }
+/* Both at once, for a scroller that can run out either way — Settings' rail stands its lists up as a
+   column wide and lays them down as a strip narrow. The two masks are intersected, so each pair of
+   ends answers for itself; either rule alone would replace the other's mask outright. */
+[data-dissolve][data-dissolve-x] {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--dissolve-top), #000 calc(100% - var(--dissolve-bottom)), transparent),
+    linear-gradient(to right, transparent 0, #000 var(--dissolve-start), #000 calc(100% - var(--dissolve-end)), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--dissolve-top), #000 calc(100% - var(--dissolve-bottom)), transparent),
+    linear-gradient(to right, transparent 0, #000 var(--dissolve-start), #000 calc(100% - var(--dissolve-end)), transparent);
+  mask-composite: intersect;
+  transition: --dissolve-top var(--dur-fast) ease, --dissolve-bottom var(--dur-fast) ease,
+    --dissolve-start var(--dur-fast) ease, --dissolve-end var(--dur-fast) ease;
+}
+
+/* The thumb is held clear of the mask beside the scrollbar rules, where the reasoning about
+   Chromium's two scrollbar APIs already lives — see `[data-dissolve]` down there. */
+
+
+/* A column, always: a sent message is up to three stacked pieces — the attribution line, the
+   attachment tiles, the bubble — each aligned to the transcript's right edge. */
+.msg-user-row { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin-top: 16px; }
+.msg-user-row:first-child { margin-top: 0; }
+/* Ara refresh §4: the user's message is a raised card on the column's RIGHT edge — radius 14,
+   14px 16px padding, 85% max. */
+/* A chip in a sent message. Unlike the composer's, this one may have a shape: nothing in a bubble
+   shares a box with a caret, so padding costs nothing here. `vertical-align: baseline` with a
+   line-height of 1 keeps a chip from stretching the line it sits in.
+   No ring: the tint and the accent ink already separate the chip from the prose around it, and
+   surface contrast comes before a border. At 0.88em inside a sentence the extra hairline was
+   reading as a rendered box around every skill name rather than as a highlight of one word. */
+/* The prompter's chip a moment later: the same pill on the same rung, the same tint and ink, the same
+   mark. Here it is real padding — nothing in a bubble shares a box with a caret — sized to land the
+   pill where the composer's lands (22px tall on 15px type, its mark and name inset alike). Weight
+   does a little more of the separating here, which the mirror cannot. A link chip in a reply is the
+   same object, and its hover is the tint lifting, as in the prompter, never an underline. */
+.msg-chip { display: inline-flex; align-items: center; vertical-align: baseline; line-height: 1;
+  padding: 3.5px 6px; border-radius: var(--r-chip);
+  color: var(--accent-ink); background: var(--accent-tint); font-weight: var(--fw-label); text-decoration: none; }
+a.msg-chip:hover { background: color-mix(in oklab, var(--accent-tint), var(--rl-accent) 10%); }
+/* No `[data-kind]` variant. A picked element and a skill mention are the same chip in the composer —
+   told apart by what they SAY — and they have to stay the same chip a moment later, in the log. The
+   element chip had `--inset` under bright ink, which is one step off the bubble's own `raised` fill:
+   on the surface it actually lands on, that is a dark box on a dark box, legible only as text with a
+   faint smudge behind it. The accent tint is what makes a chip read as a chip on either face. */
+/* The sent message wears the prompter's corner, one rung down. It is the same object a moment later —
+   what you typed, now in the log — and giving it the composer's continuous curve is what makes the
+   send read as a move rather than a hand-off between two differently-shaped boxes. Declarative
+   `corner-shape` here is the fallback's own upgrade path; today the curve comes from the worklet
+   (see the squircle block below). */
+.msg-user { max-width: 85%; padding: 14px 16px; border-radius: var(--r-squircle-msg); corner-shape: squircle;
+  background: var(--rl-raised); text-align: left;
+  font-family: var(--font-content); font-size: 15px; line-height: calc(1.6 + var(--lh-shift)); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Plan 20: a message another SESSION delivered. An attribution line plus a muted accent ring, so it
+   reads as "an agent asked this" rather than as something the user typed. */
+.msg-user-row[data-from] { gap: 3px; }
+.msg-user-row[data-from] .msg-user { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rl-accent) 30%, transparent); }
+.msg-user-from { font-size: 11px; font-weight: var(--fw-medium); color: var(--rl-text-faint); padding-right: 2px; }
+/* Another teammate's message: on the agents' side, as prose, under a head with its icon and name. Its
+   time is the person's message's, shown to the pointer at the row's own edge. */
+.msg-teammate-row { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 16px; }
+.msg-teammate-row:first-child { margin-top: 0; }
+.msg-teammate-head { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; line-height: 16px;
+  font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+.msg-teammate-row .msg-user-at { padding-right: 0; }
+.msg-teammate-row:hover .msg-user-at { opacity: 1; transition-duration: 0s; }
+/* A scheduled run's name sits as close to its bubble as an attribution does, without the ring: the
+   words in it are the person's own, written into the task, and only the clock sent them. */
+.msg-user-row[data-scheduled] { gap: 3px; }
+/* When the message was sent (Transcript.tsx), under the bubble at its edge — shown to the pointer and
+   to the keyboard, never at rest, where a clock time under every message would be the loudest column
+   in a quiet log. It keeps its line while hidden, so nothing moves as it appears; the hover lands at
+   once and only the release fades. */
+.msg-user-at { padding-right: 2px; border-radius: var(--r-chip); font-size: 12px; line-height: 16px;
+  color: var(--rl-text-faint); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity var(--dur-hover) ease; }
+.msg-user-row:hover .msg-user-at, .msg-user-at:focus-visible { opacity: 1; transition-duration: 0s; }
+/* The goal's own turns: the attribution IS the control that opens them. Right-aligned with the rest
+   of the user column, and quiet — it is a label first and a disclosure second. */
+.msg-goal-turn { display: inline-flex; align-items: center; gap: 2px; }
+.msg-goal-turn:hover { color: var(--rl-text-dim); }
+.msg-goal-caret { transition: transform var(--dur-pop) var(--ease-out-strong); }
+.msg-goal-turn[aria-expanded="true"] .msg-goal-caret { transform: rotate(90deg); }
+/* Opened, the prompt is what the agent was handed — not the user's voice, so it is not a bubble. */
+.msg-goal-prompt { white-space: pre-wrap; color: var(--rl-text-dim); background: var(--rl-frame);
+  border-radius: var(--r-panel); corner-shape: squircle; padding: 10px 12px; font-size: 13px; line-height: 1.5; }
+/* Attached-file tiles, ABOVE the bubble (Plan 14 W5, revised): what was sent was a stack of files
+   with a note under it. Inside the bubble they were subject to its pre-wrap whitespace rules and to
+   its right-ragged text, and an attachment-only message had to grow an empty bubble to hold them. */
+.msg-user-files { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end;
+  max-width: 85%; margin: 0; padding: 0; list-style: none; }
+/* A sent attachment is the same tile, larger — and now the same corner too, in proportion. It had
+   its own flat `--r-row` radius, which is what made a file visibly change shape on send. */
+.msg-user-files .attach-tile { --attach-tile: 56px; }
+/* The tip hangs leftward here, from the tile's right edge. Centred, as it is over the prompter's
+   tiles, it overhung a row that hugs the transcript's right edge by up to a hundred pixels — unseen
+   at rest, but still overflow of the scroller, which gave every transcript with a screenshot in it
+   a horizontal scrollbar and a white square where the two bars met. */
+.msg-user-files .attach-tip { left: auto; right: 0; transform: translateY(2px); }
+.msg-user-files .attach-tile:hover .attach-tip, .msg-user-files .attach-tile:focus-within .attach-tip { transform: translateY(0); }
+/* Ara refresh §4: assistant prose is plain — 15px/1.6, no card. */
+/* The message and everything the message owns — its media strip, its action bar — in one column, at
+   the gap `.transcript-col` used to give them as siblings, so growing the wrapper moved nothing. */
+.msg-assistant-row { display: flex; flex-direction: column; gap: 8px; }
+.msg-assistant { max-width: 72ch; font-family: var(--font-content); font-size: 15px; line-height: calc(1.6 + var(--lh-shift)); }
+/* The bar under a finished message. The negative inset is optical, not spacing: the first glyph is
+   14px inside a 26px box, so without it the row of buttons would hang 6px right of the prose it
+   belongs to and read as indented. */
+.msg-actions { display: flex; align-items: center; gap: 2px; margin-left: -6px; }
+.msg-action { display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--r-ctl); color: var(--rl-text-faint); }
+.msg-action:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-text-bright); }
+/* A thumb's glyph does not change when it is pressed, so the fill has to say so — one rung past
+   hover, exactly as .icon-btn's toggles do, and on the transition the button already carries. */
+.msg-action[aria-pressed="true"] { background: var(--hover-2); color: var(--rl-text-bright); }
+/* Hit-target extension, VERTICAL only. The shared -6px overhang assumes a control with no
+   interactive neighbour — which is why .tool-copy can take it, sitting alone at its row's edge —
+   and these sit 2px apart, where it would have every button stealing clicks from the next. */
+.msg-action { position: relative; }
+.msg-action::after { content: ""; position: absolute; inset: -6px 0; }
+
+/* ── The selection bar (SelectionBar.tsx) ────────────────────────────────
+   Opens over a passage the reader selected in the transcript. Absolutely positioned in
+   `.transcript-wrap` — see the component for why it may not live inside the scroller — with its
+   coordinates written as inline `left`/`top`, which is the one thing here JS owns: they are measured
+   geometry per selection, not a value a stylesheet could hold.
+
+   The same raised-surface language as `.menu` and `.mention-picker`: this is one more floating
+   surface over the transcript, and a bar that invented its own fill and shadow would read as a
+   different kind of object than the pickers the prompter already opens. */
+.selection-bar { position: absolute; z-index: 100; display: flex; align-items: center; gap: 2px; padding: 3px;
+  background: var(--surface); border-radius: var(--r-panel); corner-shape: squircle; box-shadow: var(--shadow-raised);
+  /* The bar sits over text the user is mid-gesture on. Without this, the drag that made the
+     selection can continue INTO the bar and select its labels — and on the release the selection the
+     bar exists to act on is gone. */
+  user-select: none; }
+.selection-action { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px;
+  border-radius: var(--r-ctl); corner-shape: squircle; font-size: 12px; color: var(--rl-text-dim);
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+.selection-action:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+/* Quote is the primary, and it says so in WEIGHT and ink rather than in an accent fill: the bar is a
+   small surface floating over prose, and a filled accent button on it reads as an alert. The accent
+   is spent on the glyph alone, which is enough to rank two controls. */
+.selection-action.primary { color: var(--rl-text-bright); font-weight: var(--fw-label); }
+.selection-action.primary svg { color: var(--rl-accent); }
+
+/* The sources disclosure. Folded away by default: a citation is there to be checked, not read, and
+   four urls between two messages cost every reader to serve the one who went looking. */
+.msg-sources { display: flex; flex-direction: column; gap: 6px; }
+.msg-sources-toggle { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start;
+  padding: 3px 7px 3px 5px; border-radius: var(--r-chip); corner-shape: squircle; font-size: 12px; color: var(--rl-text-dim); }
+.msg-sources-toggle:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+/* The chevron points at the list when it is open — the one rotation §6 allows on a disclosure,
+   on the swap rung because it is a glyph changing state rather than a box changing size. */
+.msg-sources-chevron { transform: rotate(-90deg); transition: transform var(--dur-swap) var(--ease-out-strong); }
+.msg-sources[data-open] .msg-sources-chevron { transform: rotate(0deg); }
+.msg-sources-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.msg-sources-list a { display: flex; align-items: baseline; gap: 8px; padding: 4px 8px; border-radius: var(--r-ctl);
+  font-size: 12px; color: var(--rl-text-dim); text-decoration: none; }
+.msg-sources-list a:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+/* Tabular so a two-digit marker does not shift the hostnames under it out of line. */
+.msg-source-n { flex: none; min-width: 14px; font-variant-numeric: tabular-nums; color: var(--rl-text-faint); }
+.msg-source-host { font-weight: var(--fw-medium); color: var(--rl-text-bright); }
+/* The path is the least of the three and the longest: it gives up its width first and truncates. */
+.msg-source-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-text-faint); }
+/* The folded card's first sites, one circle each, then a count of the rest. Every mark is the same
+   16px circle on a neutral fill, whether it holds an icon or a letter, so a site with no icon never
+   changes the row's shape. The ring is drawn over the picture, so a white icon on the light face
+   still has an edge. Each mark is cut where the next one overlaps it, a gap that holds on any ground
+   the toggle stands on, hovered or not; the count's rounded end is the same circle the cut is made for. */
+.msg-sources-stack { display: inline-flex; align-items: center; }
+.msg-sources-stack > * + * { margin-left: -3px; }
+.msg-sources-stack > :not(:last-child) { mask: radial-gradient(circle at 21px 50%, transparent 9.5px, #000 10px); }
+.msg-source-mark { position: relative; display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px;
+  overflow: hidden; border-radius: var(--r-pill); background: var(--rl-active); font-size: 11px; line-height: 1;
+  font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+.msg-source-mark img { width: 100%; height: 100%; object-fit: cover; }
+.msg-sources-more { width: auto; padding: 0 5px; font-weight: inherit; font-variant-numeric: tabular-nums; }
+.msg-source-mark::after { content: ""; position: absolute; inset: 0; border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--rl-line-strong); pointer-events: none; }
+/* An inline marker on a link the agent actually fetched. It sits on the same numbering as the list
+   above, so [2] in a sentence and 2 in the disclosure are one page. */
+.md-cite { margin-left: 1px; padding: 0 3px; border-radius: var(--r-chip); vertical-align: super;
+  font-size: 9px; font-variant-numeric: tabular-nums; color: var(--rl-text-dim); background: var(--stripe); }
+.md { font-family: var(--font-content); line-height: calc(1.55 + var(--lh-shift)); overflow-wrap: anywhere; }
+.msg-assistant.md { line-height: calc(1.6 + var(--lh-shift)); }
+.md > div > :first-child { margin-top: 0; } .md > div > :last-child { margin-bottom: 0; }
+.md p { margin: 0 0 8px; text-wrap: pretty; } .md ul, .md ol { margin: 0 0 8px; padding-left: 20px; }
+/* Tailwind v4 preflight strips list markers app-wide; markdown lists must keep theirs. */
+.md ul { list-style: disc; } .md ol { list-style: decimal; }
+/* Headings on the title rungs above the reading size, never under it: an h3 at 13px under 15px prose
+   read as a caption, not a heading. The first two take more air above than below, so a heading
+   belongs to what follows it. */
+.md h1, .md h2, .md h3, .md h4 { margin: 12px 0 6px; font-weight: var(--fw-title); line-height: 1.3; text-wrap: balance; color: var(--rl-text-bright); }
+.md h1, .md h2 { margin-top: 18px; }
+.md h1 { font-size: 20px; font-weight: var(--fw-strong); letter-spacing: -0.01em; } .md h2 { font-size: 18px; font-weight: var(--fw-strong); letter-spacing: -0.01em; }
+.md h3 { font-size: 15px; } .md h4 { font-size: 14px; color: var(--rl-text-dim); }
+/* A list's markers are its structure, not its words: quiet ink, so the items lead. */
+.md li::marker { color: var(--rl-text-faint); }
+.md li + li { margin-top: 2px; }
+.md :is(ul, ol) :is(ul, ol) { margin-bottom: 0; }
+/* Preflight's rule is a full-ink line; a break in prose is a hairline with air round it. */
+.md hr { margin: 16px 0; border: 0; border-top: var(--hairline-w) solid var(--rl-line-strong); }
+/* A footnote's number wears the citation marker's tint (.md-cite), so a note and a source read as
+   one kind of mark. `line-height: 0` keeps a raised number from opening the line it sits in. */
+.md sup:has(> a[data-footnote-ref]) { line-height: 0; }
+.md a[data-footnote-ref] { margin-left: 1px; padding: 0 3px; border-radius: var(--r-chip); font-size: 9px;
+  font-weight: inherit; font-variant-numeric: tabular-nums; color: var(--rl-text-dim); background: var(--stripe); }
+.md a[data-footnote-ref]:hover { color: var(--rl-text-bright); text-decoration: none; }
+/* The notes close the message under a hairline, a step quieter than the prose they annotate. */
+.md .footnotes { margin-top: 12px; padding-top: 8px; border-top: var(--hairline-w) solid var(--rl-line-strong);
+  font-size: 13px; color: var(--rl-text-dim); }
+.md .footnotes p { margin-bottom: 2px; }
+.md a[data-footnote-backref] { font-weight: inherit; color: var(--rl-text-faint); }
+.md a[data-footnote-backref]:hover { color: var(--rl-text-dim); text-decoration: none; }
+/* Inline code is a tint of the ink over whatever the prose is on, never a surface of its own: a
+   solid chip is a patch of another colour on a pane the person thinned, or over their picture. */
+.md code { font: 12px var(--font-mono); padding: 1px 4px; border-radius: var(--r-chip); background: var(--stripe); }
+/* ── A file path the agent named, made clickable (file-paths.ts) ─────────
+   Two forms, one look. Inline code that IS a path keeps its code styling and gains an affordance;
+   an absolute path in running text becomes a button that borrows that same styling, so the reader
+   cannot tell which markup the agent happened to use — and should not have to.
+
+   Tinted on hover rather than at rest: these sit INSIDE prose, often several to a paragraph, and a
+   paragraph where six phrases are accent-coloured is a paragraph nobody reads. No underline — the
+   chip's own fill already reads as a target; the pointer and the tint are the affordance, and the
+   tooltip says what a click does. */
+button.md-path { font: 12px var(--font-mono); padding: 1px 4px; border-radius: var(--r-chip);
+  background: var(--stripe); color: inherit; vertical-align: baseline; }
+.md .md-path { text-decoration: none;
+  transition: color var(--dur-hover) ease; }
+.md .md-path:hover { color: var(--rl-accent); text-decoration: none; }
+.md .md-path:focus-visible { outline: 2px solid color-mix(in srgb, var(--rl-accent) 55%, transparent); outline-offset: 1px; }
+/* A file in the session's checkout, named in the prose (file-links.ts): Codex's file reference — the
+   file type's mark, then the path and the line — and otherwise a link like any other here: the
+   accent and the label weight, no box, the underline on hover. Inline, so a long path wraps with the
+   sentence; the mark sits on the text's x-height rather than its baseline. */
+.md .md-file { color: var(--rl-accent); font-weight: var(--fw-label); border-radius: var(--r-chip); }
+.md .md-file:hover .md-file-name { text-decoration: underline; text-underline-offset: 2px; }
+.md .md-file:focus-visible { outline: 2px solid color-mix(in srgb, var(--rl-accent) 55%, transparent); outline-offset: 1px; }
+.md-file-mark { display: inline-block; margin-right: 4px; vertical-align: -2px; }
+.md pre { margin: 6px 0 8px; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--stripe); overflow-x: auto; }
+.md pre code { padding: 0; background: none; }
+/* Plan 9 W2 — BUI CodeBlock: fenced code is an editor panel now — a surface card behind a hairline
+   ring, a header naming the fence's language beside a copy control, and a 12.5/1.65 mono body.
+   Markdown.tsx builds the wrapper post-sanitize; the copy button reuses .tool-copy so the §6 icon
+   swap (and its pinned 160ms cross-fade) is one rule for both surfaces. */
+/* Ringless and on the prompter's curve. A fenced block is the same KIND of surface the composer is —
+   a machine-text panel the reader's eye rests in — so it wears the same corner rather than the
+   routine 12px card one. The hairline ring goes with it: the surface fill already separates code
+   from the prose above it, and a ring around a rounded rect is the one thing that makes a large
+   radius look like a mistake instead of a decision. The head's divider goes for the same reason —
+   the language label and the copy control are chrome for this block, not a section of it. */
+/* Its ground is the ink's tint, so the block follows the pane under it (thinned, solid, or over a
+   picture) instead of standing on it as a slab of the surface colour. */
+.md-code { margin: 6px 0 8px; padding-bottom: 6px; border-radius: var(--r-squircle); corner-shape: squircle; background: var(--stripe); overflow: hidden; }
+.md-code-head { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px 0 18px; }
+.md-code-lang { font: 11px var(--font-mono); color: var(--ink-3); }
+/* 18px in, matching the head, because a 36px corner eats the first character of a line set at 12.
+   The inset is the pre's margin, not its padding: the pre is what scrolls, and its bar runs the width
+   of its own box, so a pre the panel's full width laid its bar into both of the panel's corners. On
+   the 18px inset, 6px above the panel's foot, the bar sits in the straight run between them. The 12px
+   under the last line is room for an overlay bar at its hovered 11px, clear of the descenders. Code
+   clips at the 18px it starts at, as a drawn block's table does (`.ui-block-scroll`). */
+.md-code pre { margin: 0 18px; padding: 4px 0 12px; border-radius: 0; background: none; font-size: 13px; line-height: calc(1.65 + var(--lh-shift)); color: var(--syn-fg); tab-size: 2; }
+/* ── Blocks an agent writes and Realm draws (rich/UiBlock.tsx) ───────────────────────────
+   A closed ```mermaid / ```realm-chart / ```realm-compare fence is parked in `.md-block` as its code;
+   the drawn block lands beside it and the code steps out of the way, so a body that does not draw
+   is simply the code it always was, and "Show source" is the same code coming back under the
+   drawing. The reason a body stayed code sits in the code's head beside its language. */
+.md-block { display: flex; flex-direction: column; }
+.md-block > .md-code { order: 1; }
+.md-block:has(> .ui-block:not([data-source])) > .md-code { display: none; }
+.md-block-reason { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ink-2); }
+.md-block-reason:empty { display: none; }
+/* The fenced-code panel — curve, fill, head — with a drawing where the code was. */
+/* A drawing and its figures are the app's own, in the UI face, wherever the prose around them is set. */
+.ui-block { margin: 6px 0 8px; padding-bottom: 14px; min-width: 0; border-radius: var(--r-squircle); corner-shape: squircle; background: var(--stripe);
+  font-family: var(--font-ui); line-height: 20px; overflow-wrap: normal; }
+.ui-block[data-source] { margin-bottom: 4px; }
+.ui-block-head { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px 0 18px; }
+.ui-block-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: var(--fw-title); color: var(--ink); }
+/* A diagram with no title of its own is named by its kind, which is a label, not a heading. */
+.ui-block-title[data-quiet] { font-size: 12px; font-weight: var(--fw-label); color: var(--ink-2); }
+.ui-block-sub { flex: none; font-size: 12px; color: var(--ink-2); }
+.ui-block-acts { display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; }
+.ui-block-acts .tool-copy { margin-left: 0; }
+.ui-block-act[aria-pressed="true"] { background: var(--rl-active); color: var(--rl-text-bright); }
+.ui-block-copied { color: var(--rl-success); }
+.ui-chart { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 2px 18px 0; }
+/* The prose's list indent is for prose; a block's lists — a legend, bars, sparklines — sit on its edge. */
+.ui-block :is(ul.chart-legend, ul.bd-bars, ul.ui-sparks) { margin: 0; padding-left: 0; list-style: none; }
+/* Under the plot's own width it scales, whole, rather than leaving bands above and below it. */
+.ui-chart .chart { height: auto; }
+/* One grid for every bar, so each track starts where the others do whatever its label or value is —
+   a row of its own sizes its columns to its own text. */
+.ui-chart .bd-bars { display: grid; grid-template-columns: fit-content(40%) minmax(80px, 1fr) max-content; gap: 6px 12px; padding-top: 4px; }
+.ui-chart .bd-bar-row { grid-column: 1 / -1; grid-template-columns: subgrid; }
+.ui-chart .bd-bar-caption { display: none; }
+/* A column's total over it, and a line's name at its end: the value or the name where the eye is. */
+.chart-value { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart-end line { stroke-width: 2; stroke-linecap: round; }
+.chart-end-label { fill: var(--ink-2); font-size: 11px; }
+.ui-sparks { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 4px 18px 0; list-style: none; }
+.ui-spark { display: grid; grid-template-columns: minmax(80px, 1fr) minmax(96px, 2fr) auto; align-items: center; gap: 12px; font-size: 13px; }
+.ui-spark .sparkline { margin-top: 0; }
+/* The line is stretched to its cell; the stroke keeps one weight however far it is stretched. */
+.ui-spark .sparkline polyline { vector-effect: non-scaling-stroke; }
+.ui-spark-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.ui-spark-value { color: var(--ink); font-variant-numeric: tabular-nums; }
+/* The values and the comparison scroll inside the block, never widening the column they sit in. The
+   `.ui-block` prefix outranks `.md`'s table rules, whose sticky head and panel fill belong to a
+   table that is the whole message rather than one drawn inside a panel. */
+.ui-block-scroll { max-height: 360px; margin: 0 18px; overflow: auto; }
+/* A chart's values take the chart's own height, so the toggle swaps one for the other in place
+   rather than moving everything under the block. */
+.ui-block-scroll[data-values] { max-height: 272px; }
+.ui-block .ui-values, .ui-block .ui-compare { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.ui-block .ui-values :is(th, td), .ui-block .ui-compare :is(th, td) { position: static; padding: 6px 10px; border: 0;
+  border-bottom: var(--hairline-w) solid var(--line); background: none; text-align: left; vertical-align: top; }
+.ui-block :is(.ui-values, .ui-compare) tbody tr:last-child :is(th, td) { border-bottom: 0; }
+/* The table's text starts on the head's left edge and ends on its right, as the code it replaced did. */
+.ui-block :is(.ui-values, .ui-compare) :is(th, td):first-child { padding-left: 0; }
+.ui-block .ui-values :is(th, td):last-child { padding-right: 0; }
+.ui-block :is(.ui-values, .ui-compare) tbody tr:hover { background: none; }
+.ui-block .ui-values thead th { font-size: 12px; font-weight: var(--fw-label); color: var(--ink-2); text-align: right; white-space: nowrap; }
+.ui-block .ui-values tbody th { font-weight: var(--fw-label); color: var(--ink); }
+.ui-block .ui-values td { color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ui-block .ui-values .usage-swatch { margin-right: 6px; }
+.ui-none { color: var(--ink-3); }
+.ui-block .ui-compare thead th { font-weight: var(--fw-title); color: var(--ink); vertical-align: bottom; }
+.ui-block .ui-compare tbody th { font-weight: var(--fw-label); color: var(--ink-2); white-space: nowrap; }
+.ui-block .ui-compare td { color: var(--ink); min-width: 120px; }
+/* The pick stands on one raised band down its column, rounded at its two ends — a surface step,
+   never the accent, which is for what can be clicked. Its name says so in words above it. */
+.ui-block .ui-compare [data-pick] { background: var(--rl-active); }
+.ui-block .ui-compare [data-end="top"] { border-radius: var(--r-panel) var(--r-panel) 0 0; }
+.ui-block .ui-compare [data-end="bottom"] { border-radius: 0 0 var(--r-panel) var(--r-panel); }
+.ui-compare-pick { display: block; margin-bottom: 2px; font-size: 11px; font-weight: var(--fw-label); color: var(--accent-ink); }
+/* A narrow block's comparison: a card per option, the pick on the band's surface. The run of cards
+   sits 6px in, so a card's text starts on the head's edge and the pick's fill reaches past it. */
+.ui-compare-cards { display: flex; flex-direction: column; gap: 4px; margin: 0 6px; }
+.ui-compare-card { padding: 10px 12px; border-radius: var(--r-panel); }
+.ui-compare-card[data-pick] { background: var(--rl-active); }
+.ui-compare-card .ui-compare-option { font-size: 13px; font-weight: var(--fw-title); color: var(--ink); }
+.ui-compare-card dl { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 0; }
+.ui-compare-pair { display: grid; grid-template-columns: minmax(72px, 38%) minmax(0, 1fr); gap: 10px; font-size: 13px; }
+.ui-compare-pair dt { font-weight: var(--fw-label); color: var(--ink-2); }
+.ui-compare-pair dd { margin: 0; color: var(--ink); }
+/* A drawing at its own width, shrunk to fit a narrower column — it is a picture, and a picture
+   that fits is read whole — down to two thirds of its size, where its 14px labels stop being
+   comfortably legible, and scrolled sideways past that rather than shrunk any further. */
+.ui-diagram { overflow-x: auto; overflow-y: hidden; margin: 4px 18px 0; }
+.ui-diagram svg { display: block; width: 100%; max-width: var(--diagram-w); min-width: calc(var(--diagram-w) * 2 / 3); height: auto; margin: 0 auto; }
+/* The same block in a Markdown document's rich view (documents/UiBlockNode.tsx), drawn where its
+   fence is, with the source under the drawing while it is being edited. The editor keeps its spaces
+   (`pre-wrap`); a drawing has none to keep. */
+.ui-block-node-view { white-space: normal; font-size: 14px; }
+.ui-block-node .ui-block { margin: 0; }
+.ui-block-node-view ~ :is(.ui-block-node-reason, .ui-block-node-code:not([hidden])) { margin-top: 8px; }
+.ui-block-node-reason { margin: 0 0 6px; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.ui-block-node-code[hidden] { display: none; }
+/* Mermaid lays text out to measure it, so it draws in the document — off to one side, unseen. */
+.ui-diagram-scratch { position: fixed; top: 0; left: -10000px; width: 1200px; pointer-events: none; }
+/* A link is colour and weight, no underline: the accent already says "this goes somewhere", and an
+   underline under every link in a paragraph of prose is a paragraph of rules. Hover restores it. */
+.md a { color: var(--rl-accent); font-weight: var(--fw-label); text-decoration: none; }
+.md a:hover { text-decoration: underline; text-underline-offset: 2px; }
+/* …except a link Realm drew as a chip (an app's issue, thread or page), which is the chip family's,
+   ink and hover alike — the same object the user's own message shows. */
+.md a.msg-chip { color: var(--accent-ink); }
+.md a.msg-chip:hover { text-decoration: none; }
+.md blockquote { margin: 0 0 8px; padding: 2px 12px; border-left: 2px solid var(--rl-line-strong); color: var(--rl-text-dim); }
+/* A 1px low-alpha outline keeps an image's edge legible on any surface it lands on. Pure white in
+   dark mode / pure black in light — a tinted neutral would pick up the ground and read as dirt. */
+.md img { max-width: 100%; height: auto; border-radius: var(--r-panel); outline: 1px solid var(--picture-outline); outline-offset: -1px; }
+/* The handover seam. A rule across the whole column with the sentence set into it, because that is
+   what it reports: everything above is one agent's voice, everything below is another's. Centred,
+   so it reads as a division of the transcript rather than as something either side said. */
+.msg-handoff {
+  display: flex; align-items: center; gap: 10px;
+  margin: 10px 0; color: var(--rl-text-dim); font-size: 12px; letter-spacing: 0.01em;
+  text-align: center; user-select: none;
+}
+.msg-handoff::before, .msg-handoff::after { content: ""; flex: 1; height: 1px; background: var(--rl-line); }
+/* Where you stopped reading. The handover's shape, because it is the same gesture — a line across
+   the column with a sentence set into it — and the accent because it is the one rule here that is
+   about the reader rather than about the session. It appears at most once, so the colour is not
+   competing with anything. */
+.msg-unseen { display: flex; align-items: center; gap: 10px; margin: 14px 0; font-size: 11px; color: var(--rl-accent); }
+.msg-unseen::before, .msg-unseen::after { content: ""; flex: 1; height: 1px; background: color-mix(in oklab, var(--rl-accent) 45%, transparent); }
+.msg-handoff-tries { color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
+/* A move's rows read from the left like the run lines, and wrap rather than cut: the end of the
+   moved line is where the session went, and a failed one's reason is the point of it. */
+.msg-handoff[data-move] { flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+.msg-handoff[data-move]::before, .msg-handoff[data-move]::after { display: none; }
+.msg-handoff[data-move] > span { max-width: 100%; text-wrap: pretty; }
+.move-failed-head { font-weight: var(--fw-label); }
+.move-failed-head > .msg-handoff-tries { margin-left: 8px; font-weight: var(--fw-body); }
+.move-failed-reason { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+/* The note a switch wrote, as a link set into the seam: the seam's size, the link's ink. */
+.msg-handoff-link { font: inherit; color: var(--rl-accent); font-weight: var(--fw-label); padding: 0; background: none; }
+.msg-handoff-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.msg-thinking { font-size: 12px; }
+.thinking-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--rl-text-faint); padding: 2px 6px; border-radius: var(--r-chip); corner-shape: squircle; }
+.thinking-toggle:hover { background: var(--rl-hover); color: var(--rl-text-dim); }
+.md.thinking-body { margin-top: 4px; padding: 8px 10px; border-left: 2px solid var(--rl-line); color: var(--rl-text-dim); }
+.msg-error { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: var(--r-ctl); color: var(--rl-danger); background: color-mix(in srgb, var(--rl-danger) 8%, var(--rl-panel)); }
+.msg-error pre { margin: 0; white-space: pre-wrap; font: 12px var(--font-mono); max-height: 240px; overflow: auto; --fade-h: 24px; --fade-top-h: 16px; }
+.msg-error-text { margin: 0; font-size: 13px; line-height: 20px; }
+/* The message and, when Realm knows one, the command that fixes it — stacked in one column beside
+   the glyph so the command aligns with the sentence it answers rather than with the icon. */
+.msg-error-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; }
+.msg-error-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+/* The command row carries the transcript's own frame rather than the error's red wash: it is the
+   way out, not more of the fault. */
+.msg-error-body .install-cmd { background: var(--rl-panel); }
+.msg-error-body .install-cmd code { color: var(--rl-text-bright); }
+/* Plan 9 W2 — BUI LoadingState's shimmer label replaces the spinner+text pair; under
+   prefers-reduced-motion the global animation kill leaves a static, readable gradient. */
+/* The one system line that had no entrance at all: it was mounted by the status flipping to
+   running, fully opaque on the frame the flip landed. It fades in with the rest of them — the same
+   arrival, and the shimmer inside it starts under a label that is already there. */
+.msg-working { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: var(--fw-medium); color: var(--rl-text-dim);
+  animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
+
+/* The delegated-runs dock: what this session is waiting on, between the log and the prompter. It
+   sits on the transcript's own rails (the 680px column's 16px gutter) rather than the composer's
+   card, because it belongs to the reading side — it is the last thing above the fold, and the
+   composer's surface would make it read as another control. */
+.delegation-dock { flex: none; padding: 0 16px 6px; display: flex; flex-direction: column; gap: 2px; }
+.delegation-row { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; padding: 5px 8px;
+  border-radius: var(--r-ctl); corner-shape: squircle; text-align: left; font-size: 13px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+.delegation-row:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+.delegation-row[aria-expanded="true"] .tool-chevron { transform: rotate(90deg); }
+.delegation-summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.delegation-elapsed { flex: none; font-variant-numeric: tabular-nums; color: var(--rl-text-faint); }
+/* The trace rail the grouped tool run wears, for the same reason: these rows hang off the line
+   above. Bounded like every other drawn surface — the delegation caps keep this list short, but the
+   prompter is below it and must not be pushed off the pane by a list that got long anyway. */
+.delegation-list { margin-left: 15px; padding-left: 12px; border-left: var(--hairline-w) solid var(--line); display: flex; flex-direction: column; gap: 1px;
+  max-height: 132px; overflow-y: auto; --fade-h: 16px; --fade-top-h: 16px; }
+.delegation-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 26px; padding: 3px 8px;
+  border-radius: var(--r-ctl); text-align: left; font-size: 12px; color: var(--ink); }
+.delegation-item:hover { background: var(--rl-hover); }
+.delegation-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── A session's Agents tab (panes/agents-tab) ─────────────────────────────
+   The session's sub-agents above, the composer that hands it work below, in one column on the pane's
+   own ground. The composer is a flex sibling under the list rather than floating over it — nothing
+   scrolls beneath it, so it rests: a surface step and no lift. */
+/* `flex: 1` because the pane slot is a flex ROW: without it the tab is as wide as its content, which
+   at a wide pane left the composer and the empty state in a column short of the pane's right edge. */
+.subagents { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; height: 100%; min-height: 0; }
+/* A list's band, not the transcript's 68px: Show older is the list's last line, and that depth drew it
+   as disabled text. The scroll padding brings it into view at the end, where no band is drawn. */
+.subagents-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px 16px 8px; display: flex; flex-direction: column;
+  --fade-h: 24px; --fade-top-h: 24px; scroll-padding-block: 24px; }
+.subagents-section { display: flex; flex-direction: column; gap: 10px; }
+.subagents-head { margin: 0; display: flex; align-items: baseline; gap: 8px; font-size: 12px; font-weight: var(--fw-title); color: var(--ink-2); }
+.subagents-count { font-weight: var(--fw-medium); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* None yet: centred in the space above the composer, both ways. A sentence pinned to the top left of
+   an empty column reads as a list that has not finished loading. */
+.subagents-empty { margin: auto; max-width: 400px; padding: 24px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.subagents-empty-mark { color: var(--ink-3); }
+.subagents-empty-title { margin: 6px 0 0; font-size: 18px; line-height: 24px; font-weight: var(--fw-title); color: var(--ink); text-wrap: balance; }
+.subagents-empty-line { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-2); text-wrap: balance; }
+/* Each sub-agent is several lines — model, task, what it is doing or what it said — so the list is
+   one of cards with air between them, not rows under a rule (design.md). */
+.subagents-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+/* A card is the sub-agent; its summary is the disclosure, and what opens under it — the request to
+   answer, the brief, what can be done — is part of the same card rather than a panel of its own. */
+.subagent-card { display: flex; flex-direction: column; min-width: 0;
+  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--rl-card); box-shadow: var(--card-lift); color: var(--ink);
+  transition: box-shadow var(--dur-slow) ease; }
+.subagent-summary { display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; padding: 10px 12px 11px; text-align: left;
+  border: none; border-radius: var(--r-squircle-card); background: transparent; color: inherit; font: inherit; }
+.subagent-summary:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--rl-accent); }
+/* Asked for from a transcript line: lit long enough to be found, then let go. */
+.subagent-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.subagent-caret { flex: none; display: inline-flex; margin-left: -2px; color: var(--ink-3); }
+.subagent-mark { flex: none; }
+/* The title is the unbounded item and gives way first; the state and its time keep their width. */
+.subagent-task { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; font-weight: var(--fw-label); color: var(--ink); }
+.subagent-state { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+.subagent-state > svg { color: var(--ink-3); }
+.subagent[data-state="failed"] .subagent-state > svg, .subagent[data-state="timeout"] .subagent-state > svg { color: var(--rl-danger); }
+.subagent[data-state="waiting"] .subagent-state { color: var(--ink); }
+.subagent-time { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* What it runs on, where and how: one line of facts under the title, each giving way to the next. */
+.subagent-facts { display: flex; align-items: center; gap: 6px; min-width: 0; padding-left: 16px; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.subagent-model { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subagent-harness, .subagent-where, .subagent-mode, .subagent-budget { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); }
+.subagent-where[data-branch] { font-family: var(--font-mono); }
+.subagent-mode { display: inline-flex; align-items: center; gap: 4px; }
+/* The facts are separate things, so they read as a list rather than one run-on phrase. */
+.subagent-facts > .subagent-model ~ span:not(.subagent-budget)::before { content: "·"; margin-right: 6px; color: var(--ink-3); }
+.subagent-mode > svg { flex: none; }
+.subagent-budget { flex-shrink: 1; margin-left: auto; font-variant-numeric: tabular-nums; }
+.subagent-doing { display: flex; align-items: center; gap: 6px; min-width: 0; padding-left: 16px; font-size: 12px; line-height: 16px; color: var(--ink-3); }
+.subagent-doing > svg { flex: none; }
+.subagent-doing-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subagent-report, .subagent-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-left: 16px; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+/* The agents a child runs inside its own harness, under it. */
+.subagent-inner { list-style: none; margin: -4px 0 0; padding: 0 12px 8px 28px; display: flex; flex-direction: column; gap: 2px; }
+.subagent-inner-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; height: 26px; padding: 0 6px; border: none; border-radius: var(--r-ctl);
+  background: transparent; color: var(--ink-2); font: inherit; font-size: 12px; text-align: left; transition: background-color var(--dur-hover) ease; }
+.subagent-inner-row:hover { background: var(--rl-hover); transition: none; }
+.subagent-inner-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subagent-inner-where { flex: none; color: var(--ink-3); }
+.subagent-nested { padding: 0 8px 8px 20px; }
+.subagent-detail { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 10px 28px; }
+.subagents-since { margin-left: auto; font-weight: var(--fw-medium); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+.subagents-build { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 16px 16px; }
+.subagents-build-head { display: flex; flex-direction: column; gap: 8px; }
+.subagents-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+/* A model to build with: a toggle, and on is the accent's tint — a selection, which is what the
+   accent is for — the same one appearance whichever chip it is. */
+.subagents-pick { display: inline-flex; align-items: center; gap: 6px; height: 26px; max-width: 100%; padding: 0 9px; border: none;
+  border-radius: var(--r-chip); background: transparent; box-shadow: inset 0 0 0 var(--hairline-w) var(--line-strong);
+  font-size: 12px; font-weight: var(--fw-medium); color: var(--ink-2);
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+.subagents-pick:hover:not(:disabled) { background: var(--rl-hover); color: var(--ink); transition: none; }
+.subagents-pick[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-ink); box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--rl-accent) 45%, transparent); }
+.subagents-pick > svg { flex: none; }
+.subagents-pick-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subagents-pick-own { flex: none; color: var(--ink-3); }
+.subagents-pick[aria-pressed="true"] .subagents-pick-own { color: inherit; opacity: .75; }
+.subagents-more { box-shadow: none; color: var(--ink-3); }
+.subagents-compose { position: relative; display: flex; flex-direction: column; border-radius: var(--r-squircle); corner-shape: squircle; background: var(--surface); }
+.subagents-compose:focus-within { box-shadow: 0 0 0 1px var(--line-strong); }
+.subagents-work { display: block; width: 100%; min-height: 64px; max-height: 220px; field-sizing: content; padding: 13px 16px 6px; border: none; outline: none; resize: none;
+  background: transparent; font: inherit; font-size: 14px; line-height: 20px; color: var(--ink); caret-color: var(--caret); }
+.subagents-work::placeholder { color: var(--ink-3); }
+.subagents-tasks { display: flex; flex-direction: column; gap: 4px; padding: 2px 12px 4px; }
+.subagents-task { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); align-items: center; gap: 10px; }
+.subagents-task-who { display: inline-flex; align-items: center; gap: 6px; max-width: 160px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--ink-2); }
+.subagents-task-who > svg { flex: none; }
+.subagents-task input { min-width: 0; height: 28px; padding: 0 9px; border: none; border-radius: var(--r-ctl); background: var(--field); color: var(--ink); font: inherit; font-size: 13px; outline: none; }
+.subagents-task input:focus { box-shadow: var(--focus-ring-field); }
+.subagents-task input::placeholder { color: var(--ink-3); }
+.subagents-compose-foot { display: flex; align-items: center; gap: 8px; padding: 4px 8px 8px 12px; }
+.subagents-split[aria-pressed="true"] { background: var(--rl-active); color: var(--ink); }
+.subagents-note { flex: 1 1 auto; min-width: 0; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.subagents-send { margin-left: auto; }
+.subagents-chooser { width: 300px; max-width: calc(100vw - 24px); padding: 6px; gap: 2px; }
+.subagents-chooser-search { display: flex; align-items: center; gap: 8px; padding: 4px 8px 6px; color: var(--ink-3); }
+.subagents-chooser-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 13px; color: var(--ink); }
+.subagents-chooser-list { max-height: 320px; overflow-y: auto; overscroll-behavior: contain; --fade-h: 24px; --fade-top-h: 24px; scroll-padding-block: 24px; }
+.subagents-chooser-head { display: flex; align-items: baseline; gap: 6px; padding: 8px 8px 4px; font-size: 12px; font-weight: var(--fw-title); color: var(--ink-2); }
+.subagents-chooser-note { font-size: 12px; font-weight: var(--fw-medium); color: var(--ink-3); }
+.subagents-chooser-row { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 4px 8px; border-radius: var(--r-ctl); font-size: 13px; color: var(--ink); }
+.subagents-chooser-row[data-active] { background: var(--rl-hover); }
+.subagents-chooser-row[aria-disabled="true"] { color: var(--ink-3); }
+.subagents-chooser-row > svg { flex: none; }
+.subagents-chooser-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subagents-chooser-tick { visibility: hidden; color: var(--rl-accent); }
+.subagents-chooser-row[aria-selected="true"] .subagents-chooser-tick { visibility: visible; }
+.subagents-chooser-empty { margin: 0; padding: 10px 8px; font-size: 13px; color: var(--ink-2); }
+
+/* ── One sub-agent, opened in its lead's Agents tab ───────────────────────────────────────
+   The tab's own column, not a panel over the session: a strip of the lead's sub-agents along the
+   top, then the one being looked at — its head, its report pinned once there is one, its log, and
+   what can be done about it at the foot. */
+/* The siblings, one click apart. A row of tabs that scrolls sideways and dissolves where it has more;
+   no bar under it, which would be the tallest thing in the row. The chosen one is lit by fill, as a
+   segment is, and its mark keeps the state's shape, so the strip reads without colour. */
+.subagent-switch { flex: none; display: flex; gap: 2px; min-width: 0; padding: 10px 12px 0; overflow-x: auto; scrollbar-width: none; --fade-h: 24px; --fade-top-h: 24px; }
+.subagent-switch-tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; max-width: 200px; height: 28px; padding: 0 10px; border: none;
+  border-radius: var(--r-ctl); background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; transition: background-color var(--dur-hover) ease; }
+.subagent-switch-tab:hover { background: var(--rl-hover); color: var(--ink); transition: none; }
+.subagent-switch-tab[aria-selected="true"] { background: var(--rl-active); color: var(--ink); transition: none; }
+.subagent-switch-tab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--rl-accent); }
+.subagent-switch-tab > svg, .subagent-switch-mark { flex: none; display: inline-flex; color: var(--ink-3); }
+.subagent-switch-tab[data-state="failed"] .subagent-switch-mark, .subagent-switch-tab[data-state="timeout"] .subagent-switch-mark { color: var(--rl-danger); }
+.subagent-switch-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subagent-view { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.subagent-view-head { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 12px 16px 10px; }
+.subagent-view-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 15px; line-height: 20px; font-weight: var(--fw-title); color: var(--ink); }
+/* The facts under the title in the order the yield wants: the state and its clock never give way,
+   the model takes what is left, and the branch — user data of any length — gives first. */
+.subagent-view-facts { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.subagent-view-facts > * + *::before { content: "·"; margin-right: 6px; color: var(--ink-3); }
+.subagent-view-state, .subagent-view-time { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.subagent-view-state > svg { color: var(--ink-3); }
+.subagent-view-state[data-state="failed"] > svg, .subagent-view-state[data-state="timeout"] > svg { color: var(--rl-danger); }
+.subagent-view-state[data-state="waiting"] { color: var(--ink); }
+.subagent-view-time { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.subagent-view-model, .subagent-view-where { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.subagent-view-model { flex: 0 1 auto; }
+.subagent-view-where { flex: 0 1000 auto; color: var(--ink-3); }
+.subagent-view-where[data-branch] { font-family: var(--font-mono); }
+.subagent-view-model > svg, .subagent-view-where > svg { flex: none; }
+/* What it came back with, pinned under the head: the reason anyone delegated, so it is a card as tall
+   as the report, up to most of the viewer, scrolling inside itself only past that. It never gives way
+   to the log under it — `flex: none`, because shrink is shared in proportion to size, and beside a
+   long transcript a report of a dozen lines came out a strip two lines high. Read at the body size
+   in the primary ink, with the padding a card the eye rests in gets; the right edge is the scroller's,
+   so a bar has somewhere to go. Its head is the disclosure that folds it (below), so the gap under the
+   head belongs to the body and folds with it, and a closed card is the head on even padding. */
+.subagent-view-result { flex: none; max-height: 60%; display: flex; flex-direction: column; margin: 0 12px 10px; padding: 12px 6px 12px 16px;
+  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--rl-card); box-shadow: var(--card-lift); }
+/* The same card in place of a sub-agent's last message, opened as a session: as tall as the report,
+   since the transcript is what scrolls, with the message itself — its words and its actions — as the
+   body, set the gap under the head the viewer's report is. */
+.msg-report { max-height: none; margin: 0; padding-right: 16px; }
+.msg-report .msg-assistant-row { padding-top: 12px; }
+.subagent-view-result-head { flex: none; margin: 0; font-size: 13px; line-height: 18px; font-weight: var(--fw-title); color: var(--ink); }
+/* The whole head row is the target, grown into the card's padding to a desktop control's 40px. Closed,
+   the report's first line follows the name in the secondary ink, so the card still says what came
+   back; the chevron points into the body when it is open. */
+.subagent-view-result-toggle { display: flex; align-items: center; gap: 6px; width: calc(100% + 8px); min-width: 0; margin: -11px 0 -11px -8px; padding: 11px 10px 11px 8px;
+  border: none; border-radius: var(--r-ctl); background: transparent; color: inherit; font: inherit; text-align: left; }
+/* Inset, so the ring stays inside the card's curve and clear of the report's first line. */
+.subagent-view-result-toggle:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--rl-accent); }
+.subagent-view-result-toggle > svg { flex: none; color: var(--ink-3); }
+.subagent-view-result[data-error] .subagent-view-result-toggle > svg:first-child { color: var(--rl-danger); }
+.subagent-view-result-name { flex: none; }
+.subagent-view-result-gist { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-body); color: var(--ink-2); }
+.subagent-view-result-chevron { margin-left: auto; transition: transform var(--dur-pop) var(--ease-out-strong); }
+.subagent-view-result[data-open] .subagent-view-result-chevron { transform: rotate(90deg); }
+.subagent-view-result-toggle:hover > .subagent-view-result-chevron { color: var(--ink); transition: none; }
+.subagent-view-result-wrap { flex: 0 1 auto; min-height: 0; }
+.subagent-view-result-clip { display: flex; flex-direction: column; }
+.subagent-view-result-scroll { flex: 0 1 auto; min-height: 0; margin: 12px 0 2px; overflow-y: auto; overscroll-behavior: contain; padding-right: 10px; --fade-h: 20px; --fade-top-h: 16px; }
+.subagent-view-prose { font-size: 13px; color: var(--ink-2); }
+.subagent-view-result .subagent-view-prose { font-size: 14px; color: var(--ink); }
+/* What it was asked: the lead's brief in the parts it was written in, at a reading measure rather than
+   the panel's width. Each part's head wears its mark in the hanging margin, so the words of every part
+   start on one edge; the place is a chip with its branch, the files to read are chips that open them,
+   and the work is the body, in the primary ink. The measure is in `ch`, the width of a "0", which
+   Inter's running text averages well under: 68ch measured 81–87 characters a line in the window,
+   and 58ch holds a line to about seventy. */
+.subagent-brief { display: flex; flex-direction: column; gap: 16px; max-width: 58ch; min-width: 0; font-size: 14px; }
+/* The ask is a card, as the report is: an object the eye rests in, and one with an end. Left loose,
+   the brief ran straight on into the work under it — its last line, then the sub-agent's first tool
+   row, or in the viewer its answer — with nothing to say where the ask stopped. Its name heads it at
+   the report's rung, so the two read as the pair they are. */
+.subagent-view-brief { padding: 14px 16px 18px; border-radius: var(--r-squircle-card); corner-shape: squircle;
+  background: var(--rl-card); box-shadow: var(--card-lift); }
+.subagent-view-brief > .subagent-view-section { margin-bottom: 14px; font-size: 13px; line-height: 18px; color: var(--ink); }
+.subagent-brief-part { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.subagent-brief-part > .subagent-brief-head ~ * { margin-left: 20px; }
+.subagent-brief-head { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; line-height: 18px; font-weight: var(--fw-title); color: var(--ink); }
+.subagent-brief-head > svg { flex: none; color: var(--ink-3); }
+.subagent-brief-prose { font-size: 14px; color: var(--ink-2); }
+.subagent-brief-part[data-kind="build"] .subagent-brief-prose { color: var(--ink); }
+.subagent-brief-place { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.subagent-brief-files { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.subagent-brief-file { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.subagent-brief-chip { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; height: 32px; padding: 0 10px 0 8px;
+  border: none; border-radius: var(--r-chip); background-color: var(--rl-raised); box-shadow: var(--rl-object-shadow); color: var(--ink);
+  font: inherit; font-size: 13px; line-height: 16px; white-space: nowrap; }
+/* The hover is the ladder's own step laid over the object's fill, which holds on both faces. */
+button.subagent-brief-chip:hover { background-image: linear-gradient(var(--rl-hover), var(--rl-hover)); }
+button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-object-shadow), 0 0 0 2px var(--rl-accent); }
+.subagent-brief-chip > .file-mark { flex: none; }
+.subagent-brief-chip-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: var(--fw-label); }
+.subagent-brief-chip-path { display: flex; align-items: baseline; min-width: 0; }
+.subagent-brief-chip-dir { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); }
+.subagent-brief-chip-line { flex: none; color: var(--ink-2); }
+.subagent-brief-branch { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
+.subagent-brief-branch > svg { flex: none; color: var(--ink-3); }
+/* The folder it sits in, after the chip, giving way from its START so the end of the path stays. */
+.subagent-brief-dir { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left;
+  font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); }
+.subagent-brief-note { flex: 1 1 16ch; min-width: 0; font-size: 13px; color: var(--ink-2); }
+.subagent-brief-note p { margin: 0; }
+/* The log: a delegated child's own transcript, set compact, or a harness agent's calls. */
+.subagent-view-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.subagent-view .transcript { padding: 8px 12px 16px; }
+.subagent-view-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 4px 16px 16px; }
+.subagent-view-section { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 12px; font-weight: var(--fw-title); color: var(--ink-2); }
+.subagent-view-count { margin-left: auto; font-weight: var(--fw-medium); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.subagent-view-steps { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.subagent-view-empty { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+/* What can be done about it: Stop and Open as session, then a line to it on the prompter's curve. */
+.subagent-view-foot { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px 16px 16px; }
+.subagent-view-actions { display: flex; align-items: center; gap: 4px; margin-left: -7px; }
+.subagent-view-actions .btn-quiet { display: inline-flex; align-items: center; gap: 5px; }
+.subagent-view-open { margin-left: auto; margin-right: -7px; }
+.subagent-view-compose { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: var(--r-squircle); corner-shape: squircle; background: var(--surface); }
+.subagent-view-compose:focus-within { box-shadow: 0 0 0 1px var(--line-strong); }
+.subagent-view-compose input { flex: 1 1 auto; min-width: 0; height: 32px; padding: 0; border: none; outline: none; background: transparent; color: var(--ink); font: inherit; font-size: 14px; }
+.subagent-view-compose input::placeholder { color: var(--ink-3); }
+
+/* A sub-agent in its lead's transcript: one ledger line, the tool row's shape, with the model it runs
+   on and its clock pushed to the end — "Sub-agent finished · Write the migration". */
+/* The task is prose the lead wrote, not an identifier, so it is set as prose — the tool row's mono
+   chip is for the command or path a call acts on. */
+.delegation-line-task { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ink-2); }
+.delegation-line-task::before { content: "· "; color: var(--ink-3); }
+/* The model yields first, then the task: in a narrow pane a model chip that would not shrink pushed the
+   row past its card — the task went to nothing, the clock off the edge and the transcript scrolled
+   sideways (design.md §Composition, yielding order). */
+.delegation-line-model { flex: 0 1000 auto; min-width: 0; overflow: hidden; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-3); }
+.delegation-line-model > svg { flex: none; }
+.delegation-line-model > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The wait's line is its words and nothing beside them, so the 45% a verb leaves its task does not
+   apply: "Collected 4 re…" was cut with the row empty after it. */
+.delegation-line .tool-row > .tool-name:last-child { max-width: none; }
+.delegation-line-time { flex: none; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.delegation-line[data-state="done"] .tool-status { color: var(--ink-3); }
+.delegation-line[data-state="failed"] .tool-status, .delegation-line[data-state="timeout"] .tool-status { color: var(--rl-danger); }
+.delegation-line .tool-row:disabled { color: var(--ink); opacity: 1; }
+/* A message to a teammate: the same line, led by the teammate's icon, name and handle, its state in
+   words at the end. What it was asked is the one part of unbounded length, so it alone yields. */
+.teammate-call .tool-row > svg { flex: none; }
+.teammate-call-handle { flex: none; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+
+.plan-implement-with { gap: 5px; }
+/* The settled twin of .msg-working: the same verb in the past tense, with the wait it cost. Quieter
+   than the live label — it is scrollback now, not the thing to watch — and tabular so a column of
+   these down a long session does not jitter as the digits change. */
+.msg-run { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
+/* The same ink as the duration beside it, not a step under it: "when did it end" is half of what the
+   line is for, and a timestamp mixed below it was a timestamp a reader had to squint at. */
+.msg-run-at { color: var(--rl-text-dim); }
+.move-progress { align-items: center; animation: rl-fade-in var(--dur-enter) var(--ease-out-strong); }
+.move-progress .spinner { flex: none; color: var(--rl-text-dim); }
+.move-progress .btn-quiet { flex: none; margin-left: auto; }
+.move-steps { display: flex; flex: 0 1 auto; align-items: baseline; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; white-space: nowrap; }
+.move-steps li { flex: none; }
+.move-steps li + li::before { content: "→"; margin-right: 6px; color: var(--rl-text-faint); }
+.move-steps li[data-state="done"] + li[data-state="done"]::before { content: none; }
+.move-steps li[data-state="done"] { align-self: center; display: inline-flex; color: var(--rl-text-dim); }
+.move-steps li[data-state="now"] { color: var(--rl-text-bright); font-weight: var(--fw-label); }
+/* The steps still to come are what the row can spare: they give way, and the next one holds longest. */
+.move-steps li[data-state="next"] { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.move-steps li[data-state="next"] ~ li[data-state="next"] { flex-shrink: 4; }
+/* ── A turn's edits (EditSummary.tsx): Codex's "Edited 2 files +20 −3" card ───────────────────────
+   A card the eye rests in, so it is drawn as every card is: the curve, no ring, the fill as its
+   boundary with the card's light and lift, and its head not ruled off from its rows — the title and its two actions are chrome for the
+   card, not a section of it. The card's curve is the picker cards' rung so the rows' own corners
+   nest inside it (20 = 12 of padding + the 8 a row rounds by). */
+.edit-summary { display: flex; flex-direction: column; gap: 2px; margin: 2px 0; padding: 12px;
+  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--surface); box-shadow: var(--card-lift); }
+/* The actions wrap under the title in a narrow pane rather than pushing Review off the card's edge;
+   the title itself never breaks — "Edited / 2 files" is one phrase. */
+.edit-summary-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 30px; padding: 0 8px 6px; }
+.edit-summary-title { font-size: 14px; font-weight: var(--fw-label); color: var(--rl-text-bright); white-space: nowrap; }
+.edit-summary-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.edit-summary-undo { display: inline-flex; align-items: center; gap: 5px; }
+/* What a missing Undo, or a list cut short, is said in: quiet, and true. */
+.edit-summary-quiet { margin: 0; padding: 0 8px; font-size: 12px; color: var(--rl-text-faint); }
+.edit-summary-files { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.edit-file { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 30px; padding: 5px 8px;
+  border-radius: var(--r-ctl); corner-shape: squircle; text-align: left; font-size: 13px; color: var(--rl-text-dim); }
+button.edit-file:hover { background: var(--rl-hover); }
+/* The directory gives way first and the name never does: the name is the file, and a row cut down to
+   "web/lib/agent/chat-ru…" has lost the one part a reader came for. */
+.edit-file-path { flex: 1 1 auto; min-width: 0; display: flex; white-space: nowrap; }
+.edit-file-dir { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--rl-text-faint); }
+.edit-file-name { flex: none; color: var(--rl-text-bright); font-weight: var(--fw-title); }
+.edit-file[data-deleted] .edit-file-name { text-decoration: line-through; text-decoration-color: var(--rl-text-faint); }
+.edit-file-note { flex: none; font-size: 12px; color: var(--rl-text-faint); }
+.edit-counts { flex: none; display: inline-flex; gap: 6px; font: 12px var(--font-mono); font-variant-numeric: tabular-nums; }
+.edit-add { color: var(--rl-success); }
+.edit-del { color: var(--rl-danger); }
+.edit-summary-more { align-self: flex-start; margin: 2px 4px 0; }
+/* The closing line of a settled session. Italic, in the run label's ink, because it
+   is the one line in the transcript that is Realm talking about the session rather than anything
+   that happened in it — a register the reader should be able to tell apart without reading the
+   words, and one that matters more now it is on screen by default rather than after five minutes. */
+/* The closing line arrives when a turn settles, and the recap when the panel opens — both were hard
+   cuts. They fade in on the transcript's own rung (§6), the same entrance every block above them
+   uses, because that is what they are: one more thing the session produced. The component keys the
+   element on its own text, so a summary that CHANGES (a new turn, or the written one landing after
+   the derived one) fades the new words in rather than swapping them under the reader. */
+.msg-transcript-summary { margin: 6px 0 0; font-size: 12px; font-style: italic; line-height: 1.5;
+  color: var(--rl-text-dim); font-variant-numeric: tabular-nums;
+  animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
+.new-msgs-pill { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 12px;
+  background: var(--rl-accent-fill); color: var(--rl-accent-contrast); box-shadow: var(--rl-shadow); }
+
+/* ── The scroll track (ScrollTrack.tsx) ───────────────────────────────────
+   A tick down the log's left edge for each prompt, Codex's. It is an overlay in `.transcript-wrap`,
+   outside the scroller and its mask, and it takes no width from the column: where the pane is narrow
+   it lives in the transcript's own 24px of side padding — every resting mark ends well inside it — and
+   where the column leaves a wider margin it moves out to sit where Codex's does. Only the band of
+   ticks takes the pointer; the rest of the strip passes it through to the log.
+
+   Quiet at rest, as a mark rather than an edge: the ticks are `--mark-strong`, and only the one being
+   read is longer and in ink. Under the pointer the whole track comes up a step, the tick under it and
+   its neighbours lengthen into a lens, and that arrives at once and leaves on the hover fade. A turn
+   that changed files carries a dot after its tick, in the tick's own ink: a mark, not a colour. A
+   turn the reader SAVED is the one colour the track holds: the accent, the reader's own mark, as a
+   selection is — a step under it at rest, so it reads beside the lit tick rather than over it. */
+.scroll-track { --track-x: clamp(3px, (100cqw - var(--prompter-w)) / 2 - 40px, 14px); --tick: var(--mark-strong);
+  position: absolute; z-index: 3; left: 0; top: var(--fade-top-h); bottom: var(--fade-top-h);
+  width: calc(var(--track-x) + 13px); pointer-events: none; }
+/* A rung heavier on the light face, for the divider's reason: black on near-white loses more of
+   itself than white on near-black. On `--mark-strong` a resting tick measured 1.16:1 on the light
+   ground against 1.57:1 on the dark one (scroll-track-live.mjs); a rung heavier is 1.43:1. */
+:root[data-mode="light"] .scroll-track { --tick: var(--overlay-darken-500); }
+.track-tick { position: absolute; left: 0; width: 100%; pointer-events: auto; }
+.track-line { position: absolute; left: var(--track-x); width: 6px; height: 2px; margin-top: -1px; border-radius: var(--r-sm);
+  background: var(--tick); transition: width var(--dur-hover) ease, background-color var(--dur-hover) ease; }
+.scroll-track[data-dense] .track-line { height: 1px; margin-top: -0.5px; }
+.track-tick[data-edited] .track-line::after { content: ""; position: absolute; left: calc(100% + 1px); top: 0;
+  width: 2px; height: 100%; border-radius: var(--r-sm); background: inherit; }
+.scroll-track:is(:hover, :focus-within) .track-line { background: var(--rl-text-faint); transition-duration: 0s; }
+/* The lens. Ordered so a length only ever grows: the current tick keeps its own over the lens's
+   outermost rung, and gives way to the three inside it. */
+.track-tick[data-near="3"] .track-line { width: 8px; }
+.track-tick[data-current] .track-line { width: 9px; background: var(--rl-text-faint); }
+.scroll-track:is(:hover, :focus-within) .track-tick[data-current] .track-line { background: var(--rl-text-dim); }
+.track-tick[data-near="2"] .track-line { width: 11px; }
+.track-tick[data-near="1"] .track-line { width: 15px; }
+.scroll-track:is(:hover, :focus-within) .track-tick[data-near="0"] .track-line { width: 20px; background: var(--rl-text-bright); }
+.track-tick[data-saved] .track-line { background: color-mix(in srgb, var(--accent-ink) 70%, transparent); }
+.track-tick[data-saved][data-current] .track-line,
+.scroll-track:is(:hover, :focus-within) .track-tick[data-saved] .track-line { background: var(--accent-ink); }
+/* The ring goes round the line it lights, not round the cell — a cell is as tall as the gap to its
+   neighbours, and a ring that size would outline a stretch of the pane edge rather than a tick. */
+.track-tick:focus-visible { outline: none; }
+.track-tick:focus-visible .track-line { outline: 2px solid var(--rl-accent); outline-offset: 2px; }
+/* What a tick says: a raised card like a menu, beside the lens and centred on its tick (placed in
+   JS, which alone knows the card's height). It is the tooltip's timing and the tooltip's motion — a
+   fade with a two-pixel travel out of the track, a shorter fade back. It takes the pointer only while
+   it is up, for its bookmark, and a pointer that crosses to it from the track keeps it up. */
+.track-card { position: absolute; z-index: 1; left: calc(var(--track-x) + 30px); top: 0; width: min(300px, 100cqw - var(--track-x) - 42px);
+  display: flex; flex-direction: column; gap: 4px; padding: 10px 12px;
+  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); box-shadow: var(--shadow-raised);
+  pointer-events: none; opacity: 0; visibility: hidden; translate: -2px 0;
+  transition: opacity var(--dur-press) var(--ease-fade), visibility 0s linear var(--dur-press); }
+.track-card[data-open] { opacity: 1; visibility: visible; translate: 0 0; pointer-events: auto;
+  transition: opacity var(--dur-fast) var(--ease-out-strong), translate var(--dur-fast) var(--ease-out-strong); }
+.track-card-head { display: flex; align-items: baseline; gap: 12px; }
+/* The prompt is the user's own words, so it is the card's one line at the title weight, and it gives
+   up its width to the bookmark beside it last. */
+.track-card-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13px; line-height: 18px; font-weight: var(--fw-title); }
+/* Codex's bookmark: a glyph in the head's corner, quiet until it is pointed at or the turn is saved,
+   when the ribbon fills in the accent. Its box overhangs the head row rather than growing it. */
+.track-card-save { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: -4px -7px -4px 0;
+  border-radius: var(--r-chip); color: var(--rl-text-faint); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+.track-card-save:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+.track-card-save[aria-pressed="true"] { color: var(--accent-ink); }
+.track-card-save[aria-pressed="true"] svg * { fill: currentColor; }
+.track-card-reply { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); white-space: pre-line; overflow-wrap: anywhere; }
+.track-card-reply[hidden] { display: none; }
+.track-card-foot { margin: 2px 0 0; font-size: 12px; line-height: 16px; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
+
+/* ═══ Vendored design language — beautiful-ui (MIT) ══════════════════════════
+   Realm's skin adapts visual language from beautiful-ui (github.com/slev12397/beautiful-ui,
+   MIT © its authors). This is the one consolidated notice; theme/tokens.css carries the matching
+   note for the token foundation it vendors (app/globals.css, generic blocks + shadow-plugin).
+   Adapted sources, by workstream:
+   - W1 foundation: app/globals.css token ramps, radii, shadow stacks, base hygiene (tokens.css).
+   - W2 transcript primitives (blocks tagged "Plan 9 W2" below): ThinkingState, ApprovalCard,
+     StreamText, CodeBlock, DiffTable, ToolChips, LoadingState/Shimmer, StatusPill.
+   - W3 composer + chrome (blocks tagged "Plan 9 W3"): PromptBar/ChatComposer (composer field,
+     chips, send, menus' surface), SidebarNav (rows, actives, search, section labels), GlideMenu
+     (menu surface language), atoms Button/Chip/StatusPill.
+   Everything is rewritten onto Realm's class names and DRIVEN BY REAL SESSION STATE: every demo
+   timer (STAGES/useSequence/VARIANTS/AUTO_STEPS) is stripped; spinners, shimmers and checks key
+   off results, statuses and data attributes only. Central icons (commercial) are NOT vendored —
+   Hugeicons remain — and glimm/cuelume/dialkit are omitted per the recipe's own outs. */
+
+/* A tool call's row: [lead 16] [verb] [object — yields first] [meta] [›]. Nothing in it moves when
+   the state changes. The lead slot carries the KIND of act at rest (the file's own mark for a read or
+   an edit) and the state in its place while the state is the news; the verb is a plain word for the
+   act ("Run", "Edit"), bounded; the object is what it was done to, set as what it is — a path in its
+   three parts, a command in mono, a query or a description as prose — and is the one item of
+   unbounded length, so it gives way first; the meta is reserved and says the state in a word. */
+/* Every row a run can hold — its head, a call, a sub-agent's line, a wait, a message to a teammate —
+   stands on ONE edge with ONE lead column, inside the group or out of it. Each row's fill starts
+   `--tool-gutter` in, which leaves the open run's rail room to stand left of every fill rather than
+   through one; the lead slot sits `--tool-inset` inside the fill, the same 8 the 32px row leaves above
+   and below a 16px slot, so a lit row holds its glyph evenly on all four sides; the head's words start
+   on that column. `styles.test.ts` keeps every row kind on these three numbers. */
+:root { --tool-gutter: 4px; --tool-inset: 8px; --tool-lead: 16px; }
+.tool-card { margin-left: var(--tool-gutter); border-radius: var(--r-ctl); corner-shape: squircle; font-size: 12px; }
+.tool-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px var(--tool-inset); border-radius: var(--r-ctl); corner-shape: squircle; text-align: left; color: var(--ink); }
+.tool-row:hover { background: var(--rl-hover); }
+/* Open, the card is not a box: the row keeps its hover fill to say which call the body under it
+   belongs to, and the body hangs under the verb column on the transcript's own ground. */
+.tool-card[data-open] > .tool-row { background: var(--rl-hover); }
+.tool-chevron { color: var(--rl-text-faint); transition: transform var(--dur-base) var(--ease-in-out-strong); flex: none; margin-left: auto; }
+/* Direct children throughout: a card now contains its sub-agent's cards, and a descendant selector
+   would have opening the parent rotate every chevron and unfold every body beneath it. */
+.tool-card[data-open] > .tool-row > .tool-chevron, .tool-group[data-open] > .tool-group-row > .tool-chevron { transform: rotate(90deg); }
+.tool-name { font-size: 13px; font-weight: var(--fw-label); flex: none; white-space: nowrap; }
+/* The verb is short by construction, but an MCP tool's own name is not: bounded, so a long one can
+   never take the object's width the way the raw `mcp__…` name used to. */
+.tool-row > .tool-name { min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.tool-object { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 6px; overflow: hidden; white-space: nowrap; }
+/* Who answered an MCP call, before what it was asked — the server reads as a name, not a chip. What
+   it was asked is the unbounded part and gives way first; the server keeps its width until that is
+   gone, then ends in an ellipsis rather than a glyph cut in half ("Reali" in a 280px pane). */
+.tool-server { flex: 0 0.001 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: var(--ink-3); }
+.tool-server:not(:last-child)::after { content: " ·"; }
+/* A read's or an edit's object (ToolCard's `ToolFile`): the directory dimmed and the name bright —
+   the edit card's own row, so the call and the turn's summary name a file one way. The directory
+   gives way first; the name and any "and 2 more" keep their width. */
+.tool-file { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.tool-file-path { min-width: 0; display: flex; white-space: nowrap; }
+.tool-file-dir { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--rl-text-faint); }
+.tool-file-name { flex: none; color: var(--rl-text-bright); font-weight: var(--fw-title); }
+.tool-file-more { flex: none; font-size: 12px; color: var(--rl-text-faint); }
+/* Measured counts (editStat): green adds, red deletes, mono tabular — BUI's `+74 −41`. */
+.tool-stat { flex: none; display: inline-flex; gap: 4px; font: 11px var(--font-mono); font-variant-numeric: tabular-nums; }
+.tool-stat-add { color: var(--green); }
+.tool-stat-del { color: var(--red); }
+
+/* §6 disclosure expand: height animates via grid-template-rows 0fr→1fr over 200ms — the one rung
+   for a box changing SIZE, and the one technique that works when the content's height is unknowable
+   in advance. `.tool-body-clip` is the overflow container the 0fr row needs to clip against; the
+   tool row's content also fades in at 120ms behind it. The sidebar's archived shelf shares this
+   rule rather than reaching for max-height, which would have to guess a number and would ease
+   against a height the list does not have.
+   The tool card's half addresses DIRECT children: a card now contains its sub-agent's cards, and a
+   descendant selector would have opening the parent unfold every body beneath it. */
+.tool-body-wrap, .sched-runs-wrap, .subagent-view-result-wrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--dur-base) var(--ease-in-out-strong); }
+.tool-card[data-open] > .tool-body-wrap, .sched-runs-wrap[data-open], .subagent-view-result-wrap[data-open] { grid-template-rows: 1fr; }
+.tool-body-clip, .sched-runs-clip, .subagent-view-result-clip { overflow: hidden; min-height: 0; }
+.tool-card[data-open] > .tool-body-wrap .tool-body { opacity: 1; }
+
+/* Grouped runs (§2.8/§5) wear BUI ThinkingState's header + trace (Plan 9 W2): the head is
+   `Worked for <duration>` at 13/500 — shimmering while the run is live — then the run's work in quiet
+   ink ("6 reads · 2 edits +31 −4"), or the call in flight while live, and any failures last, reserved
+   so no width can cut them. The opened trace hangs off a solid 1px rail. */
+.tool-group { border-radius: var(--r-ctl); font-size: 12px; }
+.tool-group-row { display: flex; align-items: center; gap: 4px; width: fit-content; max-width: calc(100% - var(--tool-gutter)); margin-left: var(--tool-gutter); padding: 5px var(--tool-inset); border-radius: var(--r-ctl); corner-shape: squircle; text-align: left; font-size: 13px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+.tool-group-row:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+.tool-group-summary { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The work yields a PART at a time, from the right, never a character: an ellipsis on the whole run
+   cut "+7 −3" to "+7 -…" beside a "1 failed" that kept its width, and a count cut mid-number is a
+   different count. Each part is one unit on a single line the height of one line; a part that does
+   not fit wraps onto a second line the box does not show, and the title still says the whole run.
+   Only the FIRST part may ellipsize — it is all the row has to say when even it does not fit, as is
+   the call in flight while the run works. */
+.tool-group-work { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; height: 18px; line-height: 18px; overflow: hidden;
+  font-weight: var(--fw-label); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.tool-group-work > span { flex: none; white-space: pre; }
+.tool-group-work > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tool-group-work .tool-stat-add, .tool-group-work .tool-stat-del { font: 11px var(--font-mono); }
+.tool-group-failed { flex: none; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-weight: var(--fw-label); color: var(--rl-danger); }
+.tool-group-failed-dot { color: var(--ink-3); }
+/* The head's parts are one sentence, so the gap beside each "·" is a word space, as it is inside the
+   work; only the chevron stands off it. */
+.tool-group-row > .tool-chevron { margin-left: 4px; }
+/* BUI Shimmer, verbatim gradient/animation (atoms/Shimmer.tsx; keyframes live in tokens.css).
+   Driven by data-working — the group's own unsettled steps — never by a demo clock.
+   Three sweeps, then the words rest in the quiet ink. A sweep moves `background-position`, which no
+   compositor can take, so for as long as it ran the window laid out and painted every vsync — 41% of
+   the CPU with nothing else moving, against 8% at rest (the 2026-10-12 power audit). The sweep is what says a thing
+   just started working; the words and the status dot keep saying it after. Each start sweeps again:
+   a label that is drawn anew (the next step, the next "Thinking…") starts its own three. `forwards`
+   holds the last frame, where the bright band has left the box — without it the box would fall back
+   to position 0, which leaves the band's edge lit on the right of the words. */
+.shimmer-text, .tool-group[data-working] .tool-group-summary, .composer-thinking span {
+  background-image: linear-gradient(90deg, var(--ink-3) 35%, var(--ink) 50%, var(--ink-3) 65%);
+  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shimmer-text 1.4s linear 3 forwards; }
+/* The rail stands in the gutter, a pixel in from the group's edge, so a lit step's fill starts just
+   clear of it and the step's glyph keeps the column a free row's does. */
+.tool-group-steps { position: relative; display: flex; flex-direction: column; gap: 1px; }
+.tool-group-steps::before { content: ""; position: absolute; inset: 0 auto 0 1px; width: var(--hairline-w); background: var(--line); }
+/* A sub-agent's ledger hangs off the Task call that spawned it, with its head's words under the tool
+   NAME rather than under the status glyph, so the rail reads as belonging to that row. */
+.tool-group[data-subagent] { margin-left: calc(var(--tool-inset) + var(--tool-lead) - var(--tool-gutter)); }
+/* The object as text: prose by default, mono only where it IS code (a command, a glob). No fill and no
+   ring — a column of ringed chips down a ledger reads as outlines, not as a list. */
+.tool-summary { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ink-2); }
+.tool-summary[data-form="code"] { font: 12px var(--font-mono); }
+.tool-where { color: var(--ink-3); }
+.tool-status { display: grid; place-items: center; width: var(--tool-lead); height: var(--tool-lead); color: var(--ink-3); flex: none; }
+.tool-status > span { display: grid; place-items: center; }
+.tool-status::after { grid-area: 1 / 1; }
+.tool-card[data-state="error"] > .tool-row .tool-status { color: var(--rl-danger); }
+.tool-card[data-state="waiting"] > .tool-row .tool-status { color: var(--rl-warning); }
+.tool-card[data-state="running"] > .tool-row .tool-status { color: var(--ink-2); } /* nothing running-related uses accent */
+/* The state in a word beside the glyph, so it never rests on colour or shape alone. Reserved: it
+   keeps its width while the object gives way. */
+.tool-meta { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; animation: rl-fade-in var(--dur-fast) ease; }
+/* A state word is read, not skipped: "Stopped" and a running call's time take the secondary ink, which
+   clears 4.5:1 on both faces where the tertiary measured 3.35:1 on dark. */
+.tool-meta[data-tone="quiet"] { color: var(--ink-2); }
+.tool-meta[data-tone="warning"] { color: var(--rl-warning); }
+.tool-meta[data-tone="danger"] { color: var(--rl-danger); }
+/* Why a call failed, under its row and outside the expander, set from the verb column. */
+.tool-reason { padding: 0 var(--tool-inset) 4px calc(var(--tool-inset) + var(--tool-lead) + 8px); font-size: 12px; line-height: 16px; color: var(--ink-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: rl-fade-in var(--dur-fast) ease; }
+/* Under the verb column (the row's inset, its lead and its gap), with no rule and no fill of its own:
+   the panels inside are the surfaces. */
+.tool-body { padding: 6px 0 10px calc(var(--tool-inset) + var(--tool-lead) + 8px); display: flex; flex-direction: column; gap: 8px;
+  opacity: 0; transition: opacity var(--dur-press) ease; }
+/* One panel per call: the panel a fenced block is — the signature curve on the card rung, a fill and
+   no ring, a head of what it shows and how to copy it, unruled from the body. */
+.tool-panel { display: flex; flex-direction: column; min-width: 0; border-radius: var(--r-squircle-card); corner-shape: squircle;
+  background: var(--rl-frame); overflow: hidden; padding-bottom: 6px; }
+.tool-panel[data-tone="terminal"] { background: var(--rl-terminal-bg); }
+.tool-panel-head { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 10px 0 14px; min-width: 0; }
+.tool-panel-label { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; white-space: nowrap; font-size: 12px; color: var(--ink-2); }
+.tool-panel-label > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tool-panel-acts { flex: none; display: flex; align-items: center; gap: 2px; }
+.tool-panel-cwd { font: 11px var(--font-mono); color: var(--ink-3); }
+.tool-panel-exit { flex: none; font: 11px var(--font-mono); color: var(--ink-3); }
+.tool-panel-exit[data-bad] { color: var(--rl-danger); }
+.tool-panel-path { display: flex; font: 12px var(--font-mono); color: var(--ink-2); }
+.tool-panel-note { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.tool-panel-label > .tool-panel-note:not(:first-child) { flex: none; }
+.tool-panel-query { color: var(--ink); }
+.tool-panel-host { flex: none; font-weight: var(--fw-title); color: var(--ink); }
+.tool-panel-prompt { padding: 0 14px 6px; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.tool-panel-subhead { padding-top: 6px; }
+.tool-panel-copy { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px; border-radius: var(--r-chip);
+  font-size: 12px; color: var(--ink-3); }
+.tool-panel-copy:hover { background: var(--rl-hover); color: var(--ink); }
+.tool-panel-copy .swap-on { color: var(--rl-success); }
+/* Inside a panel the drawn pieces give up their own fill: the panel is the surface. */
+.tool-panel .cmd-line { padding: 2px 14px 6px; }
+.tool-panel .term-out { padding: 0 14px 6px; border-radius: 0; background: none; }
+.tool-panel .code-block { border-radius: 0; background: none; }
+.tool-panel .code-gutter { background: none; }
+.tool-panel .matches { padding: 0 6px; }
+.tool-panel .match-file { background: none; }
+.tool-panel .match-file:has(.match-row) .match-path { border-bottom: none; }
+.tool-panel .tool-expand { margin: 2px 0 0 14px; }
+.tool-panel-text { margin: 0; padding: 0 14px 6px; font: 12px/1.6 var(--font-mono); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: 320px; overflow: auto; --fade-h: 24px; --fade-top-h: 16px; }
+.tool-panel-text[data-form="prose"] { font: 13px/1.55 var(--font-ui); }
+/* The wells' shared rule (`.tool-body pre`) outranks a panel's own classes; inside a panel the panel
+   is the surface, and a code body keeps its gutter's line height or the two drift out of register. */
+.tool-panel .tool-panel-text { padding: 0 14px 6px; border-radius: 0; background: none; max-height: 320px; }
+.tool-body .code-body { padding: 8px 10px; border-radius: 0; background: none; max-height: none; font: 12px/1.65 var(--font-mono); }
+.tool-panel-text[data-error] { color: var(--rl-danger); }
+/* An edit's panel is its diff, so the diff takes the panel's grammar here: the card-rung curve and
+   fill with no ring, and a head that is chrome for the panel rather than a section ruled off it.
+   The foot keeps clear of the curve, so a changed last line never squares a painted corner. */
+.tool-body .fd-file { border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--rl-frame); box-shadow: none; padding-bottom: 8px; }
+.tool-body .fd-head { min-height: 32px; padding: 4px 10px 0 14px; border-bottom: none; }
+/* An MCP call's arguments: the key in quiet ink, the value as what it is. */
+.tool-args { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 2px 14px; margin: 0; padding: 0 14px 6px; }
+.tool-arg { display: contents; }
+.tool-arg dt { font-size: 12px; line-height: 18px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-arg dd { margin: 0; min-width: 0; font-size: 12px; line-height: 18px; color: var(--ink); overflow-wrap: anywhere; white-space: pre-wrap; }
+.tool-arg dd[data-form="code"], .tool-arg dd[data-form="json"] { font-family: var(--font-mono); }
+/* The exact payloads, behind one quiet word under the panel. The word stands on the panel's content
+   column (14px in, as its command, output and "Show all" do), not on the panel's edge, where it read
+   as a second verb under the row's. Its 6px of hover padding is taken out of that 14. */
+.tool-raw { display: flex; flex-direction: column; gap: 8px; }
+.tool-raw-toggle { align-self: flex-start; padding: 2px 6px; margin-left: 8px; border-radius: var(--r-chip); font-size: 12px; color: var(--ink-3); }
+.tool-raw-toggle:hover { background: var(--rl-hover); color: var(--ink); }
+.tool-section { display: flex; flex-direction: column; }
+/* Copy ✓ rides §6's icon swap (the shared rule down in the motion block); the tick's colour is the
+   only part of it that belongs to this button. */
+.tool-copy .copied-icon { color: var(--rl-success); }
+.tool-label { display: flex; align-items: center; font-size: 12px; color: var(--rl-text-dim); margin-bottom: 4px; }
+.tool-copy { margin-left: auto; display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--r-chip); color: var(--rl-text-dim); }
+.tool-copy:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+.tool-expand { align-self: flex-start; margin-top: 4px; font-size: 11px; color: var(--rl-text-dim); padding: 2px 6px; border-radius: var(--r-chip); background: var(--rl-raised); }
+.tool-expand:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
+.tool-well, .tool-body pre, .permission-details pre { margin: 0; padding: 8px 10px; border-radius: var(--r-chip); background: var(--rl-frame); font: 12px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto;
+  --fade-h: 24px; --fade-top-h: 16px; }
+.tool-body pre[data-error] { color: var(--rl-danger); }
+
+/* ── A view an MCP server drew (MCP Apps, panes/app-view/AppView.tsx) ──────────
+   The server's drawing, framed. Realm's ground goes round it and the frame is inset in it — the
+   machine screen's rule for content that paints itself — so the curve belongs to the ground and the
+   frame keeps its own square edge, clear of it. The ground is the surface a fenced block stands on and
+   wears the same signature corner, with no ring: where the curve goes the ring comes off. A view that
+   asked for no border (`prefersBorder: false`) stands on the column with no ground at all. */
+.app-view { margin: 4px 0 8px; padding: 0 8px 8px; border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--surface); }
+.app-view[data-border="none"] { background: none; padding-left: 0; padding-right: 0; }
+.app-view-head { display: flex; align-items: center; gap: 6px; min-height: 36px; padding-left: 6px; color: var(--ink-2); font-size: 12px; }
+.app-view-mark { flex: none; color: var(--ink-3); }
+.app-view-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-label); }
+.app-view-where { color: var(--ink-3); white-space: nowrap; }
+.app-view-actions { margin-left: auto; display: flex; gap: 2px; }
+/* No colour of its own: a view that paints nothing shows the ground it was laid on. */
+.app-view-frame { display: block; width: 100%; border: 0; background: transparent; }
+.app-view-loading { display: grid; place-items: center; color: var(--ink-3); font-size: 12px; }
+.app-view[data-elsewhere] { padding-bottom: 0; }
+.app-view[data-state="unavailable"] { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; }
+.app-view-note { margin: 0; flex: 1; min-width: 0; color: var(--ink-2); font-size: 12px; }
+/* As a tab, the whole pane — detached from its edges at the sidebar's inset, as the machine screen is,
+   so the view reads as something set on the page rather than as the page. */
+.app-view-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.app-view[data-mode="tab"] { flex: 1; display: flex; flex-direction: column; min-height: 0; margin: var(--sidebar-inset); padding: 12px;
+  border-radius: var(--r-squircle-screen); corner-shape: squircle; }
+.app-view[data-mode="tab"] .app-view-frame { flex: 1; min-height: 0; }
+.app-view[data-mode="tab"] .app-view-loading { flex: 1; }
+/* What a view asked to do, held for the user (ViewRequestCard.tsx). The request card's shell — a
+   raised surface with the lift every card that waits on an answer wears — set under the frame and
+   outside it, where nothing the view draws can reach. */
+.app-view-request { margin-top: 8px; padding: 14px; border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--rl-raised); box-shadow: var(--card-lift);
+  display: flex; flex-direction: column; gap: 8px; }
+.app-view-request-title { margin: 0; color: var(--ink); font-size: 14px; line-height: 20px; font-weight: var(--fw-label); }
+.app-view-request-note { margin: 0; color: var(--ink-2); font-size: 12px; }
+.app-view-request-well { margin: 0; padding: 8px 10px; border-radius: var(--r-chip); background: var(--rl-frame); font: 12px var(--font-mono);
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; color: var(--ink-2); --fade-h: 24px; --fade-top-h: 16px; }
+/* A message is read as prose: the words the agent would be handed, whole. */
+.app-view-request-quote { margin: 0; padding: 8px 10px; border-radius: var(--r-chip); background: var(--rl-frame); font-size: 13px; line-height: 18px;
+  white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.app-view-request-link { margin: 0; font: 12px var(--font-mono); color: var(--ink-2); overflow-wrap: anywhere; }
+/* The card's mono runs give up the app's tracking, for the reason the list at the top of this file
+   gives: Chromium drops a monospace face's ligatures on any tracked run. */
+.app-view-request-well, .app-view-request-link { letter-spacing: normal; }
+.app-view-request-host { color: var(--rl-text-bright); font-weight: var(--fw-title); }
+.app-view-request-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ── Inline UI in the transcript (Plan 24 W1) ──────────────────────────────────
+   A tool card's body used to be two `<pre>`s: `JSON.stringify(input, null, 2)` and the raw result
+   text. Everything below replaces those with the thing the payload actually IS — a diff, a plan, a
+   terminal, a file, a list of matches — using the same materials the rest of the app is built from
+   (the surface ladder, the hairline ring, the mono face, the add/del tints §2.4 already allows).
+
+   Two rules the whole section keeps:
+   - Colour stays a condiment. The only hues here are DIFF STATE (add/del) and SYNTAX, both of which
+     §2.4 already names as places colour carries meaning. Nothing is coloured for decoration.
+   - Every one of these renders inside the 680px transcript column, so nothing may set a width that
+     the column cannot give it: the code surfaces scroll sideways inside their own box instead. */
+
+/* Syntax colours (highlight.js token classes; rich/highlight.ts emits them). One muted, six-hue
+   ramp shared by fenced code, file previews and the composer's code chips — deliberately quieter
+   than an editor theme, because a transcript is prose with code in it rather than an editor. */
+/* Every colour here is a `--syn-*` role, not a palette token: a code theme is half of what makes
+   Monokai Monokai, so the mapping has to be somewhere a theme can repaint in seven values rather
+   than thirty. tokens.css defines the roles against the ramps these rules used to name inline, so
+   the default palette highlights exactly as before. */
+.hljs { color: var(--syn-fg); }
+.hljs-comment, .hljs-quote { color: var(--syn-comment); font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-doctag, .hljs-name { color: var(--syn-keyword); }
+.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attribute, .hljs-meta .hljs-string { color: var(--syn-string); }
+.hljs-number, .hljs-symbol, .hljs-bullet, .hljs-link, .hljs-template-variable, .hljs-variable { color: var(--syn-number); }
+.hljs-title, .hljs-section, .hljs-title.class_, .hljs-title.function_, .hljs-selector-id { color: var(--syn-title); font-weight: var(--fw-title); }
+.hljs-type, .hljs-built_in, .hljs-class .hljs-title, .hljs-params { color: var(--syn-type); }
+.hljs-attr, .hljs-selector-attr, .hljs-selector-class, .hljs-property { color: var(--syn-attr); }
+.hljs-meta, .hljs-comment .hljs-doctag { color: var(--syn-meta); }
+.hljs-deletion { color: var(--syn-deleted); }
+.hljs-emphasis { font-style: italic; } .hljs-strong { font-weight: var(--fw-strong); }
+
+/* A file, with a line-number rail (rich/ToolViews.tsx CodeBlock). The rail is its own column and
+   neither column wraps, so the numbers stay in register while the code scrolls under them. */
+.code-block { display: flex; align-items: stretch; background: var(--rl-frame); border-radius: var(--r-chip); overflow: hidden; max-height: 420px; overflow-y: auto;
+  --fade-h: 24px; --fade-top-h: 16px; }
+.code-gutter { flex: none; padding: 8px 8px 8px 10px; text-align: right; white-space: pre; user-select: none;
+  font: 12px/1.65 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--rl-text-faint);
+  background: var(--inset); position: sticky; left: 0; }
+.code-body { flex: 1; min-width: 0; margin: 0; padding: 8px 10px; overflow-x: auto; font: 12px/1.65 var(--font-mono); white-space: pre; }
+.code-body code { background: none; padding: 0; font: inherit; }
+
+/* ── File diff (AICSS "File Diff") ────────────────────────────────────────────
+   Its own `fd-` namespace rather than the diff PANE's `.diff-*`: the two draw the same thing but
+   have different jobs — the pane owns staging, history and file actions across a full-height list,
+   this one is a read-only card that has to fit the transcript column. They are kept looking alike
+   by sharing the tint tokens and the 12.5/1.65 mono line, not by sharing selectors, so a change to
+   the pane's chrome can never silently restyle a message from three weeks ago. */
+.fd-view { display: flex; flex-direction: column; gap: 8px; }
+.fd-file { border-radius: var(--r-ctl); background: var(--surface); box-shadow: var(--shadow-hairline); overflow: hidden; }
+.fd-head { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px 0 10px; border-bottom: var(--hairline-w) solid var(--line); }
+/* Path chips (PathLabel): the directory gives way, the file name never does. */
+.fd-path { flex: 1; min-width: 0; display: flex; font: 12px var(--font-mono); color: var(--rl-text-dim); }
+.path-dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-text-faint); }
+.path-base { flex: none; color: var(--rl-text-bright); }
+.fd-stat { flex: none; display: flex; align-items: center; gap: 6px; font: 11px var(--font-mono); font-variant-numeric: tabular-nums; }
+.fd-add { color: var(--rl-success); } .fd-del { color: var(--rl-danger); }
+/* Five cells, filled in proportion (statCells). Read before the numbers are. */
+.fd-bar { display: flex; gap: 1.5px; }
+.fd-bar i { width: 5px; height: 5px; border-radius: 1px; background: var(--mark-strong); }
+.fd-bar i[data-fill="add"] { background: var(--green); } .fd-bar i[data-fill="del"] { background: var(--red); }
+.fd-body { overflow-x: auto; padding: 4px 0; }
+/* Grid, not flex: every line's two gutters and sign share one column ruler, so the code edge stays
+   straight from the first hunk to the last however wide the numbers get. */
+.fd-line { display: grid; grid-template-columns: 0 0 14px 1fr; align-items: baseline;
+  font: 12px/1.65 var(--font-mono); white-space: pre; position: relative; }
+.fd-body[data-numbered] .fd-line { grid-template-columns: 38px 38px 14px 1fr; }
+.fd-no { padding-right: 8px; text-align: right; overflow: hidden; user-select: none;
+  font-size: 11px; font-variant-numeric: tabular-nums; color: var(--rl-text-faint); }
+.fd-sign { text-align: center; user-select: none; color: var(--rl-text-faint); }
+.fd-text { min-width: 0; padding-right: 10px; color: var(--ink-2); }
+/* §2.4's diff tints, with the 3px state bar the diff pane uses — the same colour language on both
+   surfaces, so a change looks the same wherever the reader meets it. */
+.fd-line[data-kind="add"] { background: var(--green-tint); }
+.fd-line[data-kind="del"] { background: var(--red-tint); }
+.fd-line[data-kind="add"]::before, .fd-line[data-kind="del"]::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; }
+.fd-line[data-kind="add"]::before { background: var(--green); }
+.fd-line[data-kind="del"]::before { background: var(--red); }
+.fd-line[data-kind="add"] .fd-no, .fd-line[data-kind="add"] .fd-sign { color: var(--green); }
+.fd-line[data-kind="del"] .fd-no, .fd-line[data-kind="del"] .fd-sign { color: var(--red); }
+/* The span inside a line that actually changed. A stronger wash of the row's own tint, never a new
+   hue: it has to read as "this part of this change", not as a third state. */
+.fd-mark { background: color-mix(in srgb, var(--green) 26%, transparent); color: inherit; border-radius: 2px; }
+.fd-line[data-kind="del"] .fd-mark { background: color-mix(in srgb, var(--red) 26%, transparent); }
+/* The elision rail between hunks. A line of its own so the reader can see that something was
+   skipped and how much — a diff that silently jumps is a diff you cannot trust. */
+.fd-skip { display: flex; align-items: center; gap: 8px; padding: 3px 10px; font-size: 11px; color: var(--rl-text-faint); background: var(--inset); }
+.fd-skip::before, .fd-skip::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.fd-note { padding: 6px 10px; font-size: 12px; color: var(--rl-text-faint); }
+
+/* ── Command + its output ─────────────────────────────────────────────────── */
+.cmd { border-radius: var(--r-chip); background: var(--rl-frame); overflow: hidden; }
+.cmd-line { display: flex; gap: 8px; padding: 8px 10px; font: 12px/1.6 var(--font-mono); }
+/* Outside the selectable text on purpose: a copied command must not arrive with a shell prompt on it. */
+.cmd-prompt { flex: none; user-select: none; color: var(--rl-success); }
+.cmd-line code { min-width: 0; background: none; padding: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.cmd-meta { display: flex; gap: 8px; padding: 0 10px 7px 28px; font-size: 11px; color: var(--rl-text-faint); }
+.cmd-cwd { font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-out { margin: 0; padding: 8px 10px; border-radius: var(--r-chip); background: var(--rl-terminal-bg); color: var(--ink-2);
+  font: 12px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; --fade-h: 24px; --fade-top-h: 16px; }
+/* Shown only where the payload carried a code (Codex's `[exit N]`); §3 status-pill treatment. */
+.term-exit { display: inline-block; margin-top: 6px; padding: 2px 7px; border-radius: var(--r-chip);
+  font: 11px var(--font-mono); color: var(--rl-success); background: var(--green-tint); }
+.term-exit[data-bad] { color: var(--rl-danger); background: var(--red-tint); }
+
+/* ── The agent's plan (AICSS "To-do List") ────────────────────────────────── */
+.todo { display: flex; flex-direction: column; gap: 7px; }
+.todo-head { display: flex; align-items: baseline; gap: 8px; font-size: 12px; }
+.todo-count { flex: none; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
+.todo-active { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todo-track { height: 3px; border-radius: 2px; background: var(--mark); overflow: hidden; }
+/* The one bar in the app that fills with the accent: it is progress, not state — §3 reserves colour
+   for state, and reserves the accent for "the thing that is happening". */
+.todo-fill { height: 100%; border-radius: 2px; background: var(--rl-accent); transition: width var(--dur-slow) var(--ease-out-strong); }
+.todo-list { display: flex; flex-direction: column; gap: 3px; margin: 2px 0 0; padding: 0; list-style: none; }
+.todo-list li { display: flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 1.5; color: var(--rl-text-dim); }
+.todo-dot { flex: none; display: grid; place-items: center; width: 13px; height: 13px; border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--mark-strong); color: var(--rl-accent-contrast); transform: translateY(2px); }
+.todo-list li[data-status="in_progress"] { color: var(--rl-text-bright); }
+.todo-list li[data-status="in_progress"] .todo-dot { box-shadow: inset 0 0 0 1.5px var(--rl-accent); background:
+  radial-gradient(circle, var(--rl-accent) 0 3.5px, transparent 3.5px); }
+.todo-list li[data-status="completed"] { color: var(--rl-text-faint); }
+/* Struck through, not hidden: the plan's history is the point — what the agent decided to do and in
+   what order — and a list that deletes its finished items reads as a list that changed its mind. */
+/* The strike is the state, so it is the text's own ink: at a mark's 8% it vanished on the light face
+   and "done" was said by colour alone. A pending dot is a mark, not an edge (design.md §Surfaces), so
+   softening the edges never takes the "to do" off a list. */
+.todo-list li[data-status="completed"] .todo-text { text-decoration: line-through; text-decoration-color: currentColor; }
+.todo-list li[data-status="completed"] .todo-dot { box-shadow: none; background: var(--rl-success); }
+
+/* ── Search results (Grep / Glob) ─────────────────────────────────────────── */
+.matches { display: flex; flex-direction: column; gap: 6px; }
+.matches-note { font-size: 11px; color: var(--rl-text-faint); }
+.match-file { border-radius: var(--r-chip); background: var(--rl-frame); overflow: hidden; }
+.match-path { display: flex; padding: 5px 9px; font: 12px var(--font-mono); color: var(--rl-text-dim); }
+.match-file:has(.match-row) .match-path { border-bottom: var(--hairline-w) solid var(--line); color: var(--rl-text-bright); }
+.match-row { display: grid; grid-template-columns: 44px 1fr; gap: 8px; padding: 1px 9px; font: 12px/1.6 var(--font-mono); }
+.match-no { text-align: right; user-select: none; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--rl-text-faint); }
+.match-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; color: var(--ink-2); }
+
+/* ── A web request the agent is making ────────────────────────────────────── */
+.req { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border-radius: var(--r-chip); background: var(--rl-frame); }
+.req-head { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--rl-text-faint); }
+/* The host, pulled out and given weight: on a permission card it is the whole question. */
+.req-host { flex: none; padding: 1px 6px; border-radius: var(--r-chip); font-size: 11px; font-weight: var(--fw-title);
+  color: var(--rl-text-bright); background: var(--field); box-shadow: var(--shadow-hairline); }
+.req-target { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--font-mono); color: var(--rl-text-dim); }
+.req-prompt { font-size: 12px; line-height: 1.5; color: var(--rl-text-dim); }
+
+/* ── Files an agent is about to upload ────────────────────────────────────── */
+/* The list is the question, so it is set at reading size rather than as metadata. A file from
+   outside the space folder wears the accent on its path — the one line on the card the reader has
+   to actually look at — and the row keeps its name and size unchanged, because the file is not
+   suspect, its location is. */
+.upl { display: flex; flex-direction: column; gap: 7px; padding: 8px 10px; border-radius: var(--r-chip); background: var(--rl-frame); }
+.upl-files { display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.upl-file { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: baseline; }
+.upl-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ink-2); }
+.upl-size { flex: none; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--rl-text-faint); }
+.upl-path { grid-column: 1 / -1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 11px var(--font-mono); color: var(--rl-accent); }
+.upl-note { font-size: 11px; color: var(--rl-text-faint); }
+
+/* The permission card's preview of what it is about to approve. Given the card's own width and no
+   inner card of its own — it is the subject of the question, not an attachment to it. */
+.permission-preview { margin: 2px 0 2px; }
+.permission-preview .fd-file, .permission-preview .code-block { max-height: 300px; overflow: auto; --fade-h: 24px; --fade-top-h: 16px; }
+
+/* ── Markdown: callouts, task lists, tables, math ─────────────────────────── */
+/* GitHub admonitions (`> [!WARNING]`). Left rail in the state's own colour, header in the same —
+   the marker exists to say WHICH of the five it is, and a uniform grey bar throws that away.
+   The ground is the ink's tint, as code's is, and the rail runs inside the rounded box rather than
+   squaring off one side of it. Under `.md` so it outranks the plain quote it is drawn from. */
+.md .md-callout { margin: 8px 0; padding: 10px 14px 10px 16px; border-left: 0; border-radius: var(--r-panel);
+  background: var(--stripe); box-shadow: inset 2px 0 0 var(--callout-rail, var(--rl-line-strong)); color: var(--rl-text-dim); }
+.md-callout > :last-child { margin-bottom: 0; }
+.md-callout-head { margin-bottom: 3px; font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-dim); }
+.md-callout[data-kind="tip"] { --callout-rail: var(--green); } .md-callout[data-kind="tip"] .md-callout-head { color: var(--rl-success); }
+.md-callout[data-kind="warning"], .md-callout[data-kind="caution"] { --callout-rail: var(--orange); }
+.md-callout[data-kind="warning"] .md-callout-head, .md-callout[data-kind="caution"] .md-callout-head { color: var(--rl-warning); }
+.md-callout[data-kind="important"] { --callout-rail: var(--accent); } .md-callout[data-kind="important"] .md-callout-head { color: var(--rl-accent); }
+/* GFM task lists. The bullet is dropped for the checkbox — two markers on one row is one too many. */
+.md li:has(> input[type="checkbox"]) { list-style: none; margin-left: -20px; }
+.md input[type="checkbox"] { appearance: none; width: 12px; height: 12px; margin-right: 7px; border-radius: 3px; vertical-align: -1px;
+  box-shadow: inset 0 0 0 1.5px var(--rl-line-strong); }
+.md input[type="checkbox"]:checked { background: var(--rl-accent-fill) no-repeat center /8px 8px
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E");
+  box-shadow: none; }
+/* Tables (AICSS "Data Table"): rules between rows only, a quiet header, numbers right-aligned on
+   tabular figures so a column of them lines up on the decimal point. The head and every other row
+   are the ink's tint over the table's own, so the whole table follows the pane under it. */
+.md table { width: 100%; margin: 0; border-collapse: collapse; font-size: 13px; }
+.md th, .md td { border: 0; border-bottom: var(--hairline-w) solid var(--line); padding: 7px 12px; text-align: left; vertical-align: top; }
+.md thead th { position: sticky; top: 0; font-size: 12px; font-weight: var(--fw-label);
+  color: var(--rl-text-dim); background: var(--stripe); }
+.md tbody tr:nth-child(even) { background: var(--stripe); }
+.md tbody tr:last-child td { border-bottom: 0; }
+.md tbody tr:hover > td { background: var(--rl-hover); }
+/* A tint over rows scrolled up under the head would let them read through it, so only while there
+   are rows under it does the head take the pane's own canvas beneath its tint. At rest it is the
+   tint alone. */
+@container scroll-state(scrollable: top) {
+  .md thead th { background: linear-gradient(var(--stripe), var(--stripe)) var(--rl-panel); }
+}
+.md td[align="right"], .md th[align="right"] { text-align: right; font-variant-numeric: tabular-nums; }
+/* renderMarkdown wraps every table in this (A-M1): a wide one scrolls itself rather than the
+   transcript, and it is the scroll container the sticky header above sticks to. */
+/* On the card rung's curve with no ring: the tint is its boundary, as a card's fill is. */
+/* The card and the scroller are two boxes. A scroller's bars run along its own edges, so when the card
+   itself scrolled, both bars ran into its rounded corners and were cut off by them. The scroller is
+   square and starts half the curve in from the card's top and foot, which is where the clip's curve
+   ends, so neither bar can reach a corner; the rows still run the card's full width. */
+/* The two bands that inset leaves are where the corners are, so each wears the tint of the row beside
+   it: the head's above, and the last row's below when that row is striped. The head and the last
+   stripe then run on into the curve rather than stopping half the curve short of it as square boxes
+   (the owner, 11-17: "Fix the corners on the tables here"). The bands are background layers, so they
+   round with the card's own corner. */
+.md-table { margin: 6px 0 8px; padding-block: calc(var(--r-squircle-card) / 2);
+  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--stripe); overflow: hidden;
+  --md-table-head-band: linear-gradient(var(--stripe), var(--stripe)) top / 100% calc(var(--r-squircle-card) / 2) no-repeat;
+  --md-table-foot-band: none;
+  background-image: var(--md-table-head-band), var(--md-table-foot-band); }
+.md-table:has(> .md-scroll > table > tbody > tr:last-child:nth-child(even)) {
+  --md-table-foot-band: linear-gradient(var(--stripe), var(--stripe)) bottom / 100% calc(var(--r-squircle-card) / 2) no-repeat;
+}
+.md-scroll { max-height: 420px; overflow: auto; container-type: scroll-state; }
+/* KaTeX (rich/math.ts). Display math gets its own scrolling row — a wide derivation must not be the
+   thing that widens the transcript column. */
+.math-display { margin: 10px 0; padding: 2px 0; overflow-x: auto; overflow-y: hidden; }
+.md .katex { font-size: 1.05em; }
+/* TeX that would not parse, shown as the agent wrote it: a red ParseError is not something a reader
+   can act on, and the source is. */
+.math-raw { font-family: var(--font-mono); font-size: .92em; color: var(--rl-warning); }
+
+/* Plan 9 W2: the permission card wears BUI ApprovalCard's shell — a surface card (BUI cards rest;
+   the old floating overlay shadow is gone), 12px card pad, and a hairline-topped footer — drawn as
+   every card is, with no edge round it and on the painted curve ("One card", further down). The behaviour underneath is Realm's, verbatim: numbered options with kbd
+   chips, ↑↓/bare-digit keys, the Enter-on-Deny guard, Esc→deny. The amber wash stays gone; colour
+   survives as the 6px dot beside who is asking (the question card's from-line). */
+.permission-card { border-radius: var(--r-squircle-card); corner-shape: squircle; padding: 14px; background: var(--surface); box-shadow: var(--card-lift); display: flex; flex-direction: column; gap: 8px; }
+.permission-from { flex: none; }
+.permission-head { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: var(--fw-label); color: var(--ink); }
+.permission-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--rl-warning); flex: none; animation: rl-pulse 0.9s ease-in-out infinite; }
+.permission-tool { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.permission-tool code { font: 12px var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-text-dim); }
+.permission-details summary { font-size: 11px; color: var(--rl-text-dim); }
+.permission-details pre { margin-top: 6px; }
+
+/* Numbered options: kbd chip, label, shortcut hint; the selected row is an --rl-active pill (§2.7 —
+   selected is a fill, never an outline). Focus and selection are kept in step by the component. */
+.permission-options { display: flex; flex-direction: column; gap: 1px; }
+/* Option rows on ApprovalCard's opaque-fill hover ladder: --hover under the pointer, --hover-2 for
+   the selected pill (both are BUI surface-ground fills — the card is opaque --surface now). */
+.permission-option { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: var(--r-ctl); corner-shape: squircle;
+  text-align: left; font-size: 13px; color: var(--ink-2); }
+/* Hover and selection are the same shape, one step apart — a fill, never an outline.
+   Selection used to add a ring, so moving the pointer over a row made it grow a border the row
+   below did not have; two rows in the same list disagreeing about whether they have an edge is the
+   thing that reads as broken. */
+.permission-option:hover { background: var(--hover); color: var(--ink); }
+.permission-option[data-selected] { background: var(--hover-2); color: var(--ink); font-weight: var(--fw-label); box-shadow: none; }
+/* The pointer wins over the keyboard's cursor while it is down: two highlighted rows is one too
+   many, and the one under the hand is the one about to be chosen. */
+.permission-option[data-selected]:hover { background: var(--hover-2); }
+.permission-option[data-decision="deny"][data-selected] { color: var(--rl-danger); }
+.permission-option-label { flex: 1; min-width: 0; }
+/* The number and the chord are key chips (the `.menu-kbd` skin). The number holds a square-ish box so
+   1, 2 and 3 sit on one column; the chord ends the row, after the label takes the slack, so the three
+   chips share a right edge. On the selected row the chip steps back to the card's own surface: the
+   row's fill is the chip's, and a chip the colour of the ground under it is no chip. */
+.permission-num { flex: none; min-width: 18px; text-align: center; }
+.permission-option-kbd { flex: none; font-variant-numeric: tabular-nums; }
+.permission-option[data-selected] :is(.permission-num, .permission-option-kbd) { background: var(--surface); }
+.permission-option[data-selected] .permission-num { color: var(--ink); }
+
+/* Footer (ApprovalCard's primitive-card-footer): hairline-topped, bleeding to the card edge —
+   navigation hints left, accent Submit pill right. */
+.permission-footer { display: flex; align-items: center; gap: 10px; margin: 4px -14px -14px; padding: 8px 14px; border-top: var(--hairline-w) solid var(--line); }
+.permission-hints { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--rl-text-faint); }
+.permission-hints kbd { margin-right: 3px; }
+.permission-submit { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-weight: var(--fw-label); }
+.permission-submit kbd { opacity: .7; }
+
+/* AskUserQuestion (QuestionCard): the same card shell as a permission, but read as a QUESTION — the
+   question itself is the heading rather than "Allow <Tool>?", and the options are the agent's own
+   labels rather than Allow/Deny. Rows are taller than a permission's because each may carry a
+   description line, and they separate themselves the way .permission-options' do — a hover fill on a
+   rounded row, with a hairline between them as well saying the same thing twice. */
+.question-card { border-radius: var(--r-squircle-card); corner-shape: squircle; padding: 16px; background: var(--surface); box-shadow: var(--card-lift);
+  display: flex; flex-direction: column; gap: 10px; container: question-card / inline-size; }
+.question-head { display: flex; align-items: flex-start; gap: 10px; }
+.question-title { flex: 1; min-width: 0; margin: 0; font-size: 15px; font-weight: var(--fw-label); line-height: 1.4; color: var(--ink); text-wrap: balance; }
+.question-pager { display: flex; align-items: center; gap: 2px; flex: none; font-size: 11px; color: var(--rl-text-faint); }
+.question-pager .icon-btn:disabled { opacity: .35; }
+.question-close { flex: none; }
+
+.question-options { display: flex; flex-direction: column; gap: 1px; }
+.question-option { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 8px; border-radius: var(--r-ctl); corner-shape: squircle;
+  text-align: left; font-size: 13px; color: var(--ink-2); }
+.question-option:hover { background: var(--hover); color: var(--ink); }
+.question-option[data-selected] { background: var(--hover-2); color: var(--ink); }
+.question-option[data-picked] { color: var(--ink); }
+.question-option-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.question-option-label { font-weight: var(--fw-medium); }
+.question-option[data-selected] .question-option-label { font-weight: var(--fw-label); }
+/* The description is the trade-off text — it has to be readable, not a tooltip, but must never
+   out-shout the label it belongs to. */
+.question-option-desc { font-size: 12px; line-height: 1.45; color: var(--rl-text-dim); white-space: normal; }
+.question-num { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px; border-radius: var(--r-chip);
+  background: var(--inset); box-shadow: var(--shadow-hairline); color: var(--ink-3); font-size: 11px; flex: none; align-self: flex-start; }
+.question-option[data-selected] .question-num { color: var(--ink); }
+.question-other .question-option-label { color: var(--rl-text-dim); }
+.question-skip { flex: none; padding: 3px 10px; border-radius: var(--r-ctl); box-shadow: var(--shadow-hairline);
+  font-size: 12px; color: var(--ink-2); }
+.question-skip:hover { background: var(--hover-2); color: var(--ink); }
+.question-other-edit { gap: 8px; }
+.question-other-input { flex: 1; min-width: 0; padding: 5px 8px; border-radius: var(--r-ctl); background: var(--inset);
+  box-shadow: var(--shadow-hairline); font-size: 13px; color: var(--ink); }
+.question-other-submit { flex: none; font-size: 12px; padding: 4px 12px; }
+
+.question-footer { display: flex; align-items: center; gap: 10px; margin: 2px -16px -16px; padding: 8px 16px; border-top: var(--hairline-w) solid var(--line); }
+/* Each hint is one unit — its key and its words — so a narrow card flows them onto a second line
+   whole instead of breaking every hint into a stacked column of keys over words. */
+.question-hints { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; font-size: 11px; color: var(--rl-text-faint); }
+.question-hints > span { white-space: nowrap; }
+.question-hints kbd { margin-right: 3px; }
+.question-continue { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-weight: var(--fw-label); }
+.question-continue kbd { opacity: .7; }
+
+/* One card for every asker. Who is asking comes first, on the caption rung in the secondary ink —
+   an agent by its own mark, a server by the plug every Connection wears — because the same question
+   means something different from Codex than from a server you connected last week. The question
+   itself stays the heading. The tag is the asker's own word for the question, set as text after a
+   dot: a pill there would be metadata dressed as a control. */
+.question-head { align-items: center; }
+.question-from { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.question-from > svg { flex: none; }
+.question-from-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.question-tag { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); }
+.question-tag::before { content: "·"; margin-right: 6px; }
+/* A card too narrow for who is asking, the asker's word, the pager and the close on one line gives the
+   line up rather than its words: the asker's word goes under the name, both wrap whole, and the pager
+   and close stay at the top. Ellipsized to fit, the two read "F… · D…" — a line that names nobody. */
+@container question-card (max-width: 440px) {
+  .question-head { align-items: flex-start; }
+  .question-from { flex-wrap: wrap; row-gap: 2px; padding-top: 4px; }
+  .question-from-name { white-space: normal; overflow-wrap: anywhere; flex: 1 1 0; min-width: 0; }
+  .question-tag { flex: 1 0 100%; max-width: none; padding-left: 20px; white-space: normal; overflow-wrap: anywhere; }
+  .question-tag::before { content: none; }
+}
+.question-message, .question-detail { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-2); text-wrap: pretty; }
+.question-detail { margin-top: -6px; }
+.question-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.question-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.question-option-note { flex: none; font-size: 12px; color: var(--ink-3); }
+.question-empty { margin: 0; padding: 8px; font-size: 13px; color: var(--ink-3); }
+/* A long list's filter, and the file field's search: the field fill, the accent ring on focus. */
+.question-filter { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: var(--r-ctl); corner-shape: squircle;
+  background: var(--field); color: var(--ink-3); }
+.question-filter:focus-within { box-shadow: var(--focus-ring-field); }
+.question-filter input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 13px; color: var(--ink); }
+.question-filter input::placeholder { color: var(--ink-3); }
+
+/* Choices with pictures are TILES: the picture is what is being chosen, so it gets the room, and the
+   label sits under it with its number. The well inside is concentric with the tile, and the picture
+   wears the app's image edge — drawn over it, so the picture cannot cover its own outline. */
+.question-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.question-tile { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 6px; border-radius: var(--r-panel); corner-shape: squircle;
+  text-align: left; font-size: 13px; color: var(--ink-2);
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+.question-tile:hover { background: var(--hover); color: var(--ink); }
+.question-tile[data-selected] { background: var(--hover-2); color: var(--ink); }
+.question-tile[data-picked] { color: var(--ink); }
+.question-tile-pic { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden;
+  border-radius: calc(var(--r-panel) - 6px); background: var(--inset); color: var(--ink-3); }
+.question-tile-pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 var(--hairline-w) var(--line-strong); pointer-events: none; }
+.question-tile-pic img { width: 100%; height: 100%; object-fit: cover; }
+.question-tile-label { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 2px; }
+.question-tile-label .question-num { align-self: center; }
+.question-tile-label .question-option-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.question-tile .question-option-desc { padding: 0 2px; }
+
+/* A typed answer: the field fill, and a padlock for a secret — whose destination is said under it. */
+.question-text { display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: var(--r-ctl); corner-shape: squircle; background: var(--field); color: var(--ink-3); }
+.question-text:focus-within { box-shadow: var(--focus-ring-field); }
+.question-text-input { flex: 1; min-width: 0; height: 34px; padding: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 14px; color: var(--ink); color-scheme: inherit; }
+textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; resize: vertical; line-height: 20px; }
+.question-text-input::placeholder { color: var(--ink-3); }
+.question-note { margin: -4px 0 0; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.question-warn { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; line-height: 16px; color: var(--rl-warning); }
+.question-warn > svg { flex: none; }
+
+/* "Who builds each step?": a row per step, each wearing a model chip — the model a person would read
+   off the prompter, by its harness's mark — defaulted to the session's own. The step is the data of
+   unbounded length, so it takes the slack; the chip keeps its width until its label must give. */
+.question-models { display: flex; flex-direction: column; gap: 2px; }
+.question-model-row { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 36px; padding: 2px 4px 2px 8px; border-radius: var(--r-ctl); }
+.question-model-row[data-solo] { padding-left: 0; }
+.question-model-step { flex: 1; min-width: 0; font-size: 13px; line-height: 18px; color: var(--ink); text-wrap: pretty; }
+/* The chip is the prompter's model chip set in a row: the harness's own mark carries the colour, the
+   name is the answer in the primary ink, and a hairline says it is a control. Not the accent — every
+   row has a pick, so a tinted chip on each would spend the accent on three resting values. */
+.question-model-row .question-num { align-self: center; }
+.question-model-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 60%; height: 28px; padding: 0 8px 0 9px;
+  border-radius: var(--r-chip); corner-shape: squircle; background: transparent; color: var(--ink);
+  box-shadow: inset 0 0 0 var(--hairline-w) var(--line-strong);
+  font-size: 13px; font-weight: var(--fw-medium);
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+.question-model-row[data-solo] .question-model-chip { max-width: 100%; }
+.question-model-chip:hover, .question-model-chip[aria-expanded="true"] { background: var(--rl-hover); }
+.question-model-chip > svg { flex: none; }
+.question-model-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.question-model-own { flex: none; font-weight: var(--fw-body); color: var(--ink-3); }
+.question-model-caret { color: var(--ink-3); }
+/* A branch is an identifier, and reads as one. */
+.question-body[data-kind="branch"] .question-option-label { font: 13px/18px var(--font-mono); }
+
+/* The file field: the workspace's own paths, matched characters set in the bright ink as ⌘P does. */
+.question-file-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--font-mono); color: var(--ink-2); }
+.question-file-path mark { background: transparent; color: var(--rl-text-bright); font-weight: var(--fw-title); }
+.question-file-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.question-file-pick { display: inline-flex; align-items: center; gap: 6px; height: 26px; max-width: 100%; padding: 0 8px; border-radius: var(--r-chip);
+  background: var(--accent-tint); color: var(--accent-ink); font: 12px var(--font-mono); }
+.question-file-pick > svg { flex: none; }
+
+/* A page to open: the WHOLE address, never a link, with the host in the bright ink and everything else
+   quiet — the host is what says whose page this is. */
+.question-link { margin: 0; padding: 8px 10px; border-radius: var(--r-ctl); background: var(--field); font: 12px/18px var(--font-mono); color: var(--ink-3); overflow-wrap: anywhere; }
+.question-link-host { color: var(--rl-text-bright); font-weight: var(--fw-title); }
+/* A question after the fact: the card's own shell, with nothing to press — each question over what
+   was answered. The answer is the thing a reader comes back for, so it takes the
+   primary ink and the question the secondary; an outcome with no answer under it says so in words. */
+.question-answered { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--surface); box-shadow: var(--card-lift); }
+.question-answered-head { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.question-answered-head > svg { flex: none; }
+.question-answered-outcome { flex: none; margin-left: auto; color: var(--ink-3); }
+.question-answered-row dd.question-answered-why { font-weight: var(--fw-body); text-wrap: pretty; }
+.question-answered-list { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.question-answered-row { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.question-answered-row dt { font-size: 13px; line-height: 18px; color: var(--ink-2); text-wrap: pretty; }
+.question-answered-row dd { margin: 0; min-width: 0; font-size: 13px; line-height: 18px; font-weight: var(--fw-medium); color: var(--ink); overflow-wrap: anywhere; }
+.question-answered-none { font-weight: var(--fw-body); color: var(--ink-3); }
+.question-answered-text { white-space: pre-wrap; }
+.question-answered-secret { letter-spacing: 1px; color: var(--ink-2); }
+.question-answered-path { font: 12px/18px var(--font-mono); color: var(--ink); }
+.question-answered-choice { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; }
+.question-answered-choice .question-tile-pic { flex: none; width: 44px; aspect-ratio: 4 / 3; border-radius: var(--r-sm); }
+.question-answered-model { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
+.question-answered-model > svg { flex: none; }
+.question-answered-steps { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 0; padding: 0; list-style: none; counter-reset: step; }
+.question-answered-steps li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; counter-increment: step; }
+.question-answered-steps li > span:first-child { min-width: 0; font-weight: var(--fw-body); color: var(--ink-2); }
+.question-answered-steps li > span:first-child::before { content: counter(step) ". "; color: var(--ink-3); }
+.question-answered-steps .question-answered-model { flex: none; max-width: 55%; }
+
+/* The card's mono runs give up the app's tracking, for the reason the list at the top of this file
+   gives: Chromium drops a monospace face's ligatures on any tracked run. */
+.question-file-path, .question-file-pick, .question-link, .question-answered-path, .question-body[data-kind="branch"] .question-option-label {
+  letter-spacing: normal;
+}

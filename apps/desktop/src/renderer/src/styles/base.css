@@ -1,0 +1,415 @@
+/* Realm — Beautiful UI skin over the Ara structure (Plan 9 W1). The BUI token ramps live in
+   theme/tokens.css (`--page/--canvas/--surface`, the ink ramp, `--line`, `--accent`, semantic
+   colors, the shadow stacks), themed dark-first and flipped by `data-mode` on :root. This file
+   keeps Ara's STRUCTURE — layout, hero prompter, translucent sidebar, pane system — and re-skins
+   every component through the BRIDGE below: each legacy `--rl-*` token is redefined in terms of a
+   BUI token, so the whole app changes skin in one place and nothing is ever half-themed.
+   Shadow still means floating — detached surfaces (menus, palette, sheets, composer, banners)
+   wear `var(--rl-edge), var(--rl-shadow)`; nothing resting casts one. The space colour survives
+   only as --rl-space (space dot + strip glyph), the one token still written at runtime by
+   applyTheme() alongside `data-mode`. */
+/* Bundled mono face (V-X4, spec §A3): JetBrains Mono, © JetBrains — licensed under the SIL Open Font
+   License 1.1, which permits bundling and redistribution with software (attribution kept here; the
+   font files are unmodified originals from github.com/JetBrains/JetBrainsMono). */
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../assets/fonts/JetBrainsMono-Regular.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../assets/fonts/JetBrainsMono-Medium.woff2") format("woff2");
+  font-weight: var(--fw-medium); font-style: normal; font-display: swap;
+}
+/* Ligatures. JetBrains Mono draws `=>` `!==` `>=` as single glyphs through `calt`, which is on by default
+   — but Chromium switches ALL ligatures off for any run with non-zero tracking, and `body` carries
+   tembo's -0.1px (tokens.css). Measured live: `font-variant-ligatures: common-ligatures contextual`
+   CANNOT override that; only zeroing the tracking brings the glyphs back. Tracking is a sans-serif
+   correction anyway — a monospace face is drawn on a fixed advance and wants none of it — so every
+   surface that reads --font-mono gives it up. styles.test.ts keeps this list in step with that set.
+   The UI face is untouched: the bundled Inter has no `liga` at all (its GSUB carries calt/dlig only),
+   so there is no standard ligature to win there, and buying calt would cost the app its tracking. */
+.activity-call, .activity-duration, .activity-time, .agent-hint-text code, .cli-job-output,
+.cmd-cwd, .cmd-line, .code-body, .code-gutter, .code-preview,
+.diff-counts, .diff-hunk-head, .diff-line, .diff-meta-branch, .diff-status, .documents-picker-head, .documents-raw,
+.documents-rich-surface code, .documents-source, .env-branch, .env-path, .failover-pos, .fd-line, .fd-path, .fd-stat,
+.files-crumbs, .gen-res, .hex, .install-cmd code, .mac-grant-cmd code, .match-path, .match-row, .math-raw, .meeting-notes-path,
+.mcp-tool-name, .md code, .md-code-lang, .media-name, .memory-path, .media-time, .video-btn, .video-time, .video-scrub-hover, .mention-row-id, .mp-about code,
+.msg-error pre, .space-folder-made, .empty-state-path, .empty-state-note code, .permission-details pre, .permission-tool code, .req-target,
+.sched-cron, .session-usage-value, .settings-agent-note code, .settings-chip, .settings-hint code, .settings-note code, .settings-row-desc code, .install-reason code,
+.font-installed-size, .sheet-cell-input, .sheet-cellref, .sheet-rawvalue, .ship-report code, .skill-file-name code, .skill-picker-row-id,
+.summary-diff, .summary-fact .summary-row-name[data-code], .summary-file-path, .term-exit, .term-out, .terminal-hint-path,
+.theme-import textarea, .tool-body pre, .tool-stat, .tool-group-work .tool-stat-add, .tool-group-work .tool-stat-del, .tool-summary[data-form="code"], .tool-well, .tool-panel-cwd, .tool-panel-exit, .tool-panel-path, .tool-panel-text, .tool-body .code-body, .tool-arg dd[data-form="code"], .tool-arg dd[data-form="json"], .wt-path, button.md-path, kbd,
+.machine-facts, .machine-detail, .machine-bar-size, .machine-resolved-target, .machine-guest-size, .viewer-app-pid,
+.terminal-dock-title,
+.sim-detail, .upl-path, .wt-branch, .move-path, .move-branch, .laya-facts code, .whats-new-group code, .laya-reason, .computer-app-id, .agent-card-tail, .agent-code, .browser-error-code, .browser-runner-score,
+.edit-counts, .cr-tab-counts, .cr-branch, .cr-finding-where, .diff-split-cell, .cr-pending-where,
+.subagent-where[data-branch], .subagent-view-where[data-branch], .subagent-brief-branch, .subagent-brief-dir, .signin-hint code, .signin-code {
+  letter-spacing: normal;
+}
+
+/* Bundled UI face (Plan 9 W1): Inter, © The Inter Project Authors — SIL Open Font License 1.1
+   (OFL-Inter.txt beside the files; unmodified variable originals from rsms.me/inter — bundling and
+   redistribution with software are permitted, attribution kept here). One variable file per style
+   covers the whole 100–900 weight axis, including the 550s this stylesheet leans on. */
+@font-face {
+  font-family: "Inter";
+  src: url("../assets/fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("../assets/fonts/InterVariable-Italic.woff2") format("woff2");
+  font-weight: 100 900; font-style: italic; font-display: swap;
+}
+
+/* ═══ THE BRIDGE (Plan 9 W1) ══════════════════════════════════════════════════
+   Every legacy `--rl-*` token, redefined in terms of the BUI ramps from
+   theme/tokens.css. The BUI variables flip themselves on `data-mode`, so one
+   mapping serves both themes unless noted (per-mode overrides sit in the
+   `:root[data-mode="light"]` block that follows). applyTheme() writes ONLY
+   `--rl-space` and `data-mode` now — everything else is static CSS truth. */
+:root {
+  /* accent: BUI's blue condiment replaces the ink accent — focus rings, active ticks, links, carets,
+     progress all take --accent. A control FILLED with it that carries a word or a mark — primary
+     buttons, send, a checked box — takes --rl-accent-fill instead, the accent solved for its label
+     (packages/ui/src/accent-fill.ts): white on Realm's own blue read 2.9 : 1, on the fill 5.0. */
+  --rl-accent: var(--accent);                    /* BUI --accent */
+  --rl-accent-contrast: oklch(1 0 0);            /* the label on --rl-accent-fill; a theme may make it dark */
+  --rl-accent-fill: var(--accent-fill);
+  /* Hover and press move the fill AWAY from its label — deeper under white, brighter under a dark
+     label — so neither state reads worse than rest. Under white that is the AppKit default button's
+     press: darker, the control pushed into the page. */
+  --rl-accent-fill-hover: var(--accent-fill-hover);
+  --rl-accent-press: var(--accent-fill-press);
+  /* The destructive fill, the same treatment in red: white on Realm's dark red read 3.4 : 1. */
+  --rl-danger-contrast: oklch(1 0 0);
+  --rl-danger-fill: var(--danger-fill);
+  --rl-danger-fill-hover: var(--danger-fill-hover);
+  --rl-danger-press: var(--danger-fill-press);
+  --rl-space: #7c6cff;                           /* runtime: applyTheme() overwrites per space */
+  /* type (Ara §1 revised): Inter is the UI face (BUI layout.tsx stacks); JetBrains Mono
+     survives in terminals, diffs, code and kbd. */
+  --font-ui: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  /* Prose — messages, markdown, the documents editor — reads in the UI face until Settings ▸
+     Appearance names another. The two scales multiply every text size (`theme/text-scale.ts`); both
+     are written by applyTheme, and 1 is the stylesheet exactly as drawn. */
+  --font-content: var(--font-ui);
+  --ui-text-scale: 1;
+  --code-text-scale: 1;
+  /* surface ladder: frame → panel → raised keeps its meaning, stepped on BUI's ramp */
+  --rl-frame: var(--page);                       /* BUI --page: window ground + sunken wells */
+  --rl-panel: var(--canvas);                     /* BUI --canvas: the working ground */
+  --rl-raised: var(--surface);                   /* BUI --surface: cards, menus, sheets, composer */
+  /* --rl-frame's step where the ground is --rl-raised rather than the canvas: a card set INTO a
+     raised surface (the Files dock's cards), and the same card under the pointer. Dark's frame step
+     already reads there; light's does not, so the light face sets its own pair below. */
+  --rl-frame-raised: var(--page);
+  --rl-frame-raised-hover: var(--rl-hover);
+  /* A card in Codex's grammar, measured off its window: a step ABOVE the ground it stands on — where
+     --rl-frame is a well below it. An overlay rather than a colour, because the ground under a page is
+     the pane's translucent canvas: the card has to lift whatever that came to, on any desktop.
+     The fill is the boundary, and nothing is drawn round it. Codex rings its card a rung lighter than
+     both sides (page 41, card 47, rim 57); here a rim like that measured +12 levels over a card that
+     stood +9 over the ground and read as a border fighting the card (the owner, 10-18), and softened
+     to +4 it still read as one (10-19: "I don't like having borders"). The card's lift (`--card-lift`)
+     is what it has instead. A divider between a card's rows, or the edge of a field
+     written on one, is a line and keeps the line's weight (`--rl-line`). The light face sets its own
+     pair below — a white card on the grey ground. */
+  --rl-card: var(--overlay-lighten-100);
+  --rl-card-hover: var(--overlay-lighten-200);
+  /* A file's tile, which Codex raises further than a settings card — its tiles are sixteen levels
+     over the page where its cards are six — because a tile is an object you pick up, not a group of
+     controls you read. */
+  --rl-tile: var(--overlay-lighten-200);
+  --rl-tile-hover: var(--overlay-lighten-300);
+  --rl-tile-press: var(--overlay-lighten-400);
+  /* What an OBJECT rests on — a file's tile and its square in a row, a saved turn, a file on a message
+     or in the prompter, and the device's toolbar: one surface for all of them (the owner, 10-05, of
+     the toolbar: "That should be the shadow and border used for any library item"), and since 10-19
+     ("I don't like having borders") with no edge drawn round it. Cards lost their lift on 11-15; an
+     object keeps it (`--object-lift`). Named once for all of them, so the toolbar pointed at and the
+     files it was pointed at for cannot drift apart; `styles.test.ts` holds each to it. */
+  --rl-object-shadow: var(--object-lift);
+  /* …and the lift as a filter, for a surface the worklet paints inside a clip of its own (the
+     prompter's file well), where a box-shadow would trace the square border box. */
+  --rl-object-lift-filter: var(--shadow-card-lift-filter);
+  /* borders: BUI hairlines are solid and crisp, not alpha — hairline = line now */
+  --rl-line: var(--line);                        /* BUI --line */
+  --rl-line-strong: var(--line-strong);          /* BUI --line-strong */
+  --rl-divider: var(--divider);                  /* BUI --divider: the pane seam, at rest */
+  --rl-divider-hover: var(--divider-hover);      /* BUI --divider-hover: and under the pointer */
+  --rl-hairline: var(--line);                    /* BUI --line (the old 75% alpha derivation is gone) */
+  /* translucent interaction fills: kept alpha (BUI's opaque --hover only reads on its own
+     ground; these land on every surface incl. the translucent sidebar). Light overrides below. */
+  --rl-hover: oklch(1 0 0 / 0.06);
+  --rl-active: oklch(1 0 0 / 0.09);
+  /* The edge on a picture — an image in prose, a page, a thumbnail, an avatar: white on dark and
+     black on light, inside the picture, so a screenshot on a ground of its own tone still has an
+     edge. */
+  --picture-outline: oklch(1 0 0 / 0.1);
+  /* ink ramp */
+  --rl-text-bright: var(--ink);                  /* BUI --ink */
+  --rl-text-dim: var(--ink-2);                   /* BUI --ink-2 */
+  --rl-text-faint: var(--ink-3);                 /* BUI --ink-3 */
+  /* semantic: colour stays a condiment — state only, never chrome */
+  --rl-danger: var(--red);                       /* BUI --red */
+  --rl-success: var(--green);                    /* BUI --green */
+  --rl-warning: var(--orange);                   /* BUI --orange */
+  /* A ground that stays dark in both modes, for what is shown as somebody else's output: a machine's
+     letterboxed screen and a command's output in the transcript. Not a terminal's — a terminal paints
+     no ground of its own and shows the pane's (`.terminal-pane`). The session pane's own colour in
+     dark mode rather than a fixed grey, so it follows a themed palette instead of reading as a
+     different app beside the pane. */
+  --rl-terminal-bg: var(--rl-panel);
+  /* ...and the quiet ink drawn ON it, which is white in both app modes for the same reason the ground
+     is dark in both. Named rather than written as a literal because a bare rgba(255,255,255,.32) in a
+     stylesheet reads as a light-mode bug to anyone sweeping for them — it has been mistaken for one. */
+  --rl-terminal-ink-dim: oklch(1 0 0 / 0.32);
+  /* Chrome drawn over an attached PICTURE rather than over the theme: it has to stay legible on
+     whatever the user attached, so it does not flip either. */
+  --rl-on-media: oklch(1 0 0);
+  /* floating surfaces compose `var(--rl-edge), var(--rl-shadow)` — together they equal BUI's
+     --shadow-overlay: the hairline ring half and the layered-shadow half, split so the few
+     places using --rl-edge alone still get the BUI hairline ring. Light override below. */
+  --rl-edge: var(--shadow-hairline);             /* BUI --shadow-hairline (0 0 0 1px line) */
+  --rl-shadow: 0 8px 28px oklch(0 0 0 / 0.34);   /* BUI dark --shadow-overlay, shadow half */
+  /* radii: tembo's ladder — tick 2, chip 6, control 8, card 12, window 16 */
+  --r-sm: 2px;                                   /* --radius-sm: ticks, rails, code marks */
+  /* Raised a rung each. A superellipse reads visually SMALLER than the arc it replaces at the same
+     radius, so a control keeping its old number would have looked squarer after the change, not
+     rounder — the ladder had to move with the corner shape. Everything below is concentric off
+     these two, so nothing had to be re-tuned per rule. */
+  /* Raised again with the control corner. Every button and selectable row in the app is on the
+     app's curve now, and the two rungs below are what a control whose height is set by its CONTENT
+     gets — the primitives that know their own height (.btn, .search, .palette-opt…) take
+     `height × --sq-ratio-ctl` instead. 13 IS that formula at the 32px a padded row lands on. */
+  --r-chip: 10px;                                /* --radius-chip */
+  --r-ctl: 13px;                                 /* --radius-control */
+  --r-row: 12px;                                 /* --radius-card (rows keep card rounding) */
+  --r-panel: 12px;                               /* --radius-card: menus, pickers, permission card */
+  --r-float: 16px;                               /* --radius-window: composer, sheets, palette */
+  --r-pill: 999px;                               /* --radius-pill */
+  --hit-min: 40px;                               /* the smallest desktop press target (design.md) */
+  /* The squircle ladder. Everything the painter draws stands on one of these, and nothing else
+     (styles.test.ts fails a radius off it):
+     - a surface, at n = 4: --r-squircle (36), --r-squircle-screen (28), --r-squircle-msg (26) or
+       --r-squircle-card (20);
+     - a control, at --sq-n-ctl: its own height times --sq-ratio-ctl (tokens.css), so a 30px tab and
+       a 32px search field are one shape rather than two numbers;
+     - a media well: its tile times --sq-ratio-media.
+     The fixed --r-ctl and --r-chip under `corner-shape` are the old controls' corner, still to move onto
+     the control rung: at n = 4, 13px on a 30px box reads square beside a painted control. */
+  /* The floating cards the paint worklet draws. Its own rung rather than a step off --r-float:
+     a superellipse at a given radius reads visually smaller than a circular corner at the same
+     one, so the two scales were never going to stay in step by arithmetic. Every squircle surface
+     reads this, and the fallback border-radius reads it too, so the painted and unpainted forms
+     cannot drift apart. */
+  --r-squircle: 36px;
+  /* The same curve at message scale. Not derived from --r-squircle by arithmetic, for the reason
+     stated above: a superellipse reads visually smaller than a circular corner at the same radius,
+     and the ratio that makes a 720px composer right makes a 60px bubble a lozenge. 20 is what reads
+     like the 16px arc this replaces on a bubble two lines tall. */
+  --r-squircle-msg: 26px;
+  /* The machine screen's, and the reason it is not --r-squircle: the prompter's 36 is read against a
+     720px card, and the same number on a screen inset into a pane reads as a porthole. A little less
+     is what was asked for and what the shape wants — 28 keeps an unmistakable signature corner with
+     a long flat run either side of it. */
+  --r-squircle-screen: 28px;
+  /* The same curve on a CARD in a picker. 12px (--r-panel) made these read as rows in a list, which
+     is exactly what design.md says they are not: each carries a mark, a name and a line about what
+     it is. 20 on a card about 72px tall is close to the signature's own proportion (36/96) without
+     turning a two-line card into a lozenge. */
+  --r-squircle-card: 20px;
+  /* The column's resting width. The shell overwrites this with the user's own number (see
+     sidebar-width.ts, which ships the same default); what is declared here is what a renderer that
+     never got that far paints, which is a different fact and is why both exist. */
+  --sidebar-w: 280px;
+  /* The prompter's column — and, because they are one rail, the transcript's.
+     720px at 100% zoom, and it gives up width FASTER than the zoom already takes it. A px length
+     shrinks in exact proportion when you press ⌘−, which means it keeps the same share of the window
+     at every zoom: zooming out to fit more of the work on screen bought nothing back from the
+     prompter, which is what this multiply fixes. Squared, in effect — at 80% the column is 80% of
+     576px on screen rather than of 720.
+     The floor is a reading measure, not a taste: 480px of 15px text is about 55 characters, the
+     bottom of design.md's band, and past it the column stops being a column. The ceiling is today's
+     number, so zooming IN changes nothing — the dock's own `100% - 48px` already owns the case where
+     the pane is narrower than the column. `--zoom` is 1 until `theme/zoom.ts` says otherwise. */
+  --prompter-w: clamp(480px, calc(720px * var(--zoom, 1)), 720px);
+  /* The session summary's strip, read by the panel AND by the pane that makes room for it. */
+  --summary-w: min(320px, 80vw);
+  /* The terminal's dock, when Settings ▸ General ▸ Terminals docks it to the pane's BOTTOM: a
+     dozen-odd lines of shell and its bar, and never more than half a short window. `DOCK_H_TERMINAL`
+     in pane-dock.ts is this number for the pin arithmetic. */
+  --terminal-dock-h: min(320px, 45vh);
+  --dock-h: var(--terminal-dock-h);
+  /* The width the pane currently has to make room for. Declared here so the stylesheet defines
+     everything it reads, and REWRITTEN on the pane node by `useDockPinned` — the pane is the panel's
+     sibling, so the panel cannot hand it a width any other way. */
+  --dock-w: var(--summary-w);
+  /* The band that dissolves the transcript under the pane bar. Shorter than --fade-h's 68: the
+     bottom band has a whole card to hide behind, this one only has to soften a line of text passing
+     an edge, and a tall one would blur the newest message the reader is scrolling toward. */
+  --fade-top-h: 40px;
+  /* §6 easings — identical curves to BUI's @theme; --ease stays as the legacy alias. */
+  --ease-out-strong: cubic-bezier(.23,1,.32,1);
+  --ease-in-out-strong: cubic-bezier(.77,0,.175,1);
+  --ease: var(--ease-out-strong);
+  /* The weight ladder, from tembo: 450 is "medium", 560 is the one title weight.
+     Named rather than written per rule, so the ladder stays a ladder — the old
+     500/550/600/650 spread had two rungs a reader could not tell apart.
+     Every rung carries the same --fw-shift, which is how the UI font-weight preference reaches the
+     whole app from one place: an OFFSET, so the four rungs stay four rungs. Absolute weights from a
+     dropdown would flatten a label and a title into the same number on the way to making both
+     heavier. applyTheme() writes the shift; 0 here is what a renderer that never ran it gets. */
+  --fw-shift: 0;
+  --fw-body: calc(400 + var(--fw-shift));
+  --fw-medium: calc(450 + var(--fw-shift)); --fw-label: calc(500 + var(--fw-shift));
+  --fw-title: calc(560 + var(--fw-shift)); --fw-strong: calc(600 + var(--fw-shift));
+}
+/* The per-mode residue: the tokens whose dark/light values do not flow from a BUI var. */
+:root[data-mode="light"] {
+  --rl-hover: oklch(0 0 0 / 0.05);
+  --rl-active: oklch(0 0 0 / 0.07);
+  --picture-outline: oklch(0 0 0 / 0.1);
+  /* A card set into the raised surface. On this face --surface is white and --page one rung under
+     it, which measured 1.04:1 — a card with no edge — so the value is set by measurement rather
+     than by rung: 1.16:1 on white against dark's 1.15, with the --inset field inside the card and
+     the well inside that each keeping dark's 1.09 step. No BUI rung sits there: --canvas comes to
+     1.12, and --hover-2 is an interaction state. The hover goes one step deeper again, so the card
+     still answers the pointer at least as clearly as it did on the paler fill. */
+  --rl-frame-raised: oklch(0.95 0.002 247.85);
+  --rl-frame-raised-hover: oklch(0.915 0.003 247.86);
+  /* A card is its fill and nothing else (11-15), and this face's paper is white or a hair under it,
+     so a white card had no step left to stand on and read only by its lift. It goes the other way: a
+     step UNDER the paper, toward the ink, as grey grouped boxes sit on a light window (System
+     Settings). 7% of the ink measured 239 on Codex's 255 paper, live: 1.15:1, the dark card's step. Of
+     the paper and the ink rather than a fixed grey, so a tinted light theme keeps its hue. The hover
+     goes one step deeper, and an object's tile shares the card's fill and keeps its own lift. */
+  --rl-card: color-mix(in srgb, var(--canvas) 93%, var(--ink));
+  --rl-card-hover: color-mix(in srgb, var(--canvas) 89%, var(--ink));
+  --rl-tile: var(--rl-card);
+  --rl-tile-hover: var(--rl-card-hover);
+  --rl-tile-press: color-mix(in srgb, var(--canvas) 86%, var(--ink));
+  --rl-shadow: var(--shadow-lg);                 /* shadow-plugin's smooth lg stack (BUI light --shadow-overlay, shadow half) */
+  /* Dark on the light face too: a guest machine's desktop is arbitrary, and a near-white surround
+     would fight it. */
+  --rl-terminal-bg: #1c1d1f;
+}
+* { box-sizing: border-box; }
+/* A window-drag region is the box a rule names, and none of what it holds. Electron 45's Chromium made
+   `-webkit-app-region` inherited where Electron 37's did not (measured: a span in a drag box computes
+   `none` in Chromium 138 and `drag` in 156), and Electron lays every region down in document order —
+   so each child of a drag box laid its own drag rect AFTER the holes its controls had punched. The
+   sidebar's shade (`.sidebar-shade`), last in the column and over all of it, filled every hole back
+   in: in 2.5.0 no row, rail item, field or Back below the column's head took a real click, windowed or full
+   screen, while CDP's clicks, which never meet the OS's regions, still landed. This puts back the rule
+   the stylesheet was written to: a box is a region only where a rule says so. */
+*, ::before, ::after { -webkit-app-region: initial; }
+/* …and in native full screen there are none at all (App.tsx, FullScreenBridge). The window cannot be
+   moved there, and a region only hands the presses inside it to Electron's full-screen handling, which
+   on any display but the main one follows a press with a stray move and turns a click on a draggable
+   row or tab into a drag (electron/electron#55100). `initial` rather than `no-drag`: no region is no
+   rect at all, where `no-drag` would send Electron one for every box in the window. */
+:root[data-fullscreen] *, :root[data-fullscreen] ::before, :root[data-fullscreen] ::after { -webkit-app-region: initial !important; }
+/* 14/20 rather than 14/1.5: tembo pairs every type step with an explicit line
+   height, and 21px line boxes are what left Realm's chrome sitting a hair
+   looser than the references it gets measured against. */
+html, body, #root { height: 100%; margin: 0; color: var(--rl-text-bright); font: var(--fw-body) 14px/20px var(--font-ui); -webkit-font-smoothing: antialiased; }
+/* §5 vibrancy: html/body/#root/.app stay transparent so the macOS material shows through the
+   sidebar column; .main (and every pane) paints opaque --rl-panel, so text there renders on a solid
+   ground. On non-mac the BrowserWindow keeps its opaque backgroundColor and this composes to the
+   old dark frame. */
+html, body { background: transparent; }
+button { font: inherit; color: inherit; background: none; border: none; padding: 0; }
+/* The hand over everything a click acts on — the owner's call (10-05: "use cursor pointer for buttons
+   and wherever it makes sense"), which gives up the Mac's arrow over controls on purpose. ONE rule, by
+   what an element IS — its tag or its role — so a control written tomorrow points the same way with no
+   rule of its own, and `:where` holds it at no specificity, so the few things a press means something
+   else on (a drag handle's grab, a divider's resize, a picture's zoom) say so in their own rule and
+   win. A label points only round a box or a radio, where a click on its words is a click on the
+   control; round a text field it is the field's caption. */
+:where(button, a[href], summary, select, [role="button"], [role="link"], [role="tab"], [role="menuitem"],
+  [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"], [role="slider"],
+  input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"]),
+  label:has(input:is([type="checkbox"], [type="radio"]))) { cursor: pointer; }
+/* …and the arrow wherever a click does nothing: a control that is off, the words beside one, and
+   everything in a fieldset that is. */
+:where(:disabled, [aria-disabled="true"], label:has(input:disabled)) { cursor: default; }
+/* A field takes the I-beam wherever it stands. `cursor` inherits, so a rename field inside a sidebar
+   row that points, or a search inside a label, would point too. */
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]),
+  textarea, [contenteditable="true"]) { cursor: text; }
+/* Chrome is not text. A double-click on a heading, a card's title or a status line selects its words in
+   a browser and does nothing in an AppKit window, where only a text view selects; and ⌘A sweeping the
+   whole interface blue is the same tell at full size. So nothing selects until it is named as content
+   below — a header, a chip or a page of settings written tomorrow is chrome without a rule of its
+   own. The images and glyphs chrome is drawn with do not lift off as drag ghosts either. */
+body { -webkit-user-select: none; user-select: none; }
+/* Content: what a person reads or copies. Prose, either side's — a message, a report, a plan, a skill
+   (`.md`, and the user's own words); a finished question's answers; a diff, in a tool's card or a pane;
+   a tool's search hits; a document in its editor, a PDF's text. Code, output and fields follow. A surface of content that is none of these says so with
+   `data-selectable` rather than as one more name here; a terminal draws its own selection. */
+.md, .msg-user, .question-answered-list, .fd-body, .matches, .diff-hunks, .diff-split, .cm-editor, .ProseMirror, .textLayer,
+[data-selectable] { -webkit-user-select: text; user-select: text; }
+/* A control is chrome wherever it stands, content included — a code block's copy button, a callout's
+   name, a message's retry. */
+:is(button, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"],
+  [role="option"], [role="switch"], label, summary, .sidebar, .panel-bar, .menu, .settings-tabs, .md-code-head, .md-callout-head) {
+  -webkit-user-select: none; user-select: none; }
+/* A field inside one of those (a label wrapping its input, the sidebar's rename) is still a field. */
+:is(input, textarea, [contenteditable="true"]) { -webkit-user-select: text; user-select: text; }
+/* …and so is code. A path, a command or a branch printed in a settings row or the sidebar is the one
+   piece of chrome text a person reaches for to copy, the way a selectable NSTextField in an inspector
+   is. Not inside a control, where a drag is a press. */
+:is(code, pre):not(:is(button, [role="button"], [role^="menuitem"], [role="tab"]) *) { -webkit-user-select: text; user-select: text; }
+:is(button, [role="button"], [role="menuitem"], .sidebar, .panel-bar, .menu) :is(img, svg) { -webkit-user-drag: none; }
+button:disabled { cursor: default; opacity: .45; }
+input, select, textarea { font: inherit; color: inherit; }
+kbd { font: 11px var(--font-mono); }
+.muted { color: var(--rl-text-dim); }
+/* The two small steps of tembo's type scale, each with the tracking that step
+   asks for. Tracking is a function of SIZE, so it cannot simply be inherited
+   from body: small text wants roughly twice the negative tracking body does. */
+.t-sm { font-size: 13px; line-height: 16px; letter-spacing: -.2px; }
+.t-xs { font-size: 11px; line-height: 14px; letter-spacing: -.2px; }
+/* One title ramp — one weight, one tracking, whatever the size (tembo's `text-title-*`). */
+.t-title { font-weight: var(--fw-title); letter-spacing: -1.5%; }
+:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: 1px; }
+/* The ring lands the way AppKit's does: it arrives as a wider, clear halo and draws in onto the
+   control, so the eye goes to where focus went instead of hunting for a ring that was simply there.
+   Only `from` is written, so a control that sets its own offset closes onto its own. Scoped to
+   controls, because `animation` is one property: on a focused sheet or pane it would replace that
+   surface's own entrance. */
+:is(button, a, input, select, textarea, summary, [role="button"], [role="tab"], [role="option"],
+  [role^="menuitem"], [role="switch"]):focus-visible { animation: rl-focus-ring var(--dur-slow) var(--spring-smooth); }
+@keyframes rl-focus-ring { from { outline-color: transparent; outline-offset: 6px; } }
+/* A window that is not key wears its accent grey, as every AppKit window does: the selection, the
+   default button, a checked box and a lit switch all step down, so the window the keyboard will
+   land in is the only one still in colour (App.tsx, KeyWindowBridge, sets the attribute).
+   The hue is drained and the LUMINANCE kept, which is what makes this safe to apply wholesale —
+   contrast is a function of luminance, so a white label on the grey reads exactly as it did on the
+   blue, in both modes and under any theme. Built in XYZ, where Y IS luminance — the D65 white
+   point's x and z scaled by the colour's own Y is the neutral with exactly that luminance. OKLCH's L
+   with the chroma dropped lands within a hair of it for Realm's blue (2.89:1 against 2.88:1, measured),
+   but L is not luminance for a saturated colour in general, and a theme's accent can be any hue. `--accent-ink` is left alone: it is the colour of links
+   and prose marks, and text in a background window does not change colour on a Mac. Neither does
+   code, which is why `--syn-keyword`, resolved on :root, is out of reach of this by construction.
+   Two steps because a custom property cannot be defined in terms of itself on one element: the
+   drained values are computed on :root from the theme's own accent, and handed down from body. */
+:root[data-window-inactive] {
+  --accent-drained: color(from var(--accent) xyz-d65 calc(y * 0.9505) y calc(y * 1.089));
+  --accent-fill-drained: color(from var(--accent-fill) xyz-d65 calc(y * 0.9505) y calc(y * 1.089));
+  --accent-fill-hover-drained: color(from var(--accent-fill-hover) xyz-d65 calc(y * 0.9505) y calc(y * 1.089));
+  --accent-fill-press-drained: color(from var(--accent-fill-press) xyz-d65 calc(y * 0.9505) y calc(y * 1.089));
+  --accent-tint-drained: color(from var(--accent-tint) xyz-d65 calc(y * 0.9505) y calc(y * 1.089) / alpha);
+}
+:root[data-window-inactive] body {
+  --accent: var(--accent-drained); --rl-accent: var(--accent-drained); --color-accent: var(--accent-drained);
+  --accent-tint: var(--accent-tint-drained); --color-accent-tint: var(--accent-tint-drained);
+  --rl-accent-fill: var(--accent-fill-drained); --rl-accent-fill-hover: var(--accent-fill-hover-drained);
+  --rl-accent-press: var(--accent-fill-press-drained);
+}
+/* xterm paints selection via its own layer and ignores native ::selection, so terminals are unaffected. */
+.panel ::selection { background: color-mix(in srgb, var(--rl-accent) 18%, transparent); }

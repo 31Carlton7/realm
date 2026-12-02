@@ -1,0 +1,168 @@
+
+
+/* ── Diff pane (Plan 7 W3) ─────────────────────────────────────────────────
+   Luminance, not lines: the pane is `panel`, its sticky header and commit dock step to `raised`,
+   and the only hairlines are the two seams where content scrolls beneath them (§2.1). Colour is
+   state only — the add/del tints and the status letters — never chrome. */
+/* min-width: 0 for the same reason `.page` needs it — the head's button row (Stage all · Unstage all
+   · Request review · History) is wider than a narrow pane, and without it the whole pane grew to fit
+   and was clipped. An inline-size container so the head and the commit bar can re-flow to the PANE. */
+.diff-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--rl-panel); container-type: inline-size; }
+.diff-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: var(--hairline-w) solid var(--rl-hairline); }
+.diff-head-spacer { flex: 1; }
+/* The head leads with what changed, in the words the prompter's pill uses, and puts how git keeps it —
+   the branch, what is still to push or pull, the lines — on a quiet line under it. */
+.diff-summary { flex: 0 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.diff-summary-title { margin: 0; font-size: 14px; line-height: 20px; font-weight: var(--fw-title); color: var(--rl-text-bright);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diff-summary-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; min-width: 0;
+  font-size: 12px; line-height: 16px; color: var(--rl-text-faint); }
+.diff-summary-meta > * + *::before { content: "·"; margin-right: 6px; color: var(--rl-text-faint); }
+.diff-meta-branch { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-family: var(--font-mono); }
+.diff-meta-conflict { color: var(--rl-warning); }
+/* A head per kind once the list holds more than one: the caption rung, the kind's mark beside it. */
+.diff-group-head { display: flex; align-items: center; gap: 6px; margin: 0; padding: 12px 14px 4px;
+  font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-dim); }
+.diff-group-count { color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
+/* A full band of bottom padding, not a fraction of one: scrolled to the end, the last row has to sit
+   clear of the ramp entirely. Rows are 30px of dense text with no internal padding, so a row that
+   ends inside the blur is a filename you scrolled down to read and then cannot. */
+.diff-list-wrap { position: relative; flex: 1; min-height: 0; display: flex; --fade-h: 44px; }
+.diff-list { flex: 1; overflow: auto; min-height: 0; padding-bottom: var(--fade-h); }
+.diff-empty { padding: 32px 16px; text-align: center; font-size: 13px; color: var(--rl-text-faint); }
+.diff-note { padding: 8px 12px; font-size: 12px; color: var(--rl-text-faint); }
+.diff-loading { padding: 8px 12px; font-size: 12px; color: var(--rl-text-faint); }
+/* Table-style rows (§5): no vertical rules, no card chrome, and no rule between two COLLAPSED files
+   — 30px rows that light up under the pointer separate themselves, the way the sidebar's list does.
+   The seam is drawn in the one place it is still doing work: under an OPEN file, whose patch panel
+   would otherwise run straight into the next filename. */
+.diff-file[data-open] + .diff-file { border-top: var(--hairline-w) solid var(--rl-hairline); }
+.diff-row { display: flex; align-items: center; gap: 6px; padding: 0 8px 0 4px; min-height: 30px; }
+.diff-row:hover { background: var(--rl-hover); }
+.diff-expand { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 6px; text-align: left; border-radius: var(--r-chip); }
+/* The status letter is the row's only colour, and it is state: added green, deleted red, the rest gray. */
+.diff-status { flex: none; display: grid; place-items: center; width: 16px; font-family: var(--font-mono); font-size: 11px; color: var(--rl-text-faint); }
+.diff-status[data-status="added"], .diff-status[data-status="untracked"] { color: var(--rl-success); }
+.diff-status[data-status="deleted"] { color: var(--rl-danger); }
+.diff-status[data-status="conflicted"] { color: var(--rl-warning); }
+.diff-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+/* What happened to the file, in a word, toned by its state as the letter it replaced was. The path is
+   the row's unbounded item and keeps the slack; a long "Renamed from …" gives way after it. */
+.diff-what { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; color: var(--rl-text-faint); }
+.diff-what[data-status="added"], .diff-what[data-status="untracked"] { color: var(--rl-success); }
+.diff-what[data-status="deleted"] { color: var(--rl-danger); }
+.diff-what[data-status="conflicted"] { color: var(--rl-warning); }
+/* A changed picture as pictures: the last commit's, an arrow, the one on disk. Whole, not cropped —
+   the comparison is the point — on the well's ground, under the outline every picture wears. */
+.diff-thumbs { flex: none; display: flex; align-items: center; gap: 4px; padding: 2px 0; }
+.diff-thumb { display: block; width: 44px; height: 44px; object-fit: contain; border-radius: var(--r-chip); background: var(--inset);
+  outline: 1px solid var(--picture-outline); outline-offset: -1px; }
+.diff-thumb-arrow { flex: none; color: var(--rl-text-faint); }
+/* The lines of a document or a picture drawn as text, one click past opening it. */
+.diff-disclose { flex: none; width: 22px; --btn-h: 22px; }
+.diff-disclose svg { transition: transform var(--dur-pop) var(--ease-out-strong); }
+.diff-disclose[aria-expanded="true"] svg { transform: rotate(180deg); }
+.diff-dir { color: var(--rl-text-faint); }
+/* The message that asked for the turn a review is showing — what names it. The unbounded item in the
+   head, so it is the one that gives way. */
+.diff-turn-asked { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--rl-text-faint); }
+.diff-base { color: var(--rl-text-bright); }
+.diff-counts { flex: none; display: flex; gap: 6px; font: 11px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--rl-text-faint); }
+.diff-counts .diff-add { color: var(--rl-success); }
+.diff-counts .diff-del { color: var(--rl-danger); }
+.diff-actions { flex: none; display: flex; gap: 4px; opacity: 0; }
+.diff-row:hover .diff-actions, .diff-row:focus-within .diff-actions { opacity: 1; }
+/* Quiet inline action: a text button, not a control with a box (§3 ghost tier). */
+.btn-quiet { --btn-h: 22px; height: var(--btn-h); padding: 0 7px; border-radius: calc(var(--btn-h) * var(--sq-ratio-ctl)); corner-shape: squircle; font-size: 12px; color: var(--rl-text-dim); background: transparent; }
+/* On a page the quiet button is a row's own action — Remove, Ask macOS, Restore — read beside a 14px
+   label, so it takes the page's scale rather than a toolbar's. */
+.page .btn-quiet { --btn-h: 28px; padding: 0 10px; font-size: 13px; }
+.btn-quiet:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-text-bright); }
+.btn-quiet.danger { color: var(--rl-danger); }
+.diff-body { padding: 0 0 6px 26px; }
+.diff-side { padding: 4px 8px; font-size: 12px; color: var(--rl-text-faint); }
+/* Plan 9 W2 — the patch wears BUI CodeBlock's diff view: a surface panel behind a hairline ring,
+   12.5/1.65 mono, changed rows tinted with the token tints and marked by a 3px accent bar —
+   solid green for adds, BUI's red 45° hatch for deletes — with the gutter numbers taking the
+   row's colour. The text itself stays ink (BUI colours the row, not the words). */
+.diff-hunks { background: var(--surface); box-shadow: var(--shadow-hairline); border-radius: var(--r-panel); overflow: auto; }
+.diff-hunk-head { padding: 3px 8px; font-family: var(--font-mono); font-size: 11px; color: var(--rl-text-faint); background: var(--inset); }
+.diff-line { position: relative; display: flex; align-items: baseline; font-family: var(--font-mono); font-size: 13px; line-height: 1.65; white-space: pre; }
+.diff-gutter { flex: none; width: 42px; padding-right: 8px; text-align: right; color: var(--rl-text-faint); font-size: 11px; user-select: none; }
+.diff-mark { flex: none; width: 14px; text-align: center; color: var(--rl-text-faint); user-select: none; }
+.diff-text { flex: 1; min-width: 0; padding-right: 8px; color: var(--ink-2); }
+/* §2.4: diff tints are one of the three places colour is allowed at all. */
+.diff-line[data-kind="add"]::before, .diff-line[data-kind="del"]::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; }
+.diff-line[data-kind="add"] { background: var(--green-tint); }
+.diff-line[data-kind="add"]::before { background: var(--green); }
+.diff-line[data-kind="add"] .diff-gutter, .diff-line[data-kind="add"] .diff-mark { color: var(--green); }
+.diff-line[data-kind="del"] { background: var(--red-tint); }
+.diff-line[data-kind="del"]::before { background: repeating-linear-gradient(45deg, var(--red) 0, var(--red) 1.5px, transparent 1.5px, transparent 3px); }
+.diff-line[data-kind="del"] .diff-gutter, .diff-line[data-kind="del"] .diff-mark { color: var(--red); }
+.diff-line[data-kind="meta"] .diff-text { color: var(--rl-text-faint); font-style: italic; }
+/* Review section (Plan 13 W3): the reviewer's fenced verdict, visibly agent output, above the commit
+   dock it deliberately does not touch. Capped height with its own scroll — a long verdict must not
+   push the commit controls off the pane. */
+/* The reviewer's verdict, on the prompter's own curve.
+   It was a hairline-bordered box with a 12px corner and a 11.5px header, sitting a few inches above
+   a composer wearing a 36px squircle — the two read as parts of different apps. It is the same KIND
+   of surface as the composer by design.md's rule (a panel the eye rests IN rather than a row it
+   scans past), so it wears the same corner and, like every surface that does, drops its ring. */
+.diff-review {
+  flex: none; display: flex; flex-direction: column; gap: 8px;
+  margin: 0 12px 10px; padding: 14px 16px; max-height: 40%;
+  background: var(--rl-raised); border-radius: var(--r-squircle); corner-shape: squircle;
+}
+.diff-review-head { flex: none; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--rl-text-dim); }
+/* 14px. The card's own title, on the label rung rather than the caption one it shared with the
+   timestamp beside it — a heading set the same size as its own metadata is not a heading. */
+.diff-review-title { font-size: 14px; }
+/* Whose review it is, folded to the right with the time. A button reading a session title mid-header
+   pushed the dismiss control off the end at any real title length. */
+.diff-review-by { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* "Partial" as a chip on the title, not a sentence under it: it is a property of the review, and the
+   header is where a reader looks to find out what they are about to read. */
+.diff-review-chip {
+  flex: none; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: var(--fw-label);
+  background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange);
+}
+.diff-review-note { margin: 0; font-size: 12px; color: var(--rl-text-faint); }
+.diff-review-title { font-weight: var(--fw-title); color: var(--rl-text-bright); }
+.diff-review-dim { color: var(--rl-text-faint); }
+.diff-review-body { overflow-y: auto; font-size: 13px; line-height: 1.5; color: var(--rl-text-dim); --fade-h: 24px; --fade-top-h: 16px; }
+
+/* Commit dock: the prompter's card (§4), one size down. No fill behind it and no rule above it —
+   the list already dissolves into the dock through the fade, and a divider would draw that seam a
+   second time. Unlike .composer-input this textarea has no auto-resize behind it, so it keeps its
+   scrollbar: at a fixed two rows that bar is the only sign the message runs on. */
+.diff-commit { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 6px 12px 12px; }
+.commit-card { display: flex; flex-direction: column; border-radius: var(--r-squircle); corner-shape: squircle;
+  background: var(--surface); box-shadow: var(--shadow-card); }
+.commit-card:focus-within { box-shadow: 0 0 0 var(--hairline-w) var(--line-strong), var(--shadow-card-lift); }
+.commit-message { border: none; outline: none; resize: none; background: transparent; color: var(--rl-text-bright);
+  font: inherit; font-size: 14px; line-height: 1.5; padding: 12px 14px 4px; caret-color: var(--caret); }
+.commit-message::placeholder { color: var(--rl-text-faint); }
+.diff-commit-bar { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 8px 8px; }
+.diff-staged-count { flex: 1; min-width: 0; padding-left: 6px; font-size: 12px; color: var(--rl-text-faint);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Narrow: the summary keeps the first line, the buttons take their own. The spacer
+   becoming a full-width break is what forces the split — left to itself the buttons would wrap one
+   at a time and leave a ragged half-row. */
+@container (max-width: 560px) {
+  .diff-head { flex-wrap: wrap; row-gap: 6px; }
+  .diff-head-spacer { flex-basis: 100%; }
+}
+/* The commit row holds two controls to the head's five, so it wraps later; at the head's own
+   threshold it spent a whole row on white space in every pane between 380 and 560. */
+@container (max-width: 380px) {
+  .diff-commit-bar { flex-wrap: wrap; row-gap: 6px; }
+  .diff-staged-count { flex-basis: 100%; }
+}
+.ship-report { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--rl-text-dim); }
+.ship-report p { margin: 0; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.ship-report code { font-family: var(--font-mono); font-size: 11px; }
+.ship-report a { color: var(--rl-text-bright); text-decoration: underline; text-underline-offset: 2px; }
+/* Red is reserved for "something is wrong" (§2.4); the fill stays at 8% so it tints rather than shouts. */
+.ship-bad { color: var(--rl-danger); }
+/* (The composer's git group — the entry point to this pane, W3 — is styled with the control row.) */

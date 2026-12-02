@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { deriveVars, REALM_SEED, seedFor, THEMES, themeModes, type Mode } from "@realm/ui";
 import { CONTRAST_FLOOR } from "@realm/ui/src/themes";
 import { parseOklch, srgb, srgbLuminance, type Oklch } from "@realm/contracts";
+import { readStyles } from "../test-utils/read-styles";
 
 /** The quick chat panel's shapes show the app behind them through their ground, and that app is a
  *  desktop nobody chose, as a pane's is (`pane-ground.test.ts`, whose pessimistic model this is: the
@@ -15,7 +16,7 @@ function repoFile(rel: string): string {
   for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
   throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
 }
-const styles = readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8");
+const styles = readStyles();
 /** Main's numbers for the window, read from its source: the renderer's program cannot import main. */
 const mainPanel = readFileSync(repoFile("apps/desktop/src/main/quick-chat-panel.ts"), "utf8");
 const QUICK_CHAT_PANEL_INSET = Number(/QUICK_CHAT_PANEL_INSET = (\d+);/.exec(mainPanel)?.[1]);
