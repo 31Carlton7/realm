@@ -8,7 +8,7 @@ import { MoveConversationSchema, MovePlaceSchema, MoveStepSchema } from "./sessi
 import { IdSchema } from "./ids";
 import { DelegationGroupSchema } from "./delegation";
 
-export const RUN_LABEL_POOL_VERSION = 1;
+export const RUN_LABEL_POOL_VERSION = 2;
 
 const P = {
   delegation_completed: z.lazy(() => DelegationGroupSchema),
