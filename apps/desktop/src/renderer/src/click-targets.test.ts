@@ -1,3 +1,4 @@
+import { readStyles, readTokens } from "./test-utils/read-styles";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -24,7 +25,7 @@ function repoFile(rel: string): string {
   throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
 }
 const root = repoFile("apps/desktop/src/renderer/src");
-const css = readFileSync(join(root, "styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
 
 /** The pointer rule's own list, as the stylesheet writes it. */
 const pointerList = (() => {

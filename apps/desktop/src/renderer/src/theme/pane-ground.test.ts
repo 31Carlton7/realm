@@ -1,3 +1,4 @@
+import { readStyles, readTokens } from "../test-utils/read-styles";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -25,7 +26,7 @@ function repoFile(rel: string): string {
   for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
   throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
 }
-const tokensCss = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
+const tokensCss = readTokens();
 
 /** The DEFAULT `--pane-alpha`, as a fraction: the promise that body text clears AA over any desktop
  *  is the default's (the owner, 11-15, let the range run to 0). Read from the default rather than
@@ -178,7 +179,7 @@ describe("a themed palette's sidebar wears the theme", () => {
    panes"). `.main` paints the panes' sheet at Pane translucency; a page that paints its own ground over
    it is either opaque, or a second layer of the same alpha and denser than a session at every setting. */
 describe("a page's ground is the panes' ground", () => {
-  const stylesCss = readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8");
+  const stylesCss = readStyles();
   const rule = (sel: string) => new RegExp(`^${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`, "m").exec(stylesCss)?.[1] ?? "";
 
   it("paints nothing of its own, on the overlay or the page", () => {

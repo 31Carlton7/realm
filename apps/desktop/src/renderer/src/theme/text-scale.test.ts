@@ -1,3 +1,4 @@
+import { readStyles, readTokens } from "../test-utils/read-styles";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -46,7 +47,7 @@ describe("scaling the stylesheet's text sizes", () => {
 });
 
 describe("the real stylesheet, as the build serves it", () => {
-  const source = readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8");
+  const source = readStyles();
   const built = scaleTextSizes(source);
   const code = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 

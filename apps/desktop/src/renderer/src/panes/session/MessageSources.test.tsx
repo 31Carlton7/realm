@@ -1,3 +1,4 @@
+import { readStyles, readTokens } from "../../test-utils/read-styles";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -75,7 +76,7 @@ function repoFile(rel: string): string {
 }
 
 describe("the stack's stylesheet", () => {
-  const css = readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
   const rule = (selector: string) => new RegExp(`(^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[2] ?? "";
 
   it("draws every mark as one circle, and the count at the circles' height", () => {

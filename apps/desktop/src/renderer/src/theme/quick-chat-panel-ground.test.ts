@@ -1,3 +1,4 @@
+import { readStyles, readTokens } from "../test-utils/read-styles";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -15,7 +16,7 @@ function repoFile(rel: string): string {
   for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
   throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
 }
-const styles = readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8");
+const styles = readStyles();
 /** Main's numbers for the window, read from its source: the renderer's program cannot import main. */
 const mainPanel = readFileSync(repoFile("apps/desktop/src/main/quick-chat-panel.ts"), "utf8");
 const QUICK_CHAT_PANEL_INSET = Number(/QUICK_CHAT_PANEL_INSET = (\d+);/.exec(mainPanel)?.[1]);

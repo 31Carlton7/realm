@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { QUICK_CHAT_SURFACE, QuickChatPanelApp } from "./QuickChatPanelApp";
 import "@xterm/xterm/css/xterm.css";
-// BUI foundation first (Tailwind layers + tokens); styles.css is unlayered and so wins conflicts.
+// BUI foundation first (Tailwind layers + tokens); styles/index.css is unlayered and wins conflicts.
 import "./theme/tokens/index.css";
 import "./styles/index.css";
 import { enableSquircles } from "./theme/squircle";

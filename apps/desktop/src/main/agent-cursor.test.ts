@@ -1,3 +1,4 @@
+import { readStyles, readTokens } from "../renderer/src/test-utils/read-styles";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -25,8 +26,8 @@ function repoFile(rel: string): string {
   for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
   throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
 }
-const tokensCss = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
-const stylesCss = readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8");
+const tokensCss = readTokens();
+const stylesCss = readStyles();
 
 describe("the agent cursor's number table", () => {
   /* Realm now has two indicators that coalesce a burst of agent acts into one continuous showing:

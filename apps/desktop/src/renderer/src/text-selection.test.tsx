@@ -1,3 +1,4 @@
+import { readStyles, readTokens } from "./test-utils/read-styles";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { FileDiff } from "@realm/contracts";
@@ -28,7 +29,7 @@ function repoFile(rel: string): string {
   for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
   throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
 }
-const css = readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
 const RULES = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1]!.replace(/\s+/g, " ").trim(), body: m[2]!.replace(/\s+/g, " ").trim() }));
 const ruleWhere = (names: (selector: string) => boolean, value: "none" | "text", what: string) => {
   const rule = RULES.find((r) => names(r.selector) && r.body.includes(`user-select: ${value}`));

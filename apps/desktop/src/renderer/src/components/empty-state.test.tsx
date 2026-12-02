@@ -1,3 +1,4 @@
+import { readStyles, readTokens } from "../test-utils/read-styles";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { render, screen } from "@testing-library/react";
@@ -12,7 +13,7 @@ function repoFile(rel: string): string {
   for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
   throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
 }
-const css = readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
 
 describe("every empty view draws through EmptyState", () => {
   it("scans the renderer", () => {

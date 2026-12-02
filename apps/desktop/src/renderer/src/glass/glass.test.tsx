@@ -1,3 +1,4 @@
+import { readStyles, readTokens } from "../test-utils/read-styles";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -21,7 +22,7 @@ function repoFile(rel: string): string {
   for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
   throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
 }
-const stylesCss = readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8");
+const stylesCss = readStyles();
 const cssRules = [...stylesCss.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, sel, body]) => ({ sel: sel!.trim(), body: body! }));
 /** Every rule body whose selector list names the glass, so a test reads what the stylesheet does. */
 const glassRules = [...stylesCss.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
@@ -402,7 +403,7 @@ describe("a picker's glass", () => {
 });
 
 describe("inside a glass picker", () => {
-  const tokensCss = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
+  const tokensCss = readTokens();
   const inside = () => cssRules.filter((r) => /^(:root\[data-glass\] \.model-picker |:is\(:root\[data-glass\] \.model-picker, )/.test(r.sel));
   const overlay = (name: string) => tokensCss.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{8})`))![1]!;
   /** A token's value in each face, read off the Glass blocks. */
@@ -455,7 +456,7 @@ describe("inside a glass picker", () => {
 });
 
 describe("the account switcher in Plain", () => {
-  const tokensCss = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
+  const tokensCss = readTokens();
   const rule = (sel: string) => cssRules.find((r) => r.sel === sel)!;
   const bg = (sel: string) => rule(sel).body.match(/background:\s*([^;]+)/)![1]!.trim();
   /** What a token is in the dark face and the light one. */

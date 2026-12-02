@@ -1,3 +1,4 @@
+import { readStyles, readTokens } from "../../test-utils/read-styles";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -158,7 +159,7 @@ describe("the column's title", () => {
   it("draws its ··· at rest in the quiet ink, not only under the pointer", () => {
     // jsdom lays out no stylesheet, so the rules are read as written. THE MUTANTS: the ··· hidden at
     // rest and shown on the title's hover again; its ink left to .item-act's, which is the body's.
-    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../styles.css"), "utf8");
+    const css = readStyles();
     const rules = [...css.matchAll(/([^{}]*\.sb-space-more[^{}]*)\{([^}]*)\}/g)].map((m) => ({ selector: m[1]!.trim(), body: m[2]! }));
     expect(rules.length).toBeGreaterThan(0);
     for (const r of rules) expect(r.body).not.toMatch(/opacity:\s*0|visibility:\s*hidden|display:\s*none/);

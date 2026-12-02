@@ -1,3 +1,4 @@
+import { indexedStyleFiles, readStyles, readTokens } from "./test-utils/read-styles";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -23,10 +24,23 @@ function repoFile(rel: string): string {
 }
 /* Comments are stripped first: they sit between rules and would otherwise be swallowed into the
    following selector, and prose about `transition: all` must not read as a use of it. */
-const css = readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
 /** tokens.css, whole. Two describes below read their own copy for a mode BLOCK; this one is for the
  *  handful of scalars a stylesheet rule is written against. */
-const tokensCss = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
+const tokensCss = readTokens();
+
+it("indexes every stylesheet once and preserves the source order", () => {
+  const styles = indexedStyleFiles("styles");
+  const tokens = indexedStyleFiles("theme/tokens");
+  expect(styles.imports).toHaveLength(styles.files.length);
+  expect(new Set(styles.imports).size).toBe(styles.imports.length);
+  expect([...styles.imports].sort()).toEqual(styles.files);
+  expect(tokens.imports).toHaveLength(tokens.files.length);
+  expect(new Set(tokens.imports).size).toBe(tokens.imports.length);
+  expect([...tokens.imports].sort()).toEqual(tokens.files);
+  expect(readStyles()).toBe(readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8"));
+  expect(readTokens()).toBe(readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8"));
+});
 
 /** Flat (non-nested) rules: `selector { body }`. Bodies containing braces — @media, @keyframes —
  *  never match as a whole, so their inner rules are picked up with their own bare selectors instead. */
@@ -228,7 +242,7 @@ const blockAfter = (prelude: string): string => blocksAfter(prelude).join("\n");
  *  for the right RUNG, and that rung is still the millisecond value §6 specified. Either one can
  *  break on its own, and they fail with different messages. */
 const LADDER: Record<string, number> = Object.fromEntries(
-  [...readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8")
+  [...readTokens()
     .matchAll(/(--dur-[a-z]+):\s*(\d+)ms/g)].map((m) => [m[1]!, Number(m[2])]),
 );
 /** `var(--dur-x)`, and a hard failure if the rung does not exist — a typo'd token in an assertion
@@ -1244,7 +1258,7 @@ describe("Ara refresh §3/§4 geometry", () => {
 });
 
 describe("Plan 9 W1 — the BUI bridge", () => {
-  const tokens = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
+  const tokens = readTokens();
 
   it("the foundation imports Tailwind v4 and shadow-plugin, and keys dark on Realm's data-mode", () => {
     expect(tokens).toContain('@import "tailwindcss"');
@@ -3203,7 +3217,7 @@ describe("every scroller dissolves", () => {
   };
 
   const scrollers = [...new Set(RULES.filter((r) => /overflow(-[xy])?:\s*(auto|scroll)/.test(r.body)).flatMap(partsOf))];
-  const root = dirname(repoFile("apps/desktop/src/renderer/src/styles.css"));
+  const root = dirname(repoFile("apps/desktop/src/renderer/src/main.tsx"));
   const tsx = (function walk(dir: string): string[] {
     return readdirSync(dir).flatMap((f) => {
       const p = join(dir, f);
@@ -3560,7 +3574,7 @@ describe("dividers", () => {
 });
 
 describe("squircle surfaces", () => {
-  const tokens = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
+  const tokens = readTokens();
   const worklet = readFileSync(repoFile("apps/desktop/src/renderer/public/squircle-paint.js"), "utf8");
   const registrar = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/squircle.ts"), "utf8");
   const SURFACES = [".composer", ".composer-drop-hint", ".composer-todos", ".composer-overstrip", ".composer-understrip", ".install-card", ".commit-card"];
@@ -3887,7 +3901,7 @@ describe("the browser pane's mark", () => {
 });
 
 describe("light mode", () => {
-  const tokens = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
+  const tokens = readTokens();
   const lightBlocks = [...tokens.matchAll(/:root\[data-mode="light"\]\s*\{([^}]*)\}/g)].map((m) => m[1]!).join("\n");
 
   /** Black or white written literally, in either the comma or the space syntax. */
@@ -4127,7 +4141,7 @@ describe("§6 do-NOT-animate list", () => {
   });
 
   it("the divider's two steps are ordered, and light is not a mirror of dark", () => {
-    const tokens = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
+    const tokens = readTokens();
     const stepOf = (block: string, name: string) =>
       Number(new RegExp(`--${name}: var\\(--overlay-(?:lighten|darken)-(\\d+)\\)`).exec(block)?.[1] ?? NaN);
     const dark = tokens.slice(tokens.indexOf("--line: var(--overlay-lighten-200)"));
@@ -4871,7 +4885,7 @@ const SYNTAX_ROLES = [
 ];
 
 describe("custom themes", () => {
-  const tokens = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
+  const tokens = readTokens();
 
   /** One mode's declaration block, so a token is read from the ramp that actually states it. */
   const modeBlock = (mode: "dark" | "light"): string => {
@@ -5059,7 +5073,7 @@ describe("custom themes", () => {
 });
 
 describe("the decorative wash", () => {
-  const tokensCss = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
+  const tokensCss = readTokens();
   const wash = bodiesFor(".wash").join(" ");
   const grain = bodiesFor(".wash[data-grain]").join(" ");
   /* Every selector that paints any part of the decoration. If a rule is ever added that puts it on a
@@ -5667,7 +5681,7 @@ describe("the Mac idiom, continued", () => {
 });
 
 describe("softer edges", () => {
-  const tokens = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
+  const tokens = readTokens();
   const stepOf = (block: string, name: string) =>
     Number(new RegExp(`--${name}: var\\(--overlay-(?:lighten|darken)-(\\d+)\\)`).exec(block)?.[1] ?? NaN);
   const dark = tokens.slice(tokens.indexOf("--line: var(--overlay-lighten-200)"));
