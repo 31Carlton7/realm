@@ -1,6 +1,6 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Add01Icon, Cancel01Icon, Folder01Icon, Briefcase01Icon, MortarboardIcon, Home01Icon, UserIcon,
+  Add01Icon, Cancel01Icon, Folder01Icon, CubeIcon, Briefcase01Icon, MortarboardIcon, Home01Icon, UserIcon,
   ComputerTerminal01Icon, GlobeIcon, SmartPhone01Icon, File01Icon, BrainIcon, LayoutGridIcon,
   Settings01Icon, MoreHorizontalIcon, ChatIcon, Search01Icon, PinIcon, PinOffIcon, ArrowLeft01Icon, ArrowRight01Icon,
   Tick01Icon, Delete02Icon, PencilEdit02Icon, Sun03Icon, Moon02Icon, RefreshIcon,
@@ -42,7 +42,7 @@ import {
   // The Markdown editor's toolbar.
   TextBoldIcon, TextItalicIcon,
   // The permission ladder's marks (Composer's permission control).
-  SecurityCheckIcon,
+  SecurityCheckIcon, SecurityValidationIcon,
   // A session's Agents tab: one box handing down to two (AgentsTab.tsx).
   HierarchySquare02Icon,
   // The window's two panel toggles: the sidebar on the left, the side pane on the right.
@@ -97,7 +97,7 @@ const ShieldAlertIcon: IconSvgElement = [
 ];
 
 export const icons = {
-  add: Add01Icon, close: Cancel01Icon, folder: Folder01Icon, briefcase: Briefcase01Icon, cap: MortarboardIcon,
+  add: Add01Icon, close: Cancel01Icon, folder: Folder01Icon, cube: CubeIcon, briefcase: Briefcase01Icon, cap: MortarboardIcon,
   home: Home01Icon, user: UserIcon, terminal: ComputerTerminal01Icon, browser: GlobeIcon, simulator: SmartPhone01Icon,
   artifact: File01Icon, documents: File01Icon, context: BrainIcon, layout: LayoutGridIcon, settings: Settings01Icon, more: MoreHorizontalIcon,
   sidebar: SidebarLeft01Icon,
@@ -218,7 +218,7 @@ export const icons = {
   /* How freely a session's agent may act, as the prompter's permission control draws it: a shield
      that asks (Ask each time), one that has already said yes (Accept edits), and one that warns
      (Full access) — the rung that takes the gate away is the one whose mark says so. */
-  shieldQuestion: ShieldQuestionIcon, shieldCheck: SecurityCheckIcon, shieldAlert: ShieldAlertIcon,
+  shieldQuestion: ShieldQuestionIcon, shieldCheck: SecurityCheckIcon, shieldValidated: SecurityValidationIcon, shieldAlert: ShieldAlertIcon,
   /* The window's panel toggles, as Codex and every Mac editor draw them: a window with the panel
      ruled off at its side. `sidebar` is the older glyph with list rows drawn in the panel — at 14px
      beside the traffic lights the rows were a smudge, and the bare rule is the cleaner mark. */

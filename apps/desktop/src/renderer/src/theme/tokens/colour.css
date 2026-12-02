@@ -1,40 +1,43 @@
+/* First run uses the Realm palette even when the workspace uses another theme. */
+:where(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet),
 :root {
-  --page: oklch(0.209 0.004 264.477);
-  --canvas: oklch(0.231 0.004 264.487);
+  --page: #17181a;
+  --canvas: #1c1d1f;
   --prompter-ground: oklch(0.26 0.006 271.191);
-  --ink: oklch(0.964 0.002 247.839);
-  --ink-2: oklch(0.731 0.008 260.731);
-  --ink-3: oklch(0.541 0.01 264.484);
-  --accent: oklch(0.68 0.173 253.301);
-  --accent-ink: oklch(0.788 0.113 248.33);
-  --accent-tint: oklch(0.68 0.173 253.301 / 0.16);
-  --accent-fill: oklch(0.544 0.173 253.301);
+  --ink: #f2f3f4;
+  --ink-2: #a5a8ad;
+  --ink-3: #6c6f75;
+  --accent: #3d9aff;
+  --accent-ink: #7ec0ff;
+  --accent-tint: rgb(61 154 255 / 0.16);
+  --accent-fill: #006fd0;
   --accent-hover-step: 0.06;
-  --danger-fill: oklch(0.564 0.18 21.433);
-  --danger-fill-hover: oklch(0.524 0.18 21.433);
-  --danger-fill-press: oklch(0.474 0.18 21.433);
-  --green: oklch(0.705 0.154 153.814);
-  --green-tint: oklch(0.705 0.154 153.814 / 0.14);
-  --orange: oklch(0.746 0.156 55.642);
-  --orange-tint: oklch(0.746 0.156 55.642 / 0.14);
-  --red: oklch(0.666 0.18 21.433);
-  --red-tint: oklch(0.666 0.18 21.433 / 0.14);
+  --danger-fill: #ca3a44;
+  --danger-fill-hover: oklch(from var(--danger-fill) calc(l - 0.04) c h);
+  --danger-fill-press: oklch(from var(--danger-fill) calc(l - 0.09) c h);
+  --green: #3cbb72;
+  --green-tint: rgb(60 187 114 / 0.16);
+  --orange: #f68f3c;
+  --orange-tint: rgb(246 143 60 / 0.16);
+  --red: #ee5c61;
+  --red-tint: rgb(238 92 97 / 0.16);
 
   --ink-2-base: var(--ink-2);
   --ink-3-base: var(--ink-3);
-  --fill-1: oklch(from var(--ink) l c h / 0.05);
-  --fill-2: oklch(from var(--ink) l c h / 0.08);
-  --fill-3: oklch(from var(--ink) l c h / 0.12);
-  --line: oklch(from var(--ink) l c h / 0.08);
-  --line-strong: oklch(from var(--ink) l c h / 0.16);
+  --ink-rgb: 242 243 244;
+  --fill-1: rgb(var(--ink-rgb) / 0.05);
+  --fill-2: rgb(var(--ink-rgb) / 0.08);
+  --fill-3: rgb(var(--ink-rgb) / 0.12);
+  --line: rgb(var(--ink-rgb) / 0.08);
+  --line-strong: rgb(var(--ink-rgb) / 0.16);
   --accent-hover-delta: -0.04;
   --accent-press-delta: -0.09;
   --accent-fill-hover: oklch(from var(--accent-fill) calc(l + var(--accent-hover-delta)) c h);
   --accent-fill-press: oklch(from var(--accent-fill) calc(l + var(--accent-press-delta)) c h);
   --on-accent: var(--on-media);
   --on-danger: var(--on-media);
-  --on-media: oklch(1 0 0);
-  --scrim: oklch(0 0 0 / 0.45);
+  --on-media: #ffffff;
+  --scrim: rgb(0 0 0 / 0.5);
   --claude: #e0896b;
   --claude-2: #a5604a;
   --codex: #1fbf95;
@@ -42,40 +45,50 @@
   --space-identity: #7c6cff;
   --terminal-ground: var(--canvas);
   --terminal-ink-dim: oklch(from var(--on-media) l c h / 0.32);
+  --tab-on: var(--fill-3);
+  --tabs-ground: transparent;
+  --prompter-fill: linear-gradient(var(--fill-1), var(--fill-1)), color-mix(in srgb, var(--canvas) 96%, transparent);
 }
 
+:root[data-mode="light"] :where(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet),
 :root[data-mode="light"] {
-  --page: oklch(0.968 0.004 264);
-  --canvas: oklch(0.985 0.002 264);
+  --page: #f6f6f6;
+  --canvas: #ffffff;
   --prompter-ground: oklch(1 0 0);
-  --ink: oklch(0.235 0.006 264);
-  --ink-2: oklch(0.459 0.01 264);
-  --ink-3: oklch(0.531 0.01 264);
-  --accent: oklch(0.6 0.2 256);
-  --accent-ink: oklch(0.52 0.19 257);
-  --accent-tint: oklch(0.959 0.021 256);
-  --accent-fill: oklch(0.546 0.2 256);
+  --ink: #1a1c1f;
+  --ink-2: #606163;
+  --ink-3: #8e8f90;
+  --accent: #3a83f7;
+  --accent-ink: #2c67c5;
+  --accent-tint: #e8f3fe;
+  --accent-fill: #3a83f7;
+  /* The approved blue needs dark text in light mode to clear AA. */
+  --on-accent: var(--ink);
+  --accent-hover-delta: 0.04;
+  --accent-press-delta: 0.09;
   --accent-hover-step: -0.06;
-  --danger-fill: oklch(0.545 0.19 25);
-  --danger-fill-hover: oklch(0.505 0.19 25);
-  --danger-fill-press: oklch(0.455 0.19 25);
-  --green: oklch(0.51 0.14 152);
-  --green-tint: oklch(0.959 0.015 151);
-  --orange: oklch(0.535 0.155 52);
-  --orange-tint: oklch(0.959 0.016 47);
-  --red: oklch(0.545 0.19 25);
-  --red-tint: oklch(0.959 0.02 25);
+  --danger-fill: #d82322;
+  --green: #00a240;
+  --green-tint: rgb(0 162 64 / 0.12);
+  --orange: #e25507;
+  --orange-tint: rgb(226 85 7 / 0.12);
+  --red: #e02e2a;
+  --red-tint: rgb(224 46 42 / 0.12);
 
-  --fill-1: oklch(from var(--ink) l c h / 0.04);
-  --fill-2: oklch(from var(--ink) l c h / 0.065);
-  --fill-3: oklch(from var(--ink) l c h / 0.10);
-  --line-strong: oklch(from var(--ink) l c h / 0.14);
-  --scrim: oklch(0 0 0 / 0.32);
+  --ink-rgb: 26 28 31;
+  --fill-1: rgb(var(--ink-rgb) / 0.04);
+  --fill-2: rgb(var(--ink-rgb) / 0.065);
+  --fill-3: rgb(var(--ink-rgb) / 0.10);
+  --line-strong: rgb(var(--ink-rgb) / 0.14);
+  --scrim: rgb(0 0 0 / 0.32);
   --claude: #d97757;
   --claude-2: #ecb39c;
   --codex: #10a37f;
   --codex-2: #8fd3bf;
   --terminal-ground: #1c1d1f;
+  --tab-on: var(--canvas);
+  --tabs-ground: var(--fill-1);
+  --prompter-fill: color-mix(in srgb, var(--canvas) 96%, transparent);
 }
 
 /* Compatibility names for the 3.0 migration. */
