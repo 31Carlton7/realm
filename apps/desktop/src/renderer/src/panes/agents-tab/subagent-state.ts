@@ -1,4 +1,4 @@
-import type { DelegatedChild } from "@realm/contracts";
+import type { DelegatedChild, DelegationOutcome } from "@realm/contracts";
 import { isLive, type SubagentState } from "@realm/view";
 
 /**
@@ -7,6 +7,10 @@ import { isLive, type SubagentState } from "@realm/view";
  * same words, and is read from here as the tab always read it.
  */
 export { isLive, STATE_LABEL, subagentState, type SubagentState } from "@realm/view";
+
+export const OUTCOME_STATE: Record<DelegationOutcome, SubagentState> = {
+  done: "done", stopped: "stopped", interrupted: "cancelled", timeout: "timeout", failed: "failed", gone: "failed",
+};
 
 /** The transcript's line for the same state — "Sub-agent finished · <task>", as Codex writes it. */
 export const STATE_VERB: Record<SubagentState, string> = {

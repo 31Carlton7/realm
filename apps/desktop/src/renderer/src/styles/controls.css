@@ -390,6 +390,7 @@
 }
 /* Cards paint their fill on the shared curve. The box uses the CSS fit for
    overflow clipping and the layers that draw on its edge. */
+:root[data-squircle] .delegation-group,
 :root[data-squircle] .subagent-card,
 :root[data-squircle] .subagent-view-result,
 :root[data-squircle] .subagent-view-brief,

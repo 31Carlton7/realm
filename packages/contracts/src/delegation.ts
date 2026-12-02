@@ -120,6 +120,13 @@ export const DelegatedRunSchema = z.object({
 });
 export type DelegatedRun = z.infer<typeof DelegatedRunSchema>;
 
+const DelegatedProgressSchema = z.object({
+  seq: z.number().int().positive(),
+  done: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+});
+export type DelegatedProgress = z.infer<typeof DelegatedProgressSchema>;
+
 /**
  * One of a session's sub-agents, as the lead's Agents tab lists it.
  *
@@ -142,6 +149,7 @@ export type DelegatedChild = {
   outcome: DelegationOutcome | null;
   report: string | null;
   activity: z.infer<typeof SessionEventSchema> | null;
+  progress?: DelegatedProgress;
   note?: string;
   budgetMs?: number | null;
   working?: { ms: number; at: number } | null;
@@ -155,6 +163,7 @@ export const DelegatedChildSchema: z.ZodType<DelegatedChild, z.ZodTypeDef, unkno
   outcome: DelegationOutcomeSchema.nullable(),
   report: z.string().nullable(),
   activity: SessionEventSchema.nullable(),
+  progress: DelegatedProgressSchema.optional(),
   /** Why Realm stopped this child itself — "Stopped when the session that started it went to Plan…".
    *  Absent when nobody but the user stopped it. */
   note: z.string().optional(),

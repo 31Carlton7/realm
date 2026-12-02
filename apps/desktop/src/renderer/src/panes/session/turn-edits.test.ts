@@ -86,6 +86,25 @@ describe("what a turn changed", () => {
     expect(turnEdits([...blocks, user("next", 300)], opts({ checkpoints })).cards.get("run:2")).toMatchObject({ source: "tools", checkpointId: "cp1" });
   });
 
+  it("uses a delegation report as the next prompt when deciding whether to wait for measurement", () => {
+    const blocks: Block[] = [user("start", 100), edit("e1", "a.ts", "x", "y", 110), run(200),
+      { kind: "delegation_report", ts: 300 }, edit("e2", "b.ts", "x", "y", 310), run(400)];
+    const checkpoints = [cp("cp2", 250), cp("cp1", 90)];
+    const { cards, turns } = turnEdits(blocks, opts({ checkpoints }));
+    expect(cards.get("run:2")).toMatchObject({ source: "tools", checkpointId: "cp1" });
+    expect(cards.has("run:5")).toBe(false);
+    expect(turns[1]?.checkpointId).toBe("cp2");
+  });
+
+  it("shows design edit calls immediately and offers Undo in Design mode", () => {
+    const blocks = [user("edit", 100), edit("e1", "a.ts", "x", "y", 110), run(200)];
+    const checkpoints = [cp("design1", 90, { kind: "design" })];
+    const { cards, turns } = turnEdits(blocks, opts({ checkpoints }));
+    const card = cards.get("run:2")!;
+    expect(card).toMatchObject({ source: "tools", checkpointId: "design1" });
+    expect(undoOffer(card, turns, checkpoints, S)).toEqual({ kind: "design" });
+  });
+
   it("finds each turn's checkpoint by the clock: after the turn before settled, no later than its message", () => {
     const blocks = [user("one", 100), edit("e1", "/w/app/a.ts", "x", "y", 110), run(200),
       user("two", 300), edit("e2", "/w/app/b.ts", "x", "y", 310), run(400), user("three", 500)];

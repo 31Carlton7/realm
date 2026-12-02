@@ -8,7 +8,7 @@
    (layer 1), whose blur then cut across the middle of the hero card. The band is gone (the dissolve
    is a mask on the scroller), but the dock keeps its layer: the transcript passes UNDER the
    prompter, never over it, and that is a fact about the two elements rather than about the fade. */
-.composer-dock { position: relative; z-index: var(--z-local-control); flex: none; width: min(var(--prompter-w), 100% - 48px);
+.composer-dock { --composer-gap: 0px; position: relative; z-index: var(--z-local-control); flex: none; width: min(var(--prompter-w), 100% - 48px);
   margin: 8px auto max(12px, env(safe-area-inset-bottom));
   transition: transform var(--dur-move) var(--ease-in-out-strong); }
 .composer-dock[data-layout="lifted"] {
@@ -212,6 +212,7 @@
    was queued: the held line's rung in the message's own ink, one line, and the first thing in the row
    to give way — it ends in an ellipsis rather than taking width from the words or the actions. */
 .composer-queue-item .queue-runs { display: flex; min-width: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.composer-queue-item .queue-deferred { align-items: center; gap: 4px; }
 .composer-queue-item .queue-runs > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Says why Send now is off — the message is being written, not waiting — and, for the field open
@@ -821,4 +822,213 @@
     --composer-picture-fill: var(--canvas);
     --composer-picture-blur: none;
   }
+}
+
+/* The wait sits 22px under the lifted field's edge, with 6px of room between its siblings. */
+.composer-wait {
+  --wait-gap: 6px;
+  --wait-inset: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--wait-gap);
+  margin: 0 var(--wait-inset) calc(var(--wait-gap) - var(--composer-gap));
+}
+.composer-wait:has(> .delegation-wait:last-child[data-expanded]) {
+  margin-block-end: calc(var(--wait-gap) - 22px - var(--composer-gap));
+}
+.composer-wait-queue:empty { display: none; }
+.composer-wait-queue { display: flex; margin-block-end: 2px; }
+
+.delegation-wait {
+  position: relative;
+  min-width: 0;
+  padding: 4px 6px;
+  background: var(--fill-1);
+  border-radius: var(--sq-lg);
+  corner-shape: superellipse(var(--sq-k));
+  box-shadow: var(--shadow-raised);
+}
+.composer-wait > .delegation-wait:last-child[data-expanded] {
+  padding-block-end: 28px;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.delegation-wait:not([data-expanded]) {
+  width: fit-content;
+  max-width: 100%;
+  border-radius: var(--r-pill);
+  corner-shape: round;
+}
+:root[data-mode="light"] .delegation-wait { background: color-mix(in srgb, var(--page) 92%, transparent); }
+
+.delegation-wait-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px 0 12px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
+  color: var(--ink-2);
+}
+.delegation-wait-head .spinner { color: var(--accent); }
+.delegation-wait-head strong {
+  min-width: 0;
+  font-weight: var(--t-weight-medium);
+  color: var(--ink);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.delegation-wait-meta, .delegation-wait-time { flex: none; color: var(--ink-3); }
+.delegation-wait-meta { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.delegation-wait-toggle { margin-inline-start: auto; color: var(--ink-2); }
+.delegation-wait-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sq-sm);
+  corner-shape: superellipse(var(--sq-k));
+  background: none;
+}
+.delegation-wait-button:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+
+.delegation-wait-members {
+  max-height: min(240px, 25cqh);
+  overflow: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.delegation-wait-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 8px 0 12px;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui);
+  color: var(--ink);
+  border-radius: var(--sq-md);
+  corner-shape: superellipse(var(--sq-k));
+}
+.delegation-wait-row:is(:hover, :focus-within) { background: var(--fill-2); }
+.delegation-wait-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 150px;
+  min-width: 0;
+  flex: none;
+  font-weight: var(--t-weight-medium);
+}
+.delegation-role-glyph {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+  background: var(--fill-2);
+  border-radius: var(--r-xs);
+}
+.delegation-wait-step {
+  flex: 1;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
+  color: var(--ink-2);
+}
+.delegation-wait-step, .delegation-wait-file { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.delegation-wait-file { white-space: nowrap; }
+.delegation-wait-step svg { flex: none; }
+.delegation-wait-step code {
+  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono);
+  line-height: 1;
+}
+.delegation-wait-step code { letter-spacing: normal; }
+.delegation-wait-row[data-state="done"] .delegation-wait-step svg { color: var(--green); }
+.delegation-wait-row:is([data-state="failed"], [data-state="timeout"]) .delegation-wait-step svg { color: var(--red); }
+.delegation-wait-clip { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.delegation-wait-track { overflow: hidden; width: 72px; height: 4px; flex: none; border-radius: var(--r-pill); background: var(--fill-3); }
+.delegation-wait-track > i { display: block; height: 100%; min-width: 2px; border-radius: inherit; background: var(--accent); }
+.delegation-wait-row[data-state="done"] .delegation-wait-track > i { background: var(--green); }
+.delegation-wait-track > .delegation-wait-indeterminate { width: 40%; margin-inline-start: 30%; }
+@media (prefers-reduced-motion: no-preference) {
+  .delegation-wait-track > .delegation-wait-indeterminate {
+    margin-inline-start: 0;
+    animation: delegation-wait-sweep var(--loop-work) var(--ease-in-out-strong) infinite alternate;
+  }
+}
+:root[data-quiet] .delegation-wait-track > .delegation-wait-indeterminate { animation-play-state: paused; }
+@keyframes delegation-wait-sweep { to { transform: translateX(150%); } }
+.delegation-wait-time {
+  width: 52px;
+  text-align: right;
+  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+.delegation-wait-open { color: var(--ink-3); }
+.delegation-wait-row:is(:hover, :focus-within) .delegation-wait-open { color: var(--ink); }
+
+.deferred-prompt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 6px 0 12px;
+  white-space: nowrap;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
+  color: var(--ink-2);
+  background: linear-gradient(var(--fill-1), var(--fill-1)), color-mix(in srgb, var(--canvas) 96%, transparent);
+  box-shadow: var(--shadow-raised);
+  border-radius: var(--r-pill);
+}
+:root[data-mode="light"] .deferred-prompt-pill { background: color-mix(in srgb, var(--canvas) 96%, transparent); }
+.deferred-prompt-pill > svg { flex: none; color: var(--accent); }
+.deferred-prompt-text {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: var(--t-weight-medium);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.deferred-prompt-text:hover { text-decoration: underline; }
+.deferred-prompt-when { color: var(--ink-3); }
+.deferred-prompt-remove {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--accent);
+}
+.deferred-prompt-remove:hover { background: var(--fill-2); color: var(--ink); }
+@container (max-width: 540px) {
+  .delegation-wait-track { display: none; }
+  .delegation-wait-who { width: min(150px, 40%); }
+}
+@container (max-width: 440px) {
+  .delegation-wait-time, .delegation-wait-elapsed { display: none; }
+  .deferred-prompt-when { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (prefers-reduced-transparency: no-preference) {
+  .composer-wait .delegation-wait, .composer-wait .deferred-prompt-pill {
+    backdrop-filter: blur(24px) saturate(1.4);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root .delegation-wait, :root .deferred-prompt-pill { background: color-mix(in srgb, var(--canvas), var(--ink) 4%); }
 }

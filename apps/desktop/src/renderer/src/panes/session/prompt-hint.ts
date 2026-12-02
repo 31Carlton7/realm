@@ -58,8 +58,8 @@ export function promptHint(ctx: {
     return null;
   }
 
-  // The last turn — everything after the last thing the user said.
-  const lastUser = findLastIndex(blocks, (b) => b.kind === "user");
+  // The last turn — everything after the latest prompt.
+  const lastUser = findLastIndex(blocks, (b) => b.kind === "user" || b.kind === "delegation_report");
   const turn = blocks.slice(lastUser + 1);
   const files = filesIn(turn);
 

@@ -153,7 +153,8 @@ export function DelegationWait({ block, sessionStatus, enter = false }: { block:
   const live = waiting && (sessionStatus === "running" || sessionStatus === "waiting_permission");
   const collected = block.result ? (block.result.content.match(COLLECTED) ?? []).length : 0;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  const label = waiting
+  const deferred = block.input.deferred === true && block.result?.isError === false;
+  const label = deferred ? "Wait deferred" : waiting
     ? (owned > 0 ? `Waiting for ${plural(owned, "sub-agent")}` : "Waiting for sub-agents")
     : `Collected ${plural(collected, "report")}`;
   return (

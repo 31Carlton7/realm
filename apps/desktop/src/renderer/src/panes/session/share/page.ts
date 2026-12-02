@@ -377,7 +377,7 @@ function renderBlock(b: Block, nested: readonly ToolNode[], byCall: Map<string, 
     case "run": return `<p class="run">${b.stopped ? "Stopped after" : b.failed ? "Failed after" : "Worked for"} ${formatDuration(b.ms)}</p>`;
     // Where one reader stopped reading, and a retry in flight at the moment of sharing: facts about a
     // window, not about the session.
-    case "unseen-mark": case "retrying": return "";
+    case "unseen-mark": case "retrying": case "delegation_report": case "delegation_completed": return "";
   }
 }
 

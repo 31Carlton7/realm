@@ -5,7 +5,7 @@ import {
   Settings01Icon, MoreHorizontalIcon, ChatIcon, Search01Icon, PinIcon, PinOffIcon, ArrowLeft01Icon, ArrowRight01Icon,
   Tick01Icon, Delete02Icon, PencilEdit02Icon, Sun03Icon, Moon02Icon, RefreshIcon,
   SentIcon, StopIcon, SparklesIcon, ArrowDown01Icon, ArrowUp01Icon, ArrowDown02Icon, ArrowUp02Icon, ArrowRight02Icon, CheckmarkCircle02Icon, CancelCircleIcon,
-  Alert02Icon, BotIcon, Wrench01Icon, CodeIcon, IdeaIcon, Copy01Icon, Attachment01Icon, Image01Icon,
+  Alert02Icon, BotIcon, Wrench01Icon, Bug01Icon, TestTube01Icon, CodeIcon, IdeaIcon, Copy01Icon, Attachment01Icon, Image01Icon,
   Task01Icon, GitBranchIcon, GitCompareIcon, GitCommitIcon, GitPullRequestIcon, LaptopIcon, PlugSocketIcon, Plug01Icon, QuoteUpIcon,
   Layout2ColumnIcon, Layout2RowIcon, BookOpen01Icon, Book02Icon, Download04Icon, ComputerActivityIcon,
   // Space icon picker's "Default" section (SPACE_ICONS, packages/contracts/src/presets.ts) — every
@@ -106,7 +106,7 @@ export const icons = {
   send: SentIcon, stop: StopIcon, sparkles: SparklesIcon, chevronDown: ArrowDown01Icon, chevronUp: ArrowUp01Icon, arrowDown: ArrowDown02Icon, arrowUp: ArrowUp02Icon,
   // A branch merging into another (Code review's head → base), the pair's own shaft and head.
   arrowRight: ArrowRight02Icon,
-  checkCircle: CheckmarkCircle02Icon, errorCircle: CancelCircleIcon, alert: Alert02Icon, bot: BotIcon, tool: Wrench01Icon, code: CodeIcon, idea: IdeaIcon,
+  checkCircle: CheckmarkCircle02Icon, errorCircle: CancelCircleIcon, alert: Alert02Icon, bot: BotIcon, tool: Wrench01Icon, bug: Bug01Icon, testTube: TestTube01Icon, code: CodeIcon, idea: IdeaIcon,
   /* Hermes Agent's glyph (AGENT_META), and the one agent here whose mark is NOT vendored into
      brand-icons.ts. Nous Research publishes no vector for it: the docs site's favicon is the
      Unicode ⚕ set as text and the README titles it with ☤, so there is no path data to lift and
