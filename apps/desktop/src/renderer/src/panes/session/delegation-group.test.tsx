@@ -46,14 +46,21 @@ afterEach(cleanup);
 
 it("loads the live group, updates member state, and keeps ordinary send available", async () => {
   const { api, store } = await mount({ groups: [waiting], events: [prompt("Review the change")] });
+  const tray = await screen.findByRole("region", { name: "Waiting on 2 sub-agents" });
+  expect(within(tray).getByText("1 of 2 done")).toBeVisible();
+  expect(within(tray).getAllByRole("listitem")).toHaveLength(2);
+  expect(within(tray).getByText("Working")).toBeVisible();
+  expect(within(tray).getByText("Examples are up to date.")).toBeVisible();
   const transcript = screen.getByRole("log", { name: "Transcript" });
-  expect(await within(transcript).findByText("Waiting for 2 sub-agents")).toBeVisible();
-  expect(within(transcript).getByText("Working")).toBeVisible();
-  expect(within(transcript).getByText("Done")).toBeVisible();
-  expect(within(transcript).getByText("Examples are up to date.")).toBeVisible();
+  expect(transcript).not.toContainElement(tray);
+
+  fireEvent.click(within(tray).getByRole("button", { name: "Collapse to a pill" }));
+  expect(within(tray).queryByRole("list")).toBeNull();
+  fireEvent.click(within(tray).getByRole("button", { name: "Expand sub-agents" }));
+  expect(within(tray).getByRole("list")).toBeVisible();
 
   act(() => store.setState({ sessionStatus: { [lead.id]: "idle", [child.id]: "waiting_permission" } }));
-  expect(within(transcript).getByText("Needs you")).toBeVisible();
+  expect(within(tray).getByText("Needs you")).toBeVisible();
 
   fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "What else did you find?" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -63,12 +70,12 @@ it("loads the live group, updates member state, and keeps ordinary send availabl
   act(() => store.getState().applyDelegationChanged({
     sessionId: lead.id, running: [], group: { ...waiting, members: completed.members },
   }));
-  expect(within(transcript).getByText("The test runner could not start.")).toBeVisible();
+  expect(within(tray).getByText("The test runner could not start.")).toBeVisible();
 });
 
 it("queues a composer draft against its group and gives the queued row the deferred actions", async () => {
   const { api, store } = await mount({ groups: [waiting], events: [prompt("Review the change")] });
-  await screen.findByText("Waiting for 2 sub-agents");
+  await screen.findByRole("region", { name: "Waiting on 2 sub-agents" });
   const draft = screen.getByRole("textbox", { name: "Message" });
   act(() => store.setState({ pendingAttachments: { [lead.id]: [{ path: "/report.txt", mime: "text/plain", name: "report.txt", size: 128 }] } }));
   fireEvent.change(draft, { target: { value: "Write the findings down" } });
@@ -83,17 +90,23 @@ it("queues a composer draft against its group and gives the queued row the defer
   });
   act(() => store.getState().applySessionQueue(lead.id, [...api.queuedPrompts]));
   const queue = screen.getByRole("region", { name: "Queued messages" });
+  expect(queue.closest(".composer-wait")).toBeInTheDocument();
   expect(within(queue).getByText("Runs when results land")).toBeVisible();
   expect(within(queue).queryByText(/when the next turn ends/)).toBeNull();
-  fireEvent.click(within(queue).getByRole("button", { name: /Edit queued message/ }));
-  const edit = await within(queue).findByRole("textbox", { name: "Edit queued message 1" });
+  fireEvent.click(within(queue).getByRole("button", { name: /Queued message:/ }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+  const edit = await screen.findByRole("textbox", { name: "Edit queued message 1" });
   fireEvent.change(edit, { target: { value: "Summarize the findings" } });
   fireEvent.keyDown(edit, { key: "Enter" });
   expect(api.calls).toContain(`editQueued:${lead.id}:follow-up=Summarize the findings`);
-  fireEvent.click(within(queue).getByRole("button", { name: "Send now" }));
-  fireEvent.click(within(queue).getByRole("button", { name: /Remove queued message/ }));
+  const pill = screen.getByRole("region", { name: "Queued messages" });
+  fireEvent.click(within(pill).getByRole("button", { name: /Queued message:/ }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Send now" }));
+  fireEvent.click(within(pill).getByRole("button", { name: /Remove queued message/ }));
   expect(api.calls).toContain(`releaseQueued:${lead.id}:follow-up`);
   expect(api.calls).toContain(`dequeue:${lead.id}:follow-up`);
+  act(() => store.getState().applySessionQueue(lead.id, []));
+  expect(screen.queryByRole("region", { name: "Queued messages" })).toBeNull();
 });
 
 it("replays a folded completion with attributed reports and opens a report in the lead's Agents tab", async () => {

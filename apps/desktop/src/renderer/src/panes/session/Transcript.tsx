@@ -19,6 +19,7 @@ import { AnsweredQuestion } from "./QuestionCard";
 import { ToolCard, ToolCwd, ToolGroup, ToolWaiting } from "./ToolCard";
 import { LeadSessionContext } from "./DelegationLine";
 import { DelegationGroupCard } from "./DelegationGroupCard";
+import { DelegationWaitTray } from "./DelegationWaitTray";
 import { TeammateCallsContext } from "./TeammateCallLine";
 import { formatDuration, groupTranscript, newestTeammateCalls, withEnter } from "./tool-group";
 import { blockKey, goalTurnLabel, lastUserMessage, waitingToolIds, type Block, type Rating, type Transcript as TranscriptModel, type UserBlock } from "./transcript-model";
@@ -1040,8 +1041,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         {/* Last in the column, so it reads as the closing line of the session rather than as another
             message in it. Draws nothing while a turn is live, and nothing on a session with nothing
             to count. */}
-        {delegationGroups.filter((group) => group.status === "waiting").map((group) => (
-          <DelegationGroupCard key={group.id} group={group} subagents={subagents} onOpen={onOpenSubagent} />
+        {subagents && sessionId && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
+          <DelegationWaitTray key={group.id} leadId={sessionId} group={group} subagents={subagents} onOpen={onOpenSubagent} />
         ))}
         <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />
         </TeammateCallsContext.Provider>

@@ -669,6 +669,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   // Derived at render like the hint above, not memoised and not stored: one backward walk over
   // blocks the pane already holds, and a slice beside the transcript could only disagree with it.
   const todos = latestTodos(transcript.blocks);
+  const waitingOnGroup = delegationGroups?.some((group) => group.status === "waiting");
   const blocked = isBlocked(availability) && status !== "running" && status !== "waiting_permission";
   /* The prompter's `/` commands.
      Built here rather than in Composer for the same reason the prompt hint is: every one of them is
@@ -751,7 +752,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         // A plan, or an answer, handed to other models: this session's Agents tab, with it as the work.
         onImplementWith={peek ? undefined : (text) => run(() => openAgentsTabFor(id, { plan: text }))}
         sessionId={id} brief={brief} report={report}
-        delegationGroups={delegationGroups} subagents={subagents}
+        delegationGroups={delegationGroups} subagents={peek || blocked ? subagents : undefined}
         onOpenSubagent={peek ? undefined : (childId) => run(() => openAgentsTabFor(id, { childId }))}
         onRetryReports={peek ? undefined : (groupId) => run(() => retryDelegationReports(id, groupId))}
         mode={sessionModeOf(session.permissionMode)}
@@ -780,7 +781,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             onSignIn={() => run(() => startSignIn(session.agentKind, session.spaceId, session.id))}
             onDismissJob={() => dismissCliJob(session.agentKind)} />
         : <DraftedComposer session={session} status={status} gitInfo={gitInfo} changes={changes} todos={todos} quote={quote}
-            placeholder={teammate ? `Message ${teammate.name}` : undefined}
+            placeholder={teammate ? `Message ${teammate.name}` : waitingOnGroup ? "Ask anything. The sub-agents keep working." : undefined}
             onOpenDiff={() => run(() => openDiff(session.environmentId))}
             attachments={attachments}
             onAttachPick={() => run(() => attachFromPicker(id))}
@@ -800,7 +801,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
               else if (outcome === "full") setRefNote("That is as many sessions as one message can point at.");
               else setRefNote(null);
             }}
-            delegationGroups={delegationGroups}
+            delegationGroups={delegationGroups} waitSubagents={subagents}
+            onOpenSubagent={(childId) => run(() => openAgentsTabFor(id, { childId }))}
             onSend={(text, afterGroupId) => {
               if (afterGroupId || pendingPrompt || status === "running" || status === "waiting_permission") {
                 run(() => sendMessage(id, text, afterGroupId));
@@ -865,7 +867,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             submitKey={submitKey}
             eggs={easterEggs}
             hero={hero} spaceName={space?.name ?? "this space"} spaceIcon={space?.icon} spaceTint={spaceTint} place={place}
-            promptHint={hint} usage={transcript.usage} slashCommands={slashCommands}
+            promptHint={waitingOnGroup ? null : hint} usage={transcript.usage} slashCommands={slashCommands}
             packGreetings={packGreetings}
             goalActive={goal?.status === "active"}
             goal={<GoalStrip goal={goal}

@@ -2,6 +2,8 @@ import { basenameOf, steerNote, type AgentKind, type QueuedPrompt, type QueueTur
 import { Icon } from "@realm/ui";
 import { formatEffort } from "@realm/view";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
+import { Menu } from "../../components/Menu";
 import type { SubmitKey } from "../../state/store";
 import { AttachmentTile } from "./AttachmentTile";
 import { prefersReducedMotion } from "../../reduced-motion";
@@ -62,7 +64,7 @@ function useLeaving(queued: QueuedPrompt[]): { q: QueuedPrompt; leaving: boolean
     const was = prev.current;
     prev.current = queued;
     if (was === queued || prefersReducedMotion()) return;
-    const left = was.flatMap((q, at) => (queued.some((n) => n.id === q.id) ? [] : [{ q, at }]));
+    const left = was.flatMap((q, at) => (q.afterGroupId || queued.some((n) => n.id === q.id) ? [] : [{ q, at }]));
     if (left.length === 0) return;
     setGone((g) => [...g.filter((x) => !left.some((l) => l.q.id === x.q.id)), ...left]);
     // Not cleared when the queue changes again — a second change inside the fold would otherwise
@@ -76,6 +78,29 @@ function useLeaving(queued: QueuedPrompt[]): { q: QueuedPrompt; leaving: boolean
     if (!rows.some((r) => r.q.id === g.q.id)) rows.splice(Math.min(g.at, rows.length), 0, { q: g.q, leaving: true });
   }
   return rows;
+}
+
+function DeferredPromptPill({ prompt, onEdit, onRelease, onDrop }: {
+  prompt: QueuedPrompt;
+  onEdit: () => void;
+  onRelease: () => void;
+  onDrop: () => void;
+}) {
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="deferred-prompt-pill" aria-label="Queued messages" data-queued-id={prompt.id}>
+      <Icon name="clock" size={14} />
+      <button ref={anchor} type="button" className="deferred-prompt-text" aria-haspopup="menu"
+        aria-expanded={open} aria-label={`Queued message: ${prompt.text}`} title={prompt.text}
+        onClick={() => setOpen(!open)}>{prompt.text}</button>
+      <span className="deferred-prompt-when">Runs when results land</span>
+      <button type="button" className="deferred-prompt-remove" aria-label={`Remove queued message: ${prompt.text}`}
+        title="Remove" onClick={onDrop}><Icon name="close" size={12} /></button>
+      {open && <Menu anchorRef={anchor} placement="up" label="Queued message actions" onClose={() => setOpen(false)}
+        items={[{ label: "Edit", onSelect: onEdit }, { label: "Send now", onSelect: onRelease }]} />}
+    </section>
+  );
 }
 
 /**
@@ -100,9 +125,10 @@ function useLeaving(queued: QueuedPrompt[]): { q: QueuedPrompt; leaving: boolean
  * A message is edited in place, as plain text: an element chip shows as its `@[label]` token, and
  * taking the token out drops the chip (the server's `keepLiveChips`), exactly as in the prompter.
  */
-export function ComposerQueue({ kind, queued, running, submitKey, actions, run = null, pendingMove = null }: {
+export function ComposerQueue({ kind, queued, running, submitKey, actions, run = null, pendingMove = null, deferredPillHost }: {
   kind: AgentKind; queued: QueuedPrompt[]; running: boolean; submitKey: SubmitKey; actions: QueueActions;
   run?: SessionRun | null;
+  deferredPillHost?: HTMLElement | null;
   /** A move waiting for this turn to end ("Move after this turn"): said first, since it happens at
    *  the turn's end before anything queued goes, and called off from here. */
   pendingMove?: { to: string; onCancel: () => void } | null;
@@ -219,6 +245,13 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
     if (to === from || to === from + 1) return; // dropped where it already is
     actions.onMove(moving, before);
   };
+
+  const single = queued.length === 1 && rows.length === 1 ? queued[0] : undefined;
+  if (deferredPillHost && single?.afterGroupId && single.deferredStatus === "waiting" && !single.held
+    && !editing && !pendingMove && single.text.trim() && single.attachments.length === 0 && !(run && runsOnLabel(single, run))) {
+    return createPortal(<DeferredPromptPill key={single.id} prompt={single} onEdit={() => void begin(single)}
+      onRelease={() => actions.onRelease(single.id)} onDrop={() => actions.onDrop(single.id)} />, deferredPillHost);
+  }
 
   const head = (
     <div className="queue-head">

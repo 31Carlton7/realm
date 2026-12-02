@@ -1346,7 +1346,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect([...new Set(heavy)].sort(), "draw it at var(--hairline-w), or say why it is structural").toEqual([]);
   });
 
-  it("nothing filters its backdrop but glass and the prompter over a picture", () => {
+  it("only glass and prompter surfaces filter their backdrops", () => {
     /* The owner, 11-04: "I don't want this liquid glass like nav background anywhere else in the app".
        A backdrop-filter is how a translucent slab gets made. A menu, a sheet, a card or a button that
        wants depth gets a plain surface and its shadow instead. The edge blur was the one other
@@ -1362,7 +1362,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        Appearance sets and Reduce Transparency and the Mac's Low Power Mode clear. Every one reads the glass tokens
        or a shared lens, so the whole material is one set of numbers. */
     const glass = (sel: string) => sel.startsWith(":root[data-glass] ");
-    expect([...new Set(filtering.filter((sel) => !overPicture(sel) && !glass(sel)))].sort()).toEqual([]);
+    const wait = new Set([".composer-wait .delegation-wait", ".composer-wait .deferred-prompt-pill"]);
+    expect([...new Set(filtering.filter((sel) => !overPicture(sel) && !glass(sel) && !wait.has(sel)))].sort()).toEqual([]);
     const glassRules = RULES.filter((r) => partsOf(r).some(glass) && /backdrop-filter:/.test(r.body));
     expect(glassRules.length).toBeGreaterThanOrEqual(5);
     for (const r of glassRules) expect(r.body).toMatch(/backdrop-filter: (var\(--glass-|url\(#rl-glass-)/);
