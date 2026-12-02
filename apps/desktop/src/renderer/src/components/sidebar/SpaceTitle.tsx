@@ -32,6 +32,7 @@ export function SpaceTitle() {
     e.preventDefault();
     setMenu({ at: e.clientX === 0 && e.clientY === 0 ? null : { x: e.clientX, y: e.clientY } });
   };
+  // off-ladder: The approved sidebar header uses a 15px glyph inside its 24px tile.
   const icon = <span className="sb-space-icon" style={{ backgroundColor: space.color }} aria-hidden="true"><SpaceIcon icon={space.icon} size={15} /></span>;
   return (
     <div className="sb-space-title" onContextMenu={onContextMenu}>
