@@ -1,3 +1,5 @@
+/* First run uses the Realm palette even when the workspace uses another theme. */
+:where(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet),
 :root {
   --page: #17181a;
   --canvas: #1c1d1f;
@@ -48,6 +50,7 @@
   --prompter-fill: linear-gradient(var(--fill-1), var(--fill-1)), color-mix(in srgb, var(--canvas) 96%, transparent);
 }
 
+:root[data-mode="light"] :where(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet),
 :root[data-mode="light"] {
   --page: #f6f6f6;
   --canvas: #ffffff;

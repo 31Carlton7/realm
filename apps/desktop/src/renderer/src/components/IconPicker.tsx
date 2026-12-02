@@ -1,6 +1,6 @@
 import { SPACE_ICONS } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { GeneratingMark } from "../panes/session/media/MediaView";
 import { useApp } from "../state/store";
@@ -48,10 +48,11 @@ const TABS: { id: Tab; label: string }[] = [
  * name of a space being made — the preview of how it will look and the control that changes it, as
  * one thing (`space-fields.tsx`).
  */
-export function IconPicker({ icon, profileId, onPick, variant = "button", tint, buttonClass }: {
+export function IconPicker({ icon, profileId, onPick, variant = "button", tint, buttonClass, tile }: {
   icon: string; profileId: string; onPick: (icon: string) => void; variant?: "button" | "tile"; tint?: string;
   /** Another class for the button variant's trigger, for a page that draws it as one of its buttons. */
   buttonClass?: string;
+  tile?: ReactNode;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -74,9 +75,9 @@ export function IconPicker({ icon, profileId, onPick, variant = "button", tint, 
   return (
     <>
       {variant === "tile" ? (
-        <button {...trigger} className="space-tile" aria-label="Change icon" title={drop.dropping ? "Drop to use as icon" : "Change icon"}
+        <button {...trigger} className={tile ? "tile-button sq-md" : "space-tile"} aria-label="Change icon" title={drop.dropping ? "Drop to use as icon" : "Change icon"}
           style={tint ? { color: tint } : undefined}>
-          <SpaceIcon icon={icon} size={20} />
+          {tile ?? <SpaceIcon icon={icon} size={20} />}
         </button>
       ) : (
         <button {...trigger} className={buttonClass ? `icon-picker-trigger ${buttonClass}` : "icon-picker-trigger"}>

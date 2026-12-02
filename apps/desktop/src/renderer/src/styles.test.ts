@@ -1340,7 +1340,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        wants depth gets a plain surface and its shadow instead. The edge blur was the one other
        exception, as two backdrop-filtered bands, until it was measured doubling every line under a
        bar (11-18); it is a filter on the scroller now (below). */
-    const filtering = RULES.filter((r) => /(^|;|\s)(-webkit-)?backdrop-filter:\s*(?!none)/.test(r.body)).flatMap(partsOf);
+    const filtering = RULES.filter((r) => /(^|;|\s)(-webkit-)?backdrop-filter:\s*(?!\s*none)/.test(r.body)).flatMap(partsOf);
     /* One named exception (the owner, 11-17): over a picture the prompter and its tabs blur the
        picture itself, so they keep its colour rather than wearing a theme grey on it. Those rules
        are scoped to a pane with a picture, read the one token, and paint no fill of their own. The
@@ -1350,10 +1350,17 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        Appearance sets and Reduce Transparency and the Mac's Low Power Mode clear. Every one reads the glass tokens
        or a shared lens, so the whole material is one set of numbers. */
     const glass = (sel: string) => sel.startsWith(":root[data-glass] ");
+    const onboardingArt = new Set([
+      ".onboarding-shell .onboarding",
+      ".onboarding-ready-shell .onboarding-ready",
+      ".onboarding-shell .step-body :is(.agent-card, .theme-choice):has(input:checked)",
+      ".session-pane[data-onboarding-ready] .composer",
+      ".session-pane[data-onboarding-ready] .composer-understrip",
+    ]);
     const prompterPicture = (sel: string) => sel.includes(":has(> .hero-backdrop)") && (
       sel.includes('[data-layout="lifted"]') || sel.endsWith(" .composer-status")
     );
-    expect([...new Set(filtering.filter((sel) => !overPicture(sel) && !glass(sel) && !prompterPicture(sel)))].sort()).toEqual([]);
+    expect([...new Set(filtering.filter((sel) => !overPicture(sel) && !glass(sel) && !prompterPicture(sel) && !onboardingArt.has(sel)))].sort()).toEqual([]);
     for (const rule of RULES.filter((r) => !partsOf(r).some(overPicture) && partsOf(r).some(prompterPicture) && /backdrop-filter:/.test(r.body))) {
       expect(rule.body).toContain("backdrop-filter: var(--composer-picture-blur)");
     }
@@ -1631,11 +1638,11 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     /* It cannot be moved there, and Electron's full-screen region handling turns a click on a
        draggable row or tab inside a region into a drag on any display but the main one
        (electron/electron#55100). THE mutants: the rule dropped, made to lose to the regions the
-       stylesheet names, or left off the pseudo-element onboarding's strip is drawn with. */
+       stylesheet names, or left off onboarding's title strip. */
     const off = RULES.filter((r) => partsOf(r).includes(":root[data-fullscreen] *"));
     expect(off.map((r) => r.body)).toEqual(["-webkit-app-region: initial !important;"]);
     expect(partsOf(off[0]!)).toEqual([":root[data-fullscreen] *", ":root[data-fullscreen] ::before", ":root[data-fullscreen] ::after"]);
-    expect(bodiesFor(".onboarding-stage::before").join(" ")).toContain("-webkit-app-region: drag");
+    expect(bodiesFor(".onboarding-chrome").join(" ")).toContain("-webkit-app-region: drag");
   });
 
   it("the sidebar's lists scroll wherever the pointer is over them, not only over a row", () => {
@@ -3629,7 +3636,7 @@ describe("one card", () => {
   /** The card family. A new card joins it here, or the fill check below names it. */
   const CARDS = [".subagent-card", ".subagent-view-result", ".subagent-view-brief",
     ".edit-summary", ".permission-card", ".question-card", ".question-answered", ".plan-card", ".plan-decision", ".app-view-request",
-    ".settings-row", ".sched-card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader", ".agent-card",
+    ".settings-row", ".sched-card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader",
     ".stat-tile", ".usage-card", ".usage-figures", ".plan-account", ".market-card", ".tm-card", ".machine-route", ".sim-device"];
   /** Cards made of a run of boxes, one card a list long: each box takes its share of the corners. */
   const RUNS = [".settings-row", ".engine-card"];
@@ -3857,6 +3864,7 @@ describe("light mode", () => {
     // injected one is on a page, and white words on a palette colour that does not flip either.
     [".machine-cursor-glyph", "an agent's pointer is white on both faces"],
     [".machine-cursor[data-hue]", "ink on a palette colour that does not flip"],
+    [":is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet)", "the onboarding modal scrim and Return key badge keep their ink in both modes"],
   ]);
 
   it("no rule paints a raw black or white that the mode cannot reach", () => {

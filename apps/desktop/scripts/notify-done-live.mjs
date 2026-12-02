@@ -25,6 +25,7 @@ import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { desktopRoot, freePort, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const outs = [...new Set([process.env.LIVE_OUT_DIR, process.env.LIVE_OUT].filter(Boolean))];
 if (outs.length === 0) outs.push(path.join(os.tmpdir(), "realm-notify-done-live"));
@@ -102,13 +103,7 @@ const app = await launchLiveApp({ name: "notify-done", rendererUrl, inspect: tru
 const page = app.page;
 
 try {
-  await until(() => page.eval(`!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
-  await page.eval(`(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Realm");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.closest("form").requestSubmit(); return true; })()`);
-  await until(() => page.eval(`!!document.querySelector('.composer')`), 30_000, "composer");
+  await setupLiveSpace(page, "Realm");
   await until(() => page.eval(FIND_STORE), 10_000, "the renderer's store");
 
   /* Main's notifier, made to reach `create` and counted there. `show` is replaced by a counter, so a
