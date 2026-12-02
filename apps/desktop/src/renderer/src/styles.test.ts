@@ -1860,6 +1860,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(rim).toContain("inset: var(--frame-top) 0 0");
     expect(rim).toContain("border: var(--frame-border) solid var(--line-strong); border-bottom: 0");
     expect(rim).toContain("border-radius: var(--sq-frame) var(--sq-frame) 0 0");
+    expect(rim).toContain("corner-shape: superellipse(var(--sq-k))");
     expect(rim).toContain("box-shadow: var(--shadow-frame)");
     expect(rim).toContain("pointer-events: none");
     expect(bodiesFor(".sidebar::before").join(" ")).toContain("border-right: var(--frame-border) solid var(--line)");
