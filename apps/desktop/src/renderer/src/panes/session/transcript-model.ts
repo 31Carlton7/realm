@@ -525,6 +525,8 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
       return { ...t, changes: { ...t.changes, [e.payload.settledAt]: e.payload } };
     case "files_made":
       return { ...t, made: { ...t.made, [e.payload.settledAt]: e.payload } };
+    case "turn_deliverables":
+      return t;
     case "feedback": {
       const { [e.payload.messageId]: _prev, ...rest } = t.feedback;
       return { ...t, feedback: e.payload.rating ? { ...rest, [e.payload.messageId]: e.payload.rating } : rest };

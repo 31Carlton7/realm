@@ -279,7 +279,7 @@ export class SessionProjector {
         return [];
       // Carried elsewhere, or not drawn on the phone: status travels as `session.status`; usage, init,
       // feedback and the account's rate limits are desktop detail, and so is the summary.
-      case "status": case "usage": case "init": case "feedback": case "summary": case "retrying": case "rate_limit":
+      case "status": case "usage": case "init": case "feedback": case "summary": case "retrying": case "rate_limit": case "turn_deliverables":
         return [];
       default: {
         const unhandled: never = ev;

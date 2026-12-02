@@ -1,7 +1,7 @@
 import { realpathSync, statSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { realpath, rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { ENGINE_IDLE_MINUTES_DEFAULT, ENGINE_IDLE_MINUTES_KEY, AGENT_MEMORY_CHANNEL, AGENT_SESSION_RESUME, AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_PERMISSION_MODE_KEY, DIRECTORY_MIME, MAC_SKILL_ID, MAX_ATTACHMENT_BYTES, MID_TURN_MODE_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, defaultModelKey, readModelDefaults, PERMISSION_MODES, PERSISTED_EVENT_TYPES, TURN_MEDIA_MAX, artifactsFromEvent, SkillIdSchema, elementChipToken, elementContext, fastSupportKey, handoffContextKey, isImageMime, isSecretPath, macSkillContext, mentionRefContext, moveFailedSentence, mimeForPath, newId, readEffortSupport, readFastSupport, sessionRefContext, keepLiveChips, keepLiveRefs, resolveMidTurnMode, scanMentions, sessionEvent, steerInterrupts, stripMentionAts, type AgentKind, type Attachment, type ElementChip, type Environment, type MentionRef, type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove, type SessionRef, type TabRef, type QueuedPrompt, type QueueTurn, type Session, type SessionEvent, type SessionEventPayload, type StoredSessionEvent, type StreamedMessage, type AskAnswers, type AskCard } from "@realm/contracts";
+import { ENGINE_IDLE_MINUTES_DEFAULT, ENGINE_IDLE_MINUTES_KEY, AGENT_MEMORY_CHANNEL, AGENT_SESSION_RESUME, AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_PERMISSION_MODE_KEY, DIRECTORY_MIME, MAC_SKILL_ID, MAX_ATTACHMENT_BYTES, MID_TURN_MODE_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, defaultModelKey, readModelDefaults, PERMISSION_MODES, PERSISTED_EVENT_TYPES, TURN_CHANGES_MAX_FILES, TURN_MEDIA_MAX, artifactsFromEvent, SkillIdSchema, elementChipToken, elementContext, fastSupportKey, handoffContextKey, isImageMime, isSecretPath, macSkillContext, mentionRefContext, moveFailedSentence, mimeForPath, newId, readEffortSupport, readFastSupport, sessionRefContext, keepLiveChips, keepLiveRefs, resolveMidTurnMode, scanMentions, sessionEvent, steerInterrupts, stripMentionAts, type AgentKind, type Attachment, type ElementChip, type Environment, type MentionRef, type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove, type SessionRef, type TabRef, type QueuedPrompt, type QueueTurn, type Session, type SessionEvent, type SessionEventPayload, type StoredSessionEvent, type StreamedMessage, type AskAnswers, type AskCard } from "@realm/contracts";
 import { CODEX_SANDBOX_REFUSAL, RestartRequiredError, runsInFullAccess, type AdapterRegistry, type AgentAdapter, type AgentHandle, type PermissionDecision, type ProbeResult, type SkillMention, type UserMessage } from "@realm/adapters";
 import type { Db } from "../db/database";
 import { ASKS_IN_FULL_ACCESS, RUN_LABEL_POOL_VERSION, fullAccessAllows, fullAccessLogLine } from "@realm/contracts";
@@ -28,14 +28,15 @@ import { decodeArmedRewind, isRewindRefusal, type ArmedRewind } from "../checkpo
 import { ProbeCache } from "./probe-cache";
 import type { SkillsService } from "../skills/service";
 import type { McpGateway } from "../mcp/gateway";
-import { capabilitiesContext } from "../mcp/capabilities";
+import { capabilitiesContext, DELIVERABLE_GUIDANCE } from "../mcp/capabilities";
 import type { MemoryService } from "../memory/service";
 import { indexQuery } from "../memory/context-budget";
 import type { ExecutionSandboxService } from "../sandbox/service";
 import { sandboxWrapFor, type SpawnWrap } from "../sandbox/spawn-wrap";
 import type { AppViewRef, MemorySources } from "@realm/contracts";
 import { SecretAnswers } from "./secret-answers";
-import { MTIME_SLACK_MS, sweepTurnMedia, turnSearchRoots } from "./turn-media";
+import { MTIME_SLACK_MS, sweepTurnMedia, turnSearchRoots, type MadeFile } from "./turn-media";
+import { turnDeliverables } from "./turn-deliverables";
 import type { SettledTurn } from "../goals/service";
 import type { GatheredTabs } from "./tab-context";
 import type { DeferredDelegation, DeferredDelivery } from "../delegation/deferred";
@@ -2422,13 +2423,17 @@ export class SessionService {
    * path — a checkout that has gone, a snapshot that fails, a daemon on its way down — writes nothing,
    * and the card falls back to what the tool calls themselves said.
    */
-  private async recordTurnChanges(id: string, checkpointId: string, settledAt: number): Promise<void> {
+  private async recordTurnChanges(id: string, checkpointId: string, settledAt: number) {
     try {
       const changes = await this.d.checkpoints?.turnChanges(checkpointId);
-      if (!changes || this.closing) return;
-      this.publishServerEvent(id, sessionEvent("turn_changes", { checkpointId, settledAt, ...changes }));
+      if (!changes || this.closing) return null;
+      this.publishServerEvent(id, sessionEvent("turn_changes", {
+        checkpointId, settledAt, ...changes, files: changes.files.slice(0, TURN_CHANGES_MAX_FILES),
+      }));
+      return changes;
     } catch (e) {
       console.error(`[sessions] could not measure the turn for ${id}: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
     }
   }
 
@@ -2440,29 +2445,60 @@ export class SessionService {
    * session has indexed since this turn began is that session's: two sessions working in one folder
    * must not both claim the same render. A nicety like `recordTurnChanges`, and fails the same way.
    */
-  private async recordTurnMedia(id: string, started: { ts: number; seq: number }, settledAt: number): Promise<void> {
+  private async recordTurnMedia(s: Session, events: SessionEvent[], own: ReadonlySet<string>, startedAt: number, settledAt: number): Promise<MadeFile[]> {
+    const id = s.id;
     try {
-      const s = this.d.sessions.get(id);
-      if (!s) return;
-      const stored = this.d.events.listAfter(id, started.seq, 5000);
       const roots = await turnSearchRoots({
         cwd: s.cwd, spaceFolder: this.d.spaces.get(s.spaceId)?.folderPath ?? null,
-        events: stored.map((e) => e.event), home: this.d.userHome ?? homedir(),
+        events, home: this.d.userHome ?? homedir(),
       });
-      const found = await sweepTurnMedia(roots, { from: started.ts, to: settledAt, max: TURN_MEDIA_MAX });
-      if (found.total === 0 || this.closing) return;
-      const own = new Set(stored.flatMap((e) =>
-        artifactsFromEvent({ sessionId: id, spaceId: s.spaceId, seq: e.seq, ts: e.event.ts, type: e.event.type, payload: e.event.payload }).map((a) => a.path)));
+      const found = await sweepTurnMedia(roots, { from: startedAt, to: settledAt, max: TURN_MEDIA_MAX });
+      if (found.total === 0 || this.closing) return [];
       // What every other session has indexed since the turn began: a range on `artifacts_recent`, a
       // handful of rows, rather than one lookup per picture on a column with no index.
       const elsewhere = new Set((this.d.db.prepare("SELECT path FROM artifacts WHERE ts >= ? AND session_id <> ?")
-        .all(started.ts - MTIME_SLACK_MS, id) as { path: string }[]).map((r) => r.path));
-      const files = found.files.filter((f) => !own.has(f.path) && !elsewhere.has(f.path));
-      if (files.length === 0) return;
-      const totalFiles = found.total - (found.files.length - files.length);
-      this.publishServerEvent(id, sessionEvent("files_made", { settledAt, files, totalFiles }));
+        .all(startedAt - MTIME_SLACK_MS, id) as { path: string }[]).map((r) => r.path));
+      const media = await Promise.all(found.files.map(async (file) => {
+        if (elsewhere.has(file.path)) return null;
+        if (elsewhere.size && elsewhere.has(await realpath(file.path).catch(() => file.path))) return null;
+        return file;
+      })).then((files) => files.filter((file) => file !== null));
+      const files = media.filter((f) => !own.has(f.path));
+      if (files.length > 0) {
+        const totalFiles = found.total - (found.files.length - files.length);
+        this.publishServerEvent(id, sessionEvent("files_made", { settledAt, files, totalFiles }));
+      }
+      return media;
     } catch (e) {
       console.error(`[sessions] could not look for the turn's media for ${id}: ${e instanceof Error ? e.message : String(e)}`);
+      return [];
+    }
+  }
+
+  private async recordTurnDeliverables(s: Session, checkpointId: string | null, started: { ts: number; seq: number } | undefined, settledAt: number): Promise<void> {
+    try {
+      const stored = started ? this.d.events.listAfter(s.id, started.seq, 5000) : [];
+      const events = stored.map((e) => e.event);
+      const own = stored.flatMap(({ seq, event }) =>
+        artifactsFromEvent({ sessionId: s.id, spaceId: s.spaceId, seq, ts: event.ts, type: event.type, payload: event.payload }));
+      const [changes, media] = await Promise.all([
+        checkpointId ? this.recordTurnChanges(s.id, checkpointId, settledAt) : null,
+        started ? this.recordTurnMedia(s, events, new Set(own.map((a) => a.path)), started.ts, settledAt) : [],
+      ]);
+      if (this.closing) return;
+      const deliverables = await turnDeliverables({
+        cwd: s.cwd, spaceFolder: this.d.spaces.get(s.spaceId)?.folderPath ?? null,
+        home: this.d.userHome ?? homedir(), events, changes, media,
+        from: started?.ts ?? settledAt, to: settledAt,
+      });
+      const hasProvisionalOutput = media.length > 0 || own.some((a) => a.kind === "output");
+      if ((deliverables.files.length > 0 || hasProvisionalOutput) && !this.closing) {
+        this.publishServerEvent(s.id, sessionEvent("turn_deliverables", {
+          settledAt, startedAfterSeq: started?.seq ?? null, ...deliverables,
+        }), { keepsRead: true });
+      }
+    } catch (e) {
+      console.error(`[sessions] could not record turn deliverables for ${s.id}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
@@ -2686,7 +2722,7 @@ export class SessionService {
     // server's `instructions` reach the model only if the client chooses to pass them on. Only an agent
     // with no channel at all is told through the gateway's own `initialize` answer instead. Never both,
     // so no agent reads it twice.
-    const preamble = agentContext ? undefined : capabilitiesContext(this.d.gateway.realmProvidersFor(id, s.spaceId));
+    const preamble = agentContext ? DELIVERABLE_GUIDANCE : capabilitiesContext(this.d.gateway.realmProvidersFor(id, s.spaceId));
     const noChannel = AGENT_MEMORY_CHANNEL[s.agentKind] === "none";
     const capabilities = noChannel ? undefined : preamble;
     // The ONLY MCP config any agent ever receives (W3): one `realm` gateway entry, minted fresh per
@@ -3015,7 +3051,12 @@ export class SessionService {
      * edit across twenty files must not open twenty tabs, and a `.ts` does not belong behind a
      * rich-text editor. */
     if (ev.type === "tool_call") this.surfaceWrittenDocument(id, ev.payload.name, ev.payload.input);
-    if (ev.type === "tool_call") this.toolTurns.add(id);
+    if (ev.type === "tool_call") {
+      this.toolTurns.add(id);
+      if (seenReply && !this.turnStarted.has(id)) {
+        this.turnStarted.set(id, { ts: seenReply.startedAt, seq: before.lastEventSeq });
+      }
+    }
     this.noteTurnSeen(id, ev);
     // Not persisted and not this session's: the reading describes the ACCOUNT behind every session on
     // this agent, so it is folded into per-kind state and never into the transcript.
@@ -3031,11 +3072,11 @@ export class SessionService {
       // Read here, ahead of `noteTurnCursor` below, which claims the checkpoint for its own purposes.
       const settled = turnClosed && (wasActive || settledWithoutStatus);
       const fronting = settled ? this.d.checkpoints?.frontingCheckpoint(id) ?? null : null;
-      if (ev.payload.status === "running" && before.status !== "running" && before.status !== "waiting_permission") {
+      if (ev.payload.status === "running" && before.status !== "running" && before.status !== "waiting_permission" && !this.turnStarted.has(id)) {
         this.turnStarted.set(id, { ts: ev.ts, seq: before.lastEventSeq });
       }
       const started = settled ? this.turnStarted.get(id) : undefined;
-      if (settled) this.turnStarted.delete(id);
+      if (turnClosed) this.turnStarted.delete(id);
       // A turn ending is the conversation moving even when it said nothing (a tool-only turn, an
       // error): the row comes up to say it is done.
       if (settled) this.d.sessions.touchActivity(id, ev.ts);
@@ -3097,12 +3138,9 @@ export class SessionService {
       if (ev.payload.status === "ended" && before.status !== "ended") void this.d.summaries?.onEnded(id);
       // Consumed on every settle, whatever follows: a checkout git cannot measure (`fronting` null —
       // a plain folder) is exactly where a turn's pictures land, and must not leave the flag set.
-      const hadTools = settled && this.toolTurns.delete(id);
-      if (hadTools) {
-        const measured: Promise<void> = Promise.all([
-          fronting ? this.recordTurnChanges(id, fronting, ev.ts) : null,
-          started ? this.recordTurnMedia(id, started, ev.ts) : null,
-        ]).then(() => {})
+      const hadTools = turnClosed && this.toolTurns.delete(id);
+      if (settled && hadTools) {
+        const measured = this.recordTurnDeliverables(before, fronting, started, ev.ts)
           .finally(() => { if (this.measuring.get(id) === measured) this.measuring.delete(id); });
         this.measuring.set(id, measured);
       }

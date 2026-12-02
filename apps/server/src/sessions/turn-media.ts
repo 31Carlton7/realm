@@ -28,7 +28,7 @@ export const SWEEP_DEADLINE_MS = 1_500;
 export const MTIME_SLACK_MS = 2_000;
 
 /** Folders a fetch or a build fills, on top of the file picker's own list. */
-const SKIP_DIRS: ReadonlySet<string> = new Set([...HIDDEN_DIRS, "Pods", "DerivedData", "build"]);
+export const TURN_OUTPUT_SKIP_DIRS: ReadonlySet<string> = new Set([...HIDDEN_DIRS, "Pods", "DerivedData", "build"]);
 
 export type SweepRoot = { path: string; depth: number };
 
@@ -105,7 +105,7 @@ export async function sweepTurnMedia(
     for (const name of names) {
       if (spent()) return;
       entries++;
-      if (name.startsWith(".") || SKIP_DIRS.has(name)) continue;
+      if (name.startsWith(".") || TURN_OUTPUT_SKIP_DIRS.has(name)) continue;
       const path = join(dir, name);
       const s = await lstat(path).catch(() => null);
       if (!s) continue;

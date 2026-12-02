@@ -101,6 +101,12 @@ export class ArtifactsStore {
    *  why the extraction is total rather than a type switch here — see `artifactsFromEvent`. */
   index(sessionId: string, seq: number, ts: number, type: string, payload: unknown): void {
     const rows = artifactsFromEvent({ sessionId, spaceId: "", seq, ts, type, payload });
+    if (type === "turn_deliverables") {
+      const { startedAfterSeq } = payload as { startedAfterSeq: number | null };
+      // Live Write and media listings are provisional until the turn settles.
+      this.db.prepare("DELETE FROM artifacts WHERE session_id = ? AND kind = 'output' AND seq > ? AND seq < ?")
+        .run(sessionId, startedAfterSeq, seq);
+    }
     if (rows.length === 0) return;
     const ins = this.db.prepare(
       "INSERT OR REPLACE INTO artifacts (id, session_id, seq, kind, path, name, ext, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");

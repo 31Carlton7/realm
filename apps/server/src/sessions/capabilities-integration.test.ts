@@ -183,6 +183,7 @@ describe("the capabilities preamble reaches an ordinary session", () => {
     for (const a of [claude, codex, cursor, gemini]) {
       const ctx = a.starts[0]!.systemContext!;
       expect(ctx, a.kind).toContain("This session runs in Realm");
+      expect(ctx.match(/realm-file/g), a.kind).toHaveLength(1);
       // The same order for every engine: what Realm's tools are for, then the user's memory, which
       // can overrule it.
       expect(ctx.indexOf("This session runs in Realm"), a.kind).toBeLessThan(ctx.indexOf("SPACE_DOC_2291"));
@@ -197,6 +198,7 @@ describe("the capabilities preamble reaches an ordinary session", () => {
     expect(said).toContain("This session runs in Realm");
     expect(said).toContain("browser_open");
     expect(said).toContain("## Finishing without the user");
+    expect(said?.match(/realm-file/g)).toHaveLength(1);
     c.close();
   });
 });
