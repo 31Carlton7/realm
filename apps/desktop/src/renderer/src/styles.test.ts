@@ -311,7 +311,7 @@ describe("§6 motion ladder", () => {
     // between siblings rather than a duration at all. Neither belongs on the ladder. 24s is the
     // grain's drift: an ambient tempo an order of magnitude off the slowest rung, and putting it on
     // the ladder would invite a UI transition to reach for it.
-    for (const period of ["0.9s", "1.4s", "3.6s", "24s", "40ms"]) bare.delete(period);
+    for (const period of ["0.9s", "1.4s", "24s", "40ms"]) bare.delete(period);
     // Nor is a threshold: 600ms is how long a browser pane's first page has to keep a person waiting
     // before its spinner comes up at all — a page that answers sooner never shows one.
     bare.delete("600ms");
@@ -1519,9 +1519,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // react-datasheet-grid's stylesheet, and the stagger index the
       // suggestion chips set inline in TSX.
       "--i",
-      // The spinner's pose table (Spinner.tsx): nine poses × per-dot x/y/opacity plus the stage
-      // scale, computed from the globe's geometry and set inline so one keyframe can walk them.
-      "--orb-k", ...Array.from({ length: 9 }, (_, i) => [`--g${i}x`, `--g${i}y`, `--g${i}o`]).flat(),
       // The video scrubber's fill (MediaView.tsx): the played fraction, set inline per frame so the
       // track and the knob are one box and cannot drift out of register.
       "--media-progress",
@@ -2387,15 +2384,15 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     /* Measured before it was written (`scripts/power-audit.mjs`): with its animations stopped the
        window costs about 1% of a core, and with them running it costs half of one PER PANE — nearly
        all of it decoration that never stops while an agent is working. `animation-play-state` rather
-       than `animation: none`, so the orb resumes from where it stood instead of restarting. */
+       than `animation: none`, so the Orbit resumes from where it stood instead of restarting. */
     const paused = RULES.filter((r) => r.body.includes("animation-play-state: paused"));
     const quiet = paused.map((r) => r.body).join(" ");
     expect(quiet).toContain("animation-play-state: paused");
     expect(quiet).not.toContain("animation: none"); // that one restarts everything on the way back
     // Transitions are deliberately untouched: one frozen mid-flight would stick half-open.
     expect(quiet).not.toContain("transition");
-    // The orb is the one that has to be in there: it is the most expensive thing on screen.
-    expect(paused.flatMap(partsOf)).toContain(":root[data-quiet] .spinner-dot");
+    expect(paused.flatMap(partsOf)).toContain(":root[data-quiet] .spinner-cell");
+    expect(paused.flatMap(partsOf)).not.toContain(":root[data-quiet] .spinner");
 
     /* THE mutant, and the bug this replaced: pausing `*`. An entrance animation — `rl-msg-in`,
        `rl-fade-in` — starts at `opacity: 0`, so freezing one at its first frame leaves the thing
@@ -4114,7 +4111,18 @@ describe("§6 do-NOT-animate list", () => {
     expect(reduced).toContain(".toast:not([data-leaving]) { animation: rl-fade-in");
     expect(reduced).toContain(".toast[data-leaving] { transition: opacity");
     expect(reduced).toContain(".panel-body .pane-slot { animation: rl-fade-in");
-    expect(reduced).toContain(".spinner { display: none; }");
+  });
+
+  it("delays the Orbit reveal and holds the head and tail under Reduce Motion", () => {
+    const reveal = "animation: rl-fade-in var(--dur-pop) var(--ease-fade) var(--wait-show) both";
+    expect(bodiesFor(".spinner").join(" ")).toContain(reveal);
+    expect(blockAfter("@keyframes rl-fade-in")).toMatch(/from \{ opacity: 0; \}/);
+    expect(bodiesFor(".spinner-cell").join(" ")).toContain("animation: rl-orbit var(--loop-work) linear infinite");
+    const reduced = blockAfter("@media (prefers-reduced-motion: reduce)");
+    expect(reduced).toContain(`.spinner { ${reveal} !important; }`);
+    expect(reduced).toContain(".spinner-cell:nth-child(1) { opacity: 1; }");
+    expect(reduced).toContain(".spinner-cell:nth-child(4) { opacity: .62; }");
+    expect(reduced).toContain(".spinner-cell:nth-child(7) { opacity: .36; }");
   });
 
   it("the generating canvas turns one compositor ring round a still glyph, and stills to the glyph", () => {
