@@ -4,7 +4,7 @@ import { useApp } from "../../state/store";
 import { Menu } from "../Menu";
 import { SpaceIcon } from "../SpaceIcon";
 import { useSpaceMenu } from "./space-menu";
-import { useOpenSpacePage, useSpaceTint } from "./use-sidebar-model";
+import { useOpenSpacePage } from "./use-sidebar-model";
 
 /**
  * The column's title: the space it shows, by name (direction A, the owner 11-03).
@@ -23,7 +23,6 @@ export function SpaceTitle() {
   const space = useApp((s) => s.spaces.find((sp) => sp.id === s.activeSpaceId));
   const renaming = useApp((s) => !!space && s.renamingSpaceId === space.id);
   const renameSpaceInColumn = useApp((s) => s.renameSpaceInColumn);
-  const tint = useSpaceTint(space?.color);
   const items = useSpaceMenu(space);
   const openSpacePage = useOpenSpacePage();
   const [menu, setMenu] = useState<{ at: { x: number; y: number } | null } | null>(null);
@@ -33,7 +32,7 @@ export function SpaceTitle() {
     e.preventDefault();
     setMenu({ at: e.clientX === 0 && e.clientY === 0 ? null : { x: e.clientX, y: e.clientY } });
   };
-  const icon = <span className="sb-space-icon" style={tint ? { color: tint } : undefined} aria-hidden="true"><SpaceIcon icon={space.icon} size={16} /></span>;
+  const icon = <span className="sb-space-icon" style={{ backgroundColor: space.color }} aria-hidden="true"><SpaceIcon icon={space.icon} size={15} /></span>;
   return (
     <div className="sb-space-title" onContextMenu={onContextMenu}>
       {renaming ? (

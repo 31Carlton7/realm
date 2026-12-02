@@ -6,11 +6,10 @@
    nothing in them works before a space exists, and a first launch should not open on controls that
    do nothing. The top band stays a window-drag region, as the head row is everywhere else, so the
    window can still be moved by its top; everything you can press opts out. */
-.app[data-first-run] > .app-rail, .app[data-first-run] > .sidebar { display: none; }
-/* One ground for the whole window: the frame's head-row band would read as an empty title bar over a
-   page that has no bars, and the panes' ground is the one the translucency is calibrated to read on. */
-.app[data-first-run] > .main { border-left: 0; background: var(--pane-ground); }
-.app[data-first-run] > .main::before, .app[data-first-run] > .main::after { display: none; }
+.app[data-first-run] > .app-rail, .app[data-first-run] .sidebar { display: none; }
+.app[data-first-run] .workspace-frame { padding-inline: 0; }
+.app[data-first-run] .main { background: var(--pane-ground); }
+.app[data-first-run]::before, .app[data-first-run] .workspace-frame::after, .app[data-first-run] .main::before { display: none; }
 .onboarding-stage {
   position: relative; flex: 1; min-height: 0; overflow: auto; display: grid; justify-items: center;
   align-content: safe center; padding: 56px 24px 40px; --fade-top-h: 24px; --fade-h: 40px;

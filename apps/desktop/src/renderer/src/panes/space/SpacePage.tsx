@@ -6,6 +6,7 @@ import { relativeTime } from "../../components/CheckpointsSheet";
 import { ORIGIN_META, SESSION_STATUS_LABEL } from "../session-labels";
 import { McpSection } from "../../components/sidebar/McpSection";
 import { BrowserOrigins } from "../../components/sidebar/BrowserOrigins";
+import { TeamAccessRow } from "../../components/sidebar/TeamAccess";
 import { ComputerApps } from "../../components/sidebar/ComputerApps";
 import { IconPicker } from "../../components/IconPicker";
 import { SkillsPanel } from "../../components/settings/SkillsPanel";
@@ -604,6 +605,7 @@ import { SandboxPanel } from "../../components/settings/SandboxPanel";
 
 const PAGE_TABS: { id: SpacePageTab; label: string; icon: IconName }[] = [
   { id: "general", label: "General", icon: "settings" },
+  { id: "team", label: "Team", icon: "team" },
   { id: "memory", label: "Memory", icon: "context" },
   { id: "skills", label: "Skills", icon: "sparkles" },
   { id: "connections", label: "Connections", icon: "plug" },
@@ -675,6 +677,7 @@ export function SpacePage({ item }: PaneProps) {
             </div>
           </header>
           {tab === "general" && <GeneralTab spaceId={spaceId} />}
+          {tab === "team" && <div className="settings-group"><TeamAccessRow spaceId={spaceId} /></div>}
           {tab === "memory" && <MemoryTab spaceId={spaceId} />}
           {/* The same skill rows, opening the same viewer. It lives on the Library page, so this
               list names the skill and goes there rather than growing a second copy of it — a skill

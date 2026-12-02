@@ -11,7 +11,7 @@ import { RenameInput } from "./RenameInput";
 import { ItemIcon } from "./PageIcon";
 import { useItemTitle } from "./ProgramMark";
 import { SpaceIcon } from "./SpaceIcon";
-import { useOpenSpacePage, useSpaceTint } from "./sidebar/use-sidebar-model";
+import { useOpenSpacePage } from "./sidebar/use-sidebar-model";
 
 /** Slim per-panel header: item icon + click-to-rename title, per-kind meta (right), the kind's own
  *  actions, ⋯ menu — and a close for the kinds that have one. A session has none: it is left from the
@@ -76,7 +76,6 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
      the space's colour, so the window always says which space a session works in now that the space
      is not a room you switch to (Plan 27). The space's name opens its page. */
   const space = useApp((s) => (item.kind === "session" ? s.spaces.find((sp) => sp.id === item.spaceId) : undefined));
-  const tint = useSpaceTint(space?.color);
   const openSpacePage = useOpenSpacePage();
   const Meta = paneMeta[item.kind];
   const Actions = paneActions[item.kind];
@@ -131,10 +130,10 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
             <>
               <button type="button" className="panel-crumb" aria-label={`Open ${space.name}`} title="Open the space's page"
                 onClick={() => openSpacePage(space.id)}>
-                <span className="panel-crumb-icon" style={tint ? { color: tint } : undefined}><SpaceIcon icon={space.icon} size={14} /></span>
+                <span className="panel-crumb-icon" style={{ backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={12} /></span>
                 <span className="panel-crumb-name">{space.name}</span>
               </button>
-              <span className="panel-crumb-sep" aria-hidden="true">›</span>
+              <Icon className="panel-crumb-sep" name="chevronRight" size={14} />
             </>
           ) : <span className="panel-icon"><ItemIcon item={item} size={14} /></span>)}
           {(renaming || renameArmed)

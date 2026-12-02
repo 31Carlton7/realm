@@ -38,7 +38,7 @@
    What still separates a pane from what is around it is unchanged and load-bearing: `.resize-handle`
    between panes, and the line between the sidebar and .main. Those are boundaries between surfaces. This
    was a boundary inside one. */
-.panel-bar { flex: none; display: flex; align-items: center; gap: 8px; height: var(--frame-top); padding: 0 12px 0 16px; font-size: 14px; -webkit-app-region: drag; }
+.panel-bar { flex: none; display: flex; align-items: center; gap: 8px; height: var(--frame-top); padding: 0 12px 0 11px; font-size: 14px; -webkit-app-region: drag; }
 .panel-bar button, .panel-bar input { -webkit-app-region: no-drag; }
 /* An empty pane's bar: the same strip, with nothing in it but the trash pushed to the trailing edge.
    `.panel-actions` carries no `margin-left: auto` of its own — it never needed one, because on a
@@ -65,16 +65,17 @@ button.panel-title:hover { background: var(--fill-2); }
 .panel-crumb { flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 6px; margin-left: -6px;
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-weight: var(--fw-label); color: var(--ink-2); }
 .panel-crumb:hover { background: var(--fill-2); color: var(--ink); }
-.panel-crumb-icon { flex: none; display: grid; place-items: center; }
+.panel-crumb-icon { flex: none; display: grid; place-items: center; width: 18px; height: 18px;
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm); color: white; }
 .panel-crumb-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.panel-crumb-sep { flex: none; margin-left: -6px; color: var(--ink-3); }
+.panel-crumb-sep { flex: none; margin-left: -8px; color: var(--ink-3); }
 @container (max-width: 380px) { .panel-crumb-name, .panel-crumb-sep { display: none; } }
 /* A side pane's tab strip, in the title's place (PaneTabs). The strip takes the bar's slack and
    scrolls sideways past it; each tab gives up width before it gives up its name's first letters.
    The "+" rides at the end of the tabs, not at the bar's far edge, and stays put while they scroll:
    it sits outside the scroller, which is the only way a control beside scrolled content stays whole. */
-.pane-strip { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; margin-left: -6px; }
-.pane-tabs { display: flex; align-items: center; gap: 2px; flex: 0 1 auto; min-width: 0;
+.pane-strip { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; margin-left: -3px; }
+.pane-tabs { display: flex; align-items: center; gap: 4px; padding: 3px; flex: 0 1 auto; min-width: 0;
   overflow-x: auto; scrollbar-width: none; }
 /* Its ends dissolve where it scrolls (`ScrollFadesX`), and the dissolve's own rule hands a scroller
    its bar back on a Mac that draws classic ones — under a 28px row of tabs that bar would be the
@@ -92,11 +93,17 @@ button.panel-title:hover { background: var(--fill-2); }
    The floor is the glyph: a tab gives up its title before the strip scrolls. At an 88px floor a
    strip of tabs ran past the bar and scrolled its first one under the dissolve as a bare "…". The tab
    showing keeps room for its close and the start of its name. */
-.pane-tab { --tab-pad: 8px; --tab-close: 22px; --tab-close-in: 3px; position: relative; container-type: inline-size;
+.pane-tab { --tab-pad: 10px; --tab-close: 22px; --tab-close-in: 3px; position: relative; container-type: inline-size;
   display: flex; align-items: center; flex: 0 1 auto; width: 180px; min-width: calc(var(--tab-pad) * 2 + 14px); height: 28px;
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); transition: background-color var(--dur-hover) var(--ease-out-strong); }
 .pane-tab:hover { background: var(--fill-2); }
-.pane-tab[data-active] { min-width: 88px; background: var(--fill-3); }
+.panel[data-tabbed] { --tabs-ground: transparent; --tab-on: var(--fill-3); }
+:root[data-mode="light"] .panel[data-tabbed] { --tabs-ground: var(--fill-1); --tab-on: var(--canvas); }
+.panel[data-window-top]:not([data-tabbed]) > .panel-bar { height: calc(var(--frame-top) + var(--frame-border)); padding-bottom: var(--frame-border); }
+.panel[data-window-top][data-tabbed] { padding-top: calc(var(--frame-top) + var(--frame-border)); }
+.panel[data-tabbed] > .panel-bar { height: 44px; background: var(--tabs-ground); padding-inline: 10px 8px; }
+.panel[data-window-top][data-tabbed] > .drop-overlay { top: calc(var(--frame-top) + var(--frame-border) + 44px); }
+.pane-tab[data-active] { min-width: 88px; background: var(--tab-on); box-shadow: var(--shadow-tab); }
 /* Where a dragged tab will land: before this one, or — the pointer on its far half — after it. */
 .pane-tab[data-over] { box-shadow: var(--shadow-drop-left); }
 .pane-tab[data-over="after"] { box-shadow: var(--shadow-drop-right); }
@@ -106,17 +113,15 @@ button.panel-title:hover { background: var(--fill-2); }
 /* The close lies over the tab's end rather than beside the title (`.pane-tab-close`), so a tab that is
    not showing spends no width on a control it shows only under the pointer. The tab showing keeps its
    close, and its title stops short of it. */
-.pane-tab-label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; padding: 0 var(--tab-pad);
-  font-size: 13px; font-weight: var(--fw-label); color: var(--ink-2); text-align: left; }
+.pane-tab-label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 100%; padding: 0 var(--tab-pad);
+  font: 400 14px/20px var(--font-ui); color: var(--ink-2); text-align: left; }
 .pane-tab[data-active] .pane-tab-label { padding-right: calc(var(--tab-close) + var(--tab-close-in) * 2); }
 /* Under the pointer, a hidden tab's close arrives over the end of its title, which fades out beneath
    it rather than running under a button. */
 .pane-tab:not([data-active]):is(:hover, :focus-within) .pane-tab-label {
   mask-image: linear-gradient(to left, transparent calc(var(--tab-close) + var(--tab-close-in)), #000 calc(var(--tab-close) + var(--tab-close-in) + 12px)); }
-/* Selection is the fill; focus is the ink, as a single pane's title brightens when its pane has the
-   keyboard. The glyph follows the words: colour in a strip of tabs is an agent's, on its tile, and an
-   accent glyph on the tab showing read as one more of them. */
-.panel[data-focused] .pane-tab[data-active] .pane-tab-label { color: var(--ink); }
+
+.pane-tab[data-active] .pane-tab-label { color: var(--ink); }
 /* The glyph is a column of its own, never a share of the shortfall. Left to the flex default it shrank
    with the title — an SVG's automatic minimum width is zero, since the UA clips its overflow — so every
    tab whose title ran to an ellipsis drew a smaller mark, the longer the title the smaller: a
@@ -320,8 +325,8 @@ button.panel-title:hover { background: var(--fill-2); }
    dock's bar. */
 /* The name alone, with no close at its far end (the owner, 10-05: the sidebar is the way back), so
    the bar is even at both ends rather than tight round a button that is not there. */
-.page-overlay-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: var(--frame-top);
-  padding: 0 14px;
+.page-overlay-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: calc(var(--frame-top) + var(--frame-border));
+  padding: 0 11px var(--frame-border);
   /* Clear: the frame's strip runs under it. */
   background: none;
   /* The window moves by its top row, and while a page is up this bar IS that row. The pane bars it

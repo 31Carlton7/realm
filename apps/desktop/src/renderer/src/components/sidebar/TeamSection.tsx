@@ -8,37 +8,26 @@ import { groupTeammates } from "../../panes/teammate/teammate-model";
 import { useTeammateMenu } from "../../panes/teammate/TeammateHead";
 import { Menu, type MenuItem } from "../Menu";
 import { SignalTrail } from "./SessionRows";
-import { TeamAccessRow } from "./TeamAccess";
 import { usePrefetchOnHover } from "./prefetch";
-import { useNow } from "./use-sidebar-model";
+import { useNow, useOpenSpacePage } from "./use-sidebar-model";
 
 const TEAMMATE_DRAG_TYPE = "application/x-realm-teammate";
 
-/**
- * The space's team, as one flat list under the pinned row (direction A): the Lead first, then the
- * rest in the person's order, then each group the person made — the one nesting the column has. No
- * caption over it and no disclosure on a row: a teammate's sessions are on its page, so a row is the
- * teammate's icon, its name, and at the far end its state or how long ago it last moved.
- *
- * A pinned teammate is in the pinned row instead, never in both. Nothing is drawn for a space with no
- * teammates; the title's "···" offers the first one.
- */
 export function TeamSection({ spaceId, pinned }: { spaceId: string; pinned: ReadonlySet<string> }) {
   const all = useApp((s) => s.teammates[spaceId]);
   const reorderTeammates = useApp((s) => s.reorderTeammates);
+  const openSheet = useApp((s) => s.openSheet);
+  const openSpacePage = useOpenSpacePage();
   const run = useApp((s) => s.run);
   const [dragging, setDragging] = useState<string | null>(null);
-  if (!all || all.length === 0) return null;
-  const list = all.filter((t) => !pinned.has(t.id));
-  if (list.length === 0) return null;
-  const { top, groups } = groupTeammates(list);
+  const { top, groups } = groupTeammates(all?.filter((t) => !pinned.has(t.id)) ?? []);
   /* Dropped on a row: it goes before that row, into that row's group. Dropped on a group's head: to
      the end of the group. The Lead keeps the top; the server holds it there whatever the order says.
      The order written is the whole team's, pinned ones where they were. */
   const drop = (target: { before: string } | { group: string }) => {
-    const moved = all.find((t) => t.id === dragging);
     setDragging(null);
-    if (!moved) return;
+    const moved = all?.find((t) => t.id === dragging);
+    if (!all || !moved) return;
     const rest = all.filter((t) => t.id !== moved.id);
     const group = "group" in target ? target.group : rest.find((t) => t.id === target.before)?.group ?? null;
     const at = "before" in target ? rest.findIndex((t) => t.id === target.before)
@@ -49,7 +38,14 @@ export function TeamSection({ spaceId, pinned }: { spaceId: string; pinned: Read
   const drag = { dragging, start: setDragging, drop };
   return (
     <div className="sb-team" role="group" aria-label="Team">
-      <TeamAccessRow spaceId={spaceId} />
+      <div className="sb-section-head">
+        <button type="button" className="group-label sb-team-link" title="Open Team settings"
+          onClick={() => openSpacePage(spaceId, "team")}>
+          Team<Icon className="sb-team-chevron" name="chevronRight" size={14} />
+        </button>
+        <button type="button" className="icon-btn" aria-label="Add a teammate" title="Add a teammate"
+          onClick={() => openSheet({ kind: "teammate", spaceId })}><Icon name="add" size={14} /></button>
+      </div>
       {top.map((t) => <TeammateRow key={t.id} teammate={t} drag={drag} />)}
       {groups.map(([name, members]) => <TeamGroup key={name} spaceId={spaceId} name={name} members={members} drag={drag} />)}
     </div>
@@ -151,6 +147,7 @@ function TeammateRow({ teammate: t, drag }: { teammate: Teammate; drag: Drag }) 
   const pin = usePinTeammate(t);
   const menu = useTeammateMenu(t);
   const prefetch = usePrefetchOnHover(t.homeSessionId);
+  const subtitle = t.brief.trim().split("\n", 1)[0];
   const signal = rowSignal(t.state, t.unread);
   const said = [`${t.name}${t.lead ? ", the Lead" : ""}`, signal.words, t.liveTask ? `on ${t.liveTask}` : ""].filter(Boolean).join(" — ");
   const onContextMenu = (e: MouseEvent) => { e.preventDefault(); setMenuAt({ x: e.clientX, y: e.clientY }); };
@@ -162,9 +159,12 @@ function TeammateRow({ teammate: t, drag }: { teammate: Teammate; drag: Drag }) 
       onDragOver={(e) => { if (drag.dragging && drag.dragging !== t.id) { e.preventDefault(); setOver(true); } }}
       onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); drag.drop({ before: t.id }); }}
       onContextMenu={onContextMenu}>
-      <button type="button" className="item-row" aria-label={said} data-tip="clipped" {...prefetch} onClick={() => run(() => openTeammate(t.id))}>
+      <button type="button" className="item-row" aria-label={said} aria-description={subtitle || undefined} data-tip="clipped" {...prefetch} onClick={() => run(() => openTeammate(t.id))}>
         <span className="sb-gutter"><TeammateIcon icon={t.icon} size={16} lead={t.lead} /></span>
-        <span className="item-title" data-tip-text>{t.name}</span>
+        <span className="sb-teammate-label">
+          <span className="item-title" data-tip-text>{t.name}</span>
+          {subtitle && <span className="sb-teammate-subtitle">{subtitle}</span>}
+        </span>
         <span className="item-trail"><SignalTrail signal={signal} at={lastMoved} now={now} /></span>
       </button>
       {menuAt && <Menu at={menuAt} label={t.name} onClose={() => setMenuAt(null)} items={pin ? [pin, { kind: "separator" }, ...menu] : menu} />}
