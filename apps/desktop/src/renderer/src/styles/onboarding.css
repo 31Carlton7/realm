@@ -43,6 +43,7 @@
 .app[data-first-run] > .workspace-frame { padding-inline: 0; }
 .app[data-first-run] > .workspace-frame > .main { background: var(--page); }
 .app[data-first-run]::before,
+:is(.app[data-first-run], .onboarding-ready-shell) > .workspace-frame::before,
 :is(.app[data-first-run], .onboarding-ready-shell) > .workspace-frame::after,
 :is(.app[data-first-run], .onboarding-ready-shell) > .workspace-frame > .main::before { display: none; }
 .ob-main { isolation: isolate; min-width: 0; }

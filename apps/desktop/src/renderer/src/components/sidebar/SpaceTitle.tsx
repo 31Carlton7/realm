@@ -2,7 +2,7 @@ import { useRef, useState, type MouseEvent } from "react";
 import { useApp } from "../../state/store";
 import { Menu } from "../Menu";
 import { SpaceIcon } from "../SpaceIcon";
-import { SpaceMoreGlyph } from "./SidebarGlyphs";
+import { ShellGlyph } from "../ShellGlyph";
 import { useSpaceMenu } from "./space-menu";
 import { useOpenSpacePage } from "./use-sidebar-model";
 
@@ -33,7 +33,7 @@ export function SpaceTitle() {
     setMenu({ at: e.clientX === 0 && e.clientY === 0 ? null : { x: e.clientX, y: e.clientY } });
   };
   // off-ladder: The approved sidebar header uses a 15px glyph inside its 24px tile.
-  const icon = <span className="sb-space-icon" style={{ backgroundColor: space.color }} aria-hidden="true"><SpaceIcon icon={space.icon} size={15} /></span>;
+  const icon = <span className="sb-space-icon" style={{ backgroundColor: space.color }} aria-hidden="true"><SpaceIcon icon={space.icon} size={15} shell /></span>;
   return (
     <div className="sb-space-title" onContextMenu={onContextMenu}>
       {renaming ? (
@@ -52,7 +52,7 @@ export function SpaceTitle() {
       )}
       <button ref={more} type="button" className="item-act sb-space-more" aria-label={`More for ${space.name}`} aria-haspopup="menu"
         aria-expanded={menu !== null} title="Space settings and more" onClick={() => setMenu((o) => (o ? null : { at: null }))}>
-        <SpaceMoreGlyph />
+        <ShellGlyph name="more" size={16} />
       </button>
       {menu && <Menu {...(menu.at ? { at: menu.at } : { anchorRef: more, align: "right" as const })} label={space.name}
         onClose={() => setMenu(null)} items={items} />}

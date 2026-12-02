@@ -7,6 +7,7 @@ import { useDissolve } from "../ScrollFades";
 import { Menu } from "../Menu";
 import { SpaceIcon } from "../SpaceIcon";
 import { needsYou, profileWaiting, reorderWithin } from "./model";
+import { ShellGlyph } from "../ShellGlyph";
 import { RailRecording } from "./RailRecording";
 import { useSpaceMenu } from "./space-menu";
 import { useChord, useOrderedSpaces, useSidebarState } from "./use-sidebar-model";
@@ -64,7 +65,7 @@ function RailHome() {
   const run = useApp((s) => s.run);
   return (
     <button type="button" className="rail-btn rail-destination" aria-current={active ? "page" : undefined} aria-label="Home" title="Back to your sessions" onClick={() => run(() => goHome())}>
-      <span className="rail-glyph"><Icon name="home-09" size={RAIL_GLYPH} /></span>
+      <span className="rail-glyph"><ShellGlyph name="home-09" size={RAIL_GLYPH} /></span>
     </button>
   );
 }
@@ -164,7 +165,7 @@ function RailSpaces() {
       ))}
       <button type="button" className="rail-btn" aria-label="New space" title="New space"
         onClick={() => openSheet({ kind: "new-space" })}>
-        <span className="rail-glyph"><Icon name="add" size={RAIL_GLYPH} /></span>
+        <span className="rail-glyph"><ShellGlyph name="add" size={RAIL_GLYPH} /></span>
       </button>
     </div>
   );
@@ -191,7 +192,7 @@ function RailSpace({ space, waiting, draggable, over, onDragStart, onDragEnd, on
         onContextMenu={onContextMenu} onClick={() => run(() => selectSpace(space.id))}
         // Started on the way to a click, so a space the background pass has not reached is read sooner.
         onPointerEnter={() => void readSpace(space.id).catch(() => {})}>
-        <span className="rail-space-tile" style={{ backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={16} /></span>
+        <span className="rail-space-tile" style={{ backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={16} shell /></span>
         {waiting > 0 && <span className="sb-badge" aria-hidden="true">{waiting > 99 ? "99+" : waiting}</span>}
       </button>
       {menuAt && <Menu at={menuAt} label={space.name} onClose={() => setMenuAt(null)} items={menu} />}

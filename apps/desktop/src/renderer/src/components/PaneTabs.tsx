@@ -8,6 +8,7 @@ import { SIDE_TOOLS, openSideTool, sideToolChord, sideToolReady } from "./side-t
 import { DELETES_ON_CLOSE, PAGE_KINDS, closeTab } from "./pane-close";
 import { ItemIcon } from "./PageIcon";
 import { terminalTitle, useTerminalPrograms } from "./ProgramMark";
+import { ShellGlyph } from "./ShellGlyph";
 import { ScrollFadesX } from "./ScrollFades";
 import { OwnerCueContext } from "./owner-cue";
 
@@ -179,16 +180,16 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
                   if (!active) run(() => openItem(t.id, leafId));
                 }}
                 onDoubleClick={active && !peek ? onRename : undefined}>
-                {peek ? <Icon name="peek" size={14} /> : <ItemIcon item={t} size={14} />}
+                {peek ? <Icon name="peek" size={14} /> : <ItemIcon item={t} size={14} fallback={t.kind === "browser" ? "globe2" : undefined} />}
                 <span className="pane-tab-title" data-tip-text>{title}</span>
               </button>
               {arming === t.id ? (
                 <button type="button" className="icon-btn danger pane-tab-confirm" aria-label={`Really delete ${t.title}?`}
                   title="Click again to delete" autoFocus onBlur={() => setArming(null)} onClick={close}>Delete?</button>
               ) : (
-                <button type="button" className="icon-btn pane-tab-close" aria-label={deletes ? `Delete ${t.title}` : `Close ${t.title}`}
+                <button type="button" className="pane-tab-close" aria-label={deletes ? `Delete ${t.title}` : `Close ${t.title}`}
                   title={deletes ? "Delete — removes it from the space, not just this tab" : "Close tab (keep in space)"}
-                  onClick={close}><Icon name={deletes ? "trash" : "close"} size={12} /></button>
+                  onClick={close}><ShellGlyph name={deletes ? "trash" : "close"} size={12} /></button>
               )}
             </div>
             </Fragment>
@@ -198,7 +199,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
       <button ref={addBtn} type="button" className="icon-btn pane-tabs-add" aria-label="New tab"
         title={served ? "New tab — a page, or one of this session's tools" : "New tab"}
         aria-haspopup="menu" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
-        <Icon name="add" size={14} />
+        <ShellGlyph name="add" size={16} />
       </button>
       {adding && (
         <Menu anchorRef={addBtn} label="New tab" onClose={() => setAdding(false)} items={[

@@ -1,4 +1,4 @@
-import { Icon, TeammateIcon } from "@realm/ui";
+import { Icon, TeammateIcon, teammateFill } from "@realm/ui";
 import { useState, type DragEvent, type MouseEvent } from "react";
 import { itemIdOfLeaf, type Teammate } from "@realm/contracts";
 import { rowSignal } from "../../state/attention";
@@ -160,7 +160,12 @@ function TeammateRow({ teammate: t, drag }: { teammate: Teammate; drag: Drag }) 
       onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); drag.drop({ before: t.id }); }}
       onContextMenu={onContextMenu}>
       <button type="button" className="item-row" aria-label={said} aria-description={subtitle || undefined} data-tip="clipped" {...prefetch} onClick={() => run(() => openTeammate(t.id))}>
-        <span className="sb-gutter"><TeammateIcon icon={t.icon} size={16} lead={t.lead} /></span>
+        <span className="sb-gutter">
+          {t.icon.shape === "circle" ? (
+            <span className="sb-team-mark" data-color={t.icon.color} aria-hidden="true"
+              style={{ color: teammateFill(t.icon.color) }}>{t.lead ? <span>★</span> : null}</span>
+          ) : <TeammateIcon icon={t.icon} size={16} lead={t.lead} />}
+        </span>
         <span className="sb-teammate-label">
           <span className="item-title" data-tip-text>{t.name}</span>
           {subtitle && <span className="sb-teammate-subtitle">{subtitle}</span>}
