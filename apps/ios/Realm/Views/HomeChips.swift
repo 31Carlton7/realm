@@ -68,8 +68,8 @@ struct HomeChips: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(chosen ? Fill.onPrimary : Palette.ink2)
                     .multilineTextAlignment(.leading)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
+                    .padding(.horizontal, Spacing.sixteen)
+                    .padding(.vertical, Spacing.eight)
                     .frame(minHeight: 34)
                     .background(chosen ? Fill.primary : Fill.pill, in: shape)
                     .contentShape(shape)
@@ -87,7 +87,7 @@ struct NewSessionButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "square.and.pencil")
-                .font(.system(size: 20, weight: .semibold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(Fill.onPrimary)
                 .frame(width: 56, height: 56)
                 .background(Fill.primary, in: Circle())

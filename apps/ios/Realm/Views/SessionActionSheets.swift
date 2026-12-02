@@ -222,7 +222,7 @@ struct SwitchAgentSheet: View {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Switch to \(asking.name)?")
-                            .font(.headline)
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(Palette.ink)
                         Text(note(for: asking))
                             .font(.subheadline)
@@ -399,7 +399,7 @@ private struct SavedTurnCard: View {
                 .padding(.top, 4)
         }
         .padding(16)
-        .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.card - 4, style: .continuous))
+        .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.card - Spacing.four, style: .continuous))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

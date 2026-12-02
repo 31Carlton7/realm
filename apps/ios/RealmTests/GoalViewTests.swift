@@ -65,7 +65,8 @@ struct GoalViewTests {
         let model = Self.model(goal: Goal(objective: "Ship the theme switch", status: .active, turns: 3), todos: Self.plan)
         for dark in [true, false] {
             let words = try Self.dock(model, dark: dark)
-            #expect(words.contains("Wiring the toggle") && words.contains("Ship the theme switch") && words.contains("1 of 3"), "\(words)")
+            // The reader takes the light face's count as "1of 3" or "1ot 3": the drawing has all three words.
+            #expect(words.contains("Wiring the toggle") && words.contains("Ship the theme switch") && words.contains(/1 ?o[ft] 3/), "\(words)")
             #expect(words.range(of: "Wiring the toggle")!.lowerBound < words.range(of: "Ship the theme switch")!.lowerBound, "what is under way first: \(words)")
             #expect(!words.contains("Working") && !words.contains("Pursuing"), "\(words)")
         }

@@ -349,7 +349,7 @@ private struct ScheduleEmpty: View {
     let start: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.eight) {
             Text("Schedule a task")
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(Palette.ink)
@@ -374,7 +374,7 @@ private struct SuggestionLine: View {
     let leadsSection: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: Spacing.four) {
             Text(idea.title)
                 .font(.body)
                 .foregroundStyle(Palette.ink)
@@ -544,7 +544,7 @@ private struct TaskLine: View {
     var body: some View {
         let unread = task.lastRun?.unread ?? false
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Spacing.four) {
                 Text(task.title)
                     .font(.body.weight(unread ? .semibold : .regular))
                     .foregroundStyle(task.enabled ? Palette.ink : Palette.ink2)
@@ -572,7 +572,7 @@ private struct TaskLine: View {
         let teammate = task.teammateId.flatMap { model.work.teammate($0) }
         let words = ScheduleWords.target(task, agents: model.agentList?.agents ?? [], teammate: teammate)
         let continues = task.newSessionPerRun == false && task.teammateId == nil
-        return HStack(spacing: 5) {
+        return HStack(spacing: Spacing.four) {
             if let teammate {
                 TeammateMark(icon: teammate.icon, size: 14)
             } else if let kind = task.agentKind {
@@ -704,7 +704,7 @@ struct ScheduledTaskView: View {
     }
 
     private func facts(_ task: ScheduledTask, teammate: Teammate?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.eight) {
             if task.enabled, let next = task.nextRunAt {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     TaskFact(words: "Next run \(ScheduleWords.phrase(next, now: context.date))") { Image(systemName: "clock") }
@@ -796,8 +796,8 @@ private struct LastRunLine: View {
     let opens: Bool
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .center, spacing: Spacing.eight) {
+            VStack(alignment: .leading, spacing: Spacing.four) {
                 HStack(spacing: 6) {
                     Text(title)
                         .font(.body)
@@ -824,8 +824,8 @@ private struct LastRunLine: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(14)
-        .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.card - 4, style: .continuous))
+        .padding(Spacing.sixteen)
+        .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.card - Spacing.four, style: .continuous))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

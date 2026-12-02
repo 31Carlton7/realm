@@ -482,7 +482,8 @@ private struct ExportTile: View {
                 .rotationEffect(.degrees(-90))
                 .frame(width: 24, height: 24)
             Image(systemName: sending ? "arrow.up" : "video.fill")
-                .font(.system(size: 9, weight: sending ? .bold : .regular))
+                .font(.caption.weight(sending ? .bold : .regular))
+                .imageScale(.small)
                 .foregroundStyle(ink)
         }
         .animation(.linear(duration: 0.1), value: progress)
@@ -594,10 +595,10 @@ extension View {
         overlay(alignment: .bottomLeading) {
             if let duration {
                 Text(duration.formatted(.time(pattern: .minuteSecond)))
-                    .font(.caption2.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 5)
+                    .padding(.horizontal, Spacing.four)
                     .padding(.top, 8)
                     .padding(.bottom, 4)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -618,7 +619,7 @@ struct AttachmentChip: View {
                 .font(.body)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(Palette.ink2)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: Spacing.two) {
                 Text(name)
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.ink)
@@ -632,7 +633,7 @@ struct AttachmentChip: View {
                 }
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, Spacing.eight)
         .frame(maxWidth: 200, minHeight: 44, alignment: .leading)
     }
 }
@@ -677,7 +678,7 @@ struct AttachmentStrip: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 10) {
+            HStack(spacing: Spacing.eight) {
                 ForEach(attachments) { attachment in
                     Button { open(attachment) } label: {
                         tile(attachment)
@@ -713,8 +714,8 @@ struct AttachmentStrip: View {
                 }
             }
             // Room for the remove buttons over the tiles' corners.
-            .padding(.top, 10)
-            .padding(.trailing, 10)
+            .padding(.top, Spacing.eight)
+            .padding(.trailing, Spacing.eight)
         }
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
@@ -723,7 +724,7 @@ struct AttachmentStrip: View {
     private func removeButton(_ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: "xmark.circle.fill")
-                .font(.system(size: 20))
+                .font(.body)
                 .symbolRenderingMode(.palette)
                 .foregroundStyle(.white, .black.opacity(0.62))
                 .frame(width: 32, height: 32)

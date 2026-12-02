@@ -341,7 +341,7 @@ struct TeammateRowView: View {
         let unread = !archived && teammate.unread == true
         HStack(alignment: .center, spacing: 12) {
             TeammateMark(icon: teammate.icon, size: side, lead: teammate.lead)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Spacing.four) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(teammate.name)
                         .font(.body.weight(unread ? .semibold : .medium))
@@ -384,7 +384,7 @@ private struct TeammateDoing: View {
         let doing = archived ? TeammateWords.role(teammate.brief) : teammate.activity ?? TeammateWords.role(teammate.brief)
         HStack(spacing: 6) {
             if !archived, let word = TeammateWords.state(teammate.state) {
-                HStack(spacing: 5) {
+                HStack(spacing: Spacing.four) {
                     StateDot(state: teammate.state)
                     Text(word)
                         .fontWeight(.semibold)
@@ -429,9 +429,9 @@ struct TeammateTitle: View {
     var body: some View {
         HStack(spacing: 8) {
             TeammateMark(icon: teammate.icon, size: 24, lead: teammate.lead)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: Spacing.two) {
                 Text(teammate.name)
-                    .font(.headline)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                 Text(line)
                     .font(.caption)
@@ -458,7 +458,7 @@ struct TeammateSpeaker: View {
         HStack(spacing: 8) {
             TeammateMark(icon: teammate.icon, size: 20, lead: teammate.lead)
             Text(teammate.name)
-                .font(.headline)
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
         }
         .accessibilityElement(children: .combine)
@@ -482,7 +482,7 @@ struct TeammateCallLine: View {
         Button {
             if let teammate { Task { await model.openTeammate(teammate) } }
         } label: {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: Spacing.eight) {
                 TeammateMark(icon: teammate?.icon, size: 28, lead: teammate?.lead ?? false)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -508,7 +508,7 @@ struct TeammateCallLine: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.vertical, Spacing.eight)
             .background(Fill.bubble.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
@@ -533,7 +533,7 @@ private struct CallStanding: View {
             case .needsYou:
                 Circle().fill(standing.tone.agentColor).frame(width: 7, height: 7)
             case .done:
-                Image(systemName: "checkmark").font(.caption2.weight(.bold))
+                Image(systemName: "checkmark").font(.caption.weight(.bold))
             }
             Text(standing.word)
         }

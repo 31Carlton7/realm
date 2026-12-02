@@ -201,7 +201,7 @@ struct ComposerView: View {
             .layoutValue(key: ComposerPart.self, value: .primary)
         }
         // A solid card with Manus's soft lift: the composer is a thing to write on, not chrome.
-        .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
+        .background(Fill.floating, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
         .floatingLift()
         // Standing on the card's top edge, next to the keyboard. In the layout rather than over it, so
         // its rows take taps where they are drawn.
@@ -511,7 +511,7 @@ struct AddMenu: View {
             // A bar's button keeps its size at every text size, as the system's do; a long press shows it large.
             // In a ring, as Manus draws its `+`.
             Image(systemName: "plus")
-                .font(.system(size: 17, weight: .medium))
+                .font(.body.weight(.medium))
                 .foregroundStyle(Palette.ink)
                 .frame(width: 32, height: 32)
                 .overlay(Circle().strokeBorder(Palette.divider, lineWidth: 1))
@@ -602,7 +602,7 @@ struct PrimaryGlyph: View {
         case .stop, .send, .queue, .steer: (Fill.primary, Fill.onPrimary)
         }
         Image(systemName: kind.symbol)
-            .font(.system(size: kind == .stop ? 12 : 15, weight: .bold))
+            .font((kind == .stop ? Font.caption : Font.subheadline).weight(.bold))
             .foregroundStyle(ink)
             .contentTransition(.symbolEffect(.replace))
             .frame(width: 32, height: 32)

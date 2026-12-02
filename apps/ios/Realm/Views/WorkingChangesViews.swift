@@ -137,7 +137,7 @@ struct WorkingChangesView: View {
     private func fileSection(_ title: String, files: [CheckoutFile], staged: Bool, all: String) -> some View {
         Section {
             ForEach(files, id: \.path) { file in
-                HStack(spacing: 10) {
+                HStack(spacing: Spacing.eight) {
                     Button {
                         change([file.path], staged: !staged)
                     } label: {
@@ -200,10 +200,10 @@ struct WorkingChangesView: View {
             }
         }
         .font(.subheadline)
-        .padding(.leading, 18)
+        .padding(.leading, Spacing.twenty)
         .padding(.trailing, 6)
         .padding(.vertical, 6)
-        .background(Fill.card, in: Capsule())
+        .background(Fill.floating, in: Capsule())
         .floatingLift()
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
@@ -307,7 +307,7 @@ struct CommitSheet: View {
                                 Text("Describe the change…")
                                     .foregroundStyle(Palette.ink3)
                                     .padding(.top, 8)
-                                    .padding(.leading, 5)
+                                    .padding(.leading, Spacing.four)
                                     .allowsHitTesting(false)
                             }
                         }
@@ -338,7 +338,7 @@ struct CommitSheet: View {
             .background(Ground.grouped)
             .softEdges(ground: Ground.grouped)
             .safeAreaBar(edge: .bottom) {
-                HStack(spacing: 10) {
+                HStack(spacing: Spacing.eight) {
                     Button(ShipStep.commit.title) { take(.commit) }
                         .buttonStyle(GreyButtonStyle())
                     Button(ShipStep.commitAndPublish.title) { confirming = .commitAndPublish }
