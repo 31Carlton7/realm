@@ -23,7 +23,7 @@ struct WorkActivityTests {
     @Test func aRunningTurnSaysItsStepAndKeepsCounting() throws {
         let content = try #require(Self.content(.running))
         #expect(content.phase == .working && content.step == "Running pnpm test")
-        #expect(content.count == nil && content.label == nil && !content.isAmber)
+        #expect(content.count == nil && content.label == nil && !content.showsStatusGlyph)
         #expect(content.endedAt == nil && content.elapsed == nil && !content.isFinal)
         #expect(Self.content(.running, step: nil)?.step == "Working")
     }
@@ -36,9 +36,9 @@ struct WorkActivityTests {
         #expect(empty.count == nil && empty.progress == nil && empty.done == nil)
     }
 
-    @Test func aRequestWaitingIsNeedsYouInAmberAndStaysLive() throws {
+    @Test func aRequestWaitingShowsNeedsYouAndStaysLive() throws {
         let content = try #require(Self.content(.waiting, request: "Allow Bash?", plan: Self.plan))
-        #expect(content.phase == .needsYou && content.label == "Needs you" && content.isAmber)
+        #expect(content.phase == .needsYou && content.label == "Needs you" && content.showsStatusGlyph)
         #expect(content.step == "Allow Bash?" && content.count == "2 of 5")
         #expect(!content.isFinal)
         #expect(Self.content(.waiting)?.step == "Waiting for your answer")
@@ -46,20 +46,20 @@ struct WorkActivityTests {
 
     @Test func aFinishedTurnIsDoneWithItsClockStopped() throws {
         let content = try #require(Self.content(.idle, plan: Self.plan))
-        #expect(content.phase == .done && content.step == "Done" && !content.isAmber)
+        #expect(content.phase == .done && content.step == "Done" && !content.showsStatusGlyph)
         #expect(content.isFinal && content.elapsed == "02:13" && content.count == "2 of 5")
         #expect(Self.content(.ended)?.phase == .done)
     }
 
     @Test func aTurnThatEndsOnSomethingToAnswerEndsOnNeedsYou() throws {
         let content = try #require(Self.content(.idle, needsYou: true))
-        #expect(content.phase == .needsYou && content.isAmber && content.isFinal)
+        #expect(content.phase == .needsYou && content.showsStatusGlyph && content.isFinal)
         #expect(content.step == "Turn ended")
     }
 
-    @Test func aFailedTurnIsAmberToo() throws {
+    @Test func aFailedTurnShowsItsStatusGlyph() throws {
         let content = try #require(Self.content(.error))
-        #expect(content.phase == .failed && content.isAmber && content.isFinal && content.step == "Failed")
+        #expect(content.phase == .failed && content.showsStatusGlyph && content.isFinal && content.step == "Failed")
     }
 
     @Test func aStatusThisPhoneDoesNotKnowSaysNothing() {

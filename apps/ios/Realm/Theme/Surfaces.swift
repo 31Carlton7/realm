@@ -455,12 +455,10 @@ struct ChipRows: Layout {
 enum Tone {
     case quiet, working, waiting, failed, done
 
-    /// The one colour a state wears on the phone. Amber is the only one, and only where it needs you or
-    /// failed; working is said by its spinner, done and at rest by their glyph or nothing, all in the
-    /// quiet ink. No green for done or connected, no red for failed, no blue for working.
     var agentColor: Color {
         switch self {
-        case .waiting, .failed: Palette.orange
+        case .waiting: Palette.orange
+        case .failed: Palette.red
         case .quiet, .working, .done: Palette.ink2
         }
     }
