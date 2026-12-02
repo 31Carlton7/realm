@@ -106,6 +106,27 @@ describe("ImportService.scan", () => {
   let h: Harness;
   beforeEach(() => { h = harness(); });
 
+  it("reads Cursor's uncheckpointed history without changing its database or sidecars", async () => {
+    const dir = join(h.roots.cursor, "acp-sessions", "with spaces #1");
+    writeCursorStore(dir, "Before checkpoint", [{ role: "user", content: [{ type: "text", text: "Hello" }] }], h.realmProjectRoot);
+    const path = join(dir, "store.db");
+    const writer = new DatabaseSync(path);
+    try {
+      writer.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;");
+      const row = writer.prepare("SELECT value FROM meta").get() as { value: string };
+      const meta = JSON.parse(Buffer.from(row.value, "hex").toString("utf8"));
+      meta.name = "Latest title";
+      writer.prepare("UPDATE meta SET value = ?").run(Buffer.from(JSON.stringify(meta)).toString("hex"));
+      const files = [path, `${path}-wal`, `${path}-shm`];
+      const before = files.map((file) => readFileSync(file));
+
+      expect((await h.imports.scan()).sessions).toMatchObject([{ source: "cursor", title: "Latest title" }]);
+      expect(files.map((file) => readFileSync(file))).toEqual(before);
+    } finally {
+      writer.close();
+    }
+  });
+
   it("finds transcripts from all three sources and matches them to spaces", async () => {
     write(join(h.roots.claude, "projects", "-a", "c1.jsonl"), claudeTranscript("c1", h.realmProjectRoot, 2));
     write(join(h.roots.codex, "sessions", "2027", "01", "01", "rollout-x.jsonl"), jsonl([

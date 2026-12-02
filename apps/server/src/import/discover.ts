@@ -1,6 +1,8 @@
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { AgentKind, ImportSource } from "@realm/contracts";
 import { parseFrontmatter } from "../skills/frontmatter";
 import { parseClaudeTranscript } from "./claude";
@@ -88,13 +90,33 @@ export function loadTranscript(found: FoundSession, now: number): ParsedTranscri
   return loadCursor(found.path, now);
 }
 
+function cursorFileVersion(path: string): string | null {
+  const stat = statSync(path, { bigint: true, throwIfNoEntry: false });
+  return stat ? `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}` : null;
+}
+
 function loadCursor(dir: string, now: number): ParsedTranscript | null {
   let db: DatabaseSync | null = null;
+  let snapshot: string | null = null;
   try {
-    // Read-only, and on a URI so SQLite cannot create or upgrade anything: this is Cursor's live
-    // database, possibly with Cursor running against it, and the import's whole posture is that the
-    // agents' own files are never written.
-    db = new DatabaseSync(`file:${join(dir, "store.db")}?mode=ro`, { readOnly: true, allowExtension: false });
+    const path = join(dir, "store.db");
+    const version = cursorFileVersion(path);
+    const wal = cursorFileVersion(`${path}-wal`);
+    if (!version || existsSync(`${path}-journal`)) return null;
+    // Immutable SQLite reads take no locks, but ignore uncheckpointed WAL pages. Read those on
+    // a private copy and skip the store if Cursor changed either file while it was being copied.
+    if (wal) {
+      snapshot = mkdtempSync(join(tmpdir(), "realm-import-cursor-"));
+      const copy = join(snapshot, "store.db");
+      copyFileSync(path, copy);
+      copyFileSync(`${path}-wal`, `${copy}-wal`);
+      if (version !== cursorFileVersion(path) || wal !== cursorFileVersion(`${path}-wal`)) return null;
+      db = new DatabaseSync(copy, { readOnly: true, allowExtension: false });
+    } else {
+      const uri = pathToFileURL(path);
+      uri.searchParams.set("immutable", "1");
+      db = new DatabaseSync(uri.href, { readOnly: true, allowExtension: false });
+    }
     const metaRow = db.prepare("SELECT value FROM meta ORDER BY key LIMIT 1").get() as { value?: unknown } | undefined;
     const meta = typeof metaRow?.value === "string" ? parseCursorMeta(metaRow.value) : null;
     if (!meta) return null;
@@ -117,9 +139,13 @@ function loadCursor(dir: string, now: number): ParsedTranscript | null {
       const metaJson = readText(join(dir, "meta.json"));
       if (metaJson) { try { const j: unknown = JSON.parse(metaJson); const c = (j as { cwd?: unknown }).cwd; if (typeof c === "string") parsed.cwd = c; } catch { /* keep empty */ } }
     }
+    if (!snapshot && (version !== cursorFileVersion(path) || cursorFileVersion(`${path}-wal`) || existsSync(`${path}-journal`))) return null;
     return parsed;
   } catch { return null; }
-  finally { try { db?.close(); } catch { /* already gone */ } }
+  finally {
+    try { db?.close(); } catch { /* already gone */ }
+    if (snapshot) { try { rmSync(snapshot, { recursive: true, force: true }); } catch { /* temp cleanup */ } }
+  }
 }
 
 /** The cwd Cursor recorded for a session directory, without decoding its whole conversation — used by
