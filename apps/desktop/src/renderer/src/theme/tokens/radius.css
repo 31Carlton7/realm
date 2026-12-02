@@ -19,7 +19,6 @@
   --corner-md: superellipse(0.95);
   --corner-lg: superellipse(0.94);
   --corner-xl: superellipse(0.94);
-  --corner-frame: superellipse(0.94);
 
   /* Compatibility aliases for one release. */
   --r-ctl: var(--r-sm);

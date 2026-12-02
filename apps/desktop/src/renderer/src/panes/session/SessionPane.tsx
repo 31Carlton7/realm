@@ -23,6 +23,7 @@ import { TerminalDock } from "./TerminalDock";
 import { blockKey, emptyTranscript, reduceTranscript, type UserBlock } from "./transcript-model";
 import { promptHint } from "./prompt-hint";
 import { latestTodos } from "./session-todos";
+import { ShellGlyph } from "../../components/ShellGlyph";
 import { SessionSummaryHost, useSummaryLive } from "./SessionSummary";
 import { SessionFilesHost } from "./SessionFiles";
 import { GoalStrip } from "./GoalStrip";
@@ -164,7 +165,7 @@ export function SessionPanelActions({ item, keep }: { item: Item; keep: number }
         aria-haspopup={a.dialog ? "dialog" : undefined}
         aria-expanded={a.dialog ? (a.on ?? a.pressed ?? false) : undefined}
         onClick={a.onSelect}>
-        <Icon name={a.icon} size={14} />
+        {a.id === "summary" ? <ShellGlyph name="info" size={16} /> : <Icon name={a.icon} size={14} />}
       </button>
     ))}
     <SessionSummaryHost item={item} />

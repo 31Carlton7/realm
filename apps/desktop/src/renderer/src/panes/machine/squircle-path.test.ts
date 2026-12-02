@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readTokens } from "../../test-utils/read-styles";
+import { PICTURE_RADIUS } from "./fit";
 import { smoothCorner, squirclePath } from "./squircle-path";
 
 /** Every point the path visits, so a test can ask geometric questions of it rather than string ones. */
@@ -67,12 +68,14 @@ describe("Chromium’s fitted corner shapes", () => {
   it.each([
     ["sm", 32, 0.16],
     ["md", 44, 0.21],
-    ["frame", 60, 0.25],
+    ["machine picture", 60, 0.25],
     ["lg", 64, 0.31],
     ["xl", 90, 0.43],
-  ] as const)("fits the %s rung at %ipx to within %fpx", (rung, height, limit) => {
-    const radius = Number(new RegExp(`--r-${rung}: (\\d+)px;`).exec(tokens)![1]);
-    const k = Number(new RegExp(`--corner-${rung}: superellipse\\(([\\d.]+)\\);`).exec(tokens)![1]);
+  ] as const)("fits the %s corner at %ipx to within %fpx", (corner, height, limit) => {
+    const isPicture = corner === "machine picture";
+    const radius = isPicture ? PICTURE_RADIUS : Number(new RegExp(`--r-${corner}: (\\d+)px;`).exec(tokens)![1]);
+    // The picture has its own SVG clip. Keep its fitted superellipse as a reference curve.
+    const k = isPicture ? 0.94 : Number(new RegExp(`--corner-${corner}: superellipse\\(([\\d.]+)\\);`).exec(tokens)![1]);
     const exponent = 2 ** k;
     const { extent, curves } = smoothCorner(radius, height / 2);
 

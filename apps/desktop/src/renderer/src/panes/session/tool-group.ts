@@ -111,6 +111,41 @@ export function groupTranscript(blocks: readonly Block[], base = 0): TranscriptI
   return out;
 }
 
+type DelegationStartRow = { key: string; block: ToolBlock; nested: readonly ToolNode[] };
+type DelegationStarts = { kind: "delegation-starts"; key: string; count: number; rows: DelegationStartRow[] };
+
+export function groupDelegationStarts(items: readonly TranscriptItem[]): (TranscriptItem | DelegationStarts)[] {
+  const grouped: (TranscriptItem | DelegationStarts)[] = [];
+  for (let i = 0; i < items.length;) {
+    const start = items[i++]!;
+    if (start.kind !== "block" || start.block.kind !== "tool" || !isSettledStart(start.block)) {
+      grouped.push(start);
+      continue;
+    }
+    const rows: DelegationStartRow[] = [{ ...start, block: start.block }];
+    for (let next = items[i]; next?.kind === "block" && next.block.kind === "tool" && isSettledStart(next.block); next = items[++i]) {
+      rows.push({ ...next, block: next.block });
+    }
+    const count = rows.length;
+    if (count === 1) {
+      grouped.push(start);
+      continue;
+    }
+    const wait = items[i];
+    if (wait?.kind === "block" && wait.block.kind === "tool" && isDelegationWait(wait.block)
+      && wait.block.input.deferred === true && wait.block.result) {
+      rows.push({ ...wait, block: wait.block });
+      i++;
+    }
+    grouped.push({ kind: "delegation-starts", key: start.key, count, rows });
+  }
+  return grouped;
+}
+
+function isSettledStart(block: ToolBlock): boolean {
+  return bareToolName(block.name) === "agent_start" && block.result !== null && !block.result.isError;
+}
+
 /**
  * One tool call and everything a sub-agent did under it, by the call's own id.
  *
