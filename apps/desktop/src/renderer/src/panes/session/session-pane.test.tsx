@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, createEvent, waitFor, act, within, cleanup } from "@testing-library/react";
 import { AGENT_CLI_COMMANDS, AGENT_NOTES, BACKGROUND_SETTING, DIRECTORY_MIME, MODEL_DEFAULTS_KEY, MODEL_NOTES, canonicalModelKey, sessionEvent, type CliStatus, type DiffFileStatus, type DiffSummary, type Environment } from "@realm/contracts";
-import { spaceColor } from "@realm/ui";
 import { StoreContext, createAppStore, type AgentProbe } from "../../state/store";
 import { fakeApi, item, mcpServer, session, skillRow, externalSkillRow, space } from "../../state/store.test-fakes";
 import { PanelBar } from "../../components/PanelBar";
@@ -231,14 +230,15 @@ describe("SessionPane", () => {
   it("the permission control is a glyph and a word — each rung its own shield, worn by its menu row too, and no chevron", async () => {
     const { store } = await mount("idle", reduceAll([]));
     const chip = screen.getByRole("button", { name: "Permission mode" });
-    const glyph = () => chip.querySelector("svg")?.innerHTML;
+    const glyphPaths = (element: Element) => [...element.querySelectorAll("svg path")].map((path) => path.getAttribute("d")).join(" ");
+    const glyph = () => glyphPaths(chip);
     // Codex's grammar: the mark and the label, nothing after them (the fill is styles.test.ts's half).
     expect(chip.querySelector(".chip-caret")).toBeNull();
     expect(chip.querySelectorAll("svg")).toHaveLength(1);
     fireEvent.click(chip);
     const rows = within(screen.getByRole("menu", { name: "Permission mode" })).getAllByRole("menuitemcheckbox");
     expect(rows.map((r) => r.textContent)).toEqual(["Ask each time", "Accept edits", "Full access"]);
-    const marks = rows.map((r) => r.querySelector(".menu-icon svg")?.innerHTML);
+    const marks = rows.map((row) => glyphPaths(row.querySelector(".menu-icon")!));
     // THE mutant: one shared shield for every rung. Three rungs read as three marks or not at all.
     expect(marks.every(Boolean)).toBe(true);
     expect(new Set(marks).size).toBe(3);
@@ -2615,28 +2615,20 @@ describe("under-strip (Plan 12 W1)", () => {
     expect(label.closest(".ghost-chip")).toHaveAttribute("data-static");
   });
 
-  it("wears the space's colour on the workspace chip's glyph, as the face can carry it (Plan 27)", async () => {
-    // THE MUTANT: leave the glyph in the chip's own ink — the composer would no longer say which
-    // space the next message runs in, now that the space is not a room on screen.
+  it("fills the workspace tile with the space's colour", async () => {
     await mountStrip();
-    const tint = screen.getByRole("button", { name: "Workspace" }).querySelector<HTMLElement>(".chip-tint")!;
-    // jsdom has no media queries, so the face is light; the default fixture's Versed is #7c6cff.
-    const hex = spaceColor("#7c6cff", "light");
-    const n = Number.parseInt(hex.slice(1), 16);
-    expect(tint.style.color).toBe(`rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`);
-    expect(tint.querySelector("svg")).not.toBeNull();
+    const tile = screen.getByRole("button", { name: "Workspace" }).querySelector<HTMLElement>(".composer-space-mark")!;
+    expect(tile.style.backgroundColor).toBe("rgb(124, 108, 255)");
+    expect(tile.querySelector("svg")).not.toBeNull();
   });
 
-  it("wears the space's own icon on the workspace chip, not a folder (an emoji here)", async () => {
-    // THE MUTANT: the hard-coded folder glyph — every space's chip looked the same.
+  it("uses the space's icon for its workspace and a branch mark for a worktree", async () => {
     const { store } = await mountStrip({ spaces: [space("s1", "p1", "Versed", { icon: "emoji:🧪" }), space("s2", "p1", "Homework")] });
     const chip = screen.getByRole("button", { name: "Workspace" });
-    expect(chip.querySelector(".chip-tint")).toHaveTextContent("🧪");
-    expect(chip.querySelector(".chip-tint svg")).toBeNull();
-    // A worktree is named by its branch, and wears the branch.
+    expect(chip.querySelector(".composer-space-mark")).toHaveTextContent("🧪");
     act(() => store.setState({ sessions: { se1: { ...store.getState().sessions.se1!, environmentId: "envB", cwd: "/tmp/wt" } } }));
-    expect(chip.querySelector(".chip-tint")).not.toHaveTextContent("🧪");
-    expect(chip.querySelector(".chip-tint svg")).not.toBeNull();
+    expect(chip.querySelector(".composer-space-mark")).toBeNull();
+    expect(chip.querySelector("svg.chip-brand")).not.toBeNull();
   });
 
   it("says the branch the space's folder is on in the workspace chip's tooltip", async () => {

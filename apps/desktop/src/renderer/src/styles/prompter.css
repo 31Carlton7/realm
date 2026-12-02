@@ -16,11 +16,19 @@
   --composer-dock-inset: 10px;
   --composer-foot-height: 24px;
   --composer-surface: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent);
+  --composer-chip-fill: var(--fill-2);
+  --composer-radius: calc(var(--r-xl) * 1.6);
+  --composer-tile-radius: calc(var(--r-sm) * 1.6);
+  --composer-corner: superellipse(1.78);
   display: flex;
   flex-direction: column;
   gap: var(--composer-gap);
+  letter-spacing: normal;
   margin-block-end: max(var(--composer-dock-inset), env(safe-area-inset-bottom));
   transition-timing-function: var(--spring-smooth);
+}
+:root[data-theme="realm"][data-mode="light"] .composer-dock[data-layout="lifted"] {
+  --composer-chip-fill: color-mix(in srgb, var(--ink) 6.5%, transparent);
 }
 /* A peek's stand-in for the prompter (W11b): one quiet row on the prompter's column, what the tab is
    and the way to open it. No surface — it is not a place to type, and a card where the prompter
@@ -602,6 +610,7 @@
   white-space: nowrap;
 }
 .composer-status > :is(svg, .spinner) { flex: none; }
+.composer-status > svg { color: var(--ink-3); }
 .composer-status > .spinner { color: var(--accent); }
 .composer-status-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .composer-status-time { color: var(--ink-3); font-variant-numeric: tabular-nums; }
@@ -612,9 +621,10 @@
   padding: 0 8px;
   margin-right: -9px;
   font-size: 12px;
+  line-height: 16px;
   font-weight: var(--fw-label);
   color: var(--ink);
-  background: var(--fill-2);
+  background: var(--composer-chip-fill);
   box-shadow: var(--shadow-control);
   border-radius: var(--r-pill);
 }
@@ -640,9 +650,19 @@
 :root[data-squircle] .composer-dock[data-layout="lifted"] .composer:not([data-dropping]) {
   --sq-ring-w: 0px;
 }
+:root[data-squircle] .composer-dock[data-layout="lifted"] .composer:not([data-look="glass"], [data-dropping])::after {
+  border-radius: var(--composer-radius);
+  corner-shape: var(--composer-corner);
+  background: var(--sq-fill);
+}
 :root[data-squircle] .composer-dock[data-layout="lifted"] .composer::before {
   box-shadow: var(--shadow-raised);
   clip-path: none;
+}
+.composer-dock[data-layout="lifted"] .composer:not([data-look="glass"], [data-dropping]),
+:root[data-squircle] .composer-dock[data-layout="lifted"] .composer:not([data-look="glass"], [data-dropping])::before {
+  border-radius: var(--composer-radius);
+  corner-shape: var(--composer-corner);
 }
 :root[data-squircle] .composer-dock[data-layout="lifted"] .composer-glass { clip-path: none; }
 
@@ -657,6 +677,20 @@
   line-height: calc(24px + 15px * var(--lh-shift, 0));
   padding: var(--composer-text-top) 18px 4px;
 }
+.composer-dock[data-layout="lifted"] .composer-hint { align-items: center; }
+.composer-dock[data-layout="lifted"] .composer-hint kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  background: var(--composer-chip-fill);
+  color: var(--ink-2);
+  font: var(--fw-label) 11px/14px var(--font-ui);
+  letter-spacing: 0.01em;
+}
 .session-pane .composer-dock[data-layout="lifted"] .composer-input { min-height: 0; }
 .composer-dock[data-layout="lifted"] .composer-bar {
   min-height: 0;
@@ -668,11 +702,28 @@
   width: 28px;
   height: 28px;
 }
+.composer-dock[data-layout="lifted"] .composer-attach:not(:hover, [aria-pressed="true"]) { color: var(--ink-2); }
+.composer-dock[data-layout="lifted"] .composer-dictate[aria-pressed="false"] { grid-template-columns: minmax(0, 1fr); }
 .composer-dock[data-layout="lifted"] .composer-bar .ghost-chip {
+  gap: 6px;
   font-size: 14px;
+  line-height: 20px;
   font-weight: var(--fw-body);
 }
-.composer-dock[data-layout="lifted"] .chip-effort::before { content: "· "; }
+.composer-dock[data-layout="lifted"] .model-chip :is(.chip-effort, .chip-caret) { color: inherit; }
+.composer-dock[data-layout="lifted"] .model-chip .chip-caret { width: 14px; height: 14px; }
+@container (min-width: 441px) {
+  .composer-dock[data-layout="lifted"] .model-chip .chip-label:has(+ .chip-effort) { margin-inline-end: -6px; }
+}
+.composer-dock[data-layout="lifted"] .chip-effort::before { content: "\a0·\a0"; }
+.composer-dock[data-layout="lifted"] .composer-send:disabled {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+:root[data-theme="realm"] .composer-dock[data-layout="lifted"] .composer-send[data-state="send"] { color: var(--on-media); }
+.composer-dock[data-layout="lifted"] :is(.composer-attach, .composer-send, .composer-status, .ghost-chip) svg [stroke-width] {
+  stroke-width: 1.5;
+}
 .composer-dock[data-layout="lifted"] .composer-send[data-state="stop"] {
   background: var(--ink);
   color: var(--canvas);
@@ -691,23 +742,32 @@
 }
 .composer-understrip .ghost-chip {
   height: 24px;
-  gap: 8px;
+  gap: 6px;
   padding: 0 6px;
   font-size: 12px;
+  line-height: 16px;
   font-weight: var(--fw-body);
   color: var(--ink-2);
   max-width: 260px;
 }
+.composer-understrip .ghost-chip > svg,
+.composer-understrip .composer-space-mark > svg { color: var(--ink-3); }
 .composer-space-mark {
   display: grid;
   place-items: center;
   width: 14px;
   height: 14px;
   flex: none;
-  border-radius: var(--r-xs);
+  border-radius: var(--composer-tile-radius);
+  corner-shape: var(--composer-corner);
+  background: var(--fill-2);
   color: var(--on-media);
 }
-:root .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-overstrip { backdrop-filter: none; }
+:root[data-squircle] .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] > .composer-overstrip,
+:root .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] > .composer-overstrip {
+  backdrop-filter: none;
+  clip-path: none;
+}
 :root[data-squircle] .composer-dock[data-layout="lifted"] .composer-overstrip { --sq-ring-w: 0px; --sq-fill: transparent; }
 :root .session-pane:has(> .hero-backdrop) .composer-status { backdrop-filter: var(--picture-ground); }
 :root .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer::before { box-shadow: none; }
@@ -719,6 +779,9 @@
 .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
   --composer-picture-fill: color-mix(in srgb, var(--canvas) 96%, transparent);
   --composer-picture-blur: blur(24px) saturate(1.4);
+}
+:root:not([data-clear-over-picture], [data-glass]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
+  --prompter-thin: 0%;
 }
 :root[data-mode="dark"] .session-pane[data-composer="docked"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
   --composer-picture-fill: linear-gradient(var(--fill-1), var(--fill-1)), color-mix(in srgb, var(--canvas) 96%, transparent);
@@ -742,6 +805,7 @@
   border-radius: var(--r-pill);
 }
 .session-pane[data-composer="hero"] .composer-understrip { align-self: flex-start; }
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip .ghost-chip svg { color: var(--ink-2); }
 :root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer:not([data-look="glass"])::before {
   content: "";
   position: absolute;

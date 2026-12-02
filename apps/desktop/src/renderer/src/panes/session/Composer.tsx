@@ -28,6 +28,7 @@ import { sessionModelLabel } from "@realm/view";
 import { whenLabel } from "../schedules/SchedulesPage";
 import { TodoStrip } from "./TodoStrip";
 import { WhatChanged, hasChanges } from "./WhatChanged";
+import { DictationGlyph } from "./PrompterGlyphs";
 import { useElapsed } from "./use-elapsed";
 import { formatDuration } from "./tool-group";
 import { SessionUsage } from "./SessionUsage";
@@ -219,7 +220,7 @@ function PermissionWords({ id }: { id: string }) {
  *  the glyph the control then shows. A stored id this table does not know is drawn as `default`'s
  *  asking shield — the label beside it still prints whatever the id was. */
 const PERMISSION_ICON: Record<(typeof PERMISSION_MODES)[number]["id"], IconName> = {
-  default: "shieldQuestion", acceptEdits: "shieldCheck", bypassPermissions: "shieldAlert",
+  default: "shieldCheck", acceptEdits: "shieldValidated", bypassPermissions: "shieldAlert",
 };
 const permissionIcon = (id: string): IconName => PERMISSION_ICON[id as keyof typeof PERMISSION_ICON] ?? "shieldQuestion";
 const MODE_LABEL: Record<SessionMode, string> = { build: "Build", plan: "Plan", ask: "Ask" };
@@ -432,7 +433,7 @@ function WorkingPill({ since }: { since: number | null }) {
   );
 }
 
-export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceTint, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalActive = false, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null }: {
+export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalActive = false, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null }: {
   session: Session; status: SessionStatus; gitInfo: GitInfo | null;
   workingSince?: number | null;
   /** The checkout's changed files (`workspace.diff`), for the pill over the card. */
@@ -517,8 +518,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   hero: boolean; spaceName: string;
   /** The space's icon (`Space.icon`), which the workspace chip wears for the space's own folder. */
   spaceIcon?: string;
-  /** The space's colour, as the face on screen can carry it, for the space chip's glyph (Plan 27). */
-  spaceTint?: string;
+  /** The space's colour for the workspace tile. */
+  spaceColor?: string;
   /**
    * The place the hero greeting names, and where it leads: the space's page. `name` is the space's own
    * name when the session runs in the space's folder, and the checkout's folder name when it runs
@@ -1044,7 +1045,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   // The chip names the space, so it wears the space's icon, as the sidebar draws it; a worktree is
   // named by its branch, and wears the branch.
   const spaceMark = spaceIcon
-    ? <span className="composer-space-mark" style={{ backgroundColor: spaceTint }}><SpaceIcon icon={spaceIcon} size={9} /></span>
+    ? <span className="composer-space-mark" style={{ backgroundColor: spaceColor }}><SpaceIcon icon={spaceIcon} size={9} /></span>
     : "folder";
   const envIcon = currentEnv?.kind === "worktree" ? "branch" : spaceMark;
   // Before the first event a pick switches the checkout outright; ChipMenu with no items degrades to a
@@ -1278,9 +1279,11 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         apply(m.id);
       },
     }));
-  const permissionItems = buildPermissionItems(session.permissionMode, (id) => onOptions({ permissionMode: id }));
-  const parked = planReturn ?? "default";
-  const parkedItems = buildPermissionItems(parked, (id) => onParkPermission?.(id));
+  const permission = inReadOnly ? planReturn ?? "default" : session.permissionMode;
+  const permissionItems = buildPermissionItems(permission, (id) => {
+    if (inReadOnly) onParkPermission?.(id);
+    else onOptions({ permissionMode: id });
+  });
   /* A picker the card opens grows up through the hero greeting, which sits 20px over the card: the
      list is up to 280px tall and the line is the one thing on the screen that is not the next
      action, so the line steps aside while one is up (`.hero-greeting[data-yield]`). Only while it is
@@ -1535,14 +1538,11 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                 every chip on this row. Full access keeps its tone on the two of them and nowhere else
                 — the red wash it used to sit on read as a second warning about one setting. */}
             {canSetPermissionMode && !compact && (
-              inReadOnly
-                ? <ChipMenu ariaLabel="Permission mode" warning={parked === "bypassPermissions"} icon={permissionIcon(parked)} iconSize={14} caret={false}
-                    title={`${MODE_LABEL[mode]} is read-only — this is what returning to Build will restore`}
-                    label={<PermissionWords id={parked} />} items={parkedItems} />
-                : <ChipMenu ariaLabel="Permission mode" warning={session.permissionMode === "bypassPermissions"}
-                    icon={permissionIcon(session.permissionMode)} iconSize={14} caret={false}
-                    title={`Permission mode: ${permissionLabel(session.permissionMode)}`}
-                    label={<PermissionWords id={session.permissionMode} />} items={permissionItems} />
+              <ChipMenu ariaLabel="Permission mode" warning={permission === "bypassPermissions"}
+                icon={permissionIcon(permission)} iconSize={14} caret={false}
+                title={inReadOnly ? `${MODE_LABEL[mode]} is read-only — this is what returning to Build will restore`
+                  : `Permission mode: ${permissionLabel(permission)}`}
+                label={<PermissionWords id={permission} />} items={permissionItems} />
             )}
             {confirmBypass && (
               /* data-no-agent for PermissionCard's reason: this is the other live self-grant route.
@@ -1590,7 +1590,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                 disabled={dictate.live?.cleaning}
                 onMouseDown={(e) => e.preventDefault() /* the box keeps its focus and its caret */}
                 onClick={() => (dictate.live ? dictate.stop() : dictate.start())}>
-                <Icon name="mic" size={16} className="dictate-mic" />
+                {compact ? <Icon name="mic" size={16} className="dictate-mic" /> : <DictationGlyph className="dictate-mic" />}
                 <span ref={micMeter} className="dictate-live" aria-hidden="true">
                   {MIC_BARS.map((_, i) => <span key={i} className="dictate-bar" />)}
                   <span className="dictate-stop" />
@@ -1628,7 +1628,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
             <span className="chip-label">{machineName}</span>
           </span>
         )}
-        <ChipMenu ariaLabel="Workspace" icon={envIcon} iconSize={14} tint={spaceTint} label={envLabel} items={envItems} pending={workspacePending}
+        <ChipMenu ariaLabel="Workspace" icon={envIcon} iconSize={14} label={envLabel} items={envItems} pending={workspacePending}
           title={`Workspace: ${envLabel}${gitInfo && currentEnv?.kind !== "worktree" ? ` on ${gitInfo.branch}` : ""}${canSwitchAgent || movable ? "" : " — a session's checkout can only change before its first message"}`} />
         <div className="understrip-end">
           <SessionUsage usage={usage} contextWindow={contextWindow} />

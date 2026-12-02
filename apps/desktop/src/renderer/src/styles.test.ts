@@ -4670,6 +4670,11 @@ describe("Plan 24 W1: inline UI in the transcript", () => {
     expect(dock).toContain("gap: var(--composer-gap)");
     expect(over).toContain("margin: 0");
     expect(over).toContain("background: none");
+    expect(over).toContain("clip-path: none");
+    const overPicture = '.session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] > .composer-overstrip';
+    for (const root of [":root", ":root[data-squircle]"]) {
+      expect(bodiesFor(`${root} ${overPicture}`).join(" ")).toContain("clip-path: none");
+    }
     expect(foot).not.toMatch(/margin\s*:\s*-/);
     expect(foot).not.toMatch(/background\s*:/);
     expect(bodiesFor(".composer-status").join(" ")).toContain("border-radius: var(--r-pill)");
