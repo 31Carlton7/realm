@@ -62,7 +62,7 @@ export function NewWorktreeSheet({ spaceId }: { spaceId: string }) {
             : <p className="new-space-summary">Opens on a new session in it.</p>}
           <button type="button" className="btn" onClick={closeSheet}>Cancel</button>
           <button type="submit" className="btn primary" disabled={busy} aria-busy={busy || undefined}>
-            {busy ? <><Spinner size={14} /> Creating…</> : "Create"}
+            {busy ? <><Spinner size={16} /> Creating…</> : "Create"}
           </button>
         </div>
       </form>
