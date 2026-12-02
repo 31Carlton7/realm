@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { deriveVars, REALM_SEED, seedFor, THEMES, themeModes, type Mode } from "@realm/ui";
 import { CONTRAST_FLOOR } from "@realm/ui/src/themes";
 import { parseOklch, srgb, srgbLuminance, type Oklch } from "@realm/contracts";
-import { readStyles } from "../test-utils/read-styles";
+import { readStyles, readTokens } from "../test-utils/read-styles";
 
 /** The quick chat panel's shapes show the app behind them through their ground, and that app is a
  *  desktop nobody chose, as a pane's is (`pane-ground.test.ts`, whose pessimistic model this is: the
@@ -102,7 +102,8 @@ describe("the quick chat panel's frame", () => {
     expect(composer).toContain("border-radius: var(--r-pill);");
     expect(styles).toMatch(/:root\[data-surface="quick-chat"\]\[data-squircle\] \.quick-chat \.composer:focus-within \{[^}]*border-radius: var\(--r-pill\);/);
     // The card's painted corner is the capsule's end: half the bar's height.
-    expect(/--r-squircle-card: (\d+)px;/.exec(styles)?.[1]).toBe(String(QUICK_CHAT_BAR.height / 2));
+    expect(readTokens()).toContain(`--r-lg: ${QUICK_CHAT_BAR.height / 2}px;`);
+    expect(readTokens()).toContain("--r-squircle-card: var(--r-lg);");
     expect(rule(".quick-chat-tools")).toContain(`height: ${QUICK_CHAT_BAR.height}px;`);
     expect(styles).not.toContain(".quick-chat-side");
   });

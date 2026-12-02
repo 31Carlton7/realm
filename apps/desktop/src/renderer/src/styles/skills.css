@@ -7,7 +7,7 @@
    an on/off that persists past this message. */
 
 .skill-picker { z-index: var(--z-popover); width: min(420px, 88vw); display: flex; flex-direction: column; overflow: hidden;
-  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); box-shadow: var(--shadow-float); }
+  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float); }
 .skill-picker-search { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-bottom: var(--hairline-w) solid var(--rl-hairline); color: var(--rl-text-faint); }
 .skill-picker-search-glyph { flex: none; }
 .skill-picker-input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 13px; color: var(--rl-text-bright); }
@@ -22,8 +22,8 @@
 .skill-picker-group-label { padding: 5px 8px 3px; font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-faint); }
 /* The corner is worked out from a one-line picker row's height, so it matches the model, @ and / rows;
    a two-line row at its own height would come out a pill. */
-.skill-picker-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; --btn-h: var(--picker-row-h); border-radius: calc(var(--btn-h) * var(--sq-ratio-ctl)); corner-shape: var(--corner-ctl);
-  transition: background-color var(--dur-hover) ease; }
+.skill-picker-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; --btn-h: var(--picker-row-h); border-radius: var(--r-md); corner-shape: var(--corner-md);
+  transition: background-color var(--dur-hover) var(--ease-out); }
 .skill-picker-row[data-active] { background: var(--hover); }
 .skill-picker-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .skill-picker-row-id { font-family: var(--font-mono); font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-bright);
@@ -33,7 +33,7 @@
 /* Spacing, not a rule: the row is already the only one in the list that is a verb rather than a
    skill, and its own margin says so. */
 .skill-picker-manage { padding: 8px 11px; margin-top: 4px; text-align: left;
-  font-size: 12px; color: var(--rl-text-dim); transition: color var(--dur-hover) ease; }
+  font-size: 12px; color: var(--rl-text-dim); transition: color var(--dur-hover) var(--ease-out); }
 .skill-picker-manage:hover { color: var(--rl-text-bright); }
 
 /* ── Skills settings: search/filter bar and the per-source groups ── */
@@ -64,13 +64,13 @@
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   padding: 0; border: none; background: none; text-align: left;
   font: inherit; font-size: 13px; line-height: 1.5; color: var(--rl-text-dim);
-  transition: color var(--dur-hover) ease;
+  transition: color var(--dur-hover) var(--ease-out);
 }
 .skill-desc[data-expanded] { -webkit-line-clamp: unset; }
 .skill-desc:hover { color: var(--rl-text-bright); }
 /* The ⋯ appears on hover or focus. A rare action does not need a permanent control in every row —
    but it must never be reachable ONLY by pointer, which is what `:focus-within` is for. */
-.skill-more { opacity: 0; transition: opacity var(--dur-hover) ease; }
+.skill-more { opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
 .skill-row:hover .skill-more, .skill-more:focus-visible, .skill-row:focus-within .skill-more { opacity: 1; }
 .skills-details > summary {
   list-style: none; width: fit-content; padding: 2px 0;
@@ -96,7 +96,7 @@
    thing a reader would click, and it is now a button that says so under the pointer. */
 .skill-open { padding: 0; border: none; background: none; text-align: left;
   font: inherit; font-size: 14px; font-weight: var(--fw-label); color: var(--rl-text-bright);
-  transition: color var(--dur-hover) ease; }
+  transition: color var(--dur-hover) var(--ease-out); }
 .skill-open:hover { color: var(--rl-accent); }
 
 /* Back to the list. `align-self` because `.page-head` aligns on the BASELINE and a glyph has none —
@@ -108,7 +108,7 @@
    than the pane. */
 .skill-toc { max-height: calc(100% - var(--page-head-top, 0px)); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; --fade-h: 24px; --fade-top-h: 24px; }
 .skill-toc-link { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none;
-  transition: color var(--dur-hover) ease; }
+  transition: color var(--dur-hover) var(--ease-out); }
 /* A sub-heading is indented and quieter — the shape of the document, not a second list of peers. */
 .skill-toc-link[data-level="2"] { padding-left: 22px; font-size: 13px; color: var(--rl-text-faint); }
 .skill-toc-link[data-level="2"]:hover { color: var(--rl-text-dim); }
@@ -131,7 +131,7 @@
 /* The facts, on the row's own fill. A grid, not a table: five phrases whose own words say which they
    are, where a header row over five cells would be the page restating its labels. */
 .skill-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 20px; align-content: start;
-  margin: 0; padding: 12px 14px; border-radius: var(--r-panel); corner-shape: squircle; background: var(--rl-frame); }
+  margin: 0; padding: 12px 14px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--rl-frame); }
 .skill-facts > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .skill-facts-wide { grid-column: 1 / -1; }
 .skill-facts dt { font-size: 12px; color: var(--rl-text-faint); }
@@ -154,7 +154,7 @@
 .skill-file-row { flex-direction: column; align-items: stretch; gap: 6px; }
 .skill-file-name { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: none; background: none;
   font: inherit; text-align: left; color: var(--rl-text-bright);
-  transition: color var(--dur-hover) ease; }
+  transition: color var(--dur-hover) var(--ease-out); }
 .skill-file-name[data-inert] { cursor: default; color: var(--rl-text-faint); }
 .skill-file-name code { font: 12px var(--font-mono); }
 .skill-file-name:not([data-inert]):hover { color: var(--rl-accent); }

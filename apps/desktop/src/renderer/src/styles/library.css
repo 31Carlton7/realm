@@ -28,7 +28,7 @@
    answered — a decision stays (design.md). The sentence is read, so it is the body's second rung in
    the secondary ink. */
 .library-offer { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; padding: 12px 12px 12px 16px;
-  background: var(--rl-card); box-shadow: var(--card-lift); border-radius: var(--r-squircle-card); corner-shape: squircle; }
+  background: var(--rl-card); box-shadow: var(--card-lift); border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
 .library-offer-text { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); text-wrap: pretty; }
 .library-offer-actions { flex: none; display: flex; gap: 8px; }
 /* Files held over the page: a pane's own glow, inset from the page's edge as a session pane's is from
@@ -46,8 +46,8 @@
 .saved-turns { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .saved-turn { position: relative; display: flex; }
 .saved-turn-open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 12px 48px 12px 16px; text-align: left;
-  background: var(--rl-card); box-shadow: var(--rl-object-shadow); border-radius: var(--r-squircle-card); corner-shape: squircle;
-  transition: background-color var(--dur-hover) ease, --sq-fill var(--dur-hover) ease; }
+  background: var(--rl-card); box-shadow: var(--rl-object-shadow); border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
+  transition: background-color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
 .saved-turn-open:hover { background: var(--rl-card-hover); }
 .saved-turn-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 14px; line-height: 20px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
@@ -56,7 +56,7 @@
 .saved-turn-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 12px; line-height: 16px; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
 .saved-turn-save { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 28px; height: 28px;
-  border-radius: var(--r-chip); color: var(--accent-ink); transition: background-color var(--dur-hover) ease; }
+  border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--accent-ink); transition: background-color var(--dur-hover) var(--ease-out); }
 .saved-turn-save:hover { background: var(--rl-hover); }
 .saved-turn-save[aria-pressed="true"] svg * { fill: currentColor; }
 .saved-turns-cut { padding: 0 0 8px; }
@@ -72,7 +72,7 @@
 .memory-sources { display: flex; flex-direction: column; margin-top: 8px; }
 .memory-source-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .memory-source { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 5px 8px; text-align: left;
-  border-radius: var(--r-ctl); corner-shape: squircle; font-size: 14px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: 14px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
 .memory-source[data-selected] { background: var(--rl-active); color: var(--rl-text-bright); }
 .memory-source > :is(svg, img, .space-icon) { flex: none; }
 .memory-source-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -92,7 +92,7 @@
 /* A memory: its name, the one line that says what it is (or where a search found it), and where it
    is kept with how long ago it changed. Chosen, it takes the column's active fill. */
 .memory-row { width: 100%; display: flex; flex-direction: column; gap: 1px; padding: 8px 10px 9px; text-align: left;
-  border-radius: var(--r-ctl); corner-shape: squircle; }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 .memory-row[data-selected] { background: var(--rl-active); }
 .memory-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 14px; line-height: 20px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
@@ -105,7 +105,7 @@
 /* The reader's column, and the sheet in it. */
 .memory-lib-reader { flex: 1; min-width: 0; min-height: 0; display: flex; padding: 12px 16px 16px 8px; }
 .memory-reader { flex: 1; align-self: flex-start; min-width: 0; min-height: 0; max-height: 100%; display: flex; flex-direction: column;
-  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--rl-card); box-shadow: var(--card-lift); }
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--rl-card); box-shadow: var(--card-lift); }
 .memory-reader:is(.memory-editor, .memory-new) { align-self: stretch; }
 .memory-reader-head { flex: none; display: flex; align-items: flex-start; gap: 12px; padding: 18px 16px 12px 28px; }
 .memory-reader-heading { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -116,7 +116,7 @@
 .memory-reader-actions > .btn { margin-left: 4px; }
 /* A question about the change, in the sheet where it was asked, until it is answered. */
 .memory-confirm { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 16px 12px 20px; padding: 8px 8px 8px 12px;
-  border-radius: var(--r-ctl); corner-shape: squircle; background: var(--rl-hover); }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--rl-hover); }
 .memory-confirm > p { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-bright); text-wrap: pretty; overflow-wrap: anywhere; }
 .memory-reader-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 0 28px 28px; --fade-top-h: 12px; --fade-h: 34px; }
 .memory-reader-scroll > * { max-width: 720px; }
@@ -140,7 +140,7 @@
 /* Editing, and a new memory: the source editor takes what the head leaves. */
 .memory-editor-body { flex: 1; min-height: 0; display: flex; padding: 0 8px 8px; }
 /* Concentric with the sheet: its 20px corner less the 8px between them. */
-.memory-editor-body > .documents-code { flex: 1; height: auto; overflow: hidden; border-radius: var(--r-panel); }
+.memory-editor-body > .documents-code { flex: 1; height: auto; overflow: hidden; border-radius: var(--r-panel); corner-shape: var(--corner-lg); }
 .memory-new-text { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 5px; }
 .memory-new-label { padding: 0 28px; font-size: 12px; color: var(--rl-text-dim); }
 .memory-new-fields { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; padding: 0 28px 16px; }
@@ -161,9 +161,9 @@
 .library-tile {
   position: relative; display: flex; flex-direction: column; gap: 6px;
   width: 100%; aspect-ratio: 1; padding: 14px 14px 12px; text-align: left; font: inherit; border: none; overflow: hidden;
-  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--rl-tile);
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--rl-tile);
   box-shadow: var(--rl-object-shadow);
-  transition: background var(--dur-hover) ease, --sq-fill var(--dur-hover) ease;
+  transition: background var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
 }
 /* Every card opens, so every card answers the mouse — the preview is where "what can Realm do with
    this" gets answered, and it exists for every file. */
@@ -202,7 +202,7 @@
 .library-tile-caption {
   position: absolute; inset: auto 0 0 0; display: flex; flex-direction: column; gap: 3px; padding: 32px 12px 10px;
   background: linear-gradient(to top, rgb(0 0 0 / 0.8), rgb(0 0 0 / 0.55) 55%, transparent);
-  opacity: 0; transition: opacity var(--dur-hover) ease;
+  opacity: 0; transition: opacity var(--dur-hover) var(--ease-out);
 }
 .library-tile[data-thumb]:is(:hover, :focus-visible) .library-tile-caption { opacity: 1; transition-duration: 0s; }
 .library-tile-caption .library-tile-name { -webkit-line-clamp: 2; color: var(--rl-on-media); }
@@ -212,13 +212,13 @@
 .library-row {
   display: grid; grid-template-columns: 32px minmax(0, 1.4fr) minmax(0, 1fr) auto; align-items: center; gap: 12px;
   width: 100%; min-height: 44px; padding: 6px 10px; text-align: left; font: inherit; border: none;
-  border-radius: var(--r-ctl); corner-shape: squircle; background: none;
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: none;
 }
 .library-row:hover { background: var(--rl-hover); }
 .library-row:is([data-pressed], :active:focus-visible) { background: var(--rl-active); }
 /* In a row the file is its square, and the square is the object: the row itself stays a line of a
    list, lit under the pointer, rather than becoming a card stacked on the next. */
-.library-row-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-chip); corner-shape: squircle; overflow: hidden;
+.library-row-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); overflow: hidden;
   background: var(--rl-tile); color: var(--rl-text-dim); box-shadow: var(--rl-object-shadow); }
 .library-row-mark[data-type="document"], .library-row-mark[data-type="video"], .library-row-mark[data-type="audio"] { color: var(--rl-accent); }
 .library-row-mark[data-type="image"] { color: var(--rl-success); }
@@ -239,11 +239,11 @@
    the surface a menu is drawn on, under the object's own shadow, so it reads over a picture as well as
    over a name. On a row it comes up in the time's column, and the time steps aside for it. */
 .library-file { position: relative; }
-.library-file-more { position: absolute; z-index: var(--z-local-overlay); opacity: 0; transition: opacity var(--dur-hover) ease, background-color var(--dur-hover) ease; }
+.library-file-more { position: absolute; z-index: var(--z-local-overlay); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .library-file:is(:hover, :focus-within) > .library-file-more, .library-file-more[aria-expanded="true"] { opacity: 1; transition-duration: 0s; }
 /* In the tile's corner, cut from the tile's corner less the gap between them, on the same curve. */
 .library-grid .library-file-more { --more-gap: 8px; top: var(--more-gap); right: var(--more-gap);
-  border-radius: calc(var(--r-squircle-card) - var(--more-gap)); corner-shape: squircle; background: var(--surface); box-shadow: var(--rl-object-shadow); }
+  border-radius: calc(var(--r-squircle-card) - var(--more-gap)); corner-shape: var(--corner-md); background: var(--surface); box-shadow: var(--rl-object-shadow); }
 .library-grid .library-file-more:hover { background: var(--hover); }
 .library-rows .library-file-more { top: 50%; right: 8px; translate: 0 -50%; }
 .library-rows .library-file:is(:hover, :focus-within) .library-row-time,
@@ -259,14 +259,10 @@
    search sits first and full width because it is the coarser instrument — a user with forty
    schedules types before they click — and the chips read as a segmented set below it. */
 .page-filters { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
-/* The app's one search field: the Library's Files tab, the Skills tab, and every page filter that
-   types. `--search-h` stays a named property rather than a number in the rule — the corner is a
-   proportion of the height, so the two are one decision, and a copy of this control that set its
-   height alone would wear a visibly different curve for no reason a user could name. */
 .search-field {
   --search-h: 34px;
   width: 100%; min-width: 0; height: var(--search-h); padding: 0 12px;
-  border: none; border-radius: calc(var(--search-h) * var(--sq-ratio-ctl)); corner-shape: squircle;
+  border: none; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   background: var(--field); color: var(--rl-text-bright); font: inherit; font-size: 13px; outline: none;
 }
 .search-field::placeholder { color: var(--rl-text-faint); }
@@ -277,9 +273,9 @@
 .filter-chip {
   --btn-h: 30px;
   display: inline-flex; align-items: center; gap: 6px; height: var(--btn-h); padding: 0 12px;
-  border: none; border-radius: calc(var(--btn-h) / 2);
+  border: none; border-radius: var(--r-pill); corner-shape: round;
   background: none; color: var(--rl-text-dim); font: inherit; font-size: 13px;
-  transition: background var(--dur-hover) ease, color var(--dur-hover) ease;
+  transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 .filter-chip:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
 .filter-chip[data-selected] { background: var(--rl-active); color: var(--rl-text-bright); font-weight: var(--fw-label); }
@@ -292,7 +288,7 @@
 .task-lens-new { display: flex; flex-direction: column; gap: 6px; }
 /* The collapsed trigger sizes to its own words; only the OPEN composer takes the column's width. */
 .task-lens-new > .btn { align-self: flex-start; }
-.task-lens-new-open { padding: 10px; border: var(--hairline-w) solid var(--rl-line-strong); border-radius: var(--r-ctl); }
+.task-lens-new-open { padding: 10px; border: var(--hairline-w) solid var(--rl-line-strong); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 .task-lens-new-open .task-detail-note { margin: 0; }
 /* Prose keeps a readable measure whatever the column does. */
 .task-lens-list .env-empty { max-width: 62ch; }
@@ -300,7 +296,7 @@
 .task-lens .page-row[data-selected] { background: var(--rl-hover); }
 /* The state chip. Colour is the only thing that separates "needs you" from the rest at a glance, so
    `blocked` gets the accent and the failures get the warning tone; everything else stays quiet. */
-.run-state { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: var(--fw-title);
+.run-state { flex: none; padding: 1px 7px; border-radius: var(--r-pill); corner-shape: round; font-size: 11px; font-weight: var(--fw-title);
   letter-spacing: 0.02em; border: var(--hairline-w) solid var(--rl-line-strong); color: var(--rl-text-faint); }
 .run-state[data-state="blocked"] { border-color: var(--rl-accent); color: var(--rl-accent); }
 .run-state[data-state="running"] { color: var(--rl-text-dim); }
@@ -308,7 +304,7 @@
 .run-state[data-state="failed"], .run-state[data-state="expired"] { border-color: var(--rl-danger); color: var(--rl-danger); }
 
 .task-detail { flex: 1 1 340px; min-width: 0; max-width: 420px; display: flex; flex-direction: column; gap: 14px;
-  padding: 12px 14px; border: var(--hairline-w) solid var(--rl-line-strong); border-radius: var(--r-ctl); background: var(--rl-panel); }
+  padding: 12px 14px; border: var(--hairline-w) solid var(--rl-line-strong); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--rl-panel); }
 .task-detail-head { display: flex; align-items: center; gap: 8px; }
 .task-detail-head h3 { flex: 1; min-width: 0; margin: 0; font-size: 14px; font-weight: var(--fw-strong); color: var(--rl-text-bright);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -320,10 +316,10 @@
    user is waiting for must never be cut off by its container. */
 .task-detail-result { max-height: 260px; overflow-y: auto; color: var(--rl-text-bright); --fade-h: 24px; --fade-top-h: 16px; }
 .task-detail-error { color: var(--rl-danger); }
-.task-detail-ask { padding: 10px; border: 1px solid var(--rl-accent); border-radius: var(--r-ctl);
+.task-detail-ask { padding: 10px; border: 1px solid var(--rl-accent); border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   background: color-mix(in srgb, var(--rl-accent) 8%, transparent); }
 .task-detail-note { width: 100%; margin: 6px 0 8px; padding: 6px 8px; font: inherit; font-size: 13px;
-  resize: vertical; border: var(--hairline-w) solid var(--rl-line-strong); border-radius: var(--r-ctl);
+  resize: vertical; border: var(--hairline-w) solid var(--rl-line-strong); border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   background: var(--field); color: var(--rl-text-bright); }
 .task-detail-note:focus { border-color: var(--rl-accent); outline: none; }
 .task-detail-actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -352,10 +348,10 @@
 .engine-card {
   position: relative;
   display: flex; flex-direction: column; gap: 8px; padding: 14px 16px;
-  background: var(--rl-card); border-radius: 0; corner-shape: squircle;
+  background: var(--rl-card); border-radius: 0; corner-shape: var(--corner-lg);
 }
-.engine-card:first-child { border-start-start-radius: var(--r-squircle-card); border-start-end-radius: var(--r-squircle-card); }
-.engine-card:last-child { border-end-start-radius: var(--r-squircle-card); border-end-end-radius: var(--r-squircle-card); }
+.engine-card:first-child { border-start-start-radius: var(--r-squircle-card); border-start-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
+.engine-card:last-child { border-end-start-radius: var(--r-squircle-card); border-end-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
 .engine-card + .engine-card::before {
   content: ""; position: absolute; inset: 0 0 auto 16px; height: var(--hairline-w); background: var(--rl-hairline);
 }
@@ -374,7 +370,7 @@
    dot the sidebar uses; Ready and Not installed are ordinary states and read as words alone. */
 .engine-state { display: inline-flex; align-items: center; gap: 6px; }
 .engine-state:is([data-state="logged_out"], [data-state="unchecked"])::before { content: ""; width: 6px; height: 6px;
-  border-radius: 50%; background: var(--rl-warning); }
+  border-radius: var(--r-pill); corner-shape: round; background: var(--rl-warning); }
 .engine-run { flex: none; }
 /* The prose, folded. Open by default only when the engine wants something from you — which is the
    whole of how this page stopped being a wall: a ready engine is a title and some chips. */
@@ -397,7 +393,7 @@
 .engine-account-state { flex: none; font-size: 12px; color: var(--rl-text-dim); }
 .engine-account-state[data-tone="warning"] { color: var(--orange); }
 .engine-account-actions { margin-left: auto; flex: none; display: flex; gap: 2px; }
-.engine-account-rename { flex: 0 1 220px; min-width: 0; height: 28px; padding: 0 8px; border: none; border-radius: var(--r-ctl); corner-shape: squircle;
+.engine-account-rename { flex: 0 1 220px; min-width: 0; height: 28px; padding: 0 8px; border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   background: var(--field); color: var(--rl-text-bright); font: inherit; font-size: 14px; outline: none; }
 .engine-account-rename:focus { box-shadow: var(--ring-focus); }
 .engine-account-confirm { display: flex; align-items: center; gap: 10px; }
@@ -412,7 +408,7 @@
 .failover { display: flex; flex-direction: column; gap: 4px; }
 .failover .settings-row { align-items: center; }
 .failover-list { gap: 2px; margin-top: 6px; }
-.failover-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: squircle; }
+.failover-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 .failover-row[data-on] { background: var(--rl-frame); }
 /* Reserved whether or not it is filled, so switching a row on does not shove the whole list right.
    Tabular because it is a rank, and a rank that shifts width jitters as you reorder. */
@@ -428,7 +424,7 @@
 .failover-order .icon-btn:disabled { opacity: 0.3; pointer-events: none; }
 /* A running or finished install. Monospace, scrollable, capped: a package manager's output is read
    at the tail, and an unbounded block would push every row below it off the page. */
-.cli-job { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: var(--r-chip);
+.cli-job { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
   background: var(--rl-frame); border: 1px solid var(--rl-edge); }
 .cli-job-head { display: flex; align-items: center; gap: 8px; }
 .cli-job-state { flex: 1; min-width: 0; font-size: 12px; color: var(--rl-text-dim); }
@@ -437,7 +433,7 @@
   color: var(--rl-text-dim); white-space: pre-wrap; word-break: break-word; user-select: text; --fade-h: 24px; --fade-top-h: 16px; }
 .tcc-row { align-items: flex-start; }
 .tcc-row .btn-quiet { flex: none; margin-top: 1px; }
-.tcc-state { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px;
+.tcc-state { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--r-pill); corner-shape: round;
   font-size: 12px; background: var(--rl-hover); color: var(--rl-text-dim); }
 .tcc-state[data-state="denied"] { color: var(--rl-warning); }
 /* "Apps on this Mac" (the grantable half of the Permissions tab). A row can carry two or three
@@ -470,17 +466,17 @@
 .settings-link { padding: 0; border: none; background: none; font: inherit; color: var(--accent-ink);
   font-weight: var(--fw-label); text-underline-offset: 2px; }
 .settings-link:hover { text-decoration: underline; }
-.settings-link:focus-visible { outline: var(--outline-focus); outline-offset: 2px; border-radius: 2px; }
+.settings-link:focus-visible { outline: var(--outline-focus); outline-offset: 2px; border-radius: var(--r-xs); }
 /* The pairing sheet: the code, centred, over what to do with it. The code is a picture and wears the
    edge every picture does (`.md img`); its own white quiet zone is what a scanner reads it by, so it
    stays white on both faces. */
 .pair-scan { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 4px; text-align: center; }
-.pairing-code { display: block; margin-bottom: 6px; border-radius: var(--r-chip);
+.pairing-code { display: block; margin-bottom: 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
   outline: 1px solid var(--picture-outline); outline-offset: -1px; }
 /* The code's place once it has run out. `--field`, not `--inset`: on the light face the inset tone is a
    step off white nobody can see, and the box has to read as the code's place on both. */
 .pair-code-gone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-  margin-bottom: 6px; border-radius: var(--r-chip); background: var(--field); }
+  margin-bottom: 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--field); }
 .pair-code-gone p { margin: 0; font-size: 14px; line-height: 20px; color: var(--rl-text-bright); }
 .pair-instruction { margin: 0; font-size: 14px; line-height: 20px; color: var(--rl-text-bright); }
 .pair-expiry { margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
@@ -504,16 +500,16 @@
    lists them. The summary IS the row (label, line, caret), so the card's rhythm holds whether it is
    open or shut, and the body indents to the label's own edge. */
 .settings-disclosure { display: block; padding: 0; }
-.settings-disclosure > summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; list-style: none; border-radius: inherit; }
+.settings-disclosure > summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; list-style: none; border-radius: inherit; corner-shape: inherit; }
 .settings-disclosure > summary::-webkit-details-marker { display: none; }
 .settings-disclosure > summary:focus-visible { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
-.settings-disclosure-caret { flex: none; color: var(--rl-text-faint); transition: rotate var(--dur-hover) ease; }
+.settings-disclosure-caret { flex: none; color: var(--rl-text-faint); transition: rotate var(--dur-hover) var(--ease-out); }
 .settings-disclosure[open] .settings-disclosure-caret { rotate: 90deg; }
 .settings-disclosure-body { display: flex; flex-direction: column; gap: 10px; padding: 0 16px 16px; }
 .settings-disclosure-body p { margin: 0; max-width: 72ch; font-size: 13px; line-height: 1.55; color: var(--rl-text-dim); }
 /* A condition that changes what the page can do — no encryption key, no Touch ID sensor — said once,
    above everything it affects, in the state colour it is. */
-.settings-alert { padding: 10px 14px; border-radius: var(--r-panel); corner-shape: squircle;
+.settings-alert { padding: 10px 14px; border-radius: var(--r-panel); corner-shape: var(--corner-lg);
   background: color-mix(in srgb, var(--rl-warning) 12%, transparent); color: var(--rl-text-bright); }
 /* The Permissions tab's three sections. They were `.field`s — a dim label over a column of controls
    — which is the shape this pass replaced everywhere: a head names the section, the rows carry
@@ -527,7 +523,7 @@
    and the tracked capitals they wore are the eyebrow design.md refuses. */
 .scope-group-label { margin: 0 0 10px; font-size: 15px; line-height: 20px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
 .scope-move { flex: none; font-size: 12px; }
-.scope-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 8px; border-radius: var(--r-ctl); background: var(--rl-raised); font-size: 12px; }
+.scope-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--rl-raised); font-size: 12px; }
 .scope-confirm-copy { flex: 1; min-width: min(200px, 100%); color: var(--rl-text-dim); } /* a floor wider than the pane is a floor that overflows it */
 
 /* Settings → Import (the agent-CLI import preview). Rows are dense on purpose: the panel routinely
@@ -539,7 +535,7 @@
 .import-source-row .env-path { flex: 1; min-width: 120px; color: var(--rl-text-faint); }
 .import-source-note { flex-basis: 100%; padding-left: 22px; }
 
-.import-group { border: var(--hairline-w) solid var(--rl-line); border-radius: var(--r-ctl); background: var(--rl-raised); }
+.import-group { border: var(--hairline-w) solid var(--rl-line); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--rl-raised); }
 .import-group + .import-group { margin-top: 6px; }
 .import-group > summary { display: flex; align-items: center; gap: 10px; padding: 7px 10px; font-size: 12px; }
 .import-group > summary::-webkit-details-marker { display: none; }
@@ -558,8 +554,8 @@
 /* The match rule that fired. Quiet, but present on every row: a wrong destination should be
    traceable to the rule that chose it, not just noticed. */
 .import-row-why { flex: none; width: 88px; text-align: right; font-size: 12px; }
-.import-target { flex: none; max-width: 190px; height: 24px; padding: 0 8px; border-radius: var(--r-ctl);
+.import-target { flex: none; max-width: 190px; height: 24px; padding: 0 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   border: var(--hairline-w) solid var(--rl-line); background: var(--field); color: var(--rl-text-bright); font-size: 12px; }
 .import-actions { align-items: flex-start; }
-.import-result { padding: 8px 10px; border-radius: var(--r-ctl); background: var(--rl-raised); }
+.import-result { padding: 8px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--rl-raised); }
 .import-problems { margin-top: 6px; color: var(--rl-warning); }

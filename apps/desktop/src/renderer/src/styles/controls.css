@@ -1,25 +1,7 @@
 
 
-/* ── Squircle surfaces ─────────────────────────────────────────────────────
-   The prompter, its under-strip, its drop hint, the install card that stands in for it and the
-   commit dock all wear a continuous superellipse corner rather than the circular arc a plain
-   `border-radius` draws. `corner-shape: squircle` is the declarative form of exactly this and it
-   stays on every rule above — it draws from Chromium 139, and is what a surface falls back to
-   without the gate below — but the curve comes from a paint worklet (public/squircle-paint.js),
-   written when Electron 37's Chromium 138 did not recognise the property. theme/squircle.ts sets `data-squircle` only after the worklet module
-   has loaded, so a failed load leaves every surface below on its `border-radius` fallback rather
-   than on `paint()` with no painter — which resolves to nothing and would render an invisible card.
-
-   Three things the painter, not CSS, has to own:
-   - `border-radius` goes to 0. A superellipse sits FURTHER into the corner than the circular arc of
-     the same radius, and the background painting area is clipped by the radius — left in place it
-     would shave the painted corner straight back into the rounded rect this replaces.
-   - The RING. A box-shadow ring is drawn on the rounded rect whatever the fill does, so it would
-     cross a corner the fill has already bulged past; --sq-ring/--sq-ring-w hand it to the painter,
-     and focus and the drop target become a change of those two rather than a second box-shadow.
-   - Nothing else. The soft LIFT stays on box-shadow (--shadow-card-lift, --shadow-float): it is blurred
-     several times wider than the two curves ever diverge, and a mask — the obvious alternative to
-     painting the fill — would have clipped it away entirely. */
+/* The gate opens after the worklet loads. Filled surfaces can then paint their
+   fill and ring on one curve. Borders and backdrop blurs keep the CSS fit. */
 :root[data-squircle] .search,
 :root[data-squircle] .search-field,
 :root[data-squircle] .palette,
@@ -92,8 +74,7 @@
 /* Realm's own frame, for a device it ships no picture of. The one painted surface whose radius is
    not a rung off the ladder:
    it is the screen's own corner plus the border between them, so the pane hands it in as
-   `--sim-outer-r` and the curve here stays concentric with the superellipse the picture is clipped
-   to (`squircle-path.ts`, same exponent). Under the painter `border-radius` is 0, so the focus ring
+   `--sim-outer-r` and the curve here stays concentric with the curve the picture is clipped to. Under the painter `border-radius` is 0, so the focus ring
    has to move to `--sq-ring` — a box-shadow would be a blue rectangle around a rounded device. */
 :root[data-squircle] .sim-chassis[data-frame="drawn"] {
   border-radius: 0;
@@ -117,24 +98,21 @@
    too. A chosen one's edge goes to the painter's ring, on the curve, as a chosen agent card's does. */
 :root[data-squircle] :is(.machine-route, .sim-device):hover { --sq-fill: var(--rl-card-hover); }
 :root[data-squircle] :is(.machine-route, .sim-device)[data-on] { --sq-ring: var(--rl-accent); --sq-ring-w: 1.5px; box-shadow: var(--card-lift); }
-/* The Connect button. A flatter superellipse than the surfaces wear (--sq-n-ctl): its radius is
-   already 96% of what a 34px control can take, so the squareness left to answer is the curve's. */
 :root[data-squircle] .machine-primary {
   border-radius: 0;
   background: paint(rl-squircle);
   --sq-fill: var(--rl-accent-fill);
   --sq-ring-w: 0;
-  --sq-radius-top: calc(34px * var(--sq-ratio-ctl));
-  --sq-radius-bottom: calc(34px * var(--sq-ratio-ctl));
-  --sq-n: var(--sq-n-ctl);
+  --sq-radius-top: var(--r-sm);
+  --sq-radius-bottom: var(--r-sm);
 }
 /* Painted, the press has to reach the painter: `background` is the paint() call here. */
 :root[data-squircle] .machine-primary:is([data-pressed], :active:focus-visible):not(:disabled) { --sq-fill: var(--rl-accent-press); }
 /* ── Painted CONTROLS ──────────────────────────────────────────────────────
-   The surfaces above are one-per-pane and wear a 36px corner, where a superellipse and a circular
+   The surfaces above are one-per-pane and wear a larger corner, where a smooth curve and a circular
    arc are plainly different shapes. These are the buttons and the rows you pick from, at a 12–14px
    corner where the two curves diverge by about a pixel — and they are still painted, because they
-   sit INSIDE those surfaces. A palette row on a circular corner inside a palette on a superellipse
+   sit INSIDE those surfaces. A palette row on a circular corner inside a palette on a squircle
    is the one place the difference reads, and it reads as sloppiness rather than as geometry.
 
    Painting means the fill moves to `--sq-fill`: `background` is spent on `paint()`, so a state that
@@ -160,12 +138,8 @@
      otherwise trace its container's edge colour around its own corner, which is exactly the border
      the ⌘K row is supposed not to have. `.btn` re-declares its own below. */
   --sq-ring-w: 0;
-  --sq-radius-top: calc(var(--btn-h) * var(--sq-ratio-ctl));
-  --sq-radius-bottom: calc(var(--btn-h) * var(--sq-ratio-ctl));
-  /* A flatter superellipse than the surfaces wear. The radius above is already 96% of the most a
-     30px control can take, so the squareness the eye was still reading was the CURVE's, not the
-     number's — see --sq-n-ctl. */
-  --sq-n: var(--sq-n-ctl);
+  --sq-radius-top: var(--r-sm);
+  --sq-radius-bottom: var(--r-sm);
 }
 /* The button's shadow, split the way .palette's was: its two layers were a hairline ring and a 1px
    drop, and both were drawn on the border box — which is a square here. The ring goes to the
@@ -269,14 +243,13 @@
 }
 /* The prompter's lift casts from a box with no fill, because its face may be see-through and a
    filled layer under it would show through as a second, solid card. An outer box-shadow paints
-   only outside its box, and a circle of half the curve's radius holds the superellipse (the card rule
-   above), so the shadow keeps to the card's shape and nothing lands under the face. Inset 0 for the
+   only outside its box, whose fitted corner follows the card. Inset 0 for the
    same reason: inset 2px, the shadow's inner edge showed through a thinned face as a dark rim.
    The lift fades out as the card thins, gone by `--prompter-lift-until`: a dark halo under a card you
    can see through reads as dirt round it rather than as height. */
 :root[data-squircle] .composer::before {
   inset: 0; background: none; filter: none;
-  border-radius: calc(var(--r-squircle) / 2); box-shadow: var(--prompter-lift);
+  border-radius: var(--r-xl); corner-shape: var(--corner-xl); box-shadow: var(--prompter-lift);
   opacity: calc((var(--prompter-alpha) - var(--prompter-lift-until)) / (100% - var(--prompter-lift-until)));
 }
 /* The face: fill and ring, over the lift and under the content. It takes the card's inputs by an
@@ -287,7 +260,7 @@
 :root[data-squircle] .commit-card::after {
   content: ""; position: absolute; inset: 0; z-index: var(--z-local-background); pointer-events: none;
   --sq-fill: inherit; --sq-ring: inherit; --sq-ring-w: inherit; --sq-ring-open: inherit;
-  --sq-radius-top: inherit; --sq-radius-bottom: inherit; --sq-n: inherit;
+  --sq-radius-top: inherit; --sq-radius-bottom: inherit;
   background: paint(rl-squircle);
 }
 /* The prompter's glass, when it is chosen (Settings ▸ Appearance ▸ Controls, plain by default; the
@@ -295,7 +268,7 @@
    under its content. On a plain pane the face's tint is in the backdrop it bends, so the lens never
    filters the window's bare transparency (the smudge under "The dissolve"); over a picture the card has
    no face and the backdrop is the picture's canvas. The editor, the caret and the bars stay ordinary
-   children above it. Under the painter its corner is `corner-shape: squircle` at the card's radius,
+   children above it. Under the painter its corner fits the painted face at the card's radius,
    which sits on the painted curve, so the glass never reaches past the card. No lift under it: a
    shadow round glass reads as a slab. The lens is fitted to the card (glass/fitted-lens.ts reads the prompter's bezel,
    bend and frost here and names its filter as `--glass-lens`); until it exists the CSS frost stands in. */
@@ -303,7 +276,7 @@
   border-radius: inherit; corner-shape: inherit; }
 .composer-glass > svg { position: absolute; width: 0; height: 0; }
 .composer[data-look="glass"] { --shadow-card: none; --shadow-card-lift: none; }
-:root[data-squircle] .composer-glass { border-radius: var(--r-squircle); corner-shape: squircle; }
+:root[data-squircle] .composer-glass { border-radius: var(--r-squircle); corner-shape: var(--corner-xl); }
 :root[data-squircle] .composer[data-look="glass"]::before { display: none; }
 :root[data-squircle] .composer[data-look="glass"]::after { z-index: var(--z-local-underlay); }
 :root[data-glass] .composer-glass {
@@ -340,13 +313,13 @@
 
    The contents are clipped by `--attach-clip` (AttachmentTile.tsx) rather than by `overflow` and a
    radius: under the painter the radius is 0, so the thumbnail and the type badge would clip to a
-   square over a painted superellipse. */
+   square over a painted curve. */
 :root[data-squircle] .attach-art {
   border-radius: 0;
   background: paint(rl-squircle);
   --sq-fill: var(--field);
-  --sq-radius-top: calc(var(--attach-tile) * var(--sq-ratio-media));
-  --sq-radius-bottom: calc(var(--attach-tile) * var(--sq-ratio-media));
+  --sq-radius-top: var(--r-md);
+  --sq-radius-bottom: var(--r-md);
   box-shadow: none;
   clip-path: var(--attach-clip, none);
 }
@@ -374,7 +347,7 @@
 /* A table is a card in a message: the card rung's curve, the ink's tint for its fill, and no lift.
    The clip stays at half the curve, which holds the painted one. In a document, which has no wrapper
    and does not scroll, the head's tint and the stripes round with that clip. */
-:root[data-squircle] .md-table, :root[data-squircle] .documents-rich-surface table { border-radius: calc(var(--r-squircle-card) / 2); background: paint(rl-squircle);
+:root[data-squircle] .md-table, :root[data-squircle] .documents-rich-surface table { border-radius: var(--r-sm); corner-shape: var(--corner-sm); background: paint(rl-squircle);
   --sq-fill: var(--stripe); --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }
 :root[data-squircle] .md-table { background: var(--md-table-head-band), var(--md-table-foot-band), paint(rl-squircle); }
 /* A tool call's panel is a fenced block's panel on the card rung, painted the same way. */
@@ -403,30 +376,16 @@
    box under a painted corner is a SQUARE, so a box-shadow ring would trace one. */
 :root[data-squircle] .search-field {
   --sq-fill: var(--field);
-  --sq-radius-top: calc(var(--search-h) * var(--sq-ratio-ctl));
-  --sq-radius-bottom: calc(var(--search-h) * var(--sq-ratio-ctl));
-  --sq-n: var(--sq-n-ctl);
+  --sq-radius-top: var(--r-sm);
+  --sq-radius-bottom: var(--r-sm);
   box-shadow: none;
 }
 :root[data-squircle] .search-field:focus {
   --sq-ring: var(--accent); --sq-ring-w: var(--focus-width);
   box-shadow: none;
 }
-/* ── One card ──────────────────────────────────────────────────────────────
-   Every card in the app — a thing the session has out, a request, a group of settings, a file you
-   pick up — is drawn ONE way (the owner, 10-19: no borders, and the corners
-   a squircle, not "normal rounding"): its fill, a soft lift, and the painter's superellipse. Nothing
-   is drawn round it or along any edge of it.
-
-   The painter draws the face and the box keeps a CIRCULAR
-   `border-radius` of half the curve's. That half is the one measured number this rests on: a circle
-   of radius R/2 contains the superellipse of radius R (n = 4) and never sits more than 0.024R
-   outside it, under half a pixel at the card rung. So the background clip never shaves the painted
-   corner; the lift stays a plain `box-shadow`, cast from a box that follows the curve to within that
-   half pixel (no filter, no extra layer — there are dozens of these in a long transcript or a
-   Library, and a filter is a compositing pass each); a child clipped by `overflow` lands on the curve;
-   and a focus `outline` traces it, offset and all. Without the painter, the card is the same fill
-   and lift on a circle of the full radius (each card's own rule). */
+/* Cards paint their fill on the shared curve. The box uses the CSS fit for
+   overflow clipping and the layers that draw on its edge. */
 :root[data-squircle] .subagent-card,
 :root[data-squircle] .subagent-view-result,
 :root[data-squircle] .subagent-view-brief,
@@ -454,7 +413,7 @@
 :root[data-squircle] .sim-device,
 :root[data-squircle] .docs-card,
 :root[data-squircle] .market-card {
-  border-radius: calc(var(--r-squircle-card) / 2);
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   background: paint(rl-squircle);
   --sq-fill: var(--rl-card);
   --sq-radius-top: var(--r-squircle-card);
@@ -474,11 +433,6 @@
 /* The two objects in the family keep an object's lift, which a card no longer has. */
 :root[data-squircle] .saved-turn-open,
 :root[data-squircle] .library-tile { box-shadow: var(--rl-object-shadow); }
-/* The file cards draw on their own edge (the documents card's lit edge and lift, the tile's shadow and
-   the picture it clips, the saved turn's shadow), and the half-curve circle every other card keeps traced
-   a tighter corner than the painted fill: a hovered card showed two contours, with its well following
-   neither. So their box states the card's curve itself, and every layer of them is on it. */
-:root[data-squircle] :is(.docs-card, .library-tile, .saved-turn-open) { border-radius: var(--r-squircle-card); corner-shape: squircle; }
 :root[data-squircle] .stat-tile,
 :root[data-squircle] .usage-card,
 :root[data-squircle] .usage-figures,
@@ -494,8 +448,7 @@
 :root[data-squircle] .library-tile:hover { --sq-fill: var(--rl-tile-hover); }
 :root[data-squircle] .library-tile:is([data-pressed], :active:focus-visible) { --sq-fill: var(--rl-tile-press); }
 /* The documents grid's card: its face painted, the sheen laid over it, and its edge and lift kept
-   (design.md, "A file's card on the documents grid"). The box-shadows follow the half-curve circle the
-   painted card keeps, as every card's lift does. */
+   (design.md, "A file's card on the documents grid"). */
 :root[data-squircle] .docs-card { --sq-fill: var(--doc-card-fill); background: var(--doc-card-sheen), paint(rl-squircle);
   box-shadow: var(--doc-card-edge), var(--doc-card-lift); }
 :root[data-squircle] .docs-card:hover { --sq-fill: var(--doc-card-fill-hover); background: var(--doc-card-sheen), paint(rl-squircle);
@@ -510,15 +463,15 @@
 :root[data-squircle] .agent-card[data-selected] { --sq-ring: var(--rl-accent); --sq-ring-w: 1.5px; box-shadow: var(--card-lift); }
 :root[data-squircle] .agent-card:has(.agent-card-pick > input:focus-visible) { --sq-ring: var(--accent); --sq-ring-w: var(--focus-width); box-shadow: var(--card-lift); }
 /* A sub-agent's card is its summary until it opens, so the summary's focus ring is the card's shape. */
-:root[data-squircle] .subagent-summary { border-radius: calc(var(--r-squircle-card) / 2); }
+:root[data-squircle] .subagent-summary { border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
 /* A run of settings rows is one card, painted a row at a time: the first row takes the top corners,
    the last the bottom corners, and no row casts the lift onto its neighbour. */
 :root[data-squircle] .settings-row { border-radius: 0; --sq-radius-top: 0px; --sq-radius-bottom: 0px; box-shadow: none; }
 :root[data-squircle] .settings-row:not(.settings-row + .settings-row) {
-  border-start-start-radius: calc(var(--r-squircle-card) / 2); border-start-end-radius: calc(var(--r-squircle-card) / 2);
+  border-start-start-radius: var(--r-squircle-card); border-start-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   --sq-radius-top: var(--r-squircle-card); }
 :root[data-squircle] .settings-row:not(:has(+ .settings-row)) {
-  border-end-start-radius: calc(var(--r-squircle-card) / 2); border-end-end-radius: calc(var(--r-squircle-card) / 2);
+  border-end-start-radius: var(--r-squircle-card); border-end-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   --sq-radius-bottom: var(--r-squircle-card); }
 /* …and on the light face, where the card is white on a near-white ground and needs its lift to be seen
    at all, the run casts it as one shape from the list that holds it — a list of rows and nothing else,
@@ -529,13 +482,13 @@
 /* The engines' run, the same way. */
 :root[data-squircle] .engine-card { border-radius: 0; background: paint(rl-squircle); --sq-fill: var(--rl-card); }
 :root[data-squircle] .engine-card:first-child {
-  border-start-start-radius: calc(var(--r-squircle-card) / 2); border-start-end-radius: calc(var(--r-squircle-card) / 2);
+  border-start-start-radius: var(--r-squircle-card); border-start-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   --sq-radius-top: var(--r-squircle-card); }
 :root[data-squircle] .engine-card:last-child {
-  border-end-start-radius: calc(var(--r-squircle-card) / 2); border-end-end-radius: calc(var(--r-squircle-card) / 2);
+  border-end-start-radius: var(--r-squircle-card); border-end-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   --sq-radius-bottom: var(--r-squircle-card); }
 :root[data-squircle] .mode-card {
-  border-radius: calc(var(--r-squircle-card) / 2); background: paint(rl-squircle); --sq-fill: var(--rl-frame-raised);
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: paint(rl-squircle); --sq-fill: var(--rl-frame-raised);
   --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }
 :root[data-squircle] .mode-card[data-selected] { --sq-fill: var(--accent-tint); }
 /* On the light face the card sits a step under the paper, where the raised well sat: the well goes one
@@ -552,7 +505,7 @@
  * that through a paint would mean re-declaring every state as a worklet input, and a state anyone
  * forgot would come out as an invisible button.
  *
- * Declaring is enough: `corner-shape` draws the superellipse in this Chromium, so a button takes the
+ * Declaring is enough: `corner-shape` fits the curve in Chromium, so a button takes the
  * curve with no paint at all. The signature is the 36px surfaces, where the paint was worth its
  * complexity before the declaration drew anything.
  */

@@ -18,16 +18,16 @@
 .sched-col-note { margin: 0; padding: 4px 8px; font-size: 13px; color: var(--rl-text-faint); }
 /* A command rather than a row: the column's New space line, in its place and its ink. */
 .sched-new { flex: none; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 5px 8px;
-  border-radius: var(--r-ctl); corner-shape: squircle; font-size: 14px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: 14px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
 .sched-new:hover { color: var(--rl-text-bright); }
 .sched-tasks, .sched-runs, .sched-suggested, .sched-card-facts, .sched-card-list { list-style: none; margin: 0; padding: 0; }
 .sched-tasks, .sched-suggested { display: flex; flex-direction: column; gap: 2px; }
 /* A task: its name and the line under it are one hit, and folding its runs is a second, at the far
    end — shown for the open task, and for any task under the pointer or the keyboard. */
-.sched-task-row { position: relative; display: flex; align-items: center; border-radius: var(--r-ctl); corner-shape: squircle; }
+.sched-task-row { position: relative; display: flex; align-items: center; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 .sched-task[data-active] > .sched-task-row { background: var(--rl-active); }
 .sched-task-hit { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; text-align: left;
-  border-radius: var(--r-ctl); corner-shape: squircle; }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 .sched-task-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sched-task-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 14px; line-height: 20px; font-weight: var(--fw-medium); color: var(--rl-text-bright); }
@@ -42,17 +42,17 @@
    the same marks the sidebar draws for a session's state and for something unread. */
 .sched-runs { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 4px 12px; }
 .sched-run { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 5px 8px; text-align: left;
-  border-radius: var(--r-ctl); corner-shape: squircle; font-size: 14px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: 14px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
 .sched-run[data-active] { background: var(--rl-active); color: var(--rl-text-bright); }
 .sched-run-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sched-run-state { flex: none; font-size: 12px; font-weight: var(--fw-body); color: var(--rl-text-faint); }
 .sched-run-state[data-mark="error"] { color: var(--rl-danger); }
 .sched-run-state[data-mark="waiting_permission"] { color: var(--rl-warning); }
 /* A line of text on the runs' column, not a row: it cannot be mistaken for a run. */
-.sched-older { padding: 4px 8px; border-radius: var(--r-ctl); font-size: 13px; color: var(--rl-text-faint); }
+.sched-older { padding: 4px 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: 13px; color: var(--rl-text-faint); }
 .sched-older:hover { color: var(--rl-text-dim); }
 .sched-suggestion { width: 100%; display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; text-align: left;
-  border-radius: var(--r-ctl); corner-shape: squircle; }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 .sched-suggestion-name { font-size: 14px; line-height: 20px; font-weight: var(--fw-medium); color: var(--rl-text-bright); }
 .sched-suggestion-blurb { font-size: 12px; line-height: 16px; color: var(--rl-text-dim);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -66,7 +66,7 @@
    what it holds, capped at the view it stands in. */
 .sched-card { flex: none; align-self: flex-start; width: 300px; max-height: calc(100% - 24px); overflow-y: auto; margin: 12px 12px 12px 0;
   padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 10px;
-  border-radius: var(--r-squircle-card); corner-shape: squircle; background: var(--rl-card); box-shadow: var(--card-lift); }
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--rl-card); box-shadow: var(--card-lift); }
 .sched-card-head { display: flex; align-items: flex-start; gap: 2px; margin: -4px -8px -6px 0; }
 .sched-card-name { flex: 1; min-width: 0; margin: 4px 0 0; font-size: 14px; line-height: 20px; font-weight: var(--fw-label);
   color: var(--rl-text-bright); overflow-wrap: anywhere; }
@@ -87,7 +87,7 @@
 .sched-card-list { display: flex; flex-direction: column; gap: 2px; }
 .sched-card-list > li { min-width: 0; }
 .sched-card-source, .sched-card-link { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 26px; font-size: 13px; color: var(--rl-text-dim); }
-.sched-card-link { width: 100%; padding: 0; text-align: left; border-radius: var(--r-chip); }
+.sched-card-link { width: 100%; padding: 0; text-align: left; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
 .sched-card-link:hover { color: var(--rl-text-bright); }
 .sched-card-quiet { color: var(--rl-text-faint); }
 .sched-card-source > svg, .sched-card-link > svg { flex: none; color: var(--rl-text-faint); }

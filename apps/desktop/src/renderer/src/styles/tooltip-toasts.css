@@ -11,11 +11,11 @@
    reads as a KEY, as a menu's does. It never takes the pointer. */
 .tooltip { position: fixed; z-index: var(--z-tooltip); left: 0; top: 0; display: flex; align-items: center; gap: 6px;
   max-width: 280px; padding: 4px 8px; pointer-events: none;
-  border-radius: var(--r-chip); background: var(--tooltip-bg); color: var(--tooltip-fg);
+  border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--tooltip-bg); color: var(--tooltip-fg);
   box-shadow: var(--shadow-float);
   font: var(--fw-medium) 12px/16px var(--font-ui); text-wrap: pretty; overflow-wrap: anywhere;
   opacity: 0; visibility: hidden; translate: 0 -2px;
-  transition: opacity var(--dur-press) var(--ease-fade), visibility 0s linear var(--dur-press); }
+  transition: opacity var(--dur-press) var(--ease-fade), visibility 0s var(--ease-linear) var(--dur-press); }
 .tooltip[data-side="above"] { translate: 0 2px; }
 .tooltip[data-side="right"] { translate: -2px 0; }
 .tooltip[data-side="left"] { translate: 2px 0; }
@@ -24,7 +24,7 @@
 .tooltip[data-instant] { transition: none; }
 .tooltip-label { min-width: 0; }
 /* Concentric with the tip's corner: four pixels in from its edge, so four off its radius. */
-.tooltip-key { flex: none; padding: 0 4px; border-radius: calc(var(--r-chip) - 4px);
+.tooltip-key { flex: none; padding: 0 4px; border-radius: var(--r-xs);
   background: var(--tooltip-border); color: var(--tooltip-muted); font: 11px/16px var(--font-ui); letter-spacing: .02em; }
 
 /* ── Select in Realm: the element picker over the app's own window (app-pick/) ──────────────
@@ -42,7 +42,7 @@
     height var(--dur-press) var(--ease-out-strong), border-radius var(--dur-press) var(--ease-out-strong),
     opacity var(--dur-press) var(--ease-fade), background-color var(--dur-press) var(--ease-fade); }
 .app-picker-label { position: absolute; left: 0; top: 0; display: flex; gap: 6px; height: 20px; padding: 0 7px;
-  border-radius: calc(var(--r-chip) - 4px); background: var(--tooltip-bg); color: var(--tooltip-fg);
+  border-radius: var(--r-xs); background: var(--tooltip-bg); color: var(--tooltip-fg);
   box-shadow: var(--shadow-float);
   font: var(--fw-strong) 11px/20px var(--font-ui); white-space: nowrap; opacity: 0;
   transition: transform var(--dur-press) var(--ease-out-strong), opacity var(--dur-press) var(--ease-fade); }
@@ -53,12 +53,12 @@
 .app-picker .app-picker-box[data-picked] { opacity: 0; background-color: color-mix(in srgb, var(--rl-accent) 26%, transparent);
   transition: background-color var(--dur-drag) var(--ease-fade), opacity var(--dur-swap) var(--ease-fade) var(--dur-drag); }
 .app-picker-hint { position: fixed; z-index: var(--z-app-picker); top: 48px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 6px;
-  height: 28px; padding: 0 12px 0 10px; border-radius: var(--r-pill); pointer-events: none;
+  height: 28px; padding: 0 12px 0 10px; border-radius: var(--r-pill); corner-shape: round; pointer-events: none;
   background: var(--tooltip-bg); color: var(--tooltip-fg); box-shadow: var(--shadow-float);
   font: var(--fw-medium) 12px/16px var(--font-ui); white-space: nowrap;
   animation: rl-app-pick-hint var(--dur-slow) var(--spring-smooth) both; }
 .app-picker-sep { color: var(--tooltip-muted); }
-.app-picker-hint kbd { padding: 0 4px; border-radius: calc(var(--r-chip) - 4px); background: var(--tooltip-border);
+.app-picker-hint kbd { padding: 0 4px; border-radius: var(--r-xs); background: var(--tooltip-border);
   color: var(--tooltip-muted); font: 11px/16px var(--font-ui); letter-spacing: .02em; }
 @keyframes rl-app-pick-hint { from { opacity: 0; translate: -50% -4px; } }
 /* While it is up, nothing in the window drags it — a pane's bar is a thing to point at — and no
@@ -84,9 +84,9 @@
 .toast { position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden; pointer-events: auto;
   --toast-y: 0px; --toast-scale: 1; --toast-h: auto; --toast-life: 6000ms; --toast-tone: var(--rl-accent);
   height: var(--toast-h); transform: translateY(var(--toast-y)) scale(var(--toast-scale)); transform-origin: 50% 0;
-  border-radius: var(--r-panel); background: var(--surface); color: var(--rl-text-bright); box-shadow: var(--shadow-float);
+  border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--surface); color: var(--rl-text-bright); box-shadow: var(--shadow-float);
   transition: transform var(--dur-move) var(--spring-smooth), height var(--dur-base) var(--ease-out-strong);
-  animation: rl-toast-rise var(--dur-slow) var(--spring-smooth); }
+  animation: rl-toast-rise var(--dur-enter) var(--spring-smooth); }
 /* The front one floats on the raised stack, as a menu does. The ones tucked behind it take the card's:
    three toasts each casting the raised stack's widest layer pooled into a dark cloud over the corner. */
 .toast[data-tone="error"] { --toast-tone: var(--rl-danger); }
@@ -117,8 +117,7 @@
   animation: rl-toast-progress var(--toast-life) linear forwards; }
 .toast[data-paused] .toast-progress { animation-play-state: paused; }
 @keyframes rl-toast-progress { to { transform: scaleX(1); } }
-/* It rises from the window's foot on the spring a surface arrives on, and leaves on a short fade with
-   a little drop — quieter than it came. Reduced motion takes both away, and the line with them. */
-@keyframes rl-toast-rise { from { opacity: 0; translate: 0 calc(100% + 16px); } }
-.toast[data-leaving] { opacity: 0; translate: 0 6px; pointer-events: none;
-  transition: opacity var(--dur-swap) var(--ease-fade), translate var(--dur-swap) var(--ease-fade); }
+@keyframes rl-toast-rise { from { opacity: 0; translate: 0 calc(16px * var(--travel)); } }
+.toast[data-leaving] { opacity: 0; translate: 0 calc(16px * var(--travel)); pointer-events: none;
+  animation: none;
+  transition: opacity var(--dur-exit) var(--ease-fade), translate var(--dur-exit) var(--ease-out); }

@@ -15,10 +15,10 @@
    The colour comes in as `--space-tint`, not `currentColor`: the painter's fill is a registered colour,
    which keeps `currentcolor` as a keyword the worklet cannot read. */
 .space-page-icon { --tile-h: 36px; flex: none; display: grid; place-items: center; width: var(--tile-h); height: var(--tile-h);
-  border-radius: calc(var(--tile-h) * var(--sq-ratio-ctl)); corner-shape: squircle;
+  border-radius: var(--r-md); corner-shape: var(--corner-md);
   --space-icon-fill: color-mix(in srgb, color-mix(in srgb, var(--space-tint) var(--space-head-tint), transparent) var(--prompter-alpha), transparent); background: var(--space-icon-fill); }
 :root[data-squircle] .space-page-icon { border-radius: 0; background: paint(rl-squircle); --sq-fill: var(--space-icon-fill);
-  --sq-radius-top: calc(var(--tile-h) * var(--sq-ratio-ctl)); --sq-radius-bottom: calc(var(--tile-h) * var(--sq-ratio-ctl)); --sq-n: var(--sq-n-ctl); }
+  --sq-radius-top: var(--r-md); --sq-radius-bottom: var(--r-md); }
 .space-page-section { margin: 0; font-size: 14px; line-height: 20px; font-weight: var(--fw-label); color: var(--rl-text-dim); }
 .space-general { display: flex; flex-direction: column; gap: 24px; }
 .space-general { --space-card: color-mix(in srgb, var(--rl-card) var(--prompter-alpha), transparent);
@@ -48,7 +48,7 @@
 /* The profile's select lies clear over the field's painted shape, its chevron drawn by the field. */
 .space-general .space-select { position: relative; display: flex; align-items: center; padding: 0; }
 /* Its own corner, the field's, so the app's focus ring follows the field rather than a square. */
-.space-select > select { flex: 1; min-width: 0; height: 100%; padding: 0 36px 0 12px; border: none; border-radius: calc(var(--search-h) * var(--sq-ratio-ctl));
+.space-select > select { flex: 1; min-width: 0; height: 100%; padding: 0 36px 0 12px; border: none; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   background: none; color: inherit; font: inherit; appearance: none; outline: none; }
 .space-select > svg { position: absolute; right: 12px; color: var(--rl-text-faint); pointer-events: none; }
 .space-general .danger-zone { margin: 0; justify-content: flex-start; }
@@ -63,7 +63,7 @@
 .page-lede { margin: 0; font-size: 14px; line-height: 1.55; color: var(--rl-text-dim); }
 .page-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .page-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; text-align: left;
-  border: none; border-radius: var(--r-ctl); corner-shape: squircle; background: none; color: var(--rl-text-dim); font-size: 13px; }
+  border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: none; color: var(--rl-text-dim); font-size: 13px; }
 .page-row:hover { background: var(--rl-hover); }
 /* The TITLE is the row's elastic column — it claims the free space and ellipsises, and everything
    after it packs against the right edge. It used to size to its content while `.page-row-dim` and
@@ -100,7 +100,7 @@
 .space-sessions-group:first-of-type .space-sessions-head { margin-top: 6px; }
 .space-sessions-list, .space-sessions-children { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .space-sessions-children { margin-top: 2px; }
-.space-sessions-row { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; border-radius: var(--r-row); }
+.space-sessions-row { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; border-radius: var(--r-row); corner-shape: var(--corner-md); }
 .space-sessions-row[data-child] { height: 36px; }
 .space-sessions-row:hover, .space-sessions-row[data-hit] { background: var(--rl-hover); }
 .space-sessions-row:has(.space-sessions-open:focus-visible) { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
@@ -108,7 +108,7 @@
 .space-sessions-caret { position: relative; z-index: var(--z-local-overlay); display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: none; background: none; color: inherit; }
 .space-sessions-open { flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 8px; padding: 0;
   border: none; background: none; color: inherit; font: inherit; text-align: left; outline: none; }
-.space-sessions-open::before { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.space-sessions-open::before { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; }
 .space-sessions-open > svg { flex: none; }
 .space-sessions-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 14px; line-height: 20px; font-weight: var(--fw-medium); color: var(--rl-text-bright); }
@@ -119,7 +119,7 @@
 .space-sessions-snippet[data-tone="warning"] { color: var(--rl-warning); }
 .space-sessions-snippet[data-tone="danger"] { color: var(--rl-danger); }
 .space-sessions-agents { position: relative; z-index: var(--z-local-overlay); flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px;
-  border: none; border-radius: var(--r-ctl); background: none; color: var(--rl-text-dim); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
+  border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: none; color: var(--rl-text-dim); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
 .space-sessions-agents:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
 .space-sessions-time { flex: none; width: 64px; text-align: right; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
 .space-sessions-dot { flex: none; width: 12px; display: grid; place-items: center; }

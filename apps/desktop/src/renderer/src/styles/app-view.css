@@ -7,7 +7,7 @@
 .viewer-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .viewer-screen { position: relative; flex: 1; min-width: 0; min-height: 0; display: grid; place-items: center;
   margin: var(--sidebar-inset); padding: 12px; overflow: hidden; outline: none;
-  border-radius: var(--r-squircle-screen); corner-shape: squircle; background: var(--stripe); }
+  border-radius: var(--r-squircle-screen); corner-shape: var(--corner-xl); background: var(--stripe); }
 /* Sized to the picture once its first frame says how big that is (`fitPicture`), so it wears the
    one-device-pixel outline every screenshot does and the focus ring goes round the app, not the box.
    `contain` holds the picture whole for the moment before that. Hidden until its first frame, then
@@ -20,9 +20,9 @@
 .viewer-status { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: center; gap: 10px;
   font-size: 13px; color: var(--rl-text-dim); text-align: center; animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
 .viewer-again, .viewer-run { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: none;
-  border-radius: calc(32px * var(--sq-ratio-ctl)); corner-shape: squircle; background: var(--stripe);
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm); background: var(--stripe);
   color: var(--rl-text-bright); font-size: 13px; font-weight: var(--fw-label);
-  transition: background-color var(--dur-hover) ease; }
+  transition: background-color var(--dur-hover) var(--ease-out); }
 .viewer-again:hover, .viewer-run:hover:not(:disabled) { background: var(--rl-hover); }
 .viewer-run { align-self: flex-start; }
 .viewer-run:disabled { color: var(--rl-text-dim); }
@@ -33,7 +33,7 @@
 /* Two lines each, so cards: a tint, no edge. */
 .viewer-apps { display: flex; flex-direction: column; gap: 6px; }
 .viewer-app { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; text-align: left; border: none;
-  border-radius: var(--r-panel); background: var(--stripe); transition: background-color var(--dur-hover) ease; }
+  border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--stripe); transition: background-color var(--dur-hover) var(--ease-out); }
 .viewer-app:hover { background: var(--rl-hover); }
 .viewer-app-name { font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
 .viewer-app-pid { font: 12px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--rl-text-dim); }

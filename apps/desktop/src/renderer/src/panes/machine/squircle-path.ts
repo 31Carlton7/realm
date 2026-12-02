@@ -1,66 +1,43 @@
-/**
- * The signature superellipse as a `clip-path`, for the one surface that cannot be painted.
- *
- * Every other squircle in Realm is drawn by the paint worklet, which fills a background. A canvas
- * cannot be done that way: its content is opaque, so a fill behind it changes nothing, and
- * `mask-image: paint(rl-squircle)` parses in this Chromium without masking — measured against the
- * real renderer, where the masked box came out square (Chromium 138). `corner-shape: squircle` was
- * inert there too; it draws from 139, which Electron 45's 156 is past, and moving this surface onto
- * it is a change of its own.
- *
- * What is left is a clip, and a clip needs an explicit path. That is affordable here and nowhere
- * else in the app precisely because this surface already knows its own size in pixels: `fit.ts`
- * computes the letterbox on every resize, so the number this needs is a number that was just
- * derived anyway.
- *
- * The curve is the same one `public/squircle-paint.js` traces, deliberately duplicated rather than
- * shared. The worklet cannot import from the module graph — it is loaded by URL under a
- * `script-src 'self'` CSP — so a shared module would have to be built into two places. Instead the
- * formula is stated twice and `squircle-path.test.ts` pins this copy to the same equation, so a
- * change to one that is not made to the other fails a test rather than showing up as two corners
- * that do not match.
- */
+export function smoothCorner(radius: number, budget: number) {
+  const curves: [number, number, number, number, number, number][] = [];
+  if (!radius) return { extent: 0, curves };
 
-/** The exponent of |x/r|^n + |y/r|^n = 1. 4 is what the signature surfaces use — see the worklet. */
-export const SQUIRCLE_N = 4;
-/** Vertices per corner, the worklet's number. At these radii no chord leaves the true curve by more
- *  than a fiftieth of a pixel, so the facets stay invisible. */
-const STEPS = 24;
+  // Figma smoothing joins a circular arc to the straight edges with tangent cubics.
+  // https://www.figma.com/blog/desperately-seeking-squircles/
+  // The paint worklet follows the same curve.
+  const extent = Math.min(radius * 1.6, budget);
+  const angle = Math.PI / 4 * (extent / radius - 1);
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const chord = radius * (cos - sin);
+  const tangent = radius * Math.tan(angle / 2);
+  const tangentX = tangent * cos, tangentY = tangent * sin;
+  const join = chord + tangentY;
+  const edge = (extent - join - tangentX) / 3;
+  const arc = (4 / 3) * radius * Math.tan((Math.PI / 2 - 2 * angle) / 4);
 
-/** One superellipse quadrant, swept from `t0` to `t1` about (cx, cy). */
-function sweep(out: string[], cx: number, cy: number, r: number, t0: number, t1: number, n: number): void {
-  for (let i = 0; i <= STEPS; i++) {
-    const t = t0 + ((t1 - t0) * i) / STEPS;
-    const c = Math.cos(t), s = Math.sin(t);
-    const x = cx + r * Math.sign(c) * Math.abs(c) ** (2 / n);
-    const y = cy + r * Math.sign(s) * Math.abs(s) ** (2 / n);
-    out.push(`L${round(x)} ${round(y)}`);
-  }
+  curves.push(
+    [-extent + 2 * edge, 0, -join - tangentX, 0, -join, tangentY],
+    [-join + arc * cos, tangentY + arc * sin, -tangentY - arc * sin, join - arc * cos, -tangentY, join],
+    [0, join + tangentX, 0, join + tangentX + edge, 0, extent],
+  );
+  return { extent, curves };
 }
 
-/** Two decimals. A path string is re-parsed by the compositor on every resize, and the third decimal
- *  is a hundredth of a device pixel — below anything that can be drawn. */
-const round = (v: number): number => Math.round(v * 100) / 100;
+const round = (value: number): number => Math.round(value * 100) / 100;
 
-/**
- * A rounded-rectangle path with superellipse corners, in CSS pixels, for `clip-path: path(...)`.
- *
- * The radius is clamped to half the SHORT side: a corner may never pass it, and a caller that asks
- * for more would otherwise get a self-crossing path — which clips to nothing, i.e. an invisible
- * screen. Returns `""` for a box with no area, so a caller can fall back to no clip at all rather
- * than clip a zero-sized guest into nothing while it is still connecting.
- */
-export function squirclePath(width: number, height: number, radius: number, n: number = SQUIRCLE_N): string {
+/** CSS-pixel path for content that paints over its own background, such as a screen. */
+export function squirclePath(width: number, height: number, radius: number): string {
   if (!(width > 0) || !(height > 0)) return "";
-  const r = Math.max(0, Math.min(radius, width / 2, height / 2));
-  if (r === 0) return `M0 0L${round(width)} 0L${round(width)} ${round(height)}L0 ${round(height)}Z`;
-  const out: string[] = [`M${round(r)} 0`, `L${round(width - r)} 0`];
-  sweep(out, width - r, r, r, -Math.PI / 2, 0, n);
-  out.push(`L${round(width)} ${round(height - r)}`);
-  sweep(out, width - r, height - r, r, 0, Math.PI / 2, n);
-  out.push(`L${round(r)} ${round(height)}`);
-  sweep(out, r, height - r, r, Math.PI / 2, Math.PI, n);
-  out.push(`L0 ${round(r)}`);
-  sweep(out, r, r, r, Math.PI, (3 * Math.PI) / 2, n);
-  return `${out.join("")}Z`;
+  const budget = Math.min(width, height) / 2;
+  const { extent, curves } = smoothCorner(Math.max(0, Math.min(radius, budget)), budget);
+  if (!extent) return `M0 0L${round(width)} 0L${round(width)} ${round(height)}L0 ${round(height)}Z`;
+  const path = [`M${round(extent)} 0`];
+  for (const [x, y, dx, dy] of [[width, 0, 1, 0], [width, height, 0, 1], [0, height, -1, 0], [0, 0, 0, -1]] as const) {
+    const point = (u: number, v: number) => `${round(x + u * dx - v * dy)} ${round(y + u * dy + v * dx)}`;
+    path.push(`L${point(-extent, 0)}`);
+    for (const [ax, ay, bx, by, cx, cy] of curves) {
+      path.push(`C${point(ax, ay)} ${point(bx, by)} ${point(cx, cy)}`);
+    }
+  }
+  return path.join("") + "Z";
 }

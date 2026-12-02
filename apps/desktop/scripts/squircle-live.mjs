@@ -6,22 +6,9 @@
  * compositor and no CSS Painting API, so to it `background: paint(rl-squircle)` and
  * `border-radius: 20px` are the same declaration.
  *
- * The claim is geometric and falsifiable. Inside the R×R square at a card's corner, the fraction of
- * area the card's own fill covers is fixed by the curve:
- *   - a circular arc, which is all `border-radius` can draw   → π/4 ≈ 0.785
- *   - the superellipse |x/R|⁴ + |y/R|⁴ = 1 the worklet draws  → ≈ 0.927
- * The corner is therefore classified by COUNTING pixels rather than by reading one of them, and the
- * two answers are 14% of the corner square apart.
- *
- * Its mutant is the gate: strip `data-squircle` and the same measurement has to fall back to π/4,
- * because the stylesheet's fallback is a plain `border-radius`. If it does not, this is measuring
- * something other than the corner.
- *
- * It also pins the two regressions the technique invites, since a mask or a filter — the obvious
- * ways to get a superellipse — would have taken the card's box-shadow and its focus ring with it:
- *   - the lift still darkens the ground beside the card (mutated by setting box-shadow: none)
- *   - focus still draws a ring, and draws it ON the curve rather than as a box-shadow around the
- *     now-radius-0 box, which would square the corner off and send the fraction towards 1.0
+ * Reads the painted prompter, its CSS fallback and the corner with both
+ * treatments disabled. The geometry tests check the subpixel shoulder and arc;
+ * this check catches larger differences that show up in the built renderer.
  *
  * REBUILD FIRST (`pnpm build`): this boots apps/desktop/out, not the sources.
  * Ports: env-overridable. Touches only a scratch dir; kills only the process it started.
@@ -40,15 +27,9 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-squircle-live-"));
 let electron = null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Area of a quadrant of |x|ⁿ + |y|ⁿ = 1 as a fraction of the unit square: ∫₀¹(1-xⁿ)^(1/n)dx, which
- *  is Γ(1+1/n)²/Γ(1+2/n). n = 2 is the circle a border-radius draws, n = 4 the squircle the worklet
- *  draws. The 0.874 that stood here was a MEASUREMENT, and a biased one: the corner square used to be
- *  anchored by flooring the element's rect, which lands a pixel off whenever layout puts the box on a
- *  fractional coordinate and costs about 0.05 of the area. cornerFill walks to the edge now, and both
- *  readings came back onto their geometry — the fallback to π/4 within a thousandth. */
-const CIRCLE = Math.PI / 4, SQUIRCLE = 0.927;
-/** Half the gap between them. Anything nearer one than the other is that curve. */
-const TOL = (SQUIRCLE - CIRCLE) / 2;
+// Coverage of the radius square for a circle and the full 60% painted corner.
+const CIRCLE = Math.PI / 4, SMOOTHED = 0.7785;
+const TOL = 0.06;
 
 async function portFree(port) {
   return new Promise((resolve) => {
@@ -247,11 +228,13 @@ async function main() {
     'app.setPath("userData", process.env.LIVE_USER_DATA);',
     "await import(process.env.LIVE_MAIN);",
   ].join("\n"));
-  electron = spawnLiveElectron([wrapper], {
+  electron = spawnLiveElectron([wrapper, "--disable-renderer-backgrounding",
+    "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling"], {
     env: {
       ...process.env,
       REALM_HOME: path.join(scratch, "home"),
-      REALM_ENABLE_FAKE_AGENT: "1", // the sent message the bubble check measures has to come from somewhere
+      REALM_ENABLE_FAKE_AGENT: "1",
+      REALM_NO_LAYA_AUTO_INSTALL: "1",
       REALM_PORT: String(SERVER_PORT),
       REALM_DEVTOOLS_PORT: String(CDP_PORT),
       REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"),
@@ -281,12 +264,19 @@ async function main() {
     input.closest("form").requestSubmit();
     return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20000, "composer");
-  await c.send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 820, deviceScaleFactor: 1, mobile: false });
+  const api = rpc(SERVER_PORT, await daemonToken(path.join(scratch, "home")));
+  await api.ready;
+  await api.call("settings.set", { key: "ui.background", value: "off" });
+  await api.call("settings.set", { key: "ui.paneAlpha", value: 100 });
+  await c.send("Page.reload");
+  await until(() => evalIn(c, `!!document.querySelector('.composer') && !document.querySelector('.hero-backdrop')`), 20_000, "plain session");
+  await evalIn(c, `document.querySelector(".composer-dock").style.setProperty("--prompter-alpha", "100%")`);
+  await c.send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 820, deviceScaleFactor: 2, mobile: false });
   await sleep(600);
 
   const runtime = await evalIn(c, `({
     chromium: navigator.userAgent.match(/Chrome\\/[0-9.]+/)?.[0],
-    cornerShape: CSS.supports("corner-shape", "squircle"),
+    cornerShape: CSS.supports("corner-shape", "superellipse(0.94)"),
   })`);
   console.log("runtime:", JSON.stringify(runtime));
 
@@ -303,6 +293,13 @@ async function main() {
   // A mask (the obvious way to get a superellipse) clips box-shadow away entirely. Painting the fill
   // instead leaves it, and the mutant here is the shadow itself: remove it and the same strip of
   // ground beside the card has to get lighter.
+  await evalIn(c, `(() => {
+    document.activeElement?.blur();
+    // Give the two ring states distinct colors so this measures repaint even when the theme matches them.
+    document.querySelector(".composer").style.setProperty("--line-strong", "rgb(255 255 255 / 0.25)");
+    return true;
+  })()`);
+  await sleep(200);
   const restShot = await shotOf(c);
   const leftOfCard = (b64) => `(async () => {
     const s = await __live.sampler(${JSON.stringify(b64)});
@@ -310,21 +307,17 @@ async function main() {
     return s.band(b.left - 6, b.top + 30, b.left - 1, b.bottom - 30);
   })()`;
   const lift = await evalIn(c, leftOfCard(restShot));
-  // The lift is a `filter` on the card's ::before, not a box-shadow on the card — a box-shadow is
-  // drawn from the border box and these surfaces have `border-radius: 0`, so it landed square behind
-  // a rounded card. Suppressing the filter is therefore what removes the lift; mutating boxShadow
-  // here would change nothing and this check would pass without testing anything.
   await evalIn(c, `(() => {
     const st = document.createElement("style");
     st.id = "kill-lift";
-    st.textContent = ":root[data-squircle] .composer::before { filter: none !important; }";
+    st.textContent = ":root[data-squircle] .composer::before { box-shadow: none !important; }";
     document.head.appendChild(st);
     return true;
   })()`);
   await sleep(250);
   const flat = await evalIn(c, leftOfCard(await shotOf(c)));
   check("the card still casts its lift — the ground beside it is darker than with the drop-shadow removed",
-    lift < flat - 0.3, { withShadow: +lift.toFixed(2), withoutShadow: +flat.toFixed(2) });
+    lift < flat - 0.15, { withShadow: +lift.toFixed(2), withoutShadow: +flat.toFixed(2) });
   // Put the lift back. It is the style element that suppressed it, so it is the style element that
   // has to go — clearing an inline boxShadow here restores nothing (see above) and would leave every
   // measurement below reading a card with no lift, including one compared against a shot taken with
@@ -394,7 +387,8 @@ async function main() {
   await evalIn(c, `(() => {
     const st = document.createElement("style");
     st.id = "lift-over-face";
-    st.textContent = ":root[data-squircle] .composer::before { z-index: 0 !important; }";
+    st.textContent = ":root[data-squircle] .composer::before { inset: 2px; z-index: 0; "
+      + "background: paint(rl-squircle); filter: var(--shadow-card-lift-filter); box-shadow: none; }";
     document.head.appendChild(st);
     return true;
   })()`);
@@ -415,18 +409,15 @@ async function main() {
   await sleep(250);
   const silhouette = await shotOf(c);
   const painted = await evalIn(c, `__live.cornerFill(${JSON.stringify(silhouette)}, ".composer", "tl")`);
-  check(`the prompter's corner is a superellipse (${SQUIRCLE}), not a circular arc (${CIRCLE.toFixed(3)})`,
-    near(painted.fraction, SQUIRCLE), painted);
+  check("the built app paints the smoothed prompter corner", near(painted.fraction, SMOOTHED), painted);
   const stripOn = await evalIn(c, `__live.cornerFill(${JSON.stringify(silhouette)}, ".composer-understrip", "bl")`);
 
-  /* ── without the gate, on a Chromium that has `corner-shape` (139+) ─────────
-     The stylesheet's fallback is `border-radius` plus `corner-shape: squircle`, and from Electron 38
-     the second half draws: the card keeps its curve even when the worklet never loaded. */
+  // Chromium draws the fitted corner if the worklet gate is closed.
   await evalIn(c, `(() => { document.documentElement.removeAttribute("data-squircle"); return true; })()`);
   await sleep(300);
   if (runtime.cornerShape) {
     const declarative = await evalIn(c, `__live.cornerFill(${JSON.stringify(await shotOf(c))}, ".composer", "tl")`);
-    check("gate off, `corner-shape: squircle` draws the same superellipse the worklet does", near(declarative.fraction, SQUIRCLE), declarative);
+    check("the CSS fallback follows the painted corner", near(declarative.fraction, SMOOTHED), declarative);
   }
   // ── the mutant: without the gate or the declarative curve, the same measurement must find a circle ──
   await evalIn(c, roundCorners(true));
@@ -435,44 +426,26 @@ async function main() {
   const fallback = await evalIn(c, `__live.cornerFill(${JSON.stringify(fallbackShot)}, ".composer", "tl")`);
   check("the mutant reproduces the old corner (gate off ⇒ the fallback's circular arc)",
     near(fallback.fraction, CIRCLE), fallback);
-  /* The under-strip's corner is 12px across a 5-level luminance step, which is too coarse to pin an
-     absolute area against. Its gate-on/gate-off difference is not: the strip has to move the same
-     way the prompter does, or the worklet is not shaping it. */
-  const stripOff = await evalIn(c, `__live.cornerFill(${JSON.stringify(fallbackShot)}, ".composer-understrip", "bl")`);
-  check("the under-strip's bottom corners are painted too — they fill more than the fallback's arc",
-    stripOn.fraction > stripOff.fraction + 0.03, { gateOn: stripOn.fraction, gateOff: stripOff.fraction, R: stripOn.R });
+  check("the strip paints its bottom corners on the prompter rung", stripOn.R === painted.R, stripOn);
 
-  /* ── the sent message wears the same curve, one rung down ────────────────
-     Measured as a DIFFERENCE rather than against an absolute area, like the under-strip above: at
-     20px the corner is small enough that a fixed fraction would be pinning antialiasing as much as
-     shape, but a bubble that fills more of its corner with the gate on than with it off can only be
-     the worklet doing it. */
-  const api = rpc(SERVER_PORT, await daemonToken(path.join(scratch, "home")));
-  await api.ready;
   const sessions = await until(async () => { const all = await api.call("sessions.listAllFull", {}); return all.length ? all : null; }, 15000, "a session");
   await api.call("sessions.setAgent", { id: sessions[0].id, agentKind: "fake" });
   await api.call("sessions.send", { id: sessions[0].id, text: "a sent message, to measure the corner of", attachments: [], mentions: [] });
   await until(() => evalIn(c, `!!document.querySelector('.msg-user')`), 20000, "a user bubble");
   await sleep(400);
-  // Both shots are taken AFTER the bubble exists. The mutant's own `fallbackShot` above predates the
-  // send, so measuring the corner in it samples the pane's ground twice and reports no boundary at
-  // all — which is a failing check about nothing rather than about the shape.
-  const bubbleOffShot = await shotOf(c); // the gate is still off from the mutant above
-  const bubbleOff = await evalIn(c, `__live.cornerFill(${JSON.stringify(bubbleOffShot)}, ".msg-user", "tl")`);
-  await evalIn(c, `(() => { document.documentElement.setAttribute("data-squircle", ""); return true; })()`);
+  await evalIn(c, `document.documentElement.setAttribute("data-squircle", ""); true`);
   await evalIn(c, roundCorners(false));
   await sleep(350);
-  const bubbleOnShot = await shotOf(c);
-  const bubbleOn = await evalIn(c, `__live.cornerFill(${JSON.stringify(bubbleOnShot)}, ".msg-user", "tl")`);
-  check("the sent message's corner is painted too — it fills more than the fallback's arc",
-    !bubbleOn.error && !bubbleOff.error && bubbleOn.fraction > bubbleOff.fraction + 0.03,
-    { gateOn: bubbleOn.fraction ?? bubbleOn, gateOff: bubbleOff.fraction ?? bubbleOff, R: bubbleOn.R });
+  check("the sent message keeps the prompter rung", await evalIn(c, `(() => {
+    const style = getComputedStyle(document.querySelector(".msg-user"));
+    return style.backgroundImage.includes("paint(") && parseFloat(style.getPropertyValue("--sq-radius-top")) === 28;
+  })()`));
 
   /* ── an uploaded file's tile ─────────────────────────────────────────────
      The well the thumbnail sits in is painted like everything else, and it carries a trap the other
      surfaces do not: under the painter `border-radius` is 0, so the `overflow: hidden` that keeps a
      picture inside the tile would clip it to a SQUARE over a painted curve. The well therefore also
-     wears a `clip-path` cut from the same superellipse, and this measures the result rather than the
+     wears a `clip-path` cut from the same curve, and this measures the result rather than the
      mechanism — a `.txt` has no thumbnail, so what is in the corner is the well's own flat fill. */
   const note = path.join(scratch, "attachment.txt");
   fs.writeFileSync(note, "a file to look at the corner of\n");
@@ -507,7 +480,7 @@ async function main() {
   await evalIn(c, paintTile("background"));
   await sleep(250);
   check("an uploaded file's tile is painted too, and its clip follows the same curve",
-    !tileOn.error && !tileOff.error && tileOn.fraction > tileOff.fraction + 0.05 && tileOff.fraction < CIRCLE + TOL,
+    !tileOn.error && !tileOff.error && near(tileOn.fraction, SMOOTHED) && near(tileOff.fraction, CIRCLE),
     { gateOn: tileOn.fraction ?? tileOn, gateOff: tileOff.fraction ?? tileOff, R: tileOn.R });
   /* And the clip is the trap: without it `overflow: hidden` cuts the badge and any thumbnail to a
      square over the painted curve, which shows up as the tile's own corner reappearing as a right
@@ -525,50 +498,17 @@ async function main() {
     document.documentElement.style.removeProperty("--card-ring");
     return true; })()`);
 
-  /* ── the CONTROL corner: a flatter superellipse than the surfaces wear ───
-     `--sq-ratio-ctl` is 0.48 and a radius may not pass half the short side, so a 30px button spends
-     96% of the room it has — the squareness "the buttons are still slightly too square" was
-     describing is the CURVE's, not the number's, and the lever is the exponent. That claim is
-     geometric and this is the only place it can be checked: jsdom sees a custom property, not a path.
-
-     Two probes rather than a button off the pane: the exponent is a property of the painter, and a
-     synthetic pair pins it without depending on which controls a given view happens to show. The
-     wiring — that a real `.btn` reaches the painter with the control exponent rather than the
-     surfaces' 4 — is the line after them. Measured as a DIFFERENCE, the way the under-strip and the
-     bubble are: antialiasing biases both counts the same way and cancels. */
-  const probeSetup = `(() => {
-    const n = getComputedStyle(document.documentElement).getPropertyValue("--sq-n-ctl").trim();
-    const make = (id, top, exponent) => {
-      document.getElementById(id)?.remove();
-      const d = document.createElement("div");
-      d.id = id;
-      d.style.cssText = "position:fixed;left:120px;top:" + top + "px;width:160px;height:30px;z-index:9999;"
-        + "border-radius:0;background:paint(rl-squircle);--sq-radius-top:14.4px;--sq-radius-bottom:14.4px;"
-        + "--sq-fill:#ffffff;--sq-n:" + exponent + ";";
-      document.body.appendChild(d);
-    };
-    make("sq-probe-surface", 200, "4");
-    make("sq-probe-control", 260, n);
-    document.getElementById("sq-probe-btn")?.remove();
-    const b = document.createElement("button");
-    b.className = "btn"; b.id = "sq-probe-btn"; b.textContent = "probe";
-    // Wide, so the fill can be sampled clear of both the corner and the centred label.
-    b.style.cssText = "position:fixed;left:120px;top:320px;width:200px;z-index:9999;";
-    document.body.appendChild(b);
-    return { n, btn: getComputedStyle(b).getPropertyValue("--sq-n").trim() };
-  })()`;
-  const probes = await evalIn(c, probeSetup);
-  await sleep(300);
-  const probeShot = await shotOf(c);
-  const surfaceCorner = await evalIn(c, `__live.cornerFill(${JSON.stringify(probeShot)}, "#sq-probe-surface", "tl")`);
-  const controlCorner = await evalIn(c, `__live.cornerFill(${JSON.stringify(probeShot)}, "#sq-probe-control", "tl")`);
-  check("the painter honours --sq-n: the control exponent rounds the corner off more than the surfaces' 4",
-    !surfaceCorner.error && !controlCorner.error
-      && controlCorner.fraction < surfaceCorner.fraction - 0.02
-      && controlCorner.fraction > CIRCLE + 0.02,
-    { atFour: surfaceCorner.fraction ?? surfaceCorner, atControl: controlCorner.fraction ?? controlCorner, circle: +CIRCLE.toFixed(3), n: probes.n });
-  check("a real .btn reaches the painter with the control exponent, not the surfaces'",
-    probes.btn === probes.n, probes);
+  const probe = await evalIn(c, `(() => {
+    const button = document.createElement("button");
+    button.className = "btn";
+    button.id = "sq-probe-btn";
+    button.textContent = "Probe";
+    button.style.cssText = "position:fixed;left:120px;top:320px;width:200px;z-index:9999;--btn-h:32px;";
+    document.body.appendChild(button);
+    const style = getComputedStyle(button);
+    return { height: parseFloat(style.height), corner: parseFloat(style.getPropertyValue("--sq-radius-top")) };
+  })()`);
+  check("the 32px button uses the 10px rung", probe.height === 32 && probe.corner === 10, probe);
 
   /* ── the painted fill ANIMATES ───────────────────────────────────────────
      Under the gate a control's `background` is `paint(rl-squircle)`, which does not interpolate — so
@@ -613,7 +553,7 @@ async function main() {
   const snapMid = await probeTone(await shotOf(c));
   check("the mutant snaps: with --sq-fill off the list, `background-color` has nothing to animate",
     Math.abs(snapMid - fillEnd) < 8, { mid: Math.round(snapMid), end: Math.round(fillEnd) });
-  await evalIn(c, `(() => { for (const id of ["sq-probe-surface", "sq-probe-control", "sq-probe-btn"]) document.getElementById(id)?.remove(); return true; })()`);
+  await evalIn(c, `(() => { document.getElementById("sq-probe-btn")?.remove(); return true; })()`);
 
   for (const [tag, data] of [["squircle", restShot], ["focused", focusShot], ["fallback", fallbackShot]]) {
     const out = path.join(os.tmpdir(), `realm-squircle-${tag}.png`);

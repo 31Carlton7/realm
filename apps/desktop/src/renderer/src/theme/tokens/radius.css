@@ -1,0 +1,36 @@
+:root {
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+  --r-frame: 16px;
+
+  /* Fits for Chromium borders and backdrop clips. The painter uses the radius itself. */
+  --corner-sm: superellipse(0.94);
+  --corner-md: superellipse(0.95);
+  --corner-lg: superellipse(0.94);
+  --corner-xl: superellipse(0.94);
+  --corner-frame: superellipse(0.94);
+
+  /* Compatibility aliases for one release. */
+  --r-ctl: var(--r-sm);
+  --r-chip: var(--r-sm);
+  --r-row: var(--r-md);
+  --r-panel: var(--r-lg);
+  --r-float: var(--r-xl);
+  --r-squircle: var(--r-xl);
+  --r-squircle-msg: var(--r-xl);
+  --r-squircle-screen: var(--r-xl);
+  --r-squircle-card: var(--r-lg);
+}
+
+@theme inline {
+  --radius-sm: var(--r-xs);
+  --radius-chip: var(--r-sm);
+  --radius-control: var(--r-sm);
+  --radius-card: var(--r-lg);
+  --radius-window: var(--r-xl);
+  --radius-pill: var(--r-pill);
+}

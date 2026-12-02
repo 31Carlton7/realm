@@ -167,31 +167,17 @@ export const CURSOR_FORM_FOR_CSS: Readonly<Record<string, CursorFormName>> = {
   default: "default",
 };
 
-/**
- * The motion values, mirrored from `theme/tokens.css` because the page cannot read Realm's tokens —
- * an injected overlay lives in the site's stylesheet world, where `var(--dur-swap)` is nothing.
- * `styles.test.ts` asserts each of these still equals the token it is named after, so the mirror
- * cannot silently drift from the app it is imitating.
- */
+/** In-page marks cannot inherit renderer tokens. agent-cursor.test.ts checks these mirrors. */
 export const AGENT_MOTION = {
-  /** `--dur-press`: a control resolving inside the gesture that caused it. */
+  /** `--dur-press` */
   pressMs: 120,
-  /** `--dur-fast`: a fade with no gesture behind it — here, the dwell watchdog's exit. */
-  fastMs: 150,
-  /**
-   * `--dur-swap`: one thing replacing another.
-   *
-   * Deliberately NOT `--dur-move` ("something travelling across the pane"), because the mark does not
-   * travel. All three of `mouseMoved`/`mousePressed`/`mouseReleased` fire at the same point and the
-   * page receives one instantaneous arrival, so a drawn traversal would depict a journey that never
-   * happened — and a hover menu the drawn path crossed would not open, which is the drawing and the
-   * page visibly disagreeing. Naming it travel would have put that lie in the tokens instead of the
-   * pixels.
-   */
-  swapMs: 160,
-  /** `--dur-enter`: an item arriving in a view that is already on screen — the mark's first fade-in. */
-  enterMs: 180,
-  /** `--ease-out-strong`. */
+  /** `--dur-exit` */
+  fastMs: 140,
+  /** `--dur-pop`: the pointer swaps position at discrete mouse events. */
+  swapMs: 180,
+  /** `--dur-enter`: first fade-in. */
+  enterMs: 220,
+  /** `--ease-out`. */
   easeOutStrong: "cubic-bezier(0.23, 1, 0.32, 1)",
   /**
    * The controlled-screen frame's pulse rate.

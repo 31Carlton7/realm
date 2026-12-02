@@ -39,7 +39,7 @@
 .diff-file[data-open] + .diff-file { border-top: var(--hairline-w) solid var(--rl-hairline); }
 .diff-row { display: flex; align-items: center; gap: 6px; padding: 0 8px 0 4px; min-height: 30px; }
 .diff-row:hover { background: var(--rl-hover); }
-.diff-expand { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 6px; text-align: left; border-radius: var(--r-chip); }
+.diff-expand { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 6px; text-align: left; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
 /* The status letter is the row's only colour, and it is state: added green, deleted red, the rest gray. */
 .diff-status { flex: none; display: grid; place-items: center; width: 16px; font-family: var(--font-mono); font-size: 11px; color: var(--rl-text-faint); }
 .diff-status[data-status="added"], .diff-status[data-status="untracked"] { color: var(--rl-success); }
@@ -56,7 +56,7 @@
 /* A changed picture as pictures: the last commit's, an arrow, the one on disk. Whole, not cropped —
    the comparison is the point — on the well's ground, under the outline every picture wears. */
 .diff-thumbs { flex: none; display: flex; align-items: center; gap: 4px; padding: 2px 0; }
-.diff-thumb { display: block; width: 44px; height: 44px; object-fit: contain; border-radius: var(--r-chip); background: var(--inset);
+.diff-thumb { display: block; width: 44px; height: 44px; object-fit: contain; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--inset);
   outline: 1px solid var(--picture-outline); outline-offset: -1px; }
 .diff-thumb-arrow { flex: none; color: var(--rl-text-faint); }
 /* The lines of a document or a picture drawn as text, one click past opening it. */
@@ -74,7 +74,7 @@
 .diff-actions { flex: none; display: flex; gap: 4px; opacity: 0; }
 .diff-row:hover .diff-actions, .diff-row:focus-within .diff-actions { opacity: 1; }
 /* Quiet inline action: a text button, not a control with a box (§3 ghost tier). */
-.btn-quiet { --btn-h: 22px; height: var(--btn-h); padding: 0 7px; border-radius: calc(var(--btn-h) * var(--sq-ratio-ctl)); corner-shape: squircle; font-size: 12px; color: var(--rl-text-dim); background: transparent; }
+.btn-quiet { --btn-h: 22px; height: var(--btn-h); padding: 0 7px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: 12px; color: var(--rl-text-dim); background: transparent; }
 /* On a page the quiet button is a row's own action — Remove, Ask macOS, Restore — read beside a 14px
    label, so it takes the page's scale rather than a toolbar's. */
 .page .btn-quiet { --btn-h: 28px; padding: 0 10px; font-size: 13px; }
@@ -86,7 +86,7 @@
    12.5/1.65 mono, changed rows tinted with the token tints and marked by a 3px accent bar —
    solid green for adds, BUI's red 45° hatch for deletes — with the gutter numbers taking the
    row's colour. The text itself stays ink (BUI colours the row, not the words). */
-.diff-hunks { background: var(--surface); box-shadow: var(--shadow-hairline); border-radius: var(--r-panel); overflow: auto; }
+.diff-hunks { background: var(--surface); box-shadow: var(--shadow-hairline); border-radius: var(--r-panel); corner-shape: var(--corner-lg); overflow: auto; }
 .diff-hunk-head { padding: 3px 8px; font-family: var(--font-mono); font-size: 11px; color: var(--rl-text-faint); background: var(--inset); }
 .diff-line { position: relative; display: flex; align-items: baseline; font-family: var(--font-mono); font-size: 13px; line-height: 1.65; white-space: pre; }
 .diff-gutter { flex: none; width: 42px; padding-right: 8px; text-align: right; color: var(--rl-text-faint); font-size: 11px; user-select: none; }
@@ -112,7 +112,7 @@
 .diff-review {
   flex: none; display: flex; flex-direction: column; gap: 8px;
   margin: 0 12px 10px; padding: 14px 16px; max-height: 40%;
-  background: var(--rl-raised); border-radius: var(--r-squircle); corner-shape: squircle;
+  background: var(--rl-raised); border-radius: var(--r-squircle); corner-shape: var(--corner-xl);
 }
 .diff-review-head { flex: none; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--rl-text-dim); }
 /* 14px. The card's own title, on the label rung rather than the caption one it shared with the
@@ -124,7 +124,7 @@
 /* "Partial" as a chip on the title, not a sentence under it: it is a property of the review, and the
    header is where a reader looks to find out what they are about to read. */
 .diff-review-chip {
-  flex: none; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: var(--fw-label);
+  flex: none; padding: 1px 8px; border-radius: var(--r-pill); corner-shape: round; font-size: 11px; font-weight: var(--fw-label);
   background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange);
 }
 .diff-review-note { margin: 0; font-size: 12px; color: var(--rl-text-faint); }
@@ -137,7 +137,7 @@
    second time. Unlike .composer-input this textarea has no auto-resize behind it, so it keeps its
    scrollbar: at a fixed two rows that bar is the only sign the message runs on. */
 .diff-commit { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 6px 12px 12px; }
-.commit-card { display: flex; flex-direction: column; border-radius: var(--r-squircle); corner-shape: squircle;
+.commit-card { display: flex; flex-direction: column; border-radius: var(--r-squircle); corner-shape: var(--corner-xl);
   background: var(--surface); box-shadow: var(--shadow-card); }
 .commit-card:focus-within { box-shadow: var(--shadow-card-focus-edge), var(--shadow-card-lift); }
 .commit-message { border: none; outline: none; resize: none; background: transparent; color: var(--rl-text-bright);

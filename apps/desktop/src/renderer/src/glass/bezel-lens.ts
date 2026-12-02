@@ -16,7 +16,7 @@ export type BezelShape = {
   height: number;
   /** Its corner, in CSS px. */
   radius: number;
-  /** The corner's superellipse exponent: 2 is a circle, a control's chosen segment is `--sq-n-ctl`. A
+  /** The corner's superellipse exponent: 2 is a circle, fitted corners take their exponent from the box. A
    *  bend traced on a circle under a squircle's edge lifts off the rim at every corner. */
   n?: number;
   /** How far in from the rim the glass curves, in CSS px. */

@@ -3,12 +3,8 @@
 /* ── Motion (§6): the whole easing/duration table, applied app-wide ───────── */
 /* A leaf's item changing IS content entering, not the "pane focus switching" §6 keeps instant — the
    animation is keyed to item.id in PaneHost, so moving focus between panes never replays it. */
-.panel-body .pane-slot { animation: rl-settle var(--dur-fast) var(--ease-out-strong); }
-/* Not a session's: its slot carries the session's picture, which is the pane's ground, and a slot
-   faded from 0 shows the bare window for the switch's first frames. A session switch is a cut, on a
-   ground that never left. */
-.panel-body .pane-slot:has(> .session-pane) { animation: none; }
-@keyframes rl-settle { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.panel-body .pane-slot { animation: rl-settle var(--dur-fast) var(--ease-drawer); }
+@keyframes rl-settle { from { opacity: 0; transform: translateY(calc(4px * var(--travel))); } to { opacity: 1; transform: none; } }
 
 /* Menus open the way a Mac menu does: at once, whole, under the pointer. NSMenu has no entrance —
    it is a list of choices the person already asked for, and the 140ms scale-in it used to wear was
@@ -19,13 +15,22 @@
    frame between the paint and the attribute. `forwards` matters: without it a timer that lands a
    frame late flashes the surface back to full opacity on its way out. */
 .menu[data-closing] { animation: rl-fade-out var(--dur-press) var(--ease-fade) forwards; pointer-events: none; }
+/* Positioning supplies the origin on the trigger's edge. */
+.popover.enter { animation: rl-popover-in var(--dur-menu) var(--ease-out) both; }
+.popover.leave { animation: rl-fade-out var(--dur-menu-exit) var(--ease-fade) forwards; }
+@keyframes rl-popover-in {
+  from { opacity: 0; transform: translateY(calc(-4px * var(--travel))) scale(calc(1 - 0.02 * var(--travel))); }
+}
+
+@keyframes rl-fade-out { to { opacity: 0; } }
+
 /* Popovers are not menus. The model and icon pickers are panels with their own controls inside, and
    an NSPopover arrives as an object: it grows out of its anchor on a spring that starts from rest,
    and returns into it. Origin-aware — the component sets transform-origin to the corner the surface
    grew from. The exit plays the enter backwards on the press rung, so a popover never takes longer
    to leave than it took to arrive; enter and exit are one decision, which is why these two lists
    are the same list. */
-.model-picker, .icon-picker { animation: rl-menu-in var(--dur-pop) var(--spring-smooth); }
+.model-picker, .icon-picker { animation: rl-menu-in var(--dur-picker-legacy) var(--spring-smooth); }
 @keyframes rl-menu-in { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
 .model-picker[data-closing], .icon-picker[data-closing] {
   animation: rl-menu-out var(--dur-press) var(--ease-out-strong) forwards; pointer-events: none; }
@@ -68,40 +73,7 @@
    opaque, so with reduced motion — which removes the animation — what is left is the text. */
 .md-arrival { animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
 
-/* §6 "do NOT animate": the command palette is a 100×/day action (Raycast rule) — it appears and
-   disappears instantly, and neither it nor its scrim may grow an enter animation. Deliberately
-   stated rather than merely omitted, so the absence reads as a decision. */
-/*
- * The palette opens and closes.
- *
- * §6 used to put this on the do-NOT-animate list, and the reasoning was sound as far as it went:
- * ⌘K is a hundred-times-a-day action and nobody should wait on it. What that reasoning misses is
- * that the cost of an animation is its DURATION, not its existence — and 110ms in and 90ms out is
- * under the threshold at which a person reads a delay at all, while being exactly what makes the
- * palette read as arriving over the app rather than being teleported into it. Raycast, the rule's
- * own source, animates its palette for the same reason.
- *
- * The exit is softer and shorter than the enter, per §6's own rule for exits: 4px of drift rather
- * than 6, opacity only on the scale. `prefers-reduced-motion` kills both through the global rule.
- */
-/* --dur-pop, §6's rung for a popover unfolding out of its trigger, and a scale/travel big enough to
-   be SEEN. The first pass ran 100ms at 0.97 and 6px, which is a real animation that reads as the
-   palette simply appearing — under the threshold where the eye registers an arrival at all. The
-   budget was never the problem; the amplitude was. */
-.palette { animation: rl-palette-in var(--dur-pop) var(--ease-out-strong); transform-origin: 50% 0; }
-.palette-backdrop { animation: rl-fade-in var(--dur-pop) var(--ease-out-strong); }
-@keyframes rl-palette-in { from { opacity: 0; scale: 0.94; translate: 0 -14px; } to { opacity: 1; scale: 1; translate: 0 0; } }
-@keyframes rl-fade-in { from { opacity: 0; } to { opacity: 1; } }
-/* Closing. `pointer-events: none` because the palette outlives its own state for 90ms, and a click
-   aimed at what is behind it must not land on a dialog that is already gone as far as the app is
-   concerned. */
-.palette-backdrop[data-closing] { pointer-events: none; animation: rl-fade-out var(--dur-drag) var(--ease-out-strong) forwards; }
-.palette-backdrop[data-closing] .palette { animation: rl-palette-out var(--dur-drag) var(--ease-out-strong) forwards; }
-@keyframes rl-fade-out { to { opacity: 0; } }
-@keyframes rl-palette-out { to { opacity: 0; translate: 0 -4px; } }
-
-/* The overview is the opposite case to the palette above: an occasional, deliberate "show me
-   everything" that covers the window, so it enters on the sheet's own timings rather than snapping. */
+/* The spaces overview uses the sheet entrance over the whole window. */
 .spaces-overview { animation: rl-sheet-in var(--dur-slow) var(--ease-out-strong); }
 .spaces-backdrop { animation: rl-fade-in var(--dur-swap) var(--ease-out-strong); }
 
@@ -123,8 +95,7 @@
 .composer-dictate[aria-pressed="true"] .dictate-mic, .composer-dictate[aria-pressed="false"] .dictate-live {
   opacity: 0; transform: scale(.25); filter: blur(4px); }
 
-/* Hover fills (§6): 100ms `ease`, background (and the text colour riding along with it) only —
-   never `all`, never geometry.
+/* Hover fills (§6): animate the background and text colour.
    `--sq-fill` is the same declaration for the controls the worklet draws. Under `data-squircle` a
    painted control's `background` is `paint(rl-squircle)` — a value that does not interpolate — so
    `background-color` had nothing to animate and every one of those fills SNAPPED while its
@@ -137,7 +108,7 @@
 .delegation-row, .delegation-item, .rail-btn, .rail-nav-btn, .panel-crumb,
 .space-card, .palette-opt, .permission-option, .menu [role^="menuitem"],
 .question-option, .question-skip {
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, --sq-fill var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
 }
 /* Press (§6): the fill goes down the instant the button does, and nothing changes size.
    And it TRACKS the pointer, the way an NSButton does: drag off a held button and it lets go of the
@@ -151,7 +122,7 @@
    the press is a FILL one rung past hover, painted on the mouse-down frame, with the release fading
    back on the hover rung. An accent fill darkens instead of stepping the ladder. */
 .btn, .icon-btn, .ghost-chip, .composer-send, .permission-option, .tool-copy, .msg-action {
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, --sq-fill var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
 }
 .btn:is([data-pressed], :active:focus-visible):not(:disabled), .btn.danger:is([data-pressed], :active:focus-visible):not(:disabled), .ghost-chip:is([data-pressed], :active:focus-visible):not([data-static]) { --fill: var(--hover-2); }
 .btn.primary:is([data-pressed], :active:focus-visible):not(:disabled) { --fill: var(--rl-accent-press); }
@@ -167,29 +138,15 @@
    its own duration for the release. */
 :is(button, [role="button"], [role="tab"], [role="option"], [role^="menuitem"], [role="switch"], summary,
   .item-row, .tool-row, .tool-group-row, .delegation-row, .delegation-item,
-  .space-card, .question-option, .question-skip):is(:hover, :active, [data-press-tracking]) { transition-duration: 0s; }
+  .space-card, .question-option, .question-skip):is(:hover, :active, [data-press-tracking]) { transition-duration: var(--dur-instant); }
 /* …and a ROW that is chosen from a list changes instantly both ways. An NSMenu's highlight, a
    segmented control's selection, Spotlight's result row: none of them fade, in or out, because the
    highlight IS the current choice and a choice is never half-made. The fade-out above is for a
    button the pointer happens to pass; here the highlight follows the arrow keys as much as the
    pointer, and a trail behind it reads as a lag in the selection itself. */
-.palette-opt, .menu [role^="menuitem"], .mp-row, .mp-seg-opt, .seg-opt, .mention-row, .skill-picker-row { transition-duration: 0s; }
+.palette-opt, .menu [role^="menuitem"], .mp-row, .mp-seg-opt, .seg-opt, .mention-row, .skill-picker-row { transition-duration: var(--dur-instant); }
 
-/* The continuous corner, on every control that has one.
-   Declarative only: `corner-shape` landed in Chromium 139, so it changed nothing on Electron 37
-   (Chromium 138) and on Electron 45 (Chromium 156) every one of these draws the curve. The paint worklet is deliberately NOT extended here — it is per-element, and these
-   are hundreds of elements per window against the handful of singleton surfaces it draws now. The
-   radii above are what make the difference visible in the meantime. */
-.btn, .icon-btn, .ghost-chip, .composer-chip, .msg-action, .tool-copy,
-.item-row,
-.permission-option, .question-option, .question-skip, .palette-opt, .menu [role^="menuitem"],
-/* `.switch` is deliberately NOT here. A squircle is a corner treatment, and a pill has no corners —
-   applying one to `border-radius: 999px` clamps the superellipse to half the box and turns the
-   track into a lozenge, which is what made the control read as a bug rather than a switch. */
-.summary-row, .suggestion-title, .field input, .field select, .field textarea {
-  corner-shape: squircle;
-}
-.drop-zone { transition: opacity var(--dur-drag) linear; }
+.drop-zone { transition: opacity var(--dur-drag) var(--ease-linear); }
 
 /* §6 "do NOT animate: theme/mode switching". useTheme sets this for a beat around a palette rewrite;
    without it the surfaces carrying a hover transition would tween to the new theme while the rest of
@@ -201,11 +158,18 @@
      stopping motion on elements and silently letting every `::before`/`::after` keep its own. Eight
      rules were transitioning through it — the switch knob, the checkbox tick, both slider thumbs,
      the space strip's marker, and the two divider highlights — which is to say a reader on this
-     preference still got the throw, the tick and the slide. Naming the pseudo-elements is the whole
-     fix; nothing else about the rule changes. */
+     preference still got the throw, the tick and the slide. */
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  .popover.enter { animation: rl-fade-in var(--dur-menu) var(--ease-fade) both !important; }
+  .popover.leave { animation: rl-fade-out var(--dur-menu-exit) var(--ease-fade) forwards !important; }
+  .panel-body .pane-slot { animation: rl-fade-in var(--dur-fast) var(--ease-fade) !important; }
+  .toast:not([data-leaving]) { animation: rl-fade-in var(--dur-enter) var(--ease-fade) !important; }
+  .toast[data-leaving] { transition: opacity var(--dur-exit) var(--ease-fade) !important; }
   /* A frozen spinner reads as a hang (A-L5): hide it. .msg-working keeps its "Working…" text; the
      running tool row gets a static ellipsis in the status slot instead. */
   .spinner { display: none; }
   .tool-card[data-state="running"] .tool-status::after { content: "…"; }
 }
+
+/* Session slots keep their wallpaper visible from the first frame. */
+.panel-body .pane-slot:has(> .session-pane) { animation: none !important; }

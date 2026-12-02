@@ -1,12 +1,4 @@
-/** Switches on the superellipse corners the floating cards wear (styles.css's `:root[data-squircle]`
- *  block, drawn by public/squircle-paint.js).
- *
- *  The gate is set only once the worklet module has actually loaded, and that ordering is the whole
- *  point: `background: paint(rl-squircle)` with no registered painter resolves to nothing, so a card
- *  that opted in before the module arrived would render as an invisible box. Everything outside the
- *  gate is the fallback — `border-radius` plus `corner-shape: squircle`, which Electron 45's
- *  Chromium 156 draws as the same superellipse. */
-
+/** Enable painted fills only after the worklet has registered, so a failed load keeps CSS corners. */
 /** The CSS Painting API is not in lib.dom. Only the two calls this file makes are declared. */
 declare const CSS: {
   registerProperty(definition: PropertyDefinition): void;
@@ -26,9 +18,6 @@ const PAINT_INPUTS: readonly PropertyDefinition[] = [
   { name: "--sq-ring-open", syntax: "none | top", initialValue: "none", inherits: false },
   { name: "--sq-radius-top", syntax: "<length>", initialValue: "0px", inherits: false },
   { name: "--sq-radius-bottom", syntax: "<length>", initialValue: "0px", inherits: false },
-  /* The superellipse exponent. Its initial value is the signature 4, so every surface that says
-   * nothing keeps the corner it had; only the controls that opt down (`--sq-n-ctl`) change. */
-  { name: "--sq-n", syntax: "<number>", initialValue: "4", inherits: false },
   /* A tab seated on the prompter's card: which of its edges sits on the card, the card's corner radius,
    * and how far the card stands out past each side (squircle-paint.js, `clipOutsideCard`). */
   { name: "--sq-seat", syntax: "none | top | bottom", initialValue: "none", inherits: false },

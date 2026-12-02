@@ -45,7 +45,7 @@ function runsOnLabel(q: QueuedPrompt, now: SessionRun): string | null {
  *  prompter push the box being typed in halfway up the pane. */
 export const QUEUE_FOLD_AT = 3;
 /** How long a row that went out stays to fold away: `--dur-swap`, the rung `rl-queue-out` runs on. */
-const LEAVE_MS = 160;
+const LEAVE_MS = 180;
 /** The drag's own type, so the prompter's file and item drops (which read theirs) let it pass. */
 const DRAG_TYPE = "application/x-realm-queued";
 
