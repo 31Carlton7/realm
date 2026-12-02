@@ -1,6 +1,6 @@
-import { AGENT_META, artifactTypeOf, documentKindFor, type AgentKind, type LibraryBrowseEntry, type LibraryFileKind, type Space, type Teammate } from "@realm/contracts";
+import { AGENT_META, artifactTypeOf, documentKindFor, formatUploadSize, type AgentKind, type LibraryBrowseEntry, type LibraryFileKind, type Space, type Teammate } from "@realm/contracts";
 import { Icon, TeammateIcon } from "@realm/ui";
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { FileMark } from "../file-icon";
 import { fileDragProps, quickLookOnSpace } from "../file-actions";
 import { fileMenuItems, isMenuKey, removeOnDelete } from "../file-menu";
@@ -47,6 +47,19 @@ function Maker({ entry, teammate }: { entry: LibraryBrowseEntry; teammate?: Team
   );
 }
 
+function detailLabel(entry: LibraryBrowseEntry): string | null {
+  if (!entry.details) return null;
+  const { detail, size } = entry.details;
+  if (!detail) return formatUploadSize(size);
+  if (detail.kind === "pixels") return `${detail.width} × ${detail.height}`;
+  if (detail.kind === "duration") {
+    const minutes = Math.floor(detail.seconds / 60);
+    return minutes > 0 ? `${minutes} min ${String(detail.seconds % 60).padStart(2, "0")} s` : `${detail.seconds} s`;
+  }
+  const unit = detail.count === 1 ? detail.kind.slice(0, -1) : detail.kind;
+  return `${detail.count.toLocaleString()} ${unit}`;
+}
+
 function GuidePreview({ entry, seen }: { entry: LibraryBrowseEntry; seen: boolean }) {
   const head = useCardPreview(entry.path, "text", seen, entry.ts);
   const question = useMemo(() => {
@@ -56,15 +69,24 @@ function GuidePreview({ entry, seen }: { entry: LibraryBrowseEntry; seen: boolea
     template.innerHTML = head.text;
     const first = template.content.querySelector(".rg-quiz .rg-question");
     const prompt = first?.querySelector("p")?.textContent?.trim();
-    if (!first || !prompt) return null;
+    if (!first || !prompt) {
+      const front = template.content.querySelector(".rg-flashcards .rg-card .rg-front")?.textContent?.trim();
+      return front ? { prompt: front, answers: [] } : null;
+    }
     const answers = Array.from(first.querySelectorAll(".rg-options > li"), (choice) => choice.textContent?.trim() ?? "");
     return { prompt, answers: answers.filter(Boolean).slice(0, 3) };
   }, [head]);
-  return question ? (
-    <div className="pv pv-guide" aria-hidden="true">
-      <div className="q"><b>{question.prompt}</b>{question.answers.map((answer, index) => <span key={index}>{answer}</span>)}</div>
+  const progress = entry.details?.progress;
+  const percent = progress == null ? null : Math.round(progress * 100);
+  return (
+    <div className={question ? "pv pv-guide" : "pv pv-mark pv-guide"}>
+      {question ? (
+        <div className="q" aria-hidden="true"><b>{question.prompt}</b>{question.answers.map((answer, index) => <span key={index}>{answer}</span>)}</div>
+      ) : <Icon name="cap" size={20} />}
+      {percent !== null && <div className="bar" role="progressbar" aria-label="Study guide score" aria-valuenow={percent}
+        style={{ "--p": `${percent}%` } as CSSProperties} />}
     </div>
-  ) : <div className="pv pv-mark pv-guide" aria-hidden="true"><Icon name="cap" size={20} /></div>;
+  );
 }
 
 function Preview({ entry, thumb, sheet }: { entry: LibraryBrowseEntry; thumb: string | null; sheet: boolean }) {
@@ -108,8 +130,16 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
   const thumb = useThumbnail(isPicture ? entry.path : null, grid ? "card" : "tile", seen);
   const kind = LIBRARY_KINDS[entry.fileKind];
   const sheet = documentKindFor(entry.path) === "sheet";
-  const label = sheet ? "Spreadsheet" : entry.fileKind === "image" || entry.fileKind === "other"
-    ? entry.ext.toUpperCase() || kind.singular : kind.singular;
+  const label = sheet ? "Spreadsheet" : entry.ext === "md" || entry.ext === "markdown" ? "Markdown"
+    : entry.fileKind === "image" || entry.fileKind === "other" ? (entry.ext === "jpg" ? "JPEG" : entry.ext.toUpperCase()) || kind.singular : kind.singular;
+  const detail = detailLabel(entry);
+  const typeAndDetail = detail ? `${label} · ${detail}` : label;
+  const metadata = entry.sessionTitle ? `${typeAndDetail} · from ${entry.sessionTitle}` : typeAndDetail;
+  const metadataText = <>{typeAndDetail}{entry.sessionTitle && <> · <span className="from">from {entry.sessionTitle}</span></>}</>;
+  const video = entry.details?.detail;
+  const duration = video?.kind === "duration"
+    ? `${Math.floor(video.seconds / 60)}:${String(video.seconds % 60).padStart(2, "0")}` : null;
+  const unread = entry.isNew && <span className="nd" title="New" />;
   const provenance = entry.kind === "added" ? "Added by you"
     : `${entry.kind === "upload" ? "Attached to" : "Made in"} ${entry.sessionTitle || "a session"}`;
   const at = new Date(entry.ts);
@@ -134,23 +164,26 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
   return (
     <div ref={root} role="listitem" data-entry={entry.id} className={grid ? "gi" : wide ? "li wide" : "li"}
       onContextMenu={(event) => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }); }}>
-      <button type="button" className="library-open" title={entry.path} aria-label={`${entry.name}, ${provenance}`}
+      <button type="button" className="library-open" title={entry.path} aria-label={`${entry.name}, ${provenance}${entry.isNew ? ", new" : ""}`}
         onClick={onOpen} onKeyDown={onKeyDown} {...fileDragProps(entry.path)} />
       {grid ? (
         <>
           <div className="th">
             {isGuide ? <GuidePreview entry={entry} seen={seen} /> : <Preview entry={entry} thumb={thumb} sheet={sheet} />}
+            {duration && <span className="dur">{duration}</span>}
+            {unread}
             {space && <LibrarySpaceTile space={space} thumb />}
             {moreButton}
           </div>
           <div className="tx">
             <span className="nm">{entry.name}</span>
-            <span className="meta"><Icon name={kind.icon} size={12} />{label}</span>
+            <span className="meta" title={metadata}><Icon name={kind.icon} size={12} /><span className="detail-text">{metadataText}</span></span>
             <div className="ft-line">{maker}{date}</div>
           </div>
         </>
       ) : (
         <>
+          {unread}
           {thumb ? (
             <span className="ft thumb" style={{ backgroundImage: `url("${thumb}")` }}>
               {entry.fileKind === "video" && <span className="play"><Icon name="play" size={12} /></span>}
@@ -161,7 +194,7 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
             </span>
           )}
           <div className="txt"><span className="nm">{entry.name}</span>
-            <span className="meta" title={provenance}>{label}{entry.sessionTitle && <> · <span className="from">from {entry.sessionTitle}</span></>}</span>
+            <span className="meta" title={metadata}>{metadataText}</span>
           </div>
           {wide && <span className="spc">{space && <><LibrarySpaceTile space={space} /><span className="t">{space.name}</span></>}</span>}
           {maker}{date}

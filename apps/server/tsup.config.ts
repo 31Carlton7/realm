@@ -7,7 +7,7 @@ export const appVersion = (JSON.parse(readFileSync(new URL("../desktop/package.j
 
 export default defineConfig({
   entry: ["src/main.ts", "src/realm.ts"], format: ["esm"], target: "node22", platform: "node",
-  outDir: "dist", clean: true, sourcemap: true, external: ["node-pty", "@anthropic-ai/claude-agent-sdk", "@modelcontextprotocol/sdk"], noExternal: ["@realm/contracts", "@realm/adapters", "@realm/remote", "@realm/view", "@xterm/headless", "uqr"],
+  outDir: "dist", clean: true, sourcemap: true, external: ["node-pty", "@anthropic-ai/claude-agent-sdk", "@modelcontextprotocol/sdk"], noExternal: ["@realm/contracts", "@realm/adapters", "@realm/remote", "@realm/view", "@xterm/headless", "uqr", "papaparse", "parse5"],
   // node:sqlite has no unprefixed alias; keep the node: protocol on builtin imports.
   removeNodeProtocol: false,
   define: { __REALM_VERSION__: JSON.stringify(appVersion) },

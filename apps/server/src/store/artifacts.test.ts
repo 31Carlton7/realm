@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { mkdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import { artifactsFromEvent, sessionEvent } from "@realm/contracts";
+import { artifactsFromEvent, LibraryBrowseResultSchema, progressSidecarPath, recordGuideAttempt, emptyGuideProgress, sessionEvent } from "@realm/contracts";
 import { openDatabase } from "../db/database";
 import { ProfilesStore } from "./profiles";
 import { SpacesStore } from "./spaces";
@@ -9,23 +10,26 @@ import { SessionsStore, SessionEventsStore } from "./sessions";
 import { EnvironmentsStore } from "./environments";
 import { SettingsStore } from "./settings";
 import { ArtifactsStore, ARTIFACTS_BACKFILL_KEY } from "./artifacts";
+import { LibraryFileDetailsIndex } from "./library-file-details";
+import { LibraryFilesStore } from "./library-files";
 import { deflateEveryPayload } from "./event-payload.test-fakes";
 
-function fresh() {
+function fresh(withDetails = false) {
   const home = tempDir("realm-");
   const db = openDatabase(join(home, "realm.db"));
   const settings = new SettingsStore(db);
   const p = new ProfilesStore(db).create({ name: "W", icon: "x", color: "#000" });
   const space = new SpacesStore(db, home).create({ profileId: p.id, name: "S", icon: "f" });
   const env = new EnvironmentsStore(db).ensurePrimary(space.id);
-  const artifacts = new ArtifactsStore(db, settings);
+  const details = withDetails ? new LibraryFileDetailsIndex(db, () => {}) : undefined;
+  const artifacts = new ArtifactsStore(db, settings, details);
   const sessions = new SessionsStore(db);
   const events = new SessionEventsStore(db, artifacts);
   const session = sessions.create({
     spaceId: space.id, projectId: null, agentKind: "fake", model: null, effort: null,
     permissionMode: "default", environmentId: env.id, title: "New session",
   });
-  return { db, home, space, session, sessions, events, artifacts, settings, profile: p, env };
+  return { db, home, space, session, sessions, events, artifacts, details, settings, profile: p, env };
 }
 
 const write = (path: string) => sessionEvent("tool_call", { toolUseId: `t${path}`, name: "Write", input: { file_path: path }, parentToolUseId: null });
@@ -337,5 +341,115 @@ describe("Library browse", () => {
     expect(artifacts.browse({ ...query, profileId: other.id }).total).toBe(0);
     expect(artifacts.star({ profileId: profile.id, path, starred: false })).toBe(false);
     expect(artifacts.browse(query).total).toBe(0);
+  });
+});
+
+describe("indexed Library details", () => {
+  it("lists cached details without waiting for disk and reindexes on either size or mtime", async () => {
+    const { db, home, events, session, artifacts, profile, details } = fresh(true);
+    const path = join(home, "results.csv");
+    const query = { profileId: profile.id };
+    const browse = () => LibraryBrowseResultSchema.parse(artifacts.browse(query)).entries.find((entry) => entry.path === path)?.details;
+    const epoch = 1_780_000_000;
+    try {
+      writeFileSync(path, 'label,score\n"two\nlines",2\n');
+      utimesSync(path, epoch, epoch);
+      events.append(session.id, write(path));
+      expect(browse()).toBeNull();
+      await details!.idle();
+      const size = statSync(path).size;
+      expect(browse()).toEqual({ size, detail: { kind: "rows", count: 2 }, progress: null });
+
+      writeFileSync(path, "another item, all one line");
+      expect(statSync(path).size).toBe(size);
+      utimesSync(path, epoch, epoch);
+      details!.scan(profile.id);
+      await details!.idle();
+      expect(browse()?.detail).toEqual({ kind: "rows", count: 2 });
+
+      utimesSync(path, epoch + 1, epoch + 1);
+      details!.scan(profile.id);
+      await details!.idle();
+      expect(browse()?.detail).toEqual({ kind: "rows", count: 1 });
+
+      writeFileSync(path, "a,1\nb,2\nc,3");
+      utimesSync(path, epoch + 1, epoch + 1);
+      details!.scan(profile.id);
+      await details!.idle();
+      expect(browse()).toEqual({ size: 11, detail: { kind: "rows", count: 3 }, progress: null });
+
+      const files = new LibraryFilesStore(db, home, (file) => details!.enqueue(file));
+      const markdown = join(home, "notes.md");
+      writeFileSync(markdown, "# Notes");
+      await files.add({ profileId: profile.id, paths: [markdown] });
+      expect(artifacts.browse({ ...query, filter: { by: "you" } }).entries[0]?.details?.size).toBe(7);
+      await details!.idle();
+      expect(artifacts.browse({ ...query, filter: { by: "you" } }).entries[0]?.details)
+        .toEqual({ size: 7, detail: null, progress: null });
+    } finally {
+      await details!.close();
+      db.close();
+    }
+  });
+
+  it("reads the guide's actual markup and weights the latest quiz attempt per topic", async () => {
+    const { db, home, events, session, artifacts, profile, details } = fresh(true);
+    const folder = join(home, "guides");
+    mkdirSync(folder);
+    const guide = join(folder, "networking.html");
+    const cards = join(folder, "review.html");
+    const browse = () => artifacts.browse({ profileId: profile.id }).entries.find((entry) => entry.path === guide)?.details;
+    try {
+      writeFileSync(guide, `<script>const dummy = '<div class="rg-question">';</script>
+        <div class="rg-question"></div><section class="rg-quiz">
+        <div class="sample rg-question"></div><div class='rg-question'></div></section>`);
+      writeFileSync(cards, '<section class="rg-flashcards"><div class="rg-card"></div></section>');
+      events.append(session.id, write(guide));
+      events.append(session.id, write(cards));
+      await details!.idle();
+      expect(browse()).toMatchObject({ detail: { kind: "questions", count: 2 }, progress: null });
+      expect(artifacts.browse({ profileId: profile.id }).entries.find((entry) => entry.path === cards)?.details?.detail)
+        .toEqual({ kind: "cards", count: 1 });
+
+      let progress = recordGuideAttempt(emptyGuideProgress(), "keys", { at: 1, correct: 4, total: 4 });
+      progress = recordGuideAttempt(progress, "keys", { at: 2, correct: 1, total: 4 });
+      progress = recordGuideAttempt(progress, "limits", { at: 3, correct: 2, total: 2 });
+      writeFileSync(progressSidecarPath(guide), JSON.stringify(progress));
+      details!.enqueue(guide);
+      await details!.idle();
+      expect(browse()?.progress).toBe(0.5);
+    } finally {
+      await details!.close();
+      db.close();
+    }
+  });
+
+  it("marks additions and disk edits since the prior visit across filters, scoped to the profile", async () => {
+    const { db, home, events, session, artifacts, profile, details } = fresh(true);
+    const other = new ProfilesStore(db).create({ name: "Other", icon: "x", color: "#000" });
+    const before = 1_780_000_000_000;
+    const paths = ["old.md", "edited.md", "added.md"].map((name) => join(home, name));
+    try {
+      for (const [i, path] of paths.entries()) {
+        writeFileSync(path, "file");
+        const modified = (before / 1000) + (i === 1 ? 2 : -2);
+        utimesSync(path, modified, modified);
+        events.append(session.id, { ...write(path), ts: before + (i === 2 ? 1 : -1) });
+      }
+      await details!.idle();
+
+      expect(artifacts.open(profile.id, before)).toBeNull();
+      const seenSince = artifacts.open(profile.id, before + 3_000);
+      expect(seenSince).toBe(before);
+      const unread = (cutoff: number | null, query = "") => artifacts.browse({ profileId: profile.id, seenSince: cutoff, query })
+        .entries.filter((entry) => entry.isNew).map((entry) => entry.name);
+      expect(unread(seenSince)).toEqual(["added.md", "edited.md"]);
+      expect(unread(seenSince, "edited")).toEqual(["edited.md"]);
+      expect(unread(artifacts.open(profile.id, before + 4_000))).toEqual([]);
+      expect(artifacts.open(other.id, before + 4_000)).toBeNull();
+    } finally {
+      await details!.close();
+      db.close();
+    }
   });
 });

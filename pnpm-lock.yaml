@@ -273,6 +273,12 @@ importers:
       node-pty:
         specifier: 1.2.0-beta.15
         version: 1.2.0-beta.15
+      papaparse:
+        specifier: ^5.7.0
+        version: 5.7.0
+      parse5:
+        specifier: ^7.3.0
+        version: 7.3.0
       pdfjs-dist:
         specifier: ^6.5.438
         version: 6.5.438
@@ -295,6 +301,9 @@ importers:
       '@realm/test-utils':
         specifier: workspace:*
         version: link:../../packages/test-utils
+      '@types/papaparse':
+        specifier: ^5.5.2
+        version: 5.5.2
       '@types/ws':
         specifier: ^8.5.12
         version: 8.18.1

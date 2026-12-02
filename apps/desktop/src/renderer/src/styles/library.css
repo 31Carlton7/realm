@@ -617,7 +617,7 @@
 .library-items .li .nm { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .library-items .li .meta, .library-items .gi .meta { display: flex; align-items: center; gap: 5px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; }
 .library-items .li .meta { display: block; text-overflow: ellipsis; }
-.library-items .li .meta .from, .library-items .gi .meta .from { overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); }
+.library-items .li .meta .from, .library-items .gi .meta .detail-text { overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); }
 .library-items .li .meta svg, .library-items .gi .meta svg { color: var(--ink-3); flex: none; }
 .library-items .li .acts { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: grid; gap: 2px; opacity: 0; z-index: var(--z-local-control); }
 .library-items .li:hover { background: var(--fill-2); }
@@ -652,6 +652,12 @@
 .library-items .pv-pdf .sheet i { background: #e3e4e6; }
 .library-items .pv-pdf .sheet .fig { height: 26%; border-radius: var(--library-preview-detail-radius); background: linear-gradient(135deg, #e9e5ff, #dfeefe); margin: 3px 0; }
 .library-items .pv .play { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: var(--r-pill); display: grid; place-items: center; color: var(--on-media); background: color-mix(in srgb, var(--library-paper-ink) 32%, transparent); backdrop-filter: blur(12px) saturate(1.4); box-shadow: var(--shadow-library-play); }
+.library-items .nd { width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--accent); flex: none; }
+.library-items .li > .nd { position: absolute; left: 3px; top: 50%; margin-top: -4px; width: 6px; height: 6px; }
+.library-items .gi .th > .nd { position: absolute; left: 8px; top: 8px; z-index: var(--z-local-control); box-shadow: 0 0 0 2px var(--canvas); }
+.library-items .th > .dur { position: absolute; right: 8px; bottom: 8px; height: 18px; padding: 0 6px; display: grid; place-items: center; font: 500 11px/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--on-media); background: rgb(0 0 0 / 0.5); backdrop-filter: blur(8px); border-radius: var(--r-pill); }
+.library-items .pv-guide .bar { position: absolute; left: 12%; right: 12%; bottom: 12%; height: 4px; border-radius: 2px; background: var(--fill-3); }
+.library-items .pv-guide .bar::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--p); border-radius: 2px; background: var(--accent); }
 .library-items .pv-guide { background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 22%, transparent), color-mix(in srgb, var(--accent) 6%, transparent)); }
 .library-items .pv-guide .q { position: absolute; left: 12%; right: 12%; top: 14%; display: flex; flex-direction: column; gap: 5px; }
 .library-items .pv-guide .q b {

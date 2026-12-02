@@ -554,6 +554,7 @@ export const Methods = {
     params: LibraryQuerySchema,
     result: z.object({ entries: z.array(LibraryEntrySchema), total: z.number() }),
   },
+  "library.open": { params: z.object({ profileId: IdSchema }), result: z.object({ seenSince: z.number().nullable() }) },
   "library.browse": { params: LibraryBrowseSchema, result: LibraryBrowseResultSchema },
   "library.star": { params: LibraryStarSchema, result: z.object({ starred: z.boolean() }) },
   /** Every turn saved in a profile's sessions, the newest saved first: the Library's Saved section.
@@ -2510,6 +2511,7 @@ export const Events = {
   "memory.changed":   z.object({ spaceId: IdSchema }),
   /** A memory file was written, made or deleted through the library — one outside Realm included, which
    *  no space's `memory.changed` covers. Clients showing the library re-read it. */
+  "library.details.changed": z.object({}),
   "memory.library.changed": z.object({}),
   /** Realm itself changed a working tree (stage, unstage, commit, push). Carries the cwd the write
    *  went through; clients refresh every diff they hold, because two panes on the same repository may

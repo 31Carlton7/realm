@@ -38,7 +38,7 @@ const LIBRARY_TABS: readonly { id: LibraryTab; label: string; icon: string }[] =
  *
  * The tab is the store's, per space, because Profile settings ▸ Memory lands the page on Memory.
  */
-export function LibraryPage({ item }: PaneProps) {
+export function LibraryPage({ item, visible }: PaneProps) {
   const spaceId = item.spaceId;
   const space = useApp((s) => s.spaces.find((x) => x.id === spaceId));
   /* Files and Memory span every space of the profile, so the head names the profile; Skills is a
@@ -133,7 +133,7 @@ export function LibraryPage({ item }: PaneProps) {
       ) : shown === "memory" ? (
         <MemoryLibrary spaceId={spaceId} rail={rail} source={memorySource} onSource={setMemorySource} />
       ) : takesFiles ? (
-        <LibraryFiles ref={files} spaceId={spaceId} onTab={pick} />
+        <LibraryFiles ref={files} spaceId={spaceId} visible={visible} onTab={pick} />
       ) : (
         <div className="page-body">
           <PageRail label="Library" title="Library">{rail}</PageRail>

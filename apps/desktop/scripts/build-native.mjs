@@ -38,6 +38,7 @@ export const HELPERS = [
   ["MeetingWatch.swift", "meetingwatch", "13.0"],
   ["RealmKeys.swift", "realmkeys", "13.0"],
   ["DiskUsage.swift", "diskusage", "13.0"],
+  ["VideoMetadata.swift", "videometadata", "13.0"],
 ];
 
 /** The quick chat panel's material (main/panel-material.ts): a Node-API module, not a helper process,

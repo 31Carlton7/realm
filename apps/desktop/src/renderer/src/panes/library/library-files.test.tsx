@@ -126,8 +126,8 @@ describe("the Library's file browser", () => {
     fireEvent.click(screen.getByRole("button", { name: "More for report.md" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Star" }));
     fireEvent.click(await screen.findByRole("button", { name: "Starred 1" }));
-    await waitFor(() => expect(screen.queryByText("a.md")).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "More for report.md" }));
+    fireEvent.click(await screen.findByRole("button", { name: "More for report.md" }));
+    expect(screen.queryByText("a.md")).toBeNull();
     fireEvent.click(await screen.findByRole("menuitem", { name: "Unstar" }));
     await screen.findByRole("button", { name: "Starred 0" });
     expect(screen.queryByText("report.md")).toBeNull();

@@ -988,6 +988,10 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const total = collapse(scoped).length;
       return { entries: after.slice(0, q.limit ?? LIBRARY_PAGE_SIZE), total };
     },
+    openLibrary: async (profileId) => {
+      calls.push(`openLibrary:${profileId}`);
+      return { seenSince: null };
+    },
     browseLibrary: async (q) => {
       calls.push(`browseLibrary:${q.profileId}:${libraryFilterKey(q.filter ?? { by: "recents" })}:${q.sort ?? "modified"}:${q.query ?? ""}`);
       await wait("browseLibrary");

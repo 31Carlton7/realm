@@ -126,13 +126,28 @@ export const LibraryBrowseSchema = z.object({
   sort: z.enum(LIBRARY_SORTS).default("modified"),
   limit: z.number().int().positive().max(LIBRARY_QUERY_MAX).default(LIBRARY_PAGE_SIZE),
   before: libraryCursor.nullable().default(null),
+  seenSince: z.number().int().nonnegative().nullish(),
 });
 export type LibraryBrowse = z.input<typeof LibraryBrowseSchema>;
+
+const libraryFileDetails = z.object({
+  size: z.number().nonnegative(),
+  detail: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("pages"), count: z.number().int().positive() }),
+    z.object({ kind: z.literal("pixels"), width: z.number().int().positive(), height: z.number().int().positive() }),
+    z.object({ kind: z.literal("duration"), seconds: z.number().int().nonnegative() }),
+    z.object({ kind: z.enum(["rows", "questions", "cards"]), count: z.number().int().nonnegative() }),
+  ]).nullable(),
+  progress: z.number().min(0).max(1).nullable(),
+});
+export type LibraryFileDetails = z.infer<typeof libraryFileDetails>;
 
 export const LibraryBrowseEntrySchema = LibraryEntrySchema.extend({
   fileKind: z.enum(LIBRARY_FILE_KINDS),
   starred: z.boolean(),
   day: z.string(),
+  details: libraryFileDetails.nullish(),
+  isNew: z.boolean().optional(),
 });
 export type LibraryBrowseEntry = z.infer<typeof LibraryBrowseEntrySchema>;
 

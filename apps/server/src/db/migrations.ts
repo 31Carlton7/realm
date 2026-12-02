@@ -1384,4 +1384,17 @@ export const migrations: string[] = [
     path TEXT NOT NULL,
     PRIMARY KEY(profile_id, path));
   `,
+  `
+  CREATE TABLE IF NOT EXISTS library_file_details (
+    path TEXT PRIMARY KEY,
+    size INTEGER NOT NULL,
+    mtime REAL NOT NULL,
+    detail TEXT,
+    progress REAL,
+    progress_mtime REAL,
+    progress_size INTEGER);
+  CREATE TABLE IF NOT EXISTS library_visits (
+    profile_id TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+    seen_at INTEGER NOT NULL);
+  `,
 ];

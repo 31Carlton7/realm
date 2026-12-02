@@ -219,6 +219,7 @@ export type Api = TeammatesApi & {
   /** `library.artifacts` — one keyset page of the file index, plus the unfiltered count for the
    *  scope. Read off the index, never folded out of transcripts (packages/contracts/src/library.ts). */
   libraryArtifacts(query: LibraryQuery): Promise<{ entries: LibraryEntry[]; total: number }>;
+  openLibrary(profileId: string): Promise<{ seenSince: number | null }>;
   browseLibrary(query: LibraryBrowse): Promise<LibraryBrowseResult>;
   starLibraryFile(input: LibraryStarInput): Promise<{ starred: boolean }>;
   /** `library.add` — copy files into a profile's Library by path (the picker's, a drop's). */
@@ -2089,6 +2090,7 @@ export type AppState = TeammatesSlice & {
   /** One page of the Library's file index. Not cached in the store: the page owns its own cursor,
    *  filter and query, and those belong to one component's scroll position rather than to the app. */
   libraryArtifacts(query: LibraryQuery): Promise<{ entries: LibraryEntry[]; total: number }>;
+  openLibrary(profileId: string): Promise<{ seenSince: number | null }>;
   browseLibrary(query: LibraryBrowse): Promise<LibraryBrowseResult>;
   starLibraryFile(input: LibraryStarInput): Promise<{ starred: boolean }>;
   /** Add files to a profile's Library by path — the picker's, a drop's — and say what happened, as
@@ -5488,6 +5490,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
          open in at most one pane. A store slice would have to hold a cursor, a filter and a query
          that belong to a single component's scroll position. */
       libraryArtifacts: (q) => api.libraryArtifacts(q),
+      openLibrary: (profileId) => api.openLibrary(profileId),
       browseLibrary: (query) => api.browseLibrary(query),
       async starLibraryFile(input) {
         const star = await api.starLibraryFile(input);

@@ -62,7 +62,8 @@ function walkGrid(event: KeyboardEvent<HTMLElement>) {
 
 export type LibraryFilesHandle = { drop(files: File[]): void };
 
-export function LibraryFiles({ spaceId, onTab, ref }: { spaceId: string; onTab: (tab: LibraryTab) => void; ref?: Ref<LibraryFilesHandle> }) {
+export function LibraryFiles({ spaceId, visible, onTab, ref }: { spaceId: string; visible: boolean; onTab: (tab: LibraryTab) => void; ref?: Ref<LibraryFilesHandle> }) {
+  const openLibrary = useApp((s) => s.openLibrary);
   const browseLibrary = useApp((s) => s.browseLibrary);
   const starLibraryFile = useApp((s) => s.starLibraryFile);
   const allSpaces = useApp((s) => s.spaces);
@@ -111,9 +112,15 @@ export function LibraryFiles({ spaceId, onTab, ref }: { spaceId: string; onTab: 
   useDissolve(scroller);
   useDissolve(sidebar);
 
+  const visit = useRef<{ profileId: string; opened: ReturnType<typeof openLibrary> } | null>(null);
   const previousParams = useRef(params);
   useEffect(() => {
+    if (!visible) { visit.current = null; return; }
     if (!params) return;
+    if (visit.current?.profileId !== params.profileId) {
+      visit.current = { profileId: params.profileId, opened: openLibrary(params.profileId) };
+    }
+    const opened = visit.current.opened;
     const same = previousParams.current === params;
     const limit = same ? Math.min(LIBRARY_QUERY_MAX, Math.max(LIBRARY_PAGE_SIZE, showing.current)) : LIBRARY_PAGE_SIZE;
     if (!same) scroller.current?.scrollTo?.(0, 0);
@@ -122,7 +129,9 @@ export function LibraryFiles({ spaceId, onTab, ref }: { spaceId: string; onTab: 
     setLoading(true);
     run(async () => {
       try {
-        const first = await browseLibrary({ ...params, limit });
+        const { seenSince } = await opened;
+        if (activeRequest.current !== request) return;
+        const first = await browseLibrary({ ...params, seenSince, limit });
         if (activeRequest.current === request) setBrowse({ params, page: first });
       } catch (error) {
         if (activeRequest.current === request) setBrowse({ params, page: EMPTY });
@@ -132,22 +141,23 @@ export function LibraryFiles({ spaceId, onTab, ref }: { spaceId: string; onTab: 
       }
     });
     return () => { activeRequest.current++; };
-  }, [params, revision, browseLibrary, run]);
+  }, [params, revision, visible, openLibrary, browseLibrary, run]);
 
   const more = useCallback(() => {
-    if (!params || !next || loading) return;
+    if (!visible || !params || !next || loading) return;
     const request = ++activeRequest.current;
     setLoading(true);
     run(async () => {
       try {
-        const following = await browseLibrary({ ...params, before: next });
+        const { seenSince } = (await visit.current?.opened) ?? { seenSince: null };
+        const following = await browseLibrary({ ...params, seenSince, before: next });
         if (activeRequest.current !== request) return;
         setBrowse((prior) => prior && { params, page: { ...following, entries: [...prior.page.entries, ...following.entries] } });
       } finally {
         if (activeRequest.current === request) setLoading(false);
       }
     });
-  }, [browseLibrary, loading, next, params, run]);
+  }, [browseLibrary, loading, next, params, run, visible]);
 
   useEffect(() => {
     if (!next || !sentinel.current) return;

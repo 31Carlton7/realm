@@ -13,6 +13,7 @@ import { IconGenerationService } from "./icons/service";
 import { ProjectsStore } from "./store/projects";
 import { ItemsStore } from "./store/items";
 import { SettingsStore } from "./store/settings";
+import { LibraryFileDetailsIndex } from "./store/library-file-details";
 import { ArtifactsStore } from "./store/artifacts";
 import { PayloadCompactor } from "./store/payload-compaction";
 import { EventRetention, agentsNeedTheServer } from "./store/event-retention";
@@ -1081,6 +1082,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     db, rpc, spaces, items, environments, documents: new DocumentsStore(db), preview,
     // Late-bound like `preview`: the index is built further down, and is asked only once a pane reads.
     recorded: (abs) => artifacts.records(abs),
+    guideProgressChanged: (abs) => { if (artifacts.records(abs)) libraryDetails.enqueue(abs); },
   });
   // W2: the one slice of the spaces/profiles world the scoped services (skills, MCP, memory) may see.
   // A seam rather than the store so each service declares exactly the questions it asks.
@@ -1387,8 +1389,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     },
   });
   hubElicit = createHubElicitation({ broker: browserBroker, serverName: (id) => mcpServersStore.get(id)?.name ?? null });
-  const artifacts = new ArtifactsStore(db, settings);
-  const libraryFiles = new LibraryFilesStore(db, opts.home);
+  const libraryDetails = new LibraryFileDetailsIndex(db, () => rpc.broadcast("library.details.changed", {}), process.env.REALM_VIDEO_METADATA_BIN);
+  const artifacts = new ArtifactsStore(db, settings, libraryDetails);
+  const libraryFiles = new LibraryFilesStore(db, opts.home, (path) => libraryDetails.enqueue(path));
   const sessionEvents = new SessionEventsStore(db, artifacts);
   // Hoisted: `defaultAdapters()` builds live adapter instances, and failover must check membership
   // against the SAME registry the session service starts agents from — two registries would let a
@@ -2216,6 +2219,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // Again, for a probe that was already past `stopProbing` and still resolving its CLI then, and
     // spawned while the steps above ran.
     endProbes();
+    await libraryDetails.close();
     db.close();
   };
 

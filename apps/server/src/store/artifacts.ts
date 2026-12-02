@@ -1,5 +1,6 @@
-import { artifactsFromEvent, extsOfType, KNOWN_EXTS, LibraryBrowseSchema, libraryFilterKey, LibraryQuerySchema, type Artifact, type ArtifactKind, type ArtifactType, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryFileKind, type LibraryQuery, type LibraryStarInput } from "@realm/contracts";
+import { artifactsFromEvent, extsOfType, KNOWN_EXTS, LibraryBrowseSchema, libraryFilterKey, LibraryQuerySchema, type Artifact, type ArtifactKind, type ArtifactType, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryFileDetails, type LibraryFileKind, type LibraryQuery, type LibraryStarInput } from "@realm/contracts";
 import type { Db } from "../db/database";
+import type { LibraryFileDetailsIndex } from "./library-file-details";
 import type { SettingsStore } from "./settings";
 import { parsePayload, type StoredPayload } from "./event-payload";
 
@@ -83,7 +84,7 @@ function narrow(src: Source, q: { type: ArtifactType | null; query: string }): v
 const sqlOf = (src: Source): string => `${src.select}${src.where.length > 0 ? ` WHERE ${src.where.join(" AND ")}` : ""}`;
 const argsOf = (sources: Source[]): (string | number)[] => sources.flatMap((src) => src.args);
 
-type BrowseRow = Row & { file_kind: LibraryFileKind; starred: number; day: string; sort_key: string | number };
+type BrowseRow = Row & { file_kind: LibraryFileKind; starred: number; day: string; sort_key: string | number; size: number | null; mtime: number | null; detail: LibraryFileDetails["detail"]; progress: number | null };
 
 const extensionList = (type: "document" | "image" | "video") =>
   extsOfType(type).map((ext) => `'${ext}'`).join(", ");
@@ -111,7 +112,7 @@ const SORT_KEYS = { modified: "ts", name: "lower(name)", kind: "file_kind" } as 
  * offset page over a growing list repeats and skips rows under the user while they scroll it.
  */
 export class ArtifactsStore {
-  constructor(private db: Db, private settings: SettingsStore) {}
+  constructor(private db: Db, private settings: SettingsStore, private details?: LibraryFileDetailsIndex) {}
 
   /** Index whatever one persisted event produced. A no-op for the great majority of events, which is
    *  why the extraction is total rather than a type switch here — see `artifactsFromEvent`. */
@@ -126,7 +127,20 @@ export class ArtifactsStore {
     if (rows.length === 0) return;
     const ins = this.db.prepare(
       "INSERT OR REPLACE INTO artifacts (id, session_id, seq, kind, path, name, ext, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-    for (const a of rows) ins.run(a.id, a.sessionId, seq, a.kind, a.path, a.name, a.ext, a.ts);
+    for (const a of rows) {
+      ins.run(a.id, a.sessionId, seq, a.kind, a.path, a.name, a.ext, a.ts);
+      this.details?.enqueue(a.path);
+    }
+  }
+
+  open(profileId: string, at = Date.now()): number | null {
+    const previous = this.db.prepare("SELECT seen_at FROM library_visits WHERE profile_id = ?").get(profileId) as { seen_at: number } | undefined;
+    this.db.prepare(`
+      INSERT INTO library_visits (profile_id, seen_at) SELECT id, ? FROM profiles WHERE id = ?
+      ON CONFLICT(profile_id) DO UPDATE SET seen_at = MAX(seen_at, excluded.seen_at)
+    `).run(at, profileId);
+    if (this.details) setImmediate(() => this.details?.scan(profileId));
+    return previous?.seen_at ?? null;
   }
 
   // A copy added to the Library and the attachment that used it retain distinct provenance.
@@ -174,10 +188,13 @@ export class ArtifactsStore {
         (SELECT json_group_object(day, count) FROM (SELECT day, COUNT(*) AS count FROM matches GROUP BY day)) AS days,
         (SELECT COUNT(*) FROM matches) AS total,
         (SELECT json_group_array(json_object(
-          'id', id, 'session_id', session_id, 'space_id', space_id, 'kind', kind,
-          'path', path, 'name', name, 'ext', ext, 'ts', ts, 'session_title', session_title,
+          'id', page.id, 'session_id', session_id, 'space_id', space_id, 'kind', kind,
+          'path', page.path, 'name', page.name, 'ext', page.ext, 'ts', page.ts, 'session_title', session_title,
           'agent_kind', agent_kind, 'file_kind', file_kind, 'starred', starred, 'day', day,
-          'sort_key', sort_key) ORDER BY sort_key ${order}, id ${order}) FROM page) AS entries
+          'sort_key', sort_key, 'size', COALESCE(d.size, f.size), 'mtime', d.mtime,
+          'detail', json(d.detail), 'progress', d.progress) ORDER BY sort_key ${order}, page.id ${order})
+          FROM page LEFT JOIN library_file_details d USING (path)
+          LEFT JOIN library_files f ON page.kind = 'added' AND f.id = page.id) AS entries
     `).get(q.profileId, ...argsOf(sources), libraryFilterKey(q.filter), ...cursor, q.limit + 1) as {
         counts: string; days: string; total: number; entries: string;
       };
@@ -186,6 +203,8 @@ export class ArtifactsStore {
     return {
       entries: rows.slice(0, q.limit).map((row) => ({
         ...toEntry(row), fileKind: row.file_kind, starred: Boolean(row.starred), day: row.day,
+        details: row.size === null ? null : { size: row.size, detail: row.detail, progress: row.progress },
+        isNew: q.seenSince != null && Math.max(row.ts, row.mtime ?? 0) > q.seenSince,
       })),
       total: browse.total, counts: JSON.parse(browse.counts), days: JSON.parse(browse.days),
       next: rows.length > q.limit && last ? { key: last.sort_key, id: last.id } : null,
