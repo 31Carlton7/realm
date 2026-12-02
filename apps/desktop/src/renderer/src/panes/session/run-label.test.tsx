@@ -2,11 +2,15 @@ import { sessionEvent } from "@realm/contracts";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { EGG_RUN_LABELS, PLAN_RUN_LABEL, RUN_LABELS, runLabelFor } from "./run-label";
+import { ADDITIONAL_EGG_RUN_LABELS, ADDITIONAL_RUN_LABELS } from "./run-label-copy";
 import { stampLabel } from "./timestamps";
 import { Transcript } from "./Transcript";
 import { reduceAll, type Block, type Transcript as TranscriptModel } from "./transcript-model";
 
 afterEach(cleanup);
+
+const allRunLabels = [...RUN_LABELS, ...ADDITIONAL_RUN_LABELS];
+const allEggLabels = [...EGG_RUN_LABELS, ...ADDITIONAL_EGG_RUN_LABELS];
 
 describe("the word a run wears", () => {
   it("is the same word every time it is asked for the same run", () => {
@@ -39,7 +43,7 @@ describe("the word a run wears", () => {
     // "Cooking…" must settle into "Cooked for 2m", not into some unrelated verb: the line is only
     // legible as the resolution of the shimmer the reader was already watching.
     expect(RUN_LABELS.length).toBeGreaterThan(0);
-    for (const l of RUN_LABELS) {
+    for (const l of allRunLabels) {
       expect(l.present).not.toBe(l.past);
       // Multi-word labels ("Making things shake" → "Made things shake") keep their tail intact.
       expect(l.present.split(" ").slice(1)).toEqual(l.past.split(" ").slice(1));
@@ -103,7 +107,7 @@ describe("what an unlocked friend pack takes over", () => {
     /* Realm is open source; somebody's friends' nicknames are not Realm's to publish. THE mutant is
        a name typed back into this list "just as a default" — which would put it in the repository,
        in the app, and in every screenshot anyone takes. */
-    for (const l of [...EGG_RUN_LABELS, ...RUN_LABELS]) {
+    for (const l of [...allRunLabels, ...allEggLabels]) {
       // The leading verb is capitalised on every label; a NAME shows up after it, which is where
       // "Summoning Mustafa" put one before the packs existed.
       const tail = l.present.split(" ").slice(1);
@@ -117,7 +121,7 @@ describe("what a settled line may claim", () => {
     /* The settled line is read as a record of the turn. THE mutant is "Got a second opinion", which
        read as a second model having reviewed the work, beside a run that consulted nobody. */
     const party = /\b(second opinion|review|consult|ask(ed|ing)? (a|an|the|someone)|group chat|team|colleague|friend|expert|human)/i;
-    for (const l of [...RUN_LABELS, ...EGG_RUN_LABELS, PLAN_RUN_LABEL]) {
+    for (const l of [...allRunLabels, ...allEggLabels, PLAN_RUN_LABEL]) {
       expect(l.present, l.present).not.toMatch(party);
       expect(l.past, l.past).not.toMatch(party);
     }
@@ -156,7 +160,7 @@ describe("the friends the switch lets in", () => {
   });
 
   it("pairs its tenses the way the house list does", () => {
-    for (const l of EGG_RUN_LABELS) {
+    for (const l of allEggLabels) {
       expect(l.present).not.toBe(l.past);
       expect(l.present.split(" ").slice(1)).toEqual(l.past.split(" ").slice(1));
     }
@@ -180,6 +184,28 @@ describe("what the transcript says about the run", () => {
       expect(screen.getByText(settled)).toBeTruthy();
     },
   );
+
+  it("keeps the original label when an older run resumes with a newer pool", () => {
+    const transcript = reduceAll([
+      sessionEvent("status", { status: "running", runLabelPool: 1 }, NAMED_SEED),
+      sessionEvent("status", { status: "waiting_permission" }, NAMED_SEED + 1_000),
+      sessionEvent("status", { status: "running", runLabelPool: 2 }, NAMED_SEED + 3_000),
+      sessionEvent("status", { status: "idle" }, NAMED_SEED + 6_000),
+    ]);
+    render(<Transcript transcript={transcript} sessionStatus="idle" onDecide={() => {}} />);
+    expect(screen.getByText("Herded cats for 4s")).toBeTruthy();
+  });
+
+  it.each([false, true])("uses the recorded expanded pool while running and after settling (eggs %s)", (eggs) => {
+    const start = sessionEvent("status", { status: "running", runLabelPool: 2 }, NAMED_SEED);
+    const finish = sessionEvent("status", { status: "idle" }, NAMED_SEED + 4_000);
+    const label = runLabelFor(NAMED_SEED, undefined, eggs, [], 2);
+    expect(eggs ? ADDITIONAL_EGG_RUN_LABELS : ADDITIONAL_RUN_LABELS).toContain(label);
+    const { rerender } = render(<Transcript transcript={reduceAll([start])} eggs={eggs} sessionStatus="running" onDecide={() => {}} />);
+    expect(screen.getByText(`${label.present}…`)).toBeTruthy();
+    rerender(<Transcript transcript={reduceAll([start, finish])} eggs={eggs} sessionStatus="idle" onDecide={() => {}} />);
+    expect(screen.getByText(`${label.past} for 4s`)).toBeTruthy();
+  });
 
   it("settles into the same verb, past tense, with how long it took", () => {
     const startedAt = 1_756_900_000_123;
