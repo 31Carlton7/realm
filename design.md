@@ -226,574 +226,100 @@ and check it at every width it is laid out at; the words stay as written.
 
 ## Surfaces and depth
 
-Realm is dark-first. The base palette is a cool neutral ladder:
+Realm uses ten neutral tokens: `--page`, `--canvas`, `--fill-1`, `--fill-2`, `--fill-3`,
+`--line`, `--line-strong`, `--ink`, `--ink-2`, and `--ink-3`. Fills and lines are ink alphas,
+so they take the colour of the page, pane, picture, or glass beneath them. The same order
+holds in light and dark.
 
-- `--page`: window and sidebar ground
-- `--canvas`: the working plane
-- `--surface`: cards, menus, sheets, composer, and other raised objects
-- `--inset`: wells and recessed controls
-- `--hover` and `--hover-2`: interaction states
-- `--ink`, `--ink-2`, `--ink-3`: primary, secondary, and quiet text
-- `--accent`, `--accent-ink`, `--accent-tint`: focus and active state
+Use `--accent` for focus, selection, progress, links, and the primary action. Three state
+colours carry meaning: green for done, added, or allowed; orange for needs you and warnings;
+red for failure, removal, and destructive actions. Identity colours belong to the identity
+they name. They do not stand in for state or become general decoration.
 
-Rules:
+Engine colours are identity colours. Claude is orange. Codex uses ChatGPT teal. Neither
+replaces the interface accent.
 
-- Let large work areas rest on `canvas`. Do not wrap every section in a surface.
-- Use surface contrast before adding a border.
-- Edges are quiet. The ordinary line (`--line`, `--line-strong`, `--btn-ring`, `--card-ring`) sits one
-  rung below where tembo puts it — 5.1% and 7.1% of full range on the dark panel, 3.9% and 5.6% on the
-  light one, measured by `border-softness-live.mjs` — because nearly every one of them runs beside a
-  change of surface that already carries the boundary. A window of controls each wearing a bright
-  ring reads as outlined rather than as surfaces. A FILL is not an edge: a switch's track, a progress
-  track, a scrollbar thumb or an idle dot uses `--mark`, which stays at the old weight, so softening
-  the edges can never make a control disappear.
-- A hairline earns its place only where content genuinely passes UNDER a fixed edge. A bar that
-  is a flex sibling above a scroller is not that — the scroller clips at its own edge and
-  nothing ever crosses the line. The test is mechanical: is the element sticky or absolutely
-  positioned over the thing it is ruling? If not, the rule is decoration, however reasonable
-  the story told about it. Chrome above content may take a seam; chrome above more chrome may
-  not, and two stacked seams in the same 60px is the failure this rule exists to catch.
-- Hairlines separate structure. Shadows indicate elevation, and a card is not elevated: it is its fill
-  and nothing else. The owner took the edge off first (10-19: "I don't like having borders… it feels
-  cheap") and then the lift (11-15: "I dislike cards with shadows here, I think they shouldn't have any
-  if anything"), so `--card-lift` is none and nothing runs along any edge. Where a card stops reading
-  against its ground, the fix is the step between the two fills, never a ring, an edge or a shadow.
-  The light face's paper is white or a hair under it, so there a card steps the other way: under the
-  paper, toward the ink, as grey grouped boxes sit on a light window.
-  What floats over content keeps its shadow: menus, popovers, sheets, toasts and the prompter. A thing a person picks up rather than reads — a file
-  wherever it is shown, a saved turn, the device's toolbar — stands on the same surface through one
-  token of its own (`--rl-object-shadow`, the owner's 10-05 rule that they all match). A file named on
-  a line of a list is read rather than picked up, so there it is its mark alone, as a file tree draws
-  one: the Documents home once set every row's mark on a lifted tile, and a column of small raised
-  squares read as cards down the list (the owner, 11-17: "just show the icon itself and no
-  background"). A picture in the
-  transcript stays its own frame. Floating things — menus, popovers, sheets, toasts — are not cards:
-  they hang over whatever is behind them, and keep the overlay stack's edge.
-- No liquid glass, and no translucent slab, anywhere (the owner, 11-04: "I don't want this liquid
-  glass like nav background anywhere else in the app"). A bar, a menu, a sheet, a card or a button
-  never wears a backdrop blur or a see-through fill of its own, unless a person turns Glass on
-  (below). The window's material shows through
-  two grounds only, each on its own control: the frame (the rail, the sidebar's column and the strip
-  across the window's top), and the panes' one ground under the rim. The prompter is the surface that
-  follows a ground rather than standing on its own: an opaque card on a pane thinned by its slider
-  "sticks out like a sore thumb" (the owner, 11-16), so the card and the tabs above and below it take
-  the pane's alpha a step denser, all the way down with it, and go solid with the pane under Reduce
-  Transparency. Its words hold by moving their ink, not by holding the fill: as it thins, the hints
-  step toward the quiet ink and the quiet ink toward body ink. The tab that touches the card is
-  seated on the card's own curve, so see-through pieces meet along one edge, with no band and no
-  notch. On a plain pane it stays the same quiet fill, with no blur, no sheen and no bright edge (over a
-  picture its blur is the picture's own, below); its lift fades as it
-  thins, because a dark halo round a card you can see through reads as dirt rather than height. The
-  lift is its own, half a card's, and it is gone before the card is a tenth see-through (11-17: the
-  shadow "sticks out like a sore thumb"). With no picture it keeps that fill rather than going clear:
-  clear, its quiet words measured 3.95:1 over the worst material at pane 0 against 5.15 on the 40%
-  fill. The strip over the panes once
-  read as a frosted band because the reading dissolved up into it; nothing scrolls under it now.
-  The controls at the head of the Documents home follow the same number for the same reason: the
-  search field and New were the two solid things on a pane thinned to its end (the owner, 11-17), so
-  they thin with it in every state, and the pointer never brings a solid button back.
-- A surface over a picture borrows the picture's colour, never the theme's grey. Over Synth Coast a
-  denser prompter was a grey slab with a grey-brown halo, and neither carried the purple (the owner,
-  11-17: "the coloring isn't the same like purplish coloring like the blur doesn't really follow
-  that"). So over a picture or a loop the prompter and its tabs have no fill and no lift; their
-  ground is the picture behind them, blurred, and taken toward black (light: toward white) by
-  brightness and contrast inside the same backdrop filter (`--picture-ground`), one number for the
-  dim. Clear, a choice in Appearance, is the picture as it is with only the ink moved. The picture
-  runs under the card rather than clearing round it, because the blur can only borrow what is there:
-  a hole round the card showed the window's material through it, which is where the halo came from.
-  The blur stays inside the pane, which isolates over its picture, so it samples the picture's
-  canvas and never the material. Your own message follows the same ground: see-through by default,
-  thinning with the pane as the prompter does, and over a picture the picture itself under the same
-  dim as a veil of pure black or white (the transcript is the edge blur's backdrop root, so a bubble
-  cannot blur the canvas, and it stands on the track's blur already). Theme colour keeps the theme's
-  solid bubble for whoever wants it (11-17: "with the option to have it be the same as the theme").
-  `prompter-ground.test.ts` refuses a theme fill or a shadow on any rule scoped to a picture.
-- Glass is a material a person chooses, once, for the whole app: Settings > Appearance > Controls,
-  Plain by default (the owner, 11-17: he turned the prompter's glass on, saw nothing, and asked for it
-  "throughout the app"). It goes on what floats or is pressed: the prompter, its pickers, the
-  selection bar, the selected segment of a segmented control and a switch's knob. The knob is solid
-  white in both faces, as macOS draws it, and its glass is the rim round it: at 60% white the accent
-  came through and the knob read pale blue (11-20). What is read stays
-  plain (a page of settings, a sheet, the transcript, the sidebar, the palette, toasts), because glass
-  there costs contrast and shows nothing. Glass is a lens, a slight blur and a highlight, never a fill
-  of ours: over a picture it lays no surface and no shadow, only a dim, so it carries the picture's
-  colour. In dark the dim is measured off the picture each time it is drawn, the least its words need,
-  because the picture's own fixed dim took the glass to navy over Synth Coast's sun where macOS's
-  glows orange (the owner, 11-18: "the liquid glass throughout the app looks very off, looks nothing
-  like the macos version"); light keeps the picture's own. A lens can only bend what is behind it, so the first Glass did nothing: the card
-  bent its own grey face, and the hero had cleared the picture from under the card, leaving the
-  window's material, which an in-page filter cannot see. Glass that does nothing is a setting that
-  lies; prove it with a card of stripes under it before tuning a number. A lens is drawn for the box it
-  bends, at its own size: one map stretched over every picker bent almost nothing. And a frost over a
-  see-through pane is no frost at all, because Chromium lays a backdrop filter's result over the
-  backdrop rather than in its place: between the words the pane is clear, so the blur was a haze over
-  the same words still sharp under it, and the picker read as a dark slab with the transcript showing
-  through (11-18). The frost is drawn inside the lens over the pane's own ground, nearly opaque, so the
-  words soften under it and no fill of ours is laid on top; off a picture the prompter keeps its tint.
-  Every glass surface wears its own fitted lens, the prompter, a selected segment and a switch's knob
-  as much as a picker, each with its own bezel: a stretched map is the thing macOS's glass never
-  looks like, a rim of the same width on every edge whatever the box. Its light is specular and runs
-  the whole way round, brightest top left and again bottom right, never a single lit top edge. A
-  number in a filter is not a number until it is measured on the screen it draws on: Chromium reads
-  a backdrop filter's blur in device pixels but its bend in CSS pixels, so the picker's 10px frost
-  drew 5px on a Retina screen and the transcript still read through it (11-18, bars under three boxes).
-  One attribute on the root carries it, cleared under Reduce Transparency, the Mac's Low Power Mode or a
-  renderer that cannot draw `backdrop-filter: url()`, and the choice comes back when those clear.
-  Settings names whichever one is holding it back, under the Controls row, with where in System
-  Settings to change it, so the choice never reads as one that did nothing. Realm's own Low power
-  does not hold it back: it has already stilled the picture behind the glass, and holding glass back
-  there is why the owner, who keeps Low power on, chose Glass and saw a solid slab (11-18).
-  Nothing inside a glass panel is a solid step either. The picker's effort track, its account's well and
-  the row the pointer or the arrows are on were the opaque hover fills, and on the frost they read as
-  grey slabs laid on glass (the owner, 11-18). They are tints of the ink, the lit row one rung more with
-  the rim's light round it, so the picture's colour runs under them and the row still reads as chosen.
-  Plain follows the same rule wherever there is something to see through. The account switcher's well
-  and the row under the pointer are those tints in either look, and over a picture the Plain picker is
-  a surface over a picture like any other: no fill and no lift, the picture blurred and dimmed by the
-  prompter's own ground, its wells and lit row on the tints and no rim, because rims are glass. With no
-  picture it keeps its surface, since a plain pane cannot blur and the transcript would read through it.
-- Chrome over scrolling content takes the edge blur, the Photos toolbar's treatment: the content
-  softens and runs out as it reaches the bar, and no band is drawn. Two parts, each doing one job.
-  The scroller's mask (`data-dissolve`, depth `--fade-h` / `--fade-top-h`) takes the content's alpha
-  to zero, so the fade reveals the ground that was always there. The blur (`useEdgeBlur`,
-  `edge-blur.ts`) takes its detail: none at the band's inner edge, growing to a shallow blur
-  (`--fade-blur-near`, 2px) 60% of the way in and a deeper one (`--fade-blur-far`, 6px) at the bar, with
-  no fill, so nothing has an edge. It is a filter on the scroller, which puts the blurred content in
-  place of the sharp. It was two backdrop-blurred bands over the scroller, and a backdrop filter is
-  laid OVER its backdrop: on the content's clear ground every line under a bar read twice, sharp with
-  a blurred copy on top (the owner, 11-18, "Ask before deleting" doubled under Settings' bar). The
-  radius grows in short steps, each cross-faded only into the next, because a sharp line faded
-  straight into a 6px one is the same doubling. The transcript (under the pane bar and the prompter)
-  and a page's column wear it; Low Power and Reduce Transparency drop it and keep the mask.
-- Everything else is a plain surface. Menus, popovers, sheets, the palette, toasts and quick chat
-  are `--surface` with the overlay stack's edge; cards are their fill and lift. Nothing scrolls under
-  them, so a blur there has nothing to say. A scrim that dims what is behind a modal is a dim, not a
-  material.
-- The quick chat panel is the one window of Realm's that opens over another app, so it behaves as a
-  guest there. It takes the keyboard without becoming the front app and gives it back when it goes,
-  it comes with no Realm window behind it, and Escape puts it away and deletes nothing: a key
-  pressed to get out of the way never costs a conversation. It is laid out after ChatGPT's companion
-  bar (the owner, 11-25: "mimic it as much as possible"): it opens as one capsule 40 pt tall in the
-  display's bottom-right corner, with everything it offers inside that capsule, the assistant's mic
-  beside send rather than a round button of its own. Once a question is answered the answer stands
-  over it as a pill (how the turn stands, the question as its title, two lines of the reply) and the
-  capsule turns into a toolbar of new chat, the assistant and expand; a key typed there starts the
-  next question. Expanded, a card grows up out of the bar with the whole chat and its Save row, as
-  tall as what it holds, and a question the agent is waiting on opens it, because a pill cannot hold
-  the card that answers it. The bottom edge is held still throughout. The empty bar goes when the
-  keyboard leaves it; one holding anything does not. Its shapes narrow into their right end on the
-  way out, as they widened out of it on the way in. Each shape stands on macOS's own frosted
-  material, cut to its outline by main, so the desktop's colour comes through it and the window
-  round the shapes stays clear (the release captain, 11-25: the first pass's flat ground did not
-  read as ChatGPT's). A CSS animation cannot move a native view, so the page drives the way in and
-  out a frame at a time and the material is sent the same numbers. Over the material Plain lays the
-  card's surface at the panes' reading point, because the app behind it is a desktop nobody chose,
-  and Glass lays nothing but its rim of light; where the material cannot be cut, Glass keeps Plain's
-  ground, and Reduce Transparency makes it solid. Until it is saved its card says
-  Quick chat, never a session's placeholder; saved, it says the name it has in that space. What
-  Settings says about hiding it from screen sharing is what was measured and no more: left out of
-  screenshots and screen recordings on this Mac, still listed without a name, and a call seen from
-  the other side unchecked.
-- The window is a frame with sheets set into it. The rail and the top row across the whole window
-  are one ground, a step off the sidebar's, and the sidebar's toggle, the panes' bars and the side
-  panel's tabs all stand in that strip (the owner, 11-11: the outer colour on the top strip and the
-  left side "should also go around the top of the right panels"). Under it the sidebar's list, the
-  panes and the side panel are sheets beneath one rim that runs along their tops, comes down the left
-  edge beside the rail, and rounds the corner at each end of the window. The strip is every sheet's
-  gap, so a pane's content starts where the sidebar's list does, and the strip and its corners belong
-  to the window rather than to the panel, so a panel that closes leaves no band behind. The lines
-  between sheets (the column's seam, a divider between panes side by side, the panel's edge) start
-  at the rim: a line through the strip is chrome ruled off from more chrome. A pane in a rounded
-  corner rounds its content to it; a native view there still draws square. Move the CHROME a step,
-  not the sheet: the grounds are the ones the translucency controls are calibrated on. The rim is
-  the rung lighter than both sides of it, as Codex's is (chrome 60, sheet 47, rim 65, measured).
-- The sidebar's column stands a hair above the chrome: a very light shade off its LEFT edge, over the
-  rail (the owner, 10-05: "on the outside of it… a little bit elevated"), and none on the panes' edge.
-  A shadow belongs to what stands up and keeps to its shape: round the corner it runs out before the
-  rim turns along the top, never a band drawn up into the corner; it stops at the head row, chrome
-  that neither casts one nor takes one; and it is the column's own width through a fold, so it goes
-  with the column's last pixels instead of standing beside nothing. Moved to another ground, a shade
-  keeps its depth in levels, not its alpha — the dark rail is lighter than the panes, so the same
-  depth takes less black there — measured on solid grounds, where a capture is what the screen shows.
-- A group of settings is a card in Codex's grammar: a step ABOVE the ground it stands on, its rows
-  divided by hairlines inset from both ends (Codex, measured: page 41, card 47; its file tiles go
-  further, 16 levels up, because a tile is an object you pick up and a card is a group you read). It
-  is not a well. The rows were `--rl-frame`, a shade BELOW the page, and a group of controls that
-  reads as a hole in the page reads as nothing in particular. The fill is an overlay rather than a
-  colour, because the ground under a page is the pane's translucent canvas and the card has to lift
-  whatever that came to. The run of rows is one card: the first row takes the top corners, the last
-  the bottom corners, and a row under another hands its top to the divider. A row
-  cannot cast the lift — it would fall across the row above — so where the card needs it to be seen at
-  all (white on near-white, the light face) the list holding the run casts it as one shape.
-- The step is a card's boundary, and nothing is drawn round it. Codex rings its card a rung lighter
-  than both sides (rim 57); Realm's rim did the same until it measured brighter over the card than the
-  card stood over the ground (10-18, "a border fighting the card"), and softened to less than the fill
-  it still read as an outline (10-19). What a card has instead is its lift. A divider between a
-  card's rows, and the edge of a field written on one, is a line and keeps the line's weight — a
-  field is a place to type, not a card.
-- A hairline with NO change of surface beside it needs its own weight, and its own token. The
-  ordinary line is sized for the ordinary case, where a surface step carries most of the boundary
-  and the line only sharpens it. Where both sides are the same ground the line is the whole
-  boundary: the pane divider on `--line` measured 6.6% of full range in dark and 5.2% in light, and
-  panes read as one wash — reported as dividers that "disappear". Two tells that this is what you
-  are looking at: the surfaces either side resolve to the same token, and the reliable way to see
-  the line is to put the pointer on it, which is the hover state doing the resting state's job.
-- Do not assume the light face mirrors the dark one. Black on a near-white ground loses more of
-  itself than white on a near-black ground, so the same step down the alpha ladder lands weaker in
-  light — the divider needed a heavier step there to reach the same reading. A per-mode value that
-  looks inconsistent in the token file may be the only consistent thing on screen.
-- A native view is not on the same plane as the interface. A `WebContentsView` composites ABOVE the
-  window's DOM unconditionally, so anything the renderer draws beside one — a divider, a ring, a
-  focus outline — loses to it and cannot win back. Give such a view bounds INSET to the pixel grid,
-  never rounded to it: an edge rounded outward covers the pixel next door, and the pixel next door
-  is usually the only boundary the layout has. Losing a hairline of page content at the edge is
-  invisible; losing a divider is not.
-- A native view follows its box's LAYOUT, and a transform is not layout: a box moved by an entrance
-  tween fires no resize, so a view placed mid-tween stays where the tween began. A browser tab coming
-  back on screen replays its slot's 4px rise, and its page sat 4px under its pane until the next
-  resize. Show the view once the box has settled, as a pane does when it mounts.
-- What stands in for a page — a new tab, a page on its way, a page that did not load — is the pane's
-  own DOM with the view hidden, never a document loaded into the view. The view is opaque, because
-  pages assume a white canvas, so anything drawn inside it is a slab of another colour under the
-  pane's translucent chrome; the browser pane's "lighter strip" was its host painting the panel tone
-  where the view would be. The view comes back once its page has something of its own to show.
-- Something that must be SEEN beside a native view moves off it rather than being drawn under it: the
-  toast stack slides along the window's foot, a tooltip flips or goes beside its control, and where no
-  spot is clear a tooltip goes back to the system's own (macOS draws it above every view) while the view
-  under the toasts gives up a strip of its foot, on the pane's ground, for as long as they are up.
-- Contrast claims about a hairline are pixel measurements, not stylesheet readings. What `8% white`
-  comes to depends on the ground it lands on, and no amount of reading the CSS will tell you. Take
-  the mean luminance either side of the line and the line itself, in both faces, with the line
-  removed as the mutant. `pane-divider-live.mjs` and `sidebar-edge-live.mjs` are the pattern.
-  Know what the capture cannot see: a CDP screenshot renders the DOM only, so a native view over the
-  surface under test is simply absent from it and every reading comes back clean. When a native view
-  is in play the evidence is a real screen capture or an argument about the geometry, not a
-  `Page.captureScreenshot`.
-- A ring is one stroke on one curve. A hairline traced INSIDE a clip that rounds the same corner —
-  an inward outline on an `overflow: hidden` group — is two anti-aliased edges half a pixel apart,
-  and every corner of the permission chip group rendered as a thick dark arc. Draw the ring on an
-  overlay that carries the corner itself, and give it to the segment rather than the group, because
-  the ring is also a per-segment decision: a segment that is FILLED (Full access, Ask, Plan) wears
-  no ring on its side. The fill already says "control" there, and a hairline over a tint reads as a
-  second, disagreeing edge.
-- A join inside one object takes the ring's TOP away, never its sides. The strips stacked above the
-  prompter once dropped the whole ring at each join, so no hairline would cross the band, and the
-  lower strip's sides went with it: its fill is the pane's own ground, so the ring was its only
-  edge, and the git footer under the plan strip read as an open-sided box right where the card
-  tucks over it. The painter leaves a ring's top open (`--sq-ring-open`), and the sides run on into
-  the card's own edge. An edge the fallback draws as a box-shadow is the fallback's alone: under the
-  painter it traces the squared border box, a second ring with square corners and a seam.
-- Floating menus, palettes, sheets, composers, and overlays use the established layered shadow
-  stacks. Never invent a single heavy drop shadow.
-- The blue accent is a condiment: focus, selection, progress, links, and primary actions. It is not a
-  background wash.
-- A word or a mark on a solid accent fill reads at 4.5:1 or better, in every theme, in both modes,
-  at rest, on hover and pressed. The accent itself is a mid blue (white on Realm's dark #3d9aff is
-  2.9:1), so a filled control never paints with `--accent`: it paints with `--accent-fill`, the same
-  hue and chroma solved for its label (`packages/ui/src/accent-fill.ts`, target 5:1 for the bevel's
-  headroom). White is the label while the fill stays within 0.16 L of the accent — Realm's own fill
-  is 0.136 deeper, white at 5.0:1 — and past that the label goes to the theme's dark pole and the fill
-  brightens (Dracula, Nord). Codex keeps its own pairing, black on its exact #3a83f7 (5.8:1). Hover
-  and press step the fill AWAY from its label, deeper under white and brighter under a dark label, so
-  no state reads worse than rest. `--accent` stays the bright one, for rings, links on dark,
-  progress, dots and highlights — the marks that carry no word.
-  A destructive button is the same rule in red: `--danger-fill`, solved the same way (Realm's dark
-  red 0.102 deeper, white at 5.0:1), never the bare `--red`, which stays for error text and dots.
-- A chip drawn on a RAISED surface may not take its fill from the neutral ladder. One step off the
-  ground it sits on is a step nobody can see — the sent element chip was `inset` on `raised`, which
-  measures 1.05:1, so the chip existed only as text with a smudge behind it. A tint is what separates
-  a named thing from the prose around it, and it has to hold on both faces.
-- A shared component is shared down to its layers, not down to its fill, because a fill is a step
-  off the ground under it and the same card stands on different grounds. The file card is
-  `--rl-frame` on the Library's canvas; set into the Files dock's raised `--surface`, that one rung
-  measured 1.04:1 on the light face — a card with no edge — while dark's read at 1.15. The dock's
-  card takes a per-mode pair instead, its light value chosen by measuring until that face's step was
-  no weaker than dark's, and the well inside takes the same fill so the ladder within the card reads
-  alike on both faces. Share the component; let the ground choose the step.
-- Green, orange, and red communicate state. Never use them as decorative brand colors.
-- Images and screenshots get a one-device-pixel inset outline: pure white at low opacity on dark
-  surfaces, pure black at low opacity on light surfaces. Its colour is one token
-  (`--picture-outline`) that flips with the mode, so a new picture takes its edge rather than
-  writing a pair of literals.
-- Never let a backdrop blur reach a translucent window surface. A filter over the window's own
-  transparency composites toward the material, so the band reads as a smudge. The edge blur is a
-  filter on the content rather than a backdrop filter for this reason among others, and the fade itself
-  is the scroller's mask, which paints nothing. A wash to a fixed tone is wrong for the same reason — it
-  stripes a translucent surface with a colour the material shows straight through.
-- Translucency is not free and is not uniform. What shows through a pane is the desktop, which nobody
-  chose, so the point where reading holds is derived from the type rather than picked by eye: the
-  sidebar holds labels and starts at 55%, and a pane's reading point (`READING_PANE_ALPHA`) is where
-  body text would cross WCAG AA over the worst desktop (`pane-ground.test.ts`). The pane's DEFAULT is
-  not that point. The owner wants the window as see-through as it goes out of the box (11-17: "by
-  default, we should have the maximum amount of transparency turned on"), so a pane starts at bare
-  material and the slider is how a person buys reading back over a bright or busy desktop; the
-  control says so in words rather than stopping anywhere (11-15: "very very transparent, instead of it
-  being capped"). A new default reaches only a home that never moved the control. The value is written
-  when the slider moves and never at boot, so an unset key is the one honest reading of "never chose",
-  and a value set by hand, the old default included, is kept. The reading point still does work: the
-  prompter is solid there and the light face's range starts there. Each has its own control:
-  a see-through sidebar beside solid reading is a reasonable thing to want, and one control could not say it.
-  A claim about what the material does to contrast is a real screen capture, never a CDP screenshot —
-  the material is not in the DOM.
-- A page over the panes (Settings, and every destination page) stands on the panes' own ground and
-  paints none of its own (the owner, 11-17: the settings panes "should also reflect the transparency
-  that we use in the session panes"). A page that paints a ground is either opaque beside see-through
-  sessions or a second layer of the same alpha, denser than a session at every setting. So the page is
-  clear, and the panes it covers are hidden rather than painted over, because a clear page shows
-  whatever is under it.
-- The material is the system's grey, so an alpha is drawn for a palette, not for every palette.
-  Realm's own dark ground is a near-grey that reads as itself at 55% over it; a theme with a hue
-  mixed 55% into grey reads as grey, and a Rosé Pine sidebar beside Rosé Pine panes stopped looking
-  like the theme. A ground the material would wash out — the light face, a hued theme — starts its
-  range higher on the same control, so a theme is the theme everywhere it is worn.
-- A picture of the window that leaves the window — what Select in Realm attaches for an agent — is
-  laid over the theme's page colour first. The capture holds the DOM's alpha and none of the material
-  behind it, so a translucent ground comes out clear, and light ink on clear pixels is nothing at all
-  in a viewer that puts white behind them. It is the window's own capture or nothing: never inside a
-  browser view, which it cannot see, so a pick under one goes without and its chip says so.
-- A dissolve belongs to the SCROLLER, not to the layout band that happens to contain it. A fade
-  positioned on a parent that also holds navigation is drawn over that navigation: the settings tab
-  strip arrived smeared and half-legible the moment the column under it was scrolled, and at every
-  width, because the rail is a column beside the content wide and a row above it narrow. The test is
-  the hairline's test again — is the thing under the band content that scrolls past a fixed edge, or
-  chrome that stays? Chrome never goes soft.
-- Every scroller dissolves where it has more to show (the owner, 10-05: "every scrollable surface…
-  our signature blur") — a page, a list, a popover, a sheet's body, a strip of tabs, a capped well of
-  output — and the exceptions are named, each for what a mask would take: a line read to its last
-  character (code, a diff, a command, a formula scrolling sideways), a surface whose own fill or
-  pinned heads are in the scroller (a table, a segmented track, a zoomed picture), and the editors,
-  whose caret can be on any line. A surface with a shadow never takes the mask itself; its rows
-  scroll inside it. `styles.test.ts` holds every scroller in the stylesheet to one or the other.
-- Chrome that lives INSIDE a scroller dissolves with it, and nothing can lift it out: a mask applies
-  to everything the element paints, whatever its stacking order, and so does an edge blur laid over
-  it. Where the scroller only has the mask, a filter bar scrolling into the dissolve keeps its edges
-  and reads as a control leaving; under the edge blur it softens like the prose around it. So chrome
-  that must stay legible while the content moves belongs OUTSIDE the scroller, and a z-index on a
-  control inside one is a claim the browser ignores.
-- A decorative colour wash belongs on a surface a person passes through, such as a feed — never on a
-  page asking someone to decide something, which is why first run stays plain and earns its presence
-  from the mark, the type and the two agents' own marks instead. A page of controls someone sits on
-  all day stays plain.
-- An empty session is the one working surface that wears a picture (the owner, 11-10: "a bunch of
-  different options… custom images would be really cool"), and it is on by default. Its default is a picture
-  printed through the colour-kept dither, a soft sky by day and a deep-space picture at night, because a new session is a place passed through on the way to work. It stays for the whole chat
-  (the owner, 11-15: "persistent through the chats, but keep the blur a bit minimal so we have a clean
-  effect"): the first message settles the same picture behind the transcript on the dock's move, and
-  Reduce motion makes that a cut. Behind a transcript it is blurred once, by the edge blur's deeper
-  radius, into a still canvas, never a backdrop filter over moving words, and each pixel is taken toward
-  the ground only as far as the body, quiet and link inks need to keep 4.5:1 over it, since words
-  can scroll over any pixel, and toward black (light: white), never toward the theme's ground, so a
-  dimmed pixel keeps its hue. That is the least dim that reads, and a bright picture pays for it
-  with its brightness rather than the words: at night a sunset stays a tint of its colours, and the
-  light face's link blue, which misses 4.5:1 on plain white already, is held to 3:1 so it leaves a
-  picture at all. That hush and that blur belong to the transcript's TRACK, not the pane: the words
-  only ever sit in the column, so the column, a little wider each side, takes the whole hush, the whole
-  blur and a faint step toward black (light: white), and past it the picture keeps most of its light and its
-  focus, reached over a wide feather so the track has no edge (the owner, 11-17: on send the picture
-  "shouldn't get so much darker"). A pane with no column yet is all track. The still and the loop's
-  shader read one set of numbers (`TRACK`). The picture is printed, not pasted: a gallery look or a person's own image goes through a
-  dither in the theme's tones, or a colour-kept dither, so it changes with the face and the theme.
-  A person's own picture may be shown as it is, and even then it is under the same two rules as every
-  look: the prompter stands on the picture, blurred or clear as the rule above says, and a guard measures every run of text against the worst pixel behind it and lowers the picture
-  there until the greeting holds 3:1 and every other run holds what it had on the plain ground. A
-  busy picture costs the picture, never the words. The picture fills the pane to its bottom edge with
-  no fade there (the owner, 11-11: "this image should expand towards the bottom"): the pane's edge ends
-  it the way the top edge does, and a fade partway down only leaves a band of plain ground that reads as
-  the picture running out. The looks are data (`gallery.json`), and the same
-  file, the effects and the settings keys are what the phone reads.
+A card is its fill, with no border or shadow. A line separates structure. A lift belongs
+to an object that sits above its ground, and follows the elevation order below. Floating
+surfaces use the shared floating and sheet tokens. Glass is a choice for surfaces that
+benefit from bending what is behind them; reading surfaces stay plain.
 
-The light theme is an equal mode, not an inverted dark screenshot. Use its authored token values.
+Wallpaper belongs behind the work. Full-page screens use the wallpaper in the theme canvas
+hue, softened enough for reading. Session and space wallpapers are monochrome in that same
+hue. Colour belongs only in an empty new session, before the first prompt. Dither stays
+behind the surface stack. Its pattern never shows through the prompter, a document pane, or
+a card.
 
-The window's NATIVE appearance follows Realm's theme setting, not the Mac's. The material behind the
-window, and every menu and panel macOS draws for it, take the app's appearance — and Light on a Mac set
-to Dark laid a light ground over a dark material, so the whole window came out mid-grey (the sidebar
-measured `#a8a8ab` where Codex's measures `#f7f7f7`). `main/appearance.ts` sets it from the preference.
-And the light face shows far less of the desktop than the dark one: a wallpaper is almost always
-darker and more saturated than near-white paper, so the dark face's alphas read as a grey-blue wash in
-light. Judge light mode on a real screen over a dark, saturated wallpaper — a CDP capture has no
-material in it and looks fine either way.
+The light face is authored in its own tokens, not made by inverting dark. Keep text
+readable on every ground. Quiet text is still text, and colour alone never carries a
+state.
 
-Both faces keep ONE depth order: the frame (sidebar, wells) under the canvas, the surface (cards, the
-composer, floating things) over it, about one perceptible step each way. Light mode once had its frame
-LIGHTER than its canvas, which made the sidebar the brightest region in the window and drew every
-well — a tool's output, a settings group — as a bright patch where dark mode draws a recess. The
-order is the light ramp in `packages/ui/src/themes.ts`, so every light theme takes it; a light theme's
-background is its paper, and the window ground sits a shade under it, which is a Mac sidebar beside
-light work and grey grouped boxes on light paper, the way System Settings is built.
+## Elevation
 
-Quiet text is text. Text people must read sits on an ink that clears 4.5:1 on every ground it appears
-on, in both faces, and so does link ink. The light hint tier once measured 2.4:1, which was below the
-floor this file sets and well under its own dark counterpart; a light face may need different values
-from dark to reach the same contrast, and that is a reason to author them, not to accept less.
-That ink is `--ink-2`. On the page, canvas, surface, inset and hover it measures 5.97 to 7.48:1 in
-Realm dark, 6.53 to 7.16:1 in Realm light and 5.59 to 6.21:1 in Codex light, the default light face.
-`--ink-3` measures 2.82 to 3.54:1 in Realm dark and 2.91 to 3.23:1 in Codex light, so it is left to
-what a reader may skip (a row's age, a count, a placeholder), and a section's name, a run's line and a
-session's closing line take `--ink-2`.
+The elevation order is card (none), selected tab, frame, prompter, popover, then sheet.
+Cards stay flat. The selected tab, frame, and prompter use their own quiet lift tokens.
+Popovers share the floating lift; sheets use the deeper sheet lift.
+
+Icon buttons are flat at rest. They gain a surface only when hovered, pressed, selected, or
+primary. A row of raised icon buttons reads as a row of boxes, so keep the lift for the
+state that needs it.
 
 ## Shape
 
-Use the existing radius ladder:
+Realm uses five radius rungs and a pill: `--r-xs` 6, `--r-sm` 10, `--r-md` 14,
+`--r-lg` 20, `--r-xl` 28, and `--r-pill`. Use the rung by role. The window frame is the
+one off-ladder corner, `--r-frame` 16, on its two top corners.
 
-- 2 px: ticks, rails, and code marks
-- 6 px: chips and compact inline controls
-- 8 px: buttons, inputs, and controls
-- 12 px: rows, menus, and panels
-- 20 px, painted: cards (`--r-squircle-card`), on the superellipse below
-- 16 px: sheets, palettes, and floating windows
-- Pill: statuses or controls whose shape communicates compact continuity
+Corners on the squircle rungs use 60 % smoothing. The curve softens controls and panels consistently, with no per-component control ratio. Plain round corners stay plain where the small mark calls for them; a pill is a true capsule.
 
-Nested radii must be concentric: outer radius equals inner radius plus the padding between them. Do
-not put a 12 px child inside a 12 px parent with a narrow gap.
-
-A corner is a curve plus the flat run beside it, and the run is what the curve is read against. That
-is why the superellipse the signature surfaces wear cannot simply be scaled down onto a control: a
-36 px corner is a third of the composer's height and has a run to depart from, while a control's
-corner is nearly the whole of its short side and has none, so the same exponent leaves nothing on
-screen but the squareness. A control therefore rounds the exponent DOWN rather than the radius up —
-the radius has nowhere to go, since it may never pass half the short side, and reaching for the last
-tenth of a pixel there only turns every control that renders the circular fallback into a pill.
-Figma and iOS taper corner smoothing near that same limit for the same reason.
-
-Every squircle sits on ONE ladder, stated once over `--r-squircle` in `styles.css` and nowhere
-per component: a surface takes a named rung (the prompter's, the screen's, the message's, the
-card's), a control takes its own height times the control ratio at the control's exponent, and a
-media well its tile times the media ratio. A corner written as a number is the failure. The
-document tabs wore a fixed 13px on the surfaces' exponent beside a search field and a New button
-on the control rung, and read as the square ones in the pane (the owner, 11-17: "the rounding is
-just smaller and could be a bit larger there"). The same number on two exponents is two shapes, so
-a control that moves onto the ladder moves onto the painter as well. `styles.test.ts` fails a
-painted corner off the ladder, and the count of controls still on the old fixed corner may only go
-down.
-
-A segmented control stands on that ladder twice: its track takes its own height times the control
-ratio, and its chosen segment takes the track's corner less the gap between them, both on the
-control's curve. A glass segment's corner is a blur, which only its own border box can cut, so there
-Chromium draws the curve (`--corner-ctl`, the painter's exponent written as a `superellipse()`), and
-the rim takes the curve along with the radius. With the radius alone the rim traced a circle round the
-squircle, lit unevenly and doubled at each corner, inside a track whose corner was not concentric
-with it (the owner, 11-19). `styles.test.ts` holds every track and segment to this.
-
-The large composer squircle is a product signature, and its role is broader than the composer. It
-belongs on any surface that is a **panel the eye rests in** rather than a row it scans past: the
-composer, a fenced code block, a commit or review card, an install card. What it does not belong on
-is a routine list row, a menu, a chip, or anything whose job is to be counted rather than read.
-
-Where the signature goes, the hairline ring comes off. A ring traced around a large radius is the
-one thing that reliably makes the radius read as a mistake instead of a decision; the surface fill
-is what separates the panel from what surrounds it, and it is enough. For the same reason, do not
-rule a squircled panel's own head off from its body — a language label and a copy control are chrome
-for the panel, not a section beside it.
-
-Every card wears it too, at the card rung — the strip under a message, a request, a group of
-settings, a file's tile. A card on a circular corner next to the prompter's superellipse is the
-"normal rounding" the owner called cheap (10-19); a card is a panel the eye rests in, and it gets the
-same considered corner.
-
-A painted card keeps a circular `border-radius` of half its curve, and that number is geometry, not
-taste: a circle of radius R/2 holds the superellipse of radius R and never sits more than 0.024R
-outside it, under half a pixel at the card rung. So the background clip never shaves the painted
-corner, and everything else a box does — its `box-shadow` lift, the clip of what it holds, a focus
-outline — follows the curve with no filter and no extra layer, which matters when a transcript or a
-Library holds dozens of cards. `styles.test.ts` works the containment out rather than trusting it.
-A card that draws on its own edge is the exception: the documents grid's card, with its lit edge and
-lift, the Library's tile, with its shadow and the picture it clips, and a saved turn, with its
-shadow. On screen that circle traced a tighter corner than the painted fill, so a hovered card
-showed two contours and its well followed neither (the owner, 11-19: "Fix the corners here too"),
-and a saved turn cast its shadow from the circle rather than the edge it painted. Their box states
-the card's curve itself (`corner-shape: squircle` at the card rung), which draws on the worklet's
-curve. A well inside one takes the card's corner less the card's padding, and a control in the
-well's corner takes the well's corner less its gap, on the same curve. `styles.test.ts` holds every
-file card to this.
-
-`corner-shape: squircle` was inert in Electron 37's Chromium 138 and draws from 139, but the
-signature curve is the paint worklet's, so a surface that declares it must also be listed in the
-paint-worklet rule in `styles.css`. A panel that declares the curve
-without the paint renders a plain rounded rect next to a composer wearing a real one, which is worse
-than not having asked. `styles.test.ts` enforces this — the two can no longer drift.
-
-The paint worklet draws a FILL, which is why the signature can only go on a surface whose corner is
-made of its own background. A box holding live content that paints itself — a canvas, a video, a
-native view — cannot take it: painting goes behind opaque content and changes nothing, and
-`mask-image: paint(rl-squircle)` parses in this Chromium without masking (measured against the real
-renderer, where the masked box came out square, and again on Chromium 156 on the prompter's blur).
-The answer is not a circular `border-radius` standing in for the curve next to a composer wearing the real one. It is to round the GROUND the
-content is laid into — Realm's surface, which is paintable — and leave the content its own square
-edge, with enough padding between the two that the picture never reaches the corner. The machine
-pane's screen is the worked example.
-
-A surface whose corner is a BLUR rather than a fill (the prompter and the strip under it over a
-picture, where neither has a face of its own) cannot borrow the painter's curve by a mask or a clip.
-Measured on Chromium 156 (11-18): neither `mask-image: paint()` nor a `clip-path: shape()` cuts a
-backdrop blur on the box that owns it, and either one on an ancestor makes that ancestor the
-backdrop root, so the blur inside it sees nothing. Only the blurring box's own border box shapes it:
-`border-radius` with `corner-shape: squircle`, which at the same radius lands on the worklet's
-n = 4 curve to the device pixel. Two blurs that meet must not overlap, since the overlap is blurred
-and dimmed twice; where one tucks under the other's curve, split the corner by rect insets at the
-height the curve crosses the lower box's side, so each blur keeps its own corner and neither stubs
-past the other.
-
-The prompter, the band above it and the strip below it are one object, so they wear one corner: the
-prompter's rung on the painter's curve, in Plain and in Glass, over a picture and without one. Its
-edge was lost twice without anyone removing it (the owner, 11-18: "bring back the squircle borders
-on the prompter"). Over a picture its blurs went onto a circle of half the radius, and the blur's
-edge, not the faint ring, is the contour the eye reads. Under Glass the face, ring and all, sits
-under the lens, so the edge is the glass's own rim, and a rim that takes `border-radius: inherit`
-without `corner-shape` traces a circle. Every box that draws part of the prompter's edge (a blur,
-the lens, the rim) states the curve as well as the radius.
-
-A list whose rows carry more than one line each is a list of cards, not of rows. Rows separated by
-nothing but a line break read as one block of prose, which is what makes a page of them feel like
-splattered text however carefully each row is written. Give them air and a surface; do not give them
-a rule, which says the same thing twice.
+Nested corners are concentric: the outer radius is the inner radius plus the space between them. A component does not invent a radius to fit its size. Choose its rung and let the painter keep the shape consistent.
 
 ## The type floor
 
-Nothing is set below 11px. The exceptions are geometry or typography, never taste, and each is named
-individually in `styles.test.ts` rather than tolerated by a range: a superscript sized against its
-own line, and text inside a box whose height is fixed by something other than the text. A 10.5px
-uppercase micro-label looks considered on its own; thirty-seven of them are why a page becomes
-unreadable.
+`--t-micro` is the smallest interface text. 11 remains the floor. Use it for marks and
+measurements, never for a sentence. Text that carries a label, instruction, or result stays
+at or above the floor.
 
 ## Typography
 
-Realm uses Inter for interface and reading text, and JetBrains Mono for code and operational data.
-Using the same families across the app and site is a brand decision.
+Use the eight type tokens: `--t-micro`, `--t-meta`, `--t-small`, `--t-body`, `--t-read`,
+`--t-title-s`, `--t-title`, and `--t-display`. Each has one job, from compact metadata to
+the empty-session greeting. Transcript and document prose use the reading role; code,
+paths, commands, branches, and model identifiers use JetBrains Mono.
 
-- Interface body: 14/20 in the desktop app.
-- Small UI: 13/16; captions and metadata: 12; tiny operational labels: 11/14; transcript reading: 15.
-- A page of settings reads at the body: a row's label 14/20, the line under it 13/18, a page's notes
-  12.5 — all in the secondary ink. The tertiary ink measures 3.5:1 on the dark ground, under AA at
-  those sizes, and a page whose explanations were 11px in it is a page people called hard to read.
-  Tertiary is for what a reader may skip (a count, a timestamp), never for what they must read.
-- Product titles: 18, 20, 24, or 28 with the shared title weight and tracking.
-- Those nine sizes are the whole ladder (`styles.test.ts` holds it), with ONE named exception: a
-  settings page's notes at 12.5, which was asked for by name when Settings moved to Codex's grammar
-  and is held to its selectors in the test rather than tolerated as a range. A size between two rungs is not a
-  finer distinction, it is a mistake a reader cannot name: the app had grown 11, 11.5, 12, 12.5, 13 and
-  13.5, so two labels doing one job sat half a pixel apart. The same drift hid a real bug — a code
-  rail at 11.5px beside its 12px code drifted a line off by the twenty-fourth. Pick the rung whose
-  role matches; columns that must line up share one font string, not two that agree today.
-- Marketing body: at least 16 px with a 1.5–1.6 line-height.
-- Marketing display type may scale fluidly, but keep one display statement per page.
-- Use the named weight ladder. Routine labels are 450–500; titles are 560; strong emphasis is 600.
-- The prompter's own text sits a rung up from body, at medium: what is being typed is the thing the
-  card exists for. It is set on the editor box, never on one of its two layers, so the painted
-  mirror and the caret's textarea cannot disagree about a glyph.
-- Headings balance; descriptions wrap prettily; reading copy stays near 60–75 characters.
-- Use tabular numerals for cost, usage, time, progress, and aligned comparisons.
-- Use mono only for code, commands, paths, identifiers, branches, models, timestamps, and machine
-  state. Mono is not a substitute for a visual hierarchy. An error is two things that look alike: a
-  sentence Realm wrote ("The agent's CLI exited before it answered.") is prose and takes the
-  interface face, and captured output — stderr, a stack — keeps the mono box. Red mono on a sentence
-  reads as a log line nobody wrote for you. A file NAME a person picked is not a path either.
-- Set `font-synthesis: none` and use WOFF2 assets or the existing font loader.
+Use three weights: body, label, and title. Tracking has three roles: title, body, and
+micro. Do not add a size, weight, or tracking value for one component. If a role does not
+fit, change the hierarchy or the copy.
 
-Write copy in natural sentence case. Do not type labels in uppercase and then depend on the source
-string staying that way. A section is named in sentence case at the caption rung, never
-in tracked capitals — the transform also disguises what it is fed: an import row printed its raw
-`space-folder` enum for months because uppercase made it look like a label. The one exception is an
-acronym that is uppercase anyway (a file extension on a tile).
+## Text
+
+- A paragraph is two lines at most at its column width. Rewrite or cut anything longer.
+- An empty-state caption is two lines at most, beneath a short title.
+- Put one idea on each line. A row pairs a label with its control; supporting text must add
+  something those do not say.
+- Cut secondary information first. If it is needed, tuck it into a tooltip, an info
+  popover, or a fold.
+- Use one pattern for each kind of message. A message has a short title, at most one line of
+  body, and at most one action. Errors are status rows, not red paragraphs.
+- Colour does not set prose hierarchy. State its consequence in body ink; reserve state
+  colour for its mark and destructive colour for the destructive action.
+
+## Spacing
+
+Use the `--sp-*` scale for gaps and insets. Choose spacing by the relationship between
+objects: tight joins for parts of one control, a regular gap between peers, and a larger
+step between groups. Do not repair weak grouping with a one-off margin.
+
+## Heights
+
+The four height tokens are `--h-xs`, `--h-sm`, `--h-md`, and `--h-lg`. Use them
+consistently for keycaps and badges, compact controls, default controls, and tall task
+fields or primary sheet actions.
+
+Fields have two heights. Compact fields use `--h-md` in sidebars, toolbars, and list heads,
+including Settings search and the browser address field. Tall fields use `--h-lg` where
+entering text is the task, such as forms, sheets, onboarding, scheduling, and new-space
+creation. A field keeps the same role wherever it appears.
 
 ## Controls and interaction
 
@@ -1118,131 +644,19 @@ its page: a prompt or attachment not sent, a commit message, a review being writ
 on disk, an open sheet. Unloading never costs work, only a reload. A window whose space starts work
 while it is unloaded loads at once, so the agent finds its panes there.
 
+## Icons
+
+Use Hugeicons Pro Stroke Rounded for interface icons everywhere and Solid Rounded for
+filled marks. Brand marks keep the vendor's own logo. Play and pause are always filled. A
+missing glyph is a build failure, never a reason to draw a substitute.
+
 ## Motion
 
-Motion preserves continuity and confirms state. It does not decorate idle work.
-
-- Use transitions for hover, press, selection, resize, open, and close states so they can reverse.
-- Use keyframes only for one-shot entrances or ambient states that genuinely need a loop.
-- A loop that says a state began — the working dot's ping, a working label's shimmer, the caret's
-  blink — plays a few cycles and then holds its still form: the halo, the words in quiet ink, a solid
-  caret. The motion is what catches the eye; once seen, the still form says the same thing, and a loop
-  left running keeps the window producing a frame every vsync for as long as an agent works
-  (the 2026-10-12 power audit: 43% CPU focused, against 8% at rest). It plays again when the state is drawn anew.
-  Loops that cannot rest — the orb beside a tool in flight — pause with the rest of `data-quiet`,
-  which a window also takes after half a minute with no input (`idle`).
-- Interactive fills answer quickly; popovers and swaps are short; drawers and spatial moves may take
-  longer. Use the duration and easing ladder in `tokens.css`.
-- Stagger a composed entrance by semantic parts, not every child.
-- Exits are shorter and quieter than entrances.
-- A menu has no entrance. It opens whole, at once, and leaves on a short fade with no travel —
-  NSMenu's behaviour. A popover is a panel, not a menu, and grows out of its anchor.
-- Surfaces that arrive — popovers, sheets, the focus ring — travel on `--spring-smooth`, a critically
-  damped spring that starts from rest. A cubic ease-out leaves at full speed, and that launch is the
-  web transition's signature; a spring gathering and settling is what reads as an object.
-- Scrollers give at their ends. Chromium rubber-bands only the page body and every Realm surface
-  scrolls inside a pane, so the long reading surfaces stretch with rising resistance while fingers
-  are on the trackpad, spring home on lift, and bounce once when a coast reaches an end
-  (`rubber-band.ts`). The trackpad phase stream is what tells a trackpad from a mouse wheel, which
-  never stretches; editors, terminals and grids keep their own engines' scrolling.
-- No scroll bar draws a track, anywhere (the owner, 10-12: "We shouldn't be showing scroll bar
-  tracks anywhere in the app"). A thumb is the whole bar, and it shows only while the scroller is in
-  use. On a Mac that draws overlay bars the system's bar is kept — it appears on scroll and reserves
-  no width — with its track coloured transparent on the root, because under the pointer macOS widens
-  the bar and lays a full-height lane beside the thumb; no other scrollbar rule applies there, since
-  a `::-webkit-scrollbar` rule turns an overlay bar into a classic one with a gutter (8px against 0,
-  measured). On a Mac drawing classic bars every element states its own colour — transparent, and a
-  quiet thumb under the pointer — so no scroller inherits a lit thumb from a hovered ancestor. Which
-  kind the system draws is measured (`data-overlay-scrollbars`), not read from a preference that
-  depends on what is plugged in — this Mac changed mode mid-session as its Bluetooth mouse came and
-  went. `scrollbar-tracks-live.mjs` looks at both kinds, in both faces.
-- A bar runs along the box that scrolls, so a rounded block never scrolls itself (the owner, 11-17,
-  circling a code block's thumb cut off by its corner: "Fix the scrollbar here"). The block is the
-  rounded tint; what scrolls is an inner box held off the curve, on the block's text inset or past the
-  depth of its corner, so the thumb starts and ends on a straight edge with the block's padding under
-  it. An overlay bar cannot be given track margins without turning classic, so the inset has to be
-  the box itself.
-- A column that opens or closes is a box that clips what it holds, its content riding one slide on
-  the box's moving edge; everything beside it — the panes, a page over them, a bar's title — is laid
-  out from that edge or moves on the same curve and duration. A layer placed against the window
-  instead lands on its final edge in the first frame, and what it covers flashes through beside it.
-- A swap that keeps its ground is a cut. A session's picture is its pane's ground, so a pane switched
-  to another session does not fade in: an entrance from clear showed the bare window for the first
-  frames of every switch, a dark pane before the picture came back. Content entering a pane of
-  another kind still settles in.
-- Contextual icon swaps use opacity, blur from 4 px to 0, and scale from 0.25 to 1 with no bounce.
-- Do not animate content merely because it scrolled into view.
-- Do not add parallax, auto-scrolling marquees, simulated typing, or decorative pulsing.
-- Respect reduced-motion and reduced-transparency preferences. Realm's own Reduce motion setting is
-  applied by changing what the window reports for `prefers-reduced-motion`, so a surface that honours
-  the media query honours both, and nothing should ask about motion any other way.
-- Motion that says where something IS holds still at its shown end, never paused mid-cycle. The
-  caret blinks because someone chose a blink, and under Reduce motion it goes solid
-  (`data-caret-still`) rather than freezing where it stood: a blink paused at nothing is a field with
-  no caret. Low power is not Reduce motion: it stops what repaints every frame, so an eased caret falls
-  back to the plain blink — which changes twice a second — and the blink stays. A caret that never
-  blinks is one a person has to search for, and macOS keeps blinking its own in Low Power Mode. Drawn in place of the platform's, it stands on the platform's pixel — measured against it
-  at the same offsets, both painted one colour (`caret-live.mjs`) — and steps aside wherever the
-  platform's own does: a selection, a window not in front, an input method composing.
-- Playful motion is the one exception to the rule above it, and it is fenced. It ships only behind
-  the easter-eggs switch, which defaults off, so the rules in this section still describe what Realm
-  does out of the box. It never carries information a person would otherwise have to read from it, it
-  respects reduced motion like everything else, and any hue it paints is derived from the live accent
-  rather than chosen — the palette's other hues already mean something. Amplitude is calibrated to the
-  hero greeting's nod, not to what the effect could do.
-- One standing exception, the owner's: a session asked to run at XHigh or Max draws Realm's light in
-  the picker's effort track — the landing page's streams running into a core at the knob, over faint
-  facets of the mark, stronger at Max — and switching fast mode on is one short moment: the bolt
-  charges, a glint runs the track and then the chip's words. Each states something (the level in
-  force; a switch that just took), the light runs only while the picker is open on it, the moment
-  plays only on the way ON, and both still under Reduce motion and Low power. The easter eggs run the
-  same light hot rather than laying a second treatment over it.
-- The landing page is the one surface where motion carries the argument rather than confirming
-  state, and the rules above give way there only inside these fences. Motion is scroll-linked or
-  answers the pointer, so position is always the reader's: nothing scrolls the page for them, and a
-  pinned track carries a Skip past itself. Text never depends on an effect to be read. Hairlines may
-  cross behind words at an intensity the words survive; anything with area — a face, a tile, a glow —
-  may not, and is kept out by bounding it to the area it belongs to rather than fading it toward the
-  text, because a fade is something a large enough shape can always reach across. Light belongs to
-  the element it surrounds: the field draws in the DOM's own coordinates and reads every anchored
-  element's rect each frame, so a rim can never drift off its image. And every effect argues a claim
-  the copy also makes — the six faces are the six things a realm holds, the hive is spaces side by
-  side. An effect with no claim under it is decoration and does not ship.
-- A field's detail (stars, grain) never sits under text; mask it from text blocks. One star above a
-  period read as a colon in the hero's lede, so the sky reads the rect of every block of text over it,
-  plus a margin, and draws no star there at any width.
-- A frame loop is outside every mechanism this app governs motion with, and has to re-implement all
-  of them. Both of the controls above are CSS: reduced motion is an app-wide `* { animation: none }`,
-  and the `data-quiet` pause the power audit measured is `animation-play-state`. A canvas driven by
-  `requestAnimationFrame` answers to neither, so it keeps running under a preference that silenced
-  everything else and burns a core in a window nobody is looking at — the two failures those
-  mechanisms exist to prevent, reappearing in the one place they cannot reach. Read the media query
-  and the `data-quiet` attribute in JS, and STOP the loop rather than throttling it: a canvas holds
-  its last frame for free, which is the same "freezes where it stands, resumes where it was" the
-  stylesheet gives everything else. The same applies to anything else that paints outside the
-  cascade — a worklet, a WebGL context, a video drawn by hand. The session backgrounds are the worked
-  example: Motion is one switch, offered only for a look that can move, and a still look is drawn once
-  and never again until its pane changes. The switch is on by default since a background can be a loop
-  (the owner, 11-16: "I want animated backgrounds in Realm, not just the static images"), because a
-  loop is what the person picked the look for; everything below is what makes that default cheap.
-- A background loop is a picture that moves, so it keeps the picture's rules on EVERY frame, not on its
-  poster. The words over it read because each pixel is taken toward the ground only as far as their
-  inks need; the still pays tens of milliseconds for that once, and a loop gets 42 ms a frame on a main
-  thread that belongs to the transcript, so the same search runs on the GPU, step for step, and is held
-  to the CPU's answer by a test. The loop's first frame is its still, so it starts and stops on the
-  picture already there. A loop that closes when rendered does not close once encoded: coded from one
-  keyframe, its last frame has drifted from its first, and the step back measured 3 to 15 times an
-  ordinary one, a tick on every wrap that no encoder setting within the size removed. So the player
-  closes it: the last frame drawn is held and dissolved into the new ones over a third of a second, in
-  the shader and from the one decoder, never a second video. A window decodes one loop at most, the one in the pane the keyboard is in, and
-  every pane showing that loop draws from it; another pane shows its still. A look that moves wears
-  the play mark in its tile's corner, on the disc an attached picture's remove sits on, and its name
-  says "moves" to VoiceOver, so a moving picture is known before it is picked. It stops, for the still,
-  under the Motion switch, Reduce motion, Low power, the Mac's Low Power Mode, and a window that is
-  hidden, minimised or covered. Covered is asked of macOS, not of the page: main keeps an occluded
-  window compositing for the browser agent, so to Chromium a covered window is visible and goes on
-  drawing frames, at full rate (measured). A helper reads the window list once a second while a loop
-  plays, and a window off screen, or under ordinary windows at every point, lets its decoder go.
+Realm follows four motion rules: motion explains a change, feedback begins on pointer-down,
+exits take less time than entrances, and surfaces arrive on a spring while fills respond
+directly. The twelve primitives are `instant`, `press`, `hover`, `pop`, `toggle`, `swap`,
+`insert`, `toast`, `pane`, `land`, `work`, and `charge`. Use the primitive that matches the
+action. Durations, easing, springs, and travel live in the motion tokens.
 
 ## Spaces, panes, and navigation
 
