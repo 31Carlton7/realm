@@ -1,0 +1,35 @@
+:root {
+  --t-micro: 11px;
+  --t-micro-line: 14px;
+  --t-meta: 12px;
+  --t-meta-line: 16px;
+  --t-small: 13px;
+  --t-small-line: 18px;
+  --t-body: 14px;
+  --t-body-line: 20px;
+  --t-read: 15px;
+  --t-read-line: 24px;
+  --t-title-s: 18px;
+  --t-title-s-line: 24px;
+  --t-title: 22px;
+  --t-title-line: 28px;
+  --t-display: 28px;
+  --t-display-line: 34px;
+
+  --fw-shift: 0;
+  --t-weight-regular: calc(400 + var(--fw-shift));
+  --t-weight-medium: calc(500 + var(--fw-shift));
+  --t-weight-semibold: calc(600 + var(--fw-shift));
+
+  --t-tracking-title: -0.01em;
+  --t-tracking-body: 0;
+  --t-tracking-micro: 0.01em;
+
+  /* Compatibility aliases for 3.0. */
+  --fw-body: var(--t-weight-regular);
+  --fw-medium: var(--t-weight-medium);
+  --fw-label: var(--t-weight-medium);
+  --fw-title: var(--t-weight-semibold);
+  --fw-strong: var(--t-weight-semibold);
+  --font-weight-medium: var(--t-weight-medium);
+}

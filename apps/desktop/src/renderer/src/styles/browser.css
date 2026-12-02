@@ -13,31 +13,31 @@
 /* Focused, the field wears the app's accent ring (the global `:focus-visible`), not a recoloured
    border: a 1px accent edge was one more way of drawing focus, and the only one in the window's chrome. */
 .browser-address input { flex: 1; min-width: 0; height: 28px; padding: 0 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line);
-  background: var(--fill-2); color: var(--ink); font-size: 13px; font-variant-numeric: tabular-nums; }
+  background: var(--fill-2); color: var(--ink); font-size: var(--t-small); font-variant-numeric: tabular-nums; }
 .browser-address input::placeholder { color: var(--ink-3); }
 /* W4 action ticker: an inline strip in the chrome (never a dropdown — no-overlay rule). The text is
    the permission card's wording; failures dim to danger. Capped so a long label never squeezes the
    address bar out. */
 .browser-ticker { flex: none; display: flex; align-items: center; gap: 6px; margin-left: 8px; max-width: 40%; min-width: 0; }
-.browser-ticker-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ink-2); }
+.browser-ticker-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); color: var(--ink-2); }
 .browser-ticker-text[data-failed] { color: var(--red); }
-.browser-ticker-time { flex: none; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.browser-ticker-time { flex: none; font-size: var(--t-micro); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 /* Plan 23 W4's blocked-download bar. A ROW between the chrome and the view host, never a floating
    toast: the native view composites over anything inside its rectangle, so a toast there would be
    invisible (W2's no-overlay invariant). Its height comes out of the view's, which the pane's
    ResizeObserver already syncs. It has no fill of its own: it sits on the chrome's ground, like
    `.browser-chrome` and `.browser-suggest`, so it reads as part of the toolbar track above it. */
 .browser-notice { flex: none; display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-bottom: var(--hairline-w) solid var(--line); }
-.browser-notice-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ink-2); }
-.browser-notice-text strong { font-weight: var(--fw-title); color: var(--ink); }
+.browser-notice-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); color: var(--ink-2); }
+.browser-notice-text strong { font-weight: var(--t-weight-semibold); color: var(--ink); }
 /* Plan 26 W7b's find strip: the download bar's row, holding a field. A strip ABOVE the view like every
    other one here, because nothing can be drawn over the page — the view gives up the strip's height.
    Field, count and steps sit together, as in every find bar, rather than spread across the pane. */
 .browser-find { gap: 6px; padding: 4px 8px; }
 .browser-find-input { flex: 1; min-width: 0; max-width: 320px; height: 24px; padding: 0 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
-  border: var(--hairline-w) solid var(--line); background: var(--fill-2); color: var(--ink); font-size: 13px; }
+  border: var(--hairline-w) solid var(--line); background: var(--fill-2); color: var(--ink); font-size: var(--t-small); }
 .browser-find-input::placeholder { color: var(--ink-3); }
-.browser-find-count { flex: none; min-width: 64px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.browser-find-count { flex: none; min-width: 64px; font-size: var(--t-meta); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 /* Plan 26 W7c's suggestions: a strip under the address field and ABOVE the view, never a dropdown over
    the page (W2.3) — the view gives up its height while the field is being typed in. Its rows hang from
    the field's own edges (measured by the pane; the padding here is the fallback). In a row, the title
@@ -45,7 +45,7 @@
 .browser-suggest { flex: none; display: flex; flex-direction: column; gap: 1px; padding: 2px 8px 6px;
   border-bottom: var(--hairline-w) solid var(--line); }
 .browser-suggest-row { display: flex; align-items: center; gap: 8px; min-width: 0; height: 28px; padding: 0 10px;
-  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); color: var(--ink-3); font-size: 13px; }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); color: var(--ink-3); font-size: var(--t-small); }
 .browser-suggest-row[aria-selected="true"] { background: var(--fill-2); }
 .browser-suggest-title { flex: 0 1 auto; max-width: 60%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .browser-suggest-url { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
@@ -70,10 +70,10 @@
 .new-tab { position: absolute; inset: 0; overflow-y: auto; --fade-top-h: 24px; --fade-h: 28px; display: flex; flex-direction: column; align-items: center;
   gap: 20px; padding: 48px 16px 24px; }
 .new-tab-section { width: min(360px, 100%); display: flex; flex-direction: column; gap: 6px; }
-.new-tab-label { margin: 0 0 0 10px; font-size: 12px; font-weight: var(--fw-title); color: var(--ink-2); }
+.new-tab-label { margin: 0 0 0 10px; font-size: var(--t-meta); font-weight: var(--t-weight-semibold); color: var(--ink-2); }
 .new-tab-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .new-tab-row { width: 100%; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px;
-  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: 13px; color: var(--ink); text-align: left;
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: var(--t-small); color: var(--ink); text-align: left;
   transition: background-color var(--dur-hover) var(--ease-out-strong); }
 .new-tab-row > svg { flex: none; color: var(--ink-2); }
 .new-tab-row:hover:not(:disabled) { background: var(--fill-2); }
@@ -87,14 +87,14 @@
 .browser-error-body { margin: auto; width: min(480px, 100%); padding: 32px 24px 12%; display: flex; flex-direction: column; align-items: flex-start;
   animation: rl-error-in var(--dur-enter) var(--ease-fade); }
 @keyframes rl-error-in { from { opacity: 0; } to { opacity: 1; } }
-.browser-error-title { margin: 20px 0 0; font-size: 20px; line-height: 28px; font-weight: var(--fw-title); color: var(--ink); text-wrap: balance; }
-.browser-error-reason { margin: 8px 0 0; font-size: 14px; line-height: 20px; color: var(--ink-2); text-wrap: pretty; }
+.browser-error-title { margin: 20px 0 0; font-size: var(--t-title); letter-spacing: var(--t-tracking-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); color: var(--ink); text-wrap: balance; }
+.browser-error-reason { margin: 8px 0 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); text-wrap: pretty; }
 .browser-error-reason + .browser-error-reason { margin-top: 4px; }
-.browser-error-try { margin-top: 16px; font-size: 14px; line-height: 20px; color: var(--ink-2); }
+.browser-error-try { margin-top: 16px; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); }
 .browser-error-try p { margin: 0; }
 .browser-error-try ul { margin: 4px 0 0; padding-left: 20px; list-style: disc; }
 /* Mono, because it is machine state; the quiet tier, because it is for whoever wants to look it up. */
-.browser-error-code { margin: 16px 0 0; font: 12px/16px var(--font-mono); color: var(--ink-3); }
+.browser-error-code { margin: 16px 0 0; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-3); }
 .browser-error-reload { margin-top: 24px; }
 /* The runner under Reload (RunnerGame): the full column's width, its canvas on the pane's own ground
    (the sky is left clear), its own words drawn on it while it is not running, and one row under it — Play,
@@ -109,7 +109,7 @@
 .browser-runner-stage:not([data-state="running"]) .browser-runner-canvas:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
 .browser-runner-canvas:focus-visible { outline: none; }
 .browser-runner-bar { margin-top: 12px; display: flex; align-items: center; gap: 12px; }
-.browser-runner-score { flex: 1; margin: 0; display: flex; gap: 12px; font: 12px/16px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.browser-runner-score { flex: 1; margin: 0; display: flex; gap: 12px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .browser-runner-best { color: var(--ink-3); }
 .browser-runner-sound[aria-pressed="false"] { color: var(--ink-2); }
 /* The first page on its way (BrowserConnecting): the mark, small, in the middle of the ground — held
@@ -149,13 +149,13 @@
 /* Socket down: slim fixed banner, above panes but below sheets/palette. */
 .conn-banner { position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: var(--z-pane-popover); display: flex; align-items: center; gap: 12px;
   padding: 5px 12px; border-radius: 0 0 var(--r-ctl) var(--r-ctl); corner-shape: var(--corner-sm);
-  background: color-mix(in srgb, var(--orange) 8%, var(--fill-1)); color: var(--orange); font-size: 12px; box-shadow: var(--shadow-float); -webkit-app-region: no-drag; }
+  background: color-mix(in srgb, var(--orange) 8%, var(--fill-1)); color: var(--orange); font-size: var(--t-meta); box-shadow: var(--shadow-float); -webkit-app-region: no-drag; }
 /* Something is wrong that waiting will not fix — a server that has given up, or one running the
    wrong build. Danger rather than warning because the two ask for different things: warning means
    hold on, danger means do something. */
 .conn-banner[data-tone="bad"] { background: color-mix(in srgb, var(--red) 8%, var(--fill-1)); color: var(--red); }
 /* The action keeps its words on one line; a long line beside it (a log's path) wraps instead. */
-.conn-banner button { flex: none; white-space: nowrap; color: inherit; font-weight: var(--fw-title); padding: 2px 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
+.conn-banner button { flex: none; white-space: nowrap; color: inherit; font-weight: var(--t-weight-semibold); padding: 2px 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
 .conn-banner button:hover { background: var(--fill-2); }
 /* A system notice ARRIVES; it does not blink into being. The banner is drawn by something the user
    did not ask for — the socket dropping — and a cut straight to a finished bar at the top of the

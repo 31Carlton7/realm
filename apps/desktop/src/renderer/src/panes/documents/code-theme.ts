@@ -38,7 +38,7 @@ const highlight = HighlightStyle.define([
   {
     tag: [t.heading, t.function(t.variableName), t.function(t.propertyName),
       t.definition(t.function(t.variableName)), t.definition(t.variableName)],
-    color: "var(--syn-title)", fontWeight: "var(--fw-title)",
+    color: "var(--syn-title)", fontWeight: "var(--t-weight-semibold)",
   },
   { tag: [t.typeName, t.className, t.namespace, t.constant(t.name), t.standard(t.name)], color: "var(--syn-type)" },
   { tag: [t.propertyName, t.attributeName, t.labelName, t.definition(t.propertyName)], color: "var(--syn-attr)" },
@@ -47,7 +47,7 @@ const highlight = HighlightStyle.define([
   // palette has one red. A second red for parse errors would be a hue nobody could tell apart.
   { tag: [t.deleted, t.invalid], color: "var(--syn-deleted)" },
   { tag: t.emphasis, fontStyle: "italic" },
-  { tag: t.strong, fontWeight: "var(--fw-strong)" },
+  { tag: t.strong, fontWeight: "var(--t-weight-semibold)" },
   { tag: t.strikethrough, textDecoration: "line-through" },
   // Markdown's link text, the one place in the palette where an underline is right: it is describing
   // the source file's own markup, not offering a link to click.
@@ -70,8 +70,8 @@ const surface = EditorView.theme({
     fontFamily: "var(--font-mono)",
     // On the code scale like every stylesheet size (`theme/text-scale.ts`), written out here because
     // CodeMirror mints this rule at runtime where the build's rewrite never sees it.
-    fontSize: "max(11px, calc(12.5px * var(--code-text-scale, 1)))",
-    lineHeight: "1.65",
+    fontSize: "max(var(--t-micro), calc(var(--t-small) * var(--code-text-scale, 1)))",
+    lineHeight: "calc(var(--t-small-line) * var(--code-text-scale, 1))",
     // The app's scrollbar rule in styles.css lists its scrollers by class and cannot know about one
     // CodeMirror mints at runtime, so this scroller asks for the same bar itself.
     scrollbarWidth: "thin",
@@ -119,7 +119,7 @@ const surface = EditorView.theme({
   ".cm-panels": { backgroundColor: "var(--canvas)", color: "var(--ink)", border: "none" },
   ".cm-panels.cm-panels-bottom, .cm-panels.cm-panels-top": { border: "none" },
   ".cm-panel.cm-search": { padding: "8px 10px", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px" },
-  ".cm-panel.cm-search label": { fontSize: "11px", color: "var(--ink-2)", display: "inline-flex", alignItems: "center", gap: "4px" },
+  ".cm-panel.cm-search label": { fontSize: "var(--t-micro)", color: "var(--ink-2)", display: "inline-flex", alignItems: "center", gap: "4px" },
   ".cm-panel.cm-search input[type=text]": {
     font: "12px var(--font-mono)", color: "var(--ink)", backgroundColor: "var(--field)",
     border: "var(--hairline-w) solid var(--line)", borderRadius: "var(--r-sm)", cornerShape: "var(--corner-sm)",
