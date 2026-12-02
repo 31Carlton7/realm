@@ -143,6 +143,10 @@ export interface AgentHandle {
   readonly events: AsyncIterable<SessionEvent>;
   /** Resolves once the message has been accepted (attachments read and enqueued); errors are reported as `error` events. */
   send(message: UserMessage): Promise<void>;
+  /** Deliver a Realm-authored report through the harness's synthetic turn input. */
+  sendDelegationReports?(text: string): Promise<void>;
+  /** True from a harness-owned task wake until its result, including before its status is pumped. */
+  nativeTaskTurnActive?(): boolean;
   /** `answers` is carried only by a question (`permission_request.ask`): question id -> what was chosen
    *  or typed. An adapter that raised no question ignores it and answers the plain allow/deny it
    *  always did. */

@@ -1,4 +1,6 @@
-import { FakeAdapter, type FakeScript } from "@realm/adapters";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { AsyncQueue, ClaudeAdapter, FakeAdapter, type FakeScript } from "@realm/adapters";
 import { newId, type DelegationGroup, type QueuedPrompt, type SessionEvent } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
 import { afterEach, expect, it, vi } from "vitest";
@@ -21,25 +23,27 @@ afterEach(async () => {
   vi.restoreAllMocks();
   if (app) await app.close();
   app = undefined;
+  vi.unstubAllEnvs();
 });
 
-async function restart(home: string, script: FakeScript = children) {
+async function restart(home: string, script: FakeScript = children, claude?: ClaudeAdapter) {
   if (app) {
     const previous = app;
     app = undefined;
     await previous.close();
   }
   const fake = new FakeAdapter({ script });
-  app = await createApp({ home, port: 0, adapters: { fake }, agentRun: { fallbackKind: "fake", timeouts: { baseMs: 5000, perTurnMs: 0, pollMs: 15 } } });
+  if (claude) vi.stubEnv("CLAUDE_CONFIG_DIR", join(home, ".claude"));
+  app = await createApp({ home, port: 0, adapters: { fake, ...(claude ? { claude } : {}) }, agentRun: { fallbackKind: "fake", timeouts: { baseMs: 5000, perTurnMs: 0, pollMs: 15 } } });
   return app;
 }
 
-async function boot(script: FakeScript = children) {
+async function boot(script: FakeScript = children, claude?: ClaudeAdapter) {
   const home = tempDir("realm-deferred-");
-  const server = await restart(home, script);
+  const server = await restart(home, script, claude);
   const profile = await server.rpc.call("profiles.create", { name: "Work" }) as { id: string };
   const space = await server.rpc.call("spaces.create", { profileId: profile.id, name: "Work" }) as { id: string };
-  const { session } = await server.rpc.call("sessions.create", { spaceId: space.id, agentKind: "fake" }) as { session: { id: string } };
+  const { session } = await server.rpc.call("sessions.create", { spaceId: space.id, agentKind: claude ? "claude" : "fake" }) as { session: { id: string } };
   return { server, home, ctx: { sessionId: session.id, spaceId: space.id }, lead: session.id };
 }
 
@@ -53,7 +57,7 @@ const queued = async (server: App, id: string) => (await server.rpc.call("sessio
 const groups = async (server: App, id: string) => (await server.rpc.call("delegation.running", { sessionId: id }) as { groups: DelegationGroup[] }).groups;
 
 async function add(server: App, sessionId: string) {
-  const made = await server.rpc.call("delegation.addTeammate", { sessionId, brief: "Alpha brief" }) as { childId: string; groupId: string };
+  const made = await server.rpc.call("delegation.addTeammate", { sessionId, brief: "Alpha brief", agentKind: "fake" }) as { childId: string; groupId: string };
   await waitFor(() => server.sessions.get(made.childId).status === "waiting_permission");
   return made;
 }
@@ -266,4 +270,174 @@ it("retries preparation on boot when Realm had not reached the adapter", async (
   await waitFor(() => prompts(reboot, lead).at(-1)?.delegation?.groupId === groupId);
   expect(completions(reboot, lead)).toHaveLength(1);
   expect(prompts(reboot, lead).filter((p) => p.delegation?.kind === "reports")).toHaveLength(1);
+});
+
+type ClaudeFrame = {
+  type: string; subtype?: string; session_id: string; run_id?: string; tool_use_id?: string; status?: string;
+};
+type ClaudeInput = {
+  message: { content: { type: string; text: string }[] };
+  isSynthetic?: boolean;
+  origin?: { kind: string };
+  priority?: string;
+  client_composed?: boolean;
+};
+const claudeFixture = (name: string) => JSON.parse(readFileSync(new URL(
+  `../../../../packages/adapters/src/claude/fixtures/${name}.json`, import.meta.url,
+), "utf8")) as ClaudeFrame[];
+const [claudeInit, ...claudeTurn] = claudeFixture("turn");
+const claudeResult = claudeTurn.at(-1)!;
+const taskFrames = claudeFixture("background-tasks");
+const taskStart = taskFrames.find((frame) => frame.subtype === "task_started")!;
+const [nestedStop, taskStop] = taskFrames.filter((frame) => frame.subtype === "task_notification");
+
+function claudeReplay() {
+  const queries: { frames: AsyncQueue<ClaudeFrame>; sent: ClaudeInput[]; resume?: string }[] = [];
+  const interrupt = vi.fn(async () => undefined);
+  const adapter = new ClaudeAdapter({ query: (({ prompt, options }: {
+    prompt: AsyncIterable<ClaudeInput>; options: { resume?: string; abortController: AbortController };
+  }) => {
+    const frames = new AsyncQueue<ClaudeFrame>();
+    const sent: ClaudeInput[] = [];
+    queries.push({ frames, sent, resume: options.resume });
+    options.abortController.signal.addEventListener("abort", () => frames.close(), { once: true });
+    void (async () => { for await (const message of prompt) sent.push(message); })();
+    return Object.assign(frames, { interrupt });
+  }) as never });
+  return { adapter, queries, interrupt };
+}
+
+const wireText = (message: ClaudeInput) => message.message.content.map((block) => block.text).join("");
+
+it("lets a recorded Claude task wake settle before the reserved report and its follow-up", async () => {
+  const { adapter, queries, interrupt } = claudeReplay();
+  const { server, lead } = await boot(children, adapter);
+  await server.sessions.send(lead, { text: "Launch", attachments: [] });
+  await waitFor(() => queries[0]?.sent.length === 1);
+  const { frames, sent } = queries[0]!;
+  frames.push(claudeInit!);
+  frames.push({ ...taskStart, run_id: "current" });
+  frames.push({ ...taskStart, tool_use_id: "stopped-call" });
+  frames.push(claudeResult);
+  await waitFor(() => server.sessions.get(lead).status === "idle");
+
+  const { childId, groupId } = await add(server, lead);
+  await server.sessions.sendAfterGroup(lead, groupId, { text: "After the report", attachments: [] });
+  await server.sessions.send(lead, { text: "Ordinary chat", attachments: [] });
+  await waitFor(() => server.sessions.get(lead).status === "running");
+
+  let finishCheckpoint!: (value: null) => void;
+  const checkpoint = vi.spyOn(CheckpointService.prototype, "captureTurn").mockImplementationOnce(() =>
+    new Promise((resolve) => { finishCheckpoint = resolve; }));
+  try {
+    await permit(server, childId);
+    await waitFor(() => completions(server, lead).some((group) => group.id === groupId));
+    expect(checkpoint).not.toHaveBeenCalled();
+    expect(sent.map(wireText)).toEqual(["Launch", expect.stringMatching(/^Ordinary chat/)]);
+    frames.push(claudeResult);
+    await waitFor(() => checkpoint.mock.calls.length === 1);
+
+    frames.push({ ...taskStop!, run_id: "stale" });
+    frames.push({ ...taskStop!, tool_use_id: "stopped-call", status: "stopped" });
+    frames.push(nestedStop!);
+    await waitFor(() => events(server, lead).some((e) => e.type === "background_task" && e.payload.taskId === "b38tzm45f"));
+    expect(server.sessions.get(lead).status).toBe("idle");
+    expect(events(server, lead).some((e) => e.type === "background_task" && e.payload.runId === "stale")).toBe(false);
+    expect(events(server, lead).some((e) => e.type === "background_task" && e.payload.toolUseId === "stopped-call" && e.payload.outcome === "stopped")).toBe(true);
+    frames.push({ ...taskStop!, run_id: "current" });
+    await waitFor(() => server.sessions.get(lead).status === "running");
+    const inits = events(server, lead).filter((e) => e.type === "init").length;
+    frames.push(claudeInit!);
+    await waitFor(() => events(server, lead).filter((e) => e.type === "init").length > inits);
+    expect(server.sessions.get(lead).status).toBe("running");
+  } finally {
+    finishCheckpoint?.(null);
+  }
+  await server.sessions.send(lead, { text: "User message during native wake", attachments: [] }, "steer");
+  expect(interrupt).not.toHaveBeenCalled();
+  expect(sent.map(wireText)).toEqual(["Launch", expect.stringMatching(/^Ordinary chat/)]);
+  expect((await groups(server, lead))[0]?.status).toBe("ready");
+  expect(events(server, lead)).toContainEqual(expect.objectContaining({ type: "background_task", payload: expect.objectContaining({
+    taskId: "afdbbdc3dc8394a04", outcome: "completed", outputFile: expect.stringMatching(/afdbbdc3dc8394a04\.output$/),
+  }) }));
+
+  frames.push(claudeResult);
+  await waitFor(() => sent.length === 3);
+  expect(sent[2]).toMatchObject({
+    isSynthetic: true, origin: { kind: "task-notification" }, priority: "later", client_composed: true,
+  });
+  expect(wireText(sent[2]!)).toContain("Alpha result");
+  expect((await groups(server, lead))[0]?.status).toBe("delivering");
+  expect((await queued(server, lead)).map((q) => q.text)).toEqual(["User message during native wake", "After the report"]);
+
+  frames.push(claudeResult);
+  await waitFor(() => sent.length === 4);
+  expect(wireText(sent[3]!)).toBe("After the report");
+  expect(sent[3]?.origin).toBeUndefined();
+  frames.push(claudeResult);
+  await waitFor(() => sent.length === 5);
+  expect(wireText(sent[4]!)).toBe("User message during native wake");
+  expect(prompts(server, lead).filter((p) => p.delegation?.kind === "reports")).toHaveLength(1);
+});
+
+it("keeps the head of the ordinary queue when a recorded wake arrives during its checkpoint", async () => {
+  const { adapter, queries } = claudeReplay();
+  const { server, lead } = await boot(children, adapter);
+  await server.sessions.send(lead, { text: "Launch", attachments: [] });
+  await waitFor(() => queries[0]?.sent.length === 1 && server.sessions.get(lead).status === "running");
+  const { frames, sent } = queries[0]!;
+  frames.push(claudeInit!);
+  frames.push(taskStart);
+  await server.sessions.send(lead, { text: "First", attachments: [] }, "queue");
+  await server.sessions.send(lead, { text: "Second", attachments: [] }, "queue");
+  const originalIds = (await queued(server, lead)).map((prompt) => prompt.id);
+
+  let finishCheckpoint!: (value: null) => void;
+  const checkpoint = vi.spyOn(CheckpointService.prototype, "captureTurn").mockImplementationOnce(() =>
+    new Promise((resolve) => { finishCheckpoint = resolve; }));
+  try {
+    frames.push(claudeResult);
+    await waitFor(() => checkpoint.mock.calls.length === 1);
+    frames.push(taskStop!);
+    await waitFor(() => server.sessions.get(lead).status === "running");
+  } finally {
+    finishCheckpoint?.(null);
+  }
+  await waitFor(async () => (await queued(server, lead)).length === 2);
+  expect((await queued(server, lead)).map((prompt) => prompt.id)).toEqual(originalIds);
+  expect(sent.map(wireText)).toEqual(["Launch"]);
+
+  frames.push(claudeResult);
+  await waitFor(() => sent.length === 2);
+  expect(wireText(sent[1]!)).toBe("First");
+  frames.push(claudeResult);
+  await waitFor(() => sent.length === 3);
+  expect(wireText(sent[2]!)).toBe("Second");
+});
+
+it("resumes the lead's provider conversation for a recovered report", async () => {
+  const { adapter, queries } = claudeReplay();
+  const { server, home, lead } = await boot(children, adapter);
+  await server.sessions.send(lead, { text: "Before restart", attachments: [] });
+  await waitFor(() => queries[0]?.sent.length === 1);
+  queries[0]!.frames.push(claudeInit!);
+  queries[0]!.frames.push(claudeResult);
+  await waitFor(() => server.sessions.get(lead).status === "idle");
+  const providerId = server.sessions.get(lead).providerSessionId;
+  expect(providerId).toBe(claudeInit!.session_id);
+
+  const { groupId } = await add(server, lead);
+  await server.sessions.sendAfterGroup(lead, groupId, { text: "After restart", attachments: [] });
+  const rebooted = await restart(home, children, adapter);
+  await waitFor(() => queries[1]?.sent.length === 1);
+  const resumed = queries[1]!;
+  expect(resumed.resume).toBe(providerId);
+  expect(resumed.sent[0]?.origin).toEqual({ kind: "task-notification" });
+  expect(wireText(resumed.sent[0]!)).toContain("Realm restarted while it was working");
+  expect(wireText(resumed.sent[0]!)).toContain("Alpha partial");
+  resumed.frames.push(claudeInit!);
+  resumed.frames.push(claudeResult);
+  await waitFor(() => resumed.sent.length === 2);
+  expect(wireText(resumed.sent[1]!)).toBe("After restart");
+  expect(new DeferredDelegation(rebooted.db).get(lead, groupId)?.status).toBe("delivered");
 });
