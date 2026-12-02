@@ -85,6 +85,7 @@ export const isFromSomeone = (msg: Pick<SendMessage, "byPerson" | "from">): bool
 
 /** What a queued message runs on — see `SendMessage.runsWith`. */
 export type QueuedRun = { agentKind: AgentKind; model: string | null; effort: string | null; fastMode: boolean };
+type QueuedMessage = { prompt: Omit<QueuedPrompt, "held">; msg: SendMessage };
 
 /* The placeholder a session wears until its first message names it. Not "<Agent> session": the
  * agent is already shown on the row, and repeating it there says nothing about WHICH session this
@@ -219,7 +220,7 @@ export class SessionService {
    * the user can look at and send — never as a queue that sends itself. Unsent text is already not
    * durable anywhere: `drafts` is renderer memory.
    */
-  private queued = new Map<string, { prompt: Omit<QueuedPrompt, "held">; msg: SendMessage }[]>();
+  private queued = new Map<string, QueuedMessage[]>();
   /** The queued message someone is editing, per session (`sessions.holdQueued`). The drain stops at
    *  it, and its timer lets go if nobody comes back. */
   private queueHolds = new Map<string, { queuedId: string; timer: NodeJS.Timeout }>();
@@ -608,7 +609,7 @@ export class SessionService {
       // A durable delivery is a turn of its own. Also queue during the gap before the adapter
       // reports running, when it is too soon to tell the adapter to steer the turn it just received.
       if (this.turnActive(id)) {
-        if (mode === "queue" || msg.goal || this.deferredTurns.has(id) || !this.statusActive(id)) {
+        if (mode === "queue" || msg.goal || this.deferredTurns.has(id) || this.nativeTaskTurnActive(id) || !this.statusActive(id)) {
           this.enqueue(id, msg);
           this.tellMessage(id, msg, true);
           return;
@@ -645,8 +646,12 @@ export class SessionService {
     return status === "running" || status === "waiting_permission";
   }
 
+  private nativeTaskTurnActive(id: string): boolean {
+    return this.live.get(id)?.handle.nativeTaskTurnActive?.() === true;
+  }
+
   private turnActive(id: string): boolean {
-    return this.written.has(id) || this.statusActive(id);
+    return this.written.has(id) || this.statusActive(id) || this.nativeTaskTurnActive(id);
   }
 
   private async reserveTurn<T>(id: string, deliver: () => Promise<T>): Promise<T> {
@@ -831,7 +836,7 @@ export class SessionService {
     } else if (next) {
       // A held ordinary message keeps its place at the front of that queue.
       if (next.prompt.id === heldId) { this.drainOwed.add(id); return true; }
-      void this.reserveTurn(id, () => this.deliver(id, next.msg)).catch(() => {});
+      void this.reserveTurn(id, () => this.deliver(id, next.msg, { queued: next })).catch(() => {});
       if (rest.length === 0) this.queued.delete(id); else this.queued.set(id, rest);
       this.broadcastQueue(id);
     }
@@ -1107,7 +1112,7 @@ export class SessionService {
 
   /** Everything a typed message earns on its way to the adapter. Reached only from `send` and from
    *  the two paths that have already chosen — a caller that came here has passed the queue gate. */
-  private async deliver(id: string, msg: SendMessage, opts: { checkpoint?: boolean; deferred?: DeferredDelivery } = {}): Promise<void> {
+  private async deliver(id: string, msg: SendMessage, opts: { checkpoint?: boolean; deferred?: DeferredDelivery; queued?: QueuedMessage } = {}): Promise<void> {
     await this.measuring.get(id);
     // A message on its way is activity: the sweep must not stop this engine while the awaits below run.
     if (this.live.has(id)) this.lastActive.set(id, Date.now());
@@ -1132,6 +1137,15 @@ export class SessionService {
       this.d.deferred!.requeue(opts.deferred);
       this.publishDelegationGroup(id, opts.deferred.groupId);
       this.broadcastQueue(id);
+      return;
+    }
+    if (this.nativeTaskTurnActive(id)) {
+      if (opts.queued) {
+        this.queued.set(id, [opts.queued, ...(this.queued.get(id) ?? [])]);
+        this.broadcastQueue(id);
+      } else {
+        this.enqueue(id, msg);
+      }
       return;
     }
     if (this.closing) throw new RpcError("DAEMON_CLOSING", "Realm is shutting down");
@@ -1171,8 +1185,11 @@ export class SessionService {
       ...(work ? { delegation: { groupId: work.groupId, deliveryId: work.deliveryId, kind: work.kind } } : {}),
       ...(msg.scheduled ? { scheduled: msg.scheduled } : {}), ...(msg.from ? { from: msg.from } : {}), ...(refs.length ? { refs } : {}),
       ...(msg.tabs?.cards.length ? { tabs: msg.tabs.cards } : {}) }));
-    try { await handle.send(this.resolveMentions(id, msg)); }
-    catch (error) {
+    try {
+      const prompt = this.resolveMentions(id, msg);
+      if (work?.kind === "reports" && handle.sendDelegationReports) await handle.sendDelegationReports(prompt.text);
+      else await handle.send(prompt);
+    } catch (error) {
       if (!this.statusActive(id)) this.written.delete(id);
       throw error;
     }

@@ -24,14 +24,22 @@ const at = (subtype: string, i = 0) => LIVE.filter((m) => (m as { subtype: strin
 describe("backgroundTaskFrom", () => {
   it("reads a backgrounded agent's start off the live capture", () => {
     expect(backgroundTaskFrom(at("task_started"))).toEqual({
-      toolUseId: "toolu_01Fb1nhsQsro42fKpn1NAdHR", status: "running",
+      toolUseId: "toolu_01Fb1nhsQsro42fKpn1NAdHR", status: "running", taskId: "afdbbdc3dc8394a04",
     });
   });
 
   it("reads its stop, with the harness's own summary", () => {
     expect(backgroundTaskFrom(at("task_notification", 1))).toEqual({
       toolUseId: "toolu_01Fb1nhsQsro42fKpn1NAdHR", status: "stopped", summary: "done",
+      taskId: "afdbbdc3dc8394a04", outcome: "completed",
+      outputFile: "/tmp/claude-501/proj/sess/tasks/afdbbdc3dc8394a04.output",
     });
+  });
+
+  it.each(["failed", "stopped"] as const)("preserves a %s outcome and the run that ended", (status) => {
+    expect(backgroundTaskFrom({
+      type: "system", subtype: "task_notification", task_id: "task", run_id: "run", tool_use_id: "call", status, output_file: "",
+    })).toEqual({ toolUseId: "call", taskId: "task", runId: "run", status: "stopped", outcome: status });
   });
 
   it("ignores the shell command the sub-agent ran INSIDE itself", () => {

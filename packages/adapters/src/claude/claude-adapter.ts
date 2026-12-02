@@ -400,6 +400,8 @@ export class ClaudeAdapter implements AgentAdapter {
     let permissionMode = opts.permissionMode ?? "default";
     const askTools = claudeAskTools(opts.mcpServers);
     let running = false;
+    let nativeTaskTurn = false;
+    const backgroundTasks = new Map<string, Pick<SessionEventPayload<"background_task">, "taskId" | "runId">>();
     let sawResult = false;
     let disposed = false;
     /* Fast mode as ASKED: what the session wants right now, and what the turn in flight was sent
@@ -408,6 +410,11 @@ export class ClaudeAdapter implements AgentAdapter {
        one. */
     let fastRequested = opts.fastMode === true;
     let turnFast = fastRequested;
+    const beginTurn = () => {
+      running = true;
+      turnFast = fastRequested;
+      events.push(sessionEvent("status", { status: "running" }));
+    };
     let activeInit: { providerSessionId: string; model: string; tools: string[]; cwd: string } | null = null;
     let ultracodeRead: Promise<void> = Promise.resolve();
     let ultracodeSaid = "";
@@ -860,7 +867,9 @@ export class ClaudeAdapter implements AgentAdapter {
             // Off the message loop: the meter is worth a beat of lateness and nothing else on this
             // wire is worth holding up for it. The restated event lands whenever the CLI answers.
             if (usage) void reportContextUsage(usage);
-            running = false; sawResult = true;
+            running = false;
+            nativeTaskTurn = false;
+            sawResult = true;
             events.push(sessionEvent("status", { status: "idle", ...(interrupted ? { interrupted: true } : {}) }));
             // Cleared on the SAME result that read it, so the latch cannot outlive the turn it was
             // armed for and silence a genuine failure on the next one. (The fake `query` in the
@@ -896,7 +905,27 @@ export class ClaudeAdapter implements AgentAdapter {
             });
             continue;
           }
-          for (const e of mapper.map(msg)) events.push(e);
+          for (const e of mapper.map(msg)) {
+            if (e.type === "background_task") {
+              const task = e.payload;
+              if (task.status === "running") {
+                backgroundTasks.set(task.toolUseId, { taskId: task.taskId, runId: task.runId });
+              } else {
+                const started = backgroundTasks.get(task.toolUseId);
+                if (started) {
+                  if (started.taskId !== task.taskId || started.runId !== task.runId) continue;
+                  backgroundTasks.delete(task.toolUseId);
+                  // An ordinary stop retires the task without waking the lead. For a completion or
+                  // failure, a second init can arrive between the notification and the reply.
+                  if (!running && (task.outcome === "completed" || task.outcome === "failed")) {
+                    nativeTaskTurn = true;
+                    beginTurn();
+                  }
+                }
+              }
+            }
+            events.push(e);
+          }
         }
         // Generator ended on its own: abnormal unless we asked for it or it ended cleanly between turns.
         if (!disposed && (running || !sawResult)) failure = "agent process ended unexpectedly";
@@ -911,6 +940,7 @@ export class ClaudeAdapter implements AgentAdapter {
           events.push(sessionEvent("status", { status: "error" }));
         }
         running = false;
+        nativeTaskTurn = false;
         events.push(sessionEvent("status", { status: "ended" }));
         events.close();
       }
@@ -952,15 +982,28 @@ export class ClaudeAdapter implements AgentAdapter {
        *  the settle, which is the only moment the answer is both complete and not yet overwritten by
        *  the next turn — see the mapper's freeze. */
       chainCursor: () => mapper.chain(),
+      nativeTaskTurnActive: () => nativeTaskTurn,
+      sendDelegationReports: async (text) => {
+        if (disposed || input.isClosed || events.isClosed) throw new Error("session ended");
+        beginTurn();
+        input.push({
+          type: "user",
+          message: { role: "user", content: [{ type: "text", text }] },
+          parent_tool_use_id: null,
+          session_id: "",
+          isSynthetic: true,
+          origin: { kind: "task-notification" },
+          client_composed: true,
+          priority: "later",
+        });
+      },
       send: async (m: UserMessage) => {
         if (disposed || input.isClosed) { events.push(sessionEvent("error", { message: "session ended" })); return; }
         let images: Array<Record<string, unknown>>;
         try { images = await readAttachments(m); }
         catch (e) { events.push(sessionEvent("error", { message: `attachment error: ${(e as Error).message ?? String(e)}` })); return; }
         if (disposed || input.isClosed) { events.push(sessionEvent("error", { message: "session ended" })); return; }
-        running = true;
-        turnFast = fastRequested;
-        events.push(sessionEvent("status", { status: "running" }));
+        beginTurn();
         // A resolved @-mention (W4) becomes `/realm:<name>` at POSITION 0 — the only place the SDK
         // dispatches a slash command; mid-text it is literal characters. The rest of the message rides
         // as the command's argument. `name` is the frontmatter name, which is how the plugin registers

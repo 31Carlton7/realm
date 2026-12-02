@@ -24,7 +24,7 @@
  * so the transcript shows what a turn actually ran under. `fast_mode_state` on the result is `on`
  * only where the model's row says it can and the layer asked.
  *
- * FAKE_CLAUDE_JOURNAL=<file> appends every control request as a JSON line, for a check to read back.
+ * FAKE_CLAUDE_JOURNAL=<file> appends control requests and prompts as JSON lines, for a check to read back.
  * FAKE_CLAUDE_MUTE=<subtype,…> leaves those control requests unanswered (a CLI that hangs on one).
  */
 import { appendFileSync } from "node:fs";
@@ -131,6 +131,9 @@ rl.on("line", (line) => {
   let msg;
   try { msg = JSON.parse(line); } catch { return; }
   if (msg?.type === "control_request") control(msg.request_id, msg.request ?? {});
-  else if (msg?.type === "user") turn(msg.message);
+  else if (msg?.type === "user") {
+    journal(msg);
+    turn(msg.message);
+  }
 });
 rl.on("close", () => process.exit(0));

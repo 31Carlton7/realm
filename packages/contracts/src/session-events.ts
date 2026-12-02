@@ -70,10 +70,8 @@ const P = {
    * had not arrived, so ten background agents looked exactly like ten finished ones, and the
    * delegation dock showed nothing for the whole run.
    *
-   * `toolUseId` is the LAUNCHING call's id, which is how the harness itself refers back to the agent
-   * in its completion notification. The harness's internal agent id is deliberately NOT carried: it
-   * tells the model, in the tool result, not to repeat it, and a field Realm never renders is a field
-   * Realm should never have.
+   * `toolUseId` ties the event to its launching call. `taskId` and `runId` identify the task
+   * and, on newer Claude builds, the specific run of a task that can be resumed.
    *
    * `stopped` rather than `finished` because that is what the notification means — it fires each time
    * the agent comes to rest, and the parent may send it another message and start it again. Realm
@@ -83,6 +81,10 @@ const P = {
   background_task: z.object({
     toolUseId: z.string(),
     status: z.enum(["running", "stopped"]),
+    taskId: z.string().optional(),
+    runId: z.string().optional(),
+    outcome: z.enum(["completed", "failed", "stopped"]).optional(),
+    outputFile: z.string().optional(),
     /** The harness's own one-line account of how it ended. Absent on `running`, and absent on a stop
      *  whose notification carried no summary — never defaulted to a sentence Realm made up. */
     summary: z.string().optional(),
