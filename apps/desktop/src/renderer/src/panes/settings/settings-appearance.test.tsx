@@ -66,6 +66,23 @@ describe("Your messages and the prompter over a picture", () => {
   });
 });
 
+describe("Prompter on plain panes", () => {
+  const ground = () => within(screen.getByRole("group", { name: "Prompter on plain panes" }));
+
+  it("defaults to Canvas and persists Match pane when chosen", async () => {
+    const { api, store } = await appearance();
+    expect(ground().getByRole("radio", { name: "Canvas" })).toBeChecked();
+    fireEvent.click(ground().getByRole("radio", { name: "Match pane" }));
+    expect(store.getState().prompterFollowsPane).toBe(true);
+    expect(api.calls).toContain("setSetting:ui.prompterFollowsPane=true");
+  });
+
+  it("restores a saved Match pane choice", async () => {
+    await appearance({ settings: { "ui.prompterFollowsPane": true } });
+    expect(ground().getByRole("radio", { name: "Match pane" })).toBeChecked();
+  });
+});
+
 describe("Sidebar and pane translucency", () => {
   it("are two controls over two numbers — moving one leaves the other where it was", async () => {
     vi.stubGlobal("realm", { platform: "darwin" });

@@ -10,13 +10,13 @@
 .session-pane:is([data-composer="hero"], :has(> .hero-backdrop)) { isolation: isolate; }
 .hero-backdrop { position: absolute; inset: 0; z-index: var(--z-local-background); width: 100%; height: 100%; pointer-events: none; }
 /* While the pane is resized the empty session's picture keeps its last frame until the size settles,
-   laid as the paint lays the picture (coverFit: across the middle, from the top), so it crops and
+   centred and cover-cropped, so it crops and
    grows rather than squeezing. The chat's is softened enough to simply stretch. */
-.hero-backdrop:not([data-phase="chat"]) { object-fit: cover; object-position: top; }
+.hero-backdrop:not([data-phase="chat"]) { object-fit: cover; object-position: center; }
 /* The chat's picture is clear until drawn, and settles in over the empty session's on the dock's own
    move, so the picture and the prompter arrive together. Reduce motion's global kill makes it a cut. */
 .hero-backdrop[data-phase="chat"]:not([data-drawn]) { opacity: 0; }
-.hero-backdrop[data-settle] { transition: opacity var(--dur-move) var(--ease-fade); }
+.hero-backdrop[data-settle] { transition: opacity var(--dur-wallpaper) var(--spring-smooth); }
 /* A moving background is a second canvas over its still (LoopBackdrop): clear until its loop draws a
    frame, and the still hidden under it while it does, so the two are never seen through each other.
    When the loop stops it goes in one frame and the still is back in the same one. */
@@ -28,7 +28,7 @@
   z-index: var(--z-local-background);
   pointer-events: none;
   background: linear-gradient(to bottom, transparent 38%, color-mix(in srgb, var(--canvas) 38%, transparent) 78%, var(--canvas) 100%);
-  transition: opacity var(--dur-move) var(--spring-smooth);
+  transition: opacity var(--dur-wallpaper) var(--spring-smooth);
 }
 .hero-wallpaper-gradient[data-settle] { opacity: 0; }
 
