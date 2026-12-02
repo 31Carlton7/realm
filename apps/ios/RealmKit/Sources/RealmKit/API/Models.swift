@@ -112,13 +112,16 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
     public let goal: GoalMark?
     /// A scheduled task's run started it. Nil for the person's own sessions, and from a Mac before it said.
     public let scheduled: Bool?
+    public let teammateId: String?
+    public let teammateHome: Bool?
 
     public init(id: String, title: String, spaceId: String, spaceName: String, agent: String, model: String?,
                 status: SessionStatus, needsYou: Bool, unread: Bool, updatedAt: Millis,
                 agentName: String? = nil, agentMark: String? = nil, modelLabel: String? = nil,
                 createdAt: Millis? = nil, effort: String? = nil, permissionMode: String? = nil, activityAt: Millis? = nil, pinned: Bool? = nil,
                 leadId: String? = nil, subagents: Int? = nil, subagentsWaiting: Int? = nil, subagentWaiting: String? = nil,
-                moving: Bool? = nil, goal: GoalMark? = nil, scheduled: Bool? = nil) {
+                moving: Bool? = nil, goal: GoalMark? = nil, scheduled: Bool? = nil,
+                teammateId: String? = nil, teammateHome: Bool? = nil) {
         self.id = id
         self.title = title
         self.spaceId = spaceId
@@ -144,6 +147,8 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
         self.moving = moving
         self.goal = goal
         self.scheduled = scheduled
+        self.teammateId = teammateId
+        self.teammateHome = teammateHome
     }
 
     /// The status as this phone shows it: Moving while the Mac moves the session.
@@ -163,7 +168,7 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
         case id, title, spaceId, spaceName, agent, model, status, needsYou, unread, updatedAt, agentName, agentMark, modelLabel
         case createdAt, effort, permissionMode, activityAt, pinned
         case leadId, subagents, subagentsWaiting, subagentWaiting
-        case moving, goal, scheduled
+        case moving, goal, scheduled, teammateId, teammateHome
     }
 
     public init(from decoder: Decoder) throws {
@@ -193,6 +198,8 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
         moving = try? c.decodeIfPresent(Bool.self, forKey: .moving)
         goal = try? c.decodeIfPresent(GoalMark.self, forKey: .goal)
         scheduled = try? c.decodeIfPresent(Bool.self, forKey: .scheduled)
+        teammateId = try? c.decodeIfPresent(String.self, forKey: .teammateId)
+        teammateHome = try? c.decodeIfPresent(Bool.self, forKey: .teammateHome)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -222,6 +229,8 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(moving, forKey: .moving)
         try c.encodeIfPresent(goal, forKey: .goal)
         try c.encodeIfPresent(scheduled, forKey: .scheduled)
+        try c.encodeIfPresent(teammateId, forKey: .teammateId)
+        try c.encodeIfPresent(teammateHome, forKey: .teammateHome)
     }
 
     /// The mode the session is in, read from its stored permission mode. Nil where the Mac did not say.
@@ -874,15 +883,43 @@ public struct Home: Codable, Sendable, Hashable {
     public let profileId: String?
     /// The listed sessions active most recently in that profile, newest first; nil from an older Mac.
     public let recent: [SessionRow]?
+    public let forYou: [WorkPreview]?
 
     public init(mac: MacInfo, needsYou: [SessionRow], spaces: [Space], profiles: [Profile]? = nil, profileId: String? = nil,
-                recent: [SessionRow]? = nil) {
+                recent: [SessionRow]? = nil, forYou: [WorkPreview]? = nil) {
         self.mac = mac
         self.needsYou = needsYou
         self.spaces = spaces
         self.profiles = profiles
         self.profileId = profileId
         self.recent = recent
+        self.forYou = forYou
+    }
+}
+
+public enum WorkSection: String, Codable, Sendable, CaseIterable {
+    case needsYou, newResults, working, recent
+
+    public init(row: SessionRow) {
+        if row.needsYou || row.status == .waiting || row.status == .error || (row.subagentsWaiting ?? 0) > 0 {
+            self = .needsYou
+        } else if row.status == .running || row.status == .moving {
+            self = .working
+        } else {
+            self = row.unread ? .newResults : .recent
+        }
+    }
+}
+
+public struct WorkPreview: Codable, Sendable, Hashable {
+    public let section: WorkSection
+    public let count: Int
+    public let sessions: [SessionRow]
+
+    public init(section: WorkSection, count: Int, sessions: [SessionRow]) {
+        self.section = section
+        self.count = count
+        self.sessions = sessions
     }
 }
 

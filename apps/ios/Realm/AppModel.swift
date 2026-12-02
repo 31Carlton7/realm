@@ -24,6 +24,7 @@ enum Route: Hashable {
     case saved
     /// Every teammate of the profile Home shows, space by space.
     case team
+    case spaceTeam(String)
     /// One level of a space's folder; "" is the folder itself.
     case documents(spaceId: String, dir: String)
     /// The saved turns and files of the profile Home shows, as the desktop's Library has them.
@@ -82,6 +83,7 @@ final class AppModel {
     /// The working sessions on the Lock Screen and in the Dynamic Island.
     let activities = WorkActivities()
     var path: [Route] = []
+    var workTabShown = false
     /// Said after a memory is saved, made or deleted here, so the lists that show it read it again.
     var memoryChanges = 0
     /// Settings, in its sheet over Home.

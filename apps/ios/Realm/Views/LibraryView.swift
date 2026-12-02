@@ -55,9 +55,24 @@ struct LibraryPages: Equatable {
     }
 }
 
+private enum LibrarySort: String, SearchSortOption {
+    case newest, oldest
+
+    var id: Self { self }
+    var title: String { self == .newest ? "Newest first" : "Oldest first" }
+}
+
+private struct LibrarySearch: Equatable {
+    let words: String
+    let shelf: LibraryShelf?
+    let sort: LibrarySort
+
+    var active: Bool { !words.isEmpty || shelf != nil || sort != .newest }
+}
+
 /// What the Library's page shows of each shelf, and whether there is more to open.
 struct ShelfHead: Equatable {
-    static let shown = 5
+    static let shown = 3
 
     let files: [LibraryFile]
     let more: Bool
@@ -77,16 +92,25 @@ struct LibraryView: View {
     @State private var shelves: [LibraryShelf: ShelfHead] = [:]
     @State private var problem: String?
     @State private var query = ""
-    @State private var searched: SearchAnswer<[LibraryFile]>?
+    @State private var origin: LibraryShelf?
+    @State private var sort = LibrarySort.newest
+    @State private var results = LibraryPages()
+    @State private var loadedSearch: LibrarySearch?
+    @State private var loadingSearch = false
     @State private var gallery: GalleryShown?
 
     private static let savedShown = 3
 
     var body: some View {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let found = searched?.answer(to: words)
+        let search = LibrarySearch(words: String(words.prefix(200)), shelf: origin, sort: sort)
+        let found = loadedSearch == search ? results.files : nil
         List {
-            if words.isEmpty {
+            if !search.active {
+                Button { model.path.append(.scheduled) } label: {
+                    FileLine(symbol: WorkPage.scheduled.symbol, name: WorkPage.scheduled.title, goesIn: true)
+                }
+                .fileRow()
                 Button { model.path.append(.memory) } label: {
                     FileLine(symbol: WorkPage.memory.symbol, name: WorkPage.memory.title, goesIn: true)
                 }
@@ -121,6 +145,10 @@ struct LibraryView: View {
                     }
                 }
             } else if let found {
+                if !found.isEmpty {
+                    Text(found.count == 1 ? "1 file" : "\(found.count) files")
+                        .foregroundStyle(Palette.ink2).font(.footnote).homeRow()
+                }
                 ForEach(found) { file in
                     Button {
                         openFile(file, among: found, from: .library, model: model, gallery: &gallery)
@@ -129,19 +157,29 @@ struct LibraryView: View {
                     }
                     .fileRow()
                 }
+                if results.next != nil {
+                    Button("Load more") { Task { await loadSearch(search, next: true) } }
+                        .disabled(loadingSearch)
+                        .touchTarget()
+                        .homeRow()
+                }
             }
         }
         .listStyle(.plain)
         .listSectionSpacing(HomeView.sectionSpacing)
         .scrollContentBackground(.hidden)
-        .background(Ground.transcript)
-        .softEdges(ground: Ground.transcript)
+        .background { HomeDither() }
+        .scrollEdgeEffectStyle(.soft, for: .all)
         .overlay {
             if let problem, saved == nil, shelves.isEmpty {
                 EmptyState("Library", systemImage: "books.vertical", description: problem)
-            } else if !words.isEmpty {
-                if let found, found.isEmpty {
-                    NoResults(query: words, why: "This searches the names of the Library's files.")
+            } else if search.active {
+                if let found, found.isEmpty, results.next == nil {
+                    if words.isEmpty {
+                        EmptyState("No matching files", systemImage: "magnifyingglass", description: "Choose another filter.")
+                    } else {
+                        NoResults(query: words, why: "This searches the names of the Library's files.")
+                    }
                 }
             } else if saved == nil || shelves.isEmpty {
                 Unreached(what: "The Library", working: model.isConnected)
@@ -151,15 +189,25 @@ struct LibraryView: View {
         }
         .navigationTitle("Library")
         .navigationBarTitleDisplayMode(.inline)
-        .safeAreaBar(edge: .bottom) {
-            SearchBar(prompt: "Search files", query: $query) { query = "" }
+        .safeAreaBar(edge: .top, spacing: 0) {
+            GlassSearchBar(prompt: "Search files", query: $query) {
+                SearchFilterButton(active: origin != nil) {
+                    SearchFilterRow(title: "All sources", selected: origin == nil) { origin = nil }
+                    ForEach(LibraryShelf.allCases, id: \.self) { shelf in
+                        SearchFilterRow(title: shelf.title, selected: origin == shelf) { origin = shelf }
+                    }
+                }
+                SearchSortButton(selection: $sort)
+            }
         }
         .fullScreenCover(item: $gallery) { shown in
             AttachmentGallery(pages: shown.pages, source: shown.source, page: shown.page)
         }
         .task(id: model.channelGeneration) { await load() }
-        .task(id: words) { await search(words) }
-        .refreshable { await load() }
+        .task(id: search) { if search.active { await loadSearch(search) } }
+        .refreshable {
+            if search.active { await loadSearch(search) } else { await load() }
+        }
     }
 
     private func shelfSection(_ shelf: LibraryShelf, head: ShelfHead) -> some View {
@@ -212,12 +260,20 @@ struct LibraryView: View {
         }
     }
 
-    private func search(_ words: String) async {
-        guard !words.isEmpty, let api = model.api, model.isConnected else { return }
+    private func loadSearch(_ search: LibrarySearch, next: Bool = false) async {
+        guard let api = model.api, model.isConnected else { return }
+        if next, loadingSearch { return }
+        loadingSearch = true
+        defer { if !Task.isCancelled { loadingSearch = false } }
         do {
-            try await Task.sleep(for: .milliseconds(250))
-            let page = try await api.libraryFiles(profileId: model.profileChoice.profileId, query: words)
-            searched = SearchAnswer(words: words, answer: page.entries)
+            if !next, !search.words.isEmpty { try await Task.sleep(for: FoundSessions.restsFor) }
+            let page = try await api.libraryFiles(profileId: model.profileChoice.profileId, origin: search.shelf?.rawValue,
+                                                  query: search.words, before: next ? results.next : nil,
+                                                  oldestFirst: search.sort == .oldest ? true : nil)
+            let words = String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+            guard !Task.isCancelled, search == LibrarySearch(words: words, shelf: origin, sort: sort) else { return }
+            if next { results.append(page) } else { results.start(page) }
+            loadedSearch = search
         } catch is CancellationError {
         } catch {
             if !Task.isCancelled { model.show(toast: AppModel.describe(error)) }

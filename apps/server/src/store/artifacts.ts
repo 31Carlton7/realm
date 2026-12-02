@@ -145,15 +145,17 @@ export class ArtifactsStore {
   }
 
   /** The same rows collapsed to each path's newest, the keyset applied to what is left. */
-  private newestPerFile(sources: Source[], q: { before: { ts: number; id: string } | null; limit: number }): unknown[] {
-    const outer = q.before === null ? "" : "AND (ts < ? OR (ts = ? AND id < ?))";
+  private newestPerFile(sources: Source[], q: { before: { ts: number; id: string } | null; limit: number; oldestFirst?: boolean }): unknown[] {
+    const direction = q.oldestFirst ? "ASC" : "DESC";
+    const comparison = q.oldestFirst ? ">" : "<";
+    const outer = q.before === null ? "" : `AND (ts ${comparison} ? OR (ts = ? AND id ${comparison} ?))`;
     const page = q.before === null ? [] : [q.before.ts, q.before.ts, q.before.id];
     return this.db.prepare(`
       SELECT * FROM (
         SELECT r.*, ROW_NUMBER() OVER (PARTITION BY r.path ORDER BY r.ts DESC, r.id DESC) AS newest
         FROM (${sources.map(sqlOf).join(" UNION ALL ")}) r)
       WHERE newest = 1 ${outer}
-      ORDER BY ts DESC, id DESC LIMIT ?`).all(...argsOf(sources), ...page, q.limit);
+      ORDER BY ts ${direction}, id ${direction} LIMIT ?`).all(...argsOf(sources), ...page, q.limit);
   }
 
   /** How many rows the Library holds in a scope, for the page's own "nothing here yet" versus "nothing

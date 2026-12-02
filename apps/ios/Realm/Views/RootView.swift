@@ -26,6 +26,7 @@ struct RootView: View {
                                 case .usage: UsageView()
                                 case .saved: SavedView()
                                 case .team: TeamView()
+                                case .spaceTeam(let id): TeamView(spaceId: id)
                                 case .documents(let spaceId, let dir): FolderView(spaceId: spaceId, dir: dir)
                                 case .library: LibraryView()
                                 case .libraryFiles(let shelf): LibraryShelfView(shelf: shelf)
@@ -36,6 +37,17 @@ struct RootView: View {
                                 }
                             }
                             .backOnGround()
+                            .toolbar(.visible, for: .navigationBar)
+                            .toolbar {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    Button("Work") {
+                                        model.workTabShown = true
+                                        model.path.removeAll()
+                                    }
+                                    .accessibilityIdentifier("return-to-work")
+                                }
+                                .sharedBackgroundVisibility(.hidden)
+                            }
                         }
                 }
                 .renameSheet()

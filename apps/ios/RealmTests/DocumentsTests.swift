@@ -75,11 +75,11 @@ struct DocumentsTests {
     }
 
     @Test func aShelfSaysThereIsMoreOnlyPastWhatItShows() {
-        let five = (1...5).map { Self.file("\($0).md") }
-        let six = (1...6).map { Self.file("\($0).md") }
-        #expect(ShelfHead(LibraryPage(entries: five, next: nil)).more == false)
-        #expect(ShelfHead(LibraryPage(entries: six, next: LibraryCursor(ts: 1, id: "6.md"))).more == true)
-        #expect(ShelfHead(LibraryPage(entries: six, next: nil)).files.count == 5)
+        let three = (1...3).map { Self.file("\($0).md") }
+        let four = (1...4).map { Self.file("\($0).md") }
+        #expect(ShelfHead(LibraryPage(entries: three, next: nil)).more == false)
+        #expect(ShelfHead(LibraryPage(entries: four, next: LibraryCursor(ts: 1, id: "4.md"))).more == true)
+        #expect(ShelfHead(LibraryPage(entries: four, next: nil)).files.count == 3)
     }
 
     @Test func aFileSaysWhereItCameFrom() {

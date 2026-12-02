@@ -89,6 +89,7 @@ export const LibraryQuerySchema = z.object({
    *  runs over the collapsed list, so a page boundary never surfaces an older row of a file already
    *  shown. */
   perFile: z.boolean().default(false),
+  oldestFirst: z.boolean().optional(),
   kind: z.enum(ARTIFACT_KINDS).nullable().default(null),
   /** The broad type a file reads as (`artifactTypeOf`), answered from the stored extension — so a type
    *  narrows the whole index, never only the page already in the renderer. Null is every type. */

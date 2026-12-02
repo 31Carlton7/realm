@@ -70,13 +70,6 @@ describe("menus on the phone", () => {
     expect(bare).toEqual([]);
   });
 
-  it("leave Home's subtitle to the profile switcher, which draws it under its own title", () => {
-    // Set on the bar as well, the bar draws the Mac's line a second time under the switcher.
-    expect(sites(/\.navigationSubtitle\(/).filter((site) => site.startsWith("Views/HomeView.swift"))).toEqual([
-      "Views/HomeView.swift ProfileSwitcher",
-    ]);
-  });
-
   it("keep the large-content viewer off a button whose long press opens its menu", () => {
     // At the accessibility sizes the viewer's long press wins, and Queue and Steer never open.
     const composer = sources.find(({ path }) => path === "Views/ComposerView.swift")!.text;
@@ -93,7 +86,7 @@ describe("menus on the phone", () => {
       "Views/ComposerView.swift PrimaryButton",
       "Views/ComposerSettings.swift ModeMenu",
       "Views/SessionActions.swift SessionMenu",
-      "Views/HomeView.swift ProfileSwitcher",
+      "Views/HomeWork.swift HomeHeader",
       "Views/HomeView.swift ViewOptionsMenu",
       "Views/NewSessionSheet.swift SpaceChip",
       "Views/NewSessionSheet.swift AgentChip",

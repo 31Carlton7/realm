@@ -5,6 +5,7 @@ import SwiftUI
 struct FoundSessions: Equatable {
     let query: String
     let hits: [SearchHit]
+    var localOnly = false
 
     /// How long the typing rests before the words go to the Mac. Longer than the desktop palette's
     /// 120 ms: each ask crosses the relay.
@@ -24,7 +25,7 @@ struct SearchAsk: Equatable {
 }
 
 /// The sessions the Mac's search found: each once, with its title and the words of the message that
-/// matched. The best is last, nearest the search field at the foot, as Spotlight sets its results.
+/// matched. Results start under the search field.
 struct SearchHitsSection: View {
     let found: FoundSessions
     let home: Home
@@ -34,7 +35,7 @@ struct SearchHitsSection: View {
         // With no hits, Home's empty state says so, and a head counting none would say it twice.
         if !found.hits.isEmpty {
             Section {
-                ForEach(found.hits.reversed()) { hit in
+                ForEach(found.hits) { hit in
                     SearchHitLink(hit: hit, words: found.query, space: spaces[hit.session.spaceId])
                 }
             } header: {
@@ -52,13 +53,9 @@ private struct SearchHitLink: View {
     let words: String
     let space: Space?
     @Environment(AppModel.self) private var model
-    @Environment(\.dismissSearch) private var dismissSearch
 
     var body: some View {
         Button {
-            // Pushed over a search still under way, the session comes back to a Home with neither its
-            // bar nor the field, and no way out. Put away first, it comes back to Home as it was.
-            dismissSearch()
             model.searchMatches[hit.session.id] = hit.message.map { SearchMatch(seq: $0.seq, words: words) }
             model.path.append(.session(hit.session.id))
         } label: {
@@ -110,7 +107,7 @@ struct SearchHitRow: View {
             HStack(spacing: 6) {
                 if let space {
                     HStack(spacing: 4) {
-                        SpaceGlyph(space: space, size: 13, relativeTo: .footnote)
+                        SpaceGlyph(space: space, size: 15, relativeTo: .footnote, tiled: true)
                         Text(space.name)
                             .lineLimit(1)
                     }

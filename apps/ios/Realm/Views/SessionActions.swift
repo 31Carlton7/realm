@@ -120,7 +120,10 @@ struct RowEdits: Equatable {
                   more: space.more, iconKind: space.iconKind, glyph: space.glyph, emoji: space.emoji, profileId: space.profileId)
         }
         return Home(mac: home.mac, needsYou: applied(to: home.needsYou), spaces: spaces, profiles: home.profiles,
-                    profileId: home.profileId, recent: home.recent.map(applied))
+                    profileId: home.profileId, recent: home.recent.map(applied), forYou: home.forYou?.map { preview in
+                        let rows = applied(to: preview.sessions)
+                        return WorkPreview(section: preview.section, count: preview.count - (preview.sessions.count - rows.count), sessions: rows)
+                    })
     }
 
     private func field(of token: Int, on id: String) -> RowChange.Field? {
