@@ -52,7 +52,7 @@
    picture clipped to a phone's corner, and that rectangle's corners show through the frame's own
    transparent ones — a blue L in each corner of a black iPhone. `drop-shadow` follows rendered
    alpha, so it outlines the phone. */
-.sim-screen:focus-visible .sim-art { filter: drop-shadow(0 0 0 var(--rl-accent)) drop-shadow(0 0 2px var(--rl-accent)); }
+.sim-screen:focus-visible .sim-art { filter: drop-shadow(0 0 0 var(--accent)) drop-shadow(0 0 2px var(--accent)); }
 
 /* ── The frame ──
    The stream is the screen and nothing else, so something has to stand in for the device around it,
@@ -80,7 +80,7 @@
      the light screen — louder than the device. A translucent white is the same quiet step above the
      ground in both modes. No border and no shadow: the step IS the edge, and a resting object casts
      nothing. */
-  background: var(--overlay-lighten-300); }
+  --sim-chassis-fill: oklch(from var(--on-media) l c h / 0.08); background: var(--sim-chassis-fill); }
 /* The device art, over its own screen. Positioned and turned from the pane, which is the only side
    that knows how the device is being held; `transform-origin` is the corner the rotation is composed
    about (`device-art.ts` does the arithmetic in the same frame of reference). */
@@ -96,15 +96,15 @@
 .sim-ax { position: absolute; inset: 0; pointer-events: none; }
 /* Every box IS a control — it taps the thing it outlines — so it takes pointer events back. */
 .sim-ax-box { position: absolute; display: block; padding: 0; pointer-events: auto;
-  border: var(--hairline-w) solid color-mix(in srgb, var(--rl-accent) 55%, transparent);
-  background: color-mix(in srgb, var(--rl-accent) 7%, transparent);
+  border: var(--hairline-w) solid color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
   border-radius: var(--r-xs); overflow: hidden; text-align: left;
   transition: background-color var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out); }
-.sim-ax-box:hover { background: color-mix(in srgb, var(--rl-accent) 22%, transparent); border-color: var(--rl-accent); }
+.sim-ax-box:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
 .sim-ax-box:focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
 /* A disabled element is still worth SEEING — it is why the screen is not doing what you expected —
    so it is drawn, dashed, and picked like any other: why it is disabled is often the question. */
-.sim-ax-box[data-disabled] { border-style: dashed; border-color: color-mix(in srgb, var(--rl-text-faint) 60%, transparent); background: transparent; }
+.sim-ax-box[data-disabled] { border-style: dashed; border-color: color-mix(in srgb, var(--ink-3) 60%, transparent); background: transparent; }
 /* For the frames a pick's picture is taken in (SimulatorPane's `pictureOf`), what Realm draws over the
    device steps off it at once: the boxes, and the tooltip the press has just silenced, which would
    otherwise still be fading out across the picture. The picture is of the device, not of Realm on it. */
@@ -117,7 +117,7 @@
    enough to read a name in get one, and everything else is named by its tooltip and its accessible
    name. Forty overlapping captions would hide the very thing they are naming. */
 .sim-ax-label { display: block; padding: 0 2px; overflow: hidden; white-space: nowrap;
-  font-size: 11px; line-height: 1.4; color: var(--rl-on-media); text-shadow: 0 0 3px rgb(0 0 0 / .8); }
+  font-size: 11px; line-height: 1.4; color: var(--on-media); text-shadow: 0 0 3px rgb(0 0 0 / .8); }
 .sim-ax-bar { position: absolute; inset: auto 8px 8px; display: flex; align-items: center; justify-content: space-between;
   gap: 8px; padding: 5px 6px 5px 10px; pointer-events: auto;
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--tooltip-bg); color: var(--tooltip-fg);
@@ -137,7 +137,7 @@
    the device rather than as a strip of chrome and a stray button — and what sits inside a pill is a
    pill too, its corner the outer one less the 2px or 4px between them. */
 .sim-toolbar, .sim-record-start, .sim-recording, .sim-live {
-  height: 32px; border-radius: var(--r-pill); corner-shape: round; background: var(--rl-raised); box-shadow: var(--rl-object-shadow); }
+  height: 32px; border-radius: var(--r-pill); corner-shape: round; background: var(--fill-1); box-shadow: var(--rl-object-shadow); }
 /* The state, a rule, the four presses and the overflow. A narrow pane takes it apart in the order
    `toolbar-fit.ts` states, and its numbers are this rule's: 2px of padding, 2px gaps, 28px buttons. */
 .sim-toolbar { display: flex; align-items: center; gap: 2px; max-width: 100%; padding: 2px; }
@@ -145,14 +145,14 @@
 /* What the stream is doing: a still dot, its word, and the device's resolution in mono. What a
    narrow toolbar stops showing it still says to a screen reader, and on the tooltip. */
 .sim-toolbar-status { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 6px 0 10px;
-  font-size: 12px; line-height: 16px; color: var(--rl-text-dim); white-space: nowrap; }
+  font-size: 12px; line-height: 16px; color: var(--ink-2); white-space: nowrap; }
 .sim-toolbar[data-status="word"] .machine-bar-size,
 .sim-toolbar[data-status="dot"] :is(.sim-toolbar-word, .machine-bar-size) {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.sim-toolbar-rule { flex: none; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--rl-line); }
+.sim-toolbar-rule { flex: none; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--line); }
 /* A real iPhone's picture that is screenshots for a reason the person can change — and only then. */
 .sim-live { display: flex; align-items: center; gap: 8px; max-width: 100%; margin: 0; padding: 4px 4px 4px 12px;
-  color: var(--rl-text-dim); font-size: 12px; line-height: 16px; }
+  color: var(--ink-2); font-size: 12px; line-height: 16px; }
 .sim-live-btn { --btn-h: 24px; height: var(--btn-h); flex: none; padding: 0 10px; border-radius: var(--r-pill); corner-shape: round; font-size: 12px; }
 /* ── Recording the device for Laya ──
    Under the device, the toolbar's counterpart (LayaRecord.tsx). What it records is the person's use of
@@ -165,49 +165,49 @@
 /* A pill, not a `.btn`: a painted control trades its lift for a ring, and this one stands in the
    toolbar's material. So its states are the toolbar's surface ladder, a rung up on hover. */
 .sim-record-start { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 0 14px 0 10px;
-  font-size: 12px; color: var(--rl-text-dim); white-space: nowrap;
+  font-size: 12px; color: var(--ink-2); white-space: nowrap;
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
-.sim-record-start:hover:not(:disabled) { background: var(--hover); color: var(--rl-text-bright); }
-.sim-record-start:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--hover-2); color: var(--rl-text-bright); }
-.sim-record-start:disabled { color: var(--rl-text-faint); }
+.sim-record-start:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); }
+.sim-record-start:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--fill-3); color: var(--ink); }
+.sim-record-start:disabled { color: var(--ink-3); }
 .sim-record-start > svg { flex: none; }
 /* The recording itself, in the same pill: the live mark, what is being kept and how much, and Stop —
    the state and the control that ends it as one object. What is kept takes the slack and gives it
    back first; the count and Stop keep their width. */
 .sim-recording { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 4px 4px 4px 12px;
   font-size: 12px; line-height: 16px; }
-.sim-recording-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-text-bright); }
-.sim-recording-count { flex: none; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sim-recording-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.sim-recording-count { flex: none; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sim-recording-stop { --btn-h: 24px; height: var(--btn-h); flex: none; padding: 0 12px; border-radius: var(--r-pill); corner-shape: round; font-size: 12px; }
-.sim-record-note { margin: 0; max-width: 62ch; text-align: center; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); }
+.sim-record-note { margin: 0; max-width: 62ch; text-align: center; font-size: 12px; line-height: 16px; color: var(--ink-2); }
 /* What a recording keeps, said before it starts. A glyph beside each fact's name, the grammar
    Settings' sections use, so five short paragraphs are found by shape before they are read — and no
    tile round the glyph, which is the coloured-square icon design.md refuses. */
 .laya-record-facts { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
 .laya-record-fact { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 12px; align-items: start; }
-.laya-record-fact > svg { margin-top: 1px; color: var(--rl-text-dim); }
-.laya-record-fact-title { display: block; font-size: 13px; line-height: 18px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
-.laya-record-fact-body { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); text-wrap: pretty; }
+.laya-record-fact > svg { margin-top: 1px; color: var(--ink-2); }
+.laya-record-fact-title { display: block; font-size: 13px; line-height: 18px; font-weight: var(--fw-title); color: var(--ink); }
+.laya-record-fact-body { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--ink-2); text-wrap: pretty; }
 .laya-record-fact-body code { font-size: 12px; overflow-wrap: anywhere; }
-.laya-record-refused { margin: 16px 0 0; font-size: 13px; line-height: 18px; color: var(--rl-danger); }
+.laya-record-refused { margin: 16px 0 0; font-size: 13px; line-height: 18px; color: var(--red); }
 /* The same recording at the foot of the rail (RailRecording.tsx), for while the device is out of
    sight: a recording light with the stop square every Mac and phone draws on one, so the disc is the
    state and its Stop at once. Still, unlike the row above: that one pings, and two moving marks for
    one fact is the sidebar dots' mistake. */
 .rail-recording-disc { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-pill); corner-shape: round;
-  background: var(--rl-danger); }
+  background: var(--red); }
 .rail-recording-stop { width: 8px; height: 8px; border-radius: var(--r-xs); background: #ffffff; }
 
 /* The device list's ends dissolve over its own padding, so a card scrolled to either end clears the band. */
 .sim-body { flex: 1; min-height: 0; overflow-y: auto; display: grid; place-items: center; padding: 24px;
   --fade-h: 24px; --fade-top-h: 24px; }
 .sim-rest { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 380px; }
-.sim-title { margin: 0; font-size: 18px; font-weight: var(--fw-title); letter-spacing: -0.01em; color: var(--rl-text-bright); }
-.sim-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--rl-text-faint); }
-.sim-reason { margin: 0; font-size: 13px; line-height: 1.5; color: var(--rl-text-bright); }
+.sim-title { margin: 0; font-size: 18px; font-weight: var(--fw-title); letter-spacing: -0.01em; color: var(--ink); }
+.sim-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink-3); }
+.sim-reason { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink); }
 /* Mono, because it is what a command said — the same treatment `.machine-detail` gives the same
    kind of text. */
-.sim-detail { margin: 0; font: 12px var(--font-mono); line-height: 1.5; color: var(--rl-text-dim);
+.sim-detail { margin: 0; font: 12px var(--font-mono); line-height: 1.5; color: var(--ink-2);
   white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Two toolchains on one Mac, so the list is grouped — and the heading only appears when there is
    more than one group, because a lone "iOS" label over every device on a Mac with no Android SDK is
@@ -219,7 +219,7 @@
    caption. The gap is 6px — the same one `.machine-route-marks` uses between a mark and what it
    labels, because it is the same relationship. */
 .sim-group-label { display: flex; align-items: center; gap: 6px; padding: 0 2px 5px; font-size: 12px;
-  font-weight: var(--fw-label); color: var(--rl-text-faint); }
+  font-weight: var(--fw-label); color: var(--ink-3); }
 /* The glyph keeps its own colour and does not inherit the label's faint ink, which is the whole
    point of drawing a logo rather than writing the word twice. Apple's mark declares no colour and
    so still takes the label's, which is correct: black on this ground would be nothing. */
@@ -227,50 +227,50 @@
 .sim-devices { display: flex; flex-direction: column; gap: 6px; }
 .sim-device { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0;
   padding: 10px 14px; border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); border: 0;
-  background: var(--rl-card); box-shadow: var(--card-lift); color: var(--rl-text-dim); text-align: left; }
-.sim-device:hover { background: var(--rl-card-hover); }
-.sim-device[data-on] { box-shadow: var(--shadow-selection-thin), var(--card-lift); color: var(--rl-text-bright); }
+  background: var(--fill-1); box-shadow: var(--card-lift); color: var(--ink-2); text-align: left; }
+.sim-device:hover { background: var(--fill-2); }
+.sim-device[data-on] { box-shadow: var(--shadow-selection-thin), var(--card-lift); color: var(--ink); }
 .sim-device:disabled { opacity: .55; }
-.sim-device-name { font-size: 13px; font-weight: var(--fw-medium); color: var(--rl-text-bright); }
-.sim-device-facts { font-size: 12px; color: var(--rl-text-faint); }
+.sim-device-name { font-size: 13px; font-weight: var(--fw-medium); color: var(--ink); }
+.sim-device-facts { font-size: 12px; color: var(--ink-3); }
 .sim-primary { align-self: flex-start; padding: 7px 14px; border: 0; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
-  background: var(--rl-accent-fill); color: var(--rl-accent-contrast); font-size: 13px; font-weight: var(--fw-label); }
+  background: var(--accent-fill); color: var(--on-accent); font-size: 13px; font-weight: var(--fw-label); }
 
 /* ── Space icon picker (SpacePage's General tab): trigger + tabbed popover ── */
 .icon-picker-trigger { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
-  border: var(--hairline-w) solid var(--rl-line); background: var(--rl-panel); color: var(--rl-text-dim); align-self: flex-start; }
-.icon-picker-trigger:hover { color: var(--rl-text-bright); }
+  border: var(--hairline-w) solid var(--line); background: var(--canvas); color: var(--ink-2); align-self: flex-start; }
+.icon-picker-trigger:hover { color: var(--ink); }
 /* A drop target while a file is over it: the accent ring every other drop target in the app wears. */
-.icon-picker-trigger[data-dropping] { border-color: var(--rl-accent); color: var(--rl-accent); }
+.icon-picker-trigger[data-dropping] { border-color: var(--accent); color: var(--accent); }
 .ip-drop-hint { position: absolute; inset: 0; z-index: var(--z-local-overlay); display: grid; place-items: center; pointer-events: none;
-  background: color-mix(in srgb, var(--surface) 82%, transparent); font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
-.ip-hint { margin: 0; font-size: 12px; color: var(--rl-text-faint); }
+  background: color-mix(in srgb, var(--fill-1) 82%, transparent); font-size: 12px; font-weight: var(--fw-label); color: var(--ink); }
+.ip-hint { margin: 0; font-size: 12px; color: var(--ink-3); }
 .icon-picker { z-index: var(--z-popover); width: 320px; display: flex; flex-direction: column; overflow: hidden;
-  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float); }
-.ip-tabs { display: flex; border-bottom: var(--hairline-w) solid var(--rl-hairline); }
+  background: var(--canvas); color: var(--ink); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float); }
+.ip-tabs { display: flex; border-bottom: var(--hairline-w) solid var(--line); }
 /* Radius on the top corners only: the tab meets the header's bottom hairline flush, so rounding
    all four would float the selected underline off its own tab. */
-.ip-tab { flex: 1; padding: 9px 8px; font-size: 12px; color: var(--rl-text-dim); border-bottom: 2px solid transparent;
+.ip-tab { flex: 1; padding: 9px 8px; font-size: 12px; color: var(--ink-2); border-bottom: 2px solid transparent;
   border-radius: var(--r-ctl) var(--r-ctl) 0 0; corner-shape: var(--corner-sm); }
-.ip-tab:hover { color: var(--rl-text-bright); background: var(--rl-hover); }
-.ip-tab[aria-selected="true"] { color: var(--rl-text-bright); border-bottom-color: var(--rl-accent); }
-.ip-search { display: flex; align-items: center; gap: 8px; padding: 8px 11px; border-bottom: var(--hairline-w) solid var(--rl-hairline); color: var(--rl-text-faint); }
-.ip-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 13px; color: var(--rl-text-bright); }
-.ip-search input::placeholder { color: var(--rl-text-faint); }
+.ip-tab:hover { color: var(--ink); background: var(--fill-2); }
+.ip-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.ip-search { display: flex; align-items: center; gap: 8px; padding: 8px 11px; border-bottom: var(--hairline-w) solid var(--line); color: var(--ink-3); }
+.ip-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 13px; color: var(--ink); }
+.ip-search input::placeholder { color: var(--ink-3); }
 .ip-emoji-groups { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px 8px; }
-.ip-emoji-group-btn { padding: 3px 7px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-size: 11px; color: var(--rl-text-dim); background: var(--rl-panel); }
-.ip-emoji-group-btn[aria-pressed="true"] { background: var(--hover-2); color: var(--rl-text-bright); }
+.ip-emoji-group-btn { padding: 3px 7px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-size: 11px; color: var(--ink-2); background: var(--canvas); }
+.ip-emoji-group-btn[aria-pressed="true"] { background: var(--fill-3); color: var(--ink); }
 .ip-grid { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; max-height: min(46vh, 300px); overflow-y: auto;
   --fade-h: 24px; --fade-top-h: 24px; scroll-padding-block: 24px; }
 .ip-emoji { font-size: 18px; }
-.ip-empty { padding: 14px 6px; text-align: center; font-size: 12px; color: var(--rl-text-dim); width: 100%; }
+.ip-empty { padding: 14px 6px; text-align: center; font-size: 12px; color: var(--ink-2); width: 100%; }
 .ip-generate { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
-.ip-generate-prompt { min-height: 56px; resize: vertical; padding: 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--rl-line);
-  background: var(--rl-panel); color: var(--rl-text-bright); font: inherit; font-size: 13px; }
-.ip-generate .ip-grid { padding: 0; border-top: var(--hairline-w) solid var(--rl-hairline); padding-top: 10px; }
+.ip-generate-prompt { min-height: 56px; resize: vertical; padding: 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line);
+  background: var(--canvas); color: var(--ink); font: inherit; font-size: 13px; }
+.ip-generate .ip-grid { padding: 0; border-top: var(--hairline-w) solid var(--line); padding-top: 10px; }
 .ip-pending .gen-mark { --gen-ring: 26px; }
-.ip-error { color: var(--rl-warning); font-size: 12px; }
+.ip-error { color: var(--orange); font-size: 12px; }
 
 .group-new { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; padding: 4px 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
-  font-size: 12px; color: var(--rl-text-faint); }
-.group-new:hover { background: var(--rl-hover); color: var(--rl-text-dim); }
+  font-size: 12px; color: var(--ink-3); }
+.group-new:hover { background: var(--fill-2); color: var(--ink-2); }

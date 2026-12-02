@@ -7,7 +7,7 @@
    is its shadow and its corners. The head is the dialog's title and its close, the foot its decision,
    and a sheet that scrolled them away lost both exactly when it grew long enough to need them. */
 .sheet { max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); display: flex; flex-direction: column; overflow: hidden;
-  border-radius: var(--r-float); corner-shape: var(--corner-xl); background: var(--surface); color: var(--rl-text-bright);
+  border-radius: var(--r-float); corner-shape: var(--corner-xl); background: var(--canvas); color: var(--ink);
   box-shadow: var(--shadow-sheet); outline: none; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 6px; }
 .sheet-head h3 { margin: 0; font-size: 15px; font-weight: var(--fw-title); }
@@ -15,10 +15,10 @@
 /* The sheet's decision, held at the end of what it is a decision about. Its own hairline, because
    a bar of buttons flush against scrolling prose reads as the last paragraph of it. */
 .sheet-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px;
-  border-top: var(--hairline-w) solid var(--rl-hairline); }
+  border-top: var(--hairline-w) solid var(--line); }
 .form { display: flex; flex-direction: column; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 5px; }
-.field > span { font-size: 12px; color: var(--rl-text-dim); }
+.field > span { font-size: 12px; color: var(--ink-2); }
 .page .field > span { font-size: 13px; }
 /* `:not(.switch):not(.checkbox):not(.search-field)` is load-bearing, not tidiness. This rule is
    about the PLAIN text field a form is built out of — height, padding, a hairline and a field fill —
@@ -36,11 +36,11 @@
    selects live outside a `.field` (the font pair, the code font, the usage scope, the schedule
    preset) and every one of them shipped as that raw control. Scoping the skin to a wrapper made
    forgetting the wrapper a silent visual regression; an element selector cannot be forgotten. */
-.field input:not(.switch):not(.checkbox):not(.search-field, [type="radio"], [type="checkbox"]), select { height: 30px; padding: 0 9px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--rl-line); background: var(--field); color: var(--rl-text-bright); outline: none; }
+.field input:not(.switch):not(.checkbox):not(.search-field, [type="radio"], [type="checkbox"]), select { height: 30px; padding: 0 9px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line); background: var(--fill-2); color: var(--ink); outline: none; }
 /* A multi-line field is the same control with room: same ring, same ground, same radius — only the
    height and the wrapping differ, so a form mixing the two reads as one form. */
-.field textarea { padding: 7px 9px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--rl-line); background: var(--field);
-  color: var(--rl-text-bright); outline: none; font: inherit; line-height: 1.5; resize: vertical; }
+.field textarea { padding: 7px 9px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line); background: var(--fill-2);
+  color: var(--ink); outline: none; font: inherit; line-height: 1.5; resize: vertical; }
 .field textarea:focus { box-shadow: var(--ring-focus); outline: none; }
 /* One focus ring for every text-entry surface (§3): the accent at 35%, 2px. Declared on the body, not the
    root, so it takes the accent an inactive window drains there. */
@@ -48,8 +48,8 @@
   box-shadow: var(--ring-focus); outline: none; }
 .form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .profile-add-row { display: flex; gap: 6px; } .profile-add-row input { flex: 1; min-width: 0; }
-.profile-add-link { align-self: flex-start; font-size: 12px; color: var(--rl-text-dim); padding: 1px 0; }
-.profile-add-link:hover { color: var(--rl-text-bright); }
+.profile-add-link { align-self: flex-start; font-size: 12px; color: var(--ink-2); padding: 1px 0; }
+.profile-add-link:hover { color: var(--ink); }
 /* Plan 9 W3 — BUI Button's tiers. Secondary = surface with an EDGE and no lift.
    The ring is the button's outline and stays; the 1px drop under it went. A drop says "this is
    floating above the sheet", which a secondary button is not doing — at this size it landed as a
@@ -66,29 +66,29 @@
 .btn { --btn-h: 30px; height: var(--btn-h); padding: 0 12px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); border: none;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   flex-shrink: 0; white-space: nowrap;
-  --fill: var(--surface); background: var(--fill); box-shadow: var(--shadow-button-edge); }
+  --fill: var(--fill-1); background: var(--fill); box-shadow: var(--shadow-button-edge); }
 .btn > svg { flex: none; }
 /* `--hover`, not `--inset`. The two move in OPPOSITE directions on a dark face: `--inset` is a rung
    of the surface ladder and sits BELOW `--surface` (0.243 against 0.260), so a hovered button dropped
    into a well while every row, menu and chip beside it lifted. `--hover` is the interaction rung and
    is authored per mode to move the right way on both faces — lighter on dark, darker on light. The
    danger variant already reached for it; now all three do. */
-.btn:hover:not(:disabled) { --fill: var(--hover); }
-.btn.primary { --fill: var(--rl-accent-fill); color: var(--rl-accent-contrast); box-shadow: var(--shadow-control-fill); }
-.btn.primary:hover:not(:disabled) { --fill: var(--rl-accent-fill-hover); }
-.btn.danger { --fill: transparent; color: var(--rl-danger); box-shadow: none; }
-.btn.danger:hover:not(:disabled) { --fill: var(--hover); }
+.btn:hover:not(:disabled) { --fill: var(--fill-2); }
+.btn.primary { --fill: var(--accent-fill); color: var(--on-accent); box-shadow: var(--shadow-control-fill); }
+.btn.primary:hover:not(:disabled) { --fill: var(--accent-fill-hover); }
+.btn.danger { --fill: transparent; color: var(--red); box-shadow: none; }
+.btn.danger:hover:not(:disabled) { --fill: var(--fill-2); }
 .icon-grid { display: flex; flex-wrap: wrap; gap: 6px; }
-.icon-choice { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--rl-line); background: var(--rl-panel); color: var(--rl-text-dim); }
-.icon-choice:hover { color: var(--rl-text-bright); } .icon-choice[data-selected] { border-color: var(--rl-accent); color: var(--rl-accent); }
+.icon-choice { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line); background: var(--canvas); color: var(--ink-2); }
+.icon-choice:hover { color: var(--ink); } .icon-choice[data-selected] { border-color: var(--accent); color: var(--accent); }
 .swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .swatch { width: 22px; height: 22px; border-radius: var(--r-pill); corner-shape: round; border: 2px solid transparent; }
-.swatch[data-selected] { border-color: var(--rl-text-bright); }
+.swatch[data-selected] { border-color: var(--ink); }
 /* A new profile's icon choices sit in the colour row's grammar — same size, same selected ring — on
    the inset ground, since an icon is not a colour to show. */
-.profile-icon-choice { width: 30px; height: 30px; display: inline-grid; place-items: center; background: var(--inset); color: var(--rl-text-dim); }
-.profile-icon-choice[data-selected] { color: var(--rl-text-bright); }
-.hex { width: 90px; height: 26px; padding: 0 8px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--rl-line); background: var(--rl-panel); font: 12px var(--font-mono); }
+.profile-icon-choice { width: 30px; height: 30px; display: inline-grid; place-items: center; background: var(--fill-1); color: var(--ink-2); }
+.profile-icon-choice[data-selected] { color: var(--ink); }
+.hex { width: 90px; height: 26px; padding: 0 8px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line); background: var(--canvas); font: 12px var(--font-mono); }
 /* The gap is what sets it apart, not a rule across the form. What makes this section dangerous is
    the colour of the button in it. */
 .danger-zone { justify-content: flex-start; align-items: center; margin-top: 8px; padding-top: 12px; }
@@ -99,32 +99,32 @@
 .profile-delete .settings-input-label { width: min(320px, 100%); }
 .profile-delete .form-actions { justify-content: flex-start; }
 
-.palette-backdrop { position: fixed; inset: 0; z-index: var(--z-palette); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; background: var(--scrim-soft); }
+.palette-backdrop { position: fixed; inset: 0; z-index: var(--z-palette); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; background: var(--scrim); }
 /* NO `overflow: hidden`. Under the painted regime this card's own `border-radius` is 0, so the clip
    is a SQUARE — and the head's fill and the list's rows then drew square corners sitting on top of a
    curve painted correctly underneath them. That is what the corners looked wrong. The children round
    themselves instead, so nothing square ever meets a curved edge. */
 .palette { width: min(560px, calc(100vw - 32px)); border-radius: var(--r-squircle); corner-shape: var(--corner-xl);
-  background: var(--surface); color: var(--rl-text-bright); box-shadow: var(--shadow-float); }
+  background: var(--canvas); color: var(--ink); box-shadow: var(--shadow-float); }
 .palette > :first-child { border-radius: var(--r-squircle) var(--r-squircle) 0 0; corner-shape: var(--corner-xl); }
 .palette > :last-child { border-radius: 0 0 var(--r-squircle) var(--r-squircle); corner-shape: var(--corner-xl); }
 /* No rule under it. The palette is one surface with one thing in it — a field over a list is not
    two different KINDS of thing sharing a card, it is a search and its results, and a line between
    them is the divider rule this app spent a pass removing everywhere else. */
-.palette-input { display: flex; align-items: center; gap: 10px; padding: 14px 18px; color: var(--rl-text-dim); }
-.palette-input input { flex: 1; border: none; outline: none; background: transparent; font-size: 15px; color: var(--rl-text-bright); }
-.palette-input kbd { padding: 1px 5px; border: var(--hairline-w) solid var(--rl-line-strong); border-radius: var(--r-xs); } /* kbd chips keep line-strong (§3) */
+.palette-input { display: flex; align-items: center; gap: 10px; padding: 14px 18px; color: var(--ink-2); }
+.palette-input input { flex: 1; border: none; outline: none; background: transparent; font-size: 15px; color: var(--ink); }
+.palette-input kbd { padding: 1px 5px; border: var(--hairline-w) solid var(--line-strong); border-radius: var(--r-xs); } /* kbd chips keep line-strong (§3) */
 .palette-list { max-height: 50vh; overflow-y: auto; padding: 6px; --fade-h: 24px; --fade-top-h: 24px; scroll-padding-block: 24px; }
 .palette-opt { --fill: transparent; background: var(--fill); display: flex; align-items: center; gap: 10px; padding: 8px 10px; --btn-h: 34px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); }
-.palette-opt.selected, .palette-opt:hover { --fill: var(--hover); }
+.palette-opt.selected, .palette-opt:hover { --fill: var(--fill-2); }
 .palette-opt.disabled { opacity: .45; cursor: default; }
-.palette-sec { padding: 8px 10px 3px; font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-faint); }
+.palette-sec { padding: 8px 10px 3px; font-size: 12px; font-weight: var(--fw-label); color: var(--ink-3); }
 .palette-sec:not(:first-child) { margin-top: 4px; }
 .palette-hint .item-glyph { vertical-align: middle; }
-.palette-hint kbd { padding: 1px 5px; border: var(--hairline-w) solid var(--rl-line-strong); border-radius: var(--r-xs); }
-.palette-icon { display: grid; place-items: center; width: 20px; color: var(--rl-text-dim); }
+.palette-hint kbd { padding: 1px 5px; border: var(--hairline-w) solid var(--line-strong); border-radius: var(--r-xs); }
+.palette-icon { display: grid; place-items: center; width: 20px; color: var(--ink-2); }
 .palette-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.palette-hint { font-size: 11px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums;
+.palette-hint { font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums;
   min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Another space's item: the space's name is the part that gives way, so a long one never takes the
    row from the item's own title, which is what the search was for. The age keeps its width. */
@@ -134,7 +134,7 @@
 /* Deep-search snippets (Plan 16 W2): one clipped line; matches brighten, they do not highlight —
    a row is a glance, and a yellow smear would out-shout the label. */
 .palette-snippet { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.palette-snippet mark { background: transparent; color: var(--rl-text-bright); font-weight: var(--fw-title); }
+.palette-snippet mark { background: transparent; color: var(--ink); font-weight: var(--fw-title); }
 .palette-empty { padding: 14px; text-align: center; }
 
 /* ── Space overview (⌘⇧Space) ──────────────────────────────────────────────
@@ -143,27 +143,27 @@
    the sheet scrim rather than the palette's lighter one: it covers the window on purpose. */
 .spaces-backdrop { position: fixed; inset: 0; z-index: var(--z-palette); display: flex; justify-content: center; align-items: flex-start; padding-top: 10vh; background: var(--scrim); }
 .spaces-overview { display: flex; flex-direction: column; width: min(620px, calc(100vw - 32px)); max-height: 72vh; border-radius: var(--r-float); corner-shape: var(--corner-xl); overflow: hidden;
-  background: var(--surface); color: var(--rl-text-bright); box-shadow: var(--shadow-float); }
-.spaces-search { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: var(--hairline-w) solid var(--rl-hairline); color: var(--rl-text-dim); }
-.spaces-search input { flex: 1; border: none; outline: none; background: transparent; font-size: 15px; color: var(--rl-text-bright); }
-.spaces-search kbd { padding: 1px 5px; border: var(--hairline-w) solid var(--rl-line-strong); border-radius: var(--r-xs); }
+  background: var(--canvas); color: var(--ink); box-shadow: var(--shadow-float); }
+.spaces-search { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: var(--hairline-w) solid var(--line); color: var(--ink-2); }
+.spaces-search input { flex: 1; border: none; outline: none; background: transparent; font-size: 15px; color: var(--ink); }
+.spaces-search kbd { padding: 1px 5px; border: var(--hairline-w) solid var(--line-strong); border-radius: var(--r-xs); }
 .spaces-list { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px 14px; --fade-top-h: 24px; --fade-h: 28px; }
 .spaces-section + .spaces-section { margin-top: 14px; }
-.spaces-section-head { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-faint); }
+.spaces-section-head { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; font-size: 12px; font-weight: var(--fw-label); color: var(--ink-3); }
 .spaces-section-dot { width: 7px; height: 7px; border-radius: var(--r-pill); corner-shape: round; flex: none; }
 .spaces-section-count { font-variant-numeric: tabular-nums; }
 /* Fixed three columns: SpaceOverview's arrow keys step by that stride, so the two must agree. */
 .spaces-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .space-card { position: relative; display: flex; align-items: center; gap: 9px; min-width: 0; padding: 10px 11px; border-radius: var(--r-panel); corner-shape: var(--corner-lg);
-  background: var(--rl-panel); color: var(--rl-text-bright); text-align: left; }
+  background: var(--canvas); color: var(--ink); text-align: left; }
 .space-card-icon { display: grid; place-items: center; flex: none; }
 .space-card-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.space-card-badge { top: 7px; right: 7px; border-color: var(--rl-panel); }
+.space-card-badge { top: 7px; right: 7px; border-color: var(--canvas); }
 /* The keyboard cursor and the mouse share one treatment — two highlights on one grid would be a lie
    about which one Enter follows. */
-.space-card[data-cursor] { background: var(--rl-hover); }
+.space-card[data-cursor] { background: var(--fill-2); }
 /* Where you already are: a ring, not a fill, so it survives the cursor landing on top of it. */
 .space-card[data-current] { box-shadow: var(--shadow-edge-inset-strong); }
 .spaces-empty { padding: 24px; text-align: center; }
-.spaces-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-top: var(--hairline-w) solid var(--rl-hairline); }
+.spaces-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-top: var(--hairline-w) solid var(--line); }
 .spaces-foot-hint { font-size: 11px; }

@@ -42,7 +42,7 @@ export function suppressTransitions(root: HTMLElement, ms = SETTLE_MS): () => vo
 /** Resolves the two axes — the user's light/dark preference, and the palette that face wears — and
  *  stamps the result (plus the space colour) on `:root`. On the default theme the palette is still
  *  static CSS (BUI tokens in theme/tokens.css keyed on `data-mode`). What is written on every apply,
- *  default theme included, is `--rl-space`, the three font properties and `--ground-alpha`, plus the
+ *  default theme included, is `--space-identity`, the three font properties and `--ground-alpha`, plus the
  *  two attributes — those are preferences rather than a second skin over a hand-tuned palette, so
  *  there is no static value that staying silent would preserve (see `fontVars`).
  *

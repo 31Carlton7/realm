@@ -396,11 +396,9 @@ export function ThemeBridge() {
   // colour every other surface in the window is using, and the same read the picker already makes.
   // Every input `useApplyTheme` takes is a dependency: any one of them can move the accent.
   useEffect(() => {
-    const accent = getComputedStyle(document.documentElement).getPropertyValue("--rl-accent").trim();
-    // Empty under jsdom, which loads no stylesheet — so a test renders this component and pushes
-    // nothing, rather than pushing a colour that is not one.
-    if (accent) getBrowserBridges().host.setAccent(accent);
-  }, [color, pref, themes, overrides, contrast, fonts, groundAlpha, paneAlpha]);
+    const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+    if (accent) window.realm?.browser?.setAccent?.(accent);
+  }, [color, mode, themes, overrides, contrast, fonts, groundAlpha, paneAlpha]);
   return <GlassRoot />;
 }
 

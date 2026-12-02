@@ -13,14 +13,14 @@
 .library-tools { flex: none; display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .library-filter { --btn-h: 32px; width: var(--btn-h); height: var(--btn-h); }
 /* Lit while it narrows something — the state the toolbar would otherwise hide behind a menu. */
-.library-filter[data-on] { background: var(--rl-active); color: var(--rl-text-bright); }
+.library-filter[data-on] { background: var(--fill-3); color: var(--ink); }
 /* Three classes so the page's own segment scale (`.page .seg-opt`, later) cannot pad an icon-only
    segment out of its 30px. */
 .library-toolbar .library-view.seg { --seg-h: 28px; }
 .library-toolbar .library-view .seg-opt { display: grid; place-items: center; width: 30px; padding: 0; }
 /* The search field wears its glyph inside its own curve, as Codex's does. */
 .library-search { position: relative; display: block; width: 240px; }
-.library-search > svg { position: absolute; left: 11px; top: 50%; translate: 0 -50%; color: var(--rl-text-faint); pointer-events: none; }
+.library-search > svg { position: absolute; left: 11px; top: 50%; translate: 0 -50%; color: var(--ink-3); pointer-events: none; }
 .library-search > .search-field { --search-h: 32px; padding-left: 32px; }
 /* Add, the toolbar's one action, at its end and at the height of the controls beside it. */
 .library-add { --btn-h: 32px; }
@@ -28,8 +28,8 @@
    answered — a decision stays (design.md). The sentence is read, so it is the body's second rung in
    the secondary ink. */
 .library-offer { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; padding: 12px 12px 12px 16px;
-  background: var(--rl-card); box-shadow: var(--card-lift); border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
-.library-offer-text { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); text-wrap: pretty; }
+  background: var(--fill-1); box-shadow: var(--card-lift); border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
+.library-offer-text { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-2); text-wrap: pretty; }
 .library-offer-actions { flex: none; display: flex; gap: 8px; }
 /* Files held over the page: a pane's own glow, inset from the page's edge as a session pane's is from
    its own, naming the gesture in its middle as the media viewer's and the quick chat's do. On the page
@@ -38,7 +38,7 @@
 .library-page-pane { position: relative; }
 .library-page-pane > .library-drop { z-index: var(--z-local-floating); display: grid; place-items: center; }
 .library-narrowing { gap: 5px; padding-right: 8px; }
-.library-narrowing > svg { color: var(--rl-text-faint); }
+.library-narrowing > svg { color: var(--ink-3); }
 /* The Library's Saved section (LibrarySaved.tsx). Each turn says three things — what was asked, how it
    was answered, whose session — so it is a card with air round it rather than a row under a rule, on
    the settings card's fill, standing on the page as every Library item does. The card is the control
@@ -46,18 +46,18 @@
 .saved-turns { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .saved-turn { position: relative; display: flex; }
 .saved-turn-open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 12px 48px 12px 16px; text-align: left;
-  background: var(--rl-card); box-shadow: var(--rl-object-shadow); border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
+  background: var(--fill-1); box-shadow: var(--rl-object-shadow); border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   transition: background-color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
-.saved-turn-open:hover { background: var(--rl-card-hover); }
+.saved-turn-open:hover { background: var(--fill-2); }
 .saved-turn-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 14px; line-height: 20px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
+  font-size: 14px; line-height: 20px; font-weight: var(--fw-title); color: var(--ink); }
 .saved-turn-reply { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
-  font-size: 13px; line-height: 18px; color: var(--rl-text-dim); white-space: pre-line; overflow-wrap: anywhere; }
+  font-size: 13px; line-height: 18px; color: var(--ink-2); white-space: pre-line; overflow-wrap: anywhere; }
 .saved-turn-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 12px; line-height: 16px; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
+  font-size: 12px; line-height: 16px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .saved-turn-save { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 28px; height: 28px;
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--accent-ink); transition: background-color var(--dur-hover) var(--ease-out); }
-.saved-turn-save:hover { background: var(--rl-hover); }
+.saved-turn-save:hover { background: var(--fill-2); }
 .saved-turn-save[aria-pressed="true"] svg * { fill: currentColor; }
 .saved-turns-cut { padding: 0 0 8px; }
 
@@ -72,66 +72,66 @@
 .memory-sources { display: flex; flex-direction: column; margin-top: 8px; }
 .memory-source-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .memory-source { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 5px 8px; text-align: left;
-  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: 14px; font-weight: var(--fw-medium); color: var(--rl-text-dim); }
-.memory-source[data-selected] { background: var(--rl-active); color: var(--rl-text-bright); }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: 14px; font-weight: var(--fw-medium); color: var(--ink-2); }
+.memory-source[data-selected] { background: var(--fill-3); color: var(--ink); }
 .memory-source > :is(svg, img, .space-icon) { flex: none; }
 .memory-source-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.memory-source-count { flex: none; font-size: 12px; font-weight: var(--fw-body); color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
+.memory-source-count { flex: none; font-size: 12px; font-weight: var(--fw-body); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 /* The list: its name at the column's first-row depth, the search, and the memories under it. */
 .memory-lib-list { flex: none; width: 324px; min-height: 0; display: flex; flex-direction: column; }
 .memory-lib-head { flex: none; display: flex; align-items: center; gap: 10px; padding: var(--col-head-top) 12px 6px 24px; }
 .memory-lib-title { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 18px; line-height: 30px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
+  font-size: 18px; line-height: 30px; font-weight: var(--fw-title); color: var(--ink); }
 .memory-lib-new { flex: none; margin-left: auto; }
 .memory-lib-search { flex: none; width: auto; margin: 4px 12px 10px 16px; }
 .memory-source-note { flex: none; display: flex; align-items: flex-start; gap: 8px; padding: 0 12px 10px 24px; }
-.memory-source-note > p { flex: 1; min-width: 0; margin: 0; font-size: 12px; line-height: 16px; color: var(--rl-text-dim); text-wrap: pretty; }
-.memory-lib-note { margin: 0; padding: 4px 24px; font-size: 13px; line-height: 18px; color: var(--rl-text-faint); }
+.memory-source-note > p { flex: 1; min-width: 0; margin: 0; font-size: 12px; line-height: 16px; color: var(--ink-2); text-wrap: pretty; }
+.memory-lib-note { margin: 0; padding: 4px 24px; font-size: 13px; line-height: 18px; color: var(--ink-3); }
 .memory-rows { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 2px 12px 24px 16px;
   display: flex; flex-direction: column; gap: 2px; --fade-top-h: 12px; --fade-h: 34px; }
 /* A memory: its name, the one line that says what it is (or where a search found it), and where it
    is kept with how long ago it changed. Chosen, it takes the column's active fill. */
 .memory-row { width: 100%; display: flex; flex-direction: column; gap: 1px; padding: 8px 10px 9px; text-align: left;
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
-.memory-row[data-selected] { background: var(--rl-active); }
+.memory-row[data-selected] { background: var(--fill-3); }
 .memory-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 14px; line-height: 20px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
-.memory-row-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
-.memory-row-line[data-empty] { color: var(--rl-text-faint); }
-.memory-row-where { display: flex; gap: 8px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
+  font-size: 14px; line-height: 20px; font-weight: var(--fw-label); color: var(--ink); }
+.memory-row-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.memory-row-line[data-empty] { color: var(--ink-3); }
+.memory-row-where { display: flex; gap: 8px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .memory-row-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.memory-row-cut { flex: none; color: var(--rl-text-dim); }
+.memory-row-cut { flex: none; color: var(--ink-2); }
 .memory-row-where > time { flex: none; margin-left: auto; }
 /* The reader's column, and the sheet in it. */
 .memory-lib-reader { flex: 1; min-width: 0; min-height: 0; display: flex; padding: 12px 16px 16px 8px; }
 .memory-reader { flex: 1; align-self: flex-start; min-width: 0; min-height: 0; max-height: 100%; display: flex; flex-direction: column;
-  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--rl-card); box-shadow: var(--card-lift); }
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--fill-1); box-shadow: var(--card-lift); }
 .memory-reader:is(.memory-editor, .memory-new) { align-self: stretch; }
 .memory-reader-head { flex: none; display: flex; align-items: flex-start; gap: 12px; padding: 18px 16px 12px 28px; }
 .memory-reader-heading { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .memory-reader-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: var(--fw-title); letter-spacing: -0.01em;
-  color: var(--rl-text-bright); overflow-wrap: anywhere; text-wrap: balance; }
-.memory-reader-where { margin: 0; font-size: 12px; line-height: 16px; color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
+  color: var(--ink); overflow-wrap: anywhere; text-wrap: balance; }
+.memory-reader-where { margin: 0; font-size: 12px; line-height: 16px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .memory-reader-actions { flex: none; display: flex; align-items: center; gap: 4px; }
 .memory-reader-actions > .btn { margin-left: 4px; }
 /* A question about the change, in the sheet where it was asked, until it is answered. */
 .memory-confirm { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 16px 12px 20px; padding: 8px 8px 8px 12px;
-  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--rl-hover); }
-.memory-confirm > p { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-bright); text-wrap: pretty; overflow-wrap: anywhere; }
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-2); }
+.memory-confirm > p { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 18px; color: var(--ink); text-wrap: pretty; overflow-wrap: anywhere; }
 .memory-reader-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 0 28px 28px; --fade-top-h: 12px; --fade-h: 34px; }
 .memory-reader-scroll > * { max-width: 720px; }
-.memory-reader-desc { margin: 0 0 14px; font-size: 15px; line-height: 22px; color: var(--rl-text-dim); text-wrap: pretty; }
+.memory-reader-desc { margin: 0 0 14px; font-size: 15px; line-height: 22px; color: var(--ink-2); text-wrap: pretty; }
 /* The frontmatter, and who reads the file: a quiet list of what the file says about itself. */
 .memory-props { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 20px; margin: 0 0 20px; font-size: 13px; line-height: 18px; }
-.memory-props > dt { color: var(--rl-text-faint); }
-.memory-props > dd { min-width: 0; margin: 0; color: var(--rl-text-dim); overflow-wrap: anywhere; }
+.memory-props > dt { color: var(--ink-3); }
+.memory-props > dd { min-width: 0; margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
 .memory-readers { display: flex; flex-direction: column; }
-.memory-prop-quiet { color: var(--rl-text-faint); }
+.memory-prop-quiet { color: var(--ink-3); }
 /* One line, cut in the middle: the folders shrink to an ellipsis before the file's own name does. */
-.memory-path { display: flex; min-width: 0; font-family: var(--font-mono); font-size: 12px; color: var(--rl-text-dim); white-space: nowrap; }
+.memory-path { display: flex; min-width: 0; font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); white-space: nowrap; }
 .memory-path-dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .memory-path-name { flex-shrink: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.memory-reader-note { margin: 0 0 16px; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
+.memory-reader-note { margin: 0 0 16px; font-size: 13px; line-height: 18px; color: var(--ink-2); }
 /* The body, rendered by the documents pane's own editor, read-only and as tall as it is: the sheet's
    scroller is the one that scrolls. */
 .memory-reader-body .documents-rich { height: auto; }
@@ -142,11 +142,11 @@
 /* Concentric with the sheet: its 20px corner less the 8px between them. */
 .memory-editor-body > .documents-code { flex: 1; height: auto; overflow: hidden; border-radius: var(--r-panel); corner-shape: var(--corner-lg); }
 .memory-new-text { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 5px; }
-.memory-new-label { padding: 0 28px; font-size: 12px; color: var(--rl-text-dim); }
+.memory-new-label { padding: 0 28px; font-size: 12px; color: var(--ink-2); }
 .memory-new-fields { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; padding: 0 28px 16px; }
 .memory-new-fields > :is(.memory-new-name, .memory-new-desc) { grid-column: 1 / -1; }
 .library-day { display: flex; flex-direction: column; gap: 12px; margin-bottom: 28px; }
-.library-day-label { margin: 0; font-size: 13px; line-height: 18px; font-weight: var(--fw-title); color: var(--rl-text-dim); }
+.library-day-label { margin: 0; font-size: 13px; line-height: 18px; font-weight: var(--fw-title); color: var(--ink-2); }
 .library-grid {
   list-style: none; margin: 0; padding: 0;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 16px;
@@ -161,32 +161,32 @@
 .library-tile {
   position: relative; display: flex; flex-direction: column; gap: 6px;
   width: 100%; aspect-ratio: 1; padding: 14px 14px 12px; text-align: left; font: inherit; border: none; overflow: hidden;
-  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--rl-tile);
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--fill-1);
   box-shadow: var(--rl-object-shadow);
   transition: background var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
 }
 /* Every card opens, so every card answers the mouse — the preview is where "what can Realm do with
    this" gets answered, and it exists for every file. */
-.library-tile:hover { background: var(--rl-tile-hover); }
-.library-tile:is([data-pressed], :active:focus-visible) { background: var(--rl-tile-press); }
+.library-tile:hover { background: var(--fill-2); }
+.library-tile:is([data-pressed], :active:focus-visible) { background: var(--fill-3); }
 /* Wraps between the name's words (`breakableName`), never inside one, and stops at three lines —
    room for any name a person would type, without letting one push the glyph out of the square. */
 .library-tile-name {
   flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
-  overflow-wrap: break-word; font-size: 13px; line-height: 18px; font-weight: var(--fw-medium); color: var(--rl-text-bright);
+  overflow-wrap: break-word; font-size: 13px; line-height: 18px; font-weight: var(--fw-medium); color: var(--ink);
 }
 .library-tile-art { flex: 1; min-height: 0; display: grid; place-items: center; }
 /* The glyph alone, tinted by type at the weight the engine pills use — enough to sort a screenful
    of tiles by eye, nowhere near enough to compete with the names. No well: the tile is the well. */
-.library-tile-mark { display: grid; place-items: center; color: var(--rl-text-dim); }
-.library-tile-mark[data-type="document"] { color: var(--rl-accent); }
-.library-tile-mark[data-type="image"] { color: var(--rl-success); }
-.library-tile-mark[data-type="video"], .library-tile-mark[data-type="audio"] { color: var(--rl-accent); }
+.library-tile-mark { display: grid; place-items: center; color: var(--ink-2); }
+.library-tile-mark[data-type="document"] { color: var(--accent); }
+.library-tile-mark[data-type="image"] { color: var(--green); }
+.library-tile-mark[data-type="video"], .library-tile-mark[data-type="audio"] { color: var(--accent); }
 .library-tile-mark[data-type="data"] { color: var(--orange); }
-.library-tile-mark[data-type="code"] { color: var(--rl-text-bright); }
+.library-tile-mark[data-type="code"] { color: var(--ink); }
 /* The foot: what the list knows beyond the name — where it came from in the Library, how big it is
    in a session's folder (the card is shared, `FileCard.tsx`). */
-.library-tile-from, .library-tile-meta { flex: none; display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 12px; color: var(--rl-text-dim); }
+.library-tile-from, .library-tile-meta { flex: none; display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 12px; color: var(--ink-2); }
 .library-tile-kind { flex: none; }
 /* The one item on the row that is user data of unbounded length, so it takes all the slack and gives
    it back first. Everything beside it is a fixed 12px glyph. */
@@ -205,8 +205,8 @@
   opacity: 0; transition: opacity var(--dur-hover) var(--ease-out);
 }
 .library-tile[data-thumb]:is(:hover, :focus-visible) .library-tile-caption { opacity: 1; transition-duration: 0s; }
-.library-tile-caption .library-tile-name { -webkit-line-clamp: 2; color: var(--rl-on-media); }
-.library-tile-caption .library-tile-from, .library-tile-caption .library-tile-meta { color: color-mix(in srgb, var(--rl-on-media) 80%, transparent); }
+.library-tile-caption .library-tile-name { -webkit-line-clamp: 2; color: var(--on-media); }
+.library-tile-caption .library-tile-from, .library-tile-caption .library-tile-meta { color: color-mix(in srgb, var(--on-media) 80%, transparent); }
 /* The rows: Codex's list, a file to a line — its mark, its name, where it came from, and when. */
 .library-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .library-row {
@@ -214,16 +214,16 @@
   width: 100%; min-height: 44px; padding: 6px 10px; text-align: left; font: inherit; border: none;
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: none;
 }
-.library-row:hover { background: var(--rl-hover); }
-.library-row:is([data-pressed], :active:focus-visible) { background: var(--rl-active); }
+.library-row:hover { background: var(--fill-2); }
+.library-row:is([data-pressed], :active:focus-visible) { background: var(--fill-3); }
 /* In a row the file is its square, and the square is the object: the row itself stays a line of a
    list, lit under the pointer, rather than becoming a card stacked on the next. */
 .library-row-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); overflow: hidden;
-  background: var(--rl-tile); color: var(--rl-text-dim); box-shadow: var(--rl-object-shadow); }
-.library-row-mark[data-type="document"], .library-row-mark[data-type="video"], .library-row-mark[data-type="audio"] { color: var(--rl-accent); }
-.library-row-mark[data-type="image"] { color: var(--rl-success); }
+  background: var(--fill-1); color: var(--ink-2); box-shadow: var(--rl-object-shadow); }
+.library-row-mark[data-type="document"], .library-row-mark[data-type="video"], .library-row-mark[data-type="audio"] { color: var(--accent); }
+.library-row-mark[data-type="image"] { color: var(--green); }
 .library-row-mark[data-type="data"] { color: var(--orange); }
-.library-row-mark[data-type="code"] { color: var(--rl-text-bright); }
+.library-row-mark[data-type="code"] { color: var(--ink); }
 .library-row-mark > img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
 /* A file's own logo (`file-icon.tsx`): an image in its own colours, so it takes no ink from the row it
    sits in. A mark with a drawing for light grounds swaps to it on the light face. */
@@ -232,8 +232,8 @@
 .file-mark-light { display: none; }
 :root[data-mode="light"] .file-mark[data-has-light] > .file-mark-img { display: none; }
 :root[data-mode="light"] .file-mark[data-has-light] > .file-mark-light { display: block; }
-.library-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: var(--fw-medium); color: var(--rl-text-bright); }
-.library-row-time { font-size: 12px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.library-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: var(--fw-medium); color: var(--ink); }
+.library-row-time { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* A file's ⋯ — its menu — under the pointer or the focus and otherwise out of the way, the grammar the
    Skills rows use; it arrives at once and fades on the way out. On a tile it stands in the corner on
    the surface a menu is drawn on, under the object's own shadow, so it reads over a picture as well as
@@ -243,16 +243,16 @@
 .library-file:is(:hover, :focus-within) > .library-file-more, .library-file-more[aria-expanded="true"] { opacity: 1; transition-duration: 0s; }
 /* In the tile's corner, cut from the tile's corner less the gap between them, on the same curve. */
 .library-grid .library-file-more { --more-gap: 8px; top: var(--more-gap); right: var(--more-gap);
-  border-radius: calc(var(--r-squircle-card) - var(--more-gap)); corner-shape: var(--corner-md); background: var(--surface); box-shadow: var(--rl-object-shadow); }
-.library-grid .library-file-more:hover { background: var(--hover); }
+  border-radius: calc(var(--r-squircle-card) - var(--more-gap)); corner-shape: var(--corner-md); background: var(--fill-1); box-shadow: var(--rl-object-shadow); }
+.library-grid .library-file-more:hover { background: var(--fill-2); }
 .library-rows .library-file-more { top: 50%; right: 8px; translate: 0 -50%; }
 .library-rows .library-file:is(:hover, :focus-within) .library-row-time,
 .library-rows .library-file:has(> .library-file-more[aria-expanded="true"]) .library-row-time { visibility: hidden; }
 /* The pager's sentinel. It has to have height, or an IntersectionObserver on a zero-height box at
    the end of a grid never fires. */
-.library-more { min-height: 40px; display: grid; place-items: center; font-size: 12px; color: var(--rl-text-dim); }
+.library-more { min-height: 40px; display: grid; place-items: center; font-size: 12px; color: var(--ink-2); }
 /* A break inside one chip row, between two filters that narrow different things. */
-.filter-sep { align-self: center; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--rl-hairline); }
+.filter-sep { align-self: center; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--line); }
 
 /* ── Filter bar: one search field and a row of counted chips ───────────────
    Used by the pages that hold a LIST of one thing (schedules today, and whatever follows). The
@@ -263,9 +263,9 @@
   --search-h: 34px;
   width: 100%; min-width: 0; height: var(--search-h); padding: 0 12px;
   border: none; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
-  background: var(--field); color: var(--rl-text-bright); font: inherit; font-size: 13px; outline: none;
+  background: var(--fill-2); color: var(--ink); font: inherit; font-size: 13px; outline: none;
 }
-.search-field::placeholder { color: var(--rl-text-faint); }
+.search-field::placeholder { color: var(--ink-3); }
 .search-field:focus { box-shadow: var(--ring-focus); }
 .filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 /* Codex's tabs: a word until it is chosen, then a filled pill. A fill on every chip at rest made a
@@ -274,62 +274,62 @@
   --btn-h: 30px;
   display: inline-flex; align-items: center; gap: 6px; height: var(--btn-h); padding: 0 12px;
   border: none; border-radius: var(--r-pill); corner-shape: round;
-  background: none; color: var(--rl-text-dim); font: inherit; font-size: 13px;
+  background: none; color: var(--ink-2); font: inherit; font-size: 13px;
   transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
-.filter-chip:hover { background: var(--rl-hover); color: var(--rl-text-bright); }
-.filter-chip[data-selected] { background: var(--rl-active); color: var(--rl-text-bright); font-weight: var(--fw-label); }
+.filter-chip:hover { background: var(--fill-2); color: var(--ink); }
+.filter-chip[data-selected] { background: var(--fill-3); color: var(--ink); font-weight: var(--fw-label); }
 /* The count is the quieter half of the chip: what it says is the label, how many is the footnote. */
-.filter-chip-count { color: var(--rl-text-faint); font-variant-numeric: tabular-nums; }
-.filter-chip[data-selected] .filter-chip-count { color: var(--rl-text-dim); }
+.filter-chip-count { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.filter-chip[data-selected] .filter-chip-count { color: var(--ink-2); }
 
 
 .task-lens-list { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .task-lens-new { display: flex; flex-direction: column; gap: 6px; }
 /* The collapsed trigger sizes to its own words; only the OPEN composer takes the column's width. */
 .task-lens-new > .btn { align-self: flex-start; }
-.task-lens-new-open { padding: 10px; border: var(--hairline-w) solid var(--rl-line-strong); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
+.task-lens-new-open { padding: 10px; border: var(--hairline-w) solid var(--line-strong); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 .task-lens-new-open .task-detail-note { margin: 0; }
 /* Prose keeps a readable measure whatever the column does. */
 .task-lens-list .env-empty { max-width: 62ch; }
-.task-lens-heading { margin: 0 0 4px; padding: 0 10px; font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-faint); }
-.task-lens .page-row[data-selected] { background: var(--rl-hover); }
+.task-lens-heading { margin: 0 0 4px; padding: 0 10px; font-size: 12px; font-weight: var(--fw-label); color: var(--ink-3); }
+.task-lens .page-row[data-selected] { background: var(--fill-2); }
 /* The state chip. Colour is the only thing that separates "needs you" from the rest at a glance, so
    `blocked` gets the accent and the failures get the warning tone; everything else stays quiet. */
 .run-state { flex: none; padding: 1px 7px; border-radius: var(--r-pill); corner-shape: round; font-size: 11px; font-weight: var(--fw-title);
-  letter-spacing: 0.02em; border: var(--hairline-w) solid var(--rl-line-strong); color: var(--rl-text-faint); }
-.run-state[data-state="blocked"] { border-color: var(--rl-accent); color: var(--rl-accent); }
-.run-state[data-state="running"] { color: var(--rl-text-dim); }
-.run-state[data-state="succeeded"] { color: var(--rl-text-dim); }
-.run-state[data-state="failed"], .run-state[data-state="expired"] { border-color: var(--rl-danger); color: var(--rl-danger); }
+  letter-spacing: 0.02em; border: var(--hairline-w) solid var(--line-strong); color: var(--ink-3); }
+.run-state[data-state="blocked"] { border-color: var(--accent); color: var(--accent); }
+.run-state[data-state="running"] { color: var(--ink-2); }
+.run-state[data-state="succeeded"] { color: var(--ink-2); }
+.run-state[data-state="failed"], .run-state[data-state="expired"] { border-color: var(--red); color: var(--red); }
 
 .task-detail { flex: 1 1 340px; min-width: 0; max-width: 420px; display: flex; flex-direction: column; gap: 14px;
-  padding: 12px 14px; border: var(--hairline-w) solid var(--rl-line-strong); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--rl-panel); }
+  padding: 12px 14px; border: var(--hairline-w) solid var(--line-strong); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--canvas); }
 .task-detail-head { display: flex; align-items: center; gap: 8px; }
-.task-detail-head h3 { flex: 1; min-width: 0; margin: 0; font-size: 14px; font-weight: var(--fw-strong); color: var(--rl-text-bright);
+.task-detail-head h3 { flex: 1; min-width: 0; margin: 0; font-size: 14px; font-weight: var(--fw-strong); color: var(--ink);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.task-detail-block h4 { margin: 0 0 5px; font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-faint); }
+.task-detail-block h4 { margin: 0 0 5px; font-size: 12px; font-weight: var(--fw-label); color: var(--ink-3); }
 .task-detail-goal, .task-detail-result, .task-detail-error {
   margin: 0; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.task-detail-goal { color: var(--rl-text-dim); }
+.task-detail-goal { color: var(--ink-2); }
 /* The result is the run's whole deliverable, so it scrolls rather than truncating — a report the
    user is waiting for must never be cut off by its container. */
-.task-detail-result { max-height: 260px; overflow-y: auto; color: var(--rl-text-bright); --fade-h: 24px; --fade-top-h: 16px; }
-.task-detail-error { color: var(--rl-danger); }
-.task-detail-ask { padding: 10px; border: 1px solid var(--rl-accent); border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
-  background: color-mix(in srgb, var(--rl-accent) 8%, transparent); }
+.task-detail-result { max-height: 260px; overflow-y: auto; color: var(--ink); --fade-h: 24px; --fade-top-h: 16px; }
+.task-detail-error { color: var(--red); }
+.task-detail-ask { padding: 10px; border: 1px solid var(--accent); border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
+  background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .task-detail-note { width: 100%; margin: 6px 0 8px; padding: 6px 8px; font: inherit; font-size: 13px;
-  resize: vertical; border: var(--hairline-w) solid var(--rl-line-strong); border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
-  background: var(--field); color: var(--rl-text-bright); }
-.task-detail-note:focus { border-color: var(--rl-accent); outline: none; }
+  resize: vertical; border: var(--hairline-w) solid var(--line-strong); border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
+  background: var(--fill-2); color: var(--ink); }
+.task-detail-note:focus { border-color: var(--accent); outline: none; }
 .task-detail-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.task-detail-foot { padding-top: 10px; border-top: var(--hairline-w) solid var(--rl-line); }
+.task-detail-foot { padding-top: 10px; border-top: var(--hairline-w) solid var(--line); }
 .task-attempts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .task-attempts li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 12px; }
-.task-attempt-n { flex: none; font-variant-numeric: tabular-nums; color: var(--rl-text-faint); }
-.task-attempt-outcome { color: var(--rl-text-dim); }
-.task-attempt-outcome[data-outcome="succeeded"] { color: var(--rl-text-bright); }
-.task-attempt-outcome[data-outcome="failed"], .task-attempt-outcome[data-outcome="expired"] { color: var(--rl-danger); }
+.task-attempt-n { flex: none; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.task-attempt-outcome { color: var(--ink-2); }
+.task-attempt-outcome[data-outcome="succeeded"] { color: var(--ink); }
+.task-attempt-outcome[data-outcome="failed"], .task-attempt-outcome[data-outcome="expired"] { color: var(--red); }
 
 /* ——— Plan 12 W6: the Settings page. Engines rows carry the vendor mark + a status readout; the
    Permissions tab's state chip only ever wears green on a probe basis (main/tcc.ts's rule). ——— */
@@ -348,76 +348,76 @@
 .engine-card {
   position: relative;
   display: flex; flex-direction: column; gap: 8px; padding: 14px 16px;
-  background: var(--rl-card); border-radius: 0; corner-shape: var(--corner-lg);
+  background: var(--fill-1); border-radius: 0; corner-shape: var(--corner-lg);
 }
 .engine-card:first-child { border-start-start-radius: var(--r-squircle-card); border-start-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
 .engine-card:last-child { border-end-start-radius: var(--r-squircle-card); border-end-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
 .engine-card + .engine-card::before {
-  content: ""; position: absolute; inset: 0 0 auto 16px; height: var(--hairline-w); background: var(--rl-hairline);
+  content: ""; position: absolute; inset: 0 0 auto 16px; height: var(--hairline-w); background: var(--line);
 }
 .engine-head { display: flex; align-items: center; gap: 12px; }
 .engine-mark { flex: none; display: inline-flex; }
 .engine-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 /* 15px, up from 13. It is the card's title and the only thing on the page you scan for. */
-.engine-name { font-size: 15px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
+.engine-name { font-size: 15px; font-weight: var(--fw-title); color: var(--ink); }
 /* The facts, as words on one line under the name. They were a pill and two chips, which is the
    "pills for ordinary metadata" design.md rejects: the state is a dot and its word, and the version
    and the sign-in are secondary text after it. */
 .engine-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; font-size: 13px; line-height: 18px;
-  color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
+  color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .engine-fact::before { content: "·"; margin-right: 6px; }
 /* The state is its word. Only what needs you — signed out, or a probe that failed — adds the one amber
    dot the sidebar uses; Ready and Not installed are ordinary states and read as words alone. */
 .engine-state { display: inline-flex; align-items: center; gap: 6px; }
 .engine-state:is([data-state="logged_out"], [data-state="unchecked"])::before { content: ""; width: 6px; height: 6px;
-  border-radius: var(--r-pill); corner-shape: round; background: var(--rl-warning); }
+  border-radius: var(--r-pill); corner-shape: round; background: var(--orange); }
 .engine-run { flex: none; }
 /* The prose, folded. Open by default only when the engine wants something from you — which is the
    whole of how this page stopped being a wall: a ready engine is a title and some chips. */
 .engine-details > summary {
-  list-style: none; font-size: 13px; color: var(--rl-text-dim);
+  list-style: none; font-size: 13px; color: var(--ink-2);
   padding: 2px 0; width: fit-content;
 }
 .engine-details > summary::-webkit-details-marker { display: none; }
-.engine-details > summary:hover { color: var(--rl-text-dim); }
+.engine-details > summary:hover { color: var(--ink-2); }
 .engine-details-body { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
 /* An engine's accounts, one line each under its chips: the name, who it is, whether it is signed in,
    and the row's own actions at its end. Lines rather than cards — they are rows of one card. */
 .engine-accounts { display: flex; flex-direction: column; gap: 2px; }
 .engine-accounts-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .engine-account { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
-.engine-account + .engine-account { border-top: var(--hairline-w) solid var(--rl-hairline); }
+.engine-account + .engine-account { border-top: var(--hairline-w) solid var(--line); }
 .engine-account-row { display: flex; align-items: center; gap: 10px; min-height: 28px; min-width: 0; }
-.engine-account-name { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
-.engine-account-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--rl-text-dim); }
-.engine-account-state { flex: none; font-size: 12px; color: var(--rl-text-dim); }
+.engine-account-name { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: var(--fw-label); color: var(--ink); }
+.engine-account-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ink-2); }
+.engine-account-state { flex: none; font-size: 12px; color: var(--ink-2); }
 .engine-account-state[data-tone="warning"] { color: var(--orange); }
 .engine-account-actions { margin-left: auto; flex: none; display: flex; gap: 2px; }
 .engine-account-rename { flex: 0 1 220px; min-width: 0; height: 28px; padding: 0 8px; border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
-  background: var(--field); color: var(--rl-text-bright); font: inherit; font-size: 14px; outline: none; }
+  background: var(--fill-2); color: var(--ink); font: inherit; font-size: 14px; outline: none; }
 .engine-account-rename:focus { box-shadow: var(--ring-focus); }
 .engine-account-confirm { display: flex; align-items: center; gap: 10px; }
-.engine-account-confirm p { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); text-wrap: pretty; }
+.engine-account-confirm p { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-2); text-wrap: pretty; }
 .engine-accounts-add { align-self: flex-start; margin-left: -7px; }
 
 /* ── Failover: what happens to a turn the agent could not finish ─────────────────────────────── */
 /* A section heading inside a settings tab. 13px rather than the 11px of a hint: this names a group
    of controls, and a group label set smaller than the copy inside it stops being a label. */
-.settings-head { margin: 20px 0 6px; font-size: 15px; line-height: 20px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
-.settings-row-title { margin: 0; font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
+.settings-head { margin: 20px 0 6px; font-size: 15px; line-height: 20px; font-weight: var(--fw-title); color: var(--ink); }
+.settings-row-title { margin: 0; font-size: 13px; font-weight: var(--fw-label); color: var(--ink); }
 .failover { display: flex; flex-direction: column; gap: 4px; }
 .failover .settings-row { align-items: center; }
 .failover-list { gap: 2px; margin-top: 6px; }
 .failover-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
-.failover-row[data-on] { background: var(--rl-frame); }
+.failover-row[data-on] { background: var(--page); }
 /* Reserved whether or not it is filled, so switching a row on does not shove the whole list right.
    Tabular because it is a rank, and a rank that shifts width jitters as you reorder. */
 .failover-pos {
   flex: none; width: 14px; text-align: center;
-  font: 11px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--rl-text-faint);
+  font: 11px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3);
 }
-.failover-name { flex: 1; min-width: 0; font-size: 14px; color: var(--rl-text-bright); }
-.failover-note { flex: none; font-size: 12.5px; color: var(--rl-text-dim); }
+.failover-name { flex: 1; min-width: 0; font-size: 14px; color: var(--ink); }
+.failover-note { flex: none; font-size: 12.5px; color: var(--ink-2); }
 /* Drawn only on a row that is IN the chain, because reordering something that is not in it means
    nothing — but the buttons keep their box so the switches stay in one column down the list. */
 .failover-order { flex: none; display: inline-flex; gap: 2px; }
@@ -425,17 +425,17 @@
 /* A running or finished install. Monospace, scrollable, capped: a package manager's output is read
    at the tail, and an unbounded block would push every row below it off the page. */
 .cli-job { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
-  background: var(--rl-frame); border: 1px solid var(--rl-edge); }
+  background: var(--page); border: var(--hairline-w) solid var(--line); }
 .cli-job-head { display: flex; align-items: center; gap: 8px; }
-.cli-job-state { flex: 1; min-width: 0; font-size: 12px; color: var(--rl-text-dim); }
-.cli-job[data-state="failed"] .cli-job-state { color: var(--rl-warning); }
+.cli-job-state { flex: 1; min-width: 0; font-size: 12px; color: var(--ink-2); }
+.cli-job[data-state="failed"] .cli-job-state { color: var(--orange); }
 .cli-job-output { margin: 0; max-height: 180px; overflow: auto; font: 11px/1.5 var(--font-mono);
-  color: var(--rl-text-dim); white-space: pre-wrap; word-break: break-word; user-select: text; --fade-h: 24px; --fade-top-h: 16px; }
+  color: var(--ink-2); white-space: pre-wrap; word-break: break-word; user-select: text; --fade-h: 24px; --fade-top-h: 16px; }
 .tcc-row { align-items: flex-start; }
 .tcc-row .btn-quiet { flex: none; margin-top: 1px; }
 .tcc-state { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--r-pill); corner-shape: round;
-  font-size: 12px; background: var(--rl-hover); color: var(--rl-text-dim); }
-.tcc-state[data-state="denied"] { color: var(--rl-warning); }
+  font-size: 12px; background: var(--fill-2); color: var(--ink-2); }
+.tcc-state[data-state="denied"] { color: var(--orange); }
 /* "Apps on this Mac" (the grantable half of the Permissions tab). A row can carry two or three
    actions — ask, open Settings, reveal the app — so they stack rather than fight for one line. */
 .mac-access-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 2px; }
@@ -444,12 +444,12 @@
 .mac-row-actions { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin-top: 1px; }
 .mac-row-actions .btn-quiet { white-space: nowrap; }
 /* The command Realm is about to run, shown before it runs. */
-.mac-grant-cmd code { font: 12px var(--font-mono); color: var(--rl-text-bright); }
+.mac-grant-cmd code { font: 12px var(--font-mono); color: var(--ink); }
 /* Settings ▸ Computer use: one card per space — its mark, its name and its switch — and under it the
    apps it lets agents drive. Those are bundle ids, which are identifiers and read as code. */
 .computer-space { align-items: center; }
-.computer-space-mark { flex: none; display: inline-flex; color: var(--rl-text-dim); }
-.computer-app-id { font: 12px var(--font-mono); color: var(--rl-text-dim); overflow-wrap: anywhere; }
+.computer-space-mark { flex: none; display: inline-flex; color: var(--ink-2); }
+.computer-app-id { font: 12px var(--font-mono); color: var(--ink-2); overflow-wrap: anywhere; }
 .computer-app { align-items: center; }
 /* Settings ▸ Archived: a session's title takes the slack, and its two actions keep their width at the
    end of the row rather than squeezing the name to make room. */
@@ -458,10 +458,10 @@
 /* Settings ▸ Devices: the page's one action at its head, as Engines' checks stand at theirs, then a
    card of phones — each its glyph, its name, what it is and when it was last heard from. */
 .devices-head { display: flex; align-items: center; gap: 12px; }
-.device-mark { flex: none; display: inline-flex; color: var(--rl-text-dim); }
+.device-mark { flex: none; display: inline-flex; color: var(--ink-2); }
 .device-actions { flex: none; display: flex; gap: 8px; }
 /* The empty card's label is a sentence about nothing yet, so it takes the secondary ink (`.creds-empty`). */
-.device-empty .settings-row-name { color: var(--rl-text-dim); font-weight: var(--fw-medium); }
+.device-empty .settings-row-name { color: var(--ink-2); font-weight: var(--fw-medium); }
 /* A link inside a page's note: the link ink at the label weight, underlined only under the pointer. */
 .settings-link { padding: 0; border: none; background: none; font: inherit; color: var(--accent-ink);
   font-weight: var(--fw-label); text-underline-offset: 2px; }
@@ -476,16 +476,16 @@
 /* The code's place once it has run out. `--field`, not `--inset`: on the light face the inset tone is a
    step off white nobody can see, and the box has to read as the code's place on both. */
 .pair-code-gone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-  margin-bottom: 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--field); }
-.pair-code-gone p { margin: 0; font-size: 14px; line-height: 20px; color: var(--rl-text-bright); }
-.pair-instruction { margin: 0; font-size: 14px; line-height: 20px; color: var(--rl-text-bright); }
-.pair-expiry { margin: 0; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); font-variant-numeric: tabular-nums; }
+  margin-bottom: 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--fill-2); }
+.pair-code-gone p { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink); }
+.pair-instruction { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink); }
+.pair-expiry { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .pair-scan[data-gone] > :is(.pair-instruction, .pair-expiry) { visibility: hidden; }
 /* The two questions the page asks — pair this phone, remove that one — each name what is asked
    about, then the one sentence the answer rests on, in the reading ink rather than a lede's. */
-.pair-device { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; line-height: 18px; color: var(--rl-text-dim); }
+.pair-device { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; line-height: 18px; color: var(--ink-2); }
 .pair-device > svg { flex: none; }
-.device-consequence { margin: 0; font-size: 14px; line-height: 20px; color: var(--rl-text-bright); text-wrap: balance; }
+.device-consequence { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink); text-wrap: balance; }
 /* Every Settings tab is a stack of titled groups now, and `.form`'s 12px gap already separates
    them — so the heads drop the top margin they carry where they punctuate free-standing controls. */
 /* Codex's rhythm: a group's heading stands well clear of the card above it and close over its own,
@@ -503,14 +503,14 @@
 .settings-disclosure > summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; list-style: none; border-radius: inherit; corner-shape: inherit; }
 .settings-disclosure > summary::-webkit-details-marker { display: none; }
 .settings-disclosure > summary:focus-visible { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
-.settings-disclosure-caret { flex: none; color: var(--rl-text-faint); transition: rotate var(--dur-hover) var(--ease-out); }
+.settings-disclosure-caret { flex: none; color: var(--ink-3); transition: rotate var(--dur-hover) var(--ease-out); }
 .settings-disclosure[open] .settings-disclosure-caret { rotate: 90deg; }
 .settings-disclosure-body { display: flex; flex-direction: column; gap: 10px; padding: 0 16px 16px; }
-.settings-disclosure-body p { margin: 0; max-width: 72ch; font-size: 13px; line-height: 1.55; color: var(--rl-text-dim); }
+.settings-disclosure-body p { margin: 0; max-width: 72ch; font-size: 13px; line-height: 1.55; color: var(--ink-2); }
 /* A condition that changes what the page can do — no encryption key, no Touch ID sensor — said once,
    above everything it affects, in the state colour it is. */
 .settings-alert { padding: 10px 14px; border-radius: var(--r-panel); corner-shape: var(--corner-lg);
-  background: color-mix(in srgb, var(--rl-warning) 12%, transparent); color: var(--rl-text-bright); }
+  background: color-mix(in srgb, var(--orange) 12%, transparent); color: var(--ink); }
 /* The Permissions tab's three sections. They were `.field`s — a dim label over a column of controls
    — which is the shape this pass replaced everywhere: a head names the section, the rows carry
    themselves, and only the lines that say something a row cannot survive between them. */
@@ -521,41 +521,41 @@
 .scope-group + .scope-group { margin-top: 28px; }
 /* Sentence case, at a heading's size: "This space" and "From Personal" name the groups under them,
    and the tracked capitals they wore are the eyebrow design.md refuses. */
-.scope-group-label { margin: 0 0 10px; font-size: 15px; line-height: 20px; font-weight: var(--fw-title); color: var(--rl-text-bright); }
+.scope-group-label { margin: 0 0 10px; font-size: 15px; line-height: 20px; font-weight: var(--fw-title); color: var(--ink); }
 .scope-move { flex: none; font-size: 12px; }
-.scope-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--rl-raised); font-size: 12px; }
-.scope-confirm-copy { flex: 1; min-width: min(200px, 100%); color: var(--rl-text-dim); } /* a floor wider than the pane is a floor that overflows it */
+.scope-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-1); font-size: 12px; }
+.scope-confirm-copy { flex: 1; min-width: min(200px, 100%); color: var(--ink-2); } /* a floor wider than the pane is a floor that overflows it */
 
 /* Settings → Import (the agent-CLI import preview). Rows are dense on purpose: the panel routinely
    lists several hundred candidates, and a comfortable row height would make the list unreviewable. */
 .import-panel { gap: 16px; }
 .import-sources { gap: 4px; }
 .import-source-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 4px 0; font-size: 12px; }
-.import-source-row strong { font-size: 12px; font-weight: var(--fw-label); color: var(--rl-text-bright); text-transform: capitalize; }
-.import-source-row .env-path { flex: 1; min-width: 120px; color: var(--rl-text-faint); }
+.import-source-row strong { font-size: 12px; font-weight: var(--fw-label); color: var(--ink); text-transform: capitalize; }
+.import-source-row .env-path { flex: 1; min-width: 120px; color: var(--ink-3); }
 .import-source-note { flex-basis: 100%; padding-left: 22px; }
 
-.import-group { border: var(--hairline-w) solid var(--rl-line); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--rl-raised); }
+.import-group { border: var(--hairline-w) solid var(--line); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-1); }
 .import-group + .import-group { margin-top: 6px; }
 .import-group > summary { display: flex; align-items: center; gap: 10px; padding: 7px 10px; font-size: 12px; }
 .import-group > summary::-webkit-details-marker { display: none; }
-.import-group > summary strong { flex: none; font-weight: var(--fw-label); color: var(--rl-text-bright); }
+.import-group > summary strong { flex: none; font-weight: var(--fw-label); color: var(--ink); }
 .import-group > summary .muted { flex: 1; min-width: 0; }
-.import-group > summary:hover { background: var(--rl-hover); }
+.import-group > summary:hover { background: var(--fill-2); }
 .import-group .import-rows { padding: 0 10px 8px 10px; }
 
 .import-rows { gap: 1px; }
 .import-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12px; min-width: 0; }
 .import-row[data-off] { opacity: .45; }
 .import-row-check { display: flex; flex: none; align-items: center; }
-.import-row-title { flex: 1 1 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-text-bright); }
+.import-row-title { flex: 1 1 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .import-row-meta { flex: none; font-size: 11px; white-space: nowrap; }
 .import-row-desc { flex: 1 1 30%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
 /* The match rule that fired. Quiet, but present on every row: a wrong destination should be
    traceable to the rule that chose it, not just noticed. */
 .import-row-why { flex: none; width: 88px; text-align: right; font-size: 12px; }
 .import-target { flex: none; max-width: 190px; height: 24px; padding: 0 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
-  border: var(--hairline-w) solid var(--rl-line); background: var(--field); color: var(--rl-text-bright); font-size: 12px; }
+  border: var(--hairline-w) solid var(--line); background: var(--fill-2); color: var(--ink); font-size: 12px; }
 .import-actions { align-items: flex-start; }
-.import-result { padding: 8px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--rl-raised); }
-.import-problems { margin-top: 6px; color: var(--rl-warning); }
+.import-result { padding: 8px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-1); }
+.import-problems { margin-top: 6px; color: var(--orange); }

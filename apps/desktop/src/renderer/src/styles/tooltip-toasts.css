@@ -37,7 +37,7 @@
    which sits over every layer there is (caret.ts). */
 .app-picker { position: fixed; inset: 0; z-index: var(--z-app-picker); pointer-events: none; }
 .app-picker-box { position: absolute; left: 0; top: 0; box-sizing: border-box; opacity: 0;
-  border: 1.5px solid var(--rl-accent); background: color-mix(in srgb, var(--rl-accent) 12%, transparent);
+  border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent);
   transition: transform var(--dur-press) var(--ease-out-strong), width var(--dur-press) var(--ease-out-strong),
     height var(--dur-press) var(--ease-out-strong), border-radius var(--dur-press) var(--ease-out-strong),
     opacity var(--dur-press) var(--ease-fade), background-color var(--dur-press) var(--ease-fade); }
@@ -50,7 +50,7 @@
 .app-picker :is(.app-picker-box, .app-picker-label)[data-on] { opacity: 1; }
 .app-picker [data-instant] { transition: none; }
 /* The pick answered: a beat of deeper fill, then the fade — the web picker's confirmation. */
-.app-picker .app-picker-box[data-picked] { opacity: 0; background-color: color-mix(in srgb, var(--rl-accent) 26%, transparent);
+.app-picker .app-picker-box[data-picked] { opacity: 0; background-color: color-mix(in srgb, var(--accent) 26%, transparent);
   transition: background-color var(--dur-drag) var(--ease-fade), opacity var(--dur-swap) var(--ease-fade) var(--dur-drag); }
 .app-picker-hint { position: fixed; z-index: var(--z-app-picker); top: 48px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 6px;
   height: 28px; padding: 0 12px 0 10px; border-radius: var(--r-pill); corner-shape: round; pointer-events: none;
@@ -82,16 +82,16 @@
    collapse it under the pointer. */
 .toasts[data-expanded] { pointer-events: auto; }
 .toast { position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden; pointer-events: auto;
-  --toast-y: 0px; --toast-scale: 1; --toast-h: auto; --toast-life: 6000ms; --toast-tone: var(--rl-accent);
+  --toast-y: 0px; --toast-scale: 1; --toast-h: auto; --toast-life: 6000ms; --toast-tone: var(--accent);
   height: var(--toast-h); transform: translateY(var(--toast-y)) scale(var(--toast-scale)); transform-origin: 50% 0;
-  border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--surface); color: var(--rl-text-bright); box-shadow: var(--shadow-float);
+  border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--canvas); color: var(--ink); box-shadow: var(--shadow-float);
   transition: transform var(--dur-move) var(--spring-smooth), height var(--dur-base) var(--ease-out-strong);
   animation: rl-toast-rise var(--dur-enter) var(--spring-smooth); }
 /* The front one floats on the raised stack, as a menu does. The ones tucked behind it take the card's:
    three toasts each casting the raised stack's widest layer pooled into a dark cloud over the corner. */
-.toast[data-tone="error"] { --toast-tone: var(--rl-danger); }
-.toast[data-tone="warning"] { --toast-tone: var(--rl-warning); }
-.toast[data-tone="success"] { --toast-tone: var(--rl-success); }
+.toast[data-tone="error"] { --toast-tone: var(--red); }
+.toast[data-tone="warning"] { --toast-tone: var(--orange); }
+.toast[data-tone="success"] { --toast-tone: var(--green); }
 /* The glyph that says what kind of notice it is, the words, and the way to dismiss it. The words select
    (`data-selectable`, the owner, 10-19) so an error's wording can be copied; the glyph and the buttons
    stay chrome. */
@@ -101,12 +101,12 @@
 .toast-text { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 18px; font-weight: var(--fw-medium);
   overflow-wrap: anywhere; text-wrap: pretty; }
 /* Off its own line box at the top, so a 28px target does not make a one-line toast taller. */
-.toast-close { flex: none; margin: -5px 0; color: var(--rl-text-faint); }
+.toast-close { flex: none; margin: -5px 0; color: var(--ink-3); }
 /* The one thing a toast can do, an Undo: a word in the link's ink at the toast's own size, on the
    close's 28px off the line box, so offering it never makes the toast taller. Two classes, because the
    quiet button's own size and ink are set further down and would otherwise win. */
-.toast .toast-action { --btn-h: 28px; flex: none; margin: -5px -2px; padding: 0 8px; font-size: 13px; font-weight: var(--fw-label); color: var(--rl-accent); }
-.toast .toast-action:hover:not(:disabled) { color: var(--rl-accent); }
+.toast .toast-action { --btn-h: 28px; flex: none; margin: -5px -2px; padding: 0 8px; font-size: 13px; font-weight: var(--fw-label); color: var(--accent); }
+.toast .toast-action:hover:not(:disabled) { color: var(--accent); }
 /* Tucked behind, a toast is its top edge and nothing more: three notices' words a few pixels apart
    would be one illegible one. */
 .toasts:not([data-expanded]) .toast:not([data-front]) .toast-body { opacity: 0; }

@@ -4,7 +4,7 @@
 /* max-height + scroll: positioning clamps `top` to the viewport, so a menu taller than the screen
    would otherwise run off the bottom edge with no way to reach its last items. */
 .menu { z-index: var(--z-popover); min-width: 160px; max-height: min(60vh, calc(100vh - 24px)); display: flex; flex-direction: column; overflow: hidden;
-  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float); }
+  background: var(--canvas); color: var(--ink); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float); }
 /* The rows scroll INSIDE the surface, so the dissolve at their ends fades rows and never the card's
    own corner and fill. Its band is the pickers' depth, and the scroll padding is the same, so a row
    the arrows bring into view lands clear of it. */
@@ -14,7 +14,7 @@
 .menu-section + .menu-section { margin-top: 4px; }
 /* A section's name: sentence case at the caption rung, the quietest ink on the surface, set on the
    rows' own left edge so it reads as the head of the column under it. */
-.menu-head { padding: 7px 11px 4px; font-size: 12px; line-height: 16px; font-weight: var(--fw-label); color: var(--rl-text-faint); }
+.menu-head { padding: 7px 11px 4px; font-size: 12px; line-height: 16px; font-weight: var(--fw-label); color: var(--ink-3); }
 /* 13/16, not the inherited 14/20. A menu is CHROME — the small-UI step, like the sidebar's rows and
    the prompter's chips — and at body size every row came out 34px tall against the 30px of the item
    rows behind it and the 28px chips of the control row that opens it. It also left each row's own
@@ -27,15 +27,15 @@
    which browsers don't always mark :focus-visible — use :focus. A menu a press opened is `resting`
    until the pointer moves or a key goes down, and lights nothing until then. */
 .menu [role="menuitem"]:focus, .menu [role="menuitemcheckbox"]:focus { outline: none; }
-.menu:not([data-resting]) :is([role="menuitem"], [role="menuitemcheckbox"]):focus { background: var(--hover); }
-.menu .menu-check { margin-left: auto; color: var(--rl-accent); flex: none; }
-.menu [role="menuitem"].danger { color: var(--rl-danger); }
+.menu:not([data-resting]) :is([role="menuitem"], [role="menuitemcheckbox"]):focus { background: var(--fill-2); }
+.menu .menu-check { margin-left: auto; color: var(--accent); flex: none; }
+.menu [role="menuitem"].danger { color: var(--red); }
 /* A row, not a bare span. A label carrying an icon and a word — "New spreadsheet", "Open a file…" —
    put both inline in a `flex: 1` box with no alignment of its own, so the glyph sat on the baseline
    and the words wrapped underneath it. Every one of those items rendered as two lines. */
 .menu-label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .menu-label > svg { flex: none; }
-.menu-sep { height: 1px; background: var(--rl-hairline); margin: 4px 2px; }
+.menu-sep { height: 1px; background: var(--line); margin: 4px 2px; }
 /* The shortcut chip. It used to be bare text held off the label by 18px of padding, which put the
    glyphs on the same plane as the words and left every row's binding at a different x — the eye had
    to re-find the column on each line. A filled chip gives the column an edge to hang on and says the
@@ -52,40 +52,40 @@
    wear the same chip, because a key is the same kind of thing in a card as in a menu. */
 .menu-kbd, .permission-num, .permission-option-kbd, .permission-hints kbd, .question-hints kbd, .keys-try kbd {
   padding: 1px 5px; border-radius: var(--r-xs);
-  background: var(--hover-2); color: var(--rl-text-dim); font: 11px var(--font-ui); letter-spacing: .02em; }
+  background: var(--fill-3); color: var(--ink-2); font: 11px var(--font-ui); letter-spacing: .02em; }
 .menu-kbd { flex: none; margin-left: auto; }
 /* A danger row tints its label, and a shortcut is not part of the warning — hold the chip neutral. */
-.menu [role="menuitem"].danger .menu-kbd { color: var(--rl-text-dim); }
+.menu [role="menuitem"].danger .menu-kbd { color: var(--ink-2); }
 /* What a row does, after its name — Codex's grammar for a menu whose rows need explaining. The name
    keeps its width and the line takes what is left, ellipsizing before it ever pushes a shortcut off. */
 .menu [role^="menuitem"]:has(> .menu-detail) > .menu-label { flex: none; }
-.menu-detail { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-text-faint); }
+.menu-detail { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); }
 /* A consequence trailing an item's own label — "Cursor · runs Composer", "Codex — not installed".
    Dimmer than the label because it qualifies the choice rather than naming it. Menu-scoped: the
    model chip's own `.chip-effort` suffix is scoped to `.model-chip` and styles nothing out here. */
-.menu-hint { color: var(--rl-text-faint); }
+.menu-hint { color: var(--ink-3); }
 
 /* ── Mention picker (prompter, W4): @-completion over the space's enabled skills ── */
 /* Same raised-surface language as .menu; rows echo .mp-row but focus never enters — the highlight is
    driven from the textarea's own keyboard, so there is no :focus styling to define. */
 .mention-picker { z-index: var(--z-popover); width: var(--picker-w); display: flex; flex-direction: column; overflow: hidden;
-  background: var(--surface); color: var(--rl-text-bright); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float); }
+  background: var(--canvas); color: var(--ink); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float); }
 /* The rows scroll INSIDE the surface, so the dissolve at their ends fades rows and never the card
    (`usePickerScroller`). The skill picker's depth, for the reason it has the model picker's. */
 .mention-list { flex: 1; min-height: 0; max-height: min(40vh, 280px); overflow-y: auto; padding: 6px;
   --fade-h: 28px; --fade-top-h: 28px; scroll-padding-block: 28px; }
 .mention-row { display: flex; align-items: center; gap: 8px; min-height: var(--picker-row-h); padding: 0 8px; line-height: 16px; --btn-h: var(--picker-row-h); border-radius: var(--r-md); corner-shape: var(--corner-md);
   transition: background-color var(--dur-hover) var(--ease-out); }
-.mention-row[data-active] { background: var(--hover); }
+.mention-row[data-active] { background: var(--fill-2); }
 /* The `@` list's rows (mention-sources.ts): a mark — an app's own icon, a file's type, a skill's
    spark, @Mac's Apple mark — then the name, then the quiet line, Codex's grammar for this list. The
    mark is centred on the row and holds its 16px box while an app's icon is on its way, so the name
    never shifts when the picture lands. A group's head is the + menu's: sentence case at the caption
    rung, the quietest ink, on the rows' own left edge. */
-.mention-row-mark { flex: none; align-self: center; display: grid; place-items: center; width: 16px; height: 16px; color: var(--rl-text-dim); }
+.mention-row-mark { flex: none; align-self: center; display: grid; place-items: center; width: 16px; height: 16px; color: var(--ink-2); }
 .mention-row-mark > img { display: block; width: 16px; height: 16px; }
-.mention-row[data-kind="mac"] .mention-row-mark { color: var(--rl-text-bright); }
-.mention-row-name { flex: none; max-width: 62%; font-size: 13px; line-height: 16px; color: var(--rl-text-bright);
+.mention-row[data-kind="mac"] .mention-row-mark { color: var(--ink); }
+.mention-row-name { flex: none; max-width: 62%; font-size: 13px; line-height: 16px; color: var(--ink);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mention-head { padding: 7px 8px 4px; font-size: 12px; line-height: 16px; font-weight: var(--fw-label); color: var(--rl-text-faint); }
+.mention-head { padding: 7px 8px 4px; font-size: 12px; line-height: 16px; font-weight: var(--fw-label); color: var(--ink-3); }
 .mention-head:not(:first-child) { margin-top: 4px; }

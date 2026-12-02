@@ -1,0 +1,39 @@
+import { css, luminance, parseOklch, srgb, srgbLuminance, type Oklch } from "@realm/contracts";
+import type { AccentFill } from "./accent-fill";
+
+/** Ink overlays are shared by both theme derivations. Codex keeps its measured light ramp. */
+export function neutralOverlays(ink: Oklch, alpha: readonly [number, number, number, number, number], scale = 1) {
+  const [fill1, fill2, fill3, line, strong] = alpha;
+  return {
+    "--fill-1": css(ink, fill1 * scale),
+    "--fill-2": css(ink, fill2 * scale),
+    "--fill-3": css(ink, fill3 * scale),
+    "--line": css(ink, line * scale),
+    "--line-strong": css(ink, strong * scale),
+  };
+}
+
+export function accentProperties({ label, fill, hover, press }: AccentFill) {
+  return {
+    "--on-accent": css(label),
+    "--accent-fill": css(fill),
+    "--accent-hover-delta": (hover.l - fill.l).toFixed(3),
+    "--accent-press-delta": (press.l - fill.l).toFixed(3),
+  };
+}
+
+function colourLuminance(value: string, canvas: string): number {
+  const colour = parseOklch(value);
+  const match = /\/ ([\d.]+)\)/.exec(value);
+  if (!match) return luminance(colour);
+  const alpha = Number(match[1]);
+  const overlay = srgb(colour);
+  return srgbLuminance(srgb(parseOklch(canvas)).map((channel, i) =>
+    channel * (1 - alpha) + overlay[i]! * alpha));
+}
+
+export function paletteContrast(ink: Oklch, value: string, canvas: string): number {
+  const fg = luminance(ink);
+  const bg = colourLuminance(value, canvas);
+  return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+}

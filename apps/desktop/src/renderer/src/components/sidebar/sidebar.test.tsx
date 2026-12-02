@@ -160,7 +160,7 @@ describe("the column's title", () => {
     const rules = [...css.matchAll(/([^{}]*\.sb-space-more[^{}]*)\{([^}]*)\}/g)].map((m) => ({ selector: m[1]!.trim(), body: m[2]! }));
     expect(rules.length).toBeGreaterThan(0);
     for (const r of rules) expect(r.body).not.toMatch(/opacity:\s*0|visibility:\s*hidden|display:\s*none/);
-    expect(rules.find((r) => r.selector === ".item-act.sb-space-more")?.body).toContain("color: var(--rl-text-faint)");
+    expect(rules.find((r) => r.selector === ".item-act.sb-space-more")?.body).toContain("color: var(--ink-3)");
   });
 
   it("opens its space's own pages from the ···", async () => {

@@ -7,7 +7,7 @@
 .viewer-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .viewer-screen { position: relative; flex: 1; min-width: 0; min-height: 0; display: grid; place-items: center;
   margin: var(--sidebar-inset); padding: 12px; overflow: hidden; outline: none;
-  border-radius: var(--r-squircle-screen); corner-shape: var(--corner-xl); background: var(--stripe); }
+  border-radius: var(--r-squircle-screen); corner-shape: var(--corner-xl); background: var(--fill-1); }
 /* Sized to the picture once its first frame says how big that is (`fitPicture`), so it wears the
    one-device-pixel outline every screenshot does and the focus ring goes round the app, not the box.
    `contain` holds the picture whole for the moment before that. Hidden until its first frame, then
@@ -18,22 +18,22 @@
 .viewer-screen[data-live] .viewer-picture { opacity: 1; }
 .viewer-screen:focus-visible .viewer-picture { box-shadow: var(--shadow-hairline), var(--ring-focus); }
 .viewer-status { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: center; gap: 10px;
-  font-size: 13px; color: var(--rl-text-dim); text-align: center; animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
+  font-size: 13px; color: var(--ink-2); text-align: center; animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
 .viewer-again, .viewer-run { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: none;
-  border-radius: var(--r-sm); corner-shape: var(--corner-sm); background: var(--stripe);
-  color: var(--rl-text-bright); font-size: 13px; font-weight: var(--fw-label);
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm); background: var(--fill-1);
+  color: var(--ink); font-size: 13px; font-weight: var(--fw-label);
   transition: background-color var(--dur-hover) var(--ease-out); }
-.viewer-again:hover, .viewer-run:hover:not(:disabled) { background: var(--rl-hover); }
+.viewer-again:hover, .viewer-run:hover:not(:disabled) { background: var(--fill-2); }
 .viewer-run { align-self: flex-start; }
-.viewer-run:disabled { color: var(--rl-text-dim); }
+.viewer-run:disabled { color: var(--ink-2); }
 .viewer-body { flex: 1; min-height: 0; overflow-y: auto; display: grid; place-items: center; padding: 24px; --fade-h: 24px; --fade-top-h: 24px; }
 .viewer-choose { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 380px; animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
-.viewer-title { margin: 0; font-size: 18px; font-weight: var(--fw-title); letter-spacing: -0.01em; color: var(--rl-text-bright); }
-.viewer-hint, .viewer-empty, .viewer-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--rl-text-dim); text-wrap: pretty; }
+.viewer-title { margin: 0; font-size: 18px; font-weight: var(--fw-title); letter-spacing: -0.01em; color: var(--ink); }
+.viewer-hint, .viewer-empty, .viewer-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
 /* Two lines each, so cards: a tint, no edge. */
 .viewer-apps { display: flex; flex-direction: column; gap: 6px; }
 .viewer-app { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; text-align: left; border: none;
-  border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--stripe); transition: background-color var(--dur-hover) var(--ease-out); }
-.viewer-app:hover { background: var(--rl-hover); }
-.viewer-app-name { font-size: 13px; font-weight: var(--fw-label); color: var(--rl-text-bright); }
-.viewer-app-pid { font: 12px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--rl-text-dim); }
+  border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--fill-1); transition: background-color var(--dur-hover) var(--ease-out); }
+.viewer-app:hover { background: var(--fill-2); }
+.viewer-app-name { font-size: 13px; font-weight: var(--fw-label); color: var(--ink); }
+.viewer-app-pid { font: 12px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-2); }
