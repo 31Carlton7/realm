@@ -6,10 +6,12 @@ import { childPermissionMode, cleanupWorktree, errorMessage, modeLabel, rank, re
 import type { ProviderCallContext } from "../mcp/gateway";
 import { clip, err, ok } from "../mcp/tool-result";
 import type { RpcServer } from "../rpc/server";
+import { NotFoundError } from "../store/rows";
 import { GIT_DIFF_FLAGS, gitCapture, type GitRun } from "../workspace/git-exec";
 import { isFromSomeone, type SessionService } from "../sessions/service";
 import type { SkillsService } from "../skills/service";
-import { MAX_RUNS_PER_PARENT, workingMs, type ActiveRun, type DelegationEngine, type SettledRun } from "./engine";
+import type { DeferredDelegation } from "./deferred";
+import { MAX_RUNS_PER_PARENT, editedPaths, workingMs, type ActiveRun, type DelegationEngine, type SettledRun } from "./engine";
 import { defaultModelLabel, delegableModels, modelMenu, resolveModelName, type ModelResolution, type ProbedAgent } from "./models";
 
 export const AGENT_RUN_TOOL_NAME = "agent_run";
@@ -111,6 +113,7 @@ const WaitArgs = z.object({
    *  wait, which hears nothing until its agents finish or it times out. */
   returnOnMessage: z.boolean().default(true),
   full: z.boolean().default(false),
+  deferred: z.boolean().default(false),
 });
 
 type SettingsLike = { get(key: string): unknown; getMany(keys: readonly string[]): Map<string, unknown>; set(key: string, value: unknown): void };
@@ -141,9 +144,12 @@ type SettingsLike = { get(key: string): unknown; getMany(keys: readonly string[]
  * cancelled-wins drain).
  */
 export class AgentRunService {
+  private closing = false;
+
   constructor(private readonly d: {
     settings: SettingsLike;
-    sessions: Pick<SessionService, "create" | "send" | "get" | "events" | "interrupt" | "setOptions" | "listAll" | "suggestTitle" | "retitleIf" | "onMessage" | "queuedFor">;
+    sessions: Pick<SessionService, "create" | "send" | "get" | "events" | "interrupt" | "setOptions" | "listAll" | "suggestTitle" | "retitleIf" | "onMessage" | "queuedFor" | "completeDeferredGroup" | "publishDelegationGroup">;
+    deferred?: DeferredDelegation;
     rpc: Pick<RpcServer, "broadcast">;
     /** The shared settle/drain + run registry — the SAME instance `BrowserAgentService` uses. */
     engine: DelegationEngine;
@@ -593,10 +599,11 @@ export class AgentRunService {
       (s) => {
         // Written before it is announced, so anything that re-reads on the announcement reads it.
         this.noteSettled(childId, s.outcome, run);
+        this.recordDeferredReport(childId, s);
         this.d.rpc.broadcast("session.agentSettled", { spaceId: ctx.spaceId, sessionId: childId, itemId: created.itemId, outcome: s.outcome });
       },
       () => { /* surfaced through run.done / the awaiting tool */ },
-    );
+    ).catch((error) => console.error("[delegation] Could not record a delegated report", error));
     try {
       await this.d.sessions.send(childId, { text: childMessage(goal), attachments: [] });
     } catch (e) {
@@ -677,7 +684,7 @@ export class AgentRunService {
    *  from `agent_start` it has not collected. Nothing wakes an idle lead when they finish, so a lead
    *  that answers and stops would leave their reports unread. Empty when there are none. */
   uncollectedNote(sessionId: string): string {
-    const open = this.d.engine.runsOf(sessionId).filter((r) => r.detached)
+    const open = this.d.engine.runsOf(sessionId).filter((r) => r.detached && !this.d.deferred?.includesChild(r.childSessionId))
       .map((r) => `${r.childSessionId} ("${this.described(r.childSessionId).title}")`);
     if (open.length === 0) return "";
     return `\n\nYour agents not yet collected: ${open.join(", ")}. After you answer this, call ${AGENT_WAIT_TOOL_NAME} with those handles.`;
@@ -706,10 +713,11 @@ export class AgentRunService {
    *  words. `byPerson` marks one the person started themselves, which the stop of the session's turn
    *  leaves running. */
   async startChild(ctx: ProviderCallContext, args: { goal: string; title?: string; constraints?: AgentRunConstraints },
-    opts: { byPerson?: boolean } = {}): Promise<{ ok: true; childId: string } | { ok: false; message: string }> {
+    opts: { byPerson?: boolean } = {}): Promise<{ ok: true; childId: string; groupId?: string } | { ok: false; message: string }> {
     const spawned = await this.spawn(ctx, args, true, opts.byPerson ?? false);
     if (!isSpawned(spawned)) return { ok: false, message: spawned.content.map((c) => (c.type === "text" ? c.text : "")).join(" ").trim() };
-    return { ok: true, childId: spawned.childId };
+    const groupId = opts.byPerson && this.d.deferred ? this.defer(ctx.sessionId, [spawned.run], false) : undefined;
+    return { ok: true, childId: spawned.childId, ...(groupId ? { groupId } : {}) };
   }
 
   /** Spawn one child and return its handle immediately. The run stays in the registry, settling in
@@ -734,17 +742,27 @@ export class AgentRunService {
   async wait(ctx: ProviderCallContext, rawArgs: unknown): Promise<CallToolResult> {
     const parsed = WaitArgs.safeParse(rawArgs ?? {});
     if (!parsed.success) return err(`invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
-    const { handles, mode, timeoutMs, returnOnMessage, full } = parsed.data;
+    const { handles, mode, timeoutMs, returnOnMessage, full, deferred } = parsed.data;
+    if (deferred && !this.d.deferred) return err("Deferred waits are unavailable.");
+    if (deferred && mode !== "all") return err("A deferred wait requires every member to finish.");
 
     const mine = new Map(this.d.engine.runsOf(ctx.sessionId).map((r) => [r.childSessionId, r]));
     // No handles named = wait for everything this session started. The common shape, and it means an
     // agent that lost track of its handles is never stuck.
-    const wanted = handles ?? [...mine.keys()];
+    const wanted = deferred ? [...new Set(handles ?? mine.keys())] : handles ?? [...mine.keys()];
+    const registered = deferred ? this.d.deferred?.find(ctx.sessionId, wanted) : null;
+    if (registered) return this.deferredReceipt(registered);
     if (wanted.length === 0) return err(`nothing to wait for: this session has no delegated agents in flight. ${AGENT_START_TOOL_NAME} starts one.`);
     const unknown = wanted.filter((h) => !mine.has(h));
     if (unknown.length > 0)
       return err(`unknown handle${unknown.length === 1 ? "" : "s"}: ${unknown.join(", ")}. A handle belongs to the session that started it, and is spent once ${AGENT_WAIT_TOOL_NAME} has reported it. ${AGENT_STATUS_TOOL_NAME} lists what is outstanding.`);
     const runs = wanted.map((h) => mine.get(h)!);
+    if (deferred) {
+      if (runs.some((r) => !r.detached || !r.interruptOnCancel || this.childRecord(r.childSessionId)?.parentSessionId !== ctx.sessionId)) {
+        return err(`A deferred wait requires handles from ${AGENT_START_TOOL_NAME} or teammates added from the composer.`);
+      }
+      return this.deferredReceipt(this.defer(ctx.sessionId, runs, full));
+    }
 
     // A message for this session ends the wait, so the lead reads it now rather than when its agents
     // finish. One already in the queue when the wait starts counts too, but only once: a lead that
@@ -783,6 +801,96 @@ export class AgentRunService {
     // A wait that collected nothing is an error result so the agent cannot mistake an empty report
     // for "they all came back with nothing to say".
     return settledRuns.length === 0 ? err(`${head}${body}`) : ok(`${head}${body}`);
+  }
+
+  private deferredReceipt(groupId: string): CallToolResult {
+    return {
+      ...ok(`Deferred group ${groupId}. Realm delivers the reports in a new turn when every member finishes. You can end this turn now.`),
+      structuredContent: { groupId },
+    };
+  }
+
+  private defer(leadId: string, runs: readonly ActiveRun[], full: boolean): string {
+    const groupId = this.d.deferred!.register(leadId, runs.map((r) => ({
+      childId: r.childSessionId, title: this.described(r.childSessionId).title, startedAt: r.startedAt,
+    })), full);
+    this.d.sessions.publishDelegationGroup(leadId, groupId);
+    for (const run of runs) {
+      if (run.done) this.recordDeferredReport(run.childSessionId, run.done);
+    }
+    return groupId;
+  }
+
+  close(): void { this.closing = true; }
+
+  private recordDeferredReport(childId: string, settled: SettledRun): void {
+    if (this.closing) return;
+    for (const { leadId, groupId, full } of this.d.deferred?.missingReports(childId) ?? []) {
+      const record = this.childRecord(childId);
+      this.saveDeferredReport(groupId, childId, settled, full, record?.settledAt ?? Date.now(), record?.stopNote);
+      if (!this.d.sessions.completeDeferredGroup(leadId, groupId)) this.d.sessions.publishDelegationGroup(leadId, groupId);
+    }
+  }
+
+  private saveDeferredReport(groupId: string, childId: string, settled: SettledRun, full: boolean, settledAt: number, stopNote?: string): void {
+    const text = settled.reported ? settled.report?.at(-1) : settled.finalText;
+    this.d.deferred!.recordReport(groupId, childId, settled.outcome, settledAt, text ? clip(text, 1_200) : stopNote ?? null,
+      reportSection(settled, childId, stopNote, full));
+  }
+
+  recoverDeferredReports(): void {
+    for (const { groupId, childId, full } of this.d.deferred?.missingReports() ?? []) {
+      const record = this.childRecord(childId);
+      const recovered = this.readDeferredTranscript(childId);
+      const outcome = record?.outcome ?? recovered.outcome;
+      const stopNote = record?.stopNote ?? (outcome === "stopped" && !recovered.interrupted
+        ? "Realm restarted while it was working, before it finished." : undefined);
+      const settledAt = record?.settledAt ?? recovered.lastEventAt ?? Date.now();
+      if (record && !record.outcome && outcome !== "gone") {
+        this.d.settings.set(childKey(childId), { ...record, outcome, settledAt, ...(stopNote ? { stopNote } : {}) } satisfies AgentChildRecord);
+      }
+      this.saveDeferredReport(groupId, childId, { ...recovered, outcome }, full, settledAt, stopNote);
+    }
+    for (const { leadId, id } of this.d.deferred?.waitingGroups() ?? []) {
+      this.d.sessions.completeDeferredGroup(leadId, id, { wake: false });
+    }
+  }
+
+  private readDeferredTranscript(childId: string): SettledRun & { interrupted: boolean; lastEventAt: number | null } {
+    const texts: string[] = [];
+    const files = new Set<string>();
+    const background = new Set<string>();
+    let lastStatus: string | null = null;
+    let interrupted = false;
+    let cursor = 0;
+    let lastEventAt: number | null = null;
+    try {
+      const read = () => this.d.sessions.events(childId, cursor, 500);
+      for (let page = read(); page.length > 0; page = read()) {
+        for (const { seq, event } of page) {
+          cursor = seq;
+          lastEventAt = event.ts;
+          if (event.type === "assistant_text") texts.push(event.payload.text);
+          if (event.type === "tool_call") for (const file of editedPaths(event.payload.name, event.payload.input)) files.add(file);
+          if (event.type === "background_task") {
+            if (event.payload.status === "running") background.add(event.payload.toolUseId);
+            else background.delete(event.payload.toolUseId);
+          }
+          if (event.type === "status") {
+            lastStatus = event.payload.status;
+            interrupted = event.payload.interrupted === true;
+          }
+        }
+      }
+    } catch (error) {
+      if (!(error instanceof NotFoundError)) throw error;
+      return { outcome: "gone", finalText: null, lastStatus: null, texts, editedFiles: [], interrupted: false, lastEventAt };
+    }
+    const finalText = texts.at(-1) ?? null;
+    let outcome: DelegationOutcome = "stopped";
+    if (lastStatus === "idle" && !interrupted && texts.length > 0 && background.size === 0) outcome = "done";
+    if (lastStatus === "ended" || lastStatus === "error") outcome = "failed";
+    return { outcome, finalText, lastStatus, texts, editedFiles: [...files], interrupted, lastEventAt };
   }
 
   /* -------------------------------------- agent_status --------------------------------------- */
@@ -1051,11 +1159,12 @@ export function agentStartTool(menu: readonly string[] = []): Tool {
 export const AGENT_WAIT_TOOL: Tool = {
   name: AGENT_WAIT_TOOL_NAME,
   description:
-    `Block until agents started with ${AGENT_START_TOOL_NAME} finish, and return their reports. Reporting a handle SPENDS it: that agent's report is returned once, and the handle is then unknown. Each report is the agent's final message, whole, with a link to its session; one that did not finish or report returns its last message, and session_read reads the rest. Agents that have already finished return instantly. This tool's timeout bounds how long YOU wait, not how long the agents run — timing out here leaves them running under their own budgets, so wait again rather than starting a replacement. A message to you from the person or another session ends the wait early: the result says which agents are still running, and once you have read and answered the message, call this again with the same handles to collect them.`,
+    `With deferred: true, register a fixed group and return immediately. Realm starts a turn with the reports when all its members finish. Otherwise block until agents started with ${AGENT_START_TOOL_NAME} finish, and return their reports. Reporting a handle SPENDS it: that agent's report is returned once, and the handle is then unknown. Each report is the agent's final message, whole, with a link to its session; one that did not finish or report returns its last message, and session_read reads the rest. Agents that have already finished return instantly. This tool's timeout bounds how long YOU wait, not how long the agents run — timing out here leaves them running under their own budgets, so wait again rather than starting a replacement. A message to you from the person or another session ends the wait early: the result says which agents are still running, and once you have read and answered the message, call this again with the same handles to collect them.`,
   inputSchema: {
     type: "object",
     properties: {
       handles: { type: "array", items: { type: "string" }, description: `Handles from ${AGENT_START_TOOL_NAME}. Omitted: every agent this session has in flight.` },
+      deferred: { type: "boolean", description: "Return a group ID immediately. Realm delivers all reports in a new turn. Requires mode all (default); timeoutMs and returnOnMessage apply only to blocking waits." },
       mode: { type: "string", enum: ["all", "any"], description: "all (default) waits for every named handle; any returns as soon as one finishes, leaving the rest running and collectable later." },
       timeoutMs: { type: "number", description: "How long to wait, in ms (1s–1h; default 15min). Bounds the WAIT, never the agents. The call reports progress while it waits, so it is not cut off for being quiet: leave this at the default, or set it as long as the work needs — there is no need to keep it under a few minutes." },
       returnOnMessage: { type: "boolean", description: "true (default) returns early when a message for you arrives, so you can answer it; false waits through messages until the agents finish or the timeout ends." },

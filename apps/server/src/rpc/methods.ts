@@ -1208,9 +1208,8 @@ export function registerMethods(d: Deps): void {
   reg("codeReview.places", async (p) => ({ places: await d.codeReview.places(p.profileId) }));
   reg("codeReview.thread", (p) => { const t = d.codeReview.thread(p.ref); return { sessionId: t?.sessionId ?? null, spaceId: t?.spaceId ?? null }; });
   reg("codeReview.ask", (p) => d.codeReview.ask(p));
-  // Live registry state, not a table: the engine holds it in memory and it dies with the process, so
-  // a pane mounting mid-run has no other way to learn what its session is waiting on.
-  reg("delegation.running", (p) => ({ running: d.delegation.liveRuns(p.sessionId) }));
+  reg("delegation.running", (p) => ({ running: d.delegation.liveRuns(p.sessionId), groups: d.sessions.deferredGroups(p.sessionId) }));
+  reg("delegation.retry", (p) => { d.sessions.retryDeferredReports(p.sessionId, p.groupId); return { ok: true as const }; });
   // The tables' side of the same subject: every child a session ever started, settled ones included.
   reg("delegation.children", (p) => ({ ...d.children.list(p.sessionId, { limit: p.limit, before: p.before }), dismissed: d.teammates?.dismissed(p.sessionId) ?? [] }));
   reg("delegation.child", (p) => ({ child: d.children.one(p.sessionId, p.childId) }));
@@ -1288,12 +1287,10 @@ export function registerMethods(d: Deps): void {
   reg("sessions.create", (p) => { refuseWhileDraining("start a session"); return d.sessions.create({ ...p, dispatchedBy: p.userDispatched ? { kind: "user-dispatch", sessionId: null } : null }); });
   reg("sessions.startQuickChat", async (p) => { refuseWhileDraining("start a session"); return { session: await d.quickChats.start(p.spaceId) }; });
   reg("sessions.send", async (p) => {
-    // A teammate named in the message is passed it in its own chat first, so the message this agent
-    // reads already says it was (`TeammatesService.passMentioned`).
-    const woken = p.mentionRefs?.some((r) => r.kind === "role") ? await d.team.passMentioned(p.id, p.text, p.mentionRefs) : p.mentionRefs;
-    // And a sub-agent named in it is passed the message too, its chip told whether it was.
-    const mentionRefs = woken?.some((r) => r.kind === "agent") && d.teammates ? await d.teammates.passMentioned(p.id, p.text, woken) : woken;
-    await d.sessions.send(p.id, { text: p.text, attachments: p.attachments, mentions: p.mentions, elements: p.elements, sessionRefs: p.sessionRefs, mentionRefs, byPerson: true, ...(p.tabs?.length ? { tabRefs: p.tabs } : {}) }, p.delivery);
+    const message = { text: p.text, attachments: p.attachments, mentions: p.mentions, elements: p.elements,
+      sessionRefs: p.sessionRefs, mentionRefs: p.mentionRefs, byPerson: true, tabRefs: p.tabs };
+    if (p.afterGroupId) await d.sessions.sendAfterGroup(p.id, p.afterGroupId, message, p.deliveryId);
+    else await d.sessions.send(p.id, message, p.delivery, { forwardMentions: true });
     return { ok: true as const };
   });
   reg("sessions.dequeue", async (p) => { d.sessions.dequeue(p.id, p.queuedId); return { ok: true as const }; });

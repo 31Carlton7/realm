@@ -38,6 +38,7 @@ import { SecretAnswers } from "./secret-answers";
 import { MTIME_SLACK_MS, sweepTurnMedia, turnSearchRoots } from "./turn-media";
 import type { SettledTurn } from "../goals/service";
 import type { GatheredTabs } from "./tab-context";
+import type { DeferredDelegation, DeferredDelivery } from "../delegation/deferred";
 
 /**
  * One message as the prompter hands it over. `elements` are the browser-pane elements the user picked
@@ -195,6 +196,10 @@ export class SessionService {
    *  out, because the engine's `running` comes back through the pump a few ticks later, and a second
    *  message landing in between would otherwise read the session as idle and claim the turn as its own. */
   private written = new Set<string>();
+  private preparing = new Map<string, Promise<unknown>>();
+  private wakeAfterPrepare = new Map<string, boolean>();
+  private deferredTurns = new Map<string, { work: DeferredDelivery; failed: boolean }>();
+  private preparingFollowUps = new Map<string, Promise<void>>();
   private reapTimer: ReturnType<typeof setInterval> | null = null;
   /**
    * Messages waiting for the current turn to end, oldest first, per session.
@@ -408,6 +413,9 @@ export class SessionService {
     /** The `agent_start` agents this session has not collected, as a line for a message from someone
      *  (`AgentRunService.uncollectedNote`). Empty, or absent, when there are none. */
     uncollectedNote?: (sessionId: string) => string;
+    deferred?: DeferredDelegation;
+    liveDelegatedRuns?: (id: string) => import("@realm/contracts").DelegatedRun[];
+    passMentions?: (id: string, text: string, refs: MentionRef[]) => Promise<MentionRef[]>;
     /** A teammate's home session is told who it is and who its team is on every start
      *  (`teammates/service.ts`). Undefined for every other session. `seen` hears a teammate
      *  session's read mark move. */
@@ -581,23 +589,129 @@ export class SessionService {
    * send-now, `"queue"` is a queue asked for explicitly. `"auto"` — every internal caller, since the
    * delegation and run services send into children they have just created — reads the setting.
    */
-  async send(id: string, msg: SendMessage, delivery: "auto" | "queue" | "steer" = "auto"): Promise<void> {
-    await this.switching.get(id)?.catch(() => {});
-    if (msg.tabRefs?.length && this.d.tabs) msg = { ...msg, tabs: await this.d.tabs.gather(this.get(id).spaceId, msg.tabRefs) };
-    // `waiting_permission` counts: the turn has not ended, it is blocked on a card the user has not
-    // answered. The prompter draws both states the same way for the same reason, and a message typed
-    // against an open permission card is the one most likely to be a correction.
-    const status = this.d.sessions.get(id)?.status;
-    const turnInFlight = status === "running" || status === "waiting_permission";
-    if (turnInFlight) {
-      const mode = delivery === "auto" ? resolveMidTurnMode(this.d.settings.get(MID_TURN_MODE_KEY)) : delivery;
-      if (mode === "queue") { this.enqueue(id, msg); this.tellMessage(id, msg, true); return; }
-      this.tellMessage(id, msg, false);
-      await this.steer(id, msg);
-      return;
+  async send(id: string, msg: SendMessage, delivery: "auto" | "queue" | "steer" = "auto", opts: { forwardMentions?: boolean } = {}): Promise<void> {
+    const mode = delivery === "auto" ? resolveMidTurnMode(this.d.settings.get(MID_TURN_MODE_KEY)) : delivery;
+    let prepared = false;
+    if (mode === "queue" && this.preparing.has(id)) {
+      msg = await this.preparePrompt(id, msg, opts.forwardMentions === true);
+      prepared = true;
+      if (this.preparing.has(id) || this.turnActive(id)) {
+        this.enqueue(id, msg);
+        this.tellMessage(id, msg, true);
+        this.wakeScheduler(id);
+        return;
+      }
     }
-    this.tellMessage(id, msg, false);
-    await this.deliver(id, msg);
+    await this.reserveTurn(id, async () => {
+      await this.switching.get(id)?.catch(() => {});
+      if (!prepared) msg = await this.preparePrompt(id, msg, opts.forwardMentions === true);
+      // A durable delivery is a turn of its own. Also queue during the gap before the adapter
+      // reports running, when it is too soon to tell the adapter to steer the turn it just received.
+      if (this.turnActive(id)) {
+        if (mode === "queue" || msg.goal || this.deferredTurns.has(id) || !this.statusActive(id)) {
+          this.enqueue(id, msg);
+          this.tellMessage(id, msg, true);
+          return;
+        }
+        this.tellMessage(id, msg, false);
+        await this.steer(id, msg);
+        return;
+      }
+      this.tellMessage(id, msg, false);
+      await this.deliver(id, msg);
+    });
+  }
+
+  private async preparePrompt(id: string, msg: SendMessage, forwardMentions: boolean): Promise<SendMessage> {
+    return this.gatherTabs(id, forwardMentions ? await this.passMentions(id, msg) : msg);
+  }
+
+  private async passMentions(id: string, msg: SendMessage): Promise<SendMessage> {
+    if (msg.byPerson && msg.mentionRefs?.length && this.d.passMentions) {
+      return { ...msg, mentionRefs: await this.d.passMentions(id, msg.text, msg.mentionRefs) };
+    }
+    return msg;
+  }
+
+  private async gatherTabs(id: string, msg: SendMessage): Promise<SendMessage> {
+    if (!msg.tabs && msg.tabRefs?.length && this.d.tabs) {
+      return { ...msg, tabs: await this.d.tabs.gather(this.get(id).spaceId, msg.tabRefs) };
+    }
+    return msg;
+  }
+
+  private statusActive(id: string): boolean {
+    const status = this.d.sessions.get(id)?.status;
+    return status === "running" || status === "waiting_permission";
+  }
+
+  private turnActive(id: string): boolean {
+    return this.written.has(id) || this.statusActive(id);
+  }
+
+  private async reserveTurn<T>(id: string, deliver: () => Promise<T>): Promise<T> {
+    for (let pending = this.preparing.get(id); pending; pending = this.preparing.get(id)) {
+      await pending.catch(() => {});
+    }
+    // Publish the reservation before preparation invokes anything that can re-enter the session.
+    const pending = Promise.resolve().then(deliver);
+    this.preparing.set(id, pending);
+    try { return await pending; }
+    finally {
+      this.preparing.delete(id);
+      const drainOrdinary = this.wakeAfterPrepare.get(id);
+      this.wakeAfterPrepare.delete(id);
+      if (drainOrdinary !== undefined) this.wakeScheduler(id, drainOrdinary);
+    }
+  }
+
+  deferredGroups(id: string) { return this.d.deferred?.groups(id) ?? []; }
+
+  publishDelegationGroup(id: string, groupId: string): void {
+    const group = this.d.deferred?.get(id, groupId);
+    if (group) this.d.rpc.broadcast("delegation.changed", {
+      sessionId: id, running: this.d.liveDelegatedRuns?.(id) ?? [], group,
+    });
+  }
+
+  completeDeferredGroup(id: string, groupId: string, opts: { wake?: boolean } = {}): boolean {
+    if (this.closing || !this.d.deferred) return false;
+    const group = this.d.deferred.completed(id, groupId);
+    if (!group) return false;
+    const stored = this.persist(id, sessionEvent("delegation_completed", group), () => this.d.deferred!.markReady(group));
+    this.d.rpc.broadcast("session.event", { ...stored, ephemeral: false });
+    this.publishDelegationGroup(id, groupId);
+    if (opts.wake !== false) this.wakeScheduler(id);
+    return true;
+  }
+
+  recoverDeferredDeliveries(): void {
+    for (const id of this.d.deferred?.recoverDeliveries() ?? []) this.wakeScheduler(id);
+  }
+
+  retryDeferredReports(id: string, groupId: string): void {
+    if (!this.d.deferred?.retryReports(id, groupId)) return;
+    this.publishDelegationGroup(id, groupId);
+    this.wakeScheduler(id);
+  }
+
+  async sendAfterGroup(id: string, groupId: string, msg: SendMessage, deliveryId = newId()): Promise<void> {
+    const deferred = this.d.deferred;
+    if (!deferred) throw new RpcError("UNAVAILABLE", "Deferred delegation is unavailable.");
+    deferred.requireGroup(id, groupId);
+    msg = this.withQueuedOptions(id, msg);
+    const previous = this.preparingFollowUps.get(groupId) ?? Promise.resolve();
+    const pending = previous.catch(() => {}).then(async () => {
+      const prepared = await this.gatherTabs(id, msg);
+      deferred.enqueue(id, groupId, deliveryId, prepared);
+      this.broadcastQueue(id);
+      this.wakeScheduler(id);
+    });
+    this.preparingFollowUps.set(groupId, pending);
+    try { await pending; }
+    finally {
+      if (this.preparingFollowUps.get(groupId) === pending) this.preparingFollowUps.delete(groupId);
+    }
   }
 
   /**
@@ -629,10 +743,16 @@ export class SessionService {
    * would turn an `@skill` typed during a turn into plain text for no reason the user could see.
    */
   private enqueue(id: string, msg: SendMessage): void {
-    const { agentKind, model, effort, fastMode } = this.get(id);
+    const queued = this.withQueuedOptions(id, msg);
+    const { model, effort, fastMode } = queued.runsWith;
     const prompt = { id: newId(), text: msg.text, attachments: msg.attachments, ts: Date.now(), model, effort, fastMode };
-    this.queued.set(id, [...(this.queued.get(id) ?? []), { prompt, msg: { ...msg, runsWith: { agentKind, model, effort, fastMode } } }]);
+    this.queued.set(id, [...(this.queued.get(id) ?? []), { prompt, msg: queued }]);
     this.broadcastQueue(id);
+  }
+
+  private withQueuedOptions(id: string, msg: SendMessage): SendMessage & { runsWith: QueuedRun } {
+    const { agentKind, model, effort, fastMode } = this.get(id);
+    return { ...msg, runsWith: { agentKind, model, effort, fastMode } };
   }
 
   /**
@@ -693,15 +813,54 @@ export class SessionService {
    * settle takes the next one, which is also what keeps the queue draining if the user queues more
    * while a drained message is running.
    */
-  private async drainQueue(id: string): Promise<void> {
-    const [next, ...rest] = this.queued.get(id) ?? [];
-    if (!next) return;
-    // Being edited: it waits where it is, and so does everything behind it — sending the next one
-    // first would answer the user's messages out of the order they asked them in.
-    if (this.queueHolds.get(id)?.queuedId === next.prompt.id) { this.drainOwed.add(id); return; }
-    if (rest.length === 0) this.queued.delete(id); else this.queued.set(id, rest);
+  private wakeScheduler(id: string, drainOrdinary = true): boolean {
+    if (this.closing || !this.d.sessions.get(id) || this.moveAborts.has(id)) return false;
+    const heldId = this.queueHolds.get(id)?.queuedId;
+    const deferred = this.draining ? undefined : this.d.deferred?.next(id, heldId);
+    const [next, ...rest] = drainOrdinary ? this.queued.get(id) ?? [] : [];
+    if (!deferred && !next) return false;
+    if (this.turnActive(id)) return true;
+    if (this.preparing.has(id)) {
+      this.wakeAfterPrepare.set(id, drainOrdinary || this.wakeAfterPrepare.get(id) === true);
+      return true;
+    }
+    if (deferred) {
+      void this.reserveTurn(id, () => this.deliverDeferred(id)).catch((error) => {
+        if (!this.closing && this.d.sessions.get(id)) console.error("[delegation] Could not deliver a deferred turn", error);
+      });
+    } else if (next) {
+      // A held ordinary message keeps its place at the front of that queue.
+      if (next.prompt.id === heldId) { this.drainOwed.add(id); return true; }
+      void this.reserveTurn(id, () => this.deliver(id, next.msg)).catch(() => {});
+      if (rest.length === 0) this.queued.delete(id); else this.queued.set(id, rest);
+      this.broadcastQueue(id);
+    }
+    return true;
+  }
+
+  private async deliverDeferred(id: string): Promise<void> {
+    const deferred = this.d.deferred!;
+    await this.switching.get(id)?.catch(() => {});
+    if (this.closing || this.draining || this.turnActive(id) || !this.d.sessions.get(id)) return;
+    const work = deferred.next(id, this.queueHolds.get(id)?.queuedId);
+    if (!work || !deferred.start(work)) return;
+    this.publishDelegationGroup(id, work.groupId);
     this.broadcastQueue(id);
-    await this.deliver(id, next.msg);
+    try {
+      const msg = work.kind === "reports" ? { text: work.text, attachments: [] } : await this.passMentions(id, work.message);
+      await this.deliver(id, msg, { deferred: work });
+    } catch (error) {
+      if (this.closing) return;
+      if (this.deferredTurns.get(id)?.work === work) {
+        this.deferredTurns.delete(id);
+        this.written.delete(id);
+      }
+      deferred.settle(work, false);
+      this.publishDelegationGroup(id, work.groupId);
+      this.broadcastQueue(id);
+      this.wakeAfterPrepare.set(id, true);
+      throw error;
+    }
   }
 
   /** What this session still has waiting to go out. Read by goal mode, which stands down when the
@@ -715,7 +874,7 @@ export class SessionService {
   holdQueued(id: string, queuedId: string, held: boolean): boolean {
     this.get(id);
     if (!held) { this.letGoQueued(id, queuedId); return false; }
-    if (!this.queuedFor(id).some((w) => w.prompt.id === queuedId)) return false;
+    if (!this.wireQueue(id).some((w) => w.id === queuedId)) return false;
     const prev = this.queueHolds.get(id);
     if (prev) clearTimeout(prev.timer);
     const timer = setTimeout(() => this.letGoQueued(id, queuedId), this.queueHoldTtlMs);
@@ -723,7 +882,7 @@ export class SessionService {
     this.queueHolds.set(id, { queuedId, timer });
     this.broadcastQueue(id);
     // The last hold wins: one moved off a head that had stopped a drain lets that drain go.
-    if (prev && prev.queuedId !== queuedId) this.payOwedDrain(id);
+    if (prev && prev.queuedId !== queuedId) this.resumeQueue(id, prev.queuedId);
     return true;
   }
 
@@ -738,13 +897,20 @@ export class SessionService {
   editQueued(id: string, queuedId: string, text: string, attachments?: { path: string; mime: string }[]): boolean {
     this.get(id);
     const w = this.queuedFor(id).find((x) => x.prompt.id === queuedId);
-    if (!w) { this.letGoQueued(id, queuedId); return false; }
-    const files = attachments ?? w.msg.attachments;
-    if (text.length === 0 && files.length === 0) throw new Error("a message needs text or at least one attachment");
-    w.msg = { ...w.msg, text, attachments: files,
-      ...(w.msg.elements ? { elements: keepLiveChips(text, w.msg.elements) } : {}),
-      ...(w.msg.mentionRefs ? { mentionRefs: keepLiveRefs(text, w.msg.mentionRefs) } : {}) };
-    w.prompt = { ...w.prompt, text, attachments: files };
+    const deferred = this.d.deferred?.queued(id).find((x) => x.id === queuedId);
+    const old = w?.msg ?? deferred?.message;
+    if (!old) { this.letGoQueued(id, queuedId); return false; }
+    const files = attachments ?? old.attachments;
+    if (text.length === 0 && files.length === 0 && !old.tabs?.cards.length) throw new Error("a message needs text or at least one attachment");
+    const msg = { ...old, text, attachments: files,
+      ...(old.elements ? { elements: keepLiveChips(text, old.elements) } : {}),
+      ...(old.mentionRefs ? { mentionRefs: keepLiveRefs(text, old.mentionRefs) } : {}) };
+    if (w) {
+      w.msg = msg;
+      w.prompt = { ...w.prompt, text, attachments: files };
+    } else {
+      this.d.deferred!.edit(id, queuedId, msg);
+    }
     if (this.queueHolds.get(id)?.queuedId === queuedId) this.letGoQueued(id, queuedId);
     else this.broadcastQueue(id);
     return true;
@@ -757,7 +923,13 @@ export class SessionService {
     clearTimeout(hold.timer);
     this.queueHolds.delete(id);
     this.broadcastQueue(id);
-    if (opts.payDrain === false) this.drainOwed.delete(id); else this.payOwedDrain(id);
+    if (opts.payDrain === false) this.drainOwed.delete(id);
+    else this.resumeQueue(id, queuedId);
+  }
+
+  private resumeQueue(id: string, releasedId: string): void {
+    this.payOwedDrain(id);
+    if (this.d.deferred?.isPromptReady(id, releasedId)) this.wakeScheduler(id);
   }
 
   /** The drain a held head stopped, run now if the session is still sitting idle. A turn in flight
@@ -765,7 +937,7 @@ export class SessionService {
   private payOwedDrain(id: string): void {
     if (!this.drainOwed.delete(id)) return;
     if (this.d.sessions.get(id)?.status !== "idle") return;
-    void this.drainQueue(id).catch(() => {});
+    this.wakeScheduler(id);
   }
 
   /** Throw away the goal's own turns still waiting in this session's queue — continuations and the
@@ -788,6 +960,12 @@ export class SessionService {
    *  drain got there first, which is a race the prompter cannot win and should not have to. */
   dequeue(id: string, queuedId: string): void {
     this.get(id);
+    if (this.d.deferred?.cancel(id, queuedId)) {
+      this.letGoQueued(id, queuedId);
+      this.broadcastQueue(id);
+      this.wakeScheduler(id);
+      return;
+    }
     const waiting = this.queued.get(id);
     if (!waiting) return;
     const left = waiting.filter((w) => w.prompt.id !== queuedId);
@@ -831,6 +1009,12 @@ export class SessionService {
    */
   async releaseQueued(id: string, queuedId: string): Promise<void> {
     this.get(id);
+    if (this.d.deferred?.sendNow(id, queuedId)) {
+      this.letGoQueued(id, queuedId, { payDrain: false });
+      this.broadcastQueue(id);
+      this.wakeScheduler(id);
+      return;
+    }
     const waiting = this.queued.get(id) ?? [];
     const held = waiting.find((w) => w.prompt.id === queuedId);
     if (!held) return; // the drain got there first
@@ -863,7 +1047,13 @@ export class SessionService {
 
   private wireQueue(id: string): QueuedPrompt[] {
     const held = this.queueHolds.get(id)?.queuedId;
-    return (this.queued.get(id) ?? []).map((w) => ({ ...w.prompt, held: w.prompt.id === held }));
+    const ordinary = (this.queued.get(id) ?? []).map((w) => ({ ...w.prompt, held: w.prompt.id === held }));
+    const deferred: QueuedPrompt[] = (this.d.deferred?.queued(id) ?? []).map((w) => ({
+      id: w.id, text: w.message.text, attachments: w.message.attachments, ts: w.ts, held: w.id === held,
+      afterGroupId: w.groupId, deferredStatus: w.status, model: w.message.runsWith?.model,
+      effort: w.message.runsWith?.effort, fastMode: w.message.runsWith?.fastMode,
+    }));
+    return [...ordinary, ...deferred];
   }
 
   private broadcastQueue(id: string): void {
@@ -917,7 +1107,7 @@ export class SessionService {
 
   /** Everything a typed message earns on its way to the adapter. Reached only from `send` and from
    *  the two paths that have already chosen — a caller that came here has passed the queue gate. */
-  private async deliver(id: string, msg: SendMessage, opts: { checkpoint?: boolean } = {}): Promise<void> {
+  private async deliver(id: string, msg: SendMessage, opts: { checkpoint?: boolean; deferred?: DeferredDelivery } = {}): Promise<void> {
     await this.measuring.get(id);
     // A message on its way is activity: the sweep must not stop this engine while the awaits below run.
     if (this.live.has(id)) this.lastActive.set(id, Date.now());
@@ -934,17 +1124,24 @@ export class SessionService {
     await this.grantMentionedApps(id, msg);
     if (msg.permissionMode !== undefined && msg.permissionMode !== this.get(id).permissionMode) await this.setOptions(id, { permissionMode: msg.permissionMode });
     if (msg.runsWith) await this.runQueuedWith(id, msg.runsWith);
-    this.noteTurnOn(id);
     // Stopped the way the idle sweep stops an engine, so this message starts a fresh one that resumes
     // the conversation in the mode the old one could not switch to.
     if (this.restartOwed.delete(id)) void this.reap(id);
     await this.reaping.get(id);
+    if (opts.deferred && (this.turnActive(id) || this.moveAborts.has(id))) {
+      this.d.deferred!.requeue(opts.deferred);
+      this.publishDelegationGroup(id, opts.deferred.groupId);
+      this.broadcastQueue(id);
+      return;
+    }
+    if (this.closing) throw new RpcError("DAEMON_CLOSING", "Realm is shutting down");
+    this.noteTurnOn(id);
     const handle = this.ensureLive(id, undefined, msg.text);
     // A start that carried a restore's fork can be refused at fork time, before the model sees a word
     // of this message — so the message is held until that boot proves itself, and re-sent plainly if it
     // does not. Only on this path: `deliverInterjection` and `resendTurn` do their own bookkeeping, and
     // a peer's question re-sent behind the user's back is not a recovery anyone asked for.
-    if (this.forkInFlight.has(id)) this.rewindTurns.set(id, msg);
+    if (!opts.deferred && this.forkInFlight.has(id)) this.rewindTurns.set(id, msg);
     // The teammates this session was given since its last message, told on this one — before the
     // failover keeps the message, so a retry of the turn says it again.
     const joined = this.d.teammates?.joinedNote(id);
@@ -960,17 +1157,25 @@ export class SessionService {
     // Recorded BEFORE the message goes out, because the failure this enables recovery from can
     // arrive on the very first event back. A new turn also clears the previous one's retry budget
     // and chain position — those are per-turn, not per-session.
-    this.d.failover?.turnStarted(id, msg);
-    this.maybeTitleFrom(id, msg.text);
+    if (opts.deferred) this.d.failover?.cancel(id);
+    else this.d.failover?.turnStarted(id, msg);
+    if (opts.deferred?.kind !== "reports") this.maybeTitleFrom(id, msg.text);
     // The transcript records what the USER wrote — `@mac` and all. Only the wire below is rewritten.
     // Named things ride beside the text, as the chips they were; their files are not `attachments`,
     // which stay the files the user attached — the chip already shows a mentioned file.
     const refs = this.mentionedRefs(msg);
     this.notePersonTurn(id, msg.byPerson === true);
+    const work = opts.deferred;
+    if (work) this.deferredTurns.set(id, { work, failed: false });
     this.onEvent(id, sessionEvent("user_message", { text: msg.text, attachments: msg.attachments, ...(msg.goal ? { goal: msg.goal } : {}),
+      ...(work ? { delegation: { groupId: work.groupId, deliveryId: work.deliveryId, kind: work.kind } } : {}),
       ...(msg.scheduled ? { scheduled: msg.scheduled } : {}), ...(msg.from ? { from: msg.from } : {}), ...(refs.length ? { refs } : {}),
       ...(msg.tabs?.cards.length ? { tabs: msg.tabs.cards } : {}) }));
-    await handle.send(this.resolveMentions(id, msg));
+    try { await handle.send(this.resolveMentions(id, msg)); }
+    catch (error) {
+      if (!this.statusActive(id)) this.written.delete(id);
+      throw error;
+    }
   }
 
   /** The refs the message really carries: a declared ref whose `@[label]` is not in the text is a
@@ -1672,7 +1877,7 @@ export class SessionService {
       this.moveAborts.delete(id);
       this.movesUnderWay.delete(id);
       this.broadcastQueue(id);
-      if (!interrupted) void this.drainQueue(id).catch(() => {});
+      if (!interrupted) this.wakeScheduler(id);
     }
   }
 
@@ -1903,7 +2108,7 @@ export class SessionService {
 
   private engineIdle(id: string): boolean {
     const row = this.d.sessions.get(id);
-    if (!row || row.status === "running" || row.status === "waiting_permission") return false;
+    if (!row || this.turnActive(id) || this.preparing.has(id)) return false;
     if ((this.queued.get(id)?.length ?? 0) > 0 || this.queueHolds.has(id) || this.drainOwed.has(id)) return false;
     if (this.turnStarted.has(id) || this.measuring.has(id) || this.forkInFlight.has(id) || this.rewindTurns.has(id)) return false;
     for (const a of this.asked.values()) if (a.sessionId === id) return false;
@@ -1985,6 +2190,8 @@ export class SessionService {
   /** Shutdown: dispose live handles; rows/items stay so sessions resume next boot. */
   async closeAll(): Promise<void> {
     this.closing = true;
+    for (const { timer } of this.queueHolds.values()) clearTimeout(timer);
+    this.queueHolds.clear();
     if (this.reapTimer) { clearInterval(this.reapTimer); this.reapTimer = null; }
     this.d.failover?.close();
     for (const id of [...this.live.keys()]) { await this.stop(id); this.d.gateway.release(id); this.d.browserPermissions?.release(id); this.d.computerGrants?.release(id); }
@@ -2075,10 +2282,11 @@ export class SessionService {
   /** Append + bump last_event_seq atomically — and, for a prompt or a reply, the session's activity:
    *  those are the conversation moving, where an init, a status or a summary is Realm keeping its
    *  books and must not move the session's row. */
-  private persist(id: string, ev: SessionEvent): StoredSessionEvent {
+  private persist(id: string, ev: SessionEvent, update?: () => void): StoredSessionEvent {
     this.d.db.exec("BEGIN");
     try {
       const stored = this.d.events.append(id, ev);
+      update?.();
       this.d.sessions.setLastEventSeq(id, stored.seq);
       if (ev.type === "user_message" || ev.type === "assistant_text") this.d.sessions.touchActivity(id, ev.ts);
       this.d.db.exec("COMMIT");
@@ -2530,7 +2738,14 @@ export class SessionService {
         }
       }
       catch (e) { console.error(`[sessions] pump failed for ${id}: ${e instanceof Error ? e.message : String(e)}`); }
-      finally { if (this.live.get(id)?.handle === handle) { this.live.delete(id); this.forgetHeld(id); this.d.gateway.release(id); } }
+      finally {
+        if (this.live.get(id)?.handle === handle) {
+          this.live.delete(id);
+          this.forgetHeld(id);
+          this.d.gateway.release(id);
+          if (this.deferredTurns.has(id) && !this.closing) this.onEvent(id, sessionEvent("status", { status: "error" }));
+        }
+      }
     })();
     this.live.set(id, { handle, pump, skillsInjected: skills !== undefined, startedAt: Date.now() });
     this.lastActive.set(id, Date.now());
@@ -2724,8 +2939,23 @@ export class SessionService {
     else if (ev.type === "permission_response") this.asked.delete(ev.payload.requestId);
     else if (ev.type === "background_task") this.noteBackground(id, ev.payload.toolUseId, ev.payload.status);
     this.noteScheduling(id, ev);
-    if (ev.type === "status" && (before.status === "running" || before.status === "waiting_permission")
-      && ev.payload.status !== "running" && ev.payload.status !== "waiting_permission") { this.personTurns.delete(id); this.written.delete(id); }
+    const delivery = this.deferredTurns.get(id);
+    if (delivery && ev.type === "error") delivery.failed = true;
+    const wasActive = before.status === "running" || before.status === "waiting_permission";
+    const seenReply = this.turnSeen.get(id);
+    // An idle after output can close a turn without a running status. The boot idle has no output.
+    const settledWithoutStatus = ev.type === "status" && ev.payload.status === "idle" && this.written.has(id)
+      && ((seenReply?.finalText ?? null) !== null || (seenReply?.toolCalls ?? 0) > 0 || delivery?.failed === true);
+    const turnClosed = ev.type === "status" && ev.payload.status !== "running" && ev.payload.status !== "waiting_permission"
+      && (wasActive || settledWithoutStatus || ev.payload.status === "ended" || ev.payload.status === "error");
+    if (turnClosed) { this.personTurns.delete(id); this.written.delete(id); }
+    const work = turnClosed ? delivery?.work : undefined;
+    let storedSettle: StoredSessionEvent | undefined;
+    if (work && ev.type === "status") {
+      storedSettle = this.persist(id, ev, () => this.d.deferred!.settle(work,
+        ev.payload.status === "idle" && ev.payload.interrupted !== true && !delivery?.failed));
+      this.deferredTurns.delete(id);
+    }
     // BEFORE the status update below, so the hook sees the row's PREVIOUS status — a settle is a
     // transition, and only this side of the update still knows both ends of it.
     this.d.notifications?.handleSessionEvent(before, ev);
@@ -2747,7 +2977,7 @@ export class SessionService {
     // genuinely happened, and a transcript that hid it would leave the following `retrying` or
     // `handoff` line with nothing to explain. `before` is the row as it was when the turn failed —
     // the handoff rewrites `agentKind`, so reading it afterwards would name the wrong agent.
-    if (ev.type === "error" && !rewindRefused) this.d.failover?.onError(before, ev.payload.message);
+    if (ev.type === "error" && !rewindRefused && !this.deferredTurns.has(id)) this.d.failover?.onError(before, ev.payload.message);
     if (ev.type === "error") this.bootWaiters.get(id)?.reject(new Error(ev.payload.message));
     // …and goal mode hears about it too: three errored turns in a row is what stops a goal from
     // continuing into a wall it cannot see (a missing CLI errors and settles in milliseconds).
@@ -2779,8 +3009,7 @@ export class SessionService {
       this.d.rpc.broadcast("session.status", { sessionId: id, status: ev.payload.status });
       // The end of a turn, from any live status — the same moment the transcript banks its run line.
       // Read here, ahead of `noteTurnCursor` below, which claims the checkpoint for its own purposes.
-      const settled = (before.status === "running" || before.status === "waiting_permission")
-        && ev.payload.status !== "running" && ev.payload.status !== "waiting_permission";
+      const settled = turnClosed && (wasActive || settledWithoutStatus);
       const fronting = settled ? this.d.checkpoints?.frontingCheckpoint(id) ?? null : null;
       if (ev.payload.status === "running" && before.status !== "running" && before.status !== "waiting_permission") {
         this.turnStarted.set(id, { ts: ev.ts, seq: before.lastEventSeq });
@@ -2799,7 +3028,7 @@ export class SessionService {
       // until the log is the log. `void`, because a turn is never held up for a nicety.
       // Not from `ended`: that idle is a fresh engine reporting it has booted (Codex and the ACP agents
       // do), with the turn it is about to run not yet started.
-      if (ev.payload.status === "idle" && before.status !== "idle" && before.status !== "ended") {
+      if (ev.payload.status === "idle" && (settledWithoutStatus || (before.status !== "idle" && before.status !== "ended"))) {
         // Where the provider's chain now stands, taken on the settle and nowhere else: this is the one
         // moment the answer is complete (the turn's `result` has been mapped) and not yet overwritten
         // (the next turn has not begun). Synchronous and first, ahead of every `void` below — one of
@@ -2820,9 +3049,7 @@ export class SessionService {
          *
          * `void` for the same reason the summary is: this runs inside the adapter pump, and awaiting
          * a send here would hold the pump open across the next turn's first events. */
-        // Read BEFORE the drain, which takes the message off the queue synchronously: the goal below
-        // must still learn that a queued message is about to be the next turn.
-        const queuedNext = !ev.payload.interrupted && (this.queued.get(id)?.length ?? 0) > 0;
+        let queuedNext = false;
         // A drain an earlier held settle was owed is this settle's to decide now: paid below if the
         // turn ended on its own, and forgotten if the user stopped it.
         this.drainOwed.delete(id);
@@ -2831,7 +3058,7 @@ export class SessionService {
         const move = this.moveAborts.has(id) ? undefined : this.pendingMoves.get(id);
         this.pendingMoves.delete(id);
         if (move) void this.moveNow(id, move, new AbortController(), ev.payload.interrupted === true).catch(() => {});
-        else if (!ev.payload.interrupted) void this.drainQueue(id).catch(() => {});
+        else queuedNext = this.wakeScheduler(id, !ev.payload.interrupted);
         /* …and then the goal, if this session is pursuing one. AFTER the drain and never instead of
            it: a message the user typed during the turn is the next turn, and the goal picks up
            behind it (`GoalService.onSettled` sees the queue and stands down). `void` for the
@@ -2843,6 +3070,7 @@ export class SessionService {
         void this.d.goals?.onSettled(id, { interrupted: ev.payload.interrupted === true, queuedNext, ...(turn ? { turn } : {}) }).catch(() => {});
       }
       if (ev.payload.status === "idle" || ev.payload.status === "ended" || ev.payload.status === "error") {
+        if (turnClosed && ev.payload.status !== "idle") this.wakeScheduler(id, false);
         for (const settle of this.settleWaiters.get(id) ?? []) settle();
       }
       // The engine stopped: whatever the session said since its last recap is all it will say.
@@ -2862,8 +3090,13 @@ export class SessionService {
     if (PERSISTED_EVENT_TYPES.includes(ev.type)) {
       if (ev.type === "assistant_text" && this.streamed.get(id)?.messageId === ev.payload.messageId) this.streamed.delete(id);
       if (ev.type === "status" && (ev.payload.status === "idle" || ev.payload.status === "ended" || ev.payload.status === "error")) this.streamed.delete(id);
-      const stored = this.persist(id, ev);
+      const stored = storedSettle ?? this.persist(id, ev, delivery && ev.type === "user_message" && ev.payload.delegation
+        ? () => this.d.deferred!.markSending(delivery.work) : undefined);
       this.d.rpc.broadcast("session.event", { ...stored, ephemeral: false });
+      if (work) {
+        this.publishDelegationGroup(id, work.groupId);
+        this.broadcastQueue(id);
+      }
     } else if (ev.type === "assistant_delta") {
       let m = this.streamed.get(id);
       if (m?.messageId !== ev.payload.messageId) this.streamed.set(id, (m = { messageId: ev.payload.messageId, text: "", ts: ev.ts }));

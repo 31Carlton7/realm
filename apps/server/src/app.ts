@@ -100,6 +100,7 @@ import { ComputerSessionGrants } from "./computer/session-grants";
 import { BrowserAgentService, createRealmAgentProvider, REALM_AGENT_PROVIDER_NAME } from "./browsers/browser-agent";
 import { DelegationEngine } from "./delegation/engine";
 import { announceDelegation } from "./delegation/announce";
+import { DeferredDelegation } from "./delegation/deferred";
 import { AgentRunService } from "./delegation/agent-run";
 import { DelegatedChildren } from "./delegation/children";
 import { Teammates } from "./delegation/teammates";
@@ -1477,7 +1478,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const goals: GoalService = new GoalService({
     rpc, goals: new GoalsStore(db),
     deliver: (sessionId, text, tag) =>
-      sessions.send(sessionId, { text, attachments: [], ...(tag === "goal-start" ? {} : { goal: tag === "goal-budget" ? "budget" as const : "continuation" as const }) }),
+      sessions.send(sessionId, { text, attachments: [], ...(tag === "goal-start" ? {} : { goal: tag === "goal-budget" ? "budget" as const : "continuation" as const }) }, tag === "goal-start" ? "auto" : "queue"),
     queued: (sessionId) => sessions.queuedFor(sessionId).length > 0,
     dropQueued: (sessionId) => sessions.dropGoalTurns(sessionId),
     // A goal started or resumed on a session whose agent connected before it: say the list changed,
@@ -1499,6 +1500,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     items, browsers: browsersStore, bridge: browserBridge, terminals, simulators, home: opts.home,
     documents: { get: (id) => documents.get(id), rootOfWorkspace: (id) => documents.rootOfWorkspace(id), read: async (id, path) => (await documents.read(id, path)).text },
   });
+  const deferred = new DeferredDelegation(db);
   const sessions = new SessionService({ db, rpc, tabs: tabContext, machineName: () => machineNameRead, sessions: sessionsStore, events: sessionEvents, items, spaces, projects, environments, settings, worktrees, ports, terminals, adapters: adapterRegistry, skills, gateway: mcpGateway, memory, agentMemory, checkpoints, sandbox, browserPermissions: browserBroker, computerGrants, titleGenerator: opts.titleGenerator, userHome: opts.userHome, summaries, handoffNotes, planLimits,
     accounts: {
       envFor: (kind, accountId) => accounts.envFor(kind, accountId),
@@ -1530,6 +1532,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     backgroundShells: () => resourcesLate?.backgroundShells() ?? Promise.resolve(new Set<string>()),
     teammates: { joinedNote: (id) => teammates?.joinedNote(id) ?? "" },
     uncollectedNote: (id) => agentRuns?.uncollectedNote(id) ?? "",
+    deferred, liveDelegatedRuns: (id) => delegationEngine.liveRuns(id),
+    passMentions: async (id, text, refs) => {
+      const woken = team && refs.some((r) => r.kind === "role") ? await team.passMentioned(id, text, refs) : refs;
+      return woken.some((r) => r.kind === "agent") && teammates ? teammates.passMentioned(id, text, woken) : woken;
+    },
     teammateHome: {
       contextFor: (id) => team?.contextFor(id), seen: (session) => team?.seen(session),
       compactWindowFor: (id) => team?.compactWindowFor(id),
@@ -1579,7 +1586,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   });
   browserAgents = new BrowserAgentService({ settings, sessions, rpc, engine: delegationEngine, skillsRoot: skills.root, fallbackKind: opts.browserAgent?.fallbackKind, timeouts: opts.browserAgent?.timeouts });
   agentRuns = new AgentRunService({ settings, sessions, rpc, engine: delegationEngine, environments: envService, skills, otherDelegation: browserAgents,
-    fallbackKind: opts.agentRun?.fallbackKind ?? opts.browserAgent?.fallbackKind, timeouts: opts.agentRun?.timeouts, maxDepth: opts.agentRun?.maxDepth,
+    deferred, fallbackKind: opts.agentRun?.fallbackKind ?? opts.browserAgent?.fallbackKind, timeouts: opts.agentRun?.timeouts, maxDepth: opts.agentRun?.maxDepth,
     // A model named by a delegating agent resolves against the same probe rows the model picker
     // draws, so "GPT-6 Luna" in a tool call and "GPT-6 Luna" in the picker are the same model.
     // `refresh` is only reached once the rows are too old to trust a "no such model", so it forces:
@@ -1590,6 +1597,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // Children named before they were named by their task wear "Agent: <first line>"; renamed once,
   // here, wherever that string is still exactly what both rows say.
   agentRuns.retitleLegacyChildren();
+  agentRuns.recoverDeferredReports();
   agentRuns.settleCutOffChildren();
   browserAgents.retitleLegacyChildren();
   // A teammate the person adds is `agent_start` with the person asking (`delegation/teammates.ts`).
@@ -2045,6 +2053,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // AFTER markStaleOnBoot, which is what turns a session that was mid-turn back into a resumable
   // row — recovery reconciles each live run against that reconciled world, not the pre-boot one.
   runs.recoverOnBoot();
+  sessions.recoverDeferredDeliveries();
   // …and only then does the clock start. A schedule that came due while the app was closed fires on
   // this first tick, and it must not race the recovery that decides which runs are still alive.
   schedules.start();
@@ -2157,6 +2166,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     schedules?.close(); // before runs: a tick must not create a run on a service that is stopping
     team?.close(); // and a teammate's clock turn must not stop a session on one
     runs?.close(); // likewise: an in-flight dispatch must not write to a closing handle
+    agentRuns?.close();
     codeReview?.close(); // and a reviewer settling now must not write its findings to one
     summaries?.close(); // a debounced recap must not fire onto a closing handle, or outlive the process
     memoryLearner?.close(); // likewise a session's quiet timer
