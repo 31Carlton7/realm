@@ -151,8 +151,8 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
 .caret-shape[data-selected] { background: var(--fill-2); box-shadow: var(--shadow-selection-inset); }
 .caret-shape input { position: absolute; opacity: 0; pointer-events: none; }
 .caret-shape:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: 2px; }
-.caret-sample { font: var(--fw-medium) 15px/20px var(--font-ui); color: var(--ink-2); white-space: pre; }
-.caret-shapes[data-mono] .caret-sample { font: 13px/20px var(--font-mono); }
+.caret-sample { font: var(--t-weight-medium) var(--t-read)/var(--t-read-line) var(--font-ui); color: var(--ink-2); white-space: pre; }
+.caret-shapes[data-mono] .caret-sample { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); }
 /* Untracked, as every surface in the code face is (the list at the top of this sheet says why). */
 .caret-shapes[data-mono] .caret-sample { letter-spacing: normal; }
 .caret-shape[data-selected] .caret-sample { color: var(--ink); }
@@ -171,5 +171,5 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
 /* The preview, in the prompter's own type, so the caret is tried where it is most often seen. */
 .caret-preview { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 10px 12px; resize: none;
   border: var(--hairline-w) solid var(--line); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-2); color: var(--ink);
-  font: var(--fw-medium) 15px/1.55 var(--font-ui); }
+  font: var(--t-weight-medium) var(--t-read)/var(--t-read-line) var(--font-ui); }
 .caret-preview:focus { outline: none; box-shadow: var(--ring-focus); }

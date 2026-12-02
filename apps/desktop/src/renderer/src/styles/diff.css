@@ -13,25 +13,25 @@
 /* The head leads with what changed, in the words the prompter's pill uses, and puts how git keeps it —
    the branch, what is still to push or pull, the lines — on a quiet line under it. */
 .diff-summary { flex: 0 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.diff-summary-title { margin: 0; font-size: 14px; line-height: 20px; font-weight: var(--fw-title); color: var(--ink);
+.diff-summary-title { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-semibold); color: var(--ink);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diff-summary-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; min-width: 0;
-  font-size: 12px; line-height: 16px; color: var(--ink-3); }
+  font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
 .diff-summary-meta > * + *::before { content: "·"; margin-right: 6px; color: var(--ink-3); }
 .diff-meta-branch { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-family: var(--font-mono); }
 .diff-meta-conflict { color: var(--orange); }
 /* A head per kind once the list holds more than one: the caption rung, the kind's mark beside it. */
 .diff-group-head { display: flex; align-items: center; gap: 6px; margin: 0; padding: 12px 14px 4px;
-  font-size: 12px; font-weight: var(--fw-label); color: var(--ink-2); }
+  font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .diff-group-count { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 /* A full band of bottom padding, not a fraction of one: scrolled to the end, the last row has to sit
    clear of the ramp entirely. Rows are 30px of dense text with no internal padding, so a row that
    ends inside the blur is a filename you scrolled down to read and then cannot. */
 .diff-list-wrap { position: relative; flex: 1; min-height: 0; display: flex; --fade-h: 44px; }
 .diff-list { flex: 1; overflow: auto; min-height: 0; padding-bottom: var(--fade-h); }
-.diff-empty { padding: 32px 16px; text-align: center; font-size: 13px; color: var(--ink-3); }
-.diff-note { padding: 8px 12px; font-size: 12px; color: var(--ink-3); }
-.diff-loading { padding: 8px 12px; font-size: 12px; color: var(--ink-3); }
+.diff-empty { padding: 32px 16px; text-align: center; font-size: var(--t-small); color: var(--ink-3); }
+.diff-note { padding: 8px 12px; font-size: var(--t-meta); color: var(--ink-3); }
+.diff-loading { padding: 8px 12px; font-size: var(--t-meta); color: var(--ink-3); }
 /* Table-style rows (§5): no vertical rules, no card chrome, and no rule between two COLLAPSED files
    — 30px rows that light up under the pointer separate themselves, the way the sidebar's list does.
    The seam is drawn in the one place it is still doing work: under an OPEN file, whose patch panel
@@ -41,15 +41,15 @@
 .diff-row:hover { background: var(--fill-2); }
 .diff-expand { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 6px; text-align: left; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
 /* The status letter is the row's only colour, and it is state: added green, deleted red, the rest gray. */
-.diff-status { flex: none; display: grid; place-items: center; width: 16px; font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+.diff-status { flex: none; display: grid; place-items: center; width: 16px; font-family: var(--font-mono); font-size: var(--t-micro); color: var(--ink-3); }
 .diff-status[data-status="added"], .diff-status[data-status="untracked"] { color: var(--green); }
 .diff-status[data-status="deleted"] { color: var(--red); }
 .diff-status[data-status="conflicted"] { color: var(--orange); }
-.diff-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.diff-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); }
 /* What happened to the file, in a word, toned by its state as the letter it replaced was. The path is
    the row's unbounded item and keeps the slack; a long "Renamed from …" gives way after it. */
 .diff-what { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 12px; color: var(--ink-3); }
+  font-size: var(--t-meta); color: var(--ink-3); }
 .diff-what[data-status="added"], .diff-what[data-status="untracked"] { color: var(--green); }
 .diff-what[data-status="deleted"] { color: var(--red); }
 .diff-what[data-status="conflicted"] { color: var(--orange); }
@@ -66,30 +66,30 @@
 .diff-dir { color: var(--ink-3); }
 /* The message that asked for the turn a review is showing — what names it. The unbounded item in the
    head, so it is the one that gives way. */
-.diff-turn-asked { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ink-3); }
+.diff-turn-asked { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); color: var(--ink-3); }
 .diff-base { color: var(--ink); }
-.diff-counts { flex: none; display: flex; gap: 6px; font: 11px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.diff-counts { flex: none; display: flex; gap: 6px; font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3); }
 .diff-counts .diff-add { color: var(--green); }
 .diff-counts .diff-del { color: var(--red); }
 .diff-actions { flex: none; display: flex; gap: 4px; opacity: 0; }
 .diff-row:hover .diff-actions, .diff-row:focus-within .diff-actions { opacity: 1; }
 /* Quiet inline action: a text button, not a control with a box (§3 ghost tier). */
-.btn-quiet { --btn-h: 22px; height: var(--btn-h); padding: 0 7px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: 12px; color: var(--ink-2); background: transparent; }
+.btn-quiet { --btn-h: 22px; height: var(--btn-h); padding: 0 7px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: var(--t-meta); color: var(--ink-2); background: transparent; }
 /* On a page the quiet button is a row's own action — Remove, Ask macOS, Restore — read beside a 14px
    label, so it takes the page's scale rather than a toolbar's. */
-.page .btn-quiet { --btn-h: 28px; padding: 0 10px; font-size: 13px; }
+.page .btn-quiet { --btn-h: 28px; padding: 0 10px; font-size: var(--t-small); }
 .btn-quiet:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); }
 .btn-quiet.danger { color: var(--red); }
 .diff-body { padding: 0 0 6px 26px; }
-.diff-side { padding: 4px 8px; font-size: 12px; color: var(--ink-3); }
+.diff-side { padding: 4px 8px; font-size: var(--t-meta); color: var(--ink-3); }
 /* Plan 9 W2 — the patch wears BUI CodeBlock's diff view: a surface panel behind a hairline ring,
    12.5/1.65 mono, changed rows tinted with the token tints and marked by a 3px accent bar —
    solid green for adds, BUI's red 45° hatch for deletes — with the gutter numbers taking the
    row's colour. The text itself stays ink (BUI colours the row, not the words). */
 .diff-hunks { background: var(--fill-1); box-shadow: var(--shadow-hairline); border-radius: var(--r-panel); corner-shape: var(--corner-lg); overflow: auto; }
-.diff-hunk-head { padding: 3px 8px; font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); background: var(--fill-1); }
-.diff-line { position: relative; display: flex; align-items: baseline; font-family: var(--font-mono); font-size: 13px; line-height: 1.65; white-space: pre; }
-.diff-gutter { flex: none; width: 42px; padding-right: 8px; text-align: right; color: var(--ink-3); font-size: 11px; user-select: none; }
+.diff-hunk-head { padding: 3px 8px; font-family: var(--font-mono); font-size: var(--t-micro); color: var(--ink-3); background: var(--fill-1); }
+.diff-line { position: relative; display: flex; align-items: baseline; font-family: var(--font-mono); font-size: var(--t-small); line-height: var(--t-small-line); white-space: pre; }
+.diff-gutter { flex: none; width: 42px; padding-right: 8px; text-align: right; color: var(--ink-3); font-size: var(--t-micro); user-select: none; }
 .diff-mark { flex: none; width: 14px; text-align: center; color: var(--ink-3); user-select: none; }
 .diff-text { flex: 1; min-width: 0; padding-right: 8px; color: var(--ink-2); }
 /* §2.4: diff tints are one of the three places colour is allowed at all. */
@@ -114,23 +114,23 @@
   margin: 0 12px 10px; padding: 14px 16px; max-height: 40%;
   background: var(--fill-1); border-radius: var(--r-squircle); corner-shape: var(--corner-xl);
 }
-.diff-review-head { flex: none; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); }
+.diff-review-head { flex: none; display: flex; align-items: center; gap: 8px; font-size: var(--t-meta); color: var(--ink-2); }
 /* 14px. The card's own title, on the label rung rather than the caption one it shared with the
    timestamp beside it — a heading set the same size as its own metadata is not a heading. */
-.diff-review-title { font-size: 14px; }
+.diff-review-title { font-size: var(--t-body); }
 /* Whose review it is, folded to the right with the time. A button reading a session title mid-header
    pushed the dismiss control off the end at any real title length. */
 .diff-review-by { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* "Partial" as a chip on the title, not a sentence under it: it is a property of the review, and the
    header is where a reader looks to find out what they are about to read. */
 .diff-review-chip {
-  flex: none; padding: 1px 8px; border-radius: var(--r-pill); corner-shape: round; font-size: 11px; font-weight: var(--fw-label);
+  flex: none; padding: 1px 8px; border-radius: var(--r-pill); corner-shape: round; font-size: var(--t-micro); font-weight: var(--t-weight-medium);
   background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange);
 }
-.diff-review-note { margin: 0; font-size: 12px; color: var(--ink-3); }
-.diff-review-title { font-weight: var(--fw-title); color: var(--ink); }
+.diff-review-note { margin: 0; font-size: var(--t-meta); color: var(--ink-3); }
+.diff-review-title { font-weight: var(--t-weight-semibold); color: var(--ink); }
 .diff-review-dim { color: var(--ink-3); }
-.diff-review-body { overflow-y: auto; font-size: 13px; line-height: 1.5; color: var(--ink-2); --fade-h: 24px; --fade-top-h: 16px; }
+.diff-review-body { overflow-y: auto; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); --fade-h: 24px; --fade-top-h: 16px; }
 
 /* Commit dock: the prompter's card (§4), one size down. No fill behind it and no rule above it —
    the list already dissolves into the dock through the fade, and a divider would draw that seam a
@@ -141,10 +141,10 @@
   background: var(--fill-1); box-shadow: var(--shadow-card); }
 .commit-card:focus-within { box-shadow: var(--shadow-card-focus-edge), var(--shadow-card-lift); }
 .commit-message { border: none; outline: none; resize: none; background: transparent; color: var(--ink);
-  font: inherit; font-size: 14px; line-height: 1.5; padding: 12px 14px 4px; caret-color: var(--caret); }
+  font: inherit; font-size: var(--t-body); line-height: var(--t-body-line); padding: 12px 14px 4px; caret-color: var(--caret); }
 .commit-message::placeholder { color: var(--ink-3); }
 .diff-commit-bar { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 8px 8px; }
-.diff-staged-count { flex: 1; min-width: 0; padding-left: 6px; font-size: 12px; color: var(--ink-3);
+.diff-staged-count { flex: 1; min-width: 0; padding-left: 6px; font-size: var(--t-meta); color: var(--ink-3);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Narrow: the summary keeps the first line, the buttons take their own. The spacer
    becoming a full-width break is what forces the split — left to itself the buttons would wrap one
@@ -159,9 +159,9 @@
   .diff-commit-bar { flex-wrap: wrap; row-gap: 6px; }
   .diff-staged-count { flex-basis: 100%; }
 }
-.ship-report { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); }
+.ship-report { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-meta); color: var(--ink-2); }
 .ship-report p { margin: 0; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.ship-report code { font-family: var(--font-mono); font-size: 11px; }
+.ship-report code { font-family: var(--font-mono); font-size: var(--t-micro); }
 .ship-report a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 /* Red is reserved for "something is wrong" (§2.4); the fill stays at 8% so it tints rather than shouts. */
 .ship-bad { color: var(--red); }

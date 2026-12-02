@@ -108,10 +108,8 @@ html {
 
 body {
   font-feature-settings: "cv11", "ss01";
-  /* Tracking is a function of SIZE, not of the document: tembo ships -.1px at
-   * 14/16px and -.2px below that. One em-relative value cannot do both — at
-   * 11px, -0.01em is -0.11px where the smaller text wants nearly twice that. */
-  letter-spacing: -0.1px;
+  letter-spacing: var(--t-tracking-body);
+  font-synthesis: none;
 }
 
 /* headings balance; descriptions avoid orphans */

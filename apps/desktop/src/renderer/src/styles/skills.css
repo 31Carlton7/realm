@@ -10,30 +10,30 @@
   background: var(--canvas); color: var(--ink); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float); }
 .skill-picker-search { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-bottom: var(--hairline-w) solid var(--line); color: var(--ink-3); }
 .skill-picker-search-glyph { flex: none; }
-.skill-picker-input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 13px; color: var(--ink); }
+.skill-picker-input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: var(--t-small); color: var(--ink); }
 .skill-picker-input::placeholder { color: var(--ink-3); }
-.skill-picker-count { flex: none; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.skill-picker-count { flex: none; font-size: var(--t-micro); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 /* The list dissolves into the search field and the footer (`useDissolve`), at the model picker's
    depth: the same gesture on the same row, and one material for both. `scroll-padding` is that same
    depth, so a row the keyboard brings into view lands clear of the band instead of inside it. */
 .skill-picker-list { flex: 1; min-height: 0; max-height: min(46vh, 340px); overflow-y: auto; padding: 6px;
   --fade-h: 28px; --fade-top-h: 28px; scroll-padding-block: 28px; }
 .skill-picker-group + .skill-picker-group { margin-top: 6px; }
-.skill-picker-group-label { padding: 5px 8px 3px; font-size: 12px; font-weight: var(--fw-label); color: var(--ink-3); }
+.skill-picker-group-label { padding: 5px 8px 3px; font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-3); }
 /* The corner is worked out from a one-line picker row's height, so it matches the model, @ and / rows;
    a two-line row at its own height would come out a pill. */
 .skill-picker-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; --btn-h: var(--picker-row-h); border-radius: var(--r-md); corner-shape: var(--corner-md);
   transition: background-color var(--dur-hover) var(--ease-out); }
 .skill-picker-row[data-active] { background: var(--fill-2); }
 .skill-picker-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.skill-picker-row-id { font-family: var(--font-mono); font-size: 12px; font-weight: var(--fw-label); color: var(--ink);
+.skill-picker-row-id { font-family: var(--font-mono); font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.skill-picker-row-desc { font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.skill-picker-empty { padding: 14px 10px; text-align: center; font-size: 12px; color: var(--ink-2); }
+.skill-picker-row-desc { font-size: var(--t-meta); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skill-picker-empty { padding: 14px 10px; text-align: center; font-size: var(--t-meta); color: var(--ink-2); }
 /* Spacing, not a rule: the row is already the only one in the list that is a verb rather than a
    skill, and its own margin says so. */
 .skill-picker-manage { padding: 8px 11px; margin-top: 4px; text-align: left;
-  font-size: 12px; color: var(--ink-2); transition: color var(--dur-hover) var(--ease-out); }
+  font-size: var(--t-meta); color: var(--ink-2); transition: color var(--dur-hover) var(--ease-out); }
 .skill-picker-manage:hover { color: var(--ink); }
 
 /* ── Skills settings: search/filter bar and the per-source groups ── */
@@ -49,7 +49,7 @@
    second box beside a search box is two search boxes as far as the eye is concerned. */
 .skills-filter-toggle {
   flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px;
-  font-size: 13px; color: var(--ink-2); white-space: nowrap;
+  font-size: var(--t-small); color: var(--ink-2); white-space: nowrap;
 }
 .skills-filter-toggle:hover { color: var(--ink); }
 
@@ -63,7 +63,7 @@
 .skill-desc {
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   padding: 0; border: none; background: none; text-align: left;
-  font: inherit; font-size: 13px; line-height: 1.5; color: var(--ink-2);
+  font: inherit; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2);
   transition: color var(--dur-hover) var(--ease-out);
 }
 .skill-desc[data-expanded] { -webkit-line-clamp: unset; }
@@ -74,7 +74,7 @@
 .skill-row:hover .skill-more, .skill-more:focus-visible, .skill-row:focus-within .skill-more { opacity: 1; }
 .skills-details > summary {
   list-style: none; width: fit-content; padding: 2px 0;
-  font-size: 13px; color: var(--ink-2);
+  font-size: var(--t-small); color: var(--ink-2);
 }
 .skills-details > summary::-webkit-details-marker { display: none; }
 .skills-details > summary:hover { color: var(--ink); }
@@ -84,7 +84,7 @@
 .skills-agent-list { gap: 8px; }
 .skills-agent-list .settings-agent-row { display: flex; align-items: flex-start; gap: 8px; padding: 0; background: none; }
 .skills-origin-group { margin-top: 10px; }
-.skills-origin-label { padding: 0 0 4px; font-size: 12px; font-weight: var(--fw-label); color: var(--ink-3); }
+.skills-origin-label { padding: 0 0 4px; font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-3); }
 
 /* ── The skill viewer: one skill, read ────────────────────────────────────────────────────────────
    A `SKILL.md` is a DOCUMENT — five hundred lines of reference material with fenced code in it — so
@@ -95,7 +95,7 @@
 /* The row's name is the door. Nothing else about the row changes — the name has always been the
    thing a reader would click, and it is now a button that says so under the pointer. */
 .skill-open { padding: 0; border: none; background: none; text-align: left;
-  font: inherit; font-size: 14px; font-weight: var(--fw-label); color: var(--ink);
+  font: inherit; font-size: var(--t-body); font-weight: var(--t-weight-medium); color: var(--ink);
   transition: color var(--dur-hover) var(--ease-out); }
 .skill-open:hover { color: var(--accent); }
 
@@ -110,18 +110,18 @@
 .skill-toc-link { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none;
   transition: color var(--dur-hover) var(--ease-out); }
 /* A sub-heading is indented and quieter — the shape of the document, not a second list of peers. */
-.skill-toc-link[data-level="2"] { padding-left: 22px; font-size: 13px; color: var(--ink-3); }
+.skill-toc-link[data-level="2"] { padding-left: 22px; font-size: var(--t-small); color: var(--ink-3); }
 .skill-toc-link[data-level="2"]:hover { color: var(--ink-2); }
 
 .skill-view { display: flex; flex-direction: column; gap: 20px; }
 .skill-head { display: flex; flex-direction: column; gap: 12px; }
 /* The description at READING weight. The list clamps it to two lines on purpose; this is the surface
    where the clamp comes off, and it is the one sentence every agent decides on. */
-.skill-head-desc { margin: 0; font-size: 14px; line-height: 1.6; color: var(--ink-2); text-wrap: pretty; }
+.skill-head-desc { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); text-wrap: pretty; }
 .skill-head-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* The switch NAMES its state here rather than carrying `aria-pressed`, which is the rule a toggle
    follows in this app: one or the other, never both. */
-.skill-head-switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13px;
+.skill-head-switch { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-small);
   color: var(--ink-2); white-space: nowrap; }
 /* Which agents in this space are actually given it — a value in the facts grid, so it wears the
    grid's own metrics and only the marks are its own. */
@@ -134,8 +134,8 @@
   margin: 0; padding: 12px 14px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--page); }
 .skill-facts > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .skill-facts-wide { grid-column: 1 / -1; }
-.skill-facts dt { font-size: 12px; color: var(--ink-3); }
-.skill-facts dd { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
+.skill-facts dt { font-size: var(--t-meta); color: var(--ink-3); }
+.skill-facts dd { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); overflow-wrap: anywhere; }
 
 /* The rendered document. `.md` carries the whole treatment — one markdown renderer in the app, its
    fenced panels and callouts included; this only gives a page's headings the air a page needs, where
@@ -150,13 +150,13 @@
    Each opens in place: they are read in the course of reading the document above, and a pane per
    reference file would be a pane per footnote. */
 .skill-files { display: flex; flex-direction: column; gap: 8px; }
-.skill-files-head { margin: 0; font-size: 13px; font-weight: var(--fw-title); color: var(--ink); }
+.skill-files-head { margin: 0; font-size: var(--t-small); font-weight: var(--t-weight-semibold); color: var(--ink); }
 .skill-file-row { flex-direction: column; align-items: stretch; gap: 6px; }
 .skill-file-name { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: none; background: none;
   font: inherit; text-align: left; color: var(--ink);
   transition: color var(--dur-hover) var(--ease-out); }
 .skill-file-name[data-inert] { cursor: default; color: var(--ink-3); }
-.skill-file-name code { font: 12px var(--font-mono); }
+.skill-file-name code { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); }
 .skill-file-name:not([data-inert]):hover { color: var(--accent); }
 /* The caret turns on the app's one swap rung, like every other glyph that carries a state. */
 .skill-file-caret { flex: none; transition: transform var(--dur-swap) var(--ease-out-strong); }

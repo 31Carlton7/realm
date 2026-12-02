@@ -27,7 +27,7 @@ const katexWoff2Only = (): Plugin => ({
   },
 });
 /** The UI and code text-size preferences reach every size the stylesheet states by multiplying it at
- *  build time rather than restating five hundred declarations by hand — see `theme/text-scale.ts`.
+ *  build time — see `theme/text-scale.ts`.
  *  At the default sizes the multiplier is 1 and the stylesheet renders exactly as written.
  *
  *  Vite inlines the area imports into styles/index.css before this transform runs. */
