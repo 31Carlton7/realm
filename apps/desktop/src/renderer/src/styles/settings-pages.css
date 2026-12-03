@@ -5,6 +5,9 @@
 .sp-lede { display: flex; align-items: center; gap: 6px; margin-top: 4px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .sp-info { color: var(--ink-3); display: inline-flex; }
 
+.sp-glyph, .sp-info svg, .sp-tile32 svg, .sp-set .go { flex: none; display: block; }
+button.sp-set { border: 0; background: none; color: inherit; font: inherit; }
+
 .sp-sec { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 24px 0 8px; }
 .sp-sec .t { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
 .sp-sec .n { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
