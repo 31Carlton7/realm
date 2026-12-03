@@ -460,6 +460,17 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   );
   const overlayRef = useRef(pageOverlay);
   overlayRef.current = pageOverlay;
+  /* Another space's Overview over this pane: the window has gone to a space with no session, which
+     swaps no layout, so this pane is still mounted in a leaf that reads as visible. It is not the
+     pane showing any more — the window is on a different space — and main's idle discard must count
+     it as hidden like a pane a session switch unmounts. Its own space's Overview is a page over it,
+     as Settings is. */
+  const otherSpace = useSyncExternalStore(
+    useCallback((cb: () => void) => store?.subscribe(cb) ?? (() => {}), [store]),
+    useCallback(() => { const p = store?.getState().pageOverlay; return p?.kind === "space-page" && p.spaceId !== item.spaceId; }, [store, item.spaceId]),
+  );
+  const otherSpaceRef = useRef(otherSpace);
+  otherSpaceRef.current = otherSpace;
   /* The corner the window's toasts are holding, when they found nowhere else to stand: the view gives
      up whatever of it falls inside its rectangle for as long as they are up (`yieldViewTo`). The rect
      registered for the no-overlay machinery stays the WHOLE view — it is where the view stands, and
@@ -551,7 +562,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         shouldShowView({ paneVisible: visibleRef.current, pageOverlay: overlayRef.current,
           dragging: flags.dragging, settled: flags.settled, hasUrl: flags.hasUrl, ready: flags.ready, failed: flags.failed }),
         // The pane itself, whatever covers it for the moment: what main's idle discard counts from.
-        visibleRef.current);
+        visibleRef.current && !otherSpaceRef.current);
       // W2's no-overlay registration: the rect the native view paints (or will paint — transient
       // hides like drags and the mount settle KEEP the rect registered, because the view returns to
       // exactly this rect and a surface placed "over" it during the blink would be covered the
@@ -665,7 +676,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
    * it changes the bounds without changing the pane. Shown again — a tab chosen, the side panel
    * brought back — the pane settles before its view does, as it does when it mounts.
    */
-  useEffect(() => { syncRef.current?.(); }, [pageOverlay, toastReserve]);
+  useEffect(() => { syncRef.current?.(); }, [pageOverlay, otherSpace, toastReserve]);
   useEffect(() => { if (visible) resettleRef.current?.(); else syncRef.current?.(); }, [visible]);
 
   // An empty pane's natural target is the address bar (like a fresh browser tab).
@@ -901,10 +912,13 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
           field's focus on press, so a click picks the row instead of blurring the list away. */}
       {suggest.rows.length > 0 && (
         <div className="browser-suggest" role="listbox" id={suggestId} aria-label="Suggestions"
-          style={suggestEdges ? { paddingLeft: suggestEdges.left, paddingRight: suggestEdges.right } : undefined}>
+          data-float={blank || undefined}
+          style={suggestEdges
+            ? blank ? { left: suggestEdges.left, width: `min(560px, calc(100% - ${suggestEdges.left}px - 8px))` } : { paddingLeft: suggestEdges.left, paddingRight: suggestEdges.right }
+            : undefined}>
           {suggest.rows.map((row, i) => (
             <div key={row.kind === "page" ? row.page.url : "search"} id={`${suggestId}-${i}`} role="option"
-              aria-selected={i === suggest.highlight} className="browser-suggest-row"
+              aria-selected={i === suggest.highlight} className="browser-suggest-row" data-kind={row.kind}
               onMouseDown={(e) => e.preventDefault()} onMouseMove={() => suggest.setHighlight(i)}
               onClick={() => { void openSuggestion(row); }}>
               {row.kind === "page" ? (
@@ -916,7 +930,8 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
               ) : (
                 <>
                   <Icon name="search" size={16} />
-                  <span className="browser-suggest-title">Search the web for “{row.query}”</span>
+                  <span className="browser-suggest-search"><span className="browser-suggest-q">Search the web for</span> “{row.query}”</span>
+                  {i === suggest.highlight && <span className="browser-suggest-end" aria-hidden="true">↵</span>}
                 </>
               )}
             </div>

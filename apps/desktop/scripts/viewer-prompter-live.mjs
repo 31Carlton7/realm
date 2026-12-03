@@ -135,7 +135,7 @@ async function key(c, k, code = k, vk = 0) {
 const viewer = (c) => evalIn(c, `(() => {
   const v = document.querySelector('.media-viewer'); if (!v) return null;
   const img = v.querySelector('img.media-viewer-img');
-  return { name: v.getAttribute('aria-label'), owner: v.querySelector('.media-viewer-owner-name')?.textContent ?? null,
+  return { name: v.getAttribute('aria-label'), owner: v.querySelector('.media-viewer-target b')?.textContent ?? null,
     from: v.querySelector('.media-viewer-from')?.textContent ?? null, ready: !!img?.complete && img.naturalWidth > 0,
     thread: v.querySelector('.media-viewer-thread')?.textContent ?? null }; })()`);
 const settled = (c) => evalIn(c, `Promise.race([

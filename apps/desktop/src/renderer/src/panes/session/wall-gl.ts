@@ -27,6 +27,12 @@ export const THREAD_LOOK = {
   light: { lift: 0.14, contrast: 1.8, fade: [0, 0.55], cell: 1 },
 } satisfies Record<"dark" | "light", WallLook>;
 
+/** The wallpaper behind a full page (shell.js, paintPageWall): quieter than a session's, and fading down the whole page. */
+export const PAGE_LOOK = {
+  dark: { lift: 0.2, contrast: 1.8, fade: [0.1, 1.25], cell: 1 },
+  light: { lift: 0.12, contrast: 1.8, fade: [0.1, 1.25], cell: 1 },
+} satisfies Record<"dark" | "light", WallLook>;
+
 /** The dither's density cap: a highlight is still a field of dots with holes, never a flat slab. */
 const DENSITY_CAP = 0.8;
 /** The drift's loop, in seconds. */

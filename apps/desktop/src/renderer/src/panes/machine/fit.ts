@@ -51,12 +51,12 @@ export const SNAP_COVERAGE = 0.92;
  *
  * `PICTURE_RADIUS` is `SCREEN_RADIUS - SCREEN_PAD` and is not a free choice: design.md requires
  * nested radii to be concentric — an outer corner equals the inner one plus the padding between
- * them — so a picture inset 12px inside a 28px corner takes 16, and any other number makes the two
+ * them — so a picture inset 12px inside the frame's 25.6px corner takes 13.6, and any other number makes the two
  * curves visibly non-parallel at the corner.
  */
 export const SCREEN_INSET = 8;
 export const SCREEN_PAD = 12;
-export const SCREEN_RADIUS = 28;
+export const SCREEN_RADIUS = 16 * 1.6;
 export const PICTURE_RADIUS = SCREEN_RADIUS - SCREEN_PAD;
 
 /**

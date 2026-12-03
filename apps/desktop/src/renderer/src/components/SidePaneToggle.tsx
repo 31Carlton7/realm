@@ -19,6 +19,9 @@ import { panelPlace } from "../state/view-room";
  * gives way before any pane does), and the toggle shows it in the panes' place — the full view ⌥⌘B
  * opens — rather than squeezing them; lit there, it puts the panel away and gives the panes back.
  *
+ * Left of it, the session's own toggle (`toggleSessionPane`): hide the session and the panel takes the
+ * window's width, the session riding along as a pill at the panel's foot (`SessionPill`).
+ *
  * Window chrome, like the lead at the top left: fixed in the top row, after the panes in the document
  * so its button wins the bars' drag regions, and the bar under it makes room (`data-top-right`). Not
  * offered over a page, which has no panel, nor where no session is on screen to have one.
@@ -28,6 +31,8 @@ export function SidePaneToggle() {
   const owner = useApp((s) => s.peekOwner() !== null);
   const page = useApp((s) => s.pageOverlay !== null);
   const toggleSidePanes = useApp((s) => s.toggleSidePanes);
+  const toggleSessionPane = useApp((s) => s.toggleSessionPane);
+  const sessionAway = useApp((s) => s.sessionHidden && place === "beside");
   const run = useApp((s) => s.run);
   if (page || (place === "none" && !owner)) return null;
   const shown = place === "beside" || place === "full";
@@ -38,6 +43,14 @@ export function SidePaneToggle() {
     : "Show side panel — this session's tools and pages";
   return (
     <div className="window-trail">
+      {/* The session's own toggle, left of the panel's: with the panel out, hide the session and the
+          panel takes the width. Offered only where there is a panel for it to give the width to. */}
+      {place !== "none" && (
+        <button type="button" className="icon-btn session-toggle" data-on data-tip-skin="float" data-tip-end aria-label={sessionAway ? "Show session" : "Hide session"}
+          title={sessionAway ? "Show the session" : "Hide the session"} onClick={() => run(() => toggleSessionPane())}>
+          <Icon name="splitRight" size={16} />
+        </button>
+      )}
       {/* `data-on` with a name that flips, the way the bar's other toggles that name their next action do. */}
       <button type="button" className="icon-btn" data-on={shown || undefined} aria-label={label} title={title}
         onClick={() => run(() => toggleSidePanes())}>

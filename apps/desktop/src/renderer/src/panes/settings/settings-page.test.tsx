@@ -71,7 +71,8 @@ describe("the Settings page (Plan 12 W6)", () => {
     expect(api.calls.some((c) => c.startsWith("usageSummary:"))).toBe(false);
     fireEvent.click(screen.getByRole("radio", { name: "Usage" }));
     await waitFor(() => expect(api.calls.some((c) => c.startsWith("usageSummary:"))).toBe(true));
-    expect(await screen.findByText("Spend in range")).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Usage filters" })).toBeInTheDocument();
+    expect(await screen.findByText("Sessions")).toBeInTheDocument();
   });
 
   it("opens on the tab an opener asked for — a browser pane's Browser settings lands on Sign-ins", async () => {
