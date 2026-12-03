@@ -22,6 +22,8 @@ const MARGIN = 16;
 /** What the stack stands above: the prompters and Review's bar, as the toasts do, and the toasts
  *  themselves — a notice shown while requests are up joins below them. */
 const LIFTS = ".composer-dock, [data-lifts-toasts], section.toasts";
+/** How far above a prompter the stack stands: the mockup's 40px, where the toasts keep `MARGIN`. */
+const PROMPTER_GAP = 40;
 
 const NO_PENDING: Record<string, readonly PendingPermission[] | undefined> = {};
 
@@ -130,7 +132,11 @@ export function ApprovalStack() {
     const place = () => {
       const win = { width: window.innerWidth, height: window.innerHeight };
       const width = Math.min(WIDTH, win.width - 2 * MARGIN);
-      const lift = lifts.filter((l) => !pageOverlay || !l.matches(".composer-dock")).map(rectOf);
+      const lift = lifts.filter((l) => !pageOverlay || !l.matches(".composer-dock")).map((l) => {
+        const r = rectOf(l);
+        const extra = l.matches(".composer-dock") ? PROMPTER_GAP - MARGIN : 0;
+        return { ...r, y: r.y - extra, height: r.height + extra };
+      });
       const placed = placeToastStack({ win, width, minWidth: Math.min(MIN_WIDTH, width), height: el.offsetHeight, margin: MARGIN, avoid: browserRects, lift });
       const next = placed ?? { left: win.width - MARGIN - width, bottom: MARGIN, width };
       setSpot((cur) => (cur && cur.left === next.left && cur.bottom === next.bottom && cur.width === next.width ? cur : next));
