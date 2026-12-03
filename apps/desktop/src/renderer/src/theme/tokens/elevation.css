@@ -36,6 +36,8 @@
   --tx-code-edge: inset 0 0 0 0.5px rgb(242 243 244 / 0.08);
   --focus-width: 2px;
   --ring-focus: 0 0 0 var(--focus-width) var(--accent);
+  --ring-focus-field: inset 0 0 0 var(--focus-width) var(--accent);
+  --ring-focus-field-bordered: inset 0 0 0 calc(var(--focus-width) - var(--hairline-w)) var(--accent);
   --outline-focus: var(--focus-width) solid var(--accent);
 
   /* Compatibility names for one release. */

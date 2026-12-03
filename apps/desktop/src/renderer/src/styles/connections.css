@@ -411,7 +411,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cx-field > svg { color: var(--ink-3); }
 .cx-field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: none; font: inherit; color: var(--ink); }
 .cx-field input::placeholder { color: var(--ink-3); }
-.cx-field:focus-within { box-shadow: var(--ring-focus); }
+.cx-field:focus-within { box-shadow: var(--ring-focus-field); outline: none; }
 .cx-sec { display: flex; align-items: flex-end; gap: 6px; height: 28px; padding: 0 4px 6px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--ink-3); }
 .cx-card { padding: 6px; margin-bottom: 16px; background: var(--fill-1); border-radius: var(--cx-sq-lg); corner-shape: var(--cx-k); }
 .cxr { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; height: 60px; padding: 0 10px; border: 0; background: none; color: inherit; text-align: left;

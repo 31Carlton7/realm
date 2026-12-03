@@ -866,7 +866,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagents-task-who { display: inline-flex; align-items: center; gap: 6px; max-width: 160px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-meta); color: var(--ink-2); }
 .subagents-task-who > svg { flex: none; }
 .subagents-task input { min-width: 0; height: 28px; padding: 0 9px; border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-2); color: var(--ink); font: inherit; font-size: var(--t-small); outline: none; }
-.subagents-task input:focus { box-shadow: var(--ring-focus); }
+.subagents-task input:focus { box-shadow: var(--ring-focus-field); }
 .subagents-task input::placeholder { color: var(--ink-3); }
 .subagents-compose-foot { display: flex; align-items: center; gap: 8px; padding: 4px 8px 8px 12px; }
 .subagents-split[aria-pressed="true"] { background: var(--fill-3); color: var(--ink); }
