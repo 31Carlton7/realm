@@ -1,5 +1,5 @@
-import { SPACE_COLORS, isRunTerminal, type Checkpoint, type Environment, type Run, type RunAttemptOutcome, type RunState, type Ship } from "@realm/contracts";
-import { Icon, type IconName } from "@realm/ui";
+import { SPACE_COLORS, isRunTerminal, type Checkpoint, type Environment, type Run, type RunAttemptOutcome, type RunState, type Ship, type Teammate } from "@realm/contracts";
+import { Icon, teammateFill, type IconName } from "@realm/ui";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { spaceIsPlainFolder, useApp, type SpacePageTab } from "../../state/store";
 import { relativeTime } from "../../components/CheckpointsSheet";
@@ -8,6 +8,7 @@ import { McpSection } from "../../components/sidebar/McpSection";
 import { BrowserOrigins } from "../../components/sidebar/BrowserOrigins";
 import { TeamAccessRow } from "../../components/sidebar/TeamAccess";
 import { ComputerApps } from "../../components/sidebar/ComputerApps";
+import { teammateLastMoved } from "../../components/sidebar/TeamSection";
 import { IconPicker } from "../../components/IconPicker";
 import { SkillsPanel } from "../../components/settings/SkillsPanel";
 import { MemoryPanel } from "../../components/settings/MemoryPanel";
@@ -127,77 +128,133 @@ export function EnvironmentList({ spaceId }: { spaceId: string }) {
   );
 }
 
-/** The General tab — the retired sheet's general form: name, icon, color, profile, and the
- *  delete-space danger zone. The checkout list has a tab of its own, Worktrees. */
-function GeneralTab({ spaceId }: { spaceId: string }) {
+/** A teammate's mark: its colour, and its first letter (the Lead's is a star). */
+function TeammateMark({ teammate: t }: { teammate: Teammate }) {
+  return <span className="sf-tm-mark" aria-hidden="true" style={{ background: teammateFill(t.icon.color) }}>{t.lead ? "★" : t.name.slice(0, 1).toUpperCase()}</span>;
+}
+
+/** How long since a teammate last moved, in the mockup's compact words ("10m"); empty when it never has. */
+function movedAgo(t: Teammate, now: number, activityAt: Readonly<Record<string, number>>): string {
+  const last = teammateLastMoved(t, activityAt);
+  if (last === null) return "";
+  const m = Math.max(1, Math.round((now - last) / 60_000));
+  if (m < 60) return `${m}m`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h}h` : `${Math.round(h / 24)}d`;
+}
+
+/**
+ * The General and Team tabs: one page (mockup 20) with the space's name, icon and colour, its Team, and
+ * the delete. The Team tab, and the sidebar's Team header, open the same page scrolled to its Team
+ * section. Every control here is the retired sheet's general form and the Team list's own.
+ */
+function GeneralTab({ spaceId, scrollToTeam }: { spaceId: string; scrollToTeam: boolean }) {
   const space = useApp((s) => s.spaces.find((x) => x.id === spaceId));
   const profiles = useApp((s) => s.profiles);
+  const teammates = useApp((s) => s.teammates[spaceId]);
   const updateSpace = useApp((s) => s.updateSpace);
   const deleteSpace = useApp((s) => s.deleteSpace);
+  const openTeammate = useApp((s) => s.openTeammate);
+  const openSheet = useApp((s) => s.openSheet);
+  const activityAt = useApp((s) => s.sessionActivityAt);
   const run = useApp((s) => s.run);
   const [name, setName] = useState(space?.name ?? "");
   const [hex, setHex] = useState(space?.color ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const team = useRef<HTMLDivElement>(null);
   useEffect(() => { if (space) setHex(space.color); }, [space?.color]);
+  useEffect(() => { if (scrollToTeam) team.current?.scrollIntoView?.({ block: "start" }); }, [scrollToTeam, spaceId]);
   if (!space) return null;
 
   const commitName = () => { const n = name.trim(); if (n && n !== space.name) run(() => updateSpace({ id: space.id, name: n })); else setName(space.name); };
   const commitHex = (v: string) => { const h = v.trim().toLowerCase(); setHex(h); if (HEX.test(h) && h !== space.color) run(() => updateSpace({ id: space.id, color: h })); };
+  const now = Date.now();
+  const members = teammates ?? [];
 
   return (
-    <div className="space-general">
-      <div className="settings-group">
-        <label className="settings-row space-row">
-          <span className="settings-row-main"><span className="settings-row-name">Name</span></span>
-          <input className="search-field" aria-label="Space name" value={name} spellCheck={false} onChange={(e) => setName(e.target.value)} onBlur={commitName}
-            onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
-        </label>
-        <div className="settings-row space-row">
-          <span className="settings-row-main"><span className="settings-row-name">Icon</span></span>
-          <div className="space-row-control">
-            <IconPicker icon={space.icon} profileId={space.profileId} buttonClass="btn" onPick={(ic) => run(() => updateSpace({ id: space.id, icon: ic }))} />
-          </div>
+    <>
+      <header className="page-head sf-head sf-hero">
+        {/* off-ladder: the mockup's hero glyph is 24 in its 48 tile, a rung above the ladder's 20 */}
+        <span className="sf-tile" style={{ background: space.color }}><SpaceIcon icon={space.icon} size={24} /></span>
+        <div className="txt">
+          <h1>{space.name}</h1>
+          <div className="sf-lede"><span className="mono">{space.folderPath}</span>
+            <span className="sf-info" title="The folder this space opens in"><Icon name="info" size={14} /></span></div>
         </div>
-        <div className="settings-row space-row">
-          <span className="settings-row-main"><span className="settings-row-name">Color</span></span>
-          <div className="swatches" role="radiogroup" aria-label="Color">
+      </header>
+      <div className="sf-page space-general">
+      <div className="sf-sec"><span className="t">General</span></div>
+      <div className="sf-card group">
+        <label className="sf-row sf-set">
+          <div className="txt"><div className="lbl">Name</div></div>
+          <span className="sf-field sm name-field">
+            <input aria-label="Space name" value={name} spellCheck={false} onChange={(e) => setName(e.target.value)} onBlur={commitName}
+              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+          </span>
+        </label>
+        <div className="sf-row sf-set">
+          <div className="txt"><div className="lbl">Icon and colour</div></div>
+          <div className="sf-swatches" role="radiogroup" aria-label="Color">
             {SPACE_COLORS.map((c) => (
-              <button key={c} type="button" role="radio" aria-checked={space.color === c} aria-label={`Color ${c}`} className="swatch" data-selected={space.color === c || undefined}
+              <button key={c} type="button" role="radio" aria-checked={space.color === c} aria-label={`Color ${c}`} className={`sf-sw${space.color === c ? " on" : ""}`}
                 style={{ background: c }} onClick={() => commitHex(c)} />
             ))}
-            <input aria-label="Custom color" className="search-field hex" value={hex} onChange={(e) => commitHex(e.target.value)} placeholder="#rrggbb" spellCheck={false} />
           </div>
+          <span className="sf-field sm" style={{ width: 96 }}>
+            <input aria-label="Custom color" value={hex} onChange={(e) => commitHex(e.target.value)} placeholder="#rrggbb" spellCheck={false} />
+          </span>
+          <IconPicker icon={space.icon} profileId={space.profileId} buttonClass="sf-btn secondary icon" iconOnly onPick={(ic) => run(() => updateSpace({ id: space.id, icon: ic }))} />
         </div>
-        <label className="settings-row space-row">
-          <span className="settings-row-main"><span className="settings-row-name">Profile</span></span>
-          {/* The field is the search field's own painted shape; the select lies clear over it. */}
-          <span className="search-field space-select">
+        <label className="sf-row sf-set">
+          <div className="txt"><div className="lbl">Profile</div></div>
+          <span className="sf-btn secondary drop space-select">
+            {profiles.find((p) => p.id === space.profileId)?.name}
             <select aria-label="Profile" value={space.profileId} onChange={(e) => run(() => updateSpace({ id: space.id, profileId: e.target.value }))}>
               {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
-            <Icon name="chevronDown" size={14} />
+            <Icon className="sf-glyph" name="chevronDown" size={14} />
           </span>
         </label>
       </div>
-      <div className="settings-group">
-        <div className="settings-row space-row danger-zone">
+
+      <div className="sf-sec sf-anchor" ref={team}>
+        <span className="t">Team</span><span className="n">{members.length}</span>
+        <span className="end"><button type="button" className="sf-btn ghost sm" onClick={() => openSheet({ kind: "teammate", spaceId })}>
+          <Icon className="sf-glyph" name="userAdd" size={16} />Add teammate</button></span>
+      </div>
+      <div className="sf-card group">
+        <TeamAccessRow spaceId={spaceId} />
+        {members.map((t) => (
+          <button key={t.id} type="button" className="sf-row sf-set" aria-label={`Open ${t.name}`} onClick={() => run(() => openTeammate(t.id))}>
+            <TeammateMark teammate={t} />
+            <div className="txt"><div className="lbl"><b>{t.name}</b></div>{t.brief && <div className="cap">{t.brief}</div>}</div>
+            <span className="time">{movedAgo(t, now, activityAt)}</span>
+            <Icon className="go" name="chevronRight" size={16} />
+          </button>
+        ))}
+      </div>
+
+      <div className="sf-sec"><span className="t">Delete</span></div>
+      <div className="sf-card group">
+        <div className="sf-row sf-set danger-zone">
           {confirmDelete ? (
             <>
-              <span className="settings-row-main"><span className="settings-row-name">Delete “{space.name}” and its items?</span></span>
-              <button type="button" className="btn" onClick={() => setConfirmDelete(false)}>Cancel</button>
+              <div className="txt"><div className="lbl">Delete “{space.name}” and its items?</div></div>
+              <button type="button" className="sf-btn secondary" onClick={() => setConfirmDelete(false)}>Cancel</button>
               {/* No sheet to close (the page dies with the space): deleteSpace removes the space, its
                   items — this page included — and activates a neighbour. */}
-              <button type="button" className="btn danger" onClick={() => run(() => deleteSpace(space.id))}>Delete</button>
+              <button type="button" className="sf-btn danger" onClick={() => run(() => deleteSpace(space.id))}>Delete</button>
             </>
           ) : (
             <>
-              <span className="settings-row-main"><span className="settings-row-name">Delete this space</span></span>
-              <button type="button" className="btn danger" onClick={() => setConfirmDelete(true)}>Delete space…</button>
+              <div className="txt"><div className="lbl">Delete this space</div></div>
+              <button type="button" className="sf-btn secondary danger-text" onClick={() => setConfirmDelete(true)}>Delete space…</button>
             </>
           )}
         </div>
       </div>
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -669,15 +726,16 @@ export function SpacePage({ item }: PaneProps) {
         <PageScroll wide={tab === "tasks" || tab === "sessions"}>
           {/* A space's page is about one thing, the space, so its head is the space — its icon in its
               colour and its name — and the section it shows is the line under it (design.md). */}
-          <header className="page-head space-page-head">
-            <span className="space-page-icon" style={tint ? { color: tint, "--space-tint": tint } as CSSProperties : undefined} aria-hidden="true"><SpaceIcon icon={space.icon} size={20} /></span>
-            <div className="page-title">
-              <h1>{space.name}</h1>
-              <h2 className="space-page-section">{label}</h2>
-            </div>
-          </header>
-          {tab === "general" && <GeneralTab spaceId={spaceId} />}
-          {tab === "team" && <div className="settings-group"><TeamAccessRow spaceId={spaceId} /></div>}
+          {tab !== "general" && tab !== "team" && (
+            <header className="page-head space-page-head">
+              <span className="space-page-icon" style={tint ? { color: tint, "--space-tint": tint } as CSSProperties : undefined} aria-hidden="true"><SpaceIcon icon={space.icon} size={20} /></span>
+              <div className="page-title">
+                <h1>{space.name}</h1>
+                <h2 className="space-page-section">{label}</h2>
+              </div>
+            </header>
+          )}
+          {(tab === "general" || tab === "team") && <GeneralTab spaceId={spaceId} scrollToTeam={tab === "team"} />}
           {tab === "memory" && <MemoryTab spaceId={spaceId} />}
           {/* The same skill rows, opening the same viewer. It lives on the Library page, so this
               list names the skill and goes there rather than growing a second copy of it — a skill

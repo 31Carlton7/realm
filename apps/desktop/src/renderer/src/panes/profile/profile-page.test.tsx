@@ -478,8 +478,10 @@ describe("ProfilePage · General", () => {
 
   it("the last profile cannot be deleted, and the page says why rather than hiding the button", async () => {
     await mount({ profiles: [profile("p1", "Work")], spaces: [space("s1", "p1", "Versed")] });
-    expect(screen.getByRole("button", { name: "Delete profile…" })).toBeDisabled();
-    expect(screen.getByText("This is the only profile, so it can't be deleted. Make another profile first.")).toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "Delete profile…" });
+    expect(button).toBeDisabled();
+    // The reason sits on the row's info mark, as mockup 21 draws it.
+    expect(button.closest(".sf-row")!.querySelector(".sf-info")).toHaveAttribute("title", "This is the only profile, so it can't be deleted. Make another profile first.");
   });
 });
 
