@@ -1351,6 +1351,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The glass bar over a device's picture while its touch and keyboard connect (approved mockup 33).
       ".sim-hint-live",
     ]);
+    // The seek time over a video's own picture (32-video-pane): glass because the picture is behind it.
+    const overVideo = new Set([".video-scrub-hover"]);
     const wait = new Set([".composer-wait .delegation-wait", ".composer-wait .deferred-prompt-pill"]);
     const onboardingArt = new Set([
       ".onboarding-shell .onboarding",
@@ -1376,7 +1378,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     ];
     for (const sel of transcript) expect(bodiesFor(sel).join(" "), sel).toContain("backdrop-filter: var(--tx-blur)");
     const unscoped = filtering.filter((sel) =>
-      !overPicture(sel) && !whatsNewScrim(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
+      !overPicture(sel) && !overVideo.has(sel) && !whatsNewScrim(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
       !onboardingArt.has(sel) && !wait.has(sel) && !modelMenu.has(sel) && !transcript.includes(sel));
     expect([...new Set(unscoped)].sort()).toEqual([]);
     for (const sel of prompter) {

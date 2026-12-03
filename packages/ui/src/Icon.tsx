@@ -80,6 +80,7 @@ import {
   SourceCodeIcon, StarIcon, Target02Icon, Task01Icon, TestTube01Icon,
   ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserAdd01Icon, UserGroupIcon, UserIcon,
 } from "@hugeicons/core-free-icons-v4";
+import { GoBackward10SecIcon, GoForward10SecIcon } from "@hugeicons/core-free-icons-v4";
 import { PencilEdit01Icon } from "@hugeicons/core-free-icons-v4";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";
@@ -135,6 +136,7 @@ export const icons = {
   // The same glyph under the name a document is looking for. A plan card opening its full text is
   // not focusing a pane, and a call site should not have to borrow the pane system's word for it.
   expand: ArrowExpand01Icon,
+  back10: GoBackward10SecIcon, forward10: GoForward10SecIcon,
   play: PlayIcon, pause: PauseIcon, volumeOn: VolumeHighIcon, volumeOff: VolumeOffIcon,
   // The video player's loop, picture in picture and full screen; leaving full screen is the pane
   // focus's own inward mark, the gesture every window control draws for it.
