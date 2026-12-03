@@ -3,17 +3,20 @@
 /* The name, the tile beside it that is both the icon's preview and its picker, the swatches under. */
 .space-identity { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .space-identity-label { font-size: var(--t-small); color: var(--ink-2); }
-.space-identity-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.space-identity-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .space-identity-row > .ip-error { flex-basis: 100%; margin: 0; }
-.space-identity > .swatches { margin-top: 6px; }
+/* The space's colour, with a white glyph on it (S14). The picker's footer holds the swatches. */
+.space-identity .space-tile { background: currentColor; }
+.space-identity .space-tile > * { color: var(--on-accent); }
+.ip-footer { padding: 10px 12px 12px; border-top: var(--hairline-w) solid var(--line); }
 /* The GLYPH wears the space's colour, as the sidebar draws it; the tile under it is the quiet well
    the agent cards' marks sit in. A coloured tile would be decoration (design.md). */
-.space-tile { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
+.space-tile { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-md); corner-shape: var(--corner-md);
   background: var(--fill-2); color: var(--ink); transition: background-color var(--dur-hover) var(--ease-out); }
 .space-tile:hover { background: var(--fill-3); }
 .space-tile:is([data-pressed], :active:focus-visible) { background: var(--fill-3); }
 .space-tile[data-dropping] { background: var(--accent-tint); box-shadow: var(--shadow-selection-thin); }
-.space-name { flex: 1; min-width: 0; height: 36px; padding: 0 11px; border-radius: var(--r-md); corner-shape: var(--corner-md); border: var(--hairline-w) solid var(--line);
+.space-name { flex: 1; min-width: 0; height: 44px; padding: 0 11px; border-radius: var(--r-md); corner-shape: var(--corner-md); border: var(--hairline-w) solid var(--line);
   background: var(--fill-2); color: var(--ink); font: inherit; font-size: var(--t-body); outline: none; }
 .space-name::placeholder { color: var(--ink-3); }
 .space-name:focus { box-shadow: var(--ring-focus); }
@@ -21,11 +24,15 @@
    drag is over it — a dashed box at rest is an empty state asking to be filled, and this one is
    optional. Under it, where the space works without one. */
 .space-optional { margin-left: 4px; color: var(--ink-3); }
-.space-folder-control { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 34px; padding: 0 6px 0 0; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
+.space-folder-control { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 48px; padding: 0 8px 0 14px; background: var(--fill-1); border-radius: var(--r-md); corner-shape: var(--corner-md);
   outline: var(--hairline-w) dashed transparent; outline-offset: 2px; }
 .space-folder[data-dropping] .space-folder-control { outline-color: var(--accent); background: var(--accent-tint); }
 .space-folder-control > .icon-btn { flex: none; }
-.space-folder-note { font-size: var(--t-small); color: var(--ink-2); white-space: nowrap; }
+.space-folder-note { flex: 1; font-size: var(--t-small); color: var(--ink-2); white-space: nowrap; }
+.space-folder-choose { --btn-h: 26px; padding: 0 10px; font-size: var(--t-small); }
+.space-folder-chosen { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.space-folder-name { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.space-folder-chosen > .space-folder-path { flex: none; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-2); }
 /* A path keeps its END in view — the folder's own name is the part anybody reads — so it is cut from
    the left. The mark before it keeps the leading slash on the left under the right-to-left flow.
    It also has no width of its own to ask for (`contain: inline-size`): one unbroken line of unbounded
@@ -38,6 +45,11 @@
 .space-folder-made { flex: 1; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-2); }
 /* ── New space (NewSpaceSheet.tsx): the identity, then one card of the rest in Settings' grammar ── */
 .new-space { gap: 16px; }
+/* The title joins the confirmation step (S13's pattern, without its component): the sheet is one. */
+.sheet:has(.new-space) .sheet-head { padding: 20px 20px 4px; }
+.sheet:has(.new-space) .sheet-head h3 { font-size: var(--t-title-s); line-height: var(--t-title-s-line); letter-spacing: var(--t-tracking-title); }
+.sheet:has(.new-space) .sheet-body { padding: 8px 20px 20px; }
+.new-space-info { display: inline-grid; place-items: center; color: var(--ink-3); }
 /* Each row is its label and its control on one line; whatever the row has to add runs under both. */
 .settings-row.new-space-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 12px; }
 .new-space-row > .space-folder-control, .new-space-row > select, .new-space-row > .new-space-memory-add { justify-self: end; }
@@ -64,7 +76,15 @@
 .new-space-fields:disabled button:disabled { opacity: 1; }
 /* Create, with what it will do beside it — first run's foot, at the sheet's size — or, when it
    failed, what went wrong, in the same place. */
-.new-space-foot { display: flex; align-items: center; gap: 8px; }
+.new-space-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.new-space-cancel { --fill: transparent; color: var(--ink-2); box-shadow: none; }
+.new-space-cancel:hover:not(:disabled) { --fill: var(--fill-2); color: var(--ink); }
+/* More options: closed until asked; the chevron turns down as it opens. */
+.new-space-more { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; margin-left: -4px; border-radius: var(--r-sm); font-size: var(--t-small); color: var(--ink-2); }
+.new-space-more:hover { color: var(--ink); }
+.new-space-more > svg { transition: transform var(--dur-fast) var(--ease-out); }
+.new-space-more[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.new-space-memory-name { display: inline-flex; align-items: center; gap: 6px; }
 .new-space-summary[data-tone="danger"] { color: var(--red); }
 .new-space-summary { flex: 1; min-width: 0; margin: 0 8px 0 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: pretty; }
 /* Start, with what it will do beside it. */

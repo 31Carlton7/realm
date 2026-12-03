@@ -23,10 +23,12 @@ async function open(opts: { checkpoints?: ReturnType<typeof checkpoint>[]; previ
   return { api, store, ...r };
 }
 
+const body = () => document.querySelector(".confirm-body") as HTMLElement;
+
 describe("restoreSentence", () => {
   it("names the exact counts, singular and plural", () => {
-    expect(restoreSentence(preview("c", "e", { filesChanged: 1 }))).toBe("This rewrites 1 file to match the checkpoint.");
-    expect(restoreSentence(preview("c", "e", { filesChanged: 4, commitsRolledBack: 2 }))).toBe("This rewrites 4 files and 2 commits to match the checkpoint.");
+    expect(restoreSentence(preview("c", "e", { filesChanged: 1 }))).toBe("Rewrites 1 file. Your current work is saved first, so you can undo.");
+    expect(restoreSentence(preview("c", "e", { filesChanged: 4, commitsRolledBack: 2 }))).toBe("Rewrites 4 files and 2 commits. Your current work is saved first, so you can undo.");
     expect(restoreSentence(preview("c", "e"))).toMatch(/already matches the checkpoint/);
   });
 });
@@ -55,9 +57,10 @@ describe("CheckpointsSheet", () => {
   it("names what restoring would cost before asking, and says it is undoable", async () => {
     await open({ previews: { cp1: preview("cp1", "env1", { path: PATH, label: "Add the login form", filesChanged: 3, commitsRolledBack: 1 }) } });
     fireEvent.click(screen.getByRole("button", { name: "Restore" }));
-    await waitFor(() => expect(screen.getByText("This rewrites 3 files and 1 commit to match the checkpoint.")).toBeInTheDocument());
-    expect(screen.getByText(/captured first, and appears above as an undo point/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Restore and overwrite" })).toBeEnabled();
+    await waitFor(() => expect(body()).toHaveTextContent("Rewrites 3 files and 1 commit. Your current work is saved first, so you can undo."));
+    expect(body().querySelectorAll("b")).toHaveLength(2);
+    expect(screen.getByText("Add the login form")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Restore" })).toBeEnabled();
   });
 
   /** The honesty requirement, in the case where a rewind is NOT on offer — a non-Claude session, a
@@ -66,7 +69,7 @@ describe("CheckpointsSheet", () => {
   it("says plainly that the agent keeps its memory of those turns", async () => {
     await open({ previews: { cp1: preview("cp1", "env1", { filesChanged: 2 }) } });
     fireEvent.click(screen.getByRole("button", { name: "Restore" }));
-    await waitFor(() => expect(screen.getByText(/Files only — the agent keeps its memory/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText("Only files change. The agent still remembers these turns.")).toBeInTheDocument());
   });
 
   /** The other half, which the old copy denied was possible at all. THE MUTANT: render the negative
@@ -75,8 +78,8 @@ describe("CheckpointsSheet", () => {
   it("says the conversation rewinds too when this checkpoint can carry it", async () => {
     await open({ previews: { cp1: preview("cp1", "env1", { filesChanged: 2, rewindsConversation: true }) } });
     fireEvent.click(screen.getByRole("button", { name: "Restore" }));
-    await waitFor(() => expect(screen.getByText(/The conversation rewinds too/)).toBeInTheDocument());
-    expect(screen.queryByText(/Files only/)).toBeNull();
+    await waitFor(() => expect(screen.getByLabelText(/The conversation rewinds too/)).toBeInTheDocument());
+    expect(screen.queryByLabelText(/Only files change/)).toBeNull();
   });
 
   it("says the branch will not move, and why, when it cannot", async () => {
@@ -92,10 +95,10 @@ describe("CheckpointsSheet", () => {
   it("re-reads the preview at the moment of confirming and sends those numbers", async () => {
     const { api } = await open({ previews: { cp1: preview("cp1", "env1", { path: PATH, filesChanged: 2, commitsRolledBack: 1 }) } });
     fireEvent.click(screen.getByRole("button", { name: "Restore" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Restore and overwrite" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Restore" })).toBeInTheDocument());
     const before = api.calls.filter((c) => c.startsWith("previewCheckpoint:")).length;
 
-    fireEvent.click(screen.getByRole("button", { name: "Restore and overwrite" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
     await waitFor(() => expect(api.calls).toContain("restoreCheckpoint:cp1|2,1"));
     expect(api.calls.filter((c) => c.startsWith("previewCheckpoint:")).length).toBe(before + 1);
     expect(api.calls.lastIndexOf("previewCheckpoint:cp1")).toBeLessThan(api.calls.indexOf("restoreCheckpoint:cp1|2,1"));
@@ -104,17 +107,17 @@ describe("CheckpointsSheet", () => {
   it("restores NOTHING when the checkout moved while the confirm was open, and shows the new numbers", async () => {
     const { api } = await open({ previews: { cp1: preview("cp1", "env1", { path: PATH, filesChanged: 2, commitsRolledBack: 0 }) } });
     fireEvent.click(screen.getByRole("button", { name: "Restore" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Restore and overwrite" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Restore" })).toBeInTheDocument());
 
     // The agent wrote another file since the confirm opened. "Yes" now means something else.
     api.data.checkpointPreview.cp1 = preview("cp1", "env1", { path: PATH, filesChanged: 5, commitsRolledBack: 0 });
-    fireEvent.click(screen.getByRole("button", { name: "Restore and overwrite" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
     await waitFor(() => expect(screen.getByText(/The checkout changed while this was open/)).toBeInTheDocument());
     expect(api.calls.some((c) => c.startsWith("restoreCheckpoint:"))).toBe(false);
-    expect(screen.getByText("This rewrites 5 files to match the checkpoint.")).toBeInTheDocument();
+    expect(body()).toHaveTextContent("Rewrites 5 files.");
 
     // Confirming again — now against numbers the user has actually seen — goes through.
-    fireEvent.click(screen.getByRole("button", { name: "Restore and overwrite" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
     await waitFor(() => expect(api.calls).toContain("restoreCheckpoint:cp1|5,0"));
   });
 
@@ -128,8 +131,8 @@ describe("CheckpointsSheet", () => {
   it("reports what happened and leaves the new undo point in the list", async () => {
     const { store } = await open({ previews: { cp1: preview("cp1", "env1", { path: PATH, filesChanged: 2 }) } });
     fireEvent.click(screen.getByRole("button", { name: "Restore" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Restore and overwrite" })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "Restore and overwrite" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Restore" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
     await waitFor(() => expect(screen.getByText(/Restored 2 files/)).toBeInTheDocument());
     expect(store.getState().checkpoints.env1?.[0]?.kind).toBe("pre-restore");
     expect(screen.getByText("Undo point")).toBeInTheDocument();
