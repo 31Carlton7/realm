@@ -43,6 +43,9 @@
    on a dark scrim on both faces. */
 :root { --shadow-video-knob: 0 1px 3px oklch(from var(--scrim) l c h / .4); }
 .video-player { outline: none; }
+/* The pane's player is the mockup's .video: a squircle on black, a hairline round it on the light face (32-video-pane). */
+.video-player[data-variant="pane"] { color: var(--on-media); background: #000; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+:root[data-mode="light"] .video-player[data-variant="pane"] { box-shadow: var(--shadow-hairline); }
 .video-player:focus-visible { box-shadow: var(--shadow-hairline), var(--ring-focus); }
 .video-controls {
   position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 2px;
@@ -67,11 +70,12 @@
   transition: background-color var(--dur-hover) var(--ease-out);
 }
 .video-btn:hover { background: oklch(from var(--on-media) l c h / .18); transition: none; }
-.video-btn[aria-pressed="true"] { background: oklch(from var(--on-media) l c h / .18); }
+.video-btn[aria-pressed="true"] { background: oklch(from var(--on-media) l c h / .18); box-shadow: var(--shadow-control); }
 /* Play and pause are filled, never stroked: the free Hugeicons set has no solid variants, so the glyph
    fills its own outline with its colour, which keeps the rounded joins (32-video-pane). */
 .video-pp svg path, .media-play svg path { fill: currentColor; }
 .video-btn:focus-visible { outline: var(--outline-focus); outline-offset: 0; }
+.video-rate { padding: 0 8px; }
 .video-time { flex: none; margin-left: 6px; font-size: var(--t-small); line-height: var(--t-small-line); font-variant-numeric: tabular-nums; color: var(--on-media); white-space: nowrap; }
 .video-time-total { color: oklch(from var(--on-media) l c h / .62); }
 .video-copy-note { flex: none; margin-left: 6px; font-size: var(--t-micro); opacity: .8; white-space: nowrap; }
@@ -87,12 +91,11 @@
 .video-scrub[aria-disabled] { cursor: default; }
 .video-scrub-track { position: relative; flex: 1 1 auto; height: 4px; border-radius: var(--r-pill); corner-shape: round; background: oklch(from var(--on-media) l c h / .24);
   transition: height var(--dur-hover) var(--ease-out); }
-.video-scrub:hover .video-scrub-track, .video-scrub:focus-visible .video-scrub-track { height: 6px; }
 .video-scrub-buffered { position: absolute; top: 0; bottom: 0; border-radius: var(--r-pill); corner-shape: round; background: oklch(from var(--on-media) l c h / .34); }
 .video-scrub-played { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--r-pill); corner-shape: round; background: var(--on-media); }
 .video-scrub-thumb { position: absolute; top: 50%; width: 12px; height: 12px; translate: -50% -50%; border-radius: var(--r-pill); corner-shape: round; background: var(--on-media); box-shadow: var(--shadow-video-knob);
-  opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
-.video-scrub:hover .video-scrub-thumb, .video-scrub:focus-visible .video-scrub-thumb { opacity: 1; }
+  opacity: 1; }
+.video-scrub-hoverline { position: absolute; top: 4px; width: 2px; height: 8px; border-radius: var(--r-pill); background: oklch(from var(--on-media) l c h / .7); pointer-events: none; }
 .video-scrub-hover { position: absolute; bottom: 20px; translate: -50% 0; min-width: 44px; height: 20px; display: grid; place-items: center; border-radius: var(--r-xs); corner-shape: var(--corner-sm);
   color: var(--on-media); background: oklch(from var(--scrim) l c h / .6); backdrop-filter: blur(12px); font-size: var(--t-micro); line-height: var(--t-micro-line); font-weight: var(--t-weight-medium); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 /* A narrow frame keeps play, mute, the time and full screen; speed, loop, picture in picture and the

@@ -287,15 +287,15 @@ export function VideoPlayer({ file, variant = "inline", autoFocus = false, onExp
           {/* §6 icon swap: one control whose glyph turns over, so both stay in the DOM and cross-fade. */}
           <button type="button" className="video-btn video-pp" aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause (k)" : "Play (k)"} onClick={toggle}>
             <span className="icon-swap" data-on={playing || undefined}>
-              <Icon name="play" size={14} className="swap-off" />
-              <Icon name="pause" size={14} className="swap-on" />
+              <Icon name="play" size={16} className="swap-off" />
+              <Icon name="pause" size={16} className="swap-on" />
             </span>
           </button>
           <button type="button" className="video-btn" aria-label="Back 10 seconds" title="Back 10 s (j)" onClick={() => act({ kind: "seekBy", seconds: -10 })}>
-            <Icon name="back10" size={14} />
+            <Icon name="back10" size={16} />
           </button>
           <button type="button" className="video-btn" aria-label="Forward 10 seconds" title="Forward 10 s (l)" onClick={() => act({ kind: "seekBy", seconds: 10 })}>
-            <Icon name="forward10" size={14} />
+            <Icon name="forward10" size={16} />
           </button>
           <span className="video-time" aria-live="off">
             {formatTime(time)}<span className="video-time-total"> / {formatTime(duration)}</span>
@@ -307,13 +307,13 @@ export function VideoPlayer({ file, variant = "inline", autoFocus = false, onExp
             {rate}×
           </button>
           <button type="button" className="video-btn video-loop" aria-label="Loop" aria-pressed={loop} title="Loop" onClick={() => setLoop((l) => !l)}>
-            <Icon name="loop" size={14} />
+            <Icon name="loop" size={16} />
           </button>
           <button type="button" className="video-btn" aria-label={sound.muted ? "Unmute" : "Mute"} aria-pressed={sound.muted}
             title={sound.muted ? "Unmute (m)" : "Mute (m)"} onClick={() => setSound((s) => ({ ...s, muted: !s.muted }))}>
             <span className="icon-swap" data-on={sound.muted || undefined}>
-              <Icon name="volumeOn" size={14} className="swap-off" />
-              <Icon name="volumeOff" size={14} className="swap-on" />
+              <Icon name="volumeOn" size={16} className="swap-off" />
+              <Icon name="volumeOff" size={16} className="swap-on" />
             </span>
           </button>
           <input className="video-volume" type="range" min={0} max={1} step={0.05} aria-label="Volume"
@@ -322,16 +322,16 @@ export function VideoPlayer({ file, variant = "inline", autoFocus = false, onExp
             onChange={(e) => { const v = Number(e.currentTarget.value); setSound({ volume: v, muted: v === 0 }); }} />
           {pipOffered && (
             <button type="button" className="video-btn video-pip" aria-label="Picture in picture" aria-pressed={pip} title="Picture in picture" onClick={togglePip}>
-              <Icon name={pip ? "pipExit" : "pip"} size={14} />
+              <Icon name={pip ? "pipExit" : "pip"} size={16} />
             </button>
           )}
           {onExpand && (
             <button type="button" className="video-btn" aria-label="Open larger" title="Open larger" onClick={onExpand}>
-              <Icon name="expand" size={14} />
+              <Icon name="expand" size={16} />
             </button>
           )}
           <button type="button" className="video-btn" aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen (f)" : "Full screen (f)"} onClick={toggleFull}>
-            <Icon name={full ? "exitFullscreen" : "fullscreen"} size={14} />
+            <Icon name={full ? "exitFullscreen" : "fullscreen"} size={16} />
           </button>
         </div>
       </div>
@@ -392,7 +392,12 @@ function Scrubber({ time, duration, spans, onSeek }: {
         <span className="video-scrub-played" style={{ width: `${played * 100}%` }} />
         <span className="video-scrub-thumb" style={{ left: `${played * 100}%` }} />
       </div>
-      {hover && <span className="video-scrub-hover" style={{ left: hover.x }} aria-hidden="true">{formatTime(hover.t)}</span>}
+      {hover && (
+        <>
+          <span className="video-scrub-hoverline" style={{ left: hover.x }} aria-hidden="true" />
+          <span className="video-scrub-hover" style={{ left: hover.x }} aria-hidden="true">{formatTime(hover.t)}</span>
+        </>
+      )}
     </div>
   );
 }
