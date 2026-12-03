@@ -1011,9 +1011,11 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               const footerSummary = key === footerKey
                 ? transcript.summary?.text.trim() || (!transcript.earlier && summaryText(transcript.blocks, brief?.text)) || edited?.asked
                 : null;
+              /* Files the reply already drew as cards are not gathered a second time. */
               const made = transcript.deliverables?.[b.ts];
+              const gather = made && !made.files.every((f) => f.named);
               return <Fragment key={key}>
-                {made && checkout && <MadeInTurn deliverables={made} space={space} onOpen={(p) => checkout.onOpen(p, null)} />}
+                {gather && checkout && <MadeInTurn deliverables={made} space={space} onOpen={(p) => checkout.onOpen(p, null)} />}
                 {edited && turnEditing && <EditSummary edits={edited} enter={isEntering(editKey(key))}
                   undo={undoOffer(edited, edits!.turns, turnEditing.checkpoints, turnEditing.sessionId)}
                   onOpen={(p) => checkout?.onOpen(p, null)}

@@ -1,5 +1,6 @@
 import { Icon } from "@realm/ui";
 import { Spinner } from "../Spinner";
+import { useThumbnail } from "../use-thumbnail";
 import { cardKindOf, CARD_GLYPH, kindLabel, opensIn, sizeLabel, splitName, type CardKind } from "./file-card-model";
 
 /** What a space looks like on a card's meta line (and the turn row's head). */
@@ -23,11 +24,13 @@ export function DeliverableCard({ path, size, state = "ready", open = false, inR
   const k = kind ?? cardKindOf(path);
   const [stem, ext] = splitName(name);
   const unavailable = state !== "ready";
+  const picked = useThumbnail(!unavailable && !poster && (k === "vid" || k === "img") ? path : null, "tile");
   const meta = size === undefined || unavailable ? kindLabel(path, k) : `${kindLabel(path, k)} · ${sizeLabel(size)}`;
   const mark = state === "writing" ? <Spinner size={16} />
     : <Icon name={state === "missing" ? "unlink" : CARD_GLYPH[k]} size={20} />;
-  const picture = poster && !unavailable
-    ? <span className="ft thumb" style={{ backgroundImage: `url(${poster})` }} aria-hidden="true" />
+  const shown = poster ?? picked;
+  const picture = shown && !unavailable
+    ? <span className="ft thumb" style={{ backgroundImage: `url(${shown})` }} aria-hidden="true" />
     : <span className="ft" data-kind={k} aria-hidden="true">{mark}</span>;
   const contents = <>
     {picture}
