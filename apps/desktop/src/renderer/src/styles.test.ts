@@ -432,7 +432,7 @@ describe("§6 motion table", () => {
   });
 
   it("uses the mockup's report padding and reading size in the viewer", () => {
-    const card = bodiesFor(".subagent-view .subagent-view-result[data-viewer]").join(" ");
+    const card = bodiesFor(":root .subagent-view .subagent-view-result[data-viewer]").join(" ");
     expect(card).toContain("margin: 12px 0 16px; padding: 4px 0 6px");
     const body = bodiesFor(".subagent-view [data-viewer] .subagent-view-report-body").join(" ");
     expect(body).toContain("padding: 0 14px 6px");
@@ -1366,7 +1366,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     );
     const transcript = [
       ":root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary)",
-      ".subagent-view .subagent-view-result[data-viewer]",
+      ":root .subagent-view .subagent-view-result[data-viewer]",
       ".subagent-view .tool-body",
     ];
     for (const sel of transcript) expect(bodiesFor(sel).join(" "), sel).toContain("backdrop-filter: var(--tx-blur)");

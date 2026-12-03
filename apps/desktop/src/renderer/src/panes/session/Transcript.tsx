@@ -971,6 +971,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             // A turn the user stopped says so, on the same quiet line and in the same place. It does
             // not get the run's playful past tense: "Simmered for 4s" reads as a job that finished.
             case "run": {
+              if (subagentLedger && !b.failed && !b.stopped) return null;
               /* What the turn changed, just above the line that closes it — the "Edited N files" card,
                  Codex's. Only on a turn that changed something, and only where a transcript can act
                  on one. */
@@ -1105,7 +1106,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         {agentsBeside && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
           <DelegationWaitInline key={group.id} group={group} />
         ))}
-        {!footerKey && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
+        {!subagentLedger && !footerKey && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
         {afterMessages}
         </TeammateCallsContext.Provider>
         </ToolWaiting.Provider>

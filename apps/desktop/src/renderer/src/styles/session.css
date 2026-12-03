@@ -913,9 +913,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 /* A report opened as its own session keeps the session transcript's card. */
 .subagent-view-result { flex: none; max-height: 60%; display: flex; flex-direction: column; margin: 0 12px 10px; padding: 12px 6px 12px 16px;
   border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--fill-1); box-shadow: var(--card-lift); }
-/* The same card in place of a sub-agent's last message, opened as a session: as tall as the report,
-   since the transcript is what scrolls, with the message itself — its words and its actions — as the
-   body, set the gap under the head the viewer's report is. */
+/* The report in its own session takes the height of its message, which scrolls with the transcript. */
 .msg-report { max-height: none; margin: 0; padding-right: 16px; }
 .msg-report .msg-assistant-row { padding-top: 12px; }
 .subagent-view-result-head { flex: none; margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
@@ -937,7 +935,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-view-result-clip { display: flex; flex-direction: column; }
 .subagent-view-prose { font-size: var(--t-small); color: var(--ink-2); }
 .subagent-view-result .subagent-view-prose { font-size: var(--t-body); color: var(--ink); }
-.subagent-view .subagent-view-result[data-viewer] { position: relative; max-height: none; margin: 12px 0 16px; padding: 4px 0 6px;
+:root .subagent-view .subagent-view-result[data-viewer] { position: relative; max-height: none; margin: 12px 0 16px; padding: 4px 0 6px;
   background: var(--tx-face); backdrop-filter: var(--tx-blur); box-shadow: var(--tx-edge);
   border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
 .subagent-view-result-bar { flex: none; }
@@ -967,7 +965,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-view-brief { padding: 14px 16px 18px; border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   background: var(--fill-1); box-shadow: var(--card-lift); }
 .subagent-view-brief > .subagent-view-section { margin-bottom: 14px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
-.subagent-view .subagent-view-brief { padding: 12px 14px 12px; background: var(--fill-1); box-shadow: none;
+:root[data-squircle] .subagent-view .subagent-view-brief, .subagent-view .subagent-view-brief { padding: 12px 14px 12px; background: var(--fill-1); box-shadow: none;
   border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .subagent-view-brief-head { display: flex; align-items: center; gap: 6px; margin: 0;
   font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
@@ -1007,7 +1005,7 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .subagent-view-body { flex: 1; position: relative; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 .subagent-view .transcript, .subagent-view-log { flex: 1; position: relative; overflow-y: auto; padding: 18px 28px 0; }
 .subagent-view .transcript-col { display: block; width: auto; max-width: none; margin: 0; }
-.subagent-view :is(.subagent-view-steps, .transcript-col > .tool-group:first-of-type) { margin-top: 12px; }
+.subagent-view :is(.subagent-view-steps, .subagent-view-brief + :is(.tool-group, .tool-card)) { margin-top: 12px; }
 .subagent-view .transcript-col > :is(.tool-group, .tool-card) { margin-left: -8px; }
 .subagent-view .transcript-col > :is(.tool-group, .tool-card) + :is(.tool-group, .tool-card) { margin-top: 2px; }
 .subagent-view .tool-group-row { width: 100%; max-width: none; margin-left: 0; }
@@ -1022,7 +1020,7 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .subagent-view .tool-object { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
 .subagent-view .tool-chevron { margin-left: 0; color: var(--ink-3); transition: rotate var(--dur-pop) var(--spring-smooth); }
 .subagent-view [aria-expanded=true] > .tool-chevron { transform: none; rotate: 90deg; }
-.subagent-view .tool-body { margin: -2px 0 8px 20px; padding: 0; gap: 0; overflow: hidden;
+.subagent-view .tool-body { position: relative; margin: -2px 0 8px 20px; padding: 0; gap: 0; overflow: hidden;
   border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--fill-1);
   backdrop-filter: var(--tx-blur); box-shadow: none; }
 .tool-command-input { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 14px;
@@ -1038,6 +1036,8 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .tool-command-foot { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px;
   font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); box-shadow: var(--tx-top-rule); }
 .tool-command-input, .tool-command-output { letter-spacing: normal; }
+.tool-command-foot + .tool-raw:not(:has([aria-expanded=true])) { position: absolute; right: 8px; bottom: 3px; opacity: 0; }
+.tool-body:is(:hover, :focus-within) .tool-command-foot + .tool-raw { opacity: 1; }
 .subagent-view .subagent-view-prose code { font-size: var(--t-meta); line-height: 1; font-weight: var(--t-weight-medium);
   padding: 2px 5px; border-radius: var(--r-xs); background: var(--tx-code); box-shadow: var(--tx-code-edge); }
 .subagent-view-return { display: flex; align-items: center; gap: 6px; height: 24px; margin-top: -4px;
@@ -2121,10 +2121,11 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   font: 500 calc(12.5px * var(--code-text-scale, 1))/var(--t-body-line) var(--font-mono); padding: 1px 6px; margin: 0 1px; color: var(--ink);
   background: var(--tx-code); box-shadow: var(--tx-code-edge); border-radius: var(--r-xs);
 }
-:root .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p code:not(.md-file, .md-path) {
+:root .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p :is(code, .md-file) {
   font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-mono); line-height: 1; padding: 3px 6px; margin: 0; border-radius: var(--r-xs);
-  background: var(--fill-2); box-shadow: none;
+  background: var(--fill-2); box-shadow: none; color: var(--ink);
 }
+.session-pane .transcript-wrap[data-delegation-review] .msg-assistant p .md-file-mark { display: none; }
 :root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary) {
   position: relative; margin: 16px 0;
   background: var(--tx-face); backdrop-filter: var(--tx-blur);
@@ -2215,7 +2216,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 
 .session-pane .tool-group-work :is(.tool-stat-add, .tool-stat-del),
 .session-pane .transcript-col .msg-assistant p code:not(.md-file, .md-path),
-:root .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p code:not(.md-file, .md-path),
+:root .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p :is(code, .md-file),
 .session-pane .transcript-col .md-code pre,
 .session-pane .transcript-col .md-table .md-file,
 .session-pane .edit-file,

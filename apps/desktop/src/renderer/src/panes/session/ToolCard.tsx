@@ -459,8 +459,10 @@ export function ToolGroup({ steps, sessionStatus, subagent = false, endsTurn = f
   const workedFor = useWorkedFor(working, blocks[0]!.ts, summary.durationMs);
   const workRef = useWorkFit(working && summary.liveStep ? summary.liveStep : formatToolRun(summary));
   const viewer = useContext(SubagentToolLedger);
-  const observed = [summary.reads > 0 && `Read ${summary.reads} ${summary.reads === 1 ? "file" : "files"}`,
-    summary.searches > 0 && `${summary.reads > 0 ? "searched" : "Searched"} ${summary.searches} ${summary.searches === 1 ? "time" : "times"}`].filter(Boolean).join(", ");
+  const reads = summary.reads > 0 && summary.files > 0 && summary.edits === 0 ? `Read ${summary.files} ${summary.files === 1 ? "file" : "files"}` : work.reads;
+  const searches = summary.searches > 0
+    ? `${reads ? "searched" : "Searched"} ${summary.searches} ${summary.searches === 1 ? "time" : "times"}` : null;
+  const observed = [reads, searches].filter(Boolean).join(", ");
   return (
     <div className="tool-group" data-subagent={subagent || undefined} data-open={open || undefined} data-working={working || undefined}>
       <button className="tool-group-row" aria-expanded={open} aria-label={`${blocks.length} ${subagent ? "sub-agent " : ""}tool calls`}

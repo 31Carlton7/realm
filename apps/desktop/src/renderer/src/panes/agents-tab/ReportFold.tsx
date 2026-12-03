@@ -4,8 +4,8 @@ import { useApp } from "../../state/store";
 import { longReport } from "./subagent-state";
 
 /**
- * What a sub-agent came back with, as a card whose head folds it: pinned under the head of its viewer
- * in the Agents tab, and in place of the last message of its own transcript, opened as a session.
+ * What a sub-agent came back with, after the work in its viewer or in place of the last message
+ * of its own transcript when opened as a session.
  *
  * Its head is a disclosure, because a person reading the log under it, or the transcript above it,
  * may want the room back. A short report starts open — it has nothing to hide — and a long one starts

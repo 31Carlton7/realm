@@ -230,7 +230,7 @@ describe("the lead's own harness sub-agents", () => {
     const engine = await card(/^Teams rule engine, inside Claude\b.*\. Working, 1m \d+s\. Open it$/);
     expect(engine.closest("li")).toHaveAttribute("data-state", "working");
     expect(await card(/^Realmite runner game, inside Claude\b.*\. Done, 20s\. Open it$/)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /^Sub-agents/ })).toHaveTextContent("2 working · 2 done");
+    expect(screen.getByRole("heading", { name: /^Sub-agents/ })).toHaveTextContent("2 running · 2 done");
   });
 
   it("are listed with no delegated children at all, instead of the empty state", async () => {
@@ -471,7 +471,7 @@ describe("the orchestrator", () => {
     await card(/^Dark-mode toggle\./);
     const order = [...document.querySelectorAll(".subagents-list > li.subagent .subagent-task")].map((n) => n.textContent);
     expect(order).toEqual(["Dark-mode toggle", "Write the tests", "Write the migration"]);
-    expect(screen.getByRole("heading", { name: /Sub-agents/ })).toHaveTextContent("1 needs you · 1 working · 1 done");
+    expect(screen.getByRole("heading", { name: /Sub-agents/ })).toHaveTextContent("1 needs you · 1 running · 1 done");
   });
 
   it("Stop interrupts the child, and is not offered once it has ended", async () => {

@@ -126,7 +126,8 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
         {tabs.map((t, i) => {
           const active = t.id === activeId;
           const peek = t.id === peekId;
-          const title = t.kind === "terminal" ? terminalTitle(t.title, programOf(t.refId)) : t.title;
+          const title = t.kind === "terminal" ? terminalTitle(t.title, programOf(t.refId))
+            : t.kind === "agents" && t.title === "Agents" ? "Sub-agents" : t.title;
           const owner = owners?.[t.id];
           // The run's first tab after another session's: the hairline between them.
           const runStart = !!owners && i > 0 && owners[tabs[i - 1]!.id] !== owner;
