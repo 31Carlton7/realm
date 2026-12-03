@@ -106,7 +106,7 @@ describe("SessionPane", () => {
     fireEvent.click(tool);
     // Plan 24 W1: a Bash card's input is DRAWN as the command it will run, not dumped as its JSON.
     const card = tool.closest(".tool-card") as HTMLElement;
-    expect(card.querySelector(".tool-command-input code")).toHaveTextContent("ls -la");
+    expect(card.querySelector(".cmd-line code")).toHaveTextContent("ls -la");
     expect(screen.getAllByText(/"command": "ls -la"/).length).toBeGreaterThanOrEqual(1); // the permission card still shows the raw details
     // No result yet, and the agent is blocked on THIS call's permission: the row says so rather than
     // spinning like work in progress, and the decision stays in the card at the foot.

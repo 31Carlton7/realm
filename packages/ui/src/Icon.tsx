@@ -72,7 +72,7 @@ import {
   CursorInWindowIcon,
 } from "#hugeicons";
 import {
-  Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowExpand01Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
+  Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowUpDownIcon, ArrowExpand01Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
   Cancel01Icon, ChatGptIcon, ClaudeIcon, ComputerTerminal01Icon, Copy01Icon, CursorMagicSelection02Icon, DashboardSpeed01Icon, Database01Icon,
   Delete02Icon, Download01Icon, FileCodeIcon, SquareRoundCornerIcon, Folder01Icon, GitForkIcon, Home09Icon,
   InformationCircleIcon, Layers01Icon, LayoutTwoColumnIcon, LayoutTwoRowIcon, ListViewIcon, Mic01Icon,
@@ -82,6 +82,7 @@ import {
   // Settings ▸ Memory's note and closed folder, the 4.x drawings the mockup uses.
   Note02Icon, Folder02Icon,
 } from "@hugeicons/core-free-icons-v4";
+import { GoBackward10SecIcon, GoForward10SecIcon } from "@hugeicons/core-free-icons-v4";
 import { PencilEdit01Icon } from "@hugeicons/core-free-icons-v4";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";
@@ -137,6 +138,7 @@ export const icons = {
   // The same glyph under the name a document is looking for. A plan card opening its full text is
   // not focusing a pane, and a call site should not have to borrow the pane system's word for it.
   expand: ArrowExpand01Icon,
+  back10: GoBackward10SecIcon, forward10: GoForward10SecIcon,
   play: PlayIcon, pause: PauseIcon, volumeOn: VolumeHighIcon, volumeOff: VolumeOffIcon,
   // The video player's loop, picture in picture and full screen; leaving full screen is the pane
   // focus's own inward mark, the gesture every window control draws for it.
@@ -280,7 +282,7 @@ export const icons = {
   listView: ListViewIcon,
   settingsUsage: DashboardSpeed01Icon, settingsRam: RamMemoryIcon, settingsStorage: Database01Icon,
   settingsImport: Download01Icon, settingsArchived: ArchiveIcon,
-  chatGpt: ChatGptIcon, claudeStroke: ClaudeIcon, toolLayers: Layers01Icon, delegationSecurity: ShieldCheckIcon, alertCircle: AlertCircleIcon, transcriptFileCode: FileCodeIcon,
+  arrowUpDown: ArrowUpDownIcon, chatGpt: ChatGptIcon, claudeStroke: ClaudeIcon, toolLayers: Layers01Icon, delegationSecurity: ShieldCheckIcon, alertCircle: AlertCircleIcon, transcriptFileCode: FileCodeIcon,
 } as const;
 /** Hugeicons names plus the vendored provider marks — one namespace, so callers (and `AGENT_META`)
  *  never have to know which pack a glyph came from. */
