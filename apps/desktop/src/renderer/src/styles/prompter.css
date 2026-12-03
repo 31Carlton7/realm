@@ -15,8 +15,7 @@
   --composer-dock-inset: 10px;
   --composer-foot-height: 24px;
   --composer-surface: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent);
-  --composer-shadow: var(--shadow-raised);
-  --composer-chip-fill: var(--fill-2);
+  --composer-blur: blur(24px) saturate(1.4);
   --composer-radius: calc(var(--r-xl) * 1.6);
   --composer-tile-radius: calc(var(--r-sm) * 1.6);
   --composer-corner: superellipse(1.78);
@@ -27,9 +26,6 @@
   margin-block-end: max(var(--composer-dock-inset), env(safe-area-inset-bottom));
   transition: transform var(--dur-wallpaper) var(--spring-smooth);
 }
-:root[data-mode="light"]:is([data-theme="realm"], [data-theme="codex"]) .composer-dock[data-layout="lifted"] {
-  --composer-chip-fill: color-mix(in srgb, var(--ink) 6.5%, transparent);
-}
 :root:not([data-glass], [data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] {
   --composer-surface: var(--prompter-fill);
   --ink-2: var(--ink-2-base);
@@ -38,6 +34,7 @@
 @media (prefers-reduced-transparency: reduce) {
   :root[data-mode]:not([data-glass], [data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] {
     --composer-surface: var(--canvas);
+    --composer-blur: none;
   }
 }
 /* A peek's stand-in for the prompter (W11b): one quiet row on the prompter's column, what the tab is
@@ -735,11 +732,11 @@
   line-height: var(--t-meta-line);
   font-weight: var(--t-weight-medium);
   color: var(--ink);
-  background: var(--composer-chip-fill);
+  background: var(--fill-2);
   box-shadow: var(--shadow-control);
   border-radius: var(--r-pill);
+  corner-shape: round;
 }
-.what-changed:hover .composer-review { background: var(--composer-chip-fill); }
 
 .composer-dock[data-layout="lifted"] .composer-queue {
   margin: 0;
@@ -772,16 +769,19 @@
 }
 :root[data-squircle] .composer-dock[data-layout="lifted"] .composer-glass { clip-path: none; }
 
-:root:not([data-glass], [data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer[data-mode="build"]:not([data-dropping]) {
+/* The border box carries the fill, rim and blur on the same curve. */
+:root:not([data-glass], [data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] :is(.composer:not([data-dropping]), .composer-status):not(.session-pane:has(> .hero-backdrop) *),
+:root:not([data-glass], [data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.composer:not([data-dropping]), .composer-status) {
   background: var(--composer-surface);
+  backdrop-filter: var(--composer-picture-blur, var(--composer-blur));
+  box-shadow: var(--shadow-raised);
 }
-:root:not([data-glass], [data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer:not([data-dropping]) {
-  box-shadow: var(--composer-shadow);
+:root[data-squircle]:not([data-glass], [data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer:not([data-dropping], .session-pane:has(> .hero-backdrop) *)::before,
+:root[data-squircle]:not([data-glass], [data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer::before {
+  content: none;
 }
-:root[data-squircle]:not([data-glass], [data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer:not([data-dropping])::before {
-  content: var(--composer-underlay, none);
-}
-:root[data-squircle]:not([data-glass], [data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer[data-mode="build"]:not([data-dropping])::after {
+:root[data-squircle]:not([data-glass], [data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer[data-mode="build"]:not([data-dropping], .session-pane:has(> .hero-backdrop) *)::after,
+:root[data-squircle]:not([data-glass], [data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer[data-mode="build"]:not([data-dropping])::after {
   content: none;
 }
 
@@ -806,10 +806,11 @@
   height: 20px;
   padding: 0 6px;
   border: 0;
-  background: var(--composer-chip-fill);
+  border-radius: var(--r-xs);
+  background: var(--fill-2);
   color: var(--ink-2);
   font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui);
-  letter-spacing: var(--t-tracking-micro);
+  letter-spacing: 0.01em;
 }
 .session-pane .composer-dock[data-layout="lifted"] .composer-input { min-height: 0; }
 .composer-dock[data-layout="lifted"] .composer-bar {
@@ -822,11 +823,28 @@
   width: 28px;
   height: 28px;
 }
-.composer-dock[data-layout="lifted"] .composer-bar .composer-attach:not([aria-pressed="true"]) {
+.composer-dock[data-layout="lifted"] :is(.composer-understrip .ghost-chip, .composer-bar .ghost-chip, .composer-bar .composer-attach:not([aria-pressed="true"])) {
   border-radius: var(--sq-sm);
   corner-shape: superellipse(var(--sq-k));
 }
-.composer-dock[data-layout="lifted"] .composer-attach:not(:hover, [aria-pressed="true"]) { color: var(--ink-2); }
+:root[data-squircle] .composer-dock[data-layout="lifted"] :is(.composer-understrip, .composer-bar) .ghost-chip {
+  background: var(--fill);
+}
+.composer-dock[data-layout="lifted"] .composer-bar .composer-attach:not([aria-pressed="true"]) {
+  background: var(--fill, transparent);
+}
+.composer-dock[data-layout="lifted"] :is(.composer-bar .ghost-chip, .composer-bar .composer-attach):not([aria-pressed="true"], [data-warning]) {
+  color: var(--ink-2);
+}
+.composer-dock[data-layout="lifted"] :is(.composer-understrip .ghost-chip, .composer-bar .ghost-chip, .composer-bar .composer-attach):not([data-static], [aria-pressed="true"], [data-warning]):is(:hover, [aria-expanded="true"], :is([data-pressed], :active:focus-visible)) {
+  --fill: var(--fill-2);
+  box-shadow: var(--shadow-control);
+  color: var(--ink-2);
+}
+:root[data-squircle] .composer-dock[data-layout="lifted"] :is(.composer-understrip, .composer-bar) .ghost-chip:focus-visible {
+  outline: var(--outline-focus);
+  animation: rl-focus-ring var(--dur-slow) var(--spring-smooth);
+}
 .composer-dock[data-layout="lifted"] .composer-dictate[aria-pressed="false"] { grid-template-columns: minmax(0, 1fr); }
 .composer-dock[data-layout="lifted"] .composer-bar .ghost-chip {
   gap: 6px;
@@ -847,8 +865,7 @@
   font-weight: var(--t-weight-medium);
 }
 .composer-dock[data-layout="lifted"] .composer-send > .stop-icon { position: absolute; }
-.composer-dock[data-layout="lifted"] .composer-send[data-state="send"]:hover:not(:disabled),
-.composer-dock[data-layout="lifted"] .composer-send:disabled {
+.composer-dock[data-layout="lifted"] .composer-send[data-state="send"] {
   background: var(--accent-fill);
   color: var(--on-accent);
 }
@@ -869,8 +886,6 @@
   user-select: none;
   height: var(--composer-foot-height);
   padding: 0 10px;
-  border-radius: var(--r-pill);
-  corner-shape: round;
 }
 .composer-understrip .understrip-end:empty { display: none; }
 .composer-understrip .ghost-chip {
@@ -923,20 +938,18 @@
 
 :root[data-mode] .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
   --composer-surface: transparent;
-  --composer-shadow: none;
-  --composer-underlay: "";
 }
 .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
-  --composer-picture-fill: color-mix(in srgb, var(--canvas) 96%, transparent);
-  --composer-picture-blur: blur(24px) saturate(1.4);
+  --composer-picture-fill: var(--prompter-fill);
+  --composer-picture-blur: var(--composer-blur);
 }
 :root:not([data-clear-over-picture], [data-glass]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
   --prompter-thin: 0%;
 }
-:root[data-mode="dark"] .session-pane[data-composer="docked"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
-  --composer-picture-fill: linear-gradient(var(--fill-1), var(--fill-1)), color-mix(in srgb, var(--canvas) 96%, transparent);
+:root:not([data-glass], [data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
+  --composer-surface: var(--composer-picture-fill);
 }
-:root:not([data-clear-over-picture]) .session-pane[data-composer="docked"]:has(> .hero-backdrop) .composer-status {
+:root[data-glass]:not([data-clear-over-picture]) .session-pane[data-composer="docked"]:has(> .hero-backdrop) .composer-status {
   background: var(--composer-picture-fill);
   backdrop-filter: var(--composer-picture-blur);
 }
@@ -955,15 +968,11 @@
   border-radius: var(--r-pill);
 }
 .session-pane[data-composer="hero"] .composer-understrip { align-self: flex-start; }
-.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip .ghost-chip > svg.chip-brand { color: var(--ink-2); }
-:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer:not([data-look="glass"])::before {
-  content: "";
-  position: absolute;
-  z-index: var(--z-local-underlay);
-  pointer-events: none;
-  background: var(--composer-picture-fill);
-  backdrop-filter: var(--composer-picture-blur);
-  box-shadow: var(--shadow-raised);
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip {
+  border-radius: var(--r-pill);
+}
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip .ghost-chip > svg {
+  color: var(--ink-2);
 }
 .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-input::placeholder,
 .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-hint {
@@ -971,8 +980,7 @@
   -webkit-text-fill-color: var(--ink-2);
 }
 @media (prefers-reduced-transparency: reduce) {
-  :root .session-pane[data-composer]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"],
-  :root[data-mode="dark"] .session-pane[data-composer="docked"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
+  :root .session-pane[data-composer]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
     --composer-picture-fill: var(--canvas);
     --composer-picture-blur: none;
   }
