@@ -118,7 +118,7 @@ export function UsagePanel() {
             </label>
           ))}
         </fieldset>
-        <label className="sp-btn secondary menu" style={{ position: "relative" }}>
+        <label className="sp-btn secondary drop" style={{ position: "relative" }}>
           {scopeName}<Icon name="chevronDown" size={14} className="sp-glyph" />
           <span className="visually-hidden">Scope</span>
           <select value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Scope"
