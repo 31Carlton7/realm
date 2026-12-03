@@ -167,3 +167,20 @@
 .spaces-empty { padding: 24px; text-align: center; }
 .spaces-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-top: var(--hairline-w) solid var(--line); }
 .spaces-foot-hint { font-size: var(--t-micro); }
+/* The confirmation pattern (S13): title, one line, one body line, a tucked detail, two buttons. */
+.sheet[data-tone="confirm"] .sheet-head { padding: 20px 20px 4px; }
+.sheet[data-tone="confirm"] .sheet-head h3 { font-size: var(--t-title-s); line-height: var(--t-title-s-line); letter-spacing: var(--t-tracking-title); }
+.sheet[data-tone="confirm"] .sheet-body { padding: 6px 20px 16px; }
+.sheet[data-tone="confirm"] .sheet-foot { border-top: none; padding: 4px 20px 20px; }
+.sheet-title { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.confirm-info { display: inline-grid; place-items: center; color: var(--ink-3); cursor: default; }
+.confirm-info:hover { color: var(--ink-2); }
+.confirm-stack { display: flex; flex-direction: column; gap: 8px; }
+.confirm-line, .confirm-body { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); }
+.confirm-line { color: var(--ink); }
+.confirm-line time, .confirm-line .confirm-when { color: var(--ink-3); margin-left: 6px; }
+.confirm-body { color: var(--ink-2); }
+.confirm-body b { font-weight: var(--t-weight-medium); color: var(--ink); }
+.confirm-warn { margin: 0; font-size: var(--t-meta); color: var(--orange); }
+.btn.ghost { --fill: transparent; color: var(--ink-2); box-shadow: none; }
+.btn.ghost:hover:not(:disabled) { --fill: var(--fill-2); color: var(--ink); }

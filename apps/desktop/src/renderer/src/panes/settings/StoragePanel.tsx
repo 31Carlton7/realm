@@ -1,7 +1,7 @@
 import { Icon } from "@realm/ui";
 import { STORAGE_COPY, STORAGE_KINDS, type StorageCleanResult, type StorageEntry, type StorageItem, type StorageKind, type StorageReport } from "@realm/contracts";
 import { useCallback, useEffect, useState } from "react";
-import { Sheet } from "../../components/Sheet";
+import { ConfirmSheet } from "../../components/ConfirmSheet";
 import { Spinner } from "../../components/Spinner";
 import { useApp } from "../../state/store";
 import { bytesLabel } from "./RamPanel";
@@ -153,9 +153,11 @@ function ConfirmClean({ item, onClose, onConfirm }: { item: StorageItem; onClose
   const stay = item.entries.filter((e) => e.keptBecause !== null);
   const [busy, setBusy] = useState(false);
   return (
-    <Sheet title={copy.title} onClose={onClose} width={520}>
+    <ConfirmSheet title={copy.title} width={520} body={copy.consequence}
+      cancelLabel="Cancel" confirmDisabled={busy || go.length === 0}
+      confirmLabel={<>{busy && <Spinner size={12} />}{WHOLE.has(item.kind) ? copy.clean : `${copy.verb} ${count(go.length, copy.noun)}`}</>}
+      onCancel={onClose} onConfirm={() => { setBusy(true); onConfirm(go, () => setBusy(false)); }}>
       <div className="form storage-confirm" data-kind={item.kind}>
-        <p>{copy.consequence}</p>
         <ul className="ram-parts" aria-label={`What ${copy.verb.toLowerCase()} takes`}>
           {go.map((e) => (
             <li key={e.id} className="ram-part" data-entry={e.id}>
@@ -173,15 +175,7 @@ function ConfirmClean({ item, onClose, onConfirm }: { item: StorageItem; onClose
             {`Stays: ${stay.slice(0, 3).map((e) => `${e.label}: ${e.keptBecause!}`).join("; ")}${stay.length > 3 ? `; and ${stay.length - 3} more` : ""}.`}
           </p>
         )}
-        <div className="sheet-actions">
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn destructive" disabled={busy || go.length === 0}
-            onClick={() => { setBusy(true); onConfirm(go, () => setBusy(false)); }}>
-            {busy && <Spinner size={12} />}
-            {WHOLE.has(item.kind) ? copy.clean : `${copy.verb} ${count(go.length, copy.noun)}`}
-          </button>
-        </div>
       </div>
-    </Sheet>
+    </ConfirmSheet>
   );
 }

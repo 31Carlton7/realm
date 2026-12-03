@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { WorktreeStatus } from "@realm/contracts";
 import { useApp } from "../state/store";
 import { SESSION_STATUS_LABEL } from "../panes/session-labels";
-import { Sheet } from "./Sheet";
+import { ConfirmSheet } from "./ConfirmSheet";
 
 const files = (n: number) => (n === 1 ? "1 uncommitted file" : `${n} uncommitted files`);
 const commits = (n: number) => (n === 1 ? "1 unpushed commit" : `${n} unpushed commits`);
@@ -53,20 +53,19 @@ export function RemoveWorktreeSheet({ environmentId }: { environmentId: string }
   const here = Object.values(sessions).filter((x) => x.environmentId === environmentId);
   const busy = (id: string) => sessionStatus[id] === "running" || sessionStatus[id] === "waiting_permission";
   const anyBusy = here.some((x) => busy(x.id));
-  const risky = status.dirtyFiles > 0 || (deleteBranch && status.unpushedCommits > 0);
   // In use by sessions this window does not hold (another profile's): nothing here can clear that.
   const heldElsewhere = status.blockedBy === "ENVIRONMENT_IN_USE" && here.length === 0;
   const notOurs = !status.removable && status.blockedBy !== "ENVIRONMENT_IN_USE";
   const ready = !notOurs && !heldElsewhere && (here.length === 0 || (deleteSessions && !anyBusy));
   return (
-    <Sheet title="Remove this worktree?" onClose={closeSheet} width={460}>
+    <ConfirmSheet title="Remove this worktree?" width={460}
+      line={<>{status.branch ?? "no branch"}<code className="wt-path confirm-when">{status.path}</code></>}
+      body={hazardSentence(status, deleteBranch)}
+      cancelLabel="Cancel" confirmLabel="Remove" confirmDisabled={!ready}
+      onCancel={closeSheet}
+      onConfirm={() => run(() => confirmRemoveWorktree(environmentId, { deleteBranch, deleteSessions: here.length > 0 && deleteSessions }))}>
       <div className="form">
-        <div className="wt-target">
-          <span className="composer-chip"><span className="chip-label">{status.branch ?? "no branch"}</span></span>
-          <code className="wt-path">{status.path}</code>
-        </div>
         {!status.present && <p className="wt-note">The directory is already gone; removing only clears git's record of it.</p>}
-        <p className="wt-hazard" data-risky={risky || undefined}>{hazardSentence(status, deleteBranch)}</p>
         {/* Said beside a loss, too: kept, the commits are the part that is not lost. */}
         {!deleteBranch && status.unpushedCommits > 0 && status.dirtyFiles > 0 && (
           <p className="wt-note">{status.unpushedCommits === 1 ? "Its unpushed commit stays" : `Its ${status.unpushedCommits} unpushed commits stay`} on the branch.</p>
@@ -109,17 +108,10 @@ export function RemoveWorktreeSheet({ environmentId }: { environmentId: string }
         {notOurs && (
           <p className="wt-blocked" role="alert">Realm did not create this checkout, so it will not remove it.</p>
         )}
-        <div className="sheet-actions">
-          <button type="button" className="btn" onClick={closeSheet}>Keep it</button>
-          <button type="button" className="btn destructive" disabled={!ready}
-            onClick={() => run(() => confirmRemoveWorktree(environmentId, { deleteBranch, deleteSessions: here.length > 0 && deleteSessions }))}>
-            {risky ? "Remove and lose that work" : "Remove"}
-          </button>
-        </div>
         {env?.portBlockStart !== null && env?.portBlockStart !== undefined && (
           <p className="wt-note">Ports {env.portBlockStart}–{env.portBlockStart + 9} return to the pool.</p>
         )}
       </div>
-    </Sheet>
+    </ConfirmSheet>
   );
 }
