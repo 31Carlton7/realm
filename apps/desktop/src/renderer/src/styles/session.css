@@ -1950,14 +1950,16 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .delegation-group-report {
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
   color: var(--ink-2);
-  margin-top: 2px;
+  margin-top: var(--sp-1);
   overflow-wrap: break-word;
 }
 .delegation-group-report strong { color: var(--ink); font-weight: var(--t-weight-medium); }
 .delegation-group-report code {
-  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-mono);
+  display: inline-block;
+  max-width: 100%;
+  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-mono);
   line-height: 1;
-  padding: 3px 6px;
+  padding: 2px 5px;
   border-radius: var(--r-xs);
   background: var(--fill-2);
 }

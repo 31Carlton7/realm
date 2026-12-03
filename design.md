@@ -837,6 +837,9 @@ doing one job a pixel apart. Choose the step by the relationship: the tight ones
 of one control, a middle one between peers, a larger one between groups. Weak grouping is fixed by
 the step, never by a one-off margin.
 
+A padded inline code chip in a row's summary must fit inside its line box so the full gap below
+the title stays visible.
+
 ## Heights
 
 Controls come in four heights and no others: `--h-xs` for keycaps and badges; `--h-sm` for compact
