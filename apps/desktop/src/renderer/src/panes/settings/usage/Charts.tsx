@@ -397,34 +397,6 @@ export function Sparkline({ values, colorIndex = 0 }: { values: number[]; colorI
 }
 
 /**
- * A single ratio against a limit — the budget meter.
- *
- * The fill carries severity and the unfilled track is a lighter step of the SAME ramp, so the state
- * reads across the whole bar rather than only where it happens to end. `over` is capped visually at
- * 100% but the label says the real number: a bar that silently stops at full would hide exactly the
- * case the meter exists for.
- */
-export function BudgetMeter({ spent, budget, projected }: { spent: number; budget: number; projected: number | null }) {
-  const ratio = budget > 0 ? spent / budget : 0;
-  const state = ratio >= 1 ? "over" : ratio >= 0.8 ? "warn" : "ok";
-  const projRatio = projected !== null && budget > 0 ? Math.min(1, projected / budget) : null;
-  return (
-    <div className="budget-meter" data-state={state}
-      role="meter" aria-valuemin={0} aria-valuemax={budget} aria-valuenow={spent}
-      aria-label="Monthly agent spend against budget">
-      <div className="budget-track">
-        <div className="budget-fill" style={{ width: `${Math.min(100, ratio * 100)}%` }} />
-        {/* Where a straight-line month is heading. A thin rule, not a second fill: it is a
-            projection, and drawing it as filled area would state it as spend that has happened. */}
-        {projRatio !== null && projRatio > ratio && (
-          <div className="budget-projection" style={{ left: `${projRatio * 100}%` }} title="Projected month end" />
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
  * The legend. Always present at two or more series, because colour-matching alone is not an identity
  * channel anyone should be made to rely on — and mirrored in shape to the mark it stands for (a rect
  * for the bars these charts draw).
