@@ -25,8 +25,12 @@ const FOCUSABLE = 'input, select, textarea, button:not([disabled]), [href], [tab
  *  viewport coordinates `centerOverComplement` returns below were measured against the wrong
  *  origin. The z-index ladder in the stylesheet already says a sheet floats over a page; only the
  *  DOM position made that a lie. */
-export function Sheet({ title, onClose, children, footer, width = 420, bare }: {
+export function Sheet({ title, onClose, children, footer, width = 420, tone, titleAside, bare }: {
   title: string; onClose: () => void; children: ReactNode;
+  /** `confirm` sets the sheet's title on the title-s step: the confirmation pattern (ConfirmSheet). */
+  tone?: "confirm";
+  /** Sits right after the title, e.g. an info glyph. */
+  titleAside?: ReactNode;
   /** Actions that stay put while the body scrolls — the sheet's decision, at the end of what it is
    *  a decision about. Absent means no bar at all rather than an empty one. */
   footer?: ReactNode;
@@ -77,9 +81,9 @@ export function Sheet({ title, onClose, children, footer, width = 420, bare }: {
   }, [onClose, bare]);
   return createPortal(
     <div className={bare ? "sheet-backdrop wn-backdrop" : "sheet-backdrop"} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={panel} role="dialog" aria-modal="true" aria-label={title} className={bare ?? "sheet"} style={style} tabIndex={-1}>
+      <div ref={panel} role="dialog" aria-modal="true" aria-label={title} className={bare ?? "sheet"} data-tone={tone} style={style} tabIndex={-1}>
         {bare ? children : <>
-        <div className="sheet-head"><h3>{title}</h3><button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={onClose}><Icon name="close" size={14} /></button></div>
+        <div className="sheet-head">{titleAside ? <span className="sheet-title"><h3>{title}</h3>{titleAside}</span> : <h3>{title}</h3>}<button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={onClose}><Icon name="close" size={14} /></button></div>
         <div className="sheet-body" ref={body}>{children}</div>
         {footer && <div className="sheet-foot">{footer}</div>}
         </>}
