@@ -402,7 +402,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cx-root .cx:not(.split) .page-content { padding-inline: max(24px, calc((100% - 760px) / 2)); max-width: none; }
 .cx-head.page-head { align-items: center; gap: 8px; padding: 32px 0 0; margin-bottom: 4px; }
 .cx-head .page-title { display: contents; }
-.cx-head h1 { margin: 0 auto 0 0; white-space: normal; }
+.cx-head .page-title h1 { margin: 0 auto 0 0; white-space: normal; overflow: visible; }
 .cx-lede { display: flex; align-items: center; gap: 6px; margin-bottom: 20px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .cx-lede .why { display: inline-grid; color: var(--ink-3); }
 .cx-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
@@ -492,15 +492,14 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cx-addto .t { flex: 1; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
 
 /* Detail: the list narrows to a column, the connection opens beside it. */
-.cx-list .page-content { padding-inline: 10px; }
-.cx-detail .page-content { padding-inline: 36px; max-width: none; }
-.cx-list { width: 340px; flex: none; display: flex; border-right: var(--hairline-w) solid var(--line); }
-.cx-list .cx-field { flex: none; margin: 16px 4px 10px; height: 32px; }
+.cx-list .page-content { padding-inline: 0; }
+.cx-detail .page-content { padding: 28px 36px 0; max-width: none; }
+.cx-list { width: 340px; flex: none; display: flex; padding: 16px 10px 0; border-right: var(--hairline-w) solid var(--line); }
+.cx-list .cx-field { flex: none; margin: 0 4px 10px; height: 32px; }
 .cx-list .cx-sec { padding-left: 10px; }
 .cx-list .cxr { height: 48px; gap: 10px; }
 .cx-list .cxr + .cxr::before { left: 48px; }
 .cx-detail { flex: 1; min-width: 0; display: flex; }
-.cx-detail .dt-head { padding-top: 28px; }
 .dt-head { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
 .dt-head h1 { margin: 0; font: var(--t-weight-semibold) var(--t-title)/var(--t-title-line) var(--font-ui); letter-spacing: var(--t-tracking-title); }
 .dt-head .a { display: flex; align-items: center; gap: 6px; margin-top: 2px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
