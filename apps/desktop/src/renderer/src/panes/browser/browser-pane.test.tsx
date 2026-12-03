@@ -1020,7 +1020,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
     // THE mutant: render the strip in the view host, floating. The view paints over it there.
     expect(host.contains(strip)).toBe(false);
     expect(host.querySelector(".browser-find, [role=search], input")).toBeNull();
-    expect(strip.parentElement).toBe(host.parentElement);
+    expect(strip.parentElement).toBe(host.closest(".browser-body")!.parentElement);
     expect(strip.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Find in page" })).toHaveFocus();
   });
@@ -1293,7 +1293,7 @@ describe("BrowserPane — address suggestions (Plan 26 W7c)", () => {
     const host = container.querySelector(".browser-view-host")!;
     // THE mutant: draw it floating in the view host. The native view paints over everything there.
     expect(host.contains(list)).toBe(false);
-    expect(list.parentElement).toBe(host.parentElement);
+    expect(list.parentElement).toBe(host.closest(".browser-body")!.parentElement);
     expect(list.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(container.querySelector(".browser-chrome [aria-haspopup]")).toBeNull();
   });
