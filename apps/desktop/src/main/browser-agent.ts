@@ -2459,6 +2459,12 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   const style = document.createElement("style");
   style.textContent = [
     ".sel{position:absolute;left:0;top:0;box-sizing:border-box;border:1.5px solid " + BLUE + "}",
+    ".sel[data-pending]{border-style:dashed}",
+    ".sweep{display:none;position:absolute;inset:2.5px;overflow:hidden;pointer-events:none}",
+    ".sel[data-pending] .sweep{display:block}",
+    ".sweep::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,rgb(255 255 255/.55) 45%,transparent 70%);animation:sweep 1.4s cubic-bezier(.4,0,.2,1) infinite}",
+    "@keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}",
+    "@media (prefers-reduced-motion:reduce){.sweep::after{animation:none;transform:translateX(10%)}}",
     ".h{position:absolute;width:7px;height:7px;box-sizing:border-box;background:#fff;border:1.5px solid " + BLUE + ";border-radius:2px}",
     ".tl{left:-4.5px;top:-4.5px}.tr{right:-4.5px;top:-4.5px}.bl{left:-4.5px;bottom:-4.5px}.br{right:-4.5px;bottom:-4.5px}",
     ".tag{position:absolute;left:-1.5px;bottom:calc(100% + 4px);display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:6px;white-space:nowrap;font:500 12px/16px " + UI + ";color:#fff;background:" + BLUE + "}",
@@ -2471,6 +2477,9 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   ].join("");
   const sel = document.createElement("div");
   sel.className = "sel";
+  const sweep = document.createElement("span");
+  sweep.className = "sweep";
+  sel.append(sweep);
   for (const k of ["tl", "tr", "bl", "br"]) { const h = document.createElement("span"); h.className = "h " + k; sel.append(h); }
   const tag = document.createElement("span");
   tag.className = "tag";
@@ -2502,6 +2511,7 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
     sel.style.width = r.width + 8 + "px";
     sel.style.height = r.height + 8 + "px";
     sel.style.borderRadius = Math.max(4, rad) + "px";
+    sweep.style.borderRadius = Math.max(0, rad - 4) + "px";
     d.textContent = Math.round(r.width) + " \u00d7 " + Math.round(r.height);
   };
   place();
@@ -2510,6 +2520,9 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   window.addEventListener("pagehide", () => host.remove());
 })()`;
 }
+
+/** The selection's pending look while an agent applies an edit to it: dashed outline and a light sweep. */
+export const designPendingScript = (pending: boolean): string => `(() => { const h = document.querySelector(${JSON.stringify(DESIGN_SELECTION_HOST)}); const s = h && h.shadowRoot && h.shadowRoot.querySelector(".sel"); if (s) s.toggleAttribute("data-pending", ${pending}); })()`;
 
 export const CLEAR_DESIGN_SELECTION_JS = `(() => { for (const n of document.querySelectorAll(${JSON.stringify(DESIGN_SELECTION_HOST)})) n.remove(); })()`;
 

@@ -1451,6 +1451,7 @@ ipcMain.handle("browser:share-signin", async (e, id: unknown, toProfileId: unkno
  * `BrowserAgentHost.pickElement`.
  */
 ipcMain.handle("browser:pick-element", (_e, id: string, accent?: string, design?: unknown) => agentHost.pickElement(String(id), typeof accent === "string" ? accent : undefined, DesignThemeSchema.safeParse(design).data));
+ipcMain.handle("browser:design-pending", (_e, id: string, pending: boolean) => { agentHost.setDesignPending(String(id), pending === true); });
 ipcMain.handle("browser:cancel-pick", (_e, id: string) => { agentHost.cancelPick(String(id)); });
 
 /**

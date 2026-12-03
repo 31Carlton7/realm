@@ -70,6 +70,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     onState: (cb) => { cbs.add(cb); return () => cbs.delete(cb); },
     pickElement: (id) => { calls.push(`pick:${id}`); return new Promise((resolve) => { pickResolve = resolve; }); },
     cancelPick: async (id) => { calls.push(`cancel-pick:${id}`); pickResolve?.(null); pickResolve = null; },
+    setDesignPending: async () => {},
     annotate: (id, accent, dir) => { calls.push(`annotate:${id}:${dir}`); return new Promise((resolve) => { annotateResolve = resolve; }); },
     cancelAnnotate: async (id) => { calls.push(`cancel-annotate:${id}`); annotateResolve?.({ outcome: "closed" }); annotateResolve = null; },
     setAccent: (accent) => { calls.push(`set-accent:${accent}`); },

@@ -9,6 +9,7 @@ import { SpaceIcon } from "../../components/SpaceIcon";
 import type { PaneProps } from "../registry";
 import { PageRail } from "../../components/page-nav";
 import { PageScroll, useDissolve } from "../../components/ScrollFades";
+import { MemoriesList } from "../../components/settings/MemoriesList";
 import { MemoryDoc } from "../../components/settings/MemoryDoc";
 import { MemoryRepoRow } from "../../components/settings/MemoryRepoRow";
 import { MemoryLibraryRow } from "../../components/settings/MemoryPanel";
@@ -444,33 +445,58 @@ function ProfileMemoryTab({ profileId, profileName }: { profileId: string; profi
   const refreshProfileMemory = useApp((s) => s.refreshProfileMemory);
   const saveProfileMemoryDoc = useApp((s) => s.saveProfileMemoryDoc);
   const run = useApp((s) => s.run);
+  // The standing notes open when there is something in them; an empty document is a row to open.
+  const [notesOpen, setNotesOpen] = useState<boolean | null>(null);
   useEffect(() => { run(() => refreshProfileMemory(profileId)); }, [profileId, refreshProfileMemory, run]);
 
   if (!stored) return <div className="form settings-panel"><p className="env-empty">Loading…</p></div>;
   const reveal = window.realm?.files?.reveal;
+  const empty = stored.doc.trim() === "";
+  const open = notesOpen ?? !empty;
   // The same page a space's memory is (MemoryDoc), keyed by the profile so a draft never follows
   // the page from one profile to the next. The reach is page copy, not a banner: this page IS the
   // defining scope.
   return (
-    <div className="form settings-panel memory-page">
-      <p className="page-lede">Travels into every new session in every space of {profileName}, injected before each space's own memory.</p>
-      <div className="settings-row scope-doc-row">
-        <MemoryDoc key={profileId} label={`${profileName} memory document`} doc={stored.doc}
-          onSave={(text) => saveProfileMemoryDoc(profileId, text)}
-          placeholder={`Durable context for every ${profileName} space — conventions, links, standing instructions…`} />
+    <div className="form settings-panel memory-page sp-memory">
+      <div className="sp-lede">Goes into every new session in {profileName}.
+        <span className="sp-info" title="Added before each space's own memory."><Icon name="info" size={14} /></span>
       </div>
-      <div className="settings-group">
-        <div className="settings-row memory-path-row">
-          <div className="settings-row-main">
-            <span className="settings-row-name">Stored at</span>
-            <code className="env-path settings-row-desc">{stored.path}</code>
+
+      <div className="sp-card group" style={{ marginTop: 24 }}>
+        <button type="button" className="sp-row sp-set" aria-expanded={open} onClick={() => setNotesOpen(!open)}>
+          <span className="sp-tile32"><Icon name="note02" size={16} /></span>
+          <div className="txt"><div className="lbl">Standing notes</div><div className="cap">Conventions, links and instructions for every space</div></div>
+          <span className="val">{empty ? "Empty" : `${stored.doc.length.toLocaleString("en-US")} characters`}</span>
+          <Icon name="chevronRight" size={16} className="go" />
+        </button>
+      </div>
+      {open && (
+        <>
+          <div className="settings-row scope-doc-row" style={{ marginTop: 8 }}>
+            <MemoryDoc key={profileId} label={`${profileName} memory document`} doc={stored.doc}
+              onSave={(text) => saveProfileMemoryDoc(profileId, text)}
+              placeholder={`Durable context for every ${profileName} space — conventions, links, standing instructions…`} />
           </div>
-          {reveal && <button type="button" className="btn-quiet" onClick={() => { void reveal(stored.path); }}>Show in Finder</button>}
-        </div>
-      </div>
-      {/* What agents write, under what the user writes: the document above is standing instructions,
+          <div className="settings-group">
+            <div className="settings-row memory-path-row">
+              <div className="settings-row-main">
+                <span className="settings-row-name">Stored at</span>
+                <code className="env-path settings-row-desc">{stored.path}</code>
+              </div>
+              {reveal && <button type="button" className="btn-quiet" onClick={() => { void reveal(stored.path); }}>Show in Finder</button>}
+            </div>
+          </div>
+        </>
+      )}
+
+      <MemoriesList profileId={profileId} />
+
+      {/* What agents write, under what the user writes: the standing notes above are instructions,
           the repo is memory an agent saves and every engine reads back. */}
-      <h3 className="settings-head">Memory repo</h3>
+      <div className="sp-sec">
+        <span className="t">Memory repo</span>
+        <span className="sp-info" title="Every memory is a file in a git repo on this Mac."><Icon name="info" size={14} /></span>
+      </div>
       <MemoryRepoRow owner={{ scope: "profile", id: profileId }} />
       <MemoryLearningRow profileId={profileId} />
       <MemoryLibraryRow />

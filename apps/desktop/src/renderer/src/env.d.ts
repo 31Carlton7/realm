@@ -404,6 +404,7 @@ interface Window {
       /** Arms the element picker. See `BrowserHostBridge` for the promise's lifetime. */
       pickElement(id: string, accent?: string, design?: import("@realm/contracts").DesignTheme): Promise<import("@realm/contracts").BrowserPickedElement | null>;
       cancelPick(id: string): Promise<void>;
+      setDesignPending(id: string, pending: boolean): Promise<void>;
       /** Plan 26 W7d: annotate — pending until Send in the page's toolbar, or the session ends. */
       annotate(id: string, accent?: string, dir?: string | null): Promise<import("@realm/contracts").BrowserAnnotateResult>;
       cancelAnnotate(id: string): Promise<void>;

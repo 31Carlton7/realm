@@ -79,6 +79,8 @@ import {
   MoreHorizontalIcon, RamMemoryIcon, Settings01Icon, ShieldCheckIcon, SmartPhone01Icon,
   SourceCodeIcon, StarIcon, Target02Icon, Task01Icon, TestTube01Icon,
   ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserAdd01Icon, UserGroupIcon, UserIcon,
+  // Settings ▸ Memory's note and closed folder, the 4.x drawings the mockup uses.
+  Note02Icon, Folder02Icon,
 } from "@hugeicons/core-free-icons-v4";
 import { GoBackward10SecIcon, GoForward10SecIcon } from "@hugeicons/core-free-icons-v4";
 import { PencilEdit01Icon } from "@hugeicons/core-free-icons-v4";
@@ -273,7 +275,7 @@ export const icons = {
      a team is its people, and its records are each a person's card. A role itself never wears a glyph:
      it is its Realmite. */
   review: InboxDownloadIcon, team: UserGroupIcon, userAdd: UserAdd01Icon, records: UserAccountIcon, mail: Mail01Icon, timer: Timer01Icon,
-  alarm: AlarmClockIcon, note: Note01Icon, report: Analytics01Icon,
+  alarm: AlarmClockIcon, note: Note01Icon, note02: Note02Icon, folder02: Folder02Icon, report: Analytics01Icon,
   tiktok: TiktokIcon, instagram: InstagramIcon, youtube: YoutubeIcon,
   targetOutline: Target02Icon, designPick: CursorMagicSelection02Icon, squareRoundCorner: SquareRoundCornerIcon,
   browserWindow: BrowserIcon, chat: BubbleChatIcon, fork: GitForkIcon, sourceCode: SourceCodeIcon,
