@@ -423,6 +423,9 @@ function BudgetCard({ data, onSave }: { data: UsageSummary; onSave: (b: UsageBud
   const spent = data.budget.monthSpendUsd;
   const ceiling = stored.monthlyUsd;
   const projected = data.budget.projectedUsd;
+  const ratio = ceiling !== null && ceiling > 0 ? spent / ceiling : 0;
+  const budgetState = ratio >= 1 ? "over" : ratio >= 0.8 ? "warn" : "ok";
+  const projRatio = projected !== null && ceiling !== null && ceiling > 0 ? Math.min(1, projected / ceiling) : null;
   const alerts = stored.thresholds.map((x) => `${Math.round(x * 100)} %`).join(", ");
 
   const save = () => { if (valid) { onSave(parseUsageBudget({ monthlyUsd: parsed, thresholds, includeEstimated: stored.includeEstimated })); setEditing(false); } };
@@ -440,12 +443,14 @@ function BudgetCard({ data, onSave }: { data: UsageSummary; onSave: (b: UsageBud
         </div>
         {ceiling !== null && (
           <>
-            <div style={{ width: 180 }}>
-              <div className="sp-meter" role="meter" aria-label="Spend against budget" aria-valuemin={0} aria-valuemax={ceiling} aria-valuenow={Math.min(spent, ceiling)}
+            <div className="sp-budget" style={{ width: 180 }}>
+              <div className="sp-meter" data-state={budgetState} role="meter" aria-label="Spend against budget" aria-valuemin={0} aria-valuemax={ceiling} aria-valuenow={Math.min(spent, ceiling)}
                 aria-valuetext={`${formatUsd(spent)} of ${formatUsd(ceiling)}`}
                 title={projected !== null ? `On this pace, ${formatUsd(projected)} by month end.` : "Too early in the month to project a total."}>
-                <span style={{ width: `${Math.min(100, (spent / Math.max(ceiling, 1e-9)) * 100)}%` }} />
+                <span style={{ width: `${Math.min(100, ratio * 100)}%` }} />
               </div>
+              {/* Where a straight-line month is heading: a rule, not a second fill, because it is not spend yet. */}
+              {projRatio !== null && projRatio > ratio && <i className="sp-projection" style={{ left: `${projRatio * 100}%` }} aria-hidden="true" />}
             </div>
             <span className="sp-num" style={{ minWidth: 72 }}>{formatUsd(spent)} / {ceiling % 1 === 0 ? `$${ceiling.toLocaleString("en-US")}` : formatUsd(ceiling)}</span>
           </>

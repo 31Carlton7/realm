@@ -71,6 +71,10 @@ button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: v
 
 .sp-meter { height: 6px; border-radius: var(--r-pill); background: var(--fill-2); overflow: hidden; }
 .sp-meter > span { display: block; height: 100%; border-radius: var(--r-pill); background: var(--accent); }
+.sp-budget { position: relative; }
+.sp-meter[data-state="warn"] > span { background: var(--orange); }
+.sp-meter[data-state="over"] > span { background: var(--red); }
+.sp-projection { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; border-radius: var(--r-xs); background: var(--ink-2); }
 .sp-num { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
 
 .sp-stats { display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px; }
