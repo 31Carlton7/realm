@@ -1,3 +1,5 @@
+import type { LibraryFileKind } from "@realm/contracts";
+
 /**
  * A documents pane's own view — Rich or Source, and whether its Files home was up — kept across the
  * unmount a session or space switch causes (the pane is a tab of a session's side panel, and goes with
@@ -19,4 +21,18 @@ export function recallDocumentsView(documentsId: string): DocumentsView | null {
 /** Test seam, as `forgetAllScroll` is. */
 export function forgetDocumentViews(): void {
   views.clear();
+}
+
+/** What a documents home was filtered to and ordered by, kept per space for the run, as its view is. */
+export type HomeSort = "modified" | "name" | "kind";
+export type HomeBrowse = { kind: LibraryFileKind | "all"; sort: HomeSort };
+
+const browses = new Map<string, HomeBrowse>();
+
+export function rememberHomeBrowse(spaceId: string, browse: HomeBrowse): void {
+  browses.set(spaceId, browse);
+}
+
+export function recallHomeBrowse(spaceId: string): HomeBrowse {
+  return browses.get(spaceId) ?? { kind: "all", sort: "modified" };
 }

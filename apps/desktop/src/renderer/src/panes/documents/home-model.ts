@@ -1,6 +1,6 @@
 import {
-  artifactTypeOf, basenameOf, documentExtension, documentKindFor, extOf,
-  type ArtifactType, type DocumentKind, type LibraryEntry,
+  artifactTypeOf, basenameOf, documentExtension, documentKindFor, extOf, extsOfType,
+  type ArtifactType, type DocumentKind, type LibraryBrowseEntry, type LibraryEntry, type LibraryFileKind,
 } from "@realm/contracts";
 import type { FileProvenance } from "../../state/viewer";
 
@@ -229,4 +229,35 @@ export function withExtension(name: string, ext: string): string {
   const current = documentExtension(name);
   const stem = current ? name.slice(0, name.length - current.length - 1) : name.trim();
   return `${stem || "untitled"}.${ext}`;
+}
+
+/** The Library's own kinds, read off a path the way the index reads them (`FILE_KIND` in the server's
+ *  artifacts store), so a file here is the same kind it is on the Library's page. */
+export function fileKindOf(path: string): LibraryFileKind {
+  const ext = extOf(path);
+  if (path.endsWith("/")) return "folder";
+  if (ext === "pdf") return "pdf";
+  if (ext === "html" || ext === "htm") return path.includes("/guides/") || path.endsWith(".guide.html") ? "guide" : "web";
+  if (extsOfType("image").includes(ext)) return "image";
+  if (extsOfType("video").includes(ext)) return "video";
+  if (extsOfType("document").includes(ext)) return "document";
+  return "other";
+}
+
+/** The Library's day buckets, as its index names them. */
+function dayOf(ts: number, now: number): string {
+  const startOf = (t: number) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+  const days = Math.round((startOf(now) - startOf(ts)) / 86_400_000);
+  return days <= 0 ? "today" : days === 1 ? "yesterday" : days < 7 ? "week" : "older";
+}
+
+/** A home file as the Library's item draws one. A file with no record of a session (a meeting's notes,
+ *  a name found in the checkout) reads as the person's own; one with no time has none to show. */
+export function browseEntryOf(f: HomeFile, now = Date.now()): LibraryBrowseEntry {
+  const ts = f.ts ?? 0;
+  return {
+    id: f.key, sessionId: f.from?.sessionId ?? null, spaceId: f.from?.spaceId ?? null, kind: f.from?.kind ?? "added",
+    path: f.abs ?? f.path, name: f.name, ext: extOf(f.name), ts, sessionTitle: f.from?.sessionTitle ?? null, agentKind: null,
+    fileKind: fileKindOf(f.name), starred: false, day: dayOf(ts, now),
+  };
 }

@@ -200,7 +200,7 @@ describe("DocumentsPane — making a document", () => {
   const addMenu = async () => {
     await exited();
     const strip = screen.queryByRole("button", { name: "Add a document" });
-    fireEvent.click(strip ?? await screen.findByRole("button", { name: "New" }));
+    fireEvent.click(strip ?? await screen.findByRole("button", { name: "Add a document" }));
   };
 
   it("creates and opens a document from one menu pick — no name asked for", async () => {

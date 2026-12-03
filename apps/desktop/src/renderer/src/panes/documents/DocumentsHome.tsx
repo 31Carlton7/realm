@@ -1,24 +1,20 @@
 import { Icon } from "@realm/ui";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
-import { chordsForCommand, displayKeyChord, type DocumentKind, type LibraryEntry, type MeetingNotesList } from "@realm/contracts";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { LIBRARY_FILE_KINDS, chordsForCommand, displayKeyChord, type DocumentKind, type LibraryEntry, type MeetingNotesList } from "@realm/contracts";
 import { useApp } from "../../state/store";
 import { rpc } from "../../rpc/client";
-import { FileMark } from "../../components/file-icon";
-import { breakableName, useSeen } from "../../components/FileCard";
-import { useThumbnail } from "../../components/use-thumbnail";
 import { tileToward } from "../../components/walk-grid";
-import { fileDragProps, quickLookOnSpace } from "../../components/file-actions";
-import { fileMenuItems, isMenuKey, removeOnDelete } from "../../components/file-menu";
+import { LIBRARY_KINDS, LibraryItem } from "../../components/library-item/LibraryItem";
 import { Menu } from "../../components/Menu";
 import { EmptyState } from "../../components/EmptyState";
 import { useDissolve } from "../../components/ScrollFades";
-import { SEARCH_DEBOUNCE_MS, relTime } from "../../components/CommandPalette";
+import { SEARCH_DEBOUNCE_MS } from "../../components/CommandPalette";
 import { CodeFilePrompt, NEW_KINDS, NewMenu } from "./NewMenu";
 import { canReveal, revealPath, showInLabel } from "./shown-file";
 import { capabilities } from "../../platform";
-import { previewSourceOf, useCardPreview } from "./card-preview";
+import { recallHomeBrowse, rememberHomeBrowse, type HomeSort } from "./view-memory";
 import {
-  checkoutFileOf, folderName, homeFilesOf, identityOf, libraryDetail, matchRun, meetingFileOf, paneTabOf, planNewFile, sessionDetail, tildePath, withoutShown, type HomeFile,
+  browseEntryOf, checkoutFileOf, fileKindOf, folderName, homeFilesOf, identityOf, libraryDetail, matchRun, meetingFileOf, paneTabOf, planNewFile, sessionDetail, withoutShown, type HomeFile,
 } from "./home-model";
 
 /** Rows a section shows before folding the rest: enough to read the shape of a session's work in a
@@ -27,11 +23,12 @@ const SECTION_ROWS = 8;
 /** The card's narrowest column and the gap between columns, as the stylesheet lays the grid out
  *  (`.docs-cards`): what a folded section reads its column count from. */
 const CARD_MIN = 132;
-const CARD_GAP = 12;
+const CARD_GAP = 8;
 /** One page of the index for each list. The session's own is every file it has touched, near enough;
  *  the Library's is the newest of the profile's, and its page is where the rest are browsed. */
 const SESSION_LIMIT = 100;
 const LIBRARY_LIMIT = 60;
+const HOME_SORTS: readonly (readonly [HomeSort, string])[] = [["modified", "Modified"], ["name", "Name"], ["kind", "Kind"]];
 
 type Lists = { forQuery: string; session: LibraryEntry[] | null; meetings: MeetingNotesList | null; library: LibraryEntry[]; checkout: string[] | null };
 
@@ -89,10 +86,14 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
   const view = useApp((s) => s.documentsView);
   const setDocumentsView = useApp((s) => s.setDocumentsView);
   const grid = view === "grid";
-  // Its own group in each pane: two documents panes side by side must not share one set of radios.
-  const viewGroup = useId();
 
   const [query, setQuery] = useState("");
+  const [browse, setBrowse] = useState(() => recallHomeBrowse(spaceId));
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
+  const filterButton = useRef<HTMLButtonElement>(null);
+  const sortButton = useRef<HTMLButtonElement>(null);
+  const choose = (next: typeof browse) => { setBrowse(next); rememberHomeBrowse(spaceId, next); };
   const [lists, setLists] = useState<Lists | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [codePrompt, setCodePrompt] = useState<ReadonlySet<string> | null>(null);
@@ -150,6 +151,19 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
     return { session, meetings, library, checkout };
   }, [lists, root]);
 
+  /* The kind chosen in Filter and the order chosen in Sort, applied to each list in turn: a file is
+     still listed once, under the head that says the most about it. */
+  const shape = (files: HomeFile[]): HomeFile[] => {
+    const kept = browse.kind === "all" ? files : files.filter((f) => fileKindOf(f.name) === browse.kind);
+    if (browse.sort === "modified") return kept;
+    const by = browse.sort === "name" ? (f: HomeFile) => f.name.toLowerCase() : (f: HomeFile) => fileKindOf(f.name);
+    return [...kept].sort((a, b) => by(a).localeCompare(by(b)));
+  };
+  const shown = useMemo(() => sections && {
+    session: sections.session && shape(sections.session), meetings: shape(sections.meetings),
+    library: shape(sections.library), checkout: sections.checkout && shape(sections.checkout),
+  }, [sections, browse]);
+
   const attached = useMemo(() => new Set((pending ?? []).map((a) => a.path)), [pending]);
   const attach = (f: HomeFile) => (sessionId && f.abs ? {
     on: attached.has(f.abs),
@@ -170,11 +184,11 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
   const open = (f: HomeFile) => {
     if (opensHere(f)) { onOpen(paneTabOf(f)!); return; }
     if (!f.abs) return;
-    const shown = [...(sections?.session ?? []), ...(sections?.meetings ?? []), ...(sections?.library ?? []), ...(sections?.checkout ?? [])]
+    const beside = [...(shown?.session ?? []), ...(shown?.meetings ?? []), ...(shown?.library ?? []), ...(shown?.checkout ?? [])]
       .filter((x) => x.abs && !opensHere(x));
     openViewer({
-      files: shown.map((x) => ({ path: x.abs!, name: x.name, from: x.from, inPane: inPane(x) })),
-      index: Math.max(0, shown.findIndex((x) => x.key === f.key)), sessionId, spaceId,
+      files: beside.map((x) => ({ path: x.abs!, name: x.name, from: x.from, inPane: inPane(x) })),
+      index: Math.max(0, beside.findIndex((x) => x.key === f.key)), sessionId, spaceId,
     });
   };
 
@@ -188,7 +202,7 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
   const nothing = sections !== null && !searching && (sections.session ?? []).length === 0 && sections.meetings.length === 0 && sections.library.length === 0;
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
-    const rows = [...(scroller.current?.querySelectorAll<HTMLButtonElement>(".docs-home-open, .docs-card") ?? [])];
+    const rows = [...(scroller.current?.querySelectorAll<HTMLButtonElement>(".library-open") ?? [])];
     const at = rows.indexOf(document.activeElement as HTMLButtonElement);
     const inSearch = e.target === search.current;
     if (inSearch && e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); rows[0]?.click(); return; }
@@ -219,18 +233,18 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
   useEffect(() => {
     const key = focusNext.current;
     if (key === null || !scroller.current) return;
-    const row = scroller.current.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"] > :is(.docs-home-open, .docs-card)`);
+    const row = scroller.current.querySelector<HTMLElement>(`[data-entry="${CSS.escape(key)}"] > .library-open`);
     if (!row) return;
     focusNext.current = null;
     row.focus();
   }, [sections]);
   const remove = (f: HomeFile) => (f.from?.kind === "added" && f.abs && profileId ? () => run(async () => {
-    const rows = [...(scroller.current?.querySelectorAll<HTMLElement>(":is(.docs-home-row, .docs-card-cell)[data-key]") ?? [])];
-    const at = rows.findIndex((r) => r.dataset["key"] === f.key);
+    const rows = [...(scroller.current?.querySelectorAll<HTMLElement>("[data-entry]") ?? [])];
+    const at = rows.findIndex((r) => r.dataset["entry"] === f.key);
     const held = at >= 0 && rows[at]!.contains(document.activeElement);
     const next = rows[at + 1] ?? rows[at - 1];
     const r = await removeLibraryFiles(profileId, [f.abs!]);
-    if (held && next && r?.removal) focusNext.current = next.dataset["key"] ?? null;
+    if (held && next && r?.removal) focusNext.current = next.dataset["entry"] ?? null;
   }) : null);
 
   const toggle = (id: string) => setExpanded((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
@@ -243,58 +257,95 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
     </button>
   );
   const rowsOf = (id: string, files: HomeFile[]) => {
-    const shown = expanded.has(id) ? files : files.slice(0, folded);
-    const query = lists?.forQuery ?? "";
-    return grid ? (
+    const visible = expanded.has(id) ? files : files.slice(0, folded);
+    const items = visible.map((f) => (
+      <LibraryItem key={f.key} view={grid ? "grid" : "list"} entry={browseEntryOf(f)} onOpen={() => open(f)}
+        onAttach={attach(f) ?? undefined} onRemove={remove(f) ?? undefined} />
+    ));
+    return (
       <>
-        <ul className="docs-cards">
-          {shown.map((f) => (
-            <HomeCard key={f.key} file={f} query={query} onOpen={() => open(f)} attach={attach(f)} onRemove={remove(f)} />
-          ))}
-        </ul>
+        <div className={grid ? "lib-grid" : "lib-rows"} role="list">{items}</div>
         {more(id, files)}
       </>
-    ) : (
-      <ul className="docs-home-rows">
-        {shown.map((f) => (
-          <HomeRow key={f.key} file={f} query={query} onOpen={() => open(f)} attach={attach(f)} onRemove={remove(f)} />
-        ))}
-        {files.length > folded && <li>{more(id, files)}</li>}
-      </ul>
     );
   };
 
+  /* Each list is a group under a head, as the Library's days are; the first head of a list also names
+     the columns, laid on the rows' own grid. */
+  let firstHead = true;
+  const head = (title: string, count: number, action?: ReactNode) => {
+    const cols = !grid && firstHead;
+    firstHead = false;
+    return (
+      <div className={cols ? "lib-h cols" : "lib-h"}>
+        {cols ? <span className="lbl">{title}<span className="n">{count}</span></span> : <>{title}<span className="n">{count}</span></>}
+        {cols && <>
+          <span className="c">Made by</span>
+          <span className={`c r${browse.sort === "modified" ? " on" : ""}`}>Modified{browse.sort === "modified" && <Icon name="chevronDown" size={12} />}</span>
+        </>}
+        {action}
+      </div>
+    );
+  };
+  const count = [...(shown?.session ?? []), ...(shown?.meetings ?? []), ...(shown?.library ?? []), ...(shown?.checkout ?? [])].length;
+  const filtered = browse.kind !== "all";
+
   return (
-    <div className="docs-home" onKeyDown={onKeyDown}>
-      <div className="docs-home-head">
-        <label className="docs-home-search">
-          <Icon name="search" size={14} />
-          <input ref={search} className="search-field" type="search" placeholder="Search files" aria-label="Search files"
-            value={query} onChange={(e) => setQuery(e.target.value)} spellCheck={false} />
-          {chord && !query && <kbd className="menu-kbd docs-home-kbd">{displayKeyChord(chord)}</kbd>}
-        </label>
-        <fieldset className="seg docs-home-view">
-          <legend className="visually-hidden">Show files as</legend>
-          {(["list", "grid"] as const).map((v) => (
-            <label key={v} className="seg-opt" data-selected={view === v || undefined} title={v === "grid" ? "Grid" : "List"}>
-              <input type="radio" name={viewGroup} value={v} checked={view === v}
-                onChange={() => run(() => setDocumentsView(v))} aria-label={v === "grid" ? "Grid" : "List"} />
-              <Icon name={v} size={14} />
-            </label>
-          ))}
-        </fieldset>
-        <NewMenu variant="home" folder={root ? folderName(root) : null}
-          onNewKind={onNewKind} onNewFile={onNewFile} onOpenExisting={onBrowse} taken={taken} />
-        {/* With no file open, the thing to show is the folder the pane writes into. */}
-        {root && canReveal() && (
-          <button type="button" className="icon-btn" aria-label={`Show ${folderName(root)} in ${capabilities().fileManager}`}
-            title={showInLabel()} onClick={() => revealPath(root)}>
-            <Icon name="folder" size={14} />
-          </button>
-        )}
+    <div className="docs-home docs-lib library-items" onKeyDown={onKeyDown}>
+      <div className="lib-bar">
+        <span className="name">Library</span>
+        <span className="meta">{nothing ? "Empty" : `${count} ${count === 1 ? "item" : "items"}`}</span>
+        <div className="end">
+          {!nothing && <div className="library-view" role="group" aria-label="Show files as">
+            {(["list", "grid"] as const).map((v) => (
+              <button key={v} type="button" className={`v-${v}${view === v ? " on" : ""}`}
+                aria-label={v === "grid" ? "Grid" : "List"} title={v === "grid" ? "Grid" : "List"}
+                aria-pressed={view === v} onClick={() => run(() => setDocumentsView(v))}>
+                <Icon name={v === "list" ? "listView" : "grid"} size={16} />
+              </button>
+            ))}
+          </div>}
+          <NewMenu variant="bar" folder={root ? folderName(root) : null}
+            onNewKind={onNewKind} onNewFile={onNewFile} onOpenExisting={onBrowse} taken={taken} />
+          {/* With no file open, the thing to show is the folder the pane writes into. */}
+          {root && canReveal() && (
+            <button type="button" className="icon-btn" aria-label={`Show ${folderName(root)} in ${capabilities().fileManager}`}
+              title={showInLabel()} onClick={() => revealPath(root)}>
+              <Icon name="folder" size={16} />
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="docs-home-scroll" ref={scroller}>
+      <div className="lib-tools">
+        <div className="desktop-search">
+          <label className="search-glass"><Icon name="search" size={16} />
+            <input ref={search} type="search" aria-label="Search files" placeholder="Search this space’s library"
+              value={query} onChange={(e) => setQuery(e.target.value)} spellCheck={false} />
+            {chord && !query && <kbd className="library-kbd" aria-hidden="true">{displayKeyChord(chord)}</kbd>}
+          </label>
+          <button ref={filterButton} type="button" className={`search-action${filtered ? " on" : ""}`}
+            aria-label="Filter" title="Filter" aria-haspopup="menu" aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}>
+            <Icon name="filter" size={16} />
+          </button>
+          <button ref={sortButton} type="button" className="search-action" aria-label="Sort" title="Sort"
+            aria-haspopup="menu" aria-expanded={sortOpen} onClick={() => setSortOpen(!sortOpen)}>
+            <Icon name="librarySort" size={16} />
+          </button>
+        </div>
+      </div>
+      {filterOpen && <Menu inApp className="library-search-menu" align="right" anchorRef={filterButton} label="File kind" onClose={() => setFilterOpen(false)}
+        items={[
+          { kind: "header", label: "File kind" },
+          { label: "All kinds", checked: browse.kind === "all", onSelect: () => choose({ ...browse, kind: "all" }) },
+          ...LIBRARY_FILE_KINDS.filter((k) => k !== "other" && k !== "folder").map((kind) => ({
+            label: LIBRARY_KINDS[kind].label, checked: browse.kind === kind, onSelect: () => choose({ ...browse, kind }),
+          })),
+        ]} />}
+      {sortOpen && <Menu inApp className="library-search-menu" align="right" anchorRef={sortButton} label="Sort by" onClose={() => setSortOpen(false)}
+        items={[{ kind: "header", label: "Sort by" }, ...HOME_SORTS.map(([sort, label]) => ({ label, checked: browse.sort === sort, onSelect: () => choose({ ...browse, sort }) }))]} />}
+
+      <div className="lib-scroll docs-home-scroll" ref={scroller} style={grid ? { "--cols": columns } as CSSProperties : undefined}>
         {nothing ? (
           <EmptyState icon="documents" title="No files yet" actions={<>
             <button type="button" className="btn primary" onClick={() => { const d = NEW_KINDS[0]!; onNewKind(d.kind, d.ext, d.stem); }}>
@@ -308,45 +359,43 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
               ? "Files the agent writes or edits in this session, and files you attach to a message, appear here — with everything in your Library."
               : "Every file a session writes, and every file you attach to a message, appears here."}
           </EmptyState>
-        ) : sections && (
+        ) : shown && (
           <>
-            {sections.session && (!searching || sections.session.length > 0) && (
-              <Section title="This session">
-                {sections.session.length > 0 ? rowsOf("session", sections.session) : (
+            {shown.session && (!searching || shown.session.length > 0) && (
+              <section aria-label="This session">
+                {head("This session", shown.session.length)}
+                {shown.session.length > 0 ? rowsOf("session", shown.session) : (
                   <p className="docs-home-note">
-                    Nothing yet. Files the agent writes or edits in this session, and files you attach to a message, appear here.
+                    {filtered ? "No file of this kind yet." : "Nothing yet. Files the agent writes or edits in this session, and files you attach to a message, appear here."}
                   </p>
                 )}
-              </Section>
+              </section>
             )}
-            {sections.meetings.length > 0 && (
-              <Section title="Meetings">{rowsOf("meetings", sections.meetings)}</Section>
+            {shown.meetings.length > 0 && (
+              <section aria-label="Meetings">{head("Meetings", shown.meetings.length)}{rowsOf("meetings", shown.meetings)}</section>
             )}
-            {(!searching || sections.library.length > 0) && (
-              <Section title="Library" action={
-                <button type="button" className="btn-quiet" onClick={() => openDestinationPage("library-page")}>Open the Library</button>
-              }>
-                {sections.library.length > 0 ? rowsOf("library", sections.library) : (
+            {(!searching || shown.library.length > 0) && (
+              <section aria-label="Library">
+                {head("Library", shown.library.length, <button type="button" className="btn-quiet end" onClick={() => openDestinationPage("library-page")}>Open the Library</button>)}
+                {shown.library.length > 0 ? rowsOf("library", shown.library) : (
                   <p className="docs-home-note">
-                    {sessionId ? "Files from your other sessions appear here." : "Every file a session writes, and every file you attach, is kept here."}
+                    {filtered ? "No file of this kind yet." : sessionId ? "Files from your other sessions appear here." : "Every file a session writes, and every file you attach, is kept here."}
                   </p>
                 )}
-              </Section>
+              </section>
             )}
-            {sections.checkout && sections.checkout.length > 0 && root && (
-              <Section title={`In ${folderName(root)}`}>{rowsOf("checkout", sections.checkout)}</Section>
+            {shown.checkout && shown.checkout.length > 0 && root && (
+              <section aria-label={`In ${folderName(root)}`}>{head(`In ${folderName(root)}`, shown.checkout.length)}{rowsOf("checkout", shown.checkout)}</section>
             )}
             {searching && (creatable?.ok ? (
-              <ul className="docs-home-rows docs-home-create">
-                <li className="docs-home-row">
-                  <button type="button" className="docs-home-open" onClick={() => onNewFile(creatable.name)}>
-                    <span className="docs-home-glyph"><Icon name="add" size={16} /></span>
-                    <span className="docs-home-name">Create {creatable.name}</span>
-                    <span className="docs-home-detail">{creatable.says}</span>
-                  </button>
-                </li>
-              </ul>
-            ) : sections.library.length === 0 && (sections.session ?? []).length === 0 && sections.meetings.length === 0 && (sections.checkout ?? []).length === 0 && (
+              <div className="lib-rows" role="list">
+                <div className="li" role="listitem">
+                  <button type="button" className="library-open" aria-label={`Create ${creatable.name}`} onClick={() => onNewFile(creatable.name)} />
+                  <span className="ft"><Icon name="add" size={20} /></span>
+                  <span className="txt"><span className="nm">Create {creatable.name}</span><span className="meta">{creatable.says}</span></span>
+                </div>
+              </div>
+            ) : shown.library.length === 0 && (shown.session ?? []).length === 0 && shown.meetings.length === 0 && (shown.checkout ?? []).length === 0 && (
               <p className="docs-home-note docs-home-none">No file matches “{lists!.forQuery}”.</p>
             ))}
           </>
@@ -358,137 +407,6 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
           onCreate={(name) => { setCodePrompt(null); onNewFile(name); }} onClose={() => setCodePrompt(null)} />
       )}
     </div>
-  );
-}
-
-function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="docs-home-section" aria-label={title}>
-      <div className="docs-home-section-head">
-        <h3>{title}</h3>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-type FileProps = {
-  file: HomeFile;
-  query: string;
-  onOpen: () => void;
-  attach: { on: boolean; toggle: () => void } | null;
-  /** Takes it out of the Library: a file the person added, and only that. */
-  onRemove: (() => void) | null;
-};
-
-/**
- * What a row and a card share, so the two views of one file can never disagree: the tooltip, the
- * right-click and its keys, Space for Quick Look, Delete for a file the person added, the drag out,
- * and the control that puts it in the next message.
- */
-function useFileControls({ file, onOpen, attach, onRemove }: FileProps) {
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const abs = file.abs;
-  const where = file.rel ?? (file.abs ? tildePath(file.abs) : file.path);
-  const from = !file.from ? null : file.from.kind === "added" ? "Added by you"
-    : `${file.from.kind === "upload" ? "Attached to" : "Made in"} ${file.from.sessionTitle ?? "a session"}`;
-  return {
-    item: {
-      "data-key": file.key,
-      onContextMenu: abs ? (e: ReactMouseEvent) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); } : undefined,
-    },
-    button: {
-      title: [where, from].filter(Boolean).join("\n"), onClick: onOpen,
-      ...(abs ? {
-        onKeyDown: (e: ReactKeyboardEvent<HTMLButtonElement>) => {
-          if (isMenuKey(e)) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }); return; }
-          if (!removeOnDelete(onRemove)(e)) quickLookOnSpace(abs)(e);
-        },
-        ...fileDragProps(abs),
-      } : {}),
-    },
-    extras: (
-      <>
-        {attach && (
-          // The name holds still and the state is `aria-pressed`: added, it reads "…, pressed".
-          <button type="button" className="icon-btn docs-home-attach" aria-pressed={attach.on} aria-label={`Add ${file.name} to the next message`}
-            title={attach.on ? "In the next message — click to take it out" : "Add to the next message"} onClick={attach.toggle}>
-            <Icon name={attach.on ? "check" : "attach"} size={14} />
-          </button>
-        )}
-        {menu && abs && (
-          <Menu at={menu} label={file.name} onClose={() => setMenu(null)}
-            items={fileMenuItems({ path: abs, onOpen, shareFrom: () => menu, ...(onRemove ? { onRemove } : {}) })} />
-        )}
-      </>
-    ),
-  };
-}
-
-/**
- * One file: its kind's glyph, its name, the one thing its list knows (the folder it is in, that it
- * was attached, the session it came from), and when it was last touched. A row is a file the way a
- * Finder row is — Space shows it in Quick Look, it drags out, and a right-click is the file's menu, the
- * same one its Library tile has — and beside it, the one thing only this pane can do with it: put it in
- * the next message to the session.
- */
-function HomeRow(props: FileProps) {
-  const { file, query } = props;
-  const controls = useFileControls(props);
-  const hit = matchRun(file.name, query);
-  return (
-    <li className="docs-home-row" {...controls.item}>
-      <button type="button" className="docs-home-open" {...controls.button}>
-        <span className="docs-home-glyph" data-type={file.type}><FileMark path={file.name} type={file.type} size={16} /></span>
-        <span className="docs-home-name">{hit ? <>{hit.before}<mark>{hit.match}</mark>{hit.after}</> : file.name}</span>
-        {file.detail && <span className="docs-home-detail">{file.detail}</span>}
-        {/* Drawn with or without a time, so every row keeps the column the control comes up in. */}
-        <span className="docs-home-time">{file.ts !== null ? relTime(file.ts) : ""}</span>
-      </button>
-      {controls.extras}
-    </li>
-  );
-}
-
-/**
- * The same file as a card, for the grid: a preview of it on top — the picture, a PDF's first page,
- * the top of its text — then its name on up to two lines and the row's quiet line under it. It opens,
- * drags, takes Space and Delete and offers its menu exactly as its row does (`useFileControls`).
- *
- * A preview is asked for only once the card has come near the screen (`useSeen`), and a file the home
- * cannot draw cheaply keeps its mark, drawn large.
- */
-function HomeCard(props: FileProps) {
-  const { file, query } = props;
-  const controls = useFileControls(props);
-  // The cell is what is watched: a card off screen is not laid out (`content-visibility`), so the
-  // button inside it never reports coming into view, where the cell's own box does.
-  const cell = useRef<HTMLLIElement>(null);
-  const source = file.abs ? previewSourceOf(file.name, file.type) : null;
-  const seen = useSeen(cell, source !== null);
-  const thumb = useThumbnail(source === "thumbnail" ? file.abs : null, "card", seen);
-  const read = useCardPreview(file.abs, source, seen, file.ts);
-  const picture = thumb ?? (read?.kind === "picture" ? read.url : null);
-  const hit = matchRun(file.name, query);
-  return (
-    <li ref={cell} className="docs-card-cell" {...controls.item}>
-      <button type="button" className="docs-card" {...controls.button}>
-        <span className="docs-card-preview" data-type={file.type}
-          data-shows={picture ? "picture" : read?.kind === "markdown" || read?.kind === "text" ? read.kind : "mark"}>
-          {picture ? <img src={picture} alt="" decoding="async" draggable={false} />
-            : read?.kind === "markdown" ? <span className="docs-card-page md" dangerouslySetInnerHTML={{ __html: read.html }} />
-            : read?.kind === "text" ? <span className="docs-card-page docs-card-source">{read.text}</span>
-            : <FileMark path={file.name} type={file.type} size={32} />}
-        </span>
-        <span className="docs-card-name">{hit ? <>{hit.before}<mark>{hit.match}</mark>{hit.after}</> : breakableName(file.name)}</span>
-        <span className="docs-card-line">
-          {file.detail && <span className="docs-card-detail">{file.detail}</span>}
-          {file.ts !== null && <span className="docs-card-time">{relTime(file.ts)}</span>}
-        </span>
-      </button>
-      {controls.extras}
-    </li>
   );
 }
 

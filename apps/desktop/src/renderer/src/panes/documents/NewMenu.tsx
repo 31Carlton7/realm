@@ -46,7 +46,7 @@ let lastCodeExt = "ts";
 export function NewMenu({ variant, folder, onNewKind, onNewFile, onOpenExisting, taken }: {
   /** The strip's "+" or the home's labelled button. Two openers for one menu must not share a name:
    *  the strip's is always there, the home's is the page's own. */
-  variant: "strip" | "home";
+  variant: "strip" | "bar";
   /** The checkout's folder name, for the open row's description. */
   folder: string | null;
   onNewKind: (kind: DocumentKind, ext: string, stem: string) => void;
@@ -78,17 +78,16 @@ export function NewMenu({ variant, folder, onNewKind, onNewFile, onOpenExisting,
   return (
     <>
       <button ref={ref} type="button" aria-haspopup="menu" aria-expanded={open}
-        className={variant === "home" ? "btn docs-home-new" : "icon-btn documents-new"}
-        aria-label={variant === "home" ? undefined : "Add a document"}
-        title={variant === "home" ? "Make a document, a code file or a sheet" : "Add a document"}
+        className={variant === "bar" ? "icon-btn" : "icon-btn documents-new"}
+        aria-label="Add a document"
+        title={variant === "bar" ? "Make a document, a code file or a sheet" : "Add a document"}
         onClick={() => setOpen((v) => !v)}>
-        <Icon name="add" size={variant === "home" ? 14 : 13} />
-        {variant === "home" && <>New<Icon name="chevronDown" size={12} className="docs-home-new-chevron" /></>}
+        <Icon name="add" size={variant === "bar" ? 16 : 13} />
       </button>
       {open && <Menu items={items} anchorRef={ref} onClose={() => setOpen(false)} label="New" inApp className="new-doc-menu"
-        align={variant === "home" ? "right" : "left"} />}
+        align={variant === "bar" ? "right" : "left"} />}
       {prompt && (
-        <CodeFilePrompt anchorRef={ref} taken={prompt} align={variant === "home" ? "right" : "left"}
+        <CodeFilePrompt anchorRef={ref} taken={prompt} align={variant === "bar" ? "right" : "left"}
           onCreate={(name) => { lastCodeExt = extOf(name) || lastCodeExt; setPrompt(null); onNewFile(name); }}
           onClose={() => setPrompt(null)} />
       )}

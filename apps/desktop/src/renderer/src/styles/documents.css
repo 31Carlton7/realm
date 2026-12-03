@@ -150,148 +150,40 @@ span.documents-name:hover { background: none; }
 /* The home's tab: a glyph alone, so its label is padded evenly rather than for a word and a close. */
 .documents-home-tab .documents-tab-label { padding: 5px 8px; }
 
-/* ── The documents pane's home (DocumentsHome.tsx) ──────────────────────────
-   What the pane shows with nothing open, and behind its first tab when something is: the search and
-   New in the head, then this session's files and the Library's, a file to a line. The head stands
-   OUTSIDE the scroller, so the search stays put and legible while the lists move under it. One line
-   a file, because a side pane is narrow and two-line rows there read as one block of prose; the line
-   is ordered so the folder gives way before the name does, and the time keeps its column. */
-.docs-home { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.docs-home-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
-.docs-home-search { position: relative; flex: 1; min-width: 0; display: block; }
-.docs-home-search > svg { position: absolute; left: 11px; top: 50%; translate: 0 -50%; color: var(--ink-3); pointer-events: none; }
-/* The head's two controls thin with the pane, as the prompter does and by the same number (the owner,
-   11-17: "if the transparency is higher… it should also be reflected on those elements"). Solid, they
-   were the two opaque things on a see-through pane. Every state of New thins, or the pointer would
-   bring a solid button back. Reduce Transparency takes the alpha back to 100%. */
-.docs-home-search > .search-field { --search-h: 32px; padding-left: 32px; padding-right: 44px;
-  background: color-mix(in srgb, var(--fill-2) var(--prompter-alpha), transparent); }
-:root[data-squircle] .docs-home-search > .search-field { --sq-fill: color-mix(in srgb, var(--fill-2) var(--prompter-alpha), transparent); }
-/* ⌘P, from the keymap — said inside the field it opens, until something is typed there. */
-.docs-home-kbd { position: absolute; right: 9px; top: 50%; translate: 0 -50%; pointer-events: none; }
-.docs-home-new { --btn-h: 32px; padding: 0 9px; gap: 5px; --fill: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
-.docs-home-new:hover:not(:disabled) { --fill: color-mix(in srgb, var(--fill-2) var(--prompter-alpha), transparent); }
-.docs-home-new:is([data-pressed], :active:focus-visible):not(:disabled) { --fill: color-mix(in srgb, var(--fill-3) var(--prompter-alpha), transparent); }
-.docs-home-new-chevron { color: var(--ink-3); }
-/* A column so a page with nothing on it can centre its one message; sections are flex items that
-   keep their own height (`min-height: auto`), so a long list still scrolls rather than squashing. */
-.docs-home-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column;
-  padding: 4px 8px 16px; --fade-h: 28px; --fade-top-h: 24px; }
-.docs-home-section { flex: none; }
-.docs-home-section + .docs-home-section, .docs-home-section + .docs-home-create, .docs-home-section + .docs-home-none { margin-top: 14px; }
-.docs-home-section-head { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 2px 2px 8px; }
-.docs-home-section-head h3 { flex: 1; min-width: 0; margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-semibold); color: var(--ink-2); }
-.docs-home-rows { flex: none; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.docs-home-row { position: relative; display: flex; align-items: center; min-width: 0; }
-.docs-home-open {
-  --btn-h: 32px; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: var(--btn-h); padding: 0 8px;
-  text-align: left; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: var(--t-small); color: var(--ink);
-  --fill: transparent; background: var(--fill);
-  transition: background-color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
-}
-.docs-home-open:hover { --fill: var(--fill-2); }
-.docs-home-open:is([data-pressed], :active:focus-visible) { --fill: var(--fill-3); }
-.docs-home-glyph { flex: none; display: grid; place-items: center; color: var(--ink-2); }
-/* A file in the list is its mark alone, as a file tree draws it (the owner, 11-17: "just show the icon
-   itself and no background… very similar to VS Code"). No tile and no shadow: a line of the list is
-   read, not picked up, and a raised square at the head of every line read as a column of cards. */
-.docs-home-glyph[data-type="document"], .docs-home-glyph[data-type="video"], .docs-home-glyph[data-type="audio"] { color: var(--accent); }
-.docs-home-glyph[data-type="image"] { color: var(--green); }
-.docs-home-glyph[data-type="data"] { color: var(--orange); }
-.docs-home-glyph[data-type="code"] { color: var(--ink); }
-.docs-home-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--t-weight-medium); }
-.docs-home-name mark { background: transparent; color: inherit; font-weight: var(--t-weight-semibold); }
-/* Basis zero: the folder takes only what the name leaves, so it is the first thing to go. */
-.docs-home-detail { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); color: var(--ink-3); }
-/* The time keeps a column as wide as the row's own control, flush with the section head's action, and
-   that control comes up IN it — under the pointer, and for as long as the file is in the next message
-   — so nothing else on the line moves, and there is no empty gutter at rest. */
-.docs-home-time { flex: none; min-width: 28px; margin-left: auto; text-align: right; font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.docs-home-attach { position: absolute; right: 4px; top: 50%; translate: 0 -50%; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
-.docs-home-row:is(:hover, :focus-within) > .docs-home-attach, .docs-home-attach[aria-pressed="true"] { opacity: 1; transition-duration: 0s; }
-.docs-home-row:has(> .docs-home-attach):is(:hover, :focus-within) .docs-home-time,
-.docs-home-row:has(> .docs-home-attach[aria-pressed="true"]) .docs-home-time { visibility: hidden; }
-.docs-home-attach[aria-pressed="true"] { color: var(--accent); }
-.docs-home-note { margin: 0; padding: 2px 8px 6px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: pretty; }
-.docs-home-more { margin: 2px 0 0 4px; }
-/* The home's view: rows or cards, beside the search. Icon-only segments, as the Library's are. */
-.docs-home-view { flex: none; }
-/* A side pane is about 320px, where the search, the view, New and the folder on one line left the
-   search a letter wide. There the search takes the head's first line and the controls the next,
-   the view at its start and New and the folder at its end. */
-.docs-home { container: docs-home / inline-size; }
+/* ── The documents pane's library (DocumentsHome.tsx) ───────────────────────
+   The Library's own item, in the pane: the bar (name, count, view, New), then the Library's search
+   with its Filter and Sort, then groups of files under heads. Rules are 31-docs-library.html and
+   docs-library.css, on the Library's tokens (`.library-items`); the search field, its buttons and the
+   view switch are the Library page's (library.css). The bar and the search stand OUTSIDE the
+   scroller, so they stay put while the lists move under them. */
+.docs-home { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: docs-home / inline-size; }
+.docs-lib .lib-bar { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 16px; }
+.docs-lib .lib-bar .name { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); white-space: nowrap; }
+.docs-lib .lib-bar .meta { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.docs-lib .lib-bar .end { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.docs-lib .lib-bar .library-view { margin-right: 6px; }
+.docs-lib .lib-tools { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; height: 40px; }
+.docs-lib .lib-tools .desktop-search { flex: 1; min-width: 0; }
+/* Groups run to the pane's edges and scroll; a column so a pane with nothing on it can centre its message. */
+.docs-lib .lib-scroll { padding: 0 8px 24px; }
+.docs-home-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; --fade-h: 28px; --fade-top-h: 24px; }
+.docs-lib .lib-scroll > section { flex: none; }
+.docs-lib .lib-h.cols { grid-template-columns: 40px minmax(0, 1fr) 116px 52px; }
+.docs-lib .lib-h .end { margin-left: auto; }
+.docs-lib .gi .glass-more.attach { right: 38px; }
+.docs-lib .attach[aria-pressed="true"] { color: var(--library-accent); }
+/* In the next message, the control stays, and the time gives way to it as it does under the pointer. */
+.docs-lib .li:has(.attach[aria-pressed="true"]) .acts { display: flex; }
+.docs-lib .li:has(.attach[aria-pressed="true"]) .when { visibility: hidden; }
+.docs-lib .gi:has(.attach[aria-pressed="true"]) .glass-more.attach { display: grid; }
+.docs-lib .lib-grid { grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); }
+.docs-home-note { margin: 0; padding: 2px 14px 6px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--library-ink-2); text-wrap: pretty; }
+.docs-home-more { margin: 2px 0 0 14px; }
+/* A side pane is about 320px: the maker's column gives way first, as the Library page's do. */
 @container docs-home (max-width: 400px) {
-  .docs-home-head { flex-wrap: wrap; row-gap: 8px; }
-  .docs-home-search { flex-basis: 100%; }
-  .docs-home-view { margin-right: auto; }
-}
-.docs-home-view.seg { --seg-h: 30px; }
-.docs-home-view .seg-opt { display: grid; place-items: center; width: 30px; padding: 0; }
-/* The grid: equal columns that reflow 12px apart, from two in a side pane to as many as a wide one
-   holds. Every card is one height — the preview's ratio and a name held to two lines — so a row of
-   them lines up whatever the names are. `CARD_MIN` and `CARD_GAP` in DocumentsHome.tsx are these
-   two numbers, for the fold. */
-.docs-cards { flex: none; list-style: none; margin: 0; padding: 2px 0 4px;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; }
-/* A card off screen is not laid out, and one whose preview arrives lays out only itself: the scroller's
-   edge reads its height on every scroll event, and while previews were landing each read laid out the
-   whole grid again (measured: 800ms over one scroll of 135 cards at 634px, p95 42ms a frame). */
-.docs-card-cell { position: relative; display: flex; min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 182px; }
-/* The card: Stow's light glass card, translated (tokens.css, --doc-card-*). The pointer lifts it a
-   point and deepens its shadow; a press sets it back down a rung deeper, a fill rather than a size,
-   as every press in Realm is. The face changes at once; the lift and the shadow move. */
-.docs-card {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: var(--doc-card-inset) var(--doc-card-inset) 10px;
-  border: none; text-align: left; font: inherit; color: var(--ink);
-  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
-  background: var(--doc-card-sheen), var(--doc-card-fill); box-shadow: var(--doc-card-edge), var(--doc-card-lift);
-  transition: translate var(--dur-move) var(--spring-smooth), box-shadow var(--dur-hover) var(--ease-out);
-}
-.docs-card:hover { background: var(--doc-card-sheen), var(--doc-card-fill-hover); translate: 0 -1px; box-shadow: var(--doc-card-edge), var(--doc-card-lift-hover); }
-.docs-card:is([data-pressed], :active:focus-visible) { background: var(--doc-card-sheen), var(--doc-card-fill-press); translate: none; box-shadow: var(--doc-card-edge), var(--doc-card-lift); }
-.docs-card:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
-/* The preview: the card's corner less the inset, so the two curves are concentric. A picture fills
-   it cut to cover and anchored to its top, where a page names itself; it wears the picture outline. */
-.docs-card-preview {
-  position: relative; flex: none; display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; contain: strict;
-  border-radius: var(--r-md); corner-shape: var(--corner-md);
-  background: var(--fill-1); color: var(--ink-2);
-}
-.docs-card-preview > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
-.docs-card-preview[data-shows="picture"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit;
-  box-shadow: var(--shadow-picture-edge); pointer-events: none; }
-.docs-card-preview[data-type="document"], .docs-card-preview[data-type="video"], .docs-card-preview[data-type="audio"] { color: var(--accent); }
-.docs-card-preview[data-type="image"] { color: var(--green); }
-.docs-card-preview[data-type="data"] { color: var(--orange); }
-.docs-card-preview[data-type="code"] { color: var(--ink); }
-/* The top of the file as it reads, drawn small: a page seen from across the desk, not text to read
-   here, so it is zoomed out as a whole rather than set in a size off the ladder. */
-.docs-card-page {
-  position: absolute; inset: 0; overflow: hidden; padding: 12px 14px; zoom: 0.5; color: var(--ink);
-  font-size: var(--t-small); line-height: var(--t-small-line); pointer-events: none; user-select: none;
-}
-.docs-card-page.md > :first-child { margin-top: 0; }
-.docs-card-source { white-space: pre; font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink-2); }
-.docs-card-source { letter-spacing: normal; }
-.docs-card-name {
-  flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
-  min-height: calc(2 * 18px); padding: 0 4px; font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-medium);
-}
-.docs-card-name mark { background: transparent; color: inherit; font-weight: var(--t-weight-semibold); }
-.docs-card-line { flex: none; display: flex; align-items: baseline; gap: 6px; min-width: 0; padding: 0 4px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
-.docs-card-detail { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.docs-card-time { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
-/* The card's "add to the next message" sits over the preview's corner, shown on the pointer or the
-   keyboard as the row's is, on the preview's own ground so it reads over a picture. Its corner is the
-   preview's less the gap between them, on the same curve, and it rises with the card so the gap holds. */
-.docs-card-cell > .docs-home-attach { --attach-gap: 4px; top: calc(var(--doc-card-inset) + var(--attach-gap)); right: calc(var(--doc-card-inset) + var(--attach-gap));
-  border-radius: var(--r-sm); corner-shape: var(--corner-sm); translate: none;
-  background: color-mix(in srgb, var(--fill-1) 86%, transparent);
-  transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out), translate var(--dur-move) var(--spring-smooth); }
-.docs-card-cell:has(> .docs-card:hover:not([data-pressed], :active:focus-visible)) > .docs-home-attach { translate: 0 -1px; }
-.docs-card-cell:is(:hover, :focus-within) > .docs-home-attach { opacity: 1; transition-duration: 0s; }
-@media (prefers-reduced-motion: reduce) {
-  .docs-card:hover, .docs-card-cell:has(> .docs-card:hover:not([data-pressed], :active:focus-visible)) > .docs-home-attach { translate: none; }
+  .docs-lib .lib-h.cols { grid-template-columns: 40px minmax(0, 1fr) 52px; }
+  .docs-lib .li { grid-template-columns: 40px minmax(0, 1fr) 52px; }
+  .docs-lib .li .who, .docs-lib .lib-h.cols .c:not(.r) { display: none; }
 }
 .new-doc-menu { min-width: 300px; max-width: min(400px, calc(100vw - 24px)); }
 /* "Code file…": a name, the languages that set its extension, and what the name will open as. */
