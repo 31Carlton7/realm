@@ -573,8 +573,9 @@ function MachineUnder() {
 
 /**
  * Connecting, as the steps it is on rather than a spinner and a guess. The server does the handshake
- * itself and only then hands out a socket, so a `wsUrl` is the one thing that says the address was
- * reached and the sign-in done; until it exists the first step is the one in flight.
+ * itself and learns the guest's size from its ServerInit, so a size is the one thing that says the
+ * address was reached and the sign-in done; until it exists the first step is the one in flight.
+ * (`wsUrl` is not that: the relay's socket exists before the handshake starts.)
  */
 function Connecting({ machine, reached, onCancel }: { machine: Machine | null; reached: boolean; onCancel: () => void }) {
   const where = machine?.endpoint ? describeEndpoint(machine.endpoint) : null;
@@ -710,7 +711,7 @@ function Screen({ machineId, state, machine }: { machineId: string; state: Machi
         ["--machine-clip" as string]: clip ? `path("${clip}")` : "none",
       }}>
       <MachineCursors machineId={machineId} framebuffer={fb} size={{ width: fit.cssWidth, height: fit.cssHeight }} />
-      {!ready && <Connecting machine={machine} reached={state.wsUrl !== null}
+      {!ready && <Connecting machine={machine} reached={state.width !== null}
         onCancel={() => { void rpc().call("machines.stop", { machineId }).catch(() => {}); }} />}
     </div>
     {!ready && <MachineUnder />}
