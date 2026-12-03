@@ -234,7 +234,7 @@ describe("the budget", () => {
     const meter = screen.getByRole("meter", { name: /spend against budget/i });
     expect(meter).toHaveAttribute("aria-valuenow", "60");
     expect(meter).toHaveAttribute("aria-valuemax", "100");
-    expect(screen.getByText(/On this pace, \$120\.00 by month end/)).toBeInTheDocument();
+    expect(meter).toHaveAttribute("title", expect.stringMatching(/On this pace, \$120\.00 by month end/));
   });
 
   it("saves a ceiling and its thresholds, then re-reads so the page shows what actually stored", async () => {

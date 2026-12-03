@@ -83,7 +83,9 @@ button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: v
 /* Usage (25) */
 /* The app's own adaptations, not in the mockup: the panel stacks its cards by margin, as the mockup does, and
    a button-made row or heavy-session line sheds the button skin. */
-.sp-usage { gap: 0; }
+.sp-usage, .sp-memory { gap: 0; }
+.sp-seg > label, .sp-btn { white-space: nowrap; flex-direction: row; }
+.sp-usage .sp-chead .t { white-space: nowrap; }
 .sp-usage .heavy .hb { border: 0; background: none; padding: 0; color: inherit; }
 .sp-twin { margin-top: 12px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .sp-twin summary { padding: 4px 0; }

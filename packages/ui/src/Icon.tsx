@@ -57,7 +57,7 @@ import {
   MinusSignIcon,
   // Teams: the team, its records, a message draft, a run's clock, a report, the social accounts a
   // record names (TeamPages.tsx, ReviewPane.tsx).
-  UserAccountIcon, Mail01Icon, Timer01Icon, AlarmClockIcon, Note01Icon, Note02Icon, Folder02Icon, Analytics01Icon,
+  UserAccountIcon, Mail01Icon, Timer01Icon, AlarmClockIcon, Note01Icon, Analytics01Icon,
   TiktokIcon, InstagramIcon, YoutubeIcon,
   // Code review: a request's state, a fold of unchanged lines, a link to copy, a check still running.
   GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, UnfoldMoreIcon, Link01Icon, Comment01Icon, ViewOffIcon, DashedLineCircleIcon,
@@ -79,6 +79,8 @@ import {
   MoreHorizontalIcon, RamMemoryIcon, Settings01Icon, ShieldCheckIcon, SmartPhone01Icon,
   SourceCodeIcon, StarIcon, Target02Icon, Task01Icon, TestTube01Icon,
   ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserGroupIcon, UserIcon,
+  // Settings ▸ Memory's note and closed folder, the 4.x drawings the mockup uses.
+  Note02Icon, Folder02Icon,
 } from "@hugeicons/core-free-icons-v4";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";
