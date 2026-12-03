@@ -1,6 +1,6 @@
 import { logUncaught } from "./uncaught";
 import { clipboard, app, autoUpdater as electronAutoUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, Tray, type MenuItemConstructorOptions, type WebContents, powerMonitor, webContents } from "electron";
-import { BrowserCredentialInputSchema, PasswordSaveAnswerSchema, newId, parseUnlockPolicy, type UnlockPolicyStatus, type BrowserAction, type BrowserAnnotateResult, type BrowserCredential, type BrowserMenuState, type BrowserScreenshotSaved, type BrowserSignInShare, type MediaFile, type Passkey } from "@realm/contracts";
+import { BrowserCredentialInputSchema, DesignThemeSchema, PasswordSaveAnswerSchema, newId, parseUnlockPolicy, type UnlockPolicyStatus, type BrowserAction, type BrowserAnnotateResult, type BrowserCredential, type BrowserMenuState, type BrowserScreenshotSaved, type BrowserSignInShare, type MediaFile, type Passkey } from "@realm/contracts";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { spawn, execFileSync } from "node:child_process";
@@ -1450,7 +1450,7 @@ ipcMain.handle("browser:share-signin", async (e, id: unknown, toProfileId: unkno
  * pending for as long as a person takes to aim. Kept off the agent bridge on purpose — see
  * `BrowserAgentHost.pickElement`.
  */
-ipcMain.handle("browser:pick-element", (_e, id: string, accent?: string) => agentHost.pickElement(String(id), typeof accent === "string" ? accent : undefined));
+ipcMain.handle("browser:pick-element", (_e, id: string, accent?: string, design?: unknown) => agentHost.pickElement(String(id), typeof accent === "string" ? accent : undefined, DesignThemeSchema.safeParse(design).data));
 ipcMain.handle("browser:cancel-pick", (_e, id: string) => { agentHost.cancelPick(String(id)); });
 
 /**
