@@ -1,6 +1,6 @@
-export function ChangedFilesGlyph() {
+export function ChangedFilesGlyph({ size = 14 }: { size?: number }) {
   return (
-    <svg width={14} height={14} viewBox="0 0 24 24" fill="none" aria-hidden="true"
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true"
       stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
       <path d="M10 18C10 18 7.50004 16.1588 7.50003 15.5C7.50003 14.8412 10 13 10 13" />
       <path d="M14 18C14 18 16.5 16.1588 16.5 15.5C16.5 14.8412 14 13 14 13" />
@@ -15,6 +15,16 @@ export function DictationGlyph({ className }: { className: string }) {
       stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
       <path d="M7 6.5C7 4.01472 9.01472 2 11.5 2C13.9853 2 16 4.01472 16 6.5V11.5C16 13.9853 13.9853 16 11.5 16C9.01472 16 7 13.9853 7 11.5V6.5Z" />
       <path d="M11.5 19H11.0828C7.57267 19 4.57706 16.4623 4 13M11.5 19H11.9172C15.4273 19 18.4229 16.4623 19 13M11.5 19V22" />
+    </svg>
+  );
+}
+
+export function ComposerCloseGlyph() {
+  return (
+    <svg width={12} height={12} viewBox="0 0 24 24" fill="none" aria-hidden="true"
+      stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M18.9991 19L5 5.00098" />
+      <path d="M19 5L5.00085 18.9991" />
     </svg>
   );
 }

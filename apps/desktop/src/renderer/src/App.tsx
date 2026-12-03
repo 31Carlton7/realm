@@ -371,6 +371,7 @@ export function ThemeBridge() {
   const cursorStyle = useApp((s) => s.terminalCursorStyle);
   const terminalScheme = useApp((s) => s.terminalColors);
   const clearOverPicture = useApp((s) => s.clearOverPicture);
+  const prompterFollowsPane = useApp((s) => s.prompterFollowsPane);
   const themeBubble = useApp((s) => s.themeBubble);
   /* The page zoom, onto `:root` as a number the stylesheet multiplies by. Chromium already scales
      every px when you press ⌘−; what this buys is the surfaces that should give up MORE than their
@@ -381,7 +382,8 @@ export function ThemeBridge() {
     const root = document.documentElement;
     root.toggleAttribute("data-clear-over-picture", clearOverPicture);
     root.toggleAttribute("data-theme-bubble", themeBubble);
-  }, [clearOverPicture, themeBubble]);
+    root.toggleAttribute("data-prompter-follows-pane", prompterFollowsPane);
+  }, [clearOverPicture, themeBubble, prompterFollowsPane]);
   // xterm reads its font once, at construction, so a terminal already on screen would keep the old
   // face. A plain effect, not a layout one: it has to run AFTER useApplyTheme has written
   // --font-mono, because the hub reads the computed value off :root.
@@ -771,6 +773,8 @@ export function App() {
         if (st.memoryRepoLog[memoryRepoKey(owner)]) st.run(() => st.refreshMemoryRepoLog(owner));
       }
     });
+    const offLibraryDetails = rpc().on("library.details.changed", () =>
+      store.setState((s) => ({ libraryRevision: s.libraryRevision + 1 })));
     // A memory file the library wrote — one outside Realm included, which no space's event covers.
     const offMemLib = rpc().on("memory.library.changed", () => store.getState().memoryLibraryChanged());
     const offB = subscribeAgentPanes(store, (event, fn) => rpc().on(event, fn));
@@ -930,7 +934,7 @@ export function App() {
     window.addEventListener("dragover", swallowDrop);
     window.addEventListener("drop", swallowDrop);
     return () => {
-      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offB(); offPages(); offDO(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offMC(); offCO(); offCD(); offC();
+      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offMC(); offCO(); offCD(); offC();
       window.removeEventListener("pagehide", onPageHide);
       offUnload?.();
       window.removeEventListener("dragover", swallowDrop);

@@ -8,6 +8,7 @@ import {
   Alert02Icon, BotIcon, Wrench01Icon, Bug01Icon, CodeIcon, IdeaIcon, Attachment01Icon, Image01Icon,
   GitBranchIcon, GitCompareIcon, GitCommitIcon, GitPullRequestIcon, LaptopIcon, PlugSocketIcon, Plug01Icon, QuoteUpIcon,
   Book02Icon, Download04Icon, ComputerActivityIcon,
+  HtmlFile01Icon, Xls01Icon, Mortarboard01Icon, Sorting05Icon,
   // Space icon picker's "Default" section (SPACE_ICONS, packages/contracts/src/presets.ts) — every
   // name there must have a matching key below.
   Rocket01Icon, Book01Icon, Camera01Icon, MusicNote01Icon, Shield01Icon, Flag01Icon, Coffee01Icon, RadioButtonIcon, Target01Icon, Compass01Icon,
@@ -146,6 +147,9 @@ export const icons = {
      square quartered by two rules — at 12px that reads as a single box, and it already stands for
      "All spaces…" and the simulator's element overlay. */
   grid: GridViewIcon,
+  libraryBook: Book02Icon, libraryDocument: File01Icon, libraryPdf: Pdf01Icon, libraryHtml: HtmlFile01Icon,
+  librarySheet: Xls01Icon, libraryGuide: Mortarboard01Icon,
+  librarySort: Sorting05Icon,
   /* An eye: a session LOOKED AT rather than opened. On the peek's tab it stands where the kind's
      glyph does, which is what marks the tab as one that will not stay. */
   peek: ViewIcon,

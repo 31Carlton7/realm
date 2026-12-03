@@ -941,7 +941,7 @@ describe("control-row rework (prompter rework atop Ara refresh §3)", () => {
     const chip = screen.getByRole("button", { name: "Model" });
     const mark = chip.querySelector("[data-brand]")!;
     expect(mark).toHaveAttribute("data-brand", "claude"); // the session's agent, not a fixed vendor
-    expect(mark.querySelector("path")).toHaveAttribute("fill", "var(--claude, #d97757)"); // the orange spark
+    expect(mark.querySelector("path")).toHaveAttribute("stroke", "#d97757");
     expect(chip.querySelector(".chip-caret")).not.toBeNull(); // `⟡ Fable 5 ⌄`
     openPicker();
     expect(document.querySelector(".mp-row [data-brand='claude'] path")).toHaveAttribute("fill", "var(--claude, #d97757)");
@@ -2289,7 +2289,7 @@ describe("prompter attachments", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /^Files…/ })); // kbd hint ⌘U rides the accessible name
   };
-  const chips = () => Array.from(document.querySelectorAll(".attach-tile")).map((c) => c.textContent ?? "");
+  const chips = () => Array.from(document.querySelectorAll(".composer-attach-item > .attachment-chip")).map((c) => c.textContent ?? "");
   const notes = () => Array.from(document.querySelectorAll(".composer-attach-note")).map((n) => n.textContent ?? "");
   const composer = () => document.querySelector(".composer") as HTMLElement;
   const dt = (files: File[]) => ({ dataTransfer: { files, items: files.map(() => ({ kind: "file" })), types: ["Files"] } });
@@ -2311,7 +2311,7 @@ describe("prompter attachments", () => {
     // kills is the old `other: "ignored"` in DISPOSITIONS, which brings the warning back — along
     // with the dropped file behind it.
     expect(notes()).toHaveLength(0);
-    expect(document.querySelectorAll(".attach-tile[data-disposition='ignored']")).toHaveLength(0);
+    expect(document.querySelectorAll(".attachment-chip[data-disposition='ignored']")).toHaveLength(0);
   });
 
   it("still warns for an agent that really does drop the file, and the sentence leads INTO the names", async () => {
@@ -2331,9 +2331,9 @@ describe("prompter attachments", () => {
     // The named mutant: a note row for the "path" disposition. Every Codex message with a file then
     // carries a sentence of narration about a handoff Codex completes on its own.
     expect(notes()).toEqual([]);
-    expect(document.querySelectorAll(".attach-tile[data-disposition='ignored']")).toHaveLength(0);
+    expect(document.querySelectorAll(".attachment-chip[data-disposition='ignored']")).toHaveLength(0);
     // The fate is still one hover away, on the tile.
-    expect(document.querySelector(".attach-tip")!.textContent).toContain("Codex gets the file path");
+    expect(document.querySelector(".attachment-chip-file")!.getAttribute("title")).toContain("Codex gets the file path");
   });
 
   it("and nothing for Cursor either — a link is the same kind of ordinary handoff", async () => {
@@ -2341,14 +2341,14 @@ describe("prompter attachments", () => {
     attach();
     await waitFor(() => expect(chips()).toHaveLength(1));
     expect(notes()).toEqual([]);
-    expect(document.querySelector(".attach-tip")!.textContent).toContain("Cursor gets a link");
+    expect(document.querySelector(".attachment-chip-file")!.getAttribute("title")).toContain("Cursor gets a link");
   });
 
   it("never names an agent other than the session's own", async () => {
     await mountFor("codex", [picked("/x/report.pdf", "application/pdf")]);
     attach();
     await waitFor(() => expect(chips()).toHaveLength(1));
-    const text = notes().join(" ") + (document.querySelector(".attach-tile")!.textContent ?? "");
+    const text = notes().join(" ") + (document.querySelector(".attachment-chip")!.textContent ?? "");
     for (const other of ["Claude", "Cursor", "Gemini"]) expect(text, other).not.toContain(other);
   });
 
@@ -2356,41 +2356,29 @@ describe("prompter attachments", () => {
     await mountFor("claude", [picked("/very/long/path/report.pdf", "application/pdf", 2048)]);
     attach();
     await waitFor(() => expect(chips()).toHaveLength(1));
-    const tip = document.querySelector(".attach-tip")!.textContent!;
+    const tip = document.querySelector(".attachment-chip-file")!.getAttribute("title")!;
     expect(tip).toContain("report.pdf");
     expect(tip).toContain("2.0 KB");
     expect(tip).toContain("Claude gets the file path in your message and opens it itself.");
-    // No directory. The path used to be here because the chip TRUNCATED its label and a bare
-    // basename could be ambiguous; nothing truncates now, and for the common case — a pasted
-    // screenshot under Realm's own tmp — the folder was three lines of noise over the answer.
     expect(tip).not.toContain("/very/long/path");
   });
 
-  it("a picture's tile shows no name at rest, but is still named to a screen reader", async () => {
+  it("names picture attachments on screen and exposes separate open and remove actions", async () => {
     await mountFor("codex", [picked("/x/shot.png", "image/png")]);
     attach();
-    await waitFor(() => expect(chips()).toHaveLength(1));
-    const tile = document.querySelector(".attach-tile")!;
-    // Everything naming the picture is either visually hidden or inside the hover tip — the picture
-    // is what says it is the right file. Read off a clone with those two stripped, at any depth: the
-    // hidden name rides inside the open button.
-    const bare = tile.cloneNode(true) as HTMLElement;
-    for (const hidden of bare.querySelectorAll(".visually-hidden, .attach-tip")) hidden.remove();
-    expect(bare.textContent).not.toContain("shot");
-    expect(tile.querySelector(".visually-hidden")!.textContent).toContain("shot.png");
+    expect(await screen.findByText("shot.png", { selector: ".attachment-chip-name" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Open shot.png" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Remove shot.png" })).toBeVisible();
+    expect(document.querySelector(".attach-ext")).toBeNull();
   });
 
-  it("a file that is not a picture is a card naming it, heard once by a screen reader", async () => {
-    // Changed on purpose (the owner, 10-13: "redesign what file and folder uploads look like"): a
-    // PDF or a page of source as a 44px square was a glyph and four letters, every file alike.
+  it("names a non-picture attachment beside its file glyph", async () => {
     await mountFor("codex", [picked("/x/report.pdf", "application/pdf")]);
     attach();
-    await waitFor(() => expect(chips()).toHaveLength(1));
-    const tile = document.querySelector(".attach-tile")!;
-    expect(tile.getAttribute("data-layout")).toBe("card");
-    expect(tile.querySelector(".attach-card-name")!.textContent).toBe("report.pdf");
-    expect(tile.querySelector(".attach-card-text")!.getAttribute("aria-hidden")).toBe("true");
-    expect(tile.querySelector(".visually-hidden")!.textContent).toContain("report.pdf");
+    const name = await screen.findByText("report.pdf", { selector: ".attachment-chip-name" });
+    expect(name).toBeVisible();
+    expect(name.previousElementSibling).toHaveAttribute("data-kind", "pdf");
+    expect(document.querySelector(".attach-card-text")).toBeNull();
   });
 
   it("a removed chip is gone from the row AND never reaches the wire", async () => {
@@ -2648,7 +2636,12 @@ describe("under-strip (Plan 12 W1)", () => {
 
   it("selecting an environment sends EXACTLY that id and the chip re-labels from the server's answer", async () => {
     const { api } = await mountStrip();
-    fireEvent.click(screen.getByRole("button", { name: "Workspace" }));
+    const chip = screen.getByRole("button", { name: "Workspace" });
+    const caret = chip.querySelector("svg.chip-caret");
+    expect(caret).toHaveAttribute("width", "12");
+    expect(caret).toHaveAttribute("height", "12");
+    expect(caret?.querySelector("use")).toHaveAttribute("href", expect.stringMatching(/#ArrowDown01$/));
+    fireEvent.click(chip);
     const menu = screen.getByRole("menu", { name: "Workspace" });
     // Both environments listed, the current one checked.
     expect(within(menu).getByRole("menuitemcheckbox", { name: "Versed" })).toHaveAttribute("aria-checked", "true");
@@ -2762,7 +2755,9 @@ describe("under-strip (Plan 12 W1)", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Workspace" })).toBeNull());
     const strip = document.querySelector(".composer-understrip")!;
     expect(strip).toHaveTextContent("Versed"); // still names where the session runs
-    expect(within(strip as HTMLElement).getByTitle(/can only change before its first message/)).toHaveAttribute("data-static");
+    const chip = within(strip as HTMLElement).getByTitle(/can only change before its first message/);
+    expect(chip).toHaveAttribute("data-static");
+    expect(chip.querySelector(".chip-caret")).toBeNull();
   });
 
   it("the strip lives INSIDE the dock, so the hero→docked transform moves it with the card", async () => {
@@ -2924,16 +2919,16 @@ describe("the '+' menu (Plan 12 W1)", () => {
     const row = screen.getByRole("menuitem", { name: "Folder…" });
     expect(row).toHaveAccessibleDescription("Attach to this message");
     fireEvent.click(row);
-    await waitFor(() => expect(document.querySelectorAll(".attach-tile")).toHaveLength(2));
+    await waitFor(() => expect(document.querySelectorAll(".composer-attach-item > .attachment-chip")).toHaveLength(2));
     expect(api.calls).toContain("pickFolders");
     expect(api.data.projects.s1 ?? []).toEqual([]);
     // A folder's chip wears the folder glyph and is named and removable like any other.
-    const tile = document.querySelector(".attach-tile")!;
-    expect(tile.querySelector(".attach-glyph")).not.toBeNull();
+    const tile = document.querySelector(".attachment-chip")!;
+    expect(tile.querySelector(".attachment-chip-glyph")).not.toBeNull();
     // Its tip says what it is, not the "0 B" a folder's stat size would read as.
-    expect(tile.querySelector(".visually-hidden")!.textContent).toBe("src — Folder · Claude gets the folder path in your message and opens it itself.");
+    expect(tile.querySelector(".attachment-chip-file")!.getAttribute("title")).toBe("src — Folder · Claude gets the folder path in your message and opens it itself.");
     fireEvent.click(screen.getByRole("button", { name: "Remove elsewhere" }));
-    await waitFor(() => expect(document.querySelectorAll(".attach-tile")).toHaveLength(1));
+    await waitFor(() => expect(document.querySelectorAll(".composer-attach-item > .attachment-chip")).toHaveLength(1));
     const box = screen.getByRole("textbox", { name: /message/i });
     fireEvent.change(box, { target: { value: "look here" } });
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
@@ -2948,11 +2943,11 @@ describe("the '+' menu (Plan 12 W1)", () => {
     });
     openPlus();
     fireEvent.click(screen.getByRole("menuitem", { name: /^Files…/ }));
-    await waitFor(() => expect(document.querySelectorAll(".attach-tile")).toHaveLength(1));
+    await waitFor(() => expect(document.querySelectorAll(".composer-attach-item > .attachment-chip")).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole("menu", { name: "Add" })).toBeNull());
     openPlus();
     fireEvent.click(screen.getByRole("menuitem", { name: "Folder…" }));
-    await waitFor(() => expect(document.querySelectorAll(".attach-tile")).toHaveLength(2));
+    await waitFor(() => expect(document.querySelectorAll(".composer-attach-item > .attachment-chip")).toHaveLength(2));
     const box = screen.getByRole("textbox", { name: /message/i });
     fireEvent.change(box, { target: { value: "both" } });
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });

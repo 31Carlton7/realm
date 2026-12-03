@@ -385,7 +385,7 @@ function keepHushed(key: string, pixels: ImageData) {
  * only to the pane's size and the face, never to the transcript, so scrolling and streaming cost it
  * nothing.
  *
- * `settle` fades it in over the empty session's picture (the dock's move, `--dur-move`); otherwise
+ * `settle` fades it in over the empty session's picture (the dock's move, `--dur-wallpaper`); otherwise
  * it is simply there once drawn. `onSettled` says the picture under it can go.
  */
 function ChatBackdrop({ backdrop, settle, onSettled, underLoop }: { backdrop: Backdrop; settle: boolean; onSettled: () => void; underLoop: boolean }) {

@@ -29,6 +29,7 @@ const STARTS = {
   // Its mode that makes no event tap: it reads nothing here and quits when stdin closes.
   realmkeys: { args: ["decide"], input: "", exits: [0] },
   // Measures nothing for an empty list of queries.
+  videometadata: { args: [], exits: [64] },
   diskusage: { args: [], input: '{"queries":[]}', exits: [0] },
 };
 

@@ -1079,6 +1079,8 @@ function AppearanceTab() {
   const setPaneAlpha = useApp((s) => s.setPaneAlpha);
   const reduceMotion = useApp((s) => s.reduceMotion);
   const setReduceMotion = useApp((s) => s.setReduceMotion);
+  const prompterFollowsPane = useApp((s) => s.prompterFollowsPane);
+  const setPrompterFollowsPane = useApp((s) => s.setPrompterFollowsPane);
   const themeBubble = useApp((s) => s.themeBubble);
   const setThemeBubble = useApp((s) => s.setThemeBubble);
   const clearOverPicture = useApp((s) => s.clearOverPicture);
@@ -1161,10 +1163,24 @@ function AppearanceTab() {
           onChange={(v) => run(() => setPaneAlpha(v))}
           title="How much of the desktop behind the window shows through the panes, all the way to none of the pane at all. Realm starts at the see-through end; over a bright or busy desktop, move it toward opaque to keep text easy to read. Reduce Transparency makes the panes opaque as well." />
 
+        <div className="settings-row" data-setting="prompter-ground">
+          <div className="settings-row-main"><span className="settings-row-name">Prompter on plain panes</span></div>
+          <fieldset className="settings-tabs" aria-label="Prompter on plain panes"
+            title="Choose the Plain prompter's fill on panes without wallpaper. Match pane follows the Pane translucency slider.">
+            {([[false, "Canvas"], [true, "Match pane"]] as const).map(([followsPane, label]) => (
+              <label key={label} className="settings-tab" data-selected={prompterFollowsPane === followsPane || undefined}>
+                <input type="radio" name="settings-prompter-ground" checked={prompterFollowsPane === followsPane}
+                  onChange={() => run(() => setPrompterFollowsPane(followsPane))} />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+        </div>
+
         <div className="settings-row" data-setting="your-messages">
           <div className="settings-row-main"><span className="settings-row-name">Your messages</span></div>
           <fieldset className="settings-tabs" aria-label="Your messages"
-            title="See-through follows Pane translucency as the prompter does, and over a background shows the picture. Theme colour keeps the theme's solid bubble.">
+            title="See-through follows Pane translucency and over a background shows the picture. Theme colour keeps the theme's solid bubble.">
             {([[false, "See-through"], [true, "Theme colour"]] as const).map(([v, label]) => (
               <label key={label} className="settings-tab" data-selected={themeBubble === v || undefined}>
                 <input type="radio" name="settings-your-messages" checked={themeBubble === v}

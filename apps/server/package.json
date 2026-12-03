@@ -27,6 +27,8 @@
     "@xterm/headless": "^5.5.0",
     "katex": "^0.16.47",
     "node-pty": "1.2.0-beta.15",
+    "papaparse": "^5.7.0",
+    "parse5": "^7.3.0",
     "pdfjs-dist": "^6.5.438",
     "uqr": "0.1.3",
     "vis-network": "^9.1.6",
@@ -36,6 +38,7 @@
   "devDependencies": {
     "@realm/relay": "workspace:*",
     "@realm/test-utils": "workspace:*",
+    "@types/papaparse": "^5.5.2",
     "@types/ws": "^8.5.12",
     "tsup": "^8.3.0",
     "tsx": "^4.19.0"
