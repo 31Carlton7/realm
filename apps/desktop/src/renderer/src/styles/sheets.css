@@ -173,7 +173,7 @@
 .sheet[data-tone="confirm"] .sheet-body { padding: 6px 20px 16px; }
 .sheet[data-tone="confirm"] .sheet-foot { border-top: none; padding: 4px 20px 20px; }
 .sheet-title { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.confirm-info { display: inline-grid; place-items: center; color: var(--ink-3); cursor: default; }
+.confirm-info { display: inline-grid; place-items: center; color: var(--ink-3); }
 .confirm-info:hover { color: var(--ink-2); }
 .confirm-stack { display: flex; flex-direction: column; gap: 8px; }
 .confirm-line, .confirm-body { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); }
