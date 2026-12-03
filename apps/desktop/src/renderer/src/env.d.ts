@@ -402,7 +402,7 @@ interface Window {
       search(id: string, query: string): Promise<string | null>;
       historyMenu(id: string, dir: "back" | "forward", at: { x: number; y: number }): Promise<void>;
       /** Arms the element picker. See `BrowserHostBridge` for the promise's lifetime. */
-      pickElement(id: string): Promise<import("@realm/contracts").BrowserPickedElement | null>;
+      pickElement(id: string, accent?: string, design?: import("@realm/contracts").DesignTheme): Promise<import("@realm/contracts").BrowserPickedElement | null>;
       cancelPick(id: string): Promise<void>;
       /** Plan 26 W7d: annotate — pending until Send in the page's toolbar, or the session ends. */
       annotate(id: string, accent?: string, dir?: string | null): Promise<import("@realm/contracts").BrowserAnnotateResult>;
