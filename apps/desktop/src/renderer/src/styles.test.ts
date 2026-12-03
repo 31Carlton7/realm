@@ -1349,6 +1349,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
       ".library-items .pv .play", ".library-items .pv .dur",
       ".libpage .search-glass", ".libpage .search-action",
+      ".sf-search-field", ".sf-search-action",
       // The glass bar over a device's picture while its touch and keyboard connect (approved mockup 33).
       ".sim-hint-live",
     ]);
@@ -3721,6 +3722,9 @@ describe("light mode", () => {
     [':root[data-mode="dark"]:is(:not([data-theme]), [data-theme="realm"]) :is(.library-sidebar, .library-items, .library-search-menu)', "Library’s approved dark control edge"],
     [".libpage .search-glass", "the search field’s glass highlight"],
     [".libpage .search-action", "the search button’s glass highlight"],
+    [".sf-skillspage", "the profile Skills search’s glass highlight (mockup 03)"],
+    [".sf-search-field", "the search field’s glass highlight"],
+    [".sf-search-action", "the search button’s glass highlight"],
     /* A switch knob is white in both modes, the way it is on every platform that has one. It used to
        take `--fill-1`, which flips — so in dark mode the OFF state was a dark dot on a light track,
        backwards from every switch a person has ever used, and the ON state was a dark dot on the
