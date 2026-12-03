@@ -285,23 +285,18 @@ export function VideoPlayer({ file, variant = "inline", autoFocus = false, onExp
         <Scrubber time={time} duration={duration} spans={spans} onSeek={seek} />
         <div className="video-bar">
           {/* §6 icon swap: one control whose glyph turns over, so both stay in the DOM and cross-fade. */}
-          <button type="button" className="video-btn" aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause (k)" : "Play (k)"} onClick={toggle}>
+          <button type="button" className="video-btn video-pp" aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause (k)" : "Play (k)"} onClick={toggle}>
             <span className="icon-swap" data-on={playing || undefined}>
               <Icon name="play" size={14} className="swap-off" />
               <Icon name="pause" size={14} className="swap-on" />
             </span>
           </button>
-          <button type="button" className="video-btn" aria-label={sound.muted ? "Unmute" : "Mute"} aria-pressed={sound.muted}
-            title={sound.muted ? "Unmute (m)" : "Mute (m)"} onClick={() => setSound((s) => ({ ...s, muted: !s.muted }))}>
-            <span className="icon-swap" data-on={sound.muted || undefined}>
-              <Icon name="volumeOn" size={14} className="swap-off" />
-              <Icon name="volumeOff" size={14} className="swap-on" />
-            </span>
+          <button type="button" className="video-btn" aria-label="Back 10 seconds" title="Back 10 s (j)" onClick={() => act({ kind: "seekBy", seconds: -10 })}>
+            <Icon name="back10" size={14} />
           </button>
-          <input className="video-volume" type="range" min={0} max={1} step={0.05} aria-label="Volume"
-            value={sound.muted ? 0 : sound.volume}
-            style={{ "--video-volume": `${(sound.muted ? 0 : sound.volume) * 100}%` } as React.CSSProperties}
-            onChange={(e) => { const v = Number(e.currentTarget.value); setSound({ volume: v, muted: v === 0 }); }} />
+          <button type="button" className="video-btn" aria-label="Forward 10 seconds" title="Forward 10 s (l)" onClick={() => act({ kind: "seekBy", seconds: 10 })}>
+            <Icon name="forward10" size={14} />
+          </button>
           <span className="video-time" aria-live="off">
             {formatTime(time)}<span className="video-time-total"> / {formatTime(duration)}</span>
           </span>
@@ -314,6 +309,17 @@ export function VideoPlayer({ file, variant = "inline", autoFocus = false, onExp
           <button type="button" className="video-btn video-loop" aria-label="Loop" aria-pressed={loop} title="Loop" onClick={() => setLoop((l) => !l)}>
             <Icon name="loop" size={14} />
           </button>
+          <button type="button" className="video-btn" aria-label={sound.muted ? "Unmute" : "Mute"} aria-pressed={sound.muted}
+            title={sound.muted ? "Unmute (m)" : "Mute (m)"} onClick={() => setSound((s) => ({ ...s, muted: !s.muted }))}>
+            <span className="icon-swap" data-on={sound.muted || undefined}>
+              <Icon name="volumeOn" size={14} className="swap-off" />
+              <Icon name="volumeOff" size={14} className="swap-on" />
+            </span>
+          </button>
+          <input className="video-volume" type="range" min={0} max={1} step={0.05} aria-label="Volume"
+            value={sound.muted ? 0 : sound.volume}
+            style={{ "--video-volume": `${(sound.muted ? 0 : sound.volume) * 100}%` } as React.CSSProperties}
+            onChange={(e) => { const v = Number(e.currentTarget.value); setSound({ volume: v, muted: v === 0 }); }} />
           {pipOffered && (
             <button type="button" className="video-btn video-pip" aria-label="Picture in picture" aria-pressed={pip} title="Picture in picture" onClick={togglePip}>
               <Icon name={pip ? "pipExit" : "pip"} size={14} />
