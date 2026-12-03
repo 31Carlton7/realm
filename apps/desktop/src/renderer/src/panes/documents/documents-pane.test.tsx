@@ -178,10 +178,11 @@ describe("DocumentsPane", () => {
     // THE MUTANT this replaced: "Nothing open yet" over an empty pane, with one button and no word
     // about what the pane is for.
     renderPane({});
-    expect(await screen.findByText("No files yet")).toBeTruthy();
+    expect(await screen.findByText("Nothing in this library yet")).toBeTruthy();
     expect(screen.getByRole("button", { name: "New document" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Code file…" })).toBeTruthy();
-    expect(screen.getByRole("searchbox", { name: "Search files" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Add files" }).length).toBeGreaterThan(0);
+    // The mockup's empty library has nothing to search, and says so rather than drawing a field.
+    expect(screen.queryByRole("searchbox", { name: "Search files" })).toBeNull();
     // No strip: there is nothing open for it to hold.
     expect(screen.queryByRole("tablist")).toBeNull();
   });
@@ -200,7 +201,7 @@ describe("DocumentsPane — making a document", () => {
   const addMenu = async () => {
     await exited();
     const strip = screen.queryByRole("button", { name: "Add a document" });
-    fireEvent.click(strip ?? await screen.findByRole("button", { name: "Add a document" }));
+    fireEvent.click(strip ?? await screen.findByRole("button", { name: "More" }));
   };
 
   it("creates and opens a document from one menu pick — no name asked for", async () => {
@@ -412,7 +413,8 @@ describe("Show in Finder", () => {
   it("reveals the space's folder when no document is open", async () => {
     const { store } = renderPane({});
     withRoot(store);
-    fireEvent.click(await screen.findByRole("button", { name: "Show notes in Finder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show in Finder" }));
     expect(reveal).toHaveBeenCalledWith(ROOT);
   });
 

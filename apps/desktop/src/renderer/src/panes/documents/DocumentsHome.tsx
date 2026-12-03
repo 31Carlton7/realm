@@ -1,20 +1,20 @@
 import { Icon } from "@realm/ui";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
-import { LIBRARY_FILE_KINDS, chordsForCommand, displayKeyChord, type DocumentKind, type LibraryEntry, type MeetingNotesList } from "@realm/contracts";
+import { LIBRARY_FILE_KINDS, LIBRARY_QUERY_MAX, chordsForCommand, displayKeyChord, type DocumentEntry, type DocumentKind, type LibraryEntry, type MeetingNotesList } from "@realm/contracts";
 import { useApp } from "../../state/store";
 import { rpc } from "../../rpc/client";
 import { tileToward } from "../../components/walk-grid";
 import { LIBRARY_KINDS, LibraryItem } from "../../components/library-item/LibraryItem";
-import { Menu } from "../../components/Menu";
-import { EmptyState } from "../../components/EmptyState";
+import { Menu, type MenuItem } from "../../components/Menu";
 import { useDissolve } from "../../components/ScrollFades";
 import { SEARCH_DEBOUNCE_MS } from "../../components/CommandPalette";
 import { CodeFilePrompt, NEW_KINDS, NewMenu } from "./NewMenu";
+import { folderOffer, nameList } from "../../state/library-add";
 import { canReveal, revealPath, showInLabel } from "./shown-file";
 import { capabilities } from "../../platform";
-import { recallHomeBrowse, rememberHomeBrowse, type HomeSort } from "./view-memory";
+import { DEFAULT_BROWSE, HOME_DATES, readHomeBrowse, recallHomeBrowse, rememberHomeBrowse, type HomeBrowse, type HomeDate, type HomeSort } from "./view-memory";
 import {
-  browseEntryOf, checkoutFileOf, fileKindOf, folderName, homeFilesOf, identityOf, libraryDetail, matchRun, meetingFileOf, paneTabOf, planNewFile, sessionDetail, withoutShown, type HomeFile,
+  browseEntryOf, checkoutFileOf, folderName, homeFilesOf, identityOf, libraryDetail, matchRun, meetingFileOf, paneTabOf, planNewFile, sessionDetail, shapeFiles, withoutShown, type FileFacts, type HomeFile,
 } from "./home-model";
 
 /** Rows a section shows before folding the rest: enough to read the shape of a session's work in a
@@ -28,9 +28,20 @@ const CARD_GAP = 8;
  *  the Library's is the newest of the profile's, and its page is where the rest are browsed. */
 const SESSION_LIMIT = 100;
 const LIBRARY_LIMIT = 60;
-const HOME_SORTS: readonly (readonly [HomeSort, string])[] = [["modified", "Modified"], ["name", "Name"], ["kind", "Kind"]];
+const HOME_SORTS: readonly (readonly [HomeSort, string])[] = [["name", "Name"], ["modified", "Modified"], ["created", "Created"], ["kind", "Kind"], ["size", "Size"]];
+/** The words for each sort's two orders: its own first, then the reverse. */
+const SORT_ORDERS: Record<HomeSort, readonly [string, string]> = {
+  name: ["A to Z", "Z to A"], kind: ["A to Z", "Z to A"], modified: ["Newest first", "Oldest first"], created: ["Newest first", "Oldest first"], size: ["Largest first", "Smallest first"],
+};
+const DATE_LABELS: Record<Exclude<HomeDate, "any">, string> = { today: "Today", week: "Last 7 days", month: "Last 30 days" };
+type Folder = { name: string; items: number | null };
 
-type Lists = { forQuery: string; session: LibraryEntry[] | null; meetings: MeetingNotesList | null; library: LibraryEntry[]; checkout: string[] | null };
+type Lists = {
+  forQuery: string; session: LibraryEntry[] | null; meetings: MeetingNotesList | null; library: LibraryEntry[]; checkout: string[] | null;
+  /** What the Library's own browse says about each file, by path: new, starred, first recorded, size. */
+  facts: Map<string, FileFacts>;
+  folders: Folder[];
+};
 
 /**
  * The documents pane before a file is open, and whenever its Files tab is: what this session has
@@ -44,8 +55,10 @@ type Lists = { forQuery: string; session: LibraryEntry[] | null; meetings: Meeti
  * Realm when the meeting ends, by no session, so the index never holds them: they are read from the
  * space's `meetings/` folder. Nothing is folded, guessed or kept on the side.
  */
-export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onNewKind, onNewFile, onBrowse, taken }: {
+export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk, onOpen, onNewKind, onNewFile, onBrowse, taken }: {
   spaceId: string;
+  /** The pane's workspace: where a new folder is made and the folders are listed from. */
+  documentsId: string;
   /** The checkout the pane is rooted at; null until its environment has loaded. */
   root: string | null;
   /** The session the pane serves — the owner of the side pane it is a tab of — or null for a pane of
@@ -79,6 +92,17 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
   const attachPaths = useApp((s) => s.attachPaths);
   const removeAttachment = useApp((s) => s.removeAttachment);
   const removeLibraryFiles = useApp((s) => s.removeLibraryFiles);
+  const openLibrary = useApp((s) => s.openLibrary);
+  const browseLibrary = useApp((s) => s.browseLibrary);
+  const addLibraryFiles = useApp((s) => s.addLibraryFiles);
+  const pickFiles = useApp((s) => s.pickFiles);
+  const pathForFile = useApp((s) => s.pathForFile);
+  const toast = useApp((s) => s.toast);
+  const listDocumentEntries = useApp((s) => s.listDocumentEntries);
+  const createDocumentFolder = useApp((s) => s.createDocumentFolder);
+  const loadDocumentsBrowse = useApp((s) => s.loadDocumentsBrowse);
+  const saveDocumentsBrowse = useApp((s) => s.saveDocumentsBrowse);
+  const spaceName = useApp((s) => s.spaces.find((x) => x.id === spaceId)?.name ?? "this space");
   const openDestinationPage = useApp((s) => s.openDestinationPage);
   const openViewer = useApp((s) => s.openViewer);
   const keybindings = useApp((s) => s.keybindings);
@@ -88,12 +112,32 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
   const grid = view === "grid";
 
   const [query, setQuery] = useState("");
-  const [browse, setBrowse] = useState(() => recallHomeBrowse(spaceId));
+  const [browse, setBrowse] = useState<HomeBrowse>(() => recallHomeBrowse(spaceId) ?? DEFAULT_BROWSE);
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [naming, setNaming] = useState<string | null>(null);
+  const [dropping, setDropping] = useState(false);
   const filterButton = useRef<HTMLButtonElement>(null);
   const sortButton = useRef<HTMLButtonElement>(null);
-  const choose = (next: typeof browse) => { setBrowse(next); rememberHomeBrowse(spaceId, next); };
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const choose = (next: HomeBrowse) => { setBrowse(next); rememberHomeBrowse(spaceId, next); run(() => saveDocumentsBrowse(spaceId, next)); };
+  /* A space's filter and sort outlive the run: a space not chosen for yet this run reads them from
+     the settings, unless the person has already chosen while they loaded. */
+  useEffect(() => {
+    if (recallHomeBrowse(spaceId)) return;
+    let live = true;
+    void loadDocumentsBrowse(spaceId).then((raw) => {
+      if (!live || raw === null || recallHomeBrowse(spaceId)) return;
+      const stored = readHomeBrowse(raw);
+      rememberHomeBrowse(spaceId, stored);
+      setBrowse(stored);
+    }).catch(() => { /* the defaults stand */ });
+    return () => { live = false; };
+  }, [spaceId, loadDocumentsBrowse]);
+  /* The Library is looked at when its home is: what was made since the last look is new, as the
+     Library page counts it, and this look is the next one's "since". */
+  const visit = useRef<{ profileId: string; opened: ReturnType<typeof openLibrary> } | null>(null);
   const [lists, setLists] = useState<Lists | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [codePrompt, setCodePrompt] = useState<ReadonlySet<string> | null>(null);
@@ -110,8 +154,26 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
   const [meetingsSaved, setMeetingsSaved] = useState(0);
   useEffect(() => rpc().on("meetings.notesProgress", (p) => { if (p.spaceId === spaceId) setMeetingsSaved((n) => n + 1); }), [spaceId]);
 
+  const [foldersMade, setFoldersMade] = useState(0);
   useEffect(() => {
     const gen = ++generation.current;
+    const factsOf = async (): Promise<Map<string, FileFacts>> => {
+      if (!profileId) return new Map();
+      if (visit.current?.profileId !== profileId) visit.current = { profileId, opened: openLibrary(profileId) };
+      try {
+        const { seenSince } = await visit.current.opened;
+        const page = await browseLibrary({ profileId, filter: { by: "recents" }, sort: "modified", query: q, seenSince, limit: LIBRARY_QUERY_MAX });
+        return new Map(page.entries.map((e) => [e.path, { isNew: e.isNew, starred: e.starred, created: e.created, details: e.details }]));
+      } catch { return new Map(); }
+    };
+    /* The space's own folders, at the top of its documents folder, each with how many things are in it. */
+    const foldersOf = async (): Promise<Folder[]> => {
+      try {
+        const top = await listDocumentEntries(documentsId, "");
+        const dirs = top.filter((e: DocumentEntry) => e.isDir && (!q || matchRun(e.name, q)));
+        return await Promise.all(dirs.map(async (d) => ({ name: d.name, items: await listDocumentEntries(documentsId, d.path).then((inside) => inside.length, () => null) })));
+      } catch { return []; }
+    };
     // Rested, so a word typed or a burst of tool calls in one turn is one round of asking.
     const t = setTimeout(() => {
       void Promise.all([
@@ -119,13 +181,15 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
         listMeetingNotes(spaceId).catch(() => null),
         libraryArtifacts({ profileId, perFile: true, query: q, limit: LIBRARY_LIMIT }),
         q && root ? searchProjectFiles(q, root).catch(() => null) : null,
-      ]).then(([session, meetings, library, checkout]) => {
+        factsOf(),
+        foldersOf(),
+      ]).then(([session, meetings, library, checkout, facts, folders]) => {
         if (generation.current !== gen) return;
-        setLists({ forQuery: q, session: session?.entries ?? null, meetings, library: library.entries, checkout: checkout?.hits.map((h) => h.path) ?? null });
+        setLists({ forQuery: q, session: session?.entries ?? null, meetings, library: library.entries, checkout: checkout?.hits.map((h) => h.path) ?? null, facts, folders });
       }).catch(() => { /* the lists keep what they last showed; the next beat asks again */ });
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(t);
-  }, [sessionId, spaceId, profileId, root, q, beat, status, libraryRevision, meetingsSaved, libraryArtifacts, searchProjectFiles, listMeetingNotes]);
+  }, [sessionId, spaceId, profileId, documentsId, root, q, beat, status, libraryRevision, meetingsSaved, foldersMade, libraryArtifacts, searchProjectFiles, listMeetingNotes, openLibrary, browseLibrary, listDocumentEntries]);
 
   // ⌘P: the keyboard in the search, with what was typed last selected so the next word replaces it.
   useEffect(() => {
@@ -139,30 +203,26 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
      Library's, then the checkout's. */
   const sections = useMemo(() => {
     if (!lists) return null;
-    const session = lists.session ? homeFilesOf(lists.session, root, (e, place) => sessionDetail(e, place, e.path)) : null;
+    const known = (files: HomeFile[]): HomeFile[] => files.map((f) => { const facts = lists.facts.get(f.path); return facts ? { ...f, facts } : f; });
+    const session = lists.session ? known(homeFilesOf(lists.session, root, (e, place) => sessionDetail(e, place, e.path))) : null;
     const shown = new Set((session ?? []).map(identityOf));
     const { root: folder, notes } = lists.meetings ?? { root: "", notes: [] };
     const named = notes.map((note) => meetingFileOf(note, folder, root)).filter((f) => !lists.forQuery || matchRun(f.name, lists.forQuery));
     const meetings = withoutShown(named, shown);
     for (const f of meetings) shown.add(identityOf(f));
-    const library = withoutShown(homeFilesOf(lists.library, root, libraryDetail), shown);
+    const library = withoutShown(known(homeFilesOf(lists.library, root, libraryDetail)), shown);
     for (const f of library) shown.add(identityOf(f));
     const checkout = lists.checkout && root ? withoutShown(lists.checkout.map((rel) => checkoutFileOf(rel, root)), shown) : null;
     return { session, meetings, library, checkout };
   }, [lists, root]);
 
-  /* The kind chosen in Filter and the order chosen in Sort, applied to each list in turn: a file is
-     still listed once, under the head that says the most about it. */
-  const shape = (files: HomeFile[]): HomeFile[] => {
-    const kept = browse.kind === "all" ? files : files.filter((f) => fileKindOf(f.name) === browse.kind);
-    if (browse.sort === "modified") return kept;
-    const by = browse.sort === "name" ? (f: HomeFile) => f.name.toLowerCase() : (f: HomeFile) => fileKindOf(f.name);
-    return [...kept].sort((a, b) => by(a).localeCompare(by(b)));
-  };
+  /* The Filter and Sort choices, applied to each list in turn: a file is still listed once, under the
+     head that says the most about it. */
   const shown = useMemo(() => sections && {
-    session: sections.session && shape(sections.session), meetings: shape(sections.meetings),
-    library: shape(sections.library), checkout: sections.checkout && shape(sections.checkout),
+    session: sections.session && shapeFiles(sections.session, browse), meetings: shapeFiles(sections.meetings, browse),
+    library: shapeFiles(sections.library, browse), checkout: sections.checkout && shapeFiles(sections.checkout, browse),
   }, [sections, browse]);
+  const folders = useMemo(() => (lists?.folders ?? []).filter(() => browse.kind === "all" && browse.origin === "all" && !browse.starred && browse.date === "any"), [lists, browse]);
 
   const attached = useMemo(() => new Set((pending ?? []).map((a) => a.path)), [pending]);
   const attach = (f: HomeFile) => (sessionId && f.abs ? {
@@ -273,50 +333,143 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
   /* Each list is a group under a head, as the Library's days are; the first head of a list also names
      the columns, laid on the rows' own grid. */
   let firstHead = true;
-  const head = (title: string, count: number, action?: ReactNode) => {
+  const head = (title: string, count: number | null, action?: ReactNode) => {
     const cols = !grid && firstHead;
     firstHead = false;
+    const n = count === null ? null : <span className="n">{count}</span>;
     return (
       <div className={cols ? "lib-h cols" : "lib-h"}>
-        {cols ? <span className="lbl">{title}<span className="n">{count}</span></span> : <>{title}<span className="n">{count}</span></>}
+        {cols ? <span className="lbl">{title}{n}</span> : <>{title}{n}</>}
         {cols && <>
           <span className="c">Made by</span>
-          <span className={`c r${browse.sort === "modified" ? " on" : ""}`}>Modified{browse.sort === "modified" && <Icon name="chevronDown" size={12} />}</span>
+          <span className={`c r${browse.sort === "modified" ? " on" : ""}`}>Modified{browse.sort === "modified" && <Icon name={browse.reversed ? "chevronUp" : "chevronDown"} size={12} />}</span>
         </>}
         {action}
       </div>
     );
   };
-  const count = [...(shown?.session ?? []), ...(shown?.meetings ?? []), ...(shown?.library ?? []), ...(shown?.checkout ?? [])].length;
-  const filtered = browse.kind !== "all";
+  const everyFile = [...(shown?.session ?? []), ...(shown?.meetings ?? []), ...(shown?.library ?? []), ...(shown?.checkout ?? [])];
+  const count = everyFile.length + folders.length;
+  const fresh = everyFile.filter((f) => f.facts?.isNew).length;
+  const unfiltered = [...(sections?.session ?? []), ...(sections?.meetings ?? []), ...(sections?.library ?? []), ...(sections?.checkout ?? [])];
+  const kindCount = (kind: string) => unfiltered.filter((f) => browseEntryOf(f).fileKind === kind).length;
+  /* One chip for each filter that is on, in the order the menu lists them. */
+  const chips: { key: string; icon: string; text: string; clear: Partial<HomeBrowse> }[] = [
+    ...(browse.kind !== "all" ? [{ key: "kind", icon: LIBRARY_KINDS[browse.kind].icon, text: LIBRARY_KINDS[browse.kind].label, clear: { kind: "all" as const } }] : []),
+    ...(browse.origin !== "all" ? [{ key: "origin", icon: browse.origin === "session" ? "chat" : "userCircle", text: browse.origin === "session" ? "Made in a session" : "Added by you", clear: { origin: "all" as const } }] : []),
+    ...(browse.starred ? [{ key: "starred", icon: "star", text: "Starred", clear: { starred: false } }] : []),
+    ...(browse.date !== "any" ? [{ key: "date", icon: "calendarDay", text: DATE_LABELS[browse.date], clear: { date: "any" as const } }] : []),
+  ];
+  const filtered = chips.length > 0;
+  const clearFilters: Partial<HomeBrowse> = { kind: "all", origin: "all", starred: false, date: "any" };
+
+  const filterItems: MenuItem[] = [
+    { kind: "header", label: "Kind" },
+    ...LIBRARY_FILE_KINDS.filter((k) => k !== "other" && k !== "folder").map((kind): MenuItem => ({
+      label: <>{LIBRARY_KINDS[kind].label}<span className="n">{kindCount(kind)}</span></>, icon: <Icon name={LIBRARY_KINDS[kind].icon} size={16} />,
+      checked: browse.kind === kind, keepOpen: true, onSelect: () => choose({ ...browse, kind: browse.kind === kind ? "all" : kind }),
+    })),
+    { kind: "separator" }, { kind: "header", label: "Where it came from" },
+    ...([["session", "Made in a session", "chat"], ["you", "Added by you", "userCircle"]] as const).map(([origin, label, icon]): MenuItem => ({
+      label, icon: <Icon name={icon} size={16} />, checked: browse.origin === origin, keepOpen: true,
+      onSelect: () => choose({ ...browse, origin: browse.origin === origin ? "all" : origin }),
+    })),
+    { kind: "separator" },
+    { label: "Starred", icon: <Icon name="star" size={16} />, checked: browse.starred, keepOpen: true, onSelect: () => choose({ ...browse, starred: !browse.starred }) },
+    { kind: "separator" }, { kind: "header", label: "Date" },
+    ...HOME_DATES.filter((d): d is Exclude<HomeDate, "any"> => d !== "any").map((date): MenuItem => ({
+      label: DATE_LABELS[date], icon: <Icon name="calendarDay" size={16} />, checked: browse.date === date, keepOpen: true,
+      onSelect: () => choose({ ...browse, date: browse.date === date ? "any" : date }),
+    })),
+    { kind: "separator" },
+    { label: "Clear filters", disabled: !filtered, keepOpen: true, onSelect: () => choose({ ...browse, ...clearFilters }) },
+    { kind: "header", label: `Saved for ${spaceName}` },
+  ];
+  const sortItems: MenuItem[] = [
+    { kind: "header", label: "Sort by" },
+    ...HOME_SORTS.map(([sort, label]): MenuItem => ({ label, checked: browse.sort === sort, keepOpen: true, onSelect: () => choose({ ...browse, sort }) })),
+    { kind: "separator" },
+    ...([false, true] as const).map((reversed): MenuItem => ({
+      label: SORT_ORDERS[browse.sort][reversed ? 1 : 0], icon: <Icon name={reversed ? "chevronUp" : "chevronDown"} size={16} />,
+      checked: browse.reversed === reversed, keepOpen: true, onSelect: () => choose({ ...browse, reversed }),
+    })),
+    { kind: "separator" },
+    { label: "Folders on top", checked: browse.foldersOnTop, keepOpen: true, onSelect: () => choose({ ...browse, foldersOnTop: !browse.foldersOnTop }) },
+    { kind: "header", label: `Saved for ${spaceName}` },
+  ];
+
+  const addPaths = (paths: string[]) => run(async () => {
+    if (!profileId || paths.length === 0) return;
+    const added = await addLibraryFiles(profileId, paths, { folders: true });
+    if (added) for (const notice of folderOffer(added.folders).notices) toast(notice);
+  });
+  const addFromPicker = () => run(async () => { addPaths((await pickFiles()).map((picked) => picked.path)); });
+  /* A drop names files by where they are on disk. One with no place on disk — dragged out of a web
+     page, say — is not a file Realm can copy, and says so rather than vanishing. */
+  const drop = (dropped: File[]) => {
+    const paths = dropped.map((f) => pathForFile(f));
+    const nowhere = dropped.filter((_, i) => !paths[i]).map((f) => f.name || "a file");
+    if (nowhere.length > 0) toast({ tone: "warning", text: `Only files on this Mac can be added: ${nameList(nowhere)}.` });
+    addPaths(paths.filter(Boolean));
+  };
+  const makeFolder = (name: string) => {
+    setNaming(null);
+    const clean = name.trim();
+    if (!clean) return;
+    run(async () => { await createDocumentFolder(documentsId, clean); setFoldersMade((n) => n + 1); });
+  };
+  const showFolder = (name: string) => { if (root && canReveal()) revealPath(`${root.replace(/\/+$/, "")}/${name}`); };
+  const foldersGroup = () => (naming !== null || folders.length > 0) && (
+    <section aria-label="Folders">
+      {head("Folders", null)}
+      {grid ? (
+        <div className="lib-folders" role="list">
+          {naming !== null && <FolderDraft grid onName={makeFolder} />}
+          {folders.map((f) => <FolderItem key={f.name} grid folder={f} onOpen={() => showFolder(f.name)} />)}
+        </div>
+      ) : (
+        <div className="lib-rows" role="list">
+          {naming !== null && <FolderDraft onName={makeFolder} />}
+          {folders.map((f) => <FolderItem key={f.name} folder={f} onOpen={() => showFolder(f.name)} />)}
+        </div>
+      )}
+    </section>
+  );
 
   return (
     <div className="docs-home docs-lib library-items" onKeyDown={onKeyDown}>
       <div className="lib-bar">
         <span className="name">Library</span>
-        <span className="meta">{nothing ? "Empty" : `${count} ${count === 1 ? "item" : "items"}`}</span>
+        <span className="meta">{nothing ? "Empty" : `${count} ${count === 1 ? "item" : "items"}${fresh > 0 ? ` · ${fresh} new` : ""}`}</span>
         <div className="end">
-          {!nothing && <div className="library-view" role="group" aria-label="Show files as">
-            {(["list", "grid"] as const).map((v) => (
-              <button key={v} type="button" className={`v-${v}${view === v ? " on" : ""}`}
-                aria-label={v === "grid" ? "Grid" : "List"} title={v === "grid" ? "Grid" : "List"}
-                aria-pressed={view === v} onClick={() => run(() => setDocumentsView(v))}>
-                <Icon name={v === "list" ? "listView" : "grid"} size={16} />
-              </button>
-            ))}
-          </div>}
-          <NewMenu variant="bar" folder={root ? folderName(root) : null}
-            onNewKind={onNewKind} onNewFile={onNewFile} onOpenExisting={onBrowse} taken={taken} />
-          {/* With no file open, the thing to show is the folder the pane writes into. */}
-          {root && canReveal() && (
-            <button type="button" className="icon-btn" aria-label={`Show ${folderName(root)} in ${capabilities().fileManager}`}
-              title={showInLabel()} onClick={() => revealPath(root)}>
-              <Icon name="folder" size={16} />
-            </button>
-          )}
+          {!nothing && <>
+            <div className="library-view" role="group" aria-label="Show files as">
+              {(["list", "grid"] as const).map((v) => (
+                <button key={v} type="button" className={`v-${v}${view === v ? " on" : ""}`}
+                  aria-label={v === "grid" ? "Grid" : "List"} title={v === "grid" ? "Grid" : "List"}
+                  aria-pressed={view === v} onClick={() => run(() => setDocumentsView(v))}>
+                  <Icon name={v === "list" ? "listView" : "grid"} size={16} />
+                </button>
+              ))}
+            </div>
+            <span className="vr" />
+          </>}
+          <button type="button" className="icon-btn" aria-label="New folder" title="New folder" onClick={() => setNaming("")}>
+            <Icon name="folderAdd" size={16} />
+          </button>
+          <button type="button" className="icon-btn" aria-label="Add files" title="Add files" onClick={addFromPicker}>
+            <Icon name="add" size={16} />
+          </button>
+          <NewMenu variant="more" folder={root ? folderName(root) : null}
+            onNewKind={onNewKind} onNewFile={onNewFile} onOpenExisting={onBrowse} taken={taken}
+            extra={[
+              ...(root && canReveal() ? [{ label: showInLabel(), icon: <Icon name="folder" size={16} />, onSelect: () => revealPath(root) }] : []),
+              { label: "Open the Library", icon: <Icon name="libraryBook" size={16} />, onSelect: () => openDestinationPage("library-page") },
+            ]} />
         </div>
       </div>
 
+      {!nothing && <>
       <div className="lib-tools">
         <div className="desktop-search">
           <label className="search-glass"><Icon name="search" size={16} />
@@ -325,8 +478,9 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
             {chord && !query && <kbd className="library-kbd" aria-hidden="true">{displayKeyChord(chord)}</kbd>}
           </label>
           <button ref={filterButton} type="button" className={`search-action${filtered ? " on" : ""}`}
-            aria-label="Filter" title="Filter" aria-haspopup="menu" aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}>
+            aria-label={filtered ? `Filter, ${chips.length} active` : "Filter"} title="Filter" aria-haspopup="menu" aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}>
             <Icon name="filter" size={16} />
+            {filtered && <span className="cnt" aria-hidden="true">{chips.length}</span>}
           </button>
           <button ref={sortButton} type="button" className="search-action" aria-label="Sort" title="Sort"
             aria-haspopup="menu" aria-expanded={sortOpen} onClick={() => setSortOpen(!sortOpen)}>
@@ -334,33 +488,49 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
           </button>
         </div>
       </div>
-      {filterOpen && <Menu inApp className="library-search-menu" align="right" anchorRef={filterButton} label="File kind" onClose={() => setFilterOpen(false)}
-        items={[
-          { kind: "header", label: "File kind" },
-          { label: "All kinds", checked: browse.kind === "all", onSelect: () => choose({ ...browse, kind: "all" }) },
-          ...LIBRARY_FILE_KINDS.filter((k) => k !== "other" && k !== "folder").map((kind) => ({
-            label: LIBRARY_KINDS[kind].label, checked: browse.kind === kind, onSelect: () => choose({ ...browse, kind }),
-          })),
-        ]} />}
-      {sortOpen && <Menu inApp className="library-search-menu" align="right" anchorRef={sortButton} label="Sort by" onClose={() => setSortOpen(false)}
-        items={[{ kind: "header", label: "Sort by" }, ...HOME_SORTS.map(([sort, label]) => ({ label, checked: browse.sort === sort, onSelect: () => choose({ ...browse, sort }) }))]} />}
+      {filtered && (
+        <div className="lib-active">
+          {chips.map((chip) => (
+            <span key={chip.key} className="chip"><Icon name={chip.icon} size={14} />{chip.text}
+              <button type="button" className="x" aria-label={`Remove ${chip.text}`} onClick={() => choose({ ...browse, ...chip.clear })}><Icon name="close" size={12} /></button>
+            </span>
+          ))}
+          <span className="count"><b>{count}</b> of {unfiltered.length + (lists?.folders.length ?? 0)}</span>
+          <button type="button" className="btn sm ghost" onClick={() => choose({ ...browse, ...clearFilters })}>Clear</button>
+        </div>
+      )}
+      </>}
+      {filterOpen && <Menu inApp className="library-search-menu" align="right" anchorRef={filterButton} label="Filter" onClose={() => setFilterOpen(false)} items={filterItems} />}
+      {sortOpen && <Menu inApp className="library-search-menu" align="right" anchorRef={sortButton} label="Sort by" onClose={() => setSortOpen(false)} items={sortItems} />}
 
+      {nothing && naming === null ? (
+        <div className="lib-empty">
+          <div className="empty">
+            {/* off-ladder: the empty state's book is 22px in the approved pane, inside its 52px tile. */}
+            <span className="tile"><Icon name="libraryBook" size={22} /></span>
+            <span className="title">Nothing in this library yet</span>
+            <span className="cap">{sessionId
+              ? `What the team writes in ${spaceName} lands here. Drop in files of your own.`
+              : `Every file a session writes in ${spaceName} lands here. Drop in files of your own.`}</span>
+            <div className="acts">
+              <button type="button" className="btn sm secondary" onClick={addFromPicker}><Icon name="add" size={16} />Add files</button>
+              <button ref={codeButton} type="button" className="btn sm ghost" onClick={() => { const d = NEW_KINDS[0]!; onNewKind(d.kind, d.ext, d.stem); }}>
+                <Icon name="edit" size={16} />New document
+              </button>
+            </div>
+            <div className={`drop${dropping ? " over" : ""}`} role="group" aria-label="Drop files to add them to the Library"
+              onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true); } }}
+              onDragLeave={() => setDropping(false)}
+              onDrop={(e) => { e.preventDefault(); setDropping(false); drop([...e.dataTransfer.files]); }}>
+              <Icon name="cloudUpload" size={18} />Drop files or folders
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="lib-scroll docs-home-scroll" ref={scroller} style={grid ? { "--cols": columns } as CSSProperties : undefined}>
-        {nothing ? (
-          <EmptyState icon="documents" title="No files yet" actions={<>
-            <button type="button" className="btn primary" onClick={() => { const d = NEW_KINDS[0]!; onNewKind(d.kind, d.ext, d.stem); }}>
-              <Icon name="documents" size={14} />New document
-            </button>
-            <button ref={codeButton} type="button" className="btn" onClick={() => { void taken().catch(() => new Set<string>()).then(setCodePrompt); }}>
-              <Icon name="code" size={14} />Code file…
-            </button>
-          </>}>
-            {sessionId
-              ? "Files the agent writes or edits in this session, and files you attach to a message, appear here — with everything in your Library."
-              : "Every file a session writes, and every file you attach to a message, appears here."}
-          </EmptyState>
-        ) : shown && (
+        {shown && (
           <>
+            {browse.foldersOnTop && foldersGroup()}
             {shown.session && (!searching || shown.session.length > 0) && (
               <section aria-label="This session">
                 {head("This session", shown.session.length)}
@@ -387,6 +557,7 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
             {shown.checkout && shown.checkout.length > 0 && root && (
               <section aria-label={`In ${folderName(root)}`}>{head(`In ${folderName(root)}`, shown.checkout.length)}{rowsOf("checkout", shown.checkout)}</section>
             )}
+            {!browse.foldersOnTop && foldersGroup()}
             {searching && (creatable?.ok ? (
               <div className="lib-rows" role="list">
                 <div className="li" role="listitem">
@@ -395,12 +566,13 @@ export function DocumentsHome({ spaceId, root, sessionId, searchAsk, onOpen, onN
                   <span className="txt"><span className="nm">Create {creatable.name}</span><span className="meta">{creatable.says}</span></span>
                 </div>
               </div>
-            ) : shown.library.length === 0 && (shown.session ?? []).length === 0 && shown.meetings.length === 0 && (shown.checkout ?? []).length === 0 && (
+            ) : shown.library.length === 0 && (shown.session ?? []).length === 0 && shown.meetings.length === 0 && (shown.checkout ?? []).length === 0 && folders.length === 0 && (
               <p className="docs-home-note docs-home-none">No file matches “{lists!.forQuery}”.</p>
             ))}
           </>
         )}
       </div>
+      )}
 
       {codePrompt && (
         <CodeFilePrompt anchorRef={codeButton} taken={codePrompt}
@@ -427,4 +599,49 @@ function useColumns(scroller: RefObject<HTMLElement | null>, on: boolean): numbe
     return () => ro.disconnect();
   }, [scroller, on]);
   return columns;
+}
+
+/** A folder of the space's documents, as the Library draws one: a tile, its name, how much is in it. */
+function FolderItem({ folder, grid = false, onOpen }: { folder: Folder; grid?: boolean; onOpen: () => void }) {
+  const items = folder.items === null ? "" : `${folder.items} ${folder.items === 1 ? "item" : "items"}`;
+  if (grid) return (
+    <div className="gf" role="listitem">
+      <button type="button" className="library-open" aria-label={folder.name} onClick={onOpen} />
+      <span className="ft folder"><Icon name="folder" size={18} /></span>
+      <div className="txt"><span className="nm">{folder.name}</span><span className="meta">{items}</span></div>
+    </div>
+  );
+  return (
+    <div className="li folder" role="listitem">
+      <button type="button" className="library-open" aria-label={folder.name} onClick={onOpen} />
+      <span className="ft folder"><Icon name="folder" size={20} /></span>
+      <div className="txt"><span className="nm">{folder.name}</span><span className="meta">{items}</span></div>
+      <span className="who"><span className="t" /></span>
+      <span className="when" />
+    </div>
+  );
+}
+
+/** A folder being named: its row, with the name in a field. Return makes it; Escape, or leaving it empty, does not. */
+function FolderDraft({ grid = false, onName }: { grid?: boolean; onName: (name: string) => void }) {
+  const [name, setName] = useState("");
+  const done = useRef(false);
+  const finish = (keep: boolean) => { if (done.current) return; done.current = true; onName(keep ? name : ""); };
+  const field = (
+    <input className="folder-name" autoFocus value={name} aria-label="Folder name" placeholder="Untitled folder" spellCheck={false}
+      onChange={(e) => setName(e.target.value)} onBlur={() => finish(name.trim() !== "")}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") { e.preventDefault(); finish(true); }
+        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+      }} />
+  );
+  if (grid) return (
+    <div className="gf" role="listitem"><span className="ft folder"><Icon name="folder" size={18} /></span><div className="txt">{field}</div></div>
+  );
+  return (
+    <div className="li folder" role="listitem">
+      <span className="ft folder"><Icon name="folder" size={20} /></span>
+      <div className="txt">{field}</div>
+    </div>
+  );
 }

@@ -18,7 +18,7 @@ import { fakeApi, item, session } from "../../state/store.test-fakes";
 import { exited } from "../../components/popover-exit.test-fakes";
 import { MediaViewer } from "../../components/viewer/MediaViewer";
 import { resetCardPreviews } from "./card-preview";
-import { recallHomeBrowse } from "./view-memory";
+import { forgetHomeBrowses, recallHomeBrowse } from "./view-memory";
 
 /**
  * The documents pane's home (DocumentsHome.tsx): what a pane beside a session shows before a file
@@ -38,7 +38,7 @@ const art = (id: string, sessionId: string, path: string, ts: number, extra: Par
 
 /** The pane as a tab of the lead session's side pane — the way its bar's Documents button opens it —
  *  or, with `owned: false`, as a pane of its own. */
-async function mount(o: { paneRoot?: string; meetingNotes?: MeetingNotesFile[]; artifacts?: LibraryEntry[]; addedProfiles?: Record<string, string>; files?: Record<string, string>; checkout?: string[]; owned?: boolean; settings?: Record<string, unknown> } = {}) {
+async function mount(o: { librarySeenSince?: number; paneRoot?: string; meetingNotes?: MeetingNotesFile[]; artifacts?: LibraryEntry[]; addedProfiles?: Record<string, string>; files?: Record<string, string>; checkout?: string[]; owned?: boolean; settings?: Record<string, unknown> } = {}) {
   const api = fakeApi({
     items: { s1: [item("i-lead", "s1", { kind: "session", refId: "lead", title: "Pricing page" }), docsItem] },
     sessions: [session("lead", "s1", { environmentId: ENV.id, cwd: o.paneRoot ?? ROOT, title: "Pricing page" })],
@@ -50,6 +50,7 @@ async function mount(o: { paneRoot?: string; meetingNotes?: MeetingNotesFile[]; 
     addedProfiles: o.addedProfiles ?? {},
     projectFiles: { hits: (o.checkout ?? []).map((path) => ({ path, score: 1, segments: [{ text: path, match: false }] })), source: "git", truncated: false },
     ...(o.settings ? { settings: o.settings } : {}),
+    ...(o.librarySeenSince !== undefined ? { librarySeenSince: o.librarySeenSince } : {}),
   });
   const store = createAppStore(api);
   await store.getState().boot();
@@ -404,7 +405,7 @@ describe("the documents home", () => {
 describe("New › Code file…", () => {
   const openPrompt = async () => {
     await exited();
-    fireEvent.click(await screen.findByRole("button", { name: "Add a document" }));
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Code file…" }));
     return within(await screen.findByRole("dialog", { name: "New code file" }));
   };
@@ -538,12 +539,10 @@ describe("the documents home's filter and sort", () => {
     await mount({ artifacts: files() });
     expect(await namesIn("This session")).toEqual(["hero.png", "brief.pdf", "plan.md"]);
     fireEvent.click(screen.getByRole("button", { name: "Filter" }));
-    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "PDFs" }));
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: /^PDFs/ }));
     expect(await namesIn("This session")).toEqual(["brief.pdf"]);
-    await exited();
-    expect(screen.getByRole("button", { name: "Filter" })).toHaveClass("on");
-    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
-    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "All kinds" }));
+    expect(screen.getByRole("button", { name: "Filter, 1 active" })).toHaveClass("on");
+    fireEvent.click(screen.getByRole("button", { name: "Remove PDFs" }));
     expect(await namesIn("This session")).toEqual(["hero.png", "brief.pdf", "plan.md"]);
   });
 
@@ -554,6 +553,53 @@ describe("the documents home's filter and sort", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sort" }));
     fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Name" }));
     expect(await namesIn("This session")).toEqual(["brief.pdf", "hero.png", "plan.md"]);
-    expect(recallHomeBrowse("s1")).toEqual({ kind: "all", sort: "name" });
+    expect(recallHomeBrowse("s1")).toMatchObject({ kind: "all", sort: "name" });
+  });
+});
+
+describe("the documents home's folders, drop and remembered choices", () => {
+  beforeEach(() => forgetHomeBrowses());
+
+  it("makes a folder from the bar, named in place", async () => {
+    // THE MUTANT: New folder opens a field that never reaches the server.
+    const { api } = await mount({ artifacts: [art("a1", "lead", "plan.md", 100)] });
+    fireEvent.click(await screen.findByRole("button", { name: "New folder" }));
+    const field = await screen.findByRole("textbox", { name: "Folder name" });
+    fireEvent.change(field, { target: { value: "Reports" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(api.calls).toContain("createDocumentFolder:docs1:Reports"));
+  });
+
+  it("adds a file dropped on the empty library's drop area to the space's documents", async () => {
+    // THE MUTANT: a drop area that draws a dashed box and takes nothing.
+    const { api } = await mount({});
+    const drop = await screen.findByRole("group", { name: "Drop files to add them to the Library" });
+    const file = Object.assign(new File(["x"], "notes.pdf"), { path: "/Users/ada/Desktop/notes.pdf" });
+    fireEvent.drop(drop, { dataTransfer: { files: [file], types: ["Files"] } });
+    await waitFor(() => expect(api.calls.some((c) => c.startsWith("addLibraryFiles:") && c.endsWith("/Users/ada/Desktop/notes.pdf"))).toBe(true));
+  });
+
+  it("keeps a space's filter and sort across a restart, and reads them back", async () => {
+    // THE MUTANTS: the choice written under no space, or never read back at boot.
+    const { api } = await mount({ artifacts: [art("a1", "lead", "plan.md", 100)] });
+    fireEvent.click(await screen.findByRole("button", { name: "Sort" }));
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Size" }));
+    await waitFor(() => expect(api.calls.some((c) => c.startsWith("setSetting:ui.documentsBrowse="))).toBe(true));
+    cleanup();
+    forgetHomeBrowses();
+    await mount({ artifacts: [art("a1", "lead", "plan.md", 100)], settings: { "ui.documentsBrowse": { s1: { sort: "size", reversed: true } } } });
+    fireEvent.click(await screen.findByRole("button", { name: "Sort" }));
+    await waitFor(() => expect(screen.getByRole("menuitemcheckbox", { name: "Size" })).toHaveAttribute("aria-checked", "true"));
+    expect(screen.getByRole("menuitemcheckbox", { name: "Smallest first" })).toHaveAttribute("aria-checked", "true");
+  });
+});
+
+describe("the documents home's new files", () => {
+  it("marks what was made since the Library was last looked at, and counts it in the bar", async () => {
+    // THE MUTANTS: the dot drawn for every file, or the count taken from the whole list.
+    await mount({ librarySeenSince: 150, artifacts: [art("a1", "lead", "old.md", 100), art("a2", "lead", "fresh.md", 200)] });
+    await waitFor(() => expect(screen.getByText(/2 items · 1 new/)).toBeTruthy());
+    expect(rowFor("fresh.md").closest("[data-entry]")!.querySelector(".nd")).not.toBeNull();
+    expect(rowFor("old.md").closest("[data-entry]")!.querySelector(".nd")).toBeNull();
   });
 });

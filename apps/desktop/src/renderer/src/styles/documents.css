@@ -177,6 +177,51 @@ span.documents-name:hover { background: none; }
 .docs-lib .li:has(.attach[aria-pressed="true"]) .when { visibility: hidden; }
 .docs-lib .gi:has(.attach[aria-pressed="true"]) .glass-more.attach { display: grid; }
 .docs-lib .lib-grid { grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); }
+.docs-lib .lib-bar .vr { width: 1px; height: 16px; background: var(--library-line); margin: 0 4px; flex: none; }
+.docs-lib .search-action .cnt {
+  position: absolute; top: -3px; right: -3px; display: grid; place-items: center; min-width: 16px; height: 16px; padding-inline: 3px;
+  border-radius: var(--r-pill); background: var(--accent-fill); color: var(--on-media); font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-ui); font-variant-numeric: tabular-nums;
+}
+/* Active filters: one row of removable chips, then the count, then Clear at the row's end. */
+.docs-lib .lib-active { flex: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 16px; }
+.docs-lib .lib-active .chip {
+  display: inline-flex; align-items: center; gap: 6px; height: var(--h-sm); padding: 0 4px 0 8px; white-space: nowrap;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); background: var(--library-fill-2);
+  border-radius: var(--library-sq-sm); corner-shape: var(--library-corner); box-shadow: var(--library-shadow-control);
+}
+.docs-lib .lib-active .chip > svg { color: var(--library-ink-3); }
+.docs-lib .lib-active .chip .x { width: 20px; height: 20px; display: grid; place-items: center; color: var(--library-ink-3); border-radius: var(--r-pill); }
+.docs-lib .lib-active .chip .x:hover { color: var(--library-ink); background: var(--library-fill-3); }
+.docs-lib .lib-active .count { margin-left: 6px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.docs-lib .lib-active .count b { font-weight: var(--t-weight-medium); color: var(--library-ink); }
+.docs-lib .lib-active .btn { margin-left: auto; }
+/* The two menus' rows: a count at the row's end, ahead of the tick. */
+.library-search-menu .n { margin-left: auto; padding-left: 10px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); font-variant-numeric: tabular-nums; }
+/* Folders: a row in a list, a compact card in a grid, its fill only. */
+.docs-lib .lib-folders { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 8px; padding: 0 8px 6px; }
+.docs-lib .gf {
+  position: relative; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 12px 0 8px; background: var(--library-fill-1);
+  border-radius: var(--library-sq-md); corner-shape: var(--library-corner);
+}
+.docs-lib .gf:hover { background: var(--library-fill-2); }
+.docs-lib .gf .ft { width: 36px; height: 36px; background: var(--library-fill-2); }
+.docs-lib .gf .txt { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.docs-lib .gf .nm { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.docs-lib .gf .meta { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); white-space: nowrap; }
+.docs-lib .folder-name { width: 100%; min-width: 0; height: 24px; padding: 0 6px; margin: -3px 0; font: inherit; font-weight: var(--t-weight-medium); color: var(--library-ink); background: var(--library-canvas); border: 0; border-radius: var(--r-xs); outline: var(--library-outline-focus); }
+/* Empty, sized for the pane: the message, then a drop area that takes files. */
+.docs-lib .lib-empty { flex: 1; display: grid; place-items: center; padding-bottom: 72px; }
+.docs-lib .lib-empty .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; }
+.docs-lib .lib-empty .empty .tile { width: 52px; height: 52px; display: grid; place-items: center; color: var(--library-ink-2); background: var(--library-fill-1); border-radius: var(--library-sq-md); corner-shape: var(--library-corner); }
+.docs-lib .lib-empty .empty .title { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); }
+.docs-lib .lib-empty .empty .cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-2); max-width: 320px; }
+.docs-lib .lib-empty .empty .acts { display: flex; gap: 8px; margin-top: 4px; }
+.docs-lib .lib-empty .drop {
+  margin-top: 20px; width: 360px; max-width: 100%; height: 96px; display: flex; align-items: center; justify-content: center; gap: 8px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-3); border: 1px dashed var(--library-line-strong);
+  border-radius: var(--library-sq-lg); corner-shape: var(--library-corner);
+}
+.docs-lib .lib-empty .drop.over { color: var(--library-ink); border-color: var(--library-accent); background: var(--library-fill-1); }
 .docs-home-note { margin: 0; padding: 2px 14px 6px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--library-ink-2); text-wrap: pretty; }
 .docs-home-more { margin: 2px 0 0 14px; }
 /* A side pane is about 320px: the maker's column gives way first, as the Library page's do. */
