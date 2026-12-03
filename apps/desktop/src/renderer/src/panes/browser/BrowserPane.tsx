@@ -1,4 +1,4 @@
-import type { BlockedDownload, BrowserAnnotateResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, DesignElement, PasskeyNotice, PasswordSaveAnswer, PasswordSaveOffer } from "@realm/contracts";
+import type { BlockedDownload, BrowserAnnotateResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, PasskeyNotice, PasswordSaveAnswer, PasswordSaveOffer } from "@realm/contracts";
 import { Icon, type IconName } from "@realm/ui";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
@@ -11,6 +11,8 @@ import { BrowserConnecting, BrowserErrorPage } from "./BrowserErrorPage";
 import { PageIcon } from "../../components/PageIcon";
 import { browserMenuItems, parseBrowserMenuChoice, type BrowserMenuChoice } from "./browser-menu";
 import { DesignAsk } from "./DesignAsk";
+import { Inspector } from "./design/Inspector";
+import { useDesignMode } from "./design/use-design-mode";
 import { sessionForPick } from "./pick-target";
 import { SETTLE_MS, isRealmItemDrag, shouldShowView } from "./view-sync";
 import { yieldViewTo } from "../../state/no-overlay";
@@ -177,7 +179,7 @@ function usePasskeyNotice(browserId: string) {
  * worked is a chip appearing in a pane they may not be looking at.
  */
 function useElementPicker(browserId: string, store: StoreApi<AppState> | null, setNote: (note: string | null, icon?: IconName) => void) {
-  const [mode, setMode] = useState<"pick" | "design" | null>(null);
+  const [mode, setMode] = useState<"pick" | null>(null);
   const armed = mode !== null;
 
   // Only when armed: a pane that never picked has nothing to take down, and main would be answering
@@ -187,13 +189,13 @@ function useElementPicker(browserId: string, store: StoreApi<AppState> | null, s
   armedRef.current = armed;
   useEffect(() => () => { if (armedRef.current) void getBrowserBridges().host.cancelPick(browserId).catch(() => {}); }, [browserId]);
 
-  const toggle = async (onPick?: (element: BrowserPickedElement) => void) => {
+  const toggle = async () => {
     if (armed) {
       setMode(null);
       await getBrowserBridges().host.cancelPick(browserId).catch(() => {});
       return;
     }
-    setMode(onPick ? "design" : "pick");
+    setMode("pick");
     setNote(null);
     // `finally`, because main throws rather than answering when the debugger will not attach (DevTools
     // already has it). Without this the rejection crosses the IPC, nothing catches it, and the button
@@ -211,7 +213,6 @@ function useElementPicker(browserId: string, store: StoreApi<AppState> | null, s
       setMode(null);
     }
     if (!picked) return; // cancelled, navigated, or the pane went away — nothing to say
-    if (onPick) { onPick(picked); return; }
     const state = store?.getState();
     const target = state ? sessionForPick(state.items, state.layout, state.focusedLeafId) : null;
     if (!target || !state) {
@@ -460,6 +461,17 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   );
   const overlayRef = useRef(pageOverlay);
   overlayRef.current = pageOverlay;
+  /* Another space's Overview over this pane: the window has gone to a space with no session, which
+     swaps no layout, so this pane is still mounted in a leaf that reads as visible. It is not the
+     pane showing any more — the window is on a different space — and main's idle discard must count
+     it as hidden like a pane a session switch unmounts. Its own space's Overview is a page over it,
+     as Settings is. */
+  const otherSpace = useSyncExternalStore(
+    useCallback((cb: () => void) => store?.subscribe(cb) ?? (() => {}), [store]),
+    useCallback(() => { const p = store?.getState().pageOverlay; return p?.kind === "space-page" && p.spaceId !== item.spaceId; }, [store, item.spaceId]),
+  );
+  const otherSpaceRef = useRef(otherSpace);
+  otherSpaceRef.current = otherSpace;
   /* The corner the window's toasts are holding, when they found nowhere else to stand: the view gives
      up whatever of it falls inside its rectangle for as long as they are up (`yieldViewTo`). The rect
      registered for the no-overlay machinery stays the WHOLE view — it is where the view stands, and
@@ -500,22 +512,8 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   const openPasswords = useCallback(() => store?.getState().openSettingsPage("signins"), [store]);
   const password = usePasswordOffer(browserId, openPasswords);
   const picker = useElementPicker(browserId, store, toast.say);
-  const [design, setDesign] = useState<{ sessionId: string; element: DesignElement } | null>(null);
-  useEffect(() => { setDesign(null); }, [browserId, url]);
-  const pickForDesign = () => {
-    if (design) { setDesign(null); return; }
-    void picker.toggle((picked) => {
-      const state = store?.getState();
-      const target = state ? sessionForPick(state.items, state.layout, state.focusedLeafId) : null;
-      if (!target) { toast.say("Open a session pane in this group first."); return; }
-      if (!picked.inspection || !picked.selector || picked.device) {
-        toast.say("Realm could not inspect this element.", "alert");
-        return;
-      }
-      const { selector, text, rect, url } = picked;
-      setDesign({ sessionId: target.refId, element: { ...picked.inspection, selector, text, rect, url } });
-    });
-  };
+  const designMode = useDesignMode(browserId, store, toast.say);
+  const design = designMode.selection;
   const annotate = useAnnotate(browserId, item.spaceId, store, toast.say);
   const find = useFindInPage(browserId, url);
   const suggest = useSuggestions(item.spaceId, draft, addressFocused);
@@ -551,7 +549,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         shouldShowView({ paneVisible: visibleRef.current, pageOverlay: overlayRef.current,
           dragging: flags.dragging, settled: flags.settled, hasUrl: flags.hasUrl, ready: flags.ready, failed: flags.failed }),
         // The pane itself, whatever covers it for the moment: what main's idle discard counts from.
-        visibleRef.current);
+        visibleRef.current && !otherSpaceRef.current);
       // W2's no-overlay registration: the rect the native view paints (or will paint — transient
       // hides like drags and the mount settle KEEP the rect registered, because the view returns to
       // exactly this rect and a surface placed "over" it during the blink would be covered the
@@ -665,7 +663,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
    * it changes the bounds without changing the pane. Shown again — a tab chosen, the side panel
    * brought back — the pane settles before its view does, as it does when it mounts.
    */
-  useEffect(() => { syncRef.current?.(); }, [pageOverlay, toastReserve]);
+  useEffect(() => { syncRef.current?.(); }, [pageOverlay, otherSpace, toastReserve]);
   useEffect(() => { if (visible) resettleRef.current?.(); else syncRef.current?.(); }, [visible]);
 
   // An empty pane's natural target is the address bar (like a fresh browser tab).
@@ -818,7 +816,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
 
   return (
     <div className="browser-pane" ref={paneRef}>
-      <div className="browser-chrome">
+      <div className="browser-chrome" data-design={designMode.on || undefined}>
         <button className="icon-btn" aria-label="Back" title="Back — right-click for the pages behind this one"
           disabled={!state?.canGoBack} onClick={() => nav("back")} onContextMenu={historyMenu("back")}>
           <Icon name="chevronLeft" size={16} />
@@ -840,12 +838,12 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
             rectangle, so a picker that opened a panel would open it underneath the page. */}
         <button className="icon-btn browser-pick" aria-label="Pick an element" aria-pressed={picker.mode === "pick"}
           title="Pick an element to send to the prompter"
-          disabled={picker.mode === "design" || (!showsPage && !picker.armed)} onClick={() => { void picker.toggle(); }}>
+          disabled={designMode.on || (!showsPage && !picker.armed)} onClick={() => { void picker.toggle(); }}>
           <Icon name="targetOutline" size={16} />
         </button>
-        <button className="icon-btn" type="button" aria-label="Design mode" title="Design mode"
-          aria-pressed={!!design || picker.mode === "design"} disabled={!showsPage || picker.mode === "pick" || annotate.armed}
-          onClick={pickForDesign}><Icon name="designPick" size={16} /></button>
+        <button className="browser-design-toggle" type="button" aria-label="Design mode" title="Design mode: click anything on the page to inspect it"
+          aria-pressed={designMode.on} disabled={(!showsPage && !designMode.on) || picker.armed || annotate.armed}
+          onClick={() => { void designMode.toggle(); }}><Icon name="designPick" size={16} />Design</button>
         {/* The picker kept armed: pins stay on the page until Send, and the page's own toolbar is
             where they are counted and sent — this button only says the mode is on, and ends it. */}
         <button className="icon-btn browser-annotate" aria-label="Annotate" aria-pressed={annotate.armed}
@@ -1010,6 +1008,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
           is the pane's, so the box reads as a device rather than as a page with white margins. */}
       {design && design.element.url === url && <DesignAsk browserId={browserId} sessionId={design.sessionId} element={design.element}
         onRestore={() => nav("reload")} onError={(message) => toast.say(message, "alert")} />}
+      <div className="browser-body">
       <div className="browser-view-host" ref={hostRef} data-device={state?.device ?? undefined} data-page={showsPage || undefined}>
         {/* A blank tab is a new tab: the tools beside the address field, in place of an empty page.
             Only while there is no page — the native view is hidden until one loads, so this and the
@@ -1017,6 +1016,8 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         {blank && <NewTabPage itemId={item.id} recent={recent} onVisit={visit} />}
         {loadError && <BrowserErrorPage error={loadError} busy={state?.loading === true} onReload={() => nav("reload")} />}
         {hasUrl && !loadError && !ready && state?.loading === true && <BrowserConnecting />}
+      </div>
+      {designMode.on && <Inspector element={design && design.element.url === url ? design.element : null} />}
       </div>
     </div>
   );

@@ -34,9 +34,9 @@ const stylesheetOrder = {
     "base", "sidebar", "menus", "session-dock", "skills", "model-picker", "simulator",
     "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts",
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
-    "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "schedules",
+    "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "schedules",
     "code-review", "library", "documents", "media", "themes-fonts", "you", "session-files",
-    "teammates", "settings-pages",
+    "teammates", "settings-pages", "whats-new",
   ],
   "theme/tokens": [
     "colour", "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03",
@@ -1336,6 +1336,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const overPicture = (sel: string) => sel.startsWith(":root .session-pane:has(> .hero-backdrop) ") || sel === ".model-picker[data-over-picture]"
       // The viewer's turn card and zoom bar float over the file on show (30-image-viewer).
       || sel === ".media-viewer-band" || sel === ".media-viewer-tools";
+    /* What's new's scrim blurs the session behind it by 3px, as the approved 56 mockup draws it. */
+    const whatsNewScrim = (sel: string) => sel === ".sheet-backdrop.wn-backdrop";
     const library = new Set([
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
       ".library-items .pv .play", ".library-items .pv .dur",
@@ -1368,7 +1370,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     ];
     for (const sel of transcript) expect(bodiesFor(sel).join(" "), sel).toContain("backdrop-filter: var(--tx-blur)");
     const unscoped = filtering.filter((sel) =>
-      !overPicture(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
+      !overPicture(sel) && !whatsNewScrim(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
       !onboardingArt.has(sel) && !wait.has(sel) && !modelMenu.has(sel) && !transcript.includes(sel));
     expect([...new Set(unscoped)].sort()).toEqual([]);
     for (const sel of prompter) {
@@ -3699,6 +3701,9 @@ describe("light mode", () => {
     [".browser-view-host[data-page]:not([data-device]):not([data-yielded])", "the browser view's own ground"],
     // The stop square on the rail's recording light: white on the red fill, one value for both modes.
     [".rail-recording-stop", "ink on a filled control"],
+    // Mockups 20 and 21: white on a space's or teammate's own colour, and on the danger fill, in both modes.
+    [".sf-tile", "white glyph on the space's colour"], [".sf-tm-mark", "white letter on the teammate's colour"],
+    [".sf-btn.danger", "white on the danger fill"],
     // …and the paper itself, white in both modes: the file is the file, never inverted for dark.
     [".pdf-page[data-painted]", "a page of the file is white paper on both faces"],
     [".pdf-thumb-page[data-painted]", "a page of the file is white paper on both faces"],
@@ -5941,24 +5946,9 @@ describe("the prompter's mode label", () => {
   });
 });
 
-it("draws a space's page in tints that thin with the pane, on the app's own painted controls", () => {
-  /* THE MUTANTS: the card back on the settings card's fill (solid on the light face); a field or a
-     button on a solid fill, or one that no longer thins with the pane; a card casting a shadow; the
-     page's controls on a fixed corner instead of the search field's and the button's. */
-  const general = bodiesFor(".space-general").join(" ");
-  expect(general).toContain("--space-card: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent)");
-  expect(general).toContain("--space-field: color-mix(in srgb, var(--fill-2) var(--prompter-alpha), transparent)");
-  expect(bodiesFor(".space-general .settings-row").join(" ")).toContain("background: var(--space-card)");
-  expect(bodiesFor(":root[data-squircle] .space-general .settings-row").join(" ")).toContain("--sq-fill: var(--space-card)");
-  expect(bodiesFor(".space-general .search-field").join(" ")).toContain("background: var(--space-field)");
-  expect(bodiesFor(".space-general .search-field").join(" ")).toContain("--search-h: 36px");
-  expect(bodiesFor(":root[data-squircle] .space-general .search-field").join(" ")).toContain("--sq-fill: var(--space-field)");
-  const buttons = bodiesFor(".space-general .btn").join(" ");
-  expect(buttons).toContain("--btn-h: 36px");
-  expect(buttons).toContain("--fill: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent)");
-  for (const sel of [".space-general .settings-row", ".space-general .search-field", ".space-general .btn"]) {
-    expect(bodiesFor(sel).join(" "), sel).not.toMatch(/box-shadow:(?!\s*none)|border-radius:\s*\d/);
-  }
+it("draws a space's head icon and checkouts in tints that thin with the pane", () => {
+  /* THE MUTANTS: the checkout card back on a solid fill; the head icon's tile off the space's own colour
+     or no longer thinned with the pane. The General page itself is mockup 20's (`.sf-*`). */
   expect(bodiesFor(".space-page-pane .env-row").join(" ")).toContain("color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent)");
   // The head's icon stands in a tile of the rail's tint, the space's own colour, thinned with the pane.
   const tile = bodiesFor(".space-page-icon").join(" ");

@@ -74,11 +74,11 @@ import {
 import {
   Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowExpand01Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
   Cancel01Icon, ChatGptIcon, ClaudeIcon, ComputerTerminal01Icon, Copy01Icon, CursorMagicSelection02Icon, DashboardSpeed01Icon, Database01Icon,
-  Delete02Icon, Download01Icon, FileCodeIcon, Folder01Icon, GitForkIcon, Home09Icon,
+  Delete02Icon, Download01Icon, FileCodeIcon, SquareRoundCornerIcon, Folder01Icon, GitForkIcon, Home09Icon,
   InformationCircleIcon, Layers01Icon, LayoutTwoColumnIcon, LayoutTwoRowIcon, ListViewIcon, Mic01Icon,
   MoreHorizontalIcon, RamMemoryIcon, Settings01Icon, ShieldCheckIcon, SmartPhone01Icon,
   SourceCodeIcon, StarIcon, Target02Icon, Task01Icon, TestTube01Icon,
-  ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserGroupIcon, UserIcon, FolderAddIcon, CloudUploadIcon, Calendar03Icon,
+  ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserAdd01Icon, UserGroupIcon, UserIcon, FolderAddIcon, CloudUploadIcon, Calendar03Icon,
 } from "@hugeicons/core-free-icons-v4";
 import { PencilEdit01Icon } from "@hugeicons/core-free-icons-v4";
 import type { IconSvgElement } from "@hugeicons/react";
@@ -271,10 +271,10 @@ export const icons = {
   /* Teams. Review is the tray work arrives in for a yes — the import tray, since that is what it is;
      a team is its people, and its records are each a person's card. A role itself never wears a glyph:
      it is its Realmite. */
-  review: InboxDownloadIcon, team: UserGroupIcon, records: UserAccountIcon, mail: Mail01Icon, timer: Timer01Icon,
+  review: InboxDownloadIcon, team: UserGroupIcon, userAdd: UserAdd01Icon, records: UserAccountIcon, mail: Mail01Icon, timer: Timer01Icon,
   alarm: AlarmClockIcon, note: Note01Icon, report: Analytics01Icon,
   tiktok: TiktokIcon, instagram: InstagramIcon, youtube: YoutubeIcon,
-  targetOutline: Target02Icon, designPick: CursorMagicSelection02Icon,
+  targetOutline: Target02Icon, designPick: CursorMagicSelection02Icon, squareRoundCorner: SquareRoundCornerIcon,
   browserWindow: BrowserIcon, chat: BubbleChatIcon, fork: GitForkIcon, sourceCode: SourceCodeIcon,
   listView: ListViewIcon,
   settingsUsage: DashboardSpeed01Icon, settingsRam: RamMemoryIcon, settingsStorage: Database01Icon,
