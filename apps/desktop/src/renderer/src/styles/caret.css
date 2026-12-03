@@ -172,4 +172,4 @@ input, textarea, [contenteditable] { caret-color: var(--caret); }
 .caret-preview { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 10px 12px; resize: none;
   border: var(--hairline-w) solid var(--line); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-2); color: var(--ink);
   font: var(--t-weight-medium) var(--t-read)/var(--t-read-line) var(--font-ui); }
-.caret-preview:focus { outline: none; box-shadow: var(--ring-focus); }
+.caret-preview:focus { outline: none; box-shadow: var(--ring-focus-field); }

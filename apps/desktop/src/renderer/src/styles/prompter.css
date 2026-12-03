@@ -315,7 +315,7 @@
   background: var(--fill-1); border: 0; border-radius: var(--r-xs); /* concentric with the row's 2px inset */
   box-shadow: var(--shadow-hairline); outline: none; }
 /* Focused, it is a field like the others: their ring, not a hairline in the accent. */
-.composer-queue-item .queue-edit:focus { box-shadow: var(--ring-focus); }
+.composer-queue-item .queue-edit:focus { box-shadow: var(--ring-focus-field); }
 
 /* Row 1 — pending attachments (Ara refresh §3: the context chips left this row for the control row;
    attachments stay ABOVE the textarea inside the card), wrapping, because a chip row that clips is a

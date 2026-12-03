@@ -1,5 +1,6 @@
 import { KEY_COMMANDS, type KeybindingsFile } from "@realm/contracts";
 import { Icon } from "@realm/ui";
+import { SearchField } from "../SearchField";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { capabilities } from "../../platform";
 import { rpc } from "../../rpc/client";
@@ -76,7 +77,7 @@ export function KeybindingsPanel() {
 
       <div className="field" data-setting="keys">
         <span>Shortcuts</span>
-        <input className="search-field" type="search" placeholder={`Search ${KEY_COMMANDS.length} commands…`}
+        <SearchField placeholder={`Search ${KEY_COMMANDS.length} commands…`}
           aria-label="Search shortcuts" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
       {/* Each group is a field of its own, so its heading is the panel's own label type rather than a

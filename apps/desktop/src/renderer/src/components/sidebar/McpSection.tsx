@@ -171,7 +171,7 @@ function RealmProviders({ spaceId }: { spaceId: string }) {
   );
 }
 
-function McpServerRow({ spaceId, server }: { spaceId: string; server: McpServer }) {
+export function McpServerRow({ spaceId, server }: { spaceId: string; server: McpServer }) {
   const run = useApp((s) => s.run);
   const setMcpEnabled = useApp((s) => s.setMcpEnabled);
   const setMcpShowViews = useApp((s) => s.setMcpShowViews);
@@ -371,7 +371,9 @@ const emptyRows: SecretRow[] = [];
 /** Add/edit form: the W2 fields (name, transport, endpoint, secrets) plus auth. `server` present = edit;
  *  absent = a fresh add. Self-contained on purpose — everything the form needs to reason about (dirty
  *  URL, oauth vs key, existing key names) lives in this one component. */
-export function McpServerForm({ spaceId, server, onDone, scopeNote }: { spaceId: string; server?: McpServer; onDone: () => void;
+export function McpServerForm({ spaceId, server, onDone, scopeNote, initial }: { spaceId: string; server?: McpServer; onDone: (added?: McpServer) => void;
+  /** A fresh add that starts from an address someone pasted: a remote server at that URL. */
+  initial?: { url: string };
   /** Set when this form is the DEFINING scope's editor opened from an inheriting space ("Edit in
    *  profile"): one sentence naming the scope and the reach of a save. Rendered first — the user must
    *  read it before any field. */
@@ -381,10 +383,10 @@ export function McpServerForm({ spaceId, server, onDone, scopeNote }: { spaceId:
   const updateMcpServer = useApp((s) => s.updateMcpServer);
 
   const [name, setName] = useState(server?.name ?? "");
-  const [transport, setTransport] = useState<McpTransport>(server?.transport ?? "stdio");
+  const [transport, setTransport] = useState<McpTransport>(server?.transport ?? (initial ? "http" : "stdio"));
   const [command, setCommand] = useState(server?.command ?? "");
   const [argsText, setArgsText] = useState((server?.args ?? []).join(" "));
-  const [url, setUrl] = useState(server?.url ?? "");
+  const [url, setUrl] = useState(server?.url ?? initial?.url ?? "");
   const [authChoice, setAuthChoice] = useState<"key" | "oauth">("key");
   const [secretRows, setSecretRows] = useState<SecretRow[]>(emptyRows);
 
@@ -419,7 +421,8 @@ export function McpServerForm({ spaceId, server, onDone, scopeNote }: { spaceId:
         const patch: Parameters<typeof addMcpServer>[0] = { spaceId, name: trimmed, transport };
         if (transport === "stdio") { patch.command = command.trim(); patch.args = argsText.split(/\s+/).filter(Boolean); patch.env = secrets; }
         else { patch.url = url.trim(); if (authChoice === "key") patch.headers = secrets; }
-        await addMcpServer(patch);
+        onDone(await addMcpServer(patch));
+        return;
       }
       onDone();
     });
@@ -490,7 +493,7 @@ export function McpServerForm({ spaceId, server, onDone, scopeNote }: { spaceId:
             {server && !isOauthRow && <McpOauthControls server={server} />}
           </>}
       <div className="form-actions">
-        <button type="button" className="btn-quiet" onClick={onDone}>Cancel</button>
+        <button type="button" className="btn-quiet" onClick={() => onDone()}>Cancel</button>
         {/* "Add", not "Add server": the sheet is titled "Add an MCP server", and a submit that repeats
             its own dialog's title is the second half of a sentence nobody is reading twice. */}
         <button type="submit" className="btn primary" disabled={!nameOk}>{server ? "Save" : "Add"}</button>

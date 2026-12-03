@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
+import { SearchField } from "../../components/SearchField";
 import {
   AGENT_META, MEMORY_EXTERNAL_UNCONFIRMED, MEMORY_LIBRARY_GROUP_LABEL,
   type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibraryGroup, type MemoryLibrarySource, type MemoryLibraryType,
@@ -262,7 +263,7 @@ function MemoryList({ title, vantage, source, byId, entries, query, onQuery, sho
       </header>
       <label className="library-search memory-lib-search">
         <Icon name="search" size={14} />
-        <input className="search-field" type="search" aria-label="Search memory" placeholder="Search memory"
+        <SearchField aria-label="Search memory" placeholder="Search memory"
           value={query} onChange={(e) => onQuery(e.target.value)} />
       </label>
       {source && (
