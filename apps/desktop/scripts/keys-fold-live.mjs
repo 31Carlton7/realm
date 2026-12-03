@@ -12,8 +12,8 @@
  *             after launch and the next two. Three launches.
  *   made      how many panel windows there are with the double-tap on, then off, then on again, with
  *             no chord throughout
- *   knob      the computed fill of a lit switch's knob, Plain and Glass, dark and light
- *   picture   Settings ▸ Keys, its keys group, dark and light, Plain and Glass, laid over the theme's
+ *   knob      the computed fill of a lit switch's knob, dark and light
+ *   picture   Settings ▸ Keys, its keys group, dark and light, laid over the theme's
  *             page colour
  *
  * The key helper is a stand-in that taps nothing: it says it is listening and repeats the lines this
@@ -223,23 +223,22 @@ try {
   await app.page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1400, deviceScaleFactor: 2, mobile: false });
   await app.page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await openKeysSettings(app);
-  for (const mode of ["dark", "light"]) for (const look of ["plain", "glass"]) {
-    // The theme and the look are the store's, read when the page loads: changed here the way Settings changes them.
+  for (const mode of ["dark", "light"]) {
+    // The theme is the store's, read when the page loads: changed here the way Settings changes it.
     await app.page.eval(`document.querySelector('input[name="settings-page-tab"][value="appearance"]').click(); true`);
-    await until(() => app.page.eval(`!!document.querySelector('input[name="settings-look"][value=${js(look)}]')`), 10_000, "Settings ▸ Appearance");
-    await app.page.eval(`document.querySelector('input[name="settings-look"][value=${js(look)}]').click(); true`);
+    await until(() => app.page.eval(`!!document.querySelector('input[name="settings-theme"][value=${js(mode)}]')`), 10_000, "Settings ▸ Appearance");
     await app.page.eval(`document.querySelector('input[name="settings-theme"][value=${js(mode)}]').click(); true`);
     await openKeysSettings(app);
-    await until(() => app.page.eval(`document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.hasAttribute("data-glass") === ${look === "glass"}`), 15_000, `Settings in ${mode} ${look}`);
+    await until(() => app.page.eval(`document.documentElement.dataset.mode === ${js(mode)}`), 15_000, `Settings in ${mode}`);
     await sleep(500);
     const knob = await app.page.eval(`(() => { const s = document.querySelector('[data-setting="double-tap-command"] .switch');
       const after = getComputedStyle(s, '::after'); return { checked: s.checked, track: getComputedStyle(s).backgroundColor, knob: after.backgroundColor }; })()`);
-    row("knob", `${mode} ${look}`, knob);
+    row("knob", mode, knob);
     const groups = await app.page.eval(`[...document.querySelectorAll('.settings-panel > .field')].filter((f) => f.querySelector('[data-setting]'))
       .map((f) => ({ heading: f.querySelector(':scope > span')?.textContent ?? null, rows: [...f.querySelectorAll('[data-setting]')].map((r) => r.dataset.setting) }))`);
-    if (mode === "dark" && look === "plain") row("groups", "Settings ▸ Keys, the fields holding a setting", groups);
-    const file = `settings-keys-${mode}-${look}.png`;
-    row("picture", `${mode} ${look}`, { file, ...(await shoot(app, path.join(OUT_DIR, file))) });
+    if (mode === "dark") row("groups", "Settings ▸ Keys, the fields holding a setting", groups);
+    const file = `settings-keys-${mode}.png`;
+    row("picture", mode, { file, ...(await shoot(app, path.join(OUT_DIR, file))) });
   }
 } catch (err) {
   process.exitCode = 1;

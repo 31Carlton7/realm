@@ -9,7 +9,7 @@
  * turn is. Then the first is sent early (the session goes to Sonnet), stopped (the picker comes back
  * to Opus), and the rest drain on their own, leaving the picker on Opus.
  *
- * Each state is photographed into LIVE_SHOT_DIR, the main ones dark and light, plain and Glass, at a
+ * Each state is photographed into LIVE_SHOT_DIR, the main ones dark and light, at a
  * normal window and a narrow one: "before" with the new line hidden (the row as it was drawn until
  * now) and "after" as it is.
  *
@@ -174,47 +174,31 @@ async function main() {
   await until(() => evalIn(c, `!!document.querySelector('.composer-send[data-state="stop"]')`), 15000, "the long turn running");
 
   const viewports = { normal: { width: 1280, height: 820 }, narrow: { width: 700, height: 820 }, narrowest: { width: 560, height: 820 } };
-  const setLook = async (look) => {
-    await api.call("settings.set", { key: "ui.look", value: look });
-    try {
-      await until(() => evalIn(c, `(document.querySelector('.composer')?.dataset.look ?? 'plain') === ${JSON.stringify(look)} || null`), 3000, `look ${look}`);
-    } catch {
-      await c.send("Page.reload", {});
-      // Four waiting fold to one line again on a fresh page, so the wait is for the head, then it opens.
-      await until(() => evalIn(c, `(document.querySelector('.composer')?.dataset.look ?? 'plain') === ${JSON.stringify(look)} && !!document.querySelector('.queue-head') || null`), 20000, `look ${look} after reload`);
-      if (await evalIn(c, `!!document.querySelector('.queue-fold[aria-expanded="false"]')`)) await evalIn(c, `(() => { document.querySelector('.queue-fold').click(); return true; })()`);
-      await sleep(400);
-    }
-  };
   /** `hidden` draws the row as it was until now: the same build, with the new line taken out. */
   const hideRunsOn = (hidden) => evalIn(c, `(() => { document.getElementById('before')?.remove(); if (${hidden}) {
     const s = document.createElement('style'); s.id = 'before'; s.textContent = '.queue-runs { display: none !important; }'; document.head.append(s); } return true; })()`);
-  const shoot = async (state, { looks = ["plain", "glass"], sizes = ["normal", "narrow"], hidden = false } = {}) => {
-    for (const look of looks) {
-      await setLook(look);
-      await hideRunsOn(hidden);
-      for (const vp of sizes) {
-        await c.send("Emulation.setDeviceMetricsOverride", { ...viewports[vp], deviceScaleFactor: 2, mobile: false });
+  const shoot = async (state, { sizes = ["normal", "narrow"], hidden = false } = {}) => {
+    await hideRunsOn(hidden);
+    for (const vp of sizes) {
+      await c.send("Emulation.setDeviceMetricsOverride", { ...viewports[vp], deviceScaleFactor: 2, mobile: false });
+      await sleep(350);
+      for (const mode of ["dark", "light"]) {
+        await evalIn(c, `document.documentElement.dataset.mode = ${JSON.stringify(mode)}; true`);
         await sleep(350);
-        for (const mode of ["dark", "light"]) {
-          await evalIn(c, `document.documentElement.dataset.mode = ${JSON.stringify(mode)}; true`);
-          await sleep(350);
-          const box = await evalIn(c, `(() => {
-            const pane = document.querySelector('.session-pane').getBoundingClientRect();
-            const card = document.querySelector('.composer').getBoundingClientRect();
-            // Cut at the card's foot: the row under it names the Mac, which carries its owner's name.
-            const top = Math.max(pane.top, card.top - 40);
-            return { x: Math.round(pane.left), y: Math.round(top), width: Math.round(pane.width), height: Math.round(Math.min(pane.bottom, card.bottom + 2) - top), pane: Math.round(pane.width) }; })()`);
-          const { data } = await c.send("Page.captureScreenshot", { format: "png", clip: { x: box.x, y: box.y, width: box.width, height: box.height, scale: 1 } });
-          const file = path.join(shots, `${state}-${look}-${vp}-${mode}.png`);
-          fs.writeFileSync(file, Buffer.from(data, "base64"));
-          console.log(`SHOT ${file} (pane ${box.pane}px)`);
-        }
+        const box = await evalIn(c, `(() => {
+          const pane = document.querySelector('.session-pane').getBoundingClientRect();
+          const card = document.querySelector('.composer').getBoundingClientRect();
+          // Cut at the card's foot: the row under it names the Mac, which carries its owner's name.
+          const top = Math.max(pane.top, card.top - 40);
+          return { x: Math.round(pane.left), y: Math.round(top), width: Math.round(pane.width), height: Math.round(Math.min(pane.bottom, card.bottom + 2) - top), pane: Math.round(pane.width) }; })()`);
+        const { data } = await c.send("Page.captureScreenshot", { format: "png", clip: { x: box.x, y: box.y, width: box.width, height: box.height, scale: 1 } });
+        const file = path.join(shots, `${state}-${vp}-${mode}.png`);
+        fs.writeFileSync(file, Buffer.from(data, "base64"));
+        console.log(`SHOT ${file} (pane ${box.pane}px)`);
       }
     }
     await c.send("Emulation.setDeviceMetricsOverride", { ...viewports.normal, deviceScaleFactor: 2, mobile: false });
     await evalIn(c, `document.documentElement.dataset.mode = 'dark'; true`);
-    await setLook("plain");
     await hideRunsOn(false);
     await sleep(250);
   };
@@ -284,7 +268,7 @@ async function main() {
   const narrowest = await layout();
   check("narrowest, the label is cut before the words or Send now move", narrowest[2].labelCut === true
     && new Set(narrowest.map((r) => r.sendRight)).size === 1 && new Set(narrowest.map((r) => r.textWidth)).size === 1, narrowest);
-  await shoot("2-after-cut", { looks: ["plain"], sizes: ["narrowest"] });
+  await shoot("2-after-cut", { sizes: ["narrowest"] });
 
   // Editing the third row: the label stays while the field is open, and the save keeps it.
   await evalIn(c, `(() => { document.querySelectorAll('.composer-queue-item .queue-edit-btn')[2].click(); return true; })()`);
@@ -294,7 +278,7 @@ async function main() {
     ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
   await sleep(300);
   check("the label stays on the row being edited", (await runsOn())[2] === "Sonnet 5.5 · XHigh", await runsOn());
-  await shoot("3-editing", { looks: ["plain"], sizes: ["normal"] });
+  await shoot("3-editing", { sizes: ["normal"] });
   await evalIn(c, `(() => { document.querySelector('.queue-edit').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);
   await until(() => evalIn(c, `!document.querySelector('.queue-edit')`), 5000, "the edit saved");
   const saved = (await api.call("sessions.queued", { id: session.id })).queued[2];
@@ -325,7 +309,7 @@ async function main() {
   await until(async () => (await api.call("sessions.get", { id: session.id })).status === "idle" || null, 20000, "the session idle");
   await sleep(500);
   check("once the queue has drained the picker is where it was left", JSON.stringify(await options()) === JSON.stringify(TURN_ON) && (await chip()).includes("Opus 5.5"), { options: await options(), chip: await chip() });
-  await shoot("6-drained", { looks: ["plain"], sizes: ["normal"] });
+  await shoot("6-drained", { sizes: ["normal"] });
 
   api.close();
   const errs = c.events.filter((e) => !e.includes("Autofill"));

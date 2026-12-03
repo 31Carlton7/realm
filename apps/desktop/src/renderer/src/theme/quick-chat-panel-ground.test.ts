@@ -74,9 +74,7 @@ describe("the quick chat panel's ground", () => {
     expect(styles).toMatch(/:root\[data-surface="quick-chat"\]\[data-squircle\] \.quick-chat \.composer:focus-within \{[^}]*background: var\(--panel-ground\);/);
   });
 
-  it("lays no fill in Glass where the material is cut under the shapes, and Plain's ground where it is not", () => {
-    expect(rule(':root[data-surface="quick-chat"][data-glass][data-panel-material]')).toContain("--panel-ground: transparent;");
-    expect(rule(':root[data-surface="quick-chat"][data-glass]')).not.toContain("--panel-ground");
+  it("takes the ground solid under Reduce Transparency", () => {
     expect(styles).toMatch(/@media \(prefers-reduced-transparency: reduce\) \{\s*:root\[data-surface="quick-chat"\] \{ --panel-ground: var\(--prompter-ground\); \}/);
   });
 

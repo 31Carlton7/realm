@@ -228,14 +228,14 @@ describe("rpc methods", () => {
     expect((await c.call("spaces.update", { id: a.id, color: "red" })).ok).toBe(false);
     c.close();
   });
-  it("settings.set tells every open window, so a theme or look set over rpc shows without a reload", async () => {
+  it("settings.set tells every open window, so a theme set over rpc shows without a reload", async () => {
     const { c } = await boot();
     const window = await client(app.port);
-    await c.call("settings.set", { key: "ui.look", value: "glass" });
+    await c.call("settings.set", { key: "ui.themeName.dark", value: "github" });
     await c.call("settings.set", { key: "ui.theme", value: "dark" });
     await waitFor(() => window.events.filter((e) => e.event === "settings.changed").length === 2);
     expect(window.events.filter((e) => e.event === "settings.changed").map((e) => e.payload)).toEqual([
-      { key: "ui.look", value: "glass" },
+      { key: "ui.themeName.dark", value: "github" },
       { key: "ui.theme", value: "dark" },
     ]);
     window.close();
@@ -245,9 +245,9 @@ describe("rpc methods", () => {
     const { c } = await boot();
     const listener = await client(app.port);
     await c.call("settings.set", { key: NOTIFICATIONS_SLACK_WEBHOOK_KEY, value: "https://hooks.example/secret" });
-    await c.call("settings.set", { key: "ui.look", value: "glass" });
+    await c.call("settings.set", { key: "ui.themeName.dark", value: "github" });
     await waitFor(() => listener.events.some((e) => e.event === "settings.changed"));
-    expect(listener.events.filter((e) => e.event === "settings.changed").map((e) => e.payload)).toEqual([{ key: "ui.look", value: "glass" }]);
+    expect(listener.events.filter((e) => e.event === "settings.changed").map((e) => e.payload)).toEqual([{ key: "ui.themeName.dark", value: "github" }]);
     listener.close();
     c.close();
   });

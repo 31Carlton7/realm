@@ -33,13 +33,13 @@ const stylesheetOrder = {
   "styles": [
     "base", "sidebar", "menus", "session-dock", "skills", "model-picker", "simulator",
     "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts",
-    "sheets", "session", "prompter", "connections", "controls", "glass", "onboarding",
+    "sheets", "session", "prompter", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "schedules",
     "code-review", "library", "documents", "media", "themes-fonts", "you", "session-files",
     "teammates",
   ],
   "theme/tokens": [
-    "colour", "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03", "colour-02", "glass-01",
+    "colour", "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03",
     "other-04", "colour-03", "radius", "elevation", "z", "type", "spacing",
   ],
 } as const;
@@ -154,12 +154,10 @@ describe("the prompter's blurs over a picture", () => {
   const INSET = px(/--sq-seat-inset:\s*([^;]+);/.exec(bodiesFor(":root[data-squircle] .composer-todos:has(+ .composer)").join(" "))![1]!);
   const DROP = px(/--seat-drop:\s*([^;]+);/.exec(bodiesFor(".composer-dock").join(" "))![1]!);
 
-  it("rounds the card’s blur and glass on the painter’s curve", () => {
-    for (const sel of [`${PICTURE}.composer::before`, ":root[data-squircle] .composer-glass"]) {
-      const body = bodiesFor(sel).join(" ");
-      expect(body, sel).toMatch(/border-radius: var\(--r-squircle\);/);
-      expect(body, sel).toContain("corner-shape: var(--corner-xl)");
-    }
+  it("rounds the card’s blur on the painter’s curve", () => {
+    const body = bodiesFor(`${PICTURE}.composer::before`).join(" ");
+    expect(body).toMatch(/border-radius: var\(--r-squircle\);/);
+    expect(body).toContain("corner-shape: var(--corner-xl)");
   });
 
   it("hands each seated strip the card's corner from where the card's curve crosses the strip's sides", () => {
@@ -169,23 +167,22 @@ describe("the prompter's blurs over a picture", () => {
     // The card stops short of whichever edge a strip tucks under, where a band sits above it.
     expect(bodiesFor(".composer").join(" ")).toContain("--seat-top: 0px; --seat-bottom: 0px;");
     expect(bodiesFor(":is(.composer-goal, .composer-todos, .composer-overstrip) + .composer").join(" ")).toContain("--seat-top: var(--seat-drop);");
-    for (const sel of [`${PICTURE}.composer::before`, ":root[data-squircle][data-glass] .session-pane:has(> .hero-backdrop) .composer-glass"])
-      expect(bodiesFor(sel).join(" "), sel).toContain("clip-path: inset(var(--seat-top) 0 var(--seat-bottom) 0);");
+    expect(bodiesFor(`${PICTURE}.composer::before`).join(" ")).toContain("clip-path: inset(var(--seat-top) 0 var(--seat-bottom) 0);");
     expect(bodiesFor(`${PICTURE}:is(.composer-goal, .composer-todos, .composer-overstrip):has(+ .composer)`).join(" "))
       .toContain("clip-path: inset(-24px -24px calc(var(--tuck) - var(--seat-drop)) -24px);");
   });
 });
 
-/* The prompter lost its squircle edge to circles laid over it: its blur over a picture (#484) and its
-   glass (#498) went onto a circle of half the radius, the glass with `corner-shape: round`, and the
-   band above the card kept that circle after the strip below was fixed (the owner, 11-18: "bring back
-   the squircle borders on the prompter"). The card, the band above it and the strip below are one
-   object, so they wear one corner: the painter's, at the prompter's rung, in every look. */
+/* The prompter lost its squircle edge to circles laid over it: its blur over a picture (#484) went
+   onto a circle of half the radius, and the band above the card kept that circle after the strip
+   below was fixed (the owner, 11-18: "bring back the squircle borders on the prompter"). The card,
+   the band above it and the strip below are one object, so they wear one corner: the painter's, at
+   the prompter's rung. */
 describe("the prompter's squircle edge", () => {
   const BAND = [".composer-goal", ".composer-todos", ".composer-overstrip"];
-  const PROMPTER = /\.composer(-glass|-goal|-todos|-overstrip)?\b(?!-)/;
+  const PROMPTER = /\.composer(-goal|-todos|-overstrip)?\b(?!-)/;
 
-  it("draws its hairline on the painted curve, plain or glass, with a picture or without", () => {
+  it("draws its hairline on the painted curve, with a picture or without", () => {
     // Plain: the face paints the card's ring, and nothing under the painter takes it away.
     expect(bodiesFor(":root[data-squircle] .composer").join(" ")).toContain("--sq-ring-w: var(--hairline-w);");
     // At the button's rung, so it reads as clearly as New's; the card's rung all but vanished.
@@ -200,21 +197,16 @@ describe("the prompter's squircle edge", () => {
     const dropped = RULES.filter((r) => r.selectors.some((s) => s.startsWith(":root[data-squircle]") && /\.composer(\[[^\]]*\])?(:[\w-]+)*(::after)?$/.test(s) && !s.includes(".quick-chat")))
       .filter((r) => /--sq-ring-w:\s*0|--sq-ring:\s*transparent/.test(r.body));
     expect(dropped.map((r) => r.selectors.join(", "))).toEqual([]);
-    // Glass: the lens covers the face, so the edge is the glass's own rim, cut on the same curve.
-    expect(bodiesFor(":root[data-squircle] .composer-glass").join(" ")).toContain("border-radius: var(--r-squircle); corner-shape: var(--corner-xl);");
-    const rim = RULES.find((r) => r.selectors.some((s) => s.startsWith(":root[data-glass] :is(.composer-glass,") && s.endsWith("::before")))!;
-    expect(rim.body).toContain("border-radius: inherit; corner-shape: inherit;");
-    expect(rim.body).toContain("background: var(--glass-specular);");
   });
 
   it("never puts the prompter back on a round corner", () => {
     const round = RULES.filter((r) => r.selectors.some((s) => PROMPTER.test(s) && !s.includes('.quick-chat')) && /corner-shape:\s*round/.test(r.body));
     expect(round.map((r) => r.selectors.join(", "))).toEqual([]);
-    // Under the painter, every box that cuts the prompter's blur or glass is on the curve, not the
-    // circle of half the radius the fallback keeps.
-    const cut = RULES.filter((r) => r.selectors.some((s) => s.startsWith(":root[data-squircle]") && PROMPTER.test(s) && /hero-backdrop|composer-glass/.test(s)))
+    // Under the painter, every box that cuts the prompter's blur is on the curve, not the circle of
+    // half the radius the fallback keeps.
+    const cut = RULES.filter((r) => r.selectors.some((s) => s.startsWith(":root[data-squircle]") && PROMPTER.test(s) && /hero-backdrop/.test(s)))
       .filter((r) => /border-radius:/.test(r.body));
-    expect(cut.length).toBeGreaterThanOrEqual(3);
+    expect(cut.length).toBeGreaterThanOrEqual(2);
     for (const r of cut) {
       expect(r.body, r.selectors.join(", ")).not.toMatch(/\/ 2\)/);
       expect(r.body, r.selectors.join(", ")).toContain("corner-shape: var(--corner-xl)");
@@ -1346,10 +1338,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        are scoped to a pane with a picture, read the one token, and paint no fill of their own. The
        model picker opened over a picture stands on it the same way (11-18). */
     const overPicture = (sel: string) => sel.startsWith(":root .session-pane:has(> .hero-backdrop) ") || sel === ".model-picker[data-over-picture]";
-    /* And the glass the owner asked for app-wide (11-17), only behind the root's `data-glass`, which
-       Appearance sets and Reduce Transparency and the Mac's Low Power Mode clear. Every one reads the glass tokens
-       or a shared lens, so the whole material is one set of numbers. */
-    const glass = (sel: string) => sel.startsWith(":root[data-glass] ");
     const library = new Set([
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
       ".library-items .pv .play", ".library-items .pv .dur",
@@ -1374,7 +1362,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const transcript = ":root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary)";
     expect(bodiesFor(transcript).join(" ")).toContain("backdrop-filter: var(--tx-blur)");
     const unscoped = filtering.filter((sel) =>
-      !overPicture(sel) && !glass(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
+      !overPicture(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
       !onboardingArt.has(sel) && !wait.has(sel) && sel !== transcript);
     expect([...new Set(unscoped)].sort()).toEqual([]);
     for (const sel of prompter) {
@@ -1382,15 +1370,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     }
     for (const rule of RULES.filter((r) => !partsOf(r).some((sel) => overPicture(sel) || prompter.has(sel)) && partsOf(r).some(prompterPicture) && /backdrop-filter:/.test(r.body))) {
       expect(rule.body).toContain("backdrop-filter: var(--composer-picture-blur)");
-    }
-    const glassRules = RULES.filter((r) => partsOf(r).some(glass) && /backdrop-filter:/.test(r.body));
-    expect(glassRules.length).toBeGreaterThanOrEqual(5);
-    for (const r of glassRules) expect(r.body).toMatch(/backdrop-filter: (var\(--glass-|url\(#rl-glass-)/);
-    // Over a picture glass lays nothing of ours on the picture: no surface, no shadow beyond the rim.
-    for (const r of RULES.filter((r) => partsOf(r).some((sel) => glass(sel) && /hero-backdrop|data-over-picture/.test(sel)))) {
-      expect(r.body).not.toMatch(/background:(?!\s*none)/);
-      const shadow = /box-shadow:\s*([^;]+)/.exec(r.body)?.[1];
-      if (shadow) expect(shadow.trim()).toMatch(/^(none|var\(--glass-(panel-)?rim\))$/);
     }
     const picture = RULES.filter((r) => partsOf(r).some(overPicture) && /backdrop-filter:\s*var\(/.test(r.body));
     expect(picture.length).toBeGreaterThanOrEqual(2);
@@ -1406,7 +1385,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       expect(bodiesFor(sel).join(" "), sel).not.toMatch(/background|backdrop-filter/);
     }
     /* The scroller's parent stays a backdrop root, so a backdrop filter over the content (the
-       selection bar's glass) takes the content and never the window ground: over a translucent pane
+       picture blur) takes the content and never the window ground: over a translucent pane
        a blur that reached the ground laid a grey stripe with a step at its end (measured). */
     for (const sel of [".transcript-wrap", ".page-scroll"]) expect(bodiesFor(sel).join(" "), sel).toMatch(/opacity: 0\.99/);
     // And nothing in a component sets one inline where the stylesheet cannot see it.
@@ -1419,9 +1398,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       }
     };
     walk(repoFile("apps/desktop/src/renderer/src"));
-    // The one exception is the glass module, a take the owner asked to see on 11-17: a switch in
-    // Appearance, plain by default, and plain again under Reduce Transparency and Low power.
-    expect(inline.filter((f) => !f.includes("/src/glass/"))).toEqual([]);
+    expect(inline).toEqual([]);
   });
 
   it("uses the type ladder for desktop font sizes and shorthands", () => {
@@ -1615,9 +1592,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The microphone's level while dictating (Composer.tsx), 0–1, written on each of the listening
       // pill's bars each frame; 0 without it.
       "--mic-level",
-      // A glass surface's fitted lens (glass/fitted-lens.ts), drawn for its own box and named on it
-      // once its map exists; every rule reads it with a CSS frost to stand in until then.
-      "--glass-lens",
     ]);
     const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!));
     expect([...used].filter((n) => !defined.has(n) && !n.startsWith("--dsg-")).sort()).toEqual([]);
@@ -5483,26 +5457,15 @@ describe("segmented controls", () => {
     expect(redraw.map(({ s }) => s)).toEqual([]);
   });
 
-  it("lets no glass segment, glass ring or chosen row leave the curve", () => {
-    // Every chosen segment Glass draws is one of the segments above, so a new one cannot take a corner
-    // of its own; and the bead is cut by its own border box, the only thing that shapes a backdrop blur.
-    const bead = RULES.find((r) => r.body.includes("--glass-bezel: var(--glass-control-bezel); --glass-bend: var(--glass-control-bend); --glass-frost-px: var(--glass-control-blur)"))!;
-    const lit = /^:root\[data-glass\] :is\((.*)\)$/.exec(partsOf(bead)[0]!)![1]!;
-    for (const sel of splitSelectors(lit).map((s) => s.trim())) expect(segmentOf(sel), sel).toBeDefined();
-    expect(bead.body).not.toMatch(/mask|clip-path/);
-    // A ring of the specular light traces its box's curve, not a circle of its radius.
-    const rings = RULES.filter((r) => r.body.includes("var(--glass-specular)") && r.body.includes("border-radius: inherit"));
-    expect(rings.length).toBeGreaterThanOrEqual(2);
-    for (const r of rings) expect(r.body, partsOf(r).join(", ")).toContain("border-radius: inherit; corner-shape: inherit;");
-    // The pickers' rows are controls on the control curve too.
+  it("keeps the pickers' rows on the control curve", () => {
     for (const sel of [".mp-row", ".mention-row", ".skill-picker-row"])
       expect(bodiesFor(sel).join(" "), sel).toContain("border-radius: var(--r-md); corner-shape: var(--corner-md);");
   });
 
-  it("draws a lit switch's knob solid white in Glass, as Plain does, in both faces", () => {
+  it("draws a lit switch's knob solid white in both faces", () => {
     // At 60% white the accent came through and the knob read pale blue, where macOS's is white (11-20).
     expect([...tokensCss.matchAll(/--on-media: ([^;]+);/g)].map((m) => m[1])).toEqual(["#ffffff"]);
-    expect(bodiesFor(":root[data-glass] .switch::after").join(" ")).toContain("background: var(--on-media)");
+    expect(bodiesFor(".switch::after").join(" ")).toContain("background: #fff;");
   });
 });
 
@@ -6024,8 +5987,7 @@ describe("the prompter's mode label", () => {
 it("draws a space's page in tints that thin with the pane, on the app's own painted controls", () => {
   /* THE MUTANTS: the card back on the settings card's fill (solid on the light face); a field or a
      button on a solid fill, or one that no longer thins with the pane; a card casting a shadow; the
-     page's controls on a fixed corner instead of the search field's and the button's; Glass drawing
-     a look of its own rather than the shared bead. */
+     page's controls on a fixed corner instead of the search field's and the button's. */
   const general = bodiesFor(".space-general").join(" ");
   expect(general).toContain("--space-card: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent)");
   expect(general).toContain("--space-field: color-mix(in srgb, var(--fill-2) var(--prompter-alpha), transparent)");
@@ -6040,8 +6002,6 @@ it("draws a space's page in tints that thin with the pane, on the app's own pain
   for (const sel of [".space-general .settings-row", ".space-general .search-field", ".space-general .btn"]) {
     expect(bodiesFor(sel).join(" "), sel).not.toMatch(/box-shadow:(?!\s*none)|border-radius:\s*\d/);
   }
-  expect(bodiesFor(":root[data-glass] .space-general :is(.search-field, .btn:not(.danger))").join(" "))
-    .toMatch(/--space-field: var\(--glass-bead\);\s*--fill: var\(--glass-bead\)/);
   expect(bodiesFor(".space-page-pane .env-row").join(" ")).toContain("color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent)");
   // The head's icon stands in a tile of the rail's tint, the space's own colour, thinned with the pane.
   const tile = bodiesFor(".space-page-icon").join(" ");

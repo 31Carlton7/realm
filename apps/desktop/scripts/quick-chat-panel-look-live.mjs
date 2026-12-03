@@ -7,13 +7,13 @@
  * Rows, in `rows.txt` under LIVE_OUT_DIR:
  *
  *   bar       the window opens as the bar: 362 × 72 pt, the capsule 40 pt tall inside a 16 pt margin,
- *             the assistant's mic inside it, and main cutting the material to the shapes
+ *             the assistant's mic inside it
  *   grown     one exchange grows the window upward, its bottom edge where the bar's was: the answer
  *             as a pill over a toolbar of new chat, the assistant and expand
  *   expanded  expand shows the card with the answer and the Save row above the capsule
  *   assistant the meeting assistant fills the panel to its ceiling, above the same capsule
  *   away      Escape narrows the shapes away and main hides the window
- *   picture   each state in dark and light, Plain and Glass: the whole page, laid over `--page`
+ *   picture   each state in dark and light: the whole page, laid over `--page`
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -115,21 +115,20 @@ const shapes = (page) => page.eval(`(() => {
   const box = (sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r && r.width > 0 ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; };
   return { window: { width: innerWidth, height: innerHeight }, capsule: box(".quick-chat-foot .composer"), mic: box(".quick-chat-mic"),
     card: box(".quick-chat-card"), answer: box(".quick-chat-answer"), tools: box(".quick-chat-tools"),
-    squircle: document.documentElement.hasAttribute("data-squircle"), material: document.documentElement.hasAttribute("data-panel-material") };
+    squircle: document.documentElement.hasAttribute("data-squircle") };
 })()`);
 
-async function everyLook(page, state, prepare) {
-  for (const mode of ["dark", "light"]) for (const look of ["plain", "glass"]) {
+async function everyFace(page, state, prepare) {
+  for (const mode of ["dark", "light"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
-    await api.call("settings.set", { key: "ui.look", value: look });
     await closePanel(page); await openPanel();
     await prepare?.();
-    await until(() => page.eval(`document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.hasAttribute("data-glass") === ${look === "glass"}`),
-      15_000, `the panel in ${mode} ${look}`).catch(() => null);
-    const drawn = await page.eval(`({ mode: document.documentElement.dataset.mode, glass: document.documentElement.hasAttribute("data-glass") })`);
+    await until(() => page.eval(`document.documentElement.dataset.mode === ${js(mode)}`),
+      15_000, `the panel in ${mode}`).catch(() => null);
+    const drawn = await page.eval(`({ mode: document.documentElement.dataset.mode })`);
     await sleep(600);
-    const file = `${state}-${mode}-${look}.png`;
-    row("picture", `${state}, ${mode} ${look}`, { file, drawn }, await shot(page, path.join(OUT_DIR, file)));
+    const file = `${state}-${mode}.png`;
+    row("picture", `${state}, ${mode}`, { file, drawn }, await shot(page, path.join(OUT_DIR, file)));
   }
 }
 
@@ -160,11 +159,10 @@ try {
   /* ── the bar ─────────────────────────────────────────────────────────────────────────────── */
   const bar = { bounds: await bounds(), shapes: await shapes(page) };
   const inside = (a, b) => a && b && a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height;
-  row("bar", "opens as one 330 × 40 capsule inside the margin, the mic inside it, on the cut material", bar,
+  row("bar", "opens as one 330 × 40 capsule inside the margin, the mic inside it", bar,
     bar.bounds.width === 362 && bar.bounds.height === 72 && bar.shapes.capsule?.height === 40 && bar.shapes.capsule?.width === 330
-      && bar.shapes.capsule?.y === 16 && inside(bar.shapes.mic, bar.shapes.capsule) && bar.shapes.card === null && bar.shapes.squircle
-      && bar.shapes.material);
-  await everyLook(page, "1-bar");
+      && bar.shapes.capsule?.y === 16 && inside(bar.shapes.mic, bar.shapes.capsule) && bar.shapes.card === null && bar.shapes.squircle);
+  await everyFace(page, "1-bar");
 
   /* ── one exchange ────────────────────────────────────────────────────────────────────────── */
   await page.eval(`(() => { const el = document.querySelector(".quick-chat .composer-input");
@@ -181,7 +179,7 @@ try {
       && grown.shapes.tools !== null && inside(grown.shapes.mic, grown.shapes.tools)
       && grown.shapes.answer.y + grown.shapes.answer.height + 8 === grown.shapes.tools.y
       && Math.round(grown.shapes.tools.x + grown.shapes.tools.width) === 346);
-  await everyLook(page, "2-grown");
+  await everyFace(page, "2-grown");
 
   /* ── expanded ────────────────────────────────────────────────────────────────────────────── */
   const expand = async () => {
@@ -195,7 +193,7 @@ try {
   row("expanded", "expand shows the card with the answer and Save to, 8 pt over the capsule", expanded,
     expanded.answer && expanded.shapes.card !== null && expanded.shapes.answer === null
       && expanded.shapes.card.y + expanded.shapes.card.height + 8 === expanded.shapes.capsule.y && bottom(expanded.bounds) === bottom(bar.bounds));
-  await everyLook(page, "2b-expanded", expand);
+  await everyFace(page, "2b-expanded", expand);
 
   /* ── the meeting assistant ───────────────────────────────────────────────────────────────── */
   const showAssistant = async () => {
@@ -207,7 +205,7 @@ try {
   const assistant = { bounds: await bounds(), shapes: await shapes(page) };
   row("assistant", "fills the panel to its ceiling above the same capsule", assistant,
     assistant.bounds.height === 520 + 32 && bottom(assistant.bounds) === bottom(bar.bounds) && assistant.shapes.card !== null);
-  await everyLook(page, "3-assistant", showAssistant);
+  await everyFace(page, "3-assistant", showAssistant);
   await page.eval(`document.querySelector(".quick-chat-mic").click(); true`);
 
   /* ── put away ────────────────────────────────────────────────────────────────────────────── */

@@ -242,22 +242,20 @@ try {
     elsewhere.length === 0 && holding(meetingsDir).length === 2);
 
   /* ── pictures ────────────────────────────────────────────────────────────────────────────── */
-  // The store reads the theme and the look at boot, so a change over RPC lands with a reload.
-  const show = async (mode, look) => {
+  // The store reads the theme at boot, so a change over RPC lands with a reload.
+  const show = async (mode) => {
     await api.call("settings.set", { key: "ui.theme", value: mode });
-    await api.call("settings.set", { key: "ui.look", value: look });
     await page.send("Page.reload");
     await until(() => page.eval(`document.readyState === "complete" && document.documentElement.dataset.mode === ${js(mode)}`), 30_000, `the window in ${mode}`);
     await api.call("documents.openPath", { spaceId: space.id, path: saved.path });
     await until(() => page.eval(`document.querySelector(".documents-rich-surface h1")?.textContent === "Launch sync"`), 20_000, "the meeting open in the pane");
   };
-  for (const mode of ["dark", "light"]) for (const look of ["plain", "glass"]) {
-    await show(mode, look);
-    const drawn = await page.eval(`document.documentElement.hasAttribute("data-glass") ? "glass" : "plain"`);
-    await picture(path.join(OUT_DIR, `meeting-open-${mode}-${look}.png`));
-    row("picture", `${mode} ${look}`, { file: `meeting-open-${mode}-${look}.png`, drawn }, drawn === look);
+  for (const mode of ["dark", "light"]) {
+    await show(mode);
+    await picture(path.join(OUT_DIR, `meeting-open-${mode}.png`));
+    row("picture", mode, { file: `meeting-open-${mode}.png` }, true);
   }
-  await show("dark", "plain");
+  await show("dark");
   await page.eval(`document.querySelector(".documents-home-tab .documents-tab-label").click()`);
   await until(async () => (await meetingsShown()).length === 2, 10_000, "both meetings on the home");
   await picture(path.join(OUT_DIR, "documents-home-meetings.png"));

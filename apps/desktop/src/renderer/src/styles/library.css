@@ -875,12 +875,6 @@
 .library-items .library-row-more:hover { background: var(--library-fill-2); box-shadow: var(--library-shadow-control); }
 .library-items .library-star { position: absolute; z-index: var(--z-local-overlay); left: 9px; top: 9px; color: var(--library-accent-ink); pointer-events: none; }
 
-:root[data-glass] .libpage :is(.search-glass, .search-action) {
-  --glass-bezel: var(--glass-control-bezel);
-  --glass-bend: var(--glass-control-bend);
-  --glass-frost-px: 24px;
-  backdrop-filter: var(--glass-lens, blur(var(--glass-frost-px))) saturate(1.35);
-}
 @media (prefers-reduced-transparency: reduce) {
   :root[data-mode="dark"][data-theme="realm"] .main:has(.page-overlay .libpage)::before { background: #1c1d1f; }
   .libpage .search-glass, .libpage .search-action { background: var(--library-canvas); backdrop-filter: none; }
