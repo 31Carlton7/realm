@@ -1216,6 +1216,10 @@ export type AppState = TeammatesSlice & {
    *  mounted, a browser's page and an agent's hold on it included — and the panel is not drawn, so
    *  the main panes take its width. Persisted, as the window's other arrangements are. */
   sidePanesHidden: boolean;
+  /** The session put away by the toggle left of that one: the side panel takes the window's width and
+   *  the session rides along as a pill at its foot. Only means anything while the panel is beside
+   *  the panes; not persisted, so a window always opens with its session in view. */
+  sessionHidden: boolean;
   /** The pane host's box, as it last measured itself: the room the main panes and the panel share,
    *  which is what decides whether a split is offered and where the panel stands (`view-room.ts`).
    *  Null until measured — and in jsdom, where everything fits. */
@@ -2212,6 +2216,9 @@ export type AppState = TeammatesSlice & {
    *  in the main panes' place when there is no room for it beside them. With nothing open in it, it
    *  opens a new tab for the session in focus. */
   toggleSidePanes(): Promise<void>;
+  /** Hide the session so the side panel takes the width, or bring it back. Hiding it brings the side
+   *  panel back first if it was put away, since a window with neither is empty. */
+  toggleSessionPane(): Promise<void>;
   /** The pane host measured itself (`viewRoom`). */
   setViewRoom(room: Room | null): void;
   /** The panel's edge dragged: its share of the main area, remembered for this window. Persisted on
@@ -5199,7 +5206,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     return {
       booted: false, onboardingPending: false, onboardingSessionId: null,
-      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, clearOverPicture: false, prompterFollowsPane: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, viewRoom: null, toasts: [], toastReserve: null,
+      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, clearOverPicture: false, prompterFollowsPane: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
       connectionState: "connected",
@@ -6119,11 +6126,19 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const focused = get().focusedLeafId ? findLeaf(layout, get().focusedLeafId!) : null;
         const back = hidden && focused?.tabs ? columnOf(layout, focused.id)?.id ?? firstPaneLeaf(layout).id : null;
         if (place === "full") set(writeView({ ...viewNow(), zoomedLeafId: null }, back ? { focusedLeafId: back } : {}));
-        set({ sidePanesHidden: hidden, ...(back ? { focusedLeafId: back } : {}) });
+        // The panel put away takes the session's place with it: a window shows one or the other.
+        set({ sidePanesHidden: hidden, ...(hidden ? { sessionHidden: false } : {}), ...(back ? { focusedLeafId: back } : {}) });
         // Brought back where there is no room beside the panes, it takes their place.
         if (!hidden) showPanelIfAside();
         await api.setSetting(SETTING_SIDE_PANES_HIDDEN, hidden);
         if (place === "full" || !hidden) await persist();
+      },
+      async toggleSessionPane() {
+        if (get().sessionHidden) { set({ sessionHidden: false }); return; }
+        const layout = get().layout;
+        if (!layout || !findPanel(layout)) return;
+        if (get().sidePanesHidden) await get().toggleSidePanes();
+        if (panelPlace(get()).kind === "beside") set({ sessionHidden: true });
       },
       setViewRoom(room) {
         const cur = get().viewRoom;

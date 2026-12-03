@@ -73,4 +73,25 @@ describe("the side panel's toggle at the window's top right", () => {
     await waitFor(() => expect(store.getState().view!.zoomedLeafId).toBeNull());
     expect(store.getState().sidePanesHidden).toBe(true);
   });
+  it("hides the session on its own toggle, left of the panel's, and the pill brings it back", async () => {
+    // THE MUTANT: a hide that leaves `sessionHidden` set once the panel is put away — a window with
+    // neither the session nor the panel in it.
+    const { store } = await mount();
+    const session = () => screen.getByRole("button", { name: /(Hide|Show) session/ });
+    expect(session()).toHaveAccessibleName("Hide session");
+    expect(session().nextElementSibling).toBe(toggle());
+    fireEvent.click(session());
+    await waitFor(() => expect(store.getState().sessionHidden).toBe(true));
+    expect(document.querySelector(".panehost")).toHaveAttribute("data-session-away");
+    expect(session()).toHaveAttribute("data-on");
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    await waitFor(() => expect(store.getState().sessionHidden).toBe(false));
+    // THE MUTANT: a reveal that lets go of the held width at once — the session reflows as it slides in.
+    expect(document.querySelector(".panehost")).toHaveAttribute("data-session-back");
+    fireEvent.click(session());
+    await waitFor(() => expect(store.getState().sessionHidden).toBe(true));
+    fireEvent.click(toggle()!);
+    await waitFor(() => expect(store.getState().sidePanesHidden).toBe(true));
+    expect(store.getState().sessionHidden).toBe(false);
+  });
 });
