@@ -1,12 +1,13 @@
 import {
   AGENT_META, USAGE_BUCKETS, USAGE_DIMENSIONS, USAGE_RANGES, defaultBucketFor, formatTokens, formatUsd,
   parseUsageBudget, planLabel, totalTokens,
-  type UsageBucketKind, type UsageBudget, type UsageDimension, type UsageRangeId, type UsageSummary,
+  type UsageBreakdownRow, type UsageBucketKind, type UsageBudget, type UsageDimension, type UsageRangeId, type UsageSummary,
 } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../../../state/store";
-import { BreakdownBars, BudgetMeter, Legend, Sparkline, StackedColumns, seriesColor } from "./Charts";
+import { Sparkline, seriesColor } from "./Charts";
+import { SpendChart, type SpendSeries } from "./SpendChart";
 import { ActivityCalendar } from "./ActivityCalendar";
 import { PlanCard } from "./PlanCard";
 
@@ -97,71 +98,62 @@ export function UsagePanel() {
 
   const refresh = () => { void load(); void run(refreshPlanLimits); };
 
+  const scopeName = scope === "all" ? "All spaces" : spaces.find((x) => x.id === scope)?.name ?? "All spaces";
+
   return (
-    <div className="form usage-panel" data-loading={loading && data !== null ? "" : undefined}>
-      <PlanCard />
+    <div className="form usage-panel sp-usage" data-loading={loading && data !== null ? "" : undefined}>
+      <div className="sp-lede">{basisLine(claudePlan)}
+        <span className="sp-info" title="Claude Code and Codex on a subscription are billed by the plan. Some engines report no usage at all."><Icon name="info" size={14} /></span>
+      </div>
 
-      <section className="usage-section" aria-labelledby="usage-spend-head">
-        <header className="usage-section-head">
-          <h2 id="usage-spend-head">Spend and tokens</h2>
-          <span className="usage-section-sub">{basisLine(claudePlan)}</span>
-        </header>
+      {/* One toolbar, above everything it scopes. Never inside a card, never per chart. */}
+      <div className="filters" role="group" aria-label="Usage filters">
+        <fieldset className="sp-seg">
+          <legend className="visually-hidden">Time range</legend>
+          {USAGE_RANGES.map((r) => (
+            <label key={r.id} data-on={r.id === rangeId || undefined}>
+              <input type="radio" name="usage-range" value={r.id} aria-label={r.label} checked={r.id === rangeId}
+                onChange={() => { setRangeId(r.id); setBucketChoice(null); }} />
+              {RANGE_SHORT[r.id]}
+            </label>
+          ))}
+        </fieldset>
+        <label className="sp-btn secondary menu" style={{ position: "relative" }}>
+          {scopeName}<Icon name="chevronDown" size={14} className="sp-glyph" />
+          <span className="visually-hidden">Scope</span>
+          <select value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Scope"
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "default" }}>
+            <option value="all">All spaces</option>
+            {spaces.map((s) => <option key={s.id} value={s.id}>{s.name}{s.id === activeSpaceId ? " (current)" : ""}</option>)}
+          </select>
+        </label>
+        <fieldset className="sp-seg end">
+          <legend className="visually-hidden">Metric</legend>
+          {(["cost", "tokens"] as Metric[]).map((m) => (
+            <label key={m} data-on={m === metric || undefined}>
+              <input type="radio" name="usage-metric" value={m} checked={m === metric} onChange={() => setMetric(m)} />
+              {m === "cost" ? "Spend" : "Tokens"}
+            </label>
+          ))}
+        </fieldset>
+        <button type="button" className="sp-btn ghost sm" onClick={refresh}>
+          <Icon name="reload" size={14} className="sp-glyph" />Refresh
+        </button>
+      </div>
 
-        {/* One toolbar, above everything it scopes. Never inside a card, never per chart. */}
-        <div className="usage-filters" role="group" aria-label="Usage filters">
-          <fieldset className="seg">
-            <legend className="visually-hidden">Time range</legend>
-            {USAGE_RANGES.map((r) => (
-              <label key={r.id} className="seg-opt" data-selected={r.id === rangeId || undefined}>
-                <input type="radio" name="usage-range" value={r.id} aria-label={r.label} checked={r.id === rangeId}
-                  onChange={() => { setRangeId(r.id); setBucketChoice(null); }} />
-                {RANGE_SHORT[r.id]}
-              </label>
-            ))}
-          </fieldset>
-          <fieldset className="seg">
-            <legend className="visually-hidden">Group by</legend>
-            {USAGE_BUCKETS.map((b) => (
-              <label key={b} className="seg-opt" data-selected={b === bucket || undefined}>
-                <input type="radio" name="usage-bucket" value={b} checked={b === bucket} onChange={() => setBucketChoice(b)} />
-                {BUCKET_LABEL[b]}
-              </label>
-            ))}
-          </fieldset>
-          <fieldset className="seg">
-            <legend className="visually-hidden">Metric</legend>
-            {(["cost", "tokens"] as Metric[]).map((m) => (
-              <label key={m} className="seg-opt" data-selected={m === metric || undefined}>
-                <input type="radio" name="usage-metric" value={m} checked={m === metric} onChange={() => setMetric(m)} />
-                {m === "cost" ? "Spend" : "Tokens"}
-              </label>
-            ))}
-          </fieldset>
-          <label className="usage-scope">
-            <span className="visually-hidden">Scope</span>
-            <select value={scope} onChange={(e) => setScope(e.target.value)}>
-              <option value="all">All spaces</option>
-              {spaces.map((s) => <option key={s.id} value={s.id}>{s.name}{s.id === activeSpaceId ? " (current)" : ""}</option>)}
-            </select>
-          </label>
-          <button type="button" className="btn btn-quiet usage-refresh" onClick={refresh}>
-            <Icon name="reload" size={12} /> Refresh
-          </button>
-        </div>
-
-        {error !== null && (
-          <p className="usage-error" role="alert">
-            Usage could not be read: {error}{" "}
-            <button type="button" className="btn btn-quiet" onClick={() => void load()}>Try again</button>
-          </p>
-        )}
-        {data === null
-          ? error === null && <UsageSkeleton />
-          : <Figures data={data} />}
-      </section>
+      {error !== null && (
+        <p className="usage-error" role="alert">
+          Usage could not be read: {error}{" "}
+          <button type="button" className="btn btn-quiet" onClick={() => void load()}>Try again</button>
+        </p>
+      )}
+      {data === null
+        ? error === null && <UsageSkeleton />
+        : <Stats data={data} />}
 
       {data !== null && (
         <UsageBody data={data} metric={metric} dimension={dimension} setDimension={setDimension}
+          bucket={bucket} setBucketChoice={setBucketChoice}
           onSaveBudget={(b) => run(async () => { await setUsageBudget(b); await load(); })} />
       )}
     </div>
@@ -176,68 +168,53 @@ function basisLine(claudePlan: string | null): string {
     : "Priced at API list rates — what the work would have cost, not a bill.";
 }
 
-/** The first read, before any figure exists: the figures' own shapes, so nothing moves when they land. */
+/** The first read, before any figure exists: the strip's own shape, so nothing moves when it lands. */
 function UsageSkeleton() {
   return (
-    <div className="usage-figures" aria-busy="true" aria-label="Reading usage">
+    <div className="sp-card sp-stats" style={{ marginTop: 12 }} aria-busy="true" aria-label="Reading usage">
       {[0, 1, 2, 3].map((l) => (
-        <div key={l} className="usage-figure" data-skeleton="">
-          <span className="usage-figure-label usage-skeleton-line" />
-          <span className="usage-figure-value usage-skeleton-bar" />
-          <span className="usage-figure-sub usage-skeleton-line" />
+        <div key={l} className="sp-stat" data-skeleton="">
+          <span className="k usage-skeleton-line" />
+          <span className="v usage-skeleton-bar" />
         </div>
       ))}
     </div>
   );
 }
 
+const info = (text: string) => <span className="sp-info" title={text}><Icon name="info" size={14} /></span>;
+
+/** "4.2M" as a figure and its unit, so the unit can sit small beside it. */
+function Figure({ text }: { text: string }) {
+  const m = /^([\d.,]+)([A-Za-z]+)$/.exec(text);
+  return m ? <>{m[1]}<small>{m[2]}</small></> : <>{text}</>;
+}
+
 /**
  * Four figures for the range, in one strip under hairlines rather than four floating tiles — they are
- * one reading of one range, and a card each made them look like four separate things.
+ * one reading of one range. What each used to say beneath it is its info tip now.
  */
-function Figures({ data }: { data: UsageSummary }) {
+function Stats({ data }: { data: UsageSummary }) {
   const t = data.totals;
   const tokens = totalTokens(t);
   const cache = t.cacheReadTokens + t.cacheWriteTokens;
   const b = data.budget;
   const monthName = new Date(b.monthStart).toLocaleDateString(undefined, { month: "long" });
+  const spendTip = t.costUsd === 0 ? "No engine in range reported or priced any spend"
+    : [t.reportedUsd > 0 && `${formatUsd(t.reportedUsd)} reported`, t.estimatedUsd > 0 && `${formatUsd(t.estimatedUsd)} estimated (priced from public catalog list prices)`].filter(Boolean).join(" · ");
+  const tokenTip = tokens === 0 ? "none reported in range"
+    : cache > 0 ? `${Math.round((cache / tokens) * 100)}% served from cache · ${formatTokens(t.outputTokens)} out`
+    : `${formatTokens(t.inputTokens)} in · ${formatTokens(t.outputTokens)} out`;
+  const sessionTip = t.unmeasuredSessions > 0 ? `${t.unmeasuredSessions.toLocaleString()} on engines that report no usage` : "all report usage";
+  const monthTip = b.budget.monthlyUsd !== null
+    ? `${Math.round((b.monthSpendUsd / Math.max(b.budget.monthlyUsd, 1e-9)) * 100)}% of the ${formatUsd(b.budget.monthlyUsd)} budget`
+    : b.projectedUsd !== null ? `On pace for about ${formatUsd(b.projectedUsd)} this month.` : "Too early to project";
   return (
-    <div className="usage-figures" data-usage-ready="">
-      <div className="usage-figure usage-figure-hero">
-        <span className="usage-figure-label">Spend in range</span>
-        <span className="usage-figure-value">{formatUsd(t.costUsd)}</span>
-        <span className="usage-figure-sub">
-          {t.reportedUsd > 0 && <>{formatUsd(t.reportedUsd)} reported</>}
-          {t.reportedUsd > 0 && t.estimatedUsd > 0 && " · "}
-          {t.estimatedUsd > 0 && <span title="Priced from public catalog list prices">{formatUsd(t.estimatedUsd)} estimated</span>}
-          {t.costUsd === 0 && "No engine in range reported or priced any spend"}
-        </span>
-      </div>
-      <div className="usage-figure">
-        <span className="usage-figure-label">Tokens</span>
-        <span className="usage-figure-value">{tokens > 0 ? formatTokens(tokens) : "—"}</span>
-        <span className="usage-figure-sub">
-          {tokens === 0 ? "none reported in range"
-            : cache > 0 ? `${Math.round((cache / tokens) * 100)}% served from cache · ${formatTokens(t.outputTokens)} out`
-            : `${formatTokens(t.inputTokens)} in · ${formatTokens(t.outputTokens)} out`}
-        </span>
-      </div>
-      <div className="usage-figure">
-        <span className="usage-figure-label">Sessions</span>
-        <span className="usage-figure-value">{t.sessions.toLocaleString()}</span>
-        <span className="usage-figure-sub">
-          {t.unmeasuredSessions > 0 ? `${t.unmeasuredSessions.toLocaleString()} on engines that report no usage` : "all report usage"}
-        </span>
-      </div>
-      <div className="usage-figure">
-        <span className="usage-figure-label">{monthName} so far</span>
-        <span className="usage-figure-value">{formatUsd(b.monthSpendUsd)}</span>
-        <span className="usage-figure-sub">
-          {b.budget.monthlyUsd !== null
-            ? `${Math.round((b.monthSpendUsd / Math.max(b.budget.monthlyUsd, 1e-9)) * 100)}% of the ${formatUsd(b.budget.monthlyUsd)} budget`
-            : b.projectedUsd !== null ? `On pace for ${formatUsd(b.projectedUsd)}` : "Too early to project"}
-        </span>
-      </div>
+    <div className="sp-card sp-stats" style={{ marginTop: 12 }} data-usage-ready="">
+      <div className="sp-stat"><div className="k">Spend{info(spendTip)}</div><div className="v">{formatUsd(t.costUsd)}</div></div>
+      <div className="sp-stat"><div className="k">Tokens{info(tokenTip)}</div><div className="v">{tokens > 0 ? <Figure text={formatTokens(tokens)} /> : "—"}</div></div>
+      <div className="sp-stat"><div className="k">Sessions{info(sessionTip)}</div><div className="v">{t.sessions.toLocaleString()}</div></div>
+      <div className="sp-stat"><div className="k">{monthName} so far{info(monthTip)}</div><div className="v">{formatUsd(b.monthSpendUsd)}</div></div>
     </div>
   );
 }
@@ -248,61 +225,92 @@ function engineColour(dimension: UsageDimension, key: string, muted = false): st
   }
 }
 
-function UsageBody({ data, metric, dimension, setDimension, onSaveBudget }: {
+/** An engine with an identity colour wears it; every other row takes its server-assigned palette slot. */
+const rowColour = (dimension: UsageDimension, key: string, colorIndex: number): string => engineColour(dimension, key) ?? seriesColor(colorIndex);
+
+function UsageBody({ data, metric, dimension, setDimension, bucket, setBucketChoice, onSaveBudget }: {
   data: UsageSummary;
   metric: Metric;
   dimension: UsageDimension;
   setDimension: (d: UsageDimension) => void;
+  bucket: UsageBucketKind;
+  setBucketChoice: (b: UsageBucketKind) => void;
   onSaveBudget: (b: UsageBudget) => void;
 }) {
-  const rows = data.breakdowns[dimension] ?? [];
   const value = (t: UsageSummary["totals"]) => (metric === "cost" ? t.costUsd : totalTokens(t));
   const format = metric === "cost" ? formatUsd : formatTokens;
-  const series = rows.map((r) => ({
-    key: r.key, label: r.label, colorIndex: r.colorIndex,
-    color: engineColour(dimension, r.key), fill: engineColour(dimension, r.key, true),
-    values: r.buckets.map((b) => (metric === "cost" ? b.costUsd : b.tokens)),
+  const rows = data.breakdowns[dimension] ?? [];
+  // The chart is always by engine, as the mockup draws it: Claude below, Codex above.
+  const engines = data.breakdowns.agent ?? [];
+  const series: SpendSeries[] = engines.map((r) => ({
+    key: r.key, label: r.label, color: rowColour("agent", r.key, r.colorIndex),
+    values: r.buckets.map((x) => (metric === "cost" ? x.costUsd : x.tokens)),
   }));
   const noun = metric === "cost" ? "Spend" : "Tokens";
+  const plotted = series.filter((x) => x.values.some((v) => v > 0));
+  const sorted = [...rows].sort((a, b) => value(b.totals) - value(a.totals));
+  const measured = (r: UsageBreakdownRow) => !(r.totals.sessions > 0 && r.totals.unmeasuredSessions === r.totals.sessions);
 
   return (
     <>
-      <section className="usage-card usage-chart-card">
-        <header className="usage-card-head">
-          <h3>{noun} over time</h3>
-          <span className="usage-card-sub">By {DIMENSION_LABEL[dimension].toLowerCase()}, {bucketWord(data.bucket)}</span>
-        </header>
-        <StackedColumns buckets={data.buckets} bucketKind={data.bucket} series={series} format={format}
-          tickFormat={metric === "cost" ? compactUsd : formatTokens}
-          label={`${noun} by ${DIMENSION_LABEL[dimension].toLowerCase()} over time`} />
-        <Legend series={series} />
-      </section>
+      <div className="sp-card pad" style={{ marginTop: 12 }}>
+        <div className="sp-chead">
+          <span className="t" role="heading" aria-level={3}>{noun} over time</span>
+          <fieldset className="sp-seg">
+            <legend className="visually-hidden">Group by</legend>
+            {USAGE_BUCKETS.map((b) => (
+              <label key={b} data-on={b === bucket || undefined}>
+                <input type="radio" name="usage-bucket" value={b} checked={b === bucket} onChange={() => setBucketChoice(b)} />
+                {BUCKET_LABEL[b]}
+              </label>
+            ))}
+          </fieldset>
+          <span className="legend" style={{ marginLeft: 0 }}>{plotted.map((x) => <span key={x.key}><b style={{ background: x.color }} />{x.label}</span>)}</span>
+        </div>
+        {plotted.length === 0 ? <p className="chart-empty">Nothing ran in this range.</p> : (
+          <SpendChart buckets={data.buckets} bucketKind={data.bucket} series={series} format={format}
+            tickFormat={metric === "cost" ? compactUsd : formatTokens}
+            label={`${noun} by engine over time`} />
+        )}
+      </div>
 
-      <div className="usage-pair">
-        <section className="usage-card">
-          <header className="usage-card-head">
-            <h3>Where it went</h3>
-            <fieldset className="seg seg-dim">
+      <div className="two">
+        <PlanCard />
+        <div className="sp-card pad">
+          <div className="sp-chead">
+            <span className="t" role="heading" aria-level={3}>Where it went</span>
+            <fieldset className="sp-seg">
               <legend className="visually-hidden">Breakdown dimension</legend>
               {USAGE_DIMENSIONS.map((d) => (
-                <label key={d} className="seg-opt" data-selected={d === dimension || undefined}>
+                <label key={d} data-on={d === dimension || undefined}>
                   <input type="radio" name="usage-dimension" value={d} checked={d === dimension} onChange={() => setDimension(d)} />
                   {DIMENSION_LABEL[d]}
                 </label>
               ))}
             </fieldset>
-          </header>
-          <BreakdownBars label={`${DIMENSION_LABEL[dimension]} breakdown`}
-            rows={[...rows].sort((a, b) => value(b.totals) - value(a.totals)).map((r) => ({
-              key: r.key, label: r.label, colorIndex: r.colorIndex, color: engineColour(dimension, r.key),
-              value: r.totals.sessions > 0 && r.totals.unmeasuredSessions === r.totals.sessions ? null : value(r.totals),
-              caption: `${r.totals.sessions} session${r.totals.sessions === 1 ? "" : "s"}`,
-            }))} format={format} />
-          <BreakdownTable rows={rows} dimension={dimension} />
-        </section>
-
-        <SessionsCard data={data} metric={metric} />
+          </div>
+          <div className="split" aria-hidden="true">
+            {sorted.filter((r) => measured(r) && value(r.totals) > 0).map((r) => (
+              <span key={r.key} style={{ flex: value(r.totals), background: rowColour(dimension, r.key, r.colorIndex) }} />
+            ))}
+          </div>
+          {sorted.map((r) => (
+            <div key={r.key} className="keyrow" title={`${r.totals.sessions} session${r.totals.sessions === 1 ? "" : "s"}`}>
+              <b style={{ background: rowColour(dimension, r.key, r.colorIndex) }} />
+              <span>{r.label}</span>
+              <span>{measured(r) ? format(value(r.totals)) : "not reported"}</span>
+            </div>
+          ))}
+        </div>
       </div>
+
+      {/* The chart's table twin: every value, as text, which is what makes the light palette legal. */}
+      <details className="sp-twin">
+        <summary>{DIMENSION_LABEL[dimension]} breakdown as a table</summary>
+        <BreakdownTable rows={rows} dimension={dimension} />
+      </details>
+
+      <SessionsCard data={data} metric={metric} />
 
       <BudgetCard data={data} onSave={onSaveBudget} />
 
@@ -340,7 +348,7 @@ function BreakdownTable({ rows, dimension }: { rows: UsageSummary["breakdowns"][
       <tbody>
         {[...rows].sort((a, b) => b.totals.costUsd - a.totals.costUsd).map((r) => (
           <tr key={r.key}>
-            <th scope="row"><span className="usage-swatch" style={{ background: engineColour(dimension, r.key) ?? seriesColor(r.colorIndex) }} />{r.label}</th>
+            <th scope="row"><span className="usage-swatch" style={{ background: rowColour(dimension, r.key, r.colorIndex) }} />{r.label}</th>
             <td>{r.totals.unmeasuredSessions === r.totals.sessions ? <span className="muted">not reported</span> : formatUsd(r.totals.costUsd)}</td>
             <td>{basisWord(r.totals)}</td>
             <td>{totalTokens(r.totals) > 0 ? formatTokens(totalTokens(r.totals)) : <span className="muted">—</span>}</td>
@@ -370,31 +378,33 @@ function basisWord(t: { reportedUsd: number; estimatedUsd: number; sessions: num
 function SessionsCard({ data, metric }: { data: UsageSummary; metric: Metric }) {
   const run = useApp((s) => s.run);
   const revealSession = useApp((s) => s.revealSession);
+  const weigh = (t: UsageSummary["totals"]) => (metric === "cost" ? t.costUsd : totalTokens(t));
+  const rows = [...data.sessions].sort((a, b) => weigh(b.totals) - weigh(a.totals));
+  const top = Math.max(1e-9, ...rows.map((r) => weigh(r.totals)));
+  const kinds = [...new Set(rows.map((r) => r.agentKind))];
+  const legend = (kinds.length > 0 ? kinds : ["claude", "codex"]).sort((a, b) => Number(b === "claude") - Number(a === "claude") || Number(b === "codex") - Number(a === "codex"));
+  const colourOf = (kind: string) => (kind === "claude" || kind === "codex" ? `var(--${kind})` : "var(--accent)");
   return (
-    <section className="usage-card" data-setting="usage-sessions">
-      <header className="usage-card-head">
-        <h3>Heaviest sessions</h3>
-        <span className="usage-card-sub">Engines that report usage only</span>
-      </header>
-      {data.sessions.length === 0 ? <p className="chart-empty">No session in this range reported any usage.</p> : (
-        <ol className="usage-sessions">
-          {[...data.sessions]
-            .sort((a, b) => (metric === "cost" ? b.totals.costUsd - a.totals.costUsd : totalTokens(b.totals) - totalTokens(a.totals)))
-            .map((s) => (
-              <li key={s.id}>
-                <button type="button" className="usage-session" data-session-id={s.id}
-                  aria-label={`Open ${s.title} — ${formatUsd(s.totals.costUsd)}, ${formatTokens(totalTokens(s.totals))} tokens`}
-                  onClick={() => run(() => revealSession(s.id, s.spaceId))}>
-                  <span className="usage-session-title">{s.title}</span>
-                  <span className="usage-session-meta">{s.spaceName} · {AGENT_META[s.agentKind].label}{s.model ? ` · ${s.model}` : ""}</span>
-                  <span className="usage-session-cost">{formatUsd(s.totals.costUsd)}</span>
-                  <span className="usage-session-tokens">{formatTokens(totalTokens(s.totals))} tokens</span>
-                </button>
-              </li>
-            ))}
-        </ol>
+    <div className="sp-card pad heavy" style={{ marginTop: 12 }} data-setting="usage-sessions">
+      <div className="sp-chead">
+        <span className="t" role="heading" aria-level={3}>Heaviest sessions</span>
+        <span className="legend">{legend.map((k) => <span key={k}><b style={{ background: colourOf(k) }} />{AGENT_META[k as keyof typeof AGENT_META]?.label ?? k}</span>)}</span>
+      </div>
+      {rows.length === 0 ? <p className="chart-empty">No session in this range reported any usage.</p> : (
+        <div>
+          {rows.map((s) => (
+            <button key={s.id} type="button" className="hb" data-session-id={s.id}
+              title={`${s.spaceName} · ${AGENT_META[s.agentKind].label}${s.model ? ` · ${s.model}` : ""}`}
+              aria-label={`Open ${s.title} — ${formatUsd(s.totals.costUsd)}, ${formatTokens(totalTokens(s.totals))} tokens`}
+              onClick={() => run(() => revealSession(s.id, s.spaceId))}>
+              <span className="n">{s.title}</span>
+              <span className="bar"><span style={{ width: `${(weigh(s.totals) / top) * 100}%`, background: colourOf(s.agentKind) }} /></span>
+              <span className="v">{metric === "cost" ? formatUsd(s.totals.costUsd) : formatTokens(totalTokens(s.totals))}</span>
+            </button>
+          ))}
+        </div>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -402,6 +412,8 @@ function BudgetCard({ data, onSave }: { data: UsageSummary; onSave: (b: UsageBud
   const stored = data.budget.budget;
   const [draft, setDraft] = useState(stored.monthlyUsd === null ? "" : String(stored.monthlyUsd));
   const [thresholds, setThresholds] = useState(stored.thresholds);
+  // With no budget yet the controls are the row's whole point, so they start open.
+  const [editing, setEditing] = useState(stored.monthlyUsd === null);
   // The saved budget is the authority: a refresh that brings back a different one (another window
   // saved it) must win over a draft nobody is typing in.
   useEffect(() => { setDraft(stored.monthlyUsd === null ? "" : String(stored.monthlyUsd)); setThresholds(stored.thresholds); }, [stored.monthlyUsd, stored.thresholds]);
@@ -409,58 +421,58 @@ function BudgetCard({ data, onSave }: { data: UsageSummary; onSave: (b: UsageBud
   const parsed = draft.trim() === "" ? null : Number(draft);
   const valid = parsed === null || (Number.isFinite(parsed) && parsed >= 0);
   const spent = data.budget.monthSpendUsd;
-  const monthName = new Date(data.budget.monthStart).toLocaleDateString(undefined, { month: "long" });
+  const ceiling = stored.monthlyUsd;
+  const projected = data.budget.projectedUsd;
+  const alerts = stored.thresholds.map((x) => `${Math.round(x * 100)} %`).join(", ");
 
-  const save = () => { if (valid) onSave(parseUsageBudget({ monthlyUsd: parsed, thresholds, includeEstimated: stored.includeEstimated })); };
+  const save = () => { if (valid) { onSave(parseUsageBudget({ monthlyUsd: parsed, thresholds, includeEstimated: stored.includeEstimated })); setEditing(false); } };
 
   return (
-    <section className="usage-card budget-card" data-setting="usage-budget">
-      <header className="usage-card-head">
-        <h3>Monthly budget</h3>
-        <span className="usage-card-sub">
-          {monthName} so far: {formatUsd(spent)}
-          {stored.monthlyUsd !== null && <> of {formatUsd(stored.monthlyUsd)}</>}
+    <div className="sp-card group" style={{ marginTop: 12 }} data-setting="usage-budget">
+      <div className="sp-row sp-set">
+        <div className="txt">
+          <div className="lbl">Monthly budget</div>
           {/* Deliberately NOT scoped to the chart's range — a reader who narrows the chart to
               yesterday has not spent less this month. */}
-        </span>
-      </header>
-
-      {stored.monthlyUsd !== null && (
-        <>
-          <BudgetMeter spent={spent} budget={stored.monthlyUsd} projected={data.budget.projectedUsd} />
-          <p className="budget-line">
-            {data.budget.projectedUsd !== null
-              ? <>On this pace, {formatUsd(data.budget.projectedUsd)} by month end.</>
-              : <>Too early in the month to project a total.</>}
-            {" "}Alerts at {stored.thresholds.map((x) => `${Math.round(x * 100)}%`).join(", ")}.
-          </p>
-        </>
-      )}
-
-      <div className="budget-controls">
-        <label className="budget-input">
-          <span>Monthly ceiling (USD)</span>
-          <input type="number" min={0} step="1" value={draft} placeholder="No budget"
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") save(); }} />
-        </label>
-        <fieldset className="budget-thresholds">
-          <legend>Alert at</legend>
-          {[0.5, 0.8, 1, 1.25].map((x) => (
-            <label key={x} className="budget-threshold" data-selected={thresholds.includes(x) || undefined}>
-              <input type="checkbox" className="checkbox" checked={thresholds.includes(x)}
-                onChange={(e) => setThresholds(e.target.checked ? [...thresholds, x].sort((a, b) => a - b) : thresholds.filter((y) => y !== x))} />
-              {Math.round(x * 100)}%
-            </label>
-          ))}
-        </fieldset>
-        <button type="button" className="btn" onClick={save} disabled={!valid}>Save budget</button>
+          <div className="cap">
+            {ceiling === null ? "No ceiling set" : `${projected !== null ? `On this pace, ${formatUsd(projected)} by month end. ` : "Too early in the month to project a total. "}Alerts at ${alerts} of the ceiling`}
+          </div>
+        </div>
+        {ceiling !== null && (
+          <>
+            <div style={{ width: 180 }}>
+              <div className="sp-meter" role="meter" aria-label="Spend against budget" aria-valuemin={0} aria-valuemax={ceiling} aria-valuenow={Math.min(spent, ceiling)}
+                aria-valuetext={`${formatUsd(spent)} of ${formatUsd(ceiling)}`}>
+                <span style={{ width: `${Math.min(100, (spent / Math.max(ceiling, 1e-9)) * 100)}%` }} />
+              </div>
+            </div>
+            <span className="sp-num" style={{ minWidth: 72 }}>{formatUsd(spent)} / {formatUsd(ceiling)}</span>
+          </>
+        )}
+        <button type="button" className="sp-btn secondary" aria-expanded={editing} onClick={() => setEditing(!editing)}>{ceiling === null ? "Set…" : "Edit…"}</button>
       </div>
-      <p className="budget-note">
-        Counts what the engines report plus catalog-priced estimates for the rest, at API list prices. It is not a bill:
-        Claude Code and Codex on a subscription are billed by the plan, and the ACP engines report no usage at all.
-      </p>
-    </section>
+      {editing && (
+        <div className="sp-row sp-set budget-controls">
+          <label className="budget-input">
+            <span>Monthly ceiling (USD)</span>
+            <input type="number" min={0} step="1" value={draft} placeholder="No budget"
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") save(); }} />
+          </label>
+          <fieldset className="budget-thresholds">
+            <legend>Alert at</legend>
+            {[0.5, 0.8, 1, 1.25].map((x) => (
+              <label key={x} className="budget-threshold" data-selected={thresholds.includes(x) || undefined}>
+                <input type="checkbox" className="checkbox" checked={thresholds.includes(x)}
+                  onChange={(e) => setThresholds(e.target.checked ? [...thresholds, x].sort((a, b) => a - b) : thresholds.filter((y) => y !== x))} />
+                {Math.round(x * 100)}%
+              </label>
+            ))}
+          </fieldset>
+          <button type="button" className="sp-btn secondary" onClick={save} disabled={!valid}>Save budget</button>
+        </div>
+      )}
+    </div>
   );
 }
 

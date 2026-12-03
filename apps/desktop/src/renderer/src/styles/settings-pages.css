@@ -1,0 +1,125 @@
+/* Settings pages 24 (Memory) and 25 (Usage), ported from redesigns/settings-pages.css and the two
+   pages' own <style> blocks. Every rule is the mockup's, in the same order; only the class names
+   carry an `sp-` prefix so they cannot meet the app's own .card, .page, .seg, .btn and .chip. */
+
+.sp-lede { display: flex; align-items: center; gap: 6px; margin-top: 4px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.sp-info { color: var(--ink-3); display: inline-flex; }
+
+.sp-sec { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 24px 0 8px; }
+.sp-sec .t { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
+.sp-sec .n { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.sp-sec .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.sp-sec .sp-field.sm { width: 220px; }
+
+.sp-card { background: var(--fill-1); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.sp-card.group { padding: 6px; }
+.sp-card.group > .sp-row { position: relative; }
+.sp-card.group > .sp-row + .sp-row::before { content: ""; position: absolute; top: 0; left: 10px; right: 10px; height: 1px; background: var(--line); }
+.sp-set { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 10px; width: 100%; text-align: left; }
+.sp-set .txt { flex: 1; min-width: 0; }
+.sp-set .lbl { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); display: flex; align-items: center; gap: 6px; }
+.sp-set .lbl b { font-weight: var(--t-weight-medium); }
+.sp-set .cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-set .val { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); }
+.sp-set .go { color: var(--ink-3); }
+button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sp-card.group > button.sp-set:hover::before, .sp-card.group > button.sp-set:hover + .sp-set::before { opacity: 0; }
+
+.sp-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5); height: var(--h-md); padding: 0 var(--sp-3);
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); border: 0; background: none; color: inherit; white-space: nowrap;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.sp-btn.sm { height: var(--h-sm); padding: 0 var(--sp-2); }
+.sp-btn.secondary { background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control); }
+.sp-btn.secondary.menu { font-weight: var(--t-weight-regular); }
+.sp-btn.secondary.menu .sp-glyph { color: var(--ink-3); }
+.sp-btn.ghost { color: var(--ink-2); }
+.sp-btn.ghost .sp-glyph { color: var(--ink-3); }
+.sp-btn.ghost:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+
+.sp-tile32 { width: 32px; height: 32px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+
+.sp-seg { display: inline-flex; gap: var(--sp-1); padding: 2px; height: var(--h-md); margin: 0; border: 0;
+  background: var(--fill-2); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sp-seg > label { display: inline-flex; align-items: center; padding: 0 var(--sp-3); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.sp-seg > label input { position: absolute; opacity: 0; pointer-events: none; }
+.sp-seg > label[data-on] { background: var(--canvas); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
+:root[data-mode="dark"] .sp-seg > label[data-on] { background: var(--fill-3); }
+.sp-seg > label:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: -2px; }
+
+.sp-chips { display: flex; gap: 6px; margin: 0 0 10px; }
+.sp-chip { display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-sm); padding: 0 10px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); background: none; border: 0;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.sp-chip.on { background: var(--fill-3); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
+.sp-chip .n { color: var(--ink-3); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); }
+
+.sp-field { display: flex; align-items: center; gap: var(--sp-2); height: var(--h-lg); padding: 0 14px; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink);
+  background: var(--fill-2); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sp-field.sm { height: var(--h-md); padding: 0 10px; gap: var(--sp-1-5); border-radius: var(--sq-sm); }
+.sp-field .sp-glyph { color: var(--ink-3); }
+.sp-field input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: inherit; color: inherit; }
+.sp-field input::placeholder { color: var(--ink-3); }
+
+.sp-hash { letter-spacing: normal; }
+.sp-mem .age { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); min-width: 26px; text-align: right; }
+.sp-hash { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); font-family: var(--font-mono); color: var(--ink-2); }
+
+.sp-meter { height: 6px; border-radius: var(--r-pill); background: var(--fill-2); overflow: hidden; }
+.sp-meter > span { display: block; height: 100%; border-radius: var(--r-pill); background: var(--accent); }
+.sp-num { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+
+.sp-stats { display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px; }
+.sp-stat { padding: 10px 14px 12px; position: relative; }
+.sp-stat + .sp-stat::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 1px; background: var(--line); }
+.sp-stat .k { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); display: flex; align-items: center; gap: 4px; }
+.sp-stat .v { font: var(--t-weight-semibold) var(--t-title)/var(--t-title-line) var(--font-ui); letter-spacing: -0.01em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.sp-stat .v small { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); margin-left: 2px; }
+
+/* Usage (25) */
+/* The app's own adaptations, not in the mockup: the panel stacks its cards by margin, as the mockup does, and
+   a button-made row or heavy-session line sheds the button skin. */
+.sp-usage { gap: 0; }
+.sp-usage .heavy .hb { border: 0; background: none; padding: 0; color: inherit; }
+.sp-twin { margin-top: 12px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.sp-twin summary { padding: 4px 0; }
+.sp-usage { --s1: var(--claude); --s1b: var(--claude-2); --s2: var(--codex); --s2b: var(--codex-2); }
+.sp-usage .filters { display: flex; align-items: center; gap: 8px; margin-top: 20px; }
+.sp-usage .filters .end { margin-left: auto; }
+.sp-usage .pad { padding: 16px; }
+.sp-usage .sp-chead { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.sp-usage .sp-chead .t { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
+.sp-usage .legend { margin-left: auto; display: flex; gap: 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.sp-usage .legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sp-usage .legend b { width: 8px; height: 8px; border-radius: var(--sp-0-5); }
+.sp-usage svg text { font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-ui); fill: var(--ink-3); font-variant-numeric: tabular-nums; }
+.sp-usage .grid line { stroke: var(--line); }
+.sp-usage .plot { position: relative; }
+.sp-usage .tipc { position: absolute; padding: 8px 10px; width: 148px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); background: var(--canvas); box-shadow: var(--shadow-float);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); pointer-events: none; }
+.sp-usage .tipc .d { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); margin-bottom: 4px; }
+.sp-usage .tipc .r { display: flex; align-items: center; gap: 6px; }
+.sp-usage .tipc .r b { width: 8px; height: 8px; border-radius: var(--sp-0-5); }
+.sp-usage .tipc .r span:last-child { margin-left: auto; font-variant-numeric: tabular-nums; }
+.sp-usage .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.sp-usage .lim { margin-top: 12px; }
+.sp-usage .lim .l { display: flex; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); margin-bottom: 6px; }
+.sp-usage .lim .l span:last-child { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sp-usage .lim .who { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); margin-top: 14px; display: flex; align-items: center; gap: 6px; }
+.sp-usage .lim .who:first-child { margin-top: 0; }
+.sp-usage .lim .who .dot { width: 8px; height: 8px; border-radius: var(--sp-0-5); }
+.sp-usage .lim .sp-meter > span { background: var(--s1); }
+.sp-usage .lim .sp-meter.c2 > span { background: var(--s2); }
+.sp-usage .split { display: flex; height: 12px; gap: 2px; margin: 6px 0 14px; }
+.sp-usage .split span { border-radius: calc(var(--sp-0-5) + var(--hairline-w) + var(--hairline-w)); }
+.sp-usage .keyrow { display: flex; align-items: center; gap: 8px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); padding: 5px 0; }
+.sp-usage .keyrow b { width: 8px; height: 8px; border-radius: var(--sp-0-5); flex: none; }
+.sp-usage .keyrow span:last-child { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sp-usage .sp-chead .sp-seg { height: var(--h-sm); margin-left: auto; }
+.sp-usage .sp-chead .sp-seg > label { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); padding: 0 8px; }
+.sp-usage .heavy .hb { display: grid; grid-template-columns: 220px 1fr 56px; align-items: center; gap: 12px; height: 30px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); width: 100%; text-align: left; }
+.sp-usage .heavy .hb .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-usage .heavy .hb .v { text-align: right; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sp-usage .heavy .bar { height: 8px; display: flex; gap: 2px; }
+.sp-usage .heavy .bar span { border-radius: var(--sp-0-5); }
