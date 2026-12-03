@@ -268,6 +268,7 @@ export type Api = TeammatesApi & {
   writeDocument(documentsId: string, path: string, text: string, baseHash: string | null):
     Promise<{ ok: true; hash: string } | { ok: false; currentText: string; currentHash: string }>;
   createDocumentFile(documentsId: string, path: string, kind: DocumentKind, title: string): Promise<{ path: string; hash: string }>;
+  createDocumentFolder(documentsId: string, path: string): Promise<{ path: string }>;
   renameDocumentFile(documentsId: string, from: string, to: string): Promise<{ path: string }>;
   /** Plan 22 (school workflows): previews, guide progress, lectures, the Plynn handoff. */
   previewInfo(): Promise<{ port: number; token: string }>;
@@ -1005,6 +1006,8 @@ export const SETTING_LIBRARY_VIEW = "ui.libraryView";
 /** How the documents pane's home lays its files out. Its own key again: a pane that is often a narrow
  *  column beside a session is read as rows until the person asks for the previews. */
 export const SETTING_DOCUMENTS_VIEW = "ui.documentsView";
+/** What each space's documents home is filtered to and sorted by, as one object keyed by space id. */
+export const SETTING_DOCUMENTS_BROWSE = "ui.documentsBrowse";
 /** The quick chat: which session it is, and where its window sits. One key, because the two are only
  *  ever read together — a position with no conversation to put in it is nothing. Named in
  *  `@realm/view`, because the server reads the session id from it to leave the quick chat out of
@@ -2099,6 +2102,10 @@ export type AppState = TeammatesSlice & {
   setLibraryView(view: FilesView): Promise<void>;
   /** Lay the documents home out as `view`, and remember it (`SETTING_DOCUMENTS_VIEW`). */
   setDocumentsView(view: FilesView): Promise<void>;
+  /** What a space's documents home was last filtered and sorted by (`SETTING_DOCUMENTS_BROWSE`), as stored; null if never chosen. */
+  loadDocumentsBrowse(spaceId: string): Promise<unknown>;
+  /** Remember what a space's documents home is filtered and sorted by. */
+  saveDocumentsBrowse(spaceId: string, browse: unknown): Promise<void>;
   /** Set the sidebar's width, clamped to SIDEBAR_WIDTH and persisted on a debounce. */
   setSidebarWidth(px: number): Promise<void>;
   setSubmitKey(v: SubmitKey): Promise<void>;
@@ -2925,6 +2932,7 @@ export type AppState = TeammatesSlice & {
   writeDocument(documentsId: string, path: string, text: string, baseHash: string | null):
     Promise<{ ok: true; hash: string } | { ok: false; currentText: string; currentHash: string }>;
   createDocumentFile(documentsId: string, path: string, kind: DocumentKind, title: string): Promise<{ path: string; hash: string }>;
+  createDocumentFolder(documentsId: string, path: string): Promise<{ path: string }>;
   renameDocumentFile(documentsId: string, from: string, to: string): Promise<{ path: string }>;
   /** "Request review" (Plan 13 W3): spawn the read-only reviewer over this environment. Marks it
    *  `reviewing` until the verdict's `review.changed` lands; the reviewer's pane arrives via the
@@ -5964,6 +5972,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ documentsView: view });
         await api.setSetting(SETTING_DOCUMENTS_VIEW, view);
       },
+      async loadDocumentsBrowse(spaceId) {
+        const all = await api.getSetting(SETTING_DOCUMENTS_BROWSE);
+        return typeof all === "object" && all !== null ? (all as Record<string, unknown>)[spaceId] ?? null : null;
+      },
+      async saveDocumentsBrowse(spaceId, browse) {
+        const all = await api.getSetting(SETTING_DOCUMENTS_BROWSE);
+        await api.setSetting(SETTING_DOCUMENTS_BROWSE, { ...(typeof all === "object" && all !== null ? all : {}), [spaceId]: browse });
+      },
       async setSidebarWidth(px) {
         // Clamped before it is stored rather than only before it is painted, for the reason
         // setGroundAlpha is: an out-of-range value from an older build, or from the settings file by
@@ -8535,6 +8551,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       readDocument: (documentsId, path) => api.readDocument(documentsId, path),
       writeDocument: (documentsId, path, text, baseHash) => api.writeDocument(documentsId, path, text, baseHash),
       createDocumentFile: (documentsId, path, kind, title) => api.createDocumentFile(documentsId, path, kind, title),
+      createDocumentFolder: (documentsId, path) => api.createDocumentFolder(documentsId, path),
       renameDocumentFile: (documentsId, from, to) => api.renameDocumentFile(documentsId, from, to),
       async requestReview(environmentId) {
         if (get().reviewing[environmentId]) return; // the button is disabled too; the server refuses regardless

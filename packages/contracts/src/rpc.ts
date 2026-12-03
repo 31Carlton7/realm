@@ -1028,6 +1028,8 @@ export const Methods = {
   },
   /** Create a new document from its kind's template and open it. Fails if the path already exists. */
   "documents.createFile": { params: z.object({ documentsId: IdSchema, path: z.string(), kind: DocumentKindSchema, title: z.string() }), result: z.object({ path: z.string(), hash: z.string() }) },
+  /** Make an empty folder in the space's documents folder. Fails if the path already exists. */
+  "documents.createFolder": { params: z.object({ documentsId: IdSchema, path: z.string() }), result: z.object({ path: z.string() }) },
   /**
    * Rename a document on disk, carrying its tab with it.
    *

@@ -78,7 +78,7 @@ import {
   InformationCircleIcon, Layers01Icon, LayoutTwoColumnIcon, LayoutTwoRowIcon, ListViewIcon, Mic01Icon,
   MoreHorizontalIcon, RamMemoryIcon, Settings01Icon, ShieldCheckIcon, SmartPhone01Icon,
   SourceCodeIcon, StarIcon, Target02Icon, Task01Icon, TestTube01Icon,
-  ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserAdd01Icon, UserGroupIcon, UserIcon,
+  ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserAdd01Icon, UserGroupIcon, UserIcon, FolderAddIcon, CloudUploadIcon, Calendar03Icon,
   // Settings ▸ Memory's note and closed folder, the 4.x drawings the mockup uses.
   Note02Icon, Folder02Icon,
 } from "@hugeicons/core-free-icons-v4";
@@ -155,6 +155,7 @@ export const icons = {
   libraryBook: Book02Icon, libraryDocument: File01Icon, libraryPdf: Pdf01Icon, libraryHtml: HtmlFile01Icon,
   librarySheet: Xls01Icon, libraryGuide: Mortarboard01Icon,
   librarySort: Sorting05Icon,
+  folderAdd: FolderAddIcon, cloudUpload: CloudUploadIcon, calendarDay: Calendar03Icon, userCircle: UserCircleIcon,
   /* An eye: a session LOOKED AT rather than opened. On the peek's tab it stands where the kind's
      glyph does, which is what marks the tab as one that will not stay. */
   peek: ViewIcon,
