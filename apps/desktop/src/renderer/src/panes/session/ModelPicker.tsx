@@ -449,7 +449,7 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
                     // picker outlives the click, and the keys it answers next are the field's.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => pick(r, routeOf(r))}>
-                    <Icon name={AGENT_META[routeOf(r)].icon} colored className="hi mp-row-mark" />
+                    <MakerMark kind={routeOf(r)} />
                     <span className="mp-row-name">{title}</span>
                     {hint && <span className="mp-row-hint">{hint}</span>}
                     {r.note && <span className="mp-row-hint" data-tone="warning">{r.note}</span>}
@@ -655,6 +655,14 @@ function AccountSection({ control, onGrow }: { control: AccountControl; onGrow: 
       {error && <p className="mp-account-note" data-tone="warning">{error}</p>}
     </div>
   );
+}
+
+/** The mockup draws Claude's and Codex's rows with Hugeicons' stroke glyphs; every other harness keeps
+ *  its own mark. `data-brand` stays on the wrapper as the hook for the vendor. */
+function MakerMark({ kind }: { kind: AgentKind }) {
+  const stroke = kind === "claude" ? "claudeStroke" : kind === "codex" ? "chatGpt" : null;
+  if (!stroke) return <Icon name={AGENT_META[kind].icon} className="hi mp-row-mark" />;
+  return <span className="hi mp-row-mark" data-brand={AGENT_META[kind].icon}><Icon name={stroke} /></span>;
 }
 
 function Segments({ label, items }: { label: string; items: OverflowGroup["items"] }) {
