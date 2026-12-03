@@ -2,6 +2,7 @@ import type { Item } from "@realm/contracts";
 import { PLATFORM_CHORDS } from "@realm/contracts";
 import type { MenuItem } from "../../components/Menu";
 import { Icon, type IconName } from "@realm/ui";
+import { Spinner } from "../../components/Spinner";
 import { useApp } from "../../state/store";
 import { rpc } from "../../rpc/client";
 import { parseChord } from "@realm/contracts";
@@ -27,13 +28,21 @@ import { MACHINE_WORDS, machineMeta } from "./MachinePane";
 export function MachineMeta({ item }: { item: Item }) {
   const state = useApp((s) => s.machineState[item.refId]);
   const size = machineMeta(state);
+  const status = state?.status ?? "off";
   return (
-    <span className="machine-bar-meta">
-      <span className="status-dot" data-status={dotFor(state?.status ?? "off")} aria-hidden="true" />
-      <span>{MACHINE_WORDS[state?.status ?? "off"]}</span>
+    <span className="machine-status" data-state={statusTone(status)}>
+      {status === "booting" ? <Spinner size={12} /> : <span className="machine-status-dot" aria-hidden="true" />}
+      <span>{MACHINE_WORDS[status]}</span>
       {size && <span className="machine-bar-size">{size}</span>}
     </span>
   );
+}
+
+/** The pill's colour: green while there is a screen, red when the last try failed, plain for the rest. */
+function statusTone(status: string): "live" | "wait" | "fail" | "off" {
+  if (status === "running") return "live";
+  if (status === "booting") return "wait";
+  return status === "failed" ? "fail" : "off";
 }
 
 /**

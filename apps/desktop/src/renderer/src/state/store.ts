@@ -1,6 +1,6 @@
 import { CONNECTORS, connectorServerName, describeLink, expandLinkChips, keepLiveLinks, linkChipLabel, type LinkChip , type StoredTheme, type InstalledFont, type CatalogFont, MAX_SESSION_REFS, type SessionRef, type DelegationOutcome, type DelegatedProgress, type DelegatedChild, type ChildrenCursor, type DelegableModel, type AddTeammate } from "@realm/contracts";
 import { CARET_DEFAULT, CARET_KEY, parseCaretPrefs, type CaretPrefs, type CaretShape, type UnlockPolicy, type UnlockPolicyStatus } from "@realm/contracts";
-import { SETTING_THEME_NAME, newId, type EditorTheme } from "@realm/contracts";
+import { SETTING_THEME_NAME, newId, mediaKindFor, type EditorTheme } from "@realm/contracts";
 import { destinationTarget } from "./page-item";
 import { MAC_SKILL_ID, MAX_TAB_REFS, keepLiveRefs, mentionRefLabel, type AppViewRef, type InstalledApp, type MentionRef, type TabCard, type TabEntry, type TabRef, type UnlabelledRef } from "@realm/contracts";
 import type { SavedTurn } from "@realm/contracts";
@@ -2813,6 +2813,8 @@ export type AppState = TeammatesSlice & {
   setViewerMarks(marking: Marking | null): void;
   /** The person took the viewed file off the next message (its chip's ×). */
   detachViewerFile(path: string): void;
+  /** Aim the viewer's prompter at a session, or at "new": a session its next send makes. */
+  setViewerTarget(target: string | null): void;
   /** The agent and model the viewer's prompter will make a session with, while it has none. */
   pickViewerAgent(agentKind: AgentKind, model: string | null): void;
   /** The level, fast mode or permission set on the viewer's prompter while it has no session: held
@@ -8240,10 +8242,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const fresh = [...new Set(paths)].filter((p) => !known.has(p)).map((path) => ({ path }));
         if (fresh.length === 0) return;
         const files = [...v.files.slice(0, v.index + 1), ...fresh, ...v.files.slice(v.index + 1)];
-        set({ viewer: { ...v, files, ...(show ? { index: v.index + 1, detached: null, marking: null } : {}) } });
+        const isImage = (path: string) => mediaKindFor(mimeForPath(path)) === "image";
+        const version = show && !v.version && isImage(fresh[0]!.path) && isImage(v.files[v.index]!.path)
+          ? { version: { original: v.files[v.index]!.path, made: fresh[0]!.path } } : {};
+        set({ viewer: { ...v, files, ...version, ...(show ? { index: v.index + 1, detached: null, marking: null } : {}) } });
       },
       setViewerMarks(marking) { const v = get().viewer; if (v) set({ viewer: { ...v, marking } }); },
       detachViewerFile(path) { const v = get().viewer; if (v) set({ viewer: { ...v, detached: path } }); },
+      setViewerTarget(target) { const v = get().viewer; if (v) set({ viewer: { ...v, target } }); },
       pickViewerAgent(agentKind, model) {
         const v = get().viewer;
         if (v) set({ viewer: { ...v, pick: { ...(v.pick ?? draftRun(agentKind)), agentKind, model } } });
@@ -8276,7 +8282,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           // The viewer's own from here — of this file and of every other with nobody to ask — and held
           // at once, so a second send while the first is in flight asks the same session.
           const now = get().viewer;
-          if (now) set({ viewer: { ...now, started: sessionId, spaceId: sid } });
+          if (now) set({ viewer: { ...now, started: sessionId, spaceId: sid, target: now.target === "new" ? sessionId : now.target } });
           await loadSpaceItems(sid);
         }
         if (!get().transcripts[sessionId]) await get().openSession(sessionId);

@@ -2,6 +2,7 @@ import { AGENT_META, SELECTABLE_AGENT_KINDS, type AgentKind, type Checkpoint, ty
 import { useRef, useState } from "react";
 import { useApp } from "../state/store";
 import { Menu } from "./Menu";
+import { ConfirmSheet } from "./ConfirmSheet";
 import { Sheet } from "./Sheet";
 import { useDissolve } from "./ScrollFades";
 
@@ -33,18 +34,23 @@ export function relativeTime(from: number, now: number): string {
 }
 
 /**
- * What restoring would destroy, in words — the sentence the confirm button is answering.
+ * What restoring would do, in one line the confirm button is answering.
  *
- * Two halves, and both must be said. The first is the cost: files rewritten, commits rolled back.
- * The second is the reassurance, and it is only offered because it is true — the server captures the
- * current state before it overwrites anything, so this is undoable.
+ * Two halves, and both must be said: the cost (files rewritten, commits rolled back) and the
+ * reassurance, offered only because it is true: the server captures the current state before it
+ * overwrites anything, so this is undoable.
  */
 export function restoreSentence(p: RestorePreview): string {
   const parts: string[] = [];
   if (p.filesChanged > 0) parts.push(p.filesChanged === 1 ? "1 file" : `${p.filesChanged} files`);
   if (p.commitsRolledBack > 0) parts.push(p.commitsRolledBack === 1 ? "1 commit" : `${p.commitsRolledBack} commits`);
-  if (parts.length === 0) return "This checkout already matches the checkpoint — restoring changes nothing.";
-  return `This rewrites ${parts.join(" and ")} to match the checkpoint.`;
+  if (parts.length === 0) return "This checkout already matches the checkpoint, so restoring changes nothing.";
+  return `Rewrites ${parts.join(" and ")}. Your current work is saved first, so you can undo.`;
+}
+
+/** The sentence with its counts in medium weight. */
+function RestoreBody({ preview }: { preview: RestorePreview }) {
+  return <>{restoreSentence(preview).split(/(\d+ (?:files?|commits?))/).map((t, i) => (i % 2 ? <b key={i}>{t}</b> : t))}</>;
 }
 
 function RestoreReport({ result }: { result: RestoreResult }) {
@@ -58,56 +64,40 @@ function RestoreReport({ result }: { result: RestoreResult }) {
   );
 }
 
-/** The confirm half of the sheet: one checkpoint, everything restoring it would cost, and the two
- *  honest caveats — that the agent will not forget, and that HEAD may not move. */
+/** The confirm half of the sheet, in the app's confirmation shape: title, the turn, one line of what
+ *  restoring does, the agent-memory caveat tucked behind an info glyph, two buttons. */
 function Confirm({ preview }: { preview: RestorePreview }) {
   const stale = useApp((s) => s.checkpointAckStale);
   const cancel = useApp((s) => s.cancelRestoreCheckpoint);
   const confirm = useApp((s) => s.confirmRestoreCheckpoint);
   const run = useApp((s) => s.run);
-  const risky = preview.filesChanged > 0 || preview.commitsRolledBack > 0;
+  /* Both branches, because Claude's truncating resume can rewind the conversation when this
+     checkpoint recorded the cursors and the session still holds the provider conversation they
+     name. The negative copy is deliberately unspecific: it is true of every way a rewind can be
+     unavailable and naming one of them would be a guess. */
+  const info = preview.rewindsConversation
+    ? "The conversation rewinds too. This session's transcript is cut back to this point, and the agent picks up from here with no memory of the turns after it."
+    : "Only files change. The agent still remembers these turns.";
   return (
-    <div className="form">
-      <div className="cp-target">
-        <span className="composer-chip"><span className="chip-label">{relativeTime(preview.createdAt, Date.now())}</span></span>
-        <span className="cp-label">{preview.label}</span>
-      </div>
+    <ConfirmSheet title="Restore this checkpoint?" width={460} info={info}
+      line={<>{preview.label}<span className="confirm-when">{relativeTime(preview.createdAt, Date.now())}</span></>}
+      body={<RestoreBody preview={preview} />}
+      cancelLabel="Cancel" confirmLabel="Restore" confirmDisabled={!preview.intact}
+      onCancel={cancel} onConfirm={() => run(() => confirm(preview.checkpointId))}>
       {!preview.intact && (
-        <p className="cp-blocked" role="alert">
+        <p className="confirm-warn" role="alert">
           This checkpoint&rsquo;s git objects are no longer in the repository, so there is nothing to restore.
         </p>
       )}
-      <p className="cp-hazard" data-risky={risky || undefined}>{restoreSentence(preview)}</p>
-      <p className="cp-note">
-        Nothing is lost: the checkout as it is right now is captured first, and appears above as an undo point.
-      </p>
-      {/* Both branches, because the old copy said no agent Realm supports can rewind a conversation and
-          that is no longer true: Claude's truncating resume can, when this checkpoint recorded the
-          cursors and the session still holds the provider conversation they name. The negative copy is
-          deliberately unspecific — it is true of every way a rewind can be unavailable (wrong agent, no
-          cursor recorded, a cursor the CLI refused, a conversation that has moved on) and naming one
-          of them here would be a guess. */}
-      <p className="cp-note">
-        {preview.rewindsConversation
-          ? "The conversation rewinds too: this session's transcript is cut back to this point, and the agent picks up from here with no memory of the turns after it."
-          : "Files only — the agent keeps its memory of these turns."}
-      </p>
       {!preview.headMovable && preview.headReason && (
-        <p className="cp-note">The branch will not move: {preview.headReason}.</p>
+        <p className="confirm-warn">The branch will not move: {preview.headReason}.</p>
       )}
       {stale && (
-        <p className="cp-stale" role="alert">
-          The checkout changed while this was open — the numbers above are the new ones. Confirm again to proceed.
+        <p className="confirm-warn" role="alert">
+          The checkout changed while this was open, so the numbers above are the new ones. Confirm again to proceed.
         </p>
       )}
-      <div className="sheet-actions">
-        <button type="button" className="btn" onClick={cancel}>Back</button>
-        <button type="button" className="btn destructive" disabled={!preview.intact}
-          onClick={() => run(() => confirm(preview.checkpointId))}>
-          {risky ? "Restore and overwrite" : "Restore"}
-        </button>
-      </div>
-    </div>
+    </ConfirmSheet>
   );
 }
 
@@ -138,10 +128,8 @@ export function CheckpointsSheet({ environmentId, sessionId }: { environmentId: 
   useDissolve(scroller);
 
   return (
-    <Sheet title={preview ? "Restore this checkpoint?" : "Checkpoints"} onClose={closeSheet} width={520}>
-      {preview
-        ? <Confirm preview={preview} />
-        : (
+    preview ? <Confirm preview={preview} /> : (
+    <Sheet title="Checkpoints" onClose={closeSheet} width={520}>
           <div className="form">
             {result && <RestoreReport result={result} />}
             {list === undefined && <p className="cp-note">Reading checkpoints…</p>}
@@ -193,7 +181,7 @@ export function CheckpointsSheet({ environmentId, sessionId }: { environmentId: 
               <button type="button" className="btn" onClick={closeSheet}>Done</button>
             </div>
           </div>
-        )}
     </Sheet>
+    )
   );
 }

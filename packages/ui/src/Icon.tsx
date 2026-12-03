@@ -80,6 +80,7 @@ import {
   SourceCodeIcon, StarIcon, Target02Icon, Task01Icon, TestTube01Icon,
   ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserGroupIcon, UserIcon, FolderAddIcon, CloudUploadIcon, Calendar03Icon,
 } from "@hugeicons/core-free-icons-v4";
+import { PencilEdit01Icon, Tick02Icon } from "@hugeicons/core-free-icons-v4";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";
 
@@ -260,7 +261,7 @@ export const icons = {
   /* Lines a diff folded away, opened in place: the two chevrons pulling apart. */
   unfold: UnfoldMoreIcon,
   link: Link01Icon, comment: Comment01Icon, hide: ViewOffIcon,
-  external: ArrowUpRight01Icon,
+  external: ArrowUpRight01Icon, markup: PencilEdit01Icon, tick2: Tick02Icon,
   /* A check still running: the circle not yet drawn closed. */
   pending: DashedLineCircleIcon,
   /* The plain ribbon, outlined until the turn is saved and filled once it is (the model picker's star

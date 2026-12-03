@@ -66,6 +66,16 @@ describe("opening the viewer", () => {
     // The original stays one step back; a path already listed is not listed twice.
     expect(viewer(store).files.map((f) => f.path)).toEqual(["/a.png", "/a-warm.png", "/b.png"]);
     expect(viewer(store).index).toBe(1);
+    // The picture it wrote is the one the zoom bar offers beside the original (Original / v2).
+    expect(viewer(store).version).toEqual({ original: "/a.png", made: "/a-warm.png" });
+  });
+
+  it("offers no Original / v2 for a document an exchange wrote", async () => {
+    // THE MUTANT: set `version` for any written file. A report beside a picture is not a version of it.
+    const { store } = await mount();
+    store.getState().openViewer({ files: [{ path: "/a.png" }], index: 0 });
+    store.getState().addViewerFiles(["/notes.md"], true);
+    expect(viewer(store).version).toBeUndefined();
   });
 
   it("puts the marks on one file away when another is shown — they are that file's", async () => {

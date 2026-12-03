@@ -1,8 +1,9 @@
+import { Icon } from "@realm/ui";
 import { useEffect, useState } from "react";
 import {
   AGENT_META, SELECTABLE_AGENT_KINDS, currentAlert, formatSpan, planLabel, planUnavailableNote, reportsPlanLimits,
   windowHasReset, windowPace, windowsByUrgency,
-  type AgentKind, type PlanAlert, type PlanLimits, type PlanWindow, type WindowPace,
+  type AgentKind, type PlanLimits, type PlanWindow, type WindowPace,
 } from "@realm/contracts";
 import { useApp } from "../../../state/store";
 import { whenLabel } from "../../schedules/schedule-model";
@@ -59,75 +60,58 @@ export function readingAge(ts: number, now: number): string | null {
   return `as of ${formatSpan(ms)} ago`;
 }
 
-function WindowRow({ window: w, alert, now }: { window: PlanWindow; alert: PlanAlert | null; now: number }) {
+/** The engine a plan row is drawn in: the two engines with identity colours wear them, the rest the accent. */
+const engineVar = (kind: string): string => (kind === "claude" || kind === "codex" ? `var(--${kind})` : "var(--accent)");
+
+function WindowLine({ window: w, kind, exceeded, now }: { window: PlanWindow; kind: AgentKind; exceeded: boolean; now: number }) {
   const reset = windowHasReset(w, now);
   const used = w.utilization === null ? null : Math.max(0, Math.min(100, w.utilization));
   const pace = reset ? null : windowPace(w, now);
   const when = resetPhrase(w, now);
   const left = used === null ? null : Math.round(100 - used);
-
+  // The provider's own verdict, never a threshold picked here.
+  const figure = reset ? "reset" : used === null ? "not reported" : exceeded ? "limit reached" : `${Math.round(used)} %`;
+  // What the line used to say beside the bar, kept for a reader who asks: when it comes back, and the pace.
+  const detail = [when, pace ? PACE_WORDS[pace.pace] : null].filter(Boolean).join(" · ");
   return (
-    <div className="plan-window" data-alert={alert ?? undefined} data-reset={reset || undefined}>
-      <div className="plan-window-head">
-        <span className="plan-window-label">{w.label}</span>
-        <span className="plan-window-figure">
-          {reset ? "reset since this reading"
-            : used === null ? "not reported"
-            : alert === "exceeded" ? "limit reached"
-            : `${left}% left`}
-        </span>
+    <>
+      <div className="l" title={detail || undefined}>
+        <span>{w.label}</span><span>{figure}</span>
       </div>
       {!reset && used !== null && (
-        <div className="plan-track" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used)}
+        <div className={`sp-meter${kind === "codex" ? " c2" : ""}`} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used)}
           aria-label={`${w.label} window`}
           aria-valuetext={`${Math.round(used)}% used, ${left}% left${when ? `. ${when}` : ""}${pace ? `, ${PACE_WORDS[pace.pace]}` : ""}`}>
-          <div className="plan-fill" style={{ width: `${used}%` }} />
-          {/* Where even spending would have the fill by now: the reader compares two positions on
-              one bar rather than doing the arithmetic. A tick, not a fill, because it is not usage. */}
-          {pace && <span className="plan-pace-tick" style={{ left: `${pace.elapsed * 100}%` }} aria-hidden="true" />}
+          <span style={{ width: `${used}%`, background: kind === "claude" || kind === "codex" ? undefined : engineVar(kind) }} />
         </div>
       )}
-      <div className="plan-window-foot">
-        {!reset && used !== null && <span className="plan-window-used">{Math.round(used)}% used</span>}
-        {when && <span className="plan-window-reset">{when}</span>}
-        {pace && <span className="plan-window-pace" data-pace={pace.pace} title="Compared with spending evenly across the window">{PACE_WORDS[pace.pace]}</span>}
-      </div>
-    </div>
+    </>
   );
 }
 
-function AccountCard({ row, now }: { row: PlanLimits; now: number }) {
+function AccountLines({ row, now }: { row: PlanLimits; now: number }) {
   const kind = row.agentKind as AgentKind;
   const plan = planLabel(kind, row.subscriptionType);
-  const alert = currentAlert(row, now);
   const age = readingAge(row.ts, now);
+  const alert = currentAlert(row, now);
   const windows = windowsByUrgency(row.windows);
   return (
-    <section className="plan-account" data-alert={alert === "none" ? undefined : alert} aria-label={`${AGENT_META[kind].label} plan limits`}>
-      <header className="plan-account-head">
-        {/* The plan as a person says it ("Claude Max"), and the organization when there is one: a
-            team seat at a given tier is a different thing to explain than a personal plan. */}
-        <span className="plan-account-name">{plan ?? AGENT_META[kind].label}</span>
-        {!plan && <span className="plan-account-tier">plan not reported</span>}
-        {row.organization && <span className="plan-account-org">{row.organization}</span>}
-        {age && !row.unavailable && windows.length > 0 && <span className="plan-account-age">{age}</span>}
-      </header>
+    <>
+      <div className="who" title={[plan, row.organization, age && windows.length > 0 && !row.unavailable ? age : null].filter(Boolean).join(" · ") || undefined}>
+        <b className="dot" style={{ background: engineVar(kind) }} />{AGENT_META[kind].label}
+      </div>
       {row.unavailable ? (
-        <p className="plan-note">{planUnavailableNote(kind, row.unavailable)}{row.detail ? ` (${row.detail})` : ""}</p>
+        <div className="l"><span>{planUnavailableNote(kind, row.unavailable)}{row.detail ? ` (${row.detail})` : ""}</span></div>
       ) : windows.length === 0 ? (
-        <p className="plan-note">{planUnavailableNote(kind, "not-yet-known")}</p>
+        <div className="l"><span>{planUnavailableNote(kind, "not-yet-known")}</span></div>
       ) : (
-        <div className="plan-windows">
-          {/* Fullest first: the question is "what stops me next", and that is whichever window is
-              closest to its ceiling, not whichever one the wire happened to list first. Only the
-              window the provider named carries its tone. */}
-          {windows.map((w) => (
-            <WindowRow key={w.id} window={w} now={now}
-              alert={alert !== "none" && (row.alertWindow === w.id || row.alertWindow === null) ? alert : null} />
-          ))}
-        </div>
+        // Fullest first: the question is "what stops me next", not whichever window the wire listed first.
+        windows.map((w, i) => (
+          <div key={w.id} style={i > 0 ? { marginTop: 10 } : undefined}><WindowLine window={w} kind={kind} now={now}
+            exceeded={alert === "exceeded" && (row.alertWindow === w.id || row.alertWindow === null)} /></div>
+        ))
       )}
-    </section>
+    </>
   );
 }
 
@@ -142,24 +126,17 @@ export function PlanCard() {
   const rows = limits.filter((r) => RUNNABLE.has(r.agentKind));
   const reporting = rows.filter((r) => reportsPlanLimits(r.agentKind as AgentKind));
   const silent = rows.filter((r) => !reportsPlanLimits(r.agentKind as AgentKind));
+  const silentNote = silent.length === 0 ? "" : ` ${silent.length === 1 ? AGENT_META[silent[0]!.agentKind as AgentKind].label : `${silent.length} other agents`} report no plan limits.`;
 
   return (
-    <section className="usage-section usage-plan" aria-labelledby="plan-card-head" data-setting="usage-plan">
-      <header className="usage-section-head">
-        <h2 id="plan-card-head">Plan limits</h2>
-        <span className="usage-section-sub">What each provider says is left on your plan.</span>
-      </header>
-      <div className="plan-accounts">
-        {reporting.map((row) => <AccountCard key={row.agentKind} row={row} now={now} />)}
+    <section className="sp-card pad" aria-labelledby="plan-card-head" data-setting="usage-plan">
+      <div className="sp-chead">
+        <span className="t" id="plan-card-head">Plan limits</span>
+        <span className="sp-info" title={`What each provider says is left on your plan.${silentNote}`}><Icon name="info" size={14} /></span>
       </div>
-      {/* One line for every agent that cannot answer, rather than a row each: the fact is the same for
-          all of them — their protocols have no notion of a plan. */}
-      {silent.length > 0 && (
-        <p className="plan-note plan-note-silent" title={silent.map((r) => AGENT_META[r.agentKind as AgentKind].label).join(", ")}>
-          {silent.length === 1 ? AGENT_META[silent[0]!.agentKind as AgentKind].label : `${silent.length} other agents`} report
-          no plan limits. Their protocols have none.
-        </p>
-      )}
+      <div className="lim">
+        {reporting.map((row) => <AccountLines key={row.agentKind} row={row} now={now} />)}
+      </div>
     </section>
   );
 }
