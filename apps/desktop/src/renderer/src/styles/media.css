@@ -41,32 +41,43 @@
    picture — and while playing only for a moment after the pointer or a key last moved, so a film is
    not watched through its controls. Chrome over a picture answers to the picture, so its ink is white
    on a dark scrim on both faces. */
+:root { --shadow-video-knob: 0 1px 3px oklch(from var(--scrim) l c h / .4); }
 .video-player { outline: none; }
+/* The pane's player is the mockup's .video: a squircle on black, a hairline round it on the light face (32-video-pane). */
+.video-player[data-variant="pane"] { color: var(--on-media); background: #000; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+:root[data-mode="light"] .video-player[data-variant="pane"] { box-shadow: var(--shadow-hairline); }
 .video-player:focus-visible { box-shadow: var(--shadow-hairline), var(--ring-focus); }
 .video-controls {
   position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 2px;
-  padding: 18px 10px 6px; color: var(--on-media);
-  background: linear-gradient(to top, oklch(from var(--scrim) l c h / .72), transparent);
+  padding: 54px 10px 8px; color: var(--on-media); pointer-events: none;
+  background: linear-gradient(transparent, oklch(from var(--scrim) l c h / .62));
   opacity: 0; transition: opacity var(--dur-swap) var(--ease-out-strong);
 }
+/* The scrim is the controls' own ground, 110px tall with the seek track and the one row on it
+   (32-video-pane); only the track and the row take the pointer, so the picture above still plays on a click. */
+.video-controls > * { pointer-events: auto; }
 .video-player:not([data-playing]) .video-controls,
 .video-player[data-active] .video-controls,
 .video-player:focus-within .video-controls { opacity: 1; }
 /* Playing with nothing moving, the pointer goes too, as every player's does. */
 .video-player[data-playing]:not([data-active]) .media-el { cursor: none; }
-.video-bar { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.video-bar { display: flex; align-items: center; gap: 2px; margin-top: 2px; min-width: 0; }
 .video-bar-gap { flex: 1 1 auto; min-width: 0; }
 .video-btn {
   display: grid; place-items: center; min-width: 28px; height: 28px; flex: none; padding: 0 4px;
   border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: none; color: inherit;
-  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums;
+  font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-medium); font-variant-numeric: tabular-nums;
   transition: background-color var(--dur-hover) var(--ease-out);
 }
 .video-btn:hover { background: oklch(from var(--on-media) l c h / .18); transition: none; }
-.video-btn[aria-pressed="true"] { background: oklch(from var(--on-media) l c h / .24); }
+.video-btn[aria-pressed="true"] { background: oklch(from var(--on-media) l c h / .18); box-shadow: var(--shadow-control); }
+/* Play and pause are filled, never stroked: the free Hugeicons set has no solid variants, so the glyph
+   fills its own outline with its colour, which keeps the rounded joins (32-video-pane). */
+.video-pp svg path, .media-play svg path { fill: currentColor; }
 .video-btn:focus-visible { outline: var(--outline-focus); outline-offset: 0; }
-.video-time { flex: none; margin-left: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.video-time-total { opacity: .7; }
+.video-rate { padding: 0 8px; }
+.video-time { flex: none; margin-left: 6px; font-size: var(--t-small); line-height: var(--t-small-line); font-variant-numeric: tabular-nums; color: var(--on-media); white-space: nowrap; }
+.video-time-total { color: oklch(from var(--on-media) l c h / .62); }
 .video-copy-note { flex: none; margin-left: 6px; font-size: var(--t-micro); opacity: .8; white-space: nowrap; }
 /* Volume: a short track beside the mute, its filled half painted from --video-volume. */
 .video-volume {
@@ -76,18 +87,17 @@
 .video-volume::-webkit-slider-thumb { appearance: none; width: 10px; height: 10px; border-radius: var(--r-pill); corner-shape: round; background: var(--on-media); border: none; }
 /* The seek bar: a 16px target round a 3px track, what has loaded drawn under what has played, and
    the time under the pointer above it before the click. The track thickens under the pointer. */
-.video-scrub { position: relative; height: 16px; display: flex; align-items: center; touch-action: none; outline: none; }
+.video-scrub { position: relative; height: 16px; margin: 0 6px; display: flex; align-items: center; touch-action: none; outline: none; }
 .video-scrub[aria-disabled] { cursor: default; }
-.video-scrub-track { position: relative; flex: 1 1 auto; height: 3px; border-radius: var(--r-pill); corner-shape: round; background: oklch(from var(--on-media) l c h / .25);
+.video-scrub-track { position: relative; flex: 1 1 auto; height: 4px; border-radius: var(--r-pill); corner-shape: round; background: oklch(from var(--on-media) l c h / .24);
   transition: height var(--dur-hover) var(--ease-out); }
-.video-scrub:hover .video-scrub-track, .video-scrub:focus-visible .video-scrub-track { height: 5px; }
-.video-scrub-buffered { position: absolute; top: 0; bottom: 0; border-radius: var(--r-pill); corner-shape: round; background: oklch(from var(--on-media) l c h / .35); }
-.video-scrub-played { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--r-pill); corner-shape: round; background: var(--accent); }
-.video-scrub-thumb { position: absolute; top: 50%; width: 11px; height: 11px; translate: -50% -50%; border-radius: var(--r-pill); corner-shape: round; background: var(--on-media);
-  opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
-.video-scrub:hover .video-scrub-thumb, .video-scrub:focus-visible .video-scrub-thumb { opacity: 1; }
-.video-scrub-hover { position: absolute; bottom: 16px; translate: -50% 0; padding: 2px 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
-  background: oklch(from var(--scrim) l c h / .78); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.video-scrub-buffered { position: absolute; top: 0; bottom: 0; border-radius: var(--r-pill); corner-shape: round; background: oklch(from var(--on-media) l c h / .34); }
+.video-scrub-played { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--r-pill); corner-shape: round; background: var(--on-media); }
+.video-scrub-thumb { position: absolute; top: 50%; width: 12px; height: 12px; translate: -50% -50%; border-radius: var(--r-pill); corner-shape: round; background: var(--on-media); box-shadow: var(--shadow-video-knob);
+  opacity: 1; }
+.video-scrub-hoverline { position: absolute; top: 4px; width: 2px; height: 8px; border-radius: var(--r-pill); background: oklch(from var(--on-media) l c h / .7); pointer-events: none; }
+.video-scrub-hover { position: absolute; bottom: 20px; translate: -50% 0; min-width: 44px; height: 20px; display: grid; place-items: center; border-radius: var(--r-xs); corner-shape: var(--corner-sm);
+  color: var(--on-media); background: oklch(from var(--scrim) l c h / .6); backdrop-filter: blur(12px); font-size: var(--t-micro); line-height: var(--t-micro-line); font-weight: var(--t-weight-medium); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 /* A narrow frame keeps play, mute, the time and full screen; speed, loop, picture in picture and the
    volume track fold away (their keys still work), and a tiny one drops the speed too. */
 .video-player[data-size] :is(.video-volume, .video-loop, .video-pip, .video-copy-note) { display: none; }

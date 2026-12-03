@@ -70,6 +70,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     onState: (cb) => { cbs.add(cb); return () => cbs.delete(cb); },
     pickElement: (id) => { calls.push(`pick:${id}`); return new Promise((resolve) => { pickResolve = resolve; }); },
     cancelPick: async (id) => { calls.push(`cancel-pick:${id}`); pickResolve?.(null); pickResolve = null; },
+    setDesignPending: async () => {},
     annotate: (id, accent, dir) => { calls.push(`annotate:${id}:${dir}`); return new Promise((resolve) => { annotateResolve = resolve; }); },
     cancelAnnotate: async (id) => { calls.push(`cancel-annotate:${id}`); annotateResolve?.({ outcome: "closed" }); annotateResolve = null; },
     setAccent: (accent) => { calls.push(`set-accent:${accent}`); },
@@ -1040,7 +1041,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
     // THE mutant: render the strip in the view host, floating. The view paints over it there.
     expect(host.contains(strip)).toBe(false);
     expect(host.querySelector(".browser-find, [role=search], input")).toBeNull();
-    expect(strip.parentElement).toBe(host.parentElement);
+    expect(strip.parentElement).toBe(host.closest(".browser-body")!.parentElement);
     expect(strip.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Find in page" })).toHaveFocus();
   });
@@ -1313,7 +1314,7 @@ describe("BrowserPane — address suggestions (Plan 26 W7c)", () => {
     const host = container.querySelector(".browser-view-host")!;
     // THE mutant: draw it floating in the view host. The native view paints over everything there.
     expect(host.contains(list)).toBe(false);
-    expect(list.parentElement).toBe(host.parentElement);
+    expect(list.parentElement).toBe(host.closest(".browser-body")!.parentElement);
     expect(list.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(container.querySelector(".browser-chrome [aria-haspopup]")).toBeNull();
   });
