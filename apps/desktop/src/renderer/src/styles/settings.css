@@ -359,7 +359,7 @@
    alone left these fields invisible until focused. There they take the hairline every other field in
    a light sheet wears. */
 :root[data-mode="light"] .settings-input-label input:not(:focus) { box-shadow: var(--shadow-hairline-inset); }
-.settings-input-label input:focus { box-shadow: var(--ring-focus); }
+.settings-input-label input:focus { box-shadow: var(--ring-focus-field); }
 /* 12.5 in the secondary ink. It was 11px in the tertiary one, which measures 3.5:1 on the dark ground
    — under AA for text that size — and a page of it is what read as "small and hard to read". */
 .settings-hint { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
@@ -382,7 +382,7 @@
 .settings-pack-field input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   border: var(--hairline-w) solid var(--line); background: var(--fill-2); color: var(--ink);
   font: inherit; font-size: var(--t-small); }
-.settings-pack-field input:focus { outline: none; box-shadow: var(--ring-focus); border-color: var(--accent); }
+.settings-pack-field input:focus { outline: none; box-shadow: var(--ring-focus-field); }
 
 /* ── Who made this ──
    Last thing on the last tab, above the fold of nothing. A rule rather than a surface: Settings is a
@@ -462,7 +462,7 @@
 .settings-row > .settings-text { flex: none; width: min(280px, 45%); height: 28px; padding: 0 9px; font: inherit; font-size: var(--t-small);
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line); background: var(--fill-2); color: var(--ink); }
 .settings-row > .settings-text::placeholder { color: var(--ink-3); }
-.settings-row > .settings-text:focus { outline: none; box-shadow: var(--ring-focus); }
+.settings-row > .settings-text:focus { outline: none; box-shadow: var(--ring-focus-field); }
 .settings-row > .settings-tabs { flex: none; margin: 0; }
 /* A segmented control too wide to stand beside its label goes under it at its own width, never
    stretched: a capped 340px with equal segments drew one control two ways on one page. */

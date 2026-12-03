@@ -538,7 +538,7 @@ span.documents-name:hover { background: none; }
   height: 24px; padding: 0 6px; border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--fill-2);
   box-shadow: var(--shadow-hairline); color: var(--ink); font: inherit; font-size: var(--t-meta); outline: none; }
 .pdf-page-field { width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
-.pdf-page-field:focus, .pdf-find-field:focus { box-shadow: var(--ring-focus); }
+.pdf-page-field:focus, .pdf-find-field:focus { box-shadow: var(--ring-focus-field); }
 .pdf-find-glyph { flex: none; margin-right: 4px; color: var(--ink-3); }
 .pdf-find-field { width: 160px; }
 .pdf-find-count { padding: 0 6px; font-size: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }

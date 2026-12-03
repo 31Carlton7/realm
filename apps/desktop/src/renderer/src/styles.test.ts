@@ -526,8 +526,9 @@ describe("§6 motion table", () => {
   it("rings every text field, the queued message's edit field among them, with one token (MN-05)", () => {
     const ring = (sel: string) => RULES.filter((r) => r.selectors.includes(sel)).map((r) => r.body.match(/box-shadow:[^;]*/)?.[0]).filter(Boolean);
     expect(tokensCss).toContain("--ring-focus: 0 0 0 var(--focus-width) var(--accent);");
+    expect(tokensCss).toContain("--ring-focus-field: inset 0 0 0 var(--focus-width) var(--accent);");
     for (const sel of [".field textarea:focus", ".search-field:focus", ".settings-row > .settings-text:focus", ".composer-queue-item .queue-edit:focus"]) {
-      expect(ring(sel), sel).toEqual(["box-shadow: var(--ring-focus)"]);
+      expect(ring(sel), sel).toEqual(["box-shadow: var(--ring-focus-field)"]);
     }
   });
 
@@ -3171,7 +3172,7 @@ describe("the side panel's surfaces", () => {
     expect(RULES.some((r) => r.selectors.some((x) => x.startsWith(".browser-find-input") && x.includes(":focus")))).toBe(false);
     // The address field is the mockup's `.field.focus`: its ring is the shadow, in place of the outline.
     const focused = RULES.filter((r) => r.selectors.includes(".browser-address input:focus-visible")).map((r) => r.body).join(" ");
-    expect(focused).toContain("box-shadow: var(--ring-focus)");
+    expect(focused).toContain("box-shadow: var(--ring-focus-field)");
   });
 
   it("sets the summary's section heads at the caption rung, in ink that is read", () => {

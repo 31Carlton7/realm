@@ -198,7 +198,7 @@
   background: var(--fill-2); color: var(--ink); font: inherit; font-size: var(--t-small); outline: none;
 }
 .search-field::placeholder { color: var(--ink-3); }
-.search-field:focus { box-shadow: var(--ring-focus); }
+.search-field:focus { box-shadow: var(--ring-focus-field); }
 .filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 /* Codex's tabs: a word until it is chosen, then a filled pill. A fill on every chip at rest made a
    row of six equal buttons, and the one that was on had to be found by its weight. */
