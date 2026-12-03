@@ -458,7 +458,7 @@ interface UpdateStatus { version: string; state: UpdateState }
 interface WhatsNewSpan { text: string; strong?: true; code?: true }
 interface WhatsNew {
   version: string;
-  notes: { version: string; date: string | null; groups: { title: string | null; items: WhatsNewSpan[][] }[] } | null;
+  notes: { version: string; date: string | null; groups: { title: string | null; items: WhatsNewSpan[][] }[]; tour?: string; image?: string } | null;
   url: string;
 }
 /** Mirrors TccRow in main/tcc.ts — the Permissions tab's row payload. */

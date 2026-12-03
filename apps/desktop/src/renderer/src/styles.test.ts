@@ -36,7 +36,7 @@ const stylesheetOrder = {
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "schedules",
     "code-review", "library", "documents", "media", "themes-fonts", "you", "session-files",
-    "teammates", "settings-pages",
+    "teammates", "settings-pages", "whats-new",
   ],
   "theme/tokens": [
     "colour", "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03",
@@ -1336,10 +1336,14 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const overPicture = (sel: string) => sel.startsWith(":root .session-pane:has(> .hero-backdrop) ") || sel === ".model-picker[data-over-picture]"
       // The viewer's turn card and zoom bar float over the file on show (30-image-viewer).
       || sel === ".media-viewer-band" || sel === ".media-viewer-tools";
+    /* What's new's scrim blurs the session behind it by 3px, as the approved 56 mockup draws it. */
+    const whatsNewScrim = (sel: string) => sel === ".sheet-backdrop.wn-backdrop";
     const library = new Set([
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
       ".library-items .pv .play", ".library-items .pv .dur",
       ".libpage .search-glass", ".libpage .search-action",
+      // The glass bar over a device's picture while its touch and keyboard connect (approved mockup 33).
+      ".sim-hint-live",
     ]);
     const wait = new Set([".composer-wait .delegation-wait", ".composer-wait .deferred-prompt-pill"]);
     const onboardingArt = new Set([
@@ -1366,7 +1370,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     ];
     for (const sel of transcript) expect(bodiesFor(sel).join(" "), sel).toContain("backdrop-filter: var(--tx-blur)");
     const unscoped = filtering.filter((sel) =>
-      !overPicture(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
+      !overPicture(sel) && !whatsNewScrim(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
       !onboardingArt.has(sel) && !wait.has(sel) && !modelMenu.has(sel) && !transcript.includes(sel));
     expect([...new Set(unscoped)].sort()).toEqual([]);
     for (const sel of prompter) {
@@ -3661,6 +3665,8 @@ describe("light mode", () => {
   const NOT_THE_THEMES_TO_FLIP = new Map([
     // Drawn on a video frame or a photo the user supplied. The picture is the same picture in both
     // modes, so chrome over it answers to the picture.
+    // On the device's own picture, which is the same picture in both modes (approved mockup 33).
+    [".sim-veil", "on the device's picture"], [".sim-hint-live::after", "the hint's rim: white over the device in dark, black in light"],
     [".media-play", "on a video frame"], [".media-play:hover", "on a video frame"],
     [".video-controls", "on a video frame"], [".video-btn:hover", "on a video frame"], ['.video-btn[aria-pressed="true"]', "on a video frame"],
     [".video-volume", "on a video frame"], [".video-volume::-webkit-slider-thumb", "on a video frame"],
