@@ -54,7 +54,6 @@ import { installCaret } from "./caret";
 import { dropScrollForReload, keepScrollForReload } from "./panes/scroll-memory";
 import { unloadRefusal } from "./unload-guard";
 import "./panes";
-import { GlassRoot } from "./glass/GlassDefs";
 
 /**
  * The rail, the sidebar column and the content beside it (Plan 27).
@@ -408,7 +407,7 @@ export function ThemeBridge() {
     const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
     if (accent) window.realm?.browser?.setAccent?.(accent);
   }, [color, mode, themes, overrides, contrast, fonts, groundAlpha, paneAlpha]);
-  return <GlassRoot />;
+  return null;
 }
 
 /**

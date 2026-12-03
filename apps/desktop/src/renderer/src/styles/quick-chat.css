@@ -40,9 +40,7 @@
    (main/panel-material.ts, from the rects quick-chat-panel-frame.ts measures), so the desktop's colour
    comes through it as it does through ChatGPT's. Over it, Plain lays the card's `--surface` at the
    panes' reading point, 84% and the light face's 92% (tokens.css): what is behind is a desktop nobody
-   chose. Glass lays no fill at all, only its rim of light, because the material is the frost. Where
-   the material cannot be cut (no module, or Reduce Transparency, which `data-panel-material` follows),
-   Glass keeps Plain's ground, and Reduce Transparency takes it solid.
+   
 
    `--panel-inset` is main's QUICK_CHAT_PANEL_INSET, the clear margin that holds the shadow;
    quick-chat-panel-ground.test.ts holds the two together. */
@@ -51,14 +49,11 @@
   --panel-ground: color-mix(in srgb, var(--prompter-ground) 84%, transparent);
   --panel-rim: var(--window-ring);
   --panel-rim-w: var(--hairline-w);
-  --panel-shine: 0 0 #0000;
   /* The way in and out, set a frame at a time by quick-chat-panel-frame.ts. */
   --panel-reveal: 1;
   --panel-alpha: 1;
 }
 :root[data-surface="quick-chat"][data-mode="light"] { --panel-ground: color-mix(in srgb, var(--prompter-ground) 92%, transparent); }
-:root[data-surface="quick-chat"][data-glass] { --panel-rim: var(--glass-bead); --panel-rim-w: 1px; --panel-shine: var(--glass-rim); }
-:root[data-surface="quick-chat"][data-glass][data-panel-material] { --panel-ground: transparent; }
 @media (prefers-reduced-transparency: reduce) {
   :root[data-surface="quick-chat"] { --panel-ground: var(--prompter-ground); }
 }

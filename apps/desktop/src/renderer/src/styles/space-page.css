@@ -53,9 +53,6 @@
 .space-select > svg { position: absolute; right: 12px; color: var(--ink-3); pointer-events: none; }
 .space-general .danger-zone { margin: 0; justify-content: flex-start; }
 .space-general .danger-zone > .settings-row-main { flex: 1; }
-/* Under Glass the page's controls take the shared bead, as a selected segment does — the fill only:
-   a painted control's border box is square, so the rim's inset shadow would draw a square edge. */
-:root[data-glass] .space-general :is(.search-field, .btn:not(.danger)) { --space-field: var(--glass-bead); --fill: var(--glass-bead); }
 /* Narrow, a row's label goes over its control, which keeps the whole width. */
 @container (max-width: 440px) { .space-row > .settings-row-main { flex-basis: 100%; } }
 /* The checkouts on the same page: the same tint for each card. */

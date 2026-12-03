@@ -147,7 +147,6 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "prompter-ground", tab: "appearance", label: "Prompter on plain panes", terms: "composer canvas fill opacity transparency translucency match pane" },
   { id: "your-messages", tab: "appearance", label: "Your messages", terms: "bubble chat transparency see-through theme colour color solid" },
   { id: "prompter-over-picture", tab: "appearance", label: "Prompter over a picture", terms: "composer background blur clear transparency see-through" },
-  { id: "look", tab: "appearance", label: "Controls", terms: "glass liquid plain material prompter composer picker switch toggle segmented transparency blur refraction" },
   { id: "reduce-motion", tab: "appearance", label: "Reduce motion", terms: "animation movement accessibility" },
   { id: "app-icon", tab: "appearance", label: "App icon", terms: "dock logo alternate custom realm",
     available: () => capabilities().dockIcons && typeof window.realm?.appIcon?.set === "function" },

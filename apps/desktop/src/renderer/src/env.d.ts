@@ -23,7 +23,6 @@ interface Window {
     /** "quick-chat" in the quick chat panel's page; undefined in a Realm window. */
     surface?: string;
     /** In the quick chat panel's page: whether main cuts macOS's material to the panel's shapes. */
-    panelMaterial?: boolean;
     /** The quick chat panel's meeting assistant: the menu bar's red mark while it listens, and the
      *  mark's Stop. Answered for the panel's own page only. */
     meetingAssistant?: {

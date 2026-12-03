@@ -34,9 +34,6 @@ contextBridge.exposeInMainWorld("realm", {
   /** "quick-chat" in the quick chat panel's page, which draws the Quick Chat and nothing else
    *  (main/quick-chat-panel.ts); undefined in a Realm window. */
   surface: arg("realm-surface") || undefined,
-  /** In the quick chat panel's page: whether main can cut macOS's material to the panel's shapes
-   *  (main/panel-material.ts). Without it the shapes stand on the page's own ground. */
-  panelMaterial: arg("realm-panel-material") === "1",
   /** The quick chat panel's meeting assistant (main/listening-mark.ts): the menu bar's red mark while
    *  it listens, and the Stop on the mark's menu. Answered only for the panel's own page. */
   meetingAssistant: {

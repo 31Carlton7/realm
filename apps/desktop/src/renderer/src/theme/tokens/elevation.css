@@ -121,7 +121,7 @@
 }
 
 :root[data-surface="quick-chat"] {
-  --shadow-quick-chat-panel: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--panel-shine), var(--prompter-lift);
+  --shadow-quick-chat-panel: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--prompter-lift);
 }
 
 .ch-mention, .ch-mention-stale, .ch-element, .ch-slash {
