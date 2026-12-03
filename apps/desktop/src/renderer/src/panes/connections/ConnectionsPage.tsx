@@ -118,7 +118,6 @@ export function ConnectionsPage({ item }: PaneProps) {
 
   const side = (
     <div className="cx-side">
-      <div className="sb-title">Connections</div>
       <SideRow on={filter.kind === "all"} icon="plug-01" label="All" n={entries.length} onClick={() => pick({ kind: "all" })} />
       <SideRow on={filter.kind === "needs"} icon="alertCircle" label="Needs you" n={needs.length} dot={needs.length > 0} onClick={() => pick({ kind: "needs" })} />
       <SideRow on={filter.kind === "connected"} icon="checkCircle" label="Connected" n={entries.length - needs.length} onClick={() => pick({ kind: "connected" })} />
@@ -155,7 +154,7 @@ export function ConnectionsPage({ item }: PaneProps) {
               <button type="button" className="cx-btn md ghost" onClick={() => run(() => openActivity())}>Activity</button>
               <button type="button" className="cx-btn md primary" onClick={() => setAdding(true)}><Icon name="add" size={16} />Add connection</button>
             </header>
-            <div className="cx-lede">Apps your agents can use. Each one asks before it changes anything.</div>
+            <div className="cx-lede">Apps your agents can use. Each one asks before it changes anything.<span className="why" title="Change what a connection may do without asking in its own page."><Icon name="info" size={14} /></span></div>
             <div className="cx-tools">{search}</div>
             {shown.length === 0 && <div className="cx-empty">{entries.length === 0 ? "No connections yet. Add one to give this space's agents more to work with." : "Nothing matches."}</div>}
             {group("Needs you", needsShown, false)}
