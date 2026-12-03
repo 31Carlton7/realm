@@ -3109,8 +3109,11 @@ describe("the side panel's surfaces", () => {
     // THE MUTANT: `outline: none` back on the field, which takes the global :focus-visible ring away.
     for (const field of [".browser-address input", ".browser-find-input"]) {
       expect(bodiesFor(field).join(" "), field).not.toContain("outline: none");
-      expect(RULES.some((r) => r.selectors.some((x) => x.startsWith(field) && x.includes(":focus"))), field).toBe(false);
     }
+    expect(RULES.some((r) => r.selectors.some((x) => x.startsWith(".browser-find-input") && x.includes(":focus")))).toBe(false);
+    // The address field is the mockup's `.field.focus`: its ring is the shadow, in place of the outline.
+    const focused = RULES.filter((r) => r.selectors.includes(".browser-address input:focus-visible")).map((r) => r.body).join(" ");
+    expect(focused).toContain("box-shadow: var(--ring-focus)");
   });
 
   it("sets the summary's section heads at the caption rung, in ink that is read", () => {

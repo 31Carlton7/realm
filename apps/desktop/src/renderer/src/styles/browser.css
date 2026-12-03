@@ -4,17 +4,21 @@
    Chrome sits ABOVE the native WebContentsView; the view's bounds start below it. Every control is
    an inline toolbar button — no DOM dropdowns (W2's no-overlay invariant starts here); the ⋯ menu is
    the OS's, drawn by main above the window. */
-.browser-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.browser-pane { position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 /* No seam: below this sits a native view showing a page, which is white far more often than not.
    A hairline between dark chrome and a white document is a line drawn along an edge that is already
    the strongest tonal step in the window. */
-.browser-chrome { flex: none; display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 8px; }
-.browser-address { position: relative; flex: 1; min-width: 0; display: flex; margin-left: 6px; }
+.browser-chrome { flex: none; display: flex; align-items: center; gap: 2px; height: 52px; padding: 0 8px 0 12px; }
+/* The mockup's compact ghost button (02 Browser new tab): a squircle that takes the raised edge under the pointer. */
+.browser-chrome .icon-btn { border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.browser-chrome .icon-btn:hover:not(:disabled) { box-shadow: var(--shadow-control); }
+.browser-address { position: relative; flex: 1; min-width: 0; display: flex; margin: 0 8px; }
 /* Focused, the field wears the app's accent ring (the global `:focus-visible`), not a recoloured
    border: a 1px accent edge was one more way of drawing focus, and the only one in the window's chrome. */
-.browser-address-icon { position: absolute; inset-inline-start: 10px; top: 50%; translate: 0 -50%; color: var(--ink-2); pointer-events: none; }
-.browser-address input { flex: 1; min-width: 0; height: 28px; padding: 0 10px 0 34px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line);
-  background: var(--fill-2); color: var(--ink); font-size: var(--t-small); font-variant-numeric: tabular-nums; }
+.browser-address-icon { position: absolute; inset-inline-start: 10px; top: 50%; translate: 0 -50%; color: var(--ink-3); pointer-events: none; }
+.browser-address input { flex: 1; min-width: 0; height: var(--h-md); padding: 0 10px 0 32px; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); border: 0;
+  background: var(--fill-2); color: var(--ink); font-size: var(--t-body); line-height: var(--t-body-line); }
+.browser-address input:focus-visible { outline: none; box-shadow: var(--ring-focus); }
 .browser-address input::placeholder { color: var(--ink-3); }
 /* W4 action ticker: an inline strip in the chrome (never a dropdown — no-overlay rule). The text is
    the permission card's wording; failures dim to danger. Capped so a long label never squeezes the
@@ -45,10 +49,17 @@
    is what a person reads, so it keeps its width and the address beside it is the part that yields. */
 .browser-suggest { flex: none; display: flex; flex-direction: column; gap: 1px; padding: 2px 8px 6px;
   border-bottom: var(--hairline-w) solid var(--line); }
-.browser-suggest-row { display: flex; align-items: center; gap: 8px; min-width: 0; height: 28px; padding: 0 10px;
-  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); color: var(--ink-3); font-size: var(--t-small); }
+.browser-suggest-row { display: flex; align-items: center; gap: 10px; min-width: 0; height: var(--h-md); padding: 0 10px;
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); color: var(--ink); font-size: var(--t-body); line-height: var(--t-body-line); }
+.browser-suggest-row > svg { flex: none; color: var(--ink-2); }
 .browser-suggest-row[aria-selected="true"] { background: var(--fill-2); }
+.browser-suggest-q { color: var(--ink-2); }
+/* On a blank tab no page sits under the field, so the list is the mockup's popover hung from it. */
+.browser-suggest[data-float] { position: absolute; top: 46px; z-index: var(--z-local-overlay); gap: 0; padding: var(--sp-1-5); border-bottom: 0;
+  width: min(560px, 100%); background: var(--canvas); box-shadow: var(--shadow-float);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
 .browser-suggest-title { flex: 0 1 auto; max-width: 60%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.browser-suggest-search { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .browser-suggest-url { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 /* The placeholder the native view is bounds-synced onto. It paints NOTHING, so from the toolbar down
    the pane is the session pane's ground — the one translucent sheet `.main` lays under every pane. It
@@ -69,16 +80,21 @@
    it — the address field it continues is at the top, and a list floated to the middle of a tall
    pane reads as an empty state rather than as the next thing to pick. Scrolls past a short pane. */
 .new-tab { position: absolute; inset: 0; overflow-y: auto; --fade-top-h: 24px; --fade-h: 28px; display: flex; flex-direction: column; align-items: center;
-  gap: 20px; padding: 48px 16px 24px; }
-.new-tab-section { width: min(360px, 100%); display: flex; flex-direction: column; gap: 6px; }
-.new-tab-label { margin: 0 0 0 10px; font-size: var(--t-meta); font-weight: var(--t-weight-semibold); color: var(--ink-2); }
-.new-tab-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.new-tab-row { width: 100%; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px;
-  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: var(--t-small); color: var(--ink); text-align: left;
+  gap: 20px; padding: 98px 16px 24px; }
+.new-tab-section { width: min(360px, 100%); display: flex; flex-direction: column; }
+.new-tab-label { margin: 0; padding: var(--sp-1-5) 10px var(--sp-1); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); color: var(--ink-3); }
+.new-tab-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.new-tab-row { width: 100%; display: flex; align-items: center; gap: 10px; height: var(--h-md); padding: 0 10px;
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); text-align: left;
   transition: background-color var(--dur-hover) var(--ease-out-strong); }
 .new-tab-row > svg { flex: none; color: var(--ink-2); }
 .new-tab-row:hover:not(:disabled) { background: var(--fill-2); }
-.new-tab-row-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.new-tab-row-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.new-tab-row > .new-tab-kbds { margin-left: auto; }
+.new-tab-kbds { display: inline-flex; gap: var(--sp-1); font-family: var(--font-ui); font-size: var(--t-body); line-height: var(--t-body-line); }
+.new-tab-kbd, .browser-suggest-end { font-family: var(--font-ui); display: inline-flex; align-items: center; justify-content: center; min-width: var(--h-xs); height: var(--h-xs); padding: 0 var(--sp-1-5);
+  font-size: var(--t-micro); line-height: var(--t-micro-line); font-weight: var(--t-weight-medium); letter-spacing: 0.01em; color: var(--ink-2); background: var(--fill-2); border-radius: var(--r-xs); }
+.browser-suggest-end { margin-left: auto; color: var(--ink-3); }
 /* A page that did not load (BrowserErrorPage), on the pane's ground like the new tab beside it, in the
    shape every browser has taught: a glyph, what happened, why, what to try, the code, and Reload. One
    left-aligned column at a reading measure, set a little above the middle of the pane — the address
