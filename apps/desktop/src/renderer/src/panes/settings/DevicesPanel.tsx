@@ -1,6 +1,7 @@
 import type { PairRequest, PairedPhone, PairingWindow } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ConfirmSheet } from "../../components/ConfirmSheet";
 import { Sheet } from "../../components/Sheet";
 import { Spinner } from "../../components/Spinner";
 import { useApp, useAppStore } from "../../state/store";
@@ -292,12 +293,8 @@ function RemovePhoneSheet({ phone, onClose }: { phone: PairedPhone; onClose: () 
     try { await removePhone(phone.phoneId); onClose(); } finally { setBusy(false); }
   });
   return (
-    <Sheet title={`Remove ${phone.name}?`} onClose={onClose} width={SHEET_WIDTH}
-      footer={<>
-        <button type="button" className="btn" onClick={onClose}>Keep it</button>
-        <button type="button" className="btn destructive" disabled={busy} onClick={remove}>Remove</button>
-      </>}>
-      <p className="device-consequence">It will no longer see or answer sessions on this Mac.</p>
-    </Sheet>
+    <ConfirmSheet title={`Remove ${phone.name}?`} width={SHEET_WIDTH}
+      body="It will no longer see or answer sessions on this Mac."
+      cancelLabel="Cancel" confirmLabel="Remove" confirmDisabled={busy} onCancel={onClose} onConfirm={remove} />
   );
 }

@@ -886,9 +886,11 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                   Started {delegationGroupSize(it.count)}
                   {agentsBeside ? <span className="delegation-viewing">Viewing</span> : <Icon name="chevronRight" size={14} className="delegation-disclosure" />}
                 </summary>
-                {it.rows.map((step) => (
-                  <ToolCard key={step.key} block={step.block} sessionStatus={sessionStatus} nested={withEnter(step.nested, isEntering)} />
-                ))}
+                <div className="tool-ledger">
+                  {it.rows.map((step) => (
+                    <ToolCard key={step.key} block={step.block} sessionStatus={sessionStatus} nested={withEnter(step.nested, isEntering)} />
+                  ))}
+                </div>
               </details>
             );
           }
