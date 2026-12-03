@@ -240,7 +240,7 @@ describe("ToolCard with a drawn payload", () => {
   it("an opened Edit shows the diff alone — its receipt is in Show raw, with the exact payloads", () => {
     render(<ToolCard sessionStatus="idle" block={tool("Edit", { file_path: "/a.ts", old_string: "a", new_string: "b" }, "The file /a.ts has been updated.")} />);
     open();
-    expect(q(".tool-diff-line")).toHaveLength(2);
+    expect(q(".fd-line")).toHaveLength(2);
     expect(q(".tool-well")).toHaveLength(0);
     expect(document.querySelector(".tool-body")).not.toHaveTextContent("has been updated");
     fireEvent.click(screen.getByRole("button", { name: "Show raw" }));
@@ -248,30 +248,35 @@ describe("ToolCard with a drawn payload", () => {
     expect(q(".tool-well")[1]).toHaveTextContent("The file /a.ts has been updated.");
   });
 
-  it("a command and what it printed are ONE body, and each copy takes its own raw string", async () => {
+  it("a command and what it printed are ONE panel, and each copy takes its own raw string", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(<ToolCard sessionStatus="idle" block={tool("Bash", { command: "ls -la" }, "total 8")} />);
     open();
-    expect(document.querySelector(".tool-command-input code")).toHaveTextContent("ls -la");
-    expect(document.querySelector(".tool-command-output .term-out")).toHaveTextContent("total 8");
+    const panels = q(".tool-panel");
+    expect(panels).toHaveLength(1);
+    expect(panels[0]).toHaveAttribute("data-tone", "terminal");
+    expect(panels[0]!.querySelector(".cmd-line code")).toHaveTextContent("ls -la");
+    expect(panels[0]!.querySelector(".term-out")).toHaveTextContent("total 8");
     fireEvent.click(screen.getByRole("button", { name: "Copy command" }));
     expect(writeText).toHaveBeenLastCalledWith("ls -la");
+    fireEvent.click(screen.getByRole("button", { name: "Copy output" }));
+    expect(writeText).toHaveBeenLastCalledWith("total 8");
     // The raw input is still a click away, and copy there is the payload as the tool was handed it.
     fireEvent.click(screen.getByRole("button", { name: "Show raw" }));
     fireEvent.click(screen.getByRole("button", { name: "Copy input" }));
     expect(writeText).toHaveBeenLastCalledWith(JSON.stringify({ command: "ls -la" }, null, 2));
   });
 
-  it("says an exit code in the command's foot only where the output stated one", () => {
+  it("says an exit code in the run panel's head only where the output stated one", () => {
     render(<ToolCard sessionStatus="idle" block={tool("exec_command", { command: "false" }, "nope\n[exit 1]")} />);
     open();
-    expect(document.querySelector(".tool-command-foot")).toHaveTextContent("Exit 1");
+    expect(document.querySelector(".tool-panel-exit")).toHaveTextContent("exit 1");
     expect(document.querySelector(".term-out")).toHaveTextContent(/^nope$/);
     cleanup();
     render(<ToolCard sessionStatus="idle" block={tool("Bash", { command: "true" }, "fine")} />);
     open();
-    expect(document.querySelector(".tool-command-foot")?.textContent ?? "").not.toContain("Exit");
+    expect(document.querySelector(".tool-panel-exit")).toBeNull();
   });
 
   it("an MCP call lists its arguments by key and draws a JSON result as JSON", () => {
@@ -307,13 +312,15 @@ describe("ToolCard with a drawn payload", () => {
     // An edit's diff names its file the same way.
     render(<ToolCwd.Provider value="/w/app"><ToolCard sessionStatus="idle" block={tool("Edit", { file_path: "/w/app/src/b.ts", old_string: "a", new_string: "b" }, "ok")} /></ToolCwd.Provider>);
     open();
-    expect(document.querySelector(".tool-command-input code")).toHaveTextContent(/^src\/b\.ts$/);
+    expect(document.querySelector(".fd-path")).toHaveTextContent(/^src\/b\.ts$/);
   });
 
-  it("names where a command ran in the input line's tooltip", () => {
+  it("names where a command ran by the last two folders, with the whole path in the tooltip", () => {
     render(<ToolCard sessionStatus="idle" block={tool("Bash", { command: "ls", cwd: "/Users/me/work/realm/apps/desktop" }, "x")} />);
     open();
-    expect(document.querySelector(".tool-command-input")).toHaveAttribute("title", "/Users/me/work/realm/apps/desktop");
+    const cwd = document.querySelector(".tool-panel-cwd")!;
+    expect(cwd).toHaveTextContent(/^in …\/apps\/desktop$/);
+    expect(cwd).toHaveAttribute("title", "/Users/me/work/realm/apps/desktop");
   });
 
   it("a tool Realm has no panel for keeps both wells, named Arguments and Result", () => {

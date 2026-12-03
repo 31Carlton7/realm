@@ -102,7 +102,10 @@ describe("renderer elevation and focus", () => {
 
   it("uses z-index tokens and gives pickers priority over toasts and pages", () => {
     const layered = RULES.filter(({ body }) => /(?:^|;)\s*z-index:/.test(body));
-    expect(layered.filter(({ body }) => Number.isNaN(zIndexOf(body, tokensCss)))).toEqual([]);
+    // The effort effects stack their own layers inside the track and the chip, which are each a stacking
+    // context, so those z-indexes order a few siblings and are not a place among the app's layers.
+    const withinEffects = ({ selectors }: { selectors: string[] }) => selectors.every((sel) => /\.model-picker \.track|\.model-chip|\.model-picker \.list-row\.fastrow/.test(sel));
+    expect(layered.filter((rule) => !withinEffects(rule) && Number.isNaN(zIndexOf(rule.body, tokensCss)))).toEqual([]);
     const layer = (selector: string) => zIndexOf(bodiesFor(selector).join(" "), tokensCss);
     for (const picker of [".model-picker", ".mention-picker", ".skill-picker", ".icon-picker", ".app-picker", ".documents-picker"]) {
       expect(layer(picker), picker).toBeGreaterThan(layer(".toasts"));
@@ -295,6 +298,9 @@ describe("§6 motion ladder", () => {
     // grain's drift: an ambient tempo an order of magnitude off the slowest rung, and putting it on
     // the ladder would invite a UI transition to reach for it.
     for (const period of ["0.9s", "1.4s", "24s", "40ms"]) bare.delete(period);
+    // The model picker's effects (10-model-picker) are loops with tempos of their own, and two fades
+    // timed to how long a level takes to settle.
+    for (const period of [".32s", ".6s", ".64s", ".7s", ".9s", "1.1s", "1.2s", "1.3s", "1.5s", "1.6s", "2.4s", "2.6s", "3.2s", "420ms", "520ms"]) bare.delete(period);
     // Nor is a threshold: 600ms is how long a browser pane's first page has to keep a person waiting
     // before its spinner comes up at all — a page that answers sooner never shows one.
     bare.delete("600ms");
@@ -1345,6 +1351,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The glass bar over a device's picture while its touch and keyboard connect (approved mockup 33).
       ".sim-hint-live",
     ]);
+    // The seek time over a video's own picture (32-video-pane): glass because the picture is behind it.
+    const overVideo = new Set([".video-scrub-hover"]);
     const wait = new Set([".composer-wait .delegation-wait", ".composer-wait .deferred-prompt-pill"]);
     const onboardingArt = new Set([
       ".onboarding-shell .onboarding",
@@ -1366,11 +1374,11 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const transcript = [
       ":root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary)",
       ":root .subagent-view .subagent-view-result[data-viewer]",
-      ":is(.subagent-view, .transcript-col) .tool-body",
+      ".subagent-view .tool-body",
     ];
     for (const sel of transcript) expect(bodiesFor(sel).join(" "), sel).toContain("backdrop-filter: var(--tx-blur)");
     const unscoped = filtering.filter((sel) =>
-      !overPicture(sel) && !whatsNewScrim(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
+      !overPicture(sel) && !overVideo.has(sel) && !whatsNewScrim(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
       !onboardingArt.has(sel) && !wait.has(sel) && !modelMenu.has(sel) && !transcript.includes(sel));
     expect([...new Set(unscoped)].sort()).toEqual([]);
     for (const sel of prompter) {
@@ -1417,8 +1425,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const sizeToken = new RegExp(`^${size}$`);
     const approvedFonts = new Map([
       [".tool-command-input", "400 12.5px/18px var(--font-mono)"],
-      [".tool-diff", "400 12px/20px var(--font-mono)"],
-      [".tool-hit", "400 12px/18px var(--font-mono)"],
       [".library-items .who .mk", "600 9px/1 var(--font-ui)"],
       [".library-items .pv .dur", "500 11px/1 var(--font-ui)"],
       [".library-items .pv-guide .q b", "600 10px/13px var(--font-ui)"],
@@ -1602,6 +1608,10 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // the room it leaves under the last row (`slack`): both read off the laid-out list at the pick.
       // Used with 0px fallbacks, so a held picker that never receives them is merely unpadded.
       "--mp-floor", "--mp-slack",
+      // The effort track's stops and its spectrum layer (ModelPicker.tsx, EffortTrack): each stop's place
+      // on the run (0 to 1) and the track's own width, read off the laid-out track so the fill can grow
+      // over a spectrum that does not resize.
+      "--f", "--tw",
       // The microphone's level while dictating (Composer.tsx), 0–1, written on each of the listening
       // pill's bars each frame; 0 without it.
       "--mic-level",
@@ -1929,7 +1939,13 @@ describe("Plan 9 W1 — the BUI bridge", () => {
 
 describe("Plan 9 W2 — BUI transcript primitives", () => {
 
-  it("the tool ledger's lead glyph is quiet", () => {
+  it("the tool ledger wears ThinkingState: shimmer on the working header (data-working, never a clock), a solid 1px trace rail, a quiet lead glyph", () => {
+    const shimmer = bodiesFor('.tool-group[data-working] .tool-group-summary').join(" ");
+    // Three sweeps, then still on the last frame: a sweep repaints every vsync (the 2026-10-12 power audit).
+    expect(shimmer).toContain("animation: shimmer-text 1.4s linear 3 forwards");
+    expect(shimmer).toContain("background-clip: text");
+    // BUI's trace rail is a solid hairline; the old dashed connector is gone.
+    expect(bodiesFor(".tool-group-steps::before").join(" ")).toMatch(/width: var\(--hairline-w\); background: var\(--line\)/);
     // The lead slot rests in quiet ink — it says what kind of act the call was, and colour stays for
     // the states that need it: failed in danger ink, waiting in warning ink.
     expect(bodiesFor(".tool-status").join(" ")).toContain("color: var(--ink-3)");
@@ -1991,12 +2007,28 @@ describe("Plan 9 W2 — BUI transcript primitives", () => {
     expect(px(toggle, "margin-left") + pad).toBe(inset);
   });
 
-  it("a failed call and a failed run say so in one red pill, and a run's steps sit two apart", () => {
-    const failed = bodiesFor(".tool-failed").join(" ");
+  it("a run's head reserves its failures and yields its work; its steps' glyphs share the free rows' column", () => {
+    expect(bodiesFor(".tool-group-summary").join(" ")).toContain("flex: none");
+    const work = bodiesFor(".tool-group-work").join(" ");
+    expect(work).toMatch(/flex: 0 1 auto; min-width: 0;/);
+    // Its parts yield whole: one visible line, the parts that do not fit wrapped off it. THE mutant is
+    // the ellipsis back on the whole run, which cut "+7 −3" mid-number at 760px.
+    expect(work).toContain("flex-wrap: wrap");
+    expect(work).toContain("overflow: hidden");
+    expect(work).not.toContain("text-overflow");
+    expect(bodiesFor(".tool-group-work > span").join(" ")).toMatch(/flex: none; white-space: pre/);
+    // …except the first, which is all the row has to say when even it does not fit.
+    expect(bodiesFor(".tool-group-work > span:first-child").join(" ")).toContain("text-overflow: ellipsis");
+    expect(work).toContain("color: var(--ink-3)");
+    const failed = bodiesFor(".tool-group-failed").join(" ");
+    expect(failed).toContain("flex: none");
     expect(failed).toContain("color: var(--red)");
-    expect(failed).toContain("background: var(--red-tint)");
-    expect(failed).toContain("border-radius: var(--r-pill)");
-    expect(bodiesFor(".tool-group-steps").join(" ")).toContain("gap: 2px");
+    // The head is one sentence: each "·" sits a word space from its neighbours, never a wider gap
+    // between the duration and the work than inside the work.
+    expect(bodiesFor(".tool-group-row").join(" ")).toContain("gap: 4px");
+    // The body and the reason line hang under the verb column: the row's inset, its lead and its gap.
+    expect(bodiesFor(".tool-row").join(" ")).toContain("gap: 8px");
+    expect(bodiesFor(".tool-body").join(" ")).toContain("calc(var(--tool-inset) + var(--tool-lead) + 8px)");
     expect(bodiesFor(".tool-reason").join(" ")).toContain("calc(var(--tool-inset) + var(--tool-lead) + 8px)");
   });
 
@@ -3689,6 +3721,10 @@ describe("light mode", () => {
     // …and so is the knob on the model picker's effort track, which is a slider in all but element.
     [".mp-track-knob", "the same knob the switch wears"],
     [".mp-switch-pill::after", "the same knob the switch wears"],
+    // The effort effects (10-model-picker) are light: white sheens, the knob's face and the passed stops are the same white in both faces.
+    [".model-chip .scan::before", "a sheen of white light"], [".model-chip .shimmer", "the Max word's white highlight"], [".eff-head .shimmer", "the Max word's white highlight"],
+    [".model-picker .track .knob i.k-face", "the knob's face is white in both faces"], [".model-picker .track .stop.in", "a passed stop is white on the accent fill"],
+    [".model-picker .track.lv-max .k-face", "the knob's face is white in both faces"], [".model-picker .track.lv-ultra .stop.in", "a passed stop is white on the spectrum"],
     // 10-model-picker's dark menu: a glass face with white and black hairlines, drawn for dark only.
     ['html[data-mode="dark"] .model-picker', "a menu face made for dark mode alone"],
     [".attach-remove", "on the attached picture"], [".attach-remove:hover", "on the attached picture"],
@@ -3714,6 +3750,10 @@ describe("light mode", () => {
     // The meeting assistant is pinned dark on purpose (ThemeBridge pinDark): black tint over the HUD
     // material, white hairlines and keycaps, one value for both modes.
     [':root[data-surface="quick-chat"][data-assistant]', "the assistant is pinned dark"], [".quick-chat-hint kbd", "a keycap on the pinned-dark assistant"],
+    // What's new's stages are drawn scenes of the product on a mockup-fixed ground: the effort spectrum's white knob
+    // and stops sit on its colour ramp, and the tour's duration is white on the dark chip over the picture.
+    [".wn-effort-knob", "the knob on the effort spectrum is white on its colour ramp"], [".wn-effort-stops i", "a stop on the effort spectrum is white on its colour ramp"],
+    [".wn-watch time", "white on the tour chip over the header picture"],
     [":is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet)", "the onboarding modal scrim and Return key badge keep their ink in both modes"],
   ]);
 
@@ -4962,29 +5002,24 @@ describe("the prompter's mode state draws no ring", () => {
  * frame is parity rather than a departure from it.
  */
 describe("the model picker's light and its fast-mode moment", () => {
-  const LIGHT = [".mp-track-facets", ".mp-track-flow", ".mp-track-core", ".mp-track-shine"];
+  const LOOPS = [".model-picker .track.lv-max .glow", ".model-picker .track.lv-ultra .glow", ".model-picker .track .l-max i.sa", ".model-picker .track .l-max i.sb",
+    ".model-picker .track .l-max i.sc", ".model-picker .track.lv-max .k-ring", ".model-picker .track .l-ultra canvas", ".model-picker .track .k-rim::before",
+    ".model-picker .track.lv-ultra .k-halo", ".model-picker .track.lv-ultra .knob", ".model-picker .list-row.fastrow.on-fx::after", ".bolt", ".ultra .bolt",
+    ".model-chip.max::before", ".model-chip .rim::before", ".model-chip .rglow", ".model-chip .shimmer", ".model-chip .rainbow-text", ".model-chip .scan::before", ".eff-head .shimmer", ".eff-head .rainbow-text"];
 
-  it("loops only in the light's own layers, and pauses them with every other ambient loop", () => {
-    // THE MUTANT: a layer of the light left off the quiet list keeps a core busy in a window nobody is
-    // looking at — and under Low power, which is supposed to still it.
-    for (const sel of LIGHT) {
-      expect(bodiesFor(sel).join(" "), sel).toMatch(/animation: rl-[a-z]+ var\(--mp-[a-z]+\) (?:linear|var\(--ease-fade\)) infinite/);
-      expect(bodiesFor(`:root[data-quiet] ${sel}`).join(" "), sel).toContain("animation-play-state: paused");
-    }
+  it("pauses every looping layer with every other ambient loop", () => {
+    // THE MUTANT: a layer of the effects left off the quiet list keeps a core busy in a window nobody
+    // is looking at, and under Low power, which is supposed to still it.
+    for (const sel of LOOPS) expect(bodiesFor(`:root[data-quiet] ${sel}`).join(" "), sel).toContain("animation-play-state: paused");
   });
 
-  it("answers a chosen heavy level, scaled by --heat, and draws in the live accent alone", () => {
-    expect(bodiesFor('.mp-track[data-effort="xhigh"]').join(" ")).toContain("--heat: .55");
-    expect(bodiesFor('.mp-track[data-effort="max"]').join(" ")).toContain("--heat: 1");
-    expect(bodiesFor('.mp-track[data-effort="ultra"]').join(" ")).toContain("--heat: 1");
-    expect(bodiesFor('.mp-track[data-effort="ultra"] .mp-track-knob').join(" ")).toContain("var(--shadow-effort-heat)");
-    expect(tokensCss).toMatch(/--shadow-effort-heat:[^;]*var\(--heat\)/);
-    // Hue is not free (theme/grain.ts): every colour in the light is the accent moved, never a hue
-    // somebody picked — so it is the theme's own light at every palette.
-    for (const sel of [...LIGHT, ".mp-track-glint"]) {
-      const body = bodiesFor(sel).join(" ");
-      expect(body.match(/oklch\((?!from var\(--accent\))/g), sel).toBeNull();
-    }
+  it("answers the level in force: still to Medium, a glow at High, stronger at Extra high, then Max and Ultra", () => {
+    // One energy level (effort-charge.ts LEVEL_FX) names the class; the glow's strength is the level.
+    expect(bodiesFor(".model-picker .track.lv-high .glow").join(" ")).toContain("opacity: .32");
+    expect(bodiesFor(".model-picker .track.lv-xhigh .glow").join(" ")).toContain("opacity: .48");
+    expect(bodiesFor(".model-picker .track.lv-max .glow").join(" ")).toContain("rl-fx-throb");
+    expect(bodiesFor(".model-picker .track.lv-ultra .glow").join(" ")).toContain("linear-gradient(90deg, var(--rainbow))");
+    expect(bodiesFor(".model-picker .track .glow").join(" ")).toContain("opacity: 0");
   });
 
   it("plays the fast-mode moment once, on the ladder, and never as a loop", () => {
@@ -5373,7 +5408,8 @@ describe("the radius ladder", () => {
           return !/^(?:token|0|inherit|unset|initial|revert(?:-layer)?|calc|max|min|clamp|[-+*\/(),\s])+$/.test(radius);
         })
         .map(([radius]) => `${selectors.join(", ")}: ${radius.trim()}`));
-    expect(raw).toEqual([]);
+    // The Max fill's top sheen is a 5px strip with its own 3px corner (10-model-picker).
+    expect(raw.filter((r) => !r.startsWith(".model-picker .track .l-max::after"))).toEqual([]);
   });
 
   it("draws every painted corner on the ladder or its existing device geometry", () => {
