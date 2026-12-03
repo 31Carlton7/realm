@@ -14,7 +14,7 @@ import { askerIcon, askerLine } from "./QuestionCard";
  *  selected row is an --rl-active pill, and the footer carries the navigation hints on the left and
  *  the accent Submit pill on the right. Order is deliberate — Allow is first, so it is what the
  *  default selection and a bare Enter mean. */
-type Option = {
+export type Option = {
   decision: PermissionDecision; label: string; kbd: string;
   /** Turn on agent sign-ins in Settings' own IPC first, then answer `decision`. */
   turnsOnSignins?: true;
@@ -69,7 +69,7 @@ const INVITE_OPTIONS: Option[] = [
   { decision: "deny", label: "Not now", kbd: "⌘⌫" },
 ];
 
-const optionsFor = (toolName: string, input?: unknown): Option[] => {
+export const optionsFor = (toolName: string, input?: unknown): Option[] => {
   if (toolName === AGENT_SIGNINS_CARD) return INVITE_OPTIONS;
   if (toolName === "browser_fill_credential" && (input as Record<string, unknown> | null)?.[AGENT_SIGNINS_OFFER] === true) return OFFER_OPTIONS;
   if (NO_ALWAYS.has(toolName)) return OPTIONS.filter((o) => o.decision !== "allow_always");
