@@ -129,11 +129,14 @@ ${original}
   const init = (await call("sessions.events", { id: session.id })).find(({ event }) => event.type === "init").event.payload;
   assert.match(init.providerSessionId, /^fake-/);
   assert.deepEqual(running.map((run) => [run.sessionId, run.model, run.targetFile]), [[session.id, init.model, "index.html"]]);
+  await until(() => page.eval(`document.querySelector(".dm-working")?.textContent.includes("Editing index.html") && document.querySelector(".dm-running-c")?.textContent === "1"`), 10_000, "applying state and running card");
   await screenshot(page, "01-running");
   await call("sessions.respondPermission", { id: session.id, requestId: request.event.payload.requestId, decision: "allow" });
   const versions = () => call("browsers.designVersions", { sessionId: session.id });
   await until(async () => (await versions())[0]?.applied, 20_000, "applied version");
   assert.match(readFileSync(fixture, "utf8"), /border-radius:40px/);
+  await until(() => page.eval(`[...document.querySelectorAll(".dm-v-pill")].some((p) => p.textContent === "v2" && p.hasAttribute("data-on")) && !document.querySelector(".dm-running")`), 10_000, "v2 current, running card gone");
+  await until(() => page.eval(`document.body.textContent.includes("Applied design edit")`), 10_000, "transcript line");
   await page.eval("document.querySelector('button[aria-label=Reload]').click()");
   await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "40px"'), 15_000, "applied radius");
 
