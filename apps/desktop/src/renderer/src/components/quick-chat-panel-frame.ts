@@ -59,7 +59,7 @@ function panelShapesHeight(root: HTMLElement): number {
   return Math.min(PANEL_MAX_HEIGHT, height);
 }
 
-type PanelShape = { x: number; y: number; width: number; height: number; radius: number; squircle?: boolean; alpha?: number };
+type PanelShape = { x: number; y: number; width: number; height: number; radius: number; squircle?: boolean; smooth?: boolean; alpha?: number };
 
 /**
  * Where the panel's shapes are, as the material should be cut. `reveal` is the way in or out, 0 to 1:
@@ -77,6 +77,8 @@ export function panelShapes(root: ParentNode, reveal = 1, leaving = false): Pane
     shapes.push({
       x: assistantUp() ? rect.x + (rect.width - shown) / 2 : rect.x + rect.width - shown, y: rect.y, width: shown, height: rect.height,
       radius: outline === "card" ? CARD_RADIUS : rect.height / 2, squircle: outline === "card",
+      // The assistant's card is painted with the smooth curve, so its material is cut to that one.
+      smooth: outline === "card" && assistantUp(),
       alpha: (leaving ? reveal : 0.4 + 0.6 * reveal) * (assistantUp() ? ASSISTANT_MATERIAL_ALPHA : 1),
     });
   }
