@@ -34,9 +34,9 @@ const assistant = (text: string, streaming = false): Block => ({ kind: "assistan
 const tool = (id: string): Block => ({ kind: "tool", toolUseId: id, name: "Bash", input: { command: "ls" }, result: null, ts: 0 });
 const perm = (requestId: string): PendingPermission => ({ requestId, toolName: "Bash", input: { command: "ls" }, title: "Run ls?" });
 
-/** Every direct child of the transcript column, as `class → is it animating in?`. */
+/** Every direct child of the transcript column, looking through a ledger of tool rows to the rows in it, as `class → is it animating in?`. */
 const rows = (): [string, boolean][] =>
-  [...document.querySelectorAll<HTMLElement>(".transcript-col > *")].map((el) => [el.className, el.hasAttribute("data-enter")]);
+  [...document.querySelectorAll<HTMLElement>(".transcript-col > :not(.tool-ledger), .transcript-col > .tool-ledger > *")].map((el) => [el.className, el.hasAttribute("data-enter")]);
 const entering = (): string[] => rows().filter(([, e]) => e).map(([c]) => c);
 
 const view = (t: TranscriptModel, status: "idle" | "running" | "waiting_permission" = "idle") =>
