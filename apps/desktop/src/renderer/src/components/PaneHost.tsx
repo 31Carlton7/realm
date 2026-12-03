@@ -13,6 +13,9 @@ import { useChord } from "./sidebar/use-sidebar-model";
 import { isRealmPaneDrag, REALM_ITEM_TYPE, REALM_NEW_SESSION_TYPE } from "./drag-types";
 import { nextWarmPanes, type WarmPanes } from "./warm-panes";
 
+/** The longest the session's content is held after it is shown again: the width transition's own length, with room to spare. */
+const SESSION_BACK_MS = 700;
+
 export type PaneHostProps = {
   layout: Layout; items: Item[]; focusedLeafId: string | null;
   /** The view's FOCUSED pane (⌘⇧F). When set — and still present in `layout` — that pane fills the
@@ -264,16 +267,34 @@ export function PaneHost(p: PaneHostProps) {
   // the column narrows over a picture that does not reflow.
   const mainBox = useRef<HTMLDivElement>(null);
   const mainWidth = useRef(0);
-  useLayoutEffect(() => { if (!sessionAway && mainBox.current) mainWidth.current = mainBox.current.offsetWidth; });
+  // Coming back, the content holds that width as it does going out, until the column has finished
+  // widening (`sessionBack`, the panel's width transition ending), so it slides in rather than reflowing.
+  const [sessionBack, setSessionBack] = useState(false);
+  const wasAway = useRef(false);
+  useLayoutEffect(() => {
+    if (wasAway.current && !sessionAway) setSessionBack(true);
+    wasAway.current = sessionAway;
+  }, [sessionAway]);
+  useEffect(() => {
+    if (!sessionBack) return;
+    // The transition's end is the usual cue; with motion reduced there is none, so a timer backs it up.
+    const timer = setTimeout(() => setSessionBack(false), SESSION_BACK_MS);
+    return () => clearTimeout(timer);
+  }, [sessionBack]);
+  const sessionHeld = sessionAway || sessionBack;
+  useLayoutEffect(() => {
+    // Not on the render that brings the column back: its box has no width yet, and the hold needs the old one.
+    if (!sessionHeld && mainBox.current && mainBox.current.offsetWidth > 0) mainWidth.current = mainBox.current.offsetWidth;
+  });
   const panelStyle = place.kind === "beside" && !sessionAway
     ? (place.width > 0 ? { width: place.width } : { width: `${clampPanelShare(p.panelShare) * 100}%` })
     : undefined;
   return (
     <OwnerCueContext.Provider value={cue}>
-      <div className="panehost" ref={host} data-zoomed={zoomed ? true : undefined} data-panel={panel ? place.kind : undefined} data-session-away={sessionAway || undefined} inert={p.covered || undefined}>
+      <div className="panehost" ref={host} data-zoomed={zoomed ? true : undefined} data-panel={panel ? place.kind : undefined} data-session-away={sessionAway || undefined} data-session-back={sessionBack || undefined} inert={p.covered || undefined}>
         {shownMain && (
           <div key="main" ref={mainBox} className="view-main" inert={sessionAway || undefined}
-            style={sessionAway && mainWidth.current > 0 ? { "--session-w": `${mainWidth.current}px` } as CSSProperties : undefined}>
+            style={sessionHeld && mainWidth.current > 0 ? { "--session-w": `${mainWidth.current}px` } as CSSProperties : undefined}>
             {renderNode(shownMain)}
           </div>
         )}
@@ -282,7 +303,8 @@ export function PaneHost(p: PaneHostProps) {
         )}
         {panel && (
           <div key="panel" id="side-panel" ref={column} className="view-panel" data-full={place.kind === "full" || undefined}
-            hidden={!panelDrawn || undefined} style={panelStyle}>
+            hidden={!panelDrawn || undefined} style={panelStyle}
+            onTransitionEnd={(e) => { if (e.target === e.currentTarget && e.propertyName === "width") setSessionBack(false); }}>
             {renderNode(panel)}
             {sessionAway && p.sessionPill}
           </div>

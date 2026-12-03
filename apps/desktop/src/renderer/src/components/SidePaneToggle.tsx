@@ -46,7 +46,7 @@ export function SidePaneToggle() {
       {/* The session's own toggle, left of the panel's: with the panel out, hide the session and the
           panel takes the width. Offered only where there is a panel for it to give the width to. */}
       {place !== "none" && (
-        <button type="button" className="icon-btn" data-on={sessionAway || undefined} aria-label={sessionAway ? "Show session" : "Hide session"}
+        <button type="button" className="icon-btn session-toggle" data-on data-tip-skin="float" data-tip-end aria-label={sessionAway ? "Show session" : "Hide session"}
           title={sessionAway ? "Show the session" : "Hide the session"} onClick={() => run(() => toggleSessionPane())}>
           <Icon name="splitRight" size={16} />
         </button>

@@ -86,6 +86,8 @@ describe("the side panel's toggle at the window's top right", () => {
     expect(session()).toHaveAttribute("data-on");
     fireEvent.click(screen.getByRole("button", { name: "Show" }));
     await waitFor(() => expect(store.getState().sessionHidden).toBe(false));
+    // THE MUTANT: a reveal that lets go of the held width at once — the session reflows as it slides in.
+    expect(document.querySelector(".panehost")).toHaveAttribute("data-session-back");
     fireEvent.click(session());
     await waitFor(() => expect(store.getState().sessionHidden).toBe(true));
     fireEvent.click(toggle()!);
