@@ -256,11 +256,10 @@ describe("the lead's own harness sub-agents", () => {
     const log = [...background("a1", "Teams rule engine", NOW - 90_000), ...replies];
     const longLead = { children: [], idle: true, log, transcripts: { se1: replies }, heldFrom: 4, status: { se1: "idle" as const } };
 
-    it("are listed and in the switch, read without reading the lead's earlier turns", async () => {
+    it("are listed, read without reading the lead's earlier turns", async () => {
       const { api } = await mount(longLead);
       // Mutant: list from the held tail alone — the agent the lead started first is missing from its tab.
       expect(await card(/^Teams rule engine, inside/)).toBeInTheDocument();
-      expect(screen.getByRole("tab", { name: "Teams rule engine, Working" })).toBeInTheDocument();
       expect(api.calls).toContain("sessionHarnessAgents:se1:4");
       // Mutant: read the whole log back instead — what a long lead's tab must not cost.
       expect(api.calls.filter((c) => c.startsWith("sessionEventsBefore:se1:4"))).toEqual([]);
@@ -483,27 +482,25 @@ describe("the orchestrator", () => {
 
   it("Stop interrupts the child, and is not offered once it has ended", async () => {
     // THE MUTANT: offer Stop on a settled child — a button whose only effect is nothing.
-    const { api } = await mount();
+    const { api, store } = await mount();
     fireEvent.click(await card(/^Write the tests\./));
     fireEvent.click(await screen.findByRole("button", { name: "Stop Write the tests" }));
     await waitFor(() => expect(api.calls).toContain("interrupt:se2"));
-    fireEvent.click(screen.getByRole("button", { name: "Show all, 1 ended" }));
-    fireEvent.click(screen.getByRole("tab", { name: /^Write the migration/ }));
+    await store.getState().openAgentsTab("se1", { childId: "se3" });
     await screen.findByRole("region", { name: "Sub-agent: Write the migration" });
     expect(screen.queryByRole("button", { name: "Stop Write the migration" })).toBeNull();
   });
 
   it("a message goes to the child; the field warns that the lead may not see it only once the run has ended", async () => {
     // THE MUTANTS: send to the lead; say the warning always, or never.
-    const { api } = await mount();
+    const { api, store } = await mount();
     fireEvent.click(await card(/^Write the tests\./));
     const field = await screen.findByRole("textbox", { name: "Message Write the tests" });
     expect(field.getAttribute("title")).toBe("Goes to this agent only.");
     fireEvent.change(field, { target: { value: "Use the existing toggle." } });
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() => expect(api.sent).toContainEqual(expect.objectContaining({ id: "se2", text: "Use the existing toggle." })));
-    fireEvent.click(screen.getByRole("button", { name: "Show all, 1 ended" }));
-    fireEvent.click(screen.getByRole("tab", { name: /^Write the migration/ }));
+    await store.getState().openAgentsTab("se1", { childId: "se3" });
     expect((await screen.findByRole("textbox", { name: "Message Write the migration" })).getAttribute("title"))
       .toBe("Goes to this agent only. If its run was already collected, Parent will not see the reply.");
   });
@@ -620,19 +617,6 @@ describe("a lead with more sub-agents than a page", () => {
       await waitFor(() => expect(scrolled).toEqual(["p01"]));
       expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Task 01\./ }));
     } finally { Element.prototype.scrollIntoView = into; }
-  });
-
-  it("counts the ones not held yet in the strip's Show all, and that press reads every older page", async () => {
-    const { api, store } = await mount({ children: MANY, idle: true, transcripts: { se1: [] } });
-    await card(/^Task 25\./);
-    store.getState().showSubagent("se1", "p25");
-    const strip = await screen.findByRole("tablist", { name: "Sub-agents" });
-    // 19 held and folded, and 5 no page holds yet. Mutant: count only the held, "Show all 19".
-    const all = within(strip).getByRole("button", { name: "Show all, 24 ended" });
-    fireEvent.click(all);
-    await waitFor(() => expect(within(strip).getByRole("tab", { name: "Task 01, Done" })).toBeInTheDocument());
-    expect(within(strip).getAllByRole("tab")).toHaveLength(26);
-    expect(api.calls).toContain("listDelegatedChildren:se1:before:p06");
   });
 
   it("pages a lead it holds only as a list row, and the composer still waits for the whole row", async () => {

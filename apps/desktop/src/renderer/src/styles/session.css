@@ -894,16 +894,6 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 /* The siblings, one click apart. A row of tabs that scrolls sideways and dissolves where it has more;
    no bar under it, which would be the tallest thing in the row. The chosen one is lit by fill, as a
    segment is, and its mark keeps the state's shape, so the strip reads without colour. */
-.subagent-switch { flex: none; display: flex; gap: 2px; min-width: 0; padding: 10px 12px 0; overflow-x: auto; scrollbar-width: none; --fade-h: 24px; --fade-top-h: 24px; }
-.subagent-switch-tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; max-width: 200px; height: 20px; padding: 0 7px; border: none;
-  border-radius: var(--r-pill); background: var(--fill-2); color: var(--ink-2);
-  font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-ui); transition: background-color var(--dur-hover) var(--ease-out); }
-.subagent-switch-tab:hover { background: var(--fill-2); color: var(--ink); transition: none; }
-.subagent-switch-tab[aria-selected="true"] { background: var(--accent-tint); color: var(--accent-ink); transition: none; }
-.subagent-switch-tab:focus-visible { outline: none; box-shadow: var(--ring-focus); }
-.subagent-switch-tab > svg, .subagent-switch-mark { flex: none; display: inline-flex; color: var(--ink-3); }
-.subagent-switch-tab[data-state="failed"] .subagent-switch-mark, .subagent-switch-tab[data-state="timeout"] .subagent-switch-mark { color: var(--red); }
-.subagent-switch-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .subagent-view { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; background: var(--canvas); }
 .subagent-view-head { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 10px; flex: none;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); box-shadow: var(--subagent-head-edge); }

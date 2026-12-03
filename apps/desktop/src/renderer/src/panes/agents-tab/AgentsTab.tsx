@@ -16,7 +16,7 @@ import { useElapsed } from "../session/use-elapsed";
 import { canSend, delegationBrief, type BriefPick } from "./brief";
 import { ModelChooser, OWN } from "./ModelChooser";
 import { SubagentModelMark, SubagentStatusPill } from "./StateMark";
-import { SubagentSwitch, SubagentViewer, useSubagent, useUnheldSubagents, whereLabel, type ShownSubagent } from "./SubagentViewer";
+import { SubagentViewer, useSubagent, useUnheldSubagents, whereLabel, type ShownSubagent } from "./SubagentViewer";
 import { STATE_LABEL, childTitle, isLive, orchestratorOrder, reportSummary, rollup, sessionModelLabel, spentMs, subagentElapsed, subagentState, type SubagentState } from "./subagent-state";
 
 /** How many models the composer offers as one-click chips before the rest are a chooser away. */
@@ -118,7 +118,6 @@ export function AgentsTab({ item, visible }: PaneProps) {
             onDismiss={prefill && agents.length > 0 ? () => setPrefill(null) : undefined} />}
         </>
       )}
-      {agents.length > 0 && <SubagentSwitch leadId={leadId} agents={agents} shown={shown === null ? null : shownId} />}
     </div>
   );
 }

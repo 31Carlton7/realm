@@ -7,7 +7,6 @@ import { useApp } from "../../state/store";
 import { harnessState, labelOf, useOpenChild } from "../session/DelegatedRuns";
 import { Markdown } from "../session/Markdown";
 import { PendingRequest } from "../session/PendingRequest";
-import type { SessionSubagent } from "../session/session-subagents";
 import { SubagentToolLedger, ToolCard } from "../session/ToolCard";
 import { Transcript } from "../session/Transcript";
 import { findToolNode, flattenRun, formatDuration, summarizeToolRun, withEnter, type ToolBlock, type ToolNode } from "../session/tool-group";
@@ -15,8 +14,8 @@ import { emptyTranscript, waitingToolIds, type Block, type UserBlock } from "../
 import { useElapsed } from "../session/use-elapsed";
 import { ReportFold } from "./ReportFold";
 import { SubagentBrief } from "./SubagentBrief";
-import { StateMark, SubagentModelMark, SubagentStatusPill } from "./StateMark";
-import { STATE_LABEL, childTitle, isLive, orchestratorOrder, sessionModelLabel, subagentElapsed, subagentState, type SubagentState } from "./subagent-state";
+import { SubagentModelMark, SubagentStatusPill } from "./StateMark";
+import { childTitle, isLive, sessionModelLabel, subagentElapsed, subagentState, type SubagentState } from "./subagent-state";
 
 /**
  * One sub-agent, opened in its lead's Agents tab: what it is, where it stands, what it is doing and
@@ -132,79 +131,6 @@ export function useAskedFor(goal: string | null, blocks: readonly Block[] | unde
     ? { text: first.text, node: <AskedFor text={want} files={files} env={env ? { path: env.path, branch: env.branch } : null}
       from={kind && model ? { kind, model, title } : undefined} /> }
     : null), [want, first, files, env, kind, model, title]);
-}
-
-/**
- * The lead's sub-agents as a strip of tabs over the viewer, "All" first: one click between siblings,
- * each wearing its state's mark, and ←/→ along them as a tab strip takes them. The strip is the data
- * of unbounded length here, so it scrolls sideways and dissolves where it has more.
- *
- * The tabs stand in the cards' order: what waits on you, then what is working, then what has ended
- * (the owner, 11-17). That order is a function of each one's state and when it started, so it moves
- * only when a state does, never because another line streamed in. The ended ones fold behind one
- * "Show all" at the strip's end that opens them in place, except the one being looked at, which stays
- * where it is when it finishes rather than vanishing from under the reader.
- *
- * A tab chosen by key takes the keyboard with it; one chosen by Escape from the viewer gets it back,
- * since the viewer it was in has gone.
- */
-export function SubagentSwitch({ leadId, agents, shown }: { leadId: string; agents: readonly SessionSubagent[]; shown: string | null }) {
-  const showSubagent = useApp((s) => s.showSubagent);
-  const loadEveryOlderSubagent = useApp((s) => s.loadEveryOlderSubagent);
-  const run = useApp((s) => s.run);
-  // The ones no page holds yet have ended: a running one is read alone.
-  const unheld = useUnheldSubagents(leadId) ?? 0;
-  const strip = useRef<HTMLDivElement>(null);
-  const [unfolded, setUnfolded] = useState(false);
-  useDissolve(strip, "x");
-  const { tabs, folded, ended } = useMemo(() => {
-    const ordered = orchestratorOrder(agents, (a) => a.state);
-    const ended = ordered.filter((a) => !isLive(a.state)).length + unheld;
-    const tabs = unfolded ? ordered : ordered.filter((a) => isLive(a.state) || a.id === shown);
-    return { tabs, folded: ordered.length - tabs.length + unheld, ended };
-  }, [agents, shown, unfolded, unheld]);
-  const toggle = () => {
-    if (!unfolded && unheld > 0) run(() => loadEveryOlderSubagent(leadId));
-    setUnfolded((v) => !v);
-  };
-  const ids = useMemo(() => [null, ...tabs.map((a) => a.id)], [tabs]);
-  const at = ids.indexOf(shown);
-  useEffect(() => {
-    const tab = strip.current?.querySelector<HTMLElement>('[aria-selected="true"]');
-    tab?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    const active = document.activeElement;
-    if (tab && (active === document.body || active === null || strip.current?.contains(active))) tab.focus();
-  }, [at]);
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!(e.target instanceof HTMLElement) || e.target.getAttribute("role") !== "tab") return;
-    const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? ids.length - 1 : null;
-    if (to === null) return;
-    e.preventDefault();
-    showSubagent(leadId, ids[(to + ids.length) % ids.length] ?? null);
-  };
-  return (
-    <div className="subagent-switch" ref={strip} role="tablist" aria-label="Sub-agents" onKeyDown={onKeyDown}>
-      <button type="button" role="tab" className="subagent-switch-tab" aria-selected={at === 0} tabIndex={at === 0 || at === -1 ? 0 : -1}
-        title="Every sub-agent, and work to hand them" onClick={() => showSubagent(leadId, null)}>
-        <Icon name="agents" size={14} />
-        <span className="subagent-switch-label">All</span>
-      </button>
-      {tabs.map((a, i) => (
-        <button key={a.id} type="button" role="tab" className="subagent-switch-tab" data-state={a.state}
-          aria-selected={at === i + 1} tabIndex={at === i + 1 ? 0 : -1} aria-label={`${a.title}, ${STATE_LABEL[a.state]}`}
-          title={`${a.title} — ${STATE_LABEL[a.state]}`} onClick={() => showSubagent(leadId, a.id)}>
-          <span className="subagent-switch-mark"><StateMark state={a.state} /></span>
-          <span className="subagent-switch-label">{a.title}</span>
-        </button>
-      ))}
-      {(folded > 0 || (unfolded && ended > 0)) && (
-        <button type="button" className="subagent-switch-tab subagent-switch-more" aria-expanded={unfolded}
-          aria-label={unfolded ? "Show fewer" : `Show all, ${folded} ended`} onClick={toggle}>
-          {unfolded ? "Show fewer" : <>Show all <span className="item-count">{folded}</span></>}
-        </button>
-      )}
-    </div>
-  );
 }
 
 function Frame({ leadId, title, state, elapsed, context, actions, foot, children, onKeyDownCapture }: {
