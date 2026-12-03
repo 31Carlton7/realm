@@ -34,7 +34,7 @@ import type { MemoryService } from "../memory/service";
 import { indexQuery } from "../memory/context-budget";
 import type { ExecutionSandboxService } from "../sandbox/service";
 import { sandboxWrapFor, type SpawnWrap } from "../sandbox/spawn-wrap";
-import type { AppViewRef, MemorySources } from "@realm/contracts";
+import type { AlwaysScope, AppViewRef, MemorySources } from "@realm/contracts";
 import { SecretAnswers } from "./secret-answers";
 import { MTIME_SLACK_MS, sweepTurnMedia, turnSearchRoots, type MadeFile } from "./turn-media";
 import { turnDeliverables } from "./turn-deliverables";
@@ -1493,7 +1493,7 @@ export class SessionService {
     this.d.failover?.cancel(id);
     await this.live.get(id)?.handle.interrupt();
   }
-  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process"): void {
+  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process", scope?: AlwaysScope): void {
     this.get(id);
     // A masked answer is remembered BEFORE it goes anywhere, so the first event to quote it back — the
     // agent's tool result, often the very next thing on the wire — already finds it scrubbed.
@@ -1510,7 +1510,7 @@ export class SessionService {
     }
     const l = this.live.get(id);
     if (!l) throw new RpcError("SESSION_NOT_LIVE", "the agent is not running; the request is stale (send a message to resume)");
-    l.handle.respondPermission(requestId, decision, answers);
+    l.handle.respondPermission(requestId, decision, answers, scope);
   }
 
   /**

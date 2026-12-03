@@ -177,7 +177,7 @@ export const liveApi = (): Api => ({
   savedTurns: async (id) => (await rpc().call("sessions.saved", { id })).seqs,
   setTurnSaved: async (id, seq, saved) => (await rpc().call("sessions.setSaved", { id, seq, saved })).seqs,
   librarySaved: (profileId) => rpc().call("library.saved", { profileId }),
-  respondPermission: async (id, requestId, decision, answers) => { await rpc().call("sessions.respondPermission", { id, requestId, decision, ...(answers ? { answers } : {}) }); },
+  respondPermission: async (id, requestId, decision, answers, scope) => { await rpc().call("sessions.respondPermission", { id, requestId, decision, ...(answers ? { answers } : {}), ...(scope ? { scope } : {}) }); },
   setSessionOptions: (id, o) => rpc().call("sessions.setOptions", { id, ...o }),
   setSessionAgent: (id, agentKind) => rpc().call("sessions.setAgent", { id, agentKind }),
   switchSessionAgent: (sessionId, agentKind, model) => rpc().call("sessions.switchAgent", { sessionId, agentKind, model }),

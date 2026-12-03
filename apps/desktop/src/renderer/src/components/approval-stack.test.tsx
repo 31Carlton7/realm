@@ -40,7 +40,7 @@ async function mount(over: { popups?: boolean } = {}) {
     },
     sessions: [
       session("lead", "s1", { title: "Lead" }),
-      session("build", "s1", { title: "Build", status: "waiting_permission", updatedAt: 10 }),
+      session("build", "s1", { title: "Build", status: "waiting_permission", updatedAt: 10, agentKind: "claude" }),
       session("schema", "s2", { title: "Schema", status: "waiting_permission", updatedAt: 5 }),
     ],
     sessionEvents: { build: [permit("build", "r1", "pnpm db:migrate --env staging")], schema: [asks("schema", "q1")] },
@@ -115,6 +115,21 @@ describe("Approval popups", () => {
     await waitFor(() => expect(store.getState().approvalFront?.requestId).toBe("r1"));
     appCommands(store)["approvals.allowFront"]!();
     await waitFor(() => expect(api.calls).toContain("respondPermission:build:r1:allow"));
+  });
+
+  it("opens Allow always's scope line on the narrowest scope, and sends the one picked", async () => {
+    // THE MUTANTS: Allow always answering at once with no scope, or the line opening on a wider scope
+    // than the command asked about.
+    const { api } = await mount();
+    const front = await within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Run a command/ });
+    fireEvent.click(within(front).getByRole("button", { name: "Allow always" }));
+    expect(api.calls.filter((c) => c.startsWith("respondPermission"))).toEqual([]);
+    const scopes = within(front).getAllByRole("radio");
+    expect(scopes.map((r) => [r.textContent, r.getAttribute("aria-checked")])).toEqual([["This command", "true"], ["pnpm db:*", "false"], ["Any command", "false"]]);
+    fireEvent.click(scopes[1]!);
+    expect(within(front).getAllByRole("button").filter((b) => !b.getAttribute("role")).map((b) => b.textContent)).toEqual(["Cancel", "Allow always"]);
+    fireEvent.click(within(front).getByRole("button", { name: "Allow always" }));
+    await waitFor(() => expect(api.calls).toContain("respondPermission:build:r1:allow_always:prefix"));
   });
 
   it("draws nothing with the setting off", async () => {
