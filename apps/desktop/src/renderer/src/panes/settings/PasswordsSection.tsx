@@ -253,7 +253,7 @@ export function SecurityCodesSwitch() {
         <div className="sp-row sp-set" title={SECURITY_CODES_NOTE} data-no-agent="security codes">
           <div className="txt">
             <div className="lbl">Fill codes from Messages and Mail<span className="sp-info" title="Realm reads nothing while this is off, keeps nothing it reads, and sends no code anywhere. An agent fills one only while Let agents finish sign-ins is on, and is never told it."><Icon name="info" size={14} /></span></div>
-            <div className="cap" title={securityCodesLine(status)}>{securityCodesLine(status)}</div>
+            <div className="cap" title={securityCodesLine(status)}>{securityCodesCaption(status)}</div>
           </div>
           <input type="checkbox" role="switch" className="switch" aria-label="Fill codes from Messages and Mail"
             checked={status.enabled} disabled={busy} onChange={() => { void toggle(); }} />
@@ -261,6 +261,12 @@ export function SecurityCodesSwitch() {
       </div>
     </>
   );
+}
+
+/** The row's one line: the short form while nothing is wrong, and the full sentence (the row's tooltip) when macOS is holding something back. */
+export function securityCodesCaption(status: SecurityCodesStatus): string {
+  const line = securityCodesLine(status);
+  return line.startsWith("When you click a code field") && !line.includes(" Only ") ? "Finds a code from the last 5 minutes when you click a code field" : line;
 }
 
 export function securityCodesLine(status: SecurityCodesStatus): string {

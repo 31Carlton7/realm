@@ -79,7 +79,7 @@ function UnlockPolicyRows({ profileId, profileName }: { profileId: string; profi
       <div className="sp-row sp-set unlock-policy" data-setting="unlock-policy" data-no-agent="sign-in unlock setting"
         title={status ? unlockDescription(status, profileName, Date.now()) : undefined}>
         <div className="txt">
-          <div className="lbl">Unlock {profileName}'s sign-ins with</div>
+          <div className="lbl">Unlock sign-ins with</div>
           {(status === null || error !== null && !confirming || current?.kind === "unattended") && (
             <div className="cap" role={error !== null && !confirming ? "alert" : undefined}>
               {error !== null && !confirming ? error : status ? unlockDescription(status, profileName, Date.now()) : "Loading…"}
