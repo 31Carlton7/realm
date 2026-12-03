@@ -357,7 +357,7 @@ export function RubberBandBridge() {
 }
 
 /** Writes the active space's palette to :root; lives under the store provider so it can read state. */
-export function ThemeBridge() {
+export function ThemeBridge({ pinDark = false }: { pinDark?: boolean } = {}) {
   const color = useApp((s) => s.activeSpace()?.color ?? null);
   const pref = useApp((s) => s.themePref);
   const themes = useApp((s) => s.themeNames);
@@ -376,7 +376,7 @@ export function ThemeBridge() {
      every px when you press ⌘−; what this buys is the surfaces that should give up MORE than their
      share when you do — the prompter's column, today. */
   useZoom();
-  const mode = useApplyTheme({ color, pref: document.documentElement.dataset.surface === "quick-chat" ? "dark" : pref, themes, overrides, contrast, fonts, groundAlpha, paneAlpha });
+  const mode = useApplyTheme({ color, pref, themes, overrides, contrast, fonts, groundAlpha, paneAlpha, pinDark });
   useEffect(() => {
     const root = document.documentElement;
     root.toggleAttribute("data-clear-over-picture", clearOverPicture);

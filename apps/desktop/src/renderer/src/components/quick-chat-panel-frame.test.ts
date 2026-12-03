@@ -46,20 +46,20 @@ describe("the shapes the panel's material is cut to", () => {
     expect(panelShapes(root)).toEqual([]);
   });
 
-  it("show only their middle at the start of the way in, and widen to the whole shape", () => {
+  it("show only their right end at the start of the way in, and widen to the whole shape", () => {
     const root = panel();
     const foot = shape("quick-chat-foot", { x: 16, y: 16, width: 330, height: 40 }, root);
     shape("composer", { x: 16, y: 16, width: 330, height: 40 }, foot);
-    expect(panelShapes(root, 0)[0]).toMatchObject({ x: 121, width: 120, alpha: 0.4 });
-    expect(panelShapes(root, 0.5)[0]).toMatchObject({ x: 68.5, width: 225, alpha: 0.7 });
+    expect(panelShapes(root, 0)[0]).toMatchObject({ x: 226, width: 120, alpha: 0.4 });
+    expect(panelShapes(root, 0.5)[0]).toMatchObject({ x: 121, width: 225, alpha: 0.7 });
     expect(panelShapes(root, 1)[0]).toMatchObject({ x: 16, width: 330, alpha: 1 });
   });
 
-  it("fade to nothing on the way out, narrowing into the same middle", () => {
+  it("fade to nothing on the way out, narrowing into the same right end", () => {
     const root = panel();
     const foot = shape("quick-chat-foot", { x: 16, y: 16, width: 330, height: 40 }, root);
     shape("composer", { x: 16, y: 16, width: 330, height: 40 }, foot);
-    expect(panelShapes(root, 0, true)[0]).toMatchObject({ x: 121, width: 120, alpha: 0 });
+    expect(panelShapes(root, 0, true)[0]).toMatchObject({ x: 226, width: 120, alpha: 0 });
   });
 
   it("never widen a shape narrower than the reveal past its own width", () => {
@@ -67,5 +67,28 @@ describe("the shapes the panel's material is cut to", () => {
     const foot = shape("quick-chat-foot", { x: 0, y: 0, width: 330, height: 40 }, root);
     shape("quick-chat-tools", { x: 234, y: 0, width: 112, height: 40 }, foot);
     expect(panelShapes(root, 0)[0]).toMatchObject({ x: 234, width: 112 });
+  });
+});
+
+describe("the assistant's panel shapes", () => {
+  afterEach(() => { document.documentElement.removeAttribute("data-assistant"); });
+
+  it("widen out of their middle, as the chat's widen out of their right end", () => {
+    const root = panel();
+    const foot = shape("quick-chat-foot", { x: 16, y: 0, width: 440, height: 40 }, root);
+    shape("composer", { x: 16, y: 0, width: 440, height: 40 }, foot);
+    expect(panelShapes(root, 0)[0]).toMatchObject({ x: 16 + 320, width: 120 });
+    document.documentElement.setAttribute("data-assistant", "");
+    expect(panelShapes(root, 0)[0]).toMatchObject({ x: 16 + 160, width: 120 });
+    expect(panelShapes(root, 0.5)[0]).toMatchObject({ x: 96, width: 280 });
+  });
+
+  it("keep half the HUD material, so the page behind shows through, and the chat's keep all of it", () => {
+    const root = panel();
+    const foot = shape("quick-chat-foot", { x: 16, y: 0, width: 440, height: 40 }, root);
+    shape("composer", { x: 16, y: 0, width: 440, height: 40 }, foot);
+    expect(panelShapes(root)[0]!.alpha).toBe(1);
+    document.documentElement.setAttribute("data-assistant", "");
+    expect(panelShapes(root)[0]!.alpha).toBe(0.5);
   });
 });

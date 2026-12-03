@@ -72,7 +72,7 @@ import { agentHome, agentShellOnOwnersHome, agentUserData, installQuietWindows, 
 import { bringForward, panelIsKey, raiseBy, type RaiseBy } from "./bring-forward";
 import { ListeningMark, MeetingListening, listeningDot } from "./listening-mark";
 import { materialShapes, panelMaterial, type PageShape } from "./panel-material";
-import { QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_SURFACE, QuickChatPanel, QuickChatShortcut, quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw } from "./quick-chat-panel";
+import { ASSISTANT_MATERIAL, ASSISTANT_PANEL_SIZE, QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_PANEL_SIZE, QUICK_CHAT_SURFACE, QuickChatPanel, QuickChatShortcut, assistantPanelFit, assistantPanelPlace, quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw } from "./quick-chat-panel";
 import { PasskeyBroker } from "./passkeys";
 import { DesktopNotifier, type DesktopNotificationInput } from "./notify";
 import { applyReducedMotion } from "./reduced-motion";
@@ -848,18 +848,34 @@ async function createWindow(info: { port: number; home: string; token: string },
  * floats over every app, on every Space. It loads the same bundle as a Realm window and is told it
  * is the panel on its command line (`window.realm.surface`).
  */
-/** The panel's place from the displays now: the main display's own bounds, not its work area, so the
- *  pill can sit over the menu bar. */
-function quickChatPanelPlaceOnScreen(saved: SavedWindow | null): { x: number; y: number } {
+/** Whether the panel is showing the meeting assistant, which hangs at the top centre of the main
+ *  display as a pill. The quick chat is ChatGPT's panel and keeps its bottom-right one; each mode
+ *  keeps its own saved place. The page says which it is (`meeting-assistant:shown`). */
+let panelAssistant = false;
+const panelStateFile = (assistant: boolean) => join(app.getPath("userData"), assistant ? "quick-chat-panel-top.json" : "quick-chat-panel.json");
+
+/** The panel's place from the displays now. The assistant's is from the displays' own bounds, not
+ *  their work areas, so the pill can sit over the menu bar. */
+function quickChatPanelPlaceOnScreen(saved: SavedWindow | null, assistant: boolean): { x: number; y: number } {
   const primary = screen.getPrimaryDisplay();
-  return quickChatPanelPlace(saved,
-    [primary.bounds, ...screen.getAllDisplays().filter((d) => d.id !== primary.id).map((d) => d.bounds)], primary);
+  const others = screen.getAllDisplays().filter((d) => d.id !== primary.id);
+  if (assistant) return assistantPanelPlace(saved, [primary.bounds, ...others.map((d) => d.bounds)], primary);
+  return quickChatPanelPlace(saved, [primary.workArea, ...others.map((d) => d.workArea)],
+    screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea);
+}
+
+/** The panel turns to the assistant or back to the chat: it goes to that mode's own place and size. */
+function setQuickChatPanelMode(win: BrowserWindow, assistant: boolean): void {
+  if (panelAssistant === assistant) return;
+  try { writeFileSync(panelStateFile(panelAssistant), JSON.stringify({ ...win.getNormalBounds(), maximized: false, fullScreen: false })); } catch { /* the place is only remembered */ }
+  panelAssistant = assistant;
+  const size = assistant ? ASSISTANT_PANEL_SIZE : QUICK_CHAT_PANEL_SIZE;
+  win.setBounds({ ...quickChatPanelPlaceOnScreen(readWindowState(panelStateFile(assistant)), assistant), ...size });
 }
 
 function createQuickChatPanelWindow(info: { port: number; home: string; token: string }) {
-  // Its own file: a place saved when the panel opened bottom-right would keep it there.
-  const stateFile = join(app.getPath("userData"), "quick-chat-panel-top.json");
-  const place = quickChatPanelPlaceOnScreen(readWindowState(stateFile));
+  panelAssistant = false;
+  const place = quickChatPanelPlaceOnScreen(readWindowState(panelStateFile(false)), false);
   const win = new BrowserWindow({
     ...QUICK_CHAT_PANEL_OPTIONS, ...place,
     // A non-activating panel: it can hold the keyboard while another app stays in front. It has no
@@ -879,7 +895,7 @@ function createQuickChatPanelWindow(info: { port: number; home: string; token: s
   const replace = () => {
     if (win.isDestroyed()) return;
     const b = win.getBounds();
-    const at = quickChatPanelPlaceOnScreen({ ...b, maximized: false, fullScreen: false });
+    const at = quickChatPanelPlaceOnScreen({ ...b, maximized: false, fullScreen: false }, panelAssistant);
     if (at.x !== b.x || at.y !== b.y) win.setPosition(at.x, at.y);
   };
   screen.on("display-added", replace);
@@ -902,7 +918,7 @@ function createQuickChatPanelWindow(info: { port: number; home: string; token: s
     if (!inApp) e.preventDefault();
   });
   attachTextContextMenu(win.webContents);
-  trackWindowState(win, stateFile);
+  trackWindowState(win, "", (_file, data) => writeFileSync(panelStateFile(panelAssistant), data));
   const ready = process.env.ELECTRON_RENDERER_URL ? win.loadURL(process.env.ELECTRON_RENDERER_URL) : win.loadFile(join(__dirname, "../renderer/index.html"));
   return { win, ready };
 }
@@ -950,11 +966,12 @@ ipcMain.handle("quick-chat-panel:set-shortcut", (_e, chord: unknown): QuickChatS
 // Whether the panel's page was loaded to be opened, or made ahead of time and is to wait for a press.
 ipcMain.handle("quick-chat-panel:opening", (e): boolean => e.sender === quickChatPanel.window()?.webContents && quickChatPanel.isOpen());
 ipcMain.on("quick-chat-panel:set-hide-from-sharing", (_e, on: unknown) => quickChatPanel.setHiddenFromSharing(on !== false));
-// The page says how tall its shapes are, and the window takes that height with its top edge held.
+// The page says how tall its shapes are, and the window takes that height with its bottom edge held (the assistant's, its top).
 ipcMain.on("quick-chat-panel:fit", (e, height: unknown) => {
   const win = quickChatPanel.window();
   if (!win || e.sender !== win.webContents || typeof height !== "number") return;
-  const next = quickChatPanelFit(win.getBounds(), height, screen.getDisplayMatching(win.getBounds()).bounds);
+  const display = screen.getDisplayMatching(win.getBounds());
+  const next = panelAssistant ? assistantPanelFit(win.getBounds(), height, display.bounds) : quickChatPanelFit(win.getBounds(), height, display.workArea);
   const now = win.getBounds();
   if (next.y !== now.y || next.height !== now.height) win.setBounds(next);
 });
@@ -966,7 +983,7 @@ ipcMain.on("quick-chat-panel:shapes", (e, payload: unknown) => {
   if (!win || !material || e.sender !== win.webContents || !payload || typeof payload !== "object") return;
   const { shapes, width, height } = payload as { shapes?: unknown; width?: unknown; height?: unknown };
   if (!Array.isArray(shapes) || typeof width !== "number" || typeof height !== "number") return;
-  material.setShapes(win.getNativeWindowHandle(), materialShapes(shapes as PageShape[], height, width), "hud");
+  material.setShapes(win.getNativeWindowHandle(), materialShapes(shapes as PageShape[], height, width), panelAssistant ? ASSISTANT_MATERIAL : "popover");
 });
 // Only the panel's own page puts it away: Escape there, or its chat being deleted.
 ipcMain.on("quick-chat-panel:hide", (e) => { if (e.sender === quickChatPanel.window()?.webContents) quickChatPanel.close(); });
@@ -2431,7 +2448,7 @@ const assistantKeys = new AssistantKeys({
       const win = quickChatPanel.window();
       if (!win) return;
       const [x, y] = win.getPosition();
-      win.setPosition(quickChatPanelStep(x!, screen.getDisplayMatching(win.getBounds()).workArea, direction), y!);
+      win.setPosition(quickChatPanelStep(x!, screen.getDisplayMatching(win.getBounds()).workArea, direction, win.getBounds().width), y!);
     },
   },
   send: (action) => assistantInbox.send(quickChatPanel.window()?.webContents ?? null, action),
@@ -2449,7 +2466,10 @@ ipcMain.on("meeting-assistant:keys-ready", (e) => {
   assistantInbox.pageReady(page);
 });
 ipcMain.on("meeting-assistant:shown", (e, on: unknown) => {
-  if (e.sender === quickChatPanel.window()?.webContents) assistantInbox.setShown(e.sender, on === true);
+  const win = quickChatPanel.window();
+  if (!win || e.sender !== win.webContents) return;
+  assistantInbox.setShown(e.sender, on === true);
+  setQuickChatPanelMode(win, on === true);
 });
 
 /** The two settings, read from the server when main (re)connects, as the sleep preference is: a

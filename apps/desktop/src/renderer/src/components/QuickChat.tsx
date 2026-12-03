@@ -226,8 +226,8 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
 
   if (!session) return null;
   const kind = session.agentKind;
-  /* Cluely's keycaps: what the assistant's chords do, beside the capsule's controls, while they are on. */
-  const held = assistantState?.chordsHeld;
+  /* Cluely's keycaps: what the assistant's chords do, beside the capsule's controls, while it is up. */
+  const held = showing ? assistantState?.chordsHeld : null;
   const hints = inPanel && held && (
     <span className="quick-chat-hints" aria-hidden="true">
       {([["Ask", "T"], ["Hide", "R"]] as const).map(([label, key]) => (

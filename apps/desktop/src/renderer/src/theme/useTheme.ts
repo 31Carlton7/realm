@@ -60,11 +60,14 @@ export type AppliedTheme = {
   fonts?: FontPref;
   groundAlpha?: number;
   paneAlpha?: number;
+  /** The face is dark whatever the preference says, and the app's native appearance stays the
+   *  preference's: the meeting assistant's card is white type over black. */
+  pinDark?: boolean;
 };
 
 export function useApplyTheme({ color, pref, themes = DEFAULT_SELECTION, overrides = {},
-  contrast = CONTRAST_RANGE.default, fonts = DEFAULT_FONTS, groundAlpha = DEFAULT_GROUND_ALPHA, paneAlpha = DEFAULT_PANE_ALPHA }: AppliedTheme): Mode {
-  const mode = useResolvedMode(pref);
+  contrast = CONTRAST_RANGE.default, fonts = DEFAULT_FONTS, groundAlpha = DEFAULT_GROUND_ALPHA, paneAlpha = DEFAULT_PANE_ALPHA, pinDark = false }: AppliedTheme): Mode {
+  const mode = useResolvedMode(pinDark ? "dark" : pref);
   const theme = paletteFor(themes, mode);
   const override = overrides[overrideKey(theme, mode)];
   // Layout effect so the first paint already carries the mode (no flash of default vars).
@@ -72,8 +75,7 @@ export function useApplyTheme({ color, pref, themes = DEFAULT_SELECTION, overrid
   // APP's appearance, which otherwise stays the Mac's — Light on a Dark Mac laid a light ground over a
   // dark material and came out grey (main/appearance.ts). The PREFERENCE, not the resolved mode, so
   // "System" goes on following the Mac rather than being pinned to whatever it was at the time.
-  // The quick chat panel is always dark (its page is told "dark"), and must not turn the app's native appearance with it.
-  useEffect(() => { if (document.documentElement.dataset.surface !== "quick-chat") window.realm?.setAppearance?.(pref); }, [pref]);
+  useEffect(() => { window.realm?.setAppearance?.(pref); }, [pref]);
   useLayoutEffect(() => {
     const done = suppressTransitions(document.documentElement);
     applyTheme({ space: color ?? "#7c6cff", mode, theme, override, contrast, fonts, groundAlpha, paneAlpha });
