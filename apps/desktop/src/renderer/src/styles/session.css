@@ -900,31 +900,17 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-switch-tab > svg, .subagent-switch-mark { flex: none; display: inline-flex; color: var(--ink-3); }
 .subagent-switch-tab[data-state="failed"] .subagent-switch-mark, .subagent-switch-tab[data-state="timeout"] .subagent-switch-mark { color: var(--red); }
 .subagent-switch-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.subagent-view { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
-.subagent-view-head { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 12px 16px 10px; }
-.subagent-view-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: var(--t-read); line-height: var(--t-read-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
-/* The facts under the title in the order the yield wants: the state and its clock never give way,
-   the model takes what is left, and the branch — user data of any length — gives first. */
-.subagent-view-facts { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
-.subagent-view-facts > * + *::before { content: "·"; margin-right: 6px; color: var(--ink-3); }
-.subagent-view-state, .subagent-view-time { flex: none; display: inline-flex; align-items: center; gap: 6px; }
-.subagent-view-state > svg { color: var(--ink-3); }
-.subagent-view-state[data-state="failed"] > svg, .subagent-view-state[data-state="timeout"] > svg { color: var(--red); }
-.subagent-view-state[data-state="waiting"] { color: var(--ink); }
-.subagent-view-time { color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.subagent-view-model, .subagent-view-where { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; }
-.subagent-view-model { flex: 0 1 auto; }
-.subagent-view-where { flex: 0 1000 auto; color: var(--ink-3); }
-.subagent-view-where[data-branch] { font-family: var(--font-mono); }
-.subagent-view-model > svg, .subagent-view-where > svg { flex: none; }
-/* What it came back with, pinned under the head: the reason anyone delegated, so it is a card as tall
-   as the report, up to most of the viewer, scrolling inside itself only past that. It never gives way
-   to the log under it — `flex: none`, because shrink is shared in proportion to size, and beside a
-   long transcript a report of a dozen lines came out a strip two lines high. Read at the body size
-   in the primary ink, with the padding a card the eye rests in gets; the right edge is the scroller's,
-   so a bar has somewhere to go. Its head is the disclosure that folds it (below), so the gap under the
-   head belongs to the body and folds with it, and a closed card is the head on even padding. */
+.subagent-view { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; background: var(--canvas); }
+.subagent-view-head { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 10px; flex: none;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); box-shadow: var(--subagent-head-edge); }
+.subagent-view-crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
+.subagent-view-parent { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+.subagent-view-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  font: inherit; font-weight: var(--t-weight-medium); color: var(--ink); }
+.subagent-view-crumbs > svg { display: block; flex: none; color: var(--ink-3); }
+.subagent-view-head > .subagent-status-pill { margin-left: 6px; }
+.subagent-view-head-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+/* A report opened as its own session keeps the session transcript's card. */
 .subagent-view-result { flex: none; max-height: 60%; display: flex; flex-direction: column; margin: 0 12px 10px; padding: 12px 6px 12px 16px;
   border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--fill-1); box-shadow: var(--card-lift); }
 /* The same card in place of a sub-agent's last message, opened as a session: as tall as the report,
@@ -949,9 +935,24 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-view-result-toggle:hover > .subagent-view-result-chevron { color: var(--ink); transition: none; }
 .subagent-view-result-wrap { flex: 0 1 auto; min-height: 0; }
 .subagent-view-result-clip { display: flex; flex-direction: column; }
-.subagent-view-result-scroll { flex: 0 1 auto; min-height: 0; margin: 12px 0 2px; overflow-y: auto; overscroll-behavior: contain; padding-right: 10px; --fade-h: 20px; --fade-top-h: 16px; }
 .subagent-view-prose { font-size: var(--t-small); color: var(--ink-2); }
 .subagent-view-result .subagent-view-prose { font-size: var(--t-body); color: var(--ink); }
+.subagent-view .subagent-view-result[data-viewer] { position: relative; max-height: none; margin: 12px 0 16px; padding: 4px 0 6px;
+  background: var(--tx-face); backdrop-filter: var(--tx-blur); box-shadow: var(--tx-edge);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.subagent-view-result-bar { flex: none; }
+.subagent-view [data-viewer] .subagent-view-result-bar { display: flex; align-items: center; gap: 8px; height: 40px;
+  padding: 0 12px 0 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.subagent-view [data-viewer] .subagent-view-result-toggle { gap: 8px; width: auto; margin: 0; padding: 0; }
+.subagent-view [data-viewer]:not([data-error]) .subagent-view-result-toggle > svg:first-child { color: var(--green); }
+.subagent-view [data-viewer] .subagent-view-result-name { font-weight: var(--t-weight-medium); color: var(--ink); }
+.subagent-view [data-viewer] .subagent-view-result-actions { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+.subagent-view [data-viewer] .subagent-view-report-body { margin: 0; padding: 0 14px 6px; overflow: visible;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); line-height: 22px; color: var(--ink); }
+.subagent-view [data-viewer] .subagent-view-report-body :is(p, ul) { margin: 0; padding: 0; }
+.subagent-view [data-viewer] .subagent-view-report-body li { margin: 4px 0 0 18px; }
+.subagent-view [data-viewer] .subagent-view-report-body li::marker { color: var(--ink-3); }
+
 /* What it was asked: the lead's brief in the parts it was written in, at a reading measure rather than
    the panel's width. Each part's head wears its mark in the hanging margin, so the words of every part
    start on one edge; the place is a chip with its branch, the files to read are chips that open them,
@@ -966,6 +967,14 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-view-brief { padding: 14px 16px 18px; border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   background: var(--fill-1); box-shadow: var(--card-lift); }
 .subagent-view-brief > .subagent-view-section { margin-bottom: 14px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
+.subagent-view .subagent-view-brief { padding: 12px 14px 12px; background: var(--fill-1); box-shadow: none;
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.subagent-view-brief-head { display: flex; align-items: center; gap: 6px; margin: 0;
+  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.subagent-view-brief-head > svg { display: block; flex: none; }
+.subagent-view-brief-from { margin-left: auto; font-weight: var(--t-weight-regular); display: inline-flex; align-items: center; gap: 4px; }
+.subagent-view .subagent-brief { max-width: none; margin-top: 6px; }
+.subagent-view .subagent-brief-prose p { margin: 0; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
 .subagent-brief-part { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .subagent-brief-part > .subagent-brief-head ~ * { margin-left: 20px; }
 .subagent-brief-head { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
@@ -994,10 +1003,28 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
   font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink-3); }
 .subagent-brief-note { flex: 1 1 16ch; min-width: 0; font-size: var(--t-small); color: var(--ink-2); }
 .subagent-brief-note p { margin: 0; }
-/* The log: a delegated child's own transcript, set compact, or a harness agent's calls. */
-.subagent-view-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.subagent-view .transcript { padding: 8px 12px 16px; }
-.subagent-view-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 4px 16px 16px; }
+/* Both transcript sources have their own scroller to keep its controls and focus tied to the log. */
+.subagent-view-body { flex: 1; position: relative; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.subagent-view .transcript, .subagent-view-log { flex: 1; position: relative; overflow-y: auto; padding: 18px 28px 0; }
+.subagent-view .transcript-col { display: block; width: auto; max-width: none; margin: 0; }
+.subagent-view :is(.subagent-view-steps, .transcript-col > .tool-group:first-of-type) { margin-top: 12px; }
+.subagent-view :is(.tool-group, .tool-card) { margin-left: -8px; }
+.subagent-view :is(.tool-row, .tool-group-row) { position: relative; display: flex; align-items: center; gap: 10px; height: 34px;
+  padding: 0 10px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
+  white-space: nowrap; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.subagent-view :is(.tool-row, .tool-group-row):is(:hover, [aria-expanded=true]) { background: var(--fill-2); }
+.subagent-view .tool-name { font-weight: var(--t-weight-medium); color: var(--ink-2); }
+.subagent-view .tool-object { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.subagent-view .tool-chevron { color: var(--ink-3); transition: rotate var(--dur-pop) var(--spring-smooth); }
+.subagent-view [aria-expanded=true] > .tool-chevron { transform: none; rotate: 90deg; }
+.subagent-view .tool-body { margin: -2px 0 8px 20px; overflow: hidden;
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--fill-1);
+  backdrop-filter: var(--tx-blur); box-shadow: none; }
+.subagent-view .subagent-view-prose code { font-size: var(--t-meta); line-height: 1; font-weight: var(--t-weight-medium);
+  padding: 2px 5px; border-radius: var(--r-xs); background: var(--tx-code); box-shadow: var(--tx-code-edge); }
+.subagent-view-return { display: flex; align-items: center; gap: 6px; height: 24px; margin-top: -4px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3); }
+.subagent-view-return > button { margin-left: -8px; color: var(--ink-2); }
 .subagent-view-section { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: var(--t-meta); font-weight: var(--t-weight-semibold); color: var(--ink-2); }
 .subagent-view-count { margin-left: auto; font-weight: var(--t-weight-medium); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .subagent-view-steps { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -1006,7 +1033,6 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .subagent-view-foot { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px 16px 16px; }
 .subagent-view-actions { display: flex; align-items: center; gap: 4px; margin-left: -7px; }
 .subagent-view-actions .btn-quiet { display: inline-flex; align-items: center; gap: 5px; }
-.subagent-view-open { margin-left: auto; margin-right: -7px; }
 .subagent-view-compose { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: var(--r-squircle); corner-shape: var(--corner-xl); background: var(--fill-1); }
 .subagent-view-compose:focus-within { box-shadow: var(--shadow-group-focus-edge); }
 .subagent-view-compose input { flex: 1 1 auto; min-width: 0; height: 32px; padding: 0; border: none; outline: none; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-body); }
@@ -2096,7 +2122,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
 }
 .session-pane .transcript-col .md-code pre {
-  margin: 0 16px; padding: 0 0 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-body-line) var(--font-mono); color: var(--ink);
+  margin: 0; padding: 0 16px 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-body-line) var(--font-mono); color: var(--ink);
 }
 .session-pane .md-code .hljs { color: var(--ink); }
 .session-pane .md-code .hljs-keyword { color: #8ab4ff; }

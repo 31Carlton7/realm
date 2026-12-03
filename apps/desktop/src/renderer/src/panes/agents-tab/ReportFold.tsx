@@ -14,26 +14,33 @@ import { longReport } from "./subagent-state";
  * viewer, it is closed in the session too. The body folds on the disclosure rule every other one in
  * the app uses (grid rows, the size rung), which Reduce motion stills with everything else.
  */
-export function ReportFold({ id, text, failed, className, children }: {
+export function ReportFold({ id, text, failed, className, viewer = false, children }: {
   /** The sub-agent's id: a delegated child's session, or a harness agent's launching call. */
-  id: string; text: string; failed: boolean; className?: string; children: ReactNode;
+  id: string; text: string; failed: boolean; className?: string; viewer?: boolean; children: ReactNode;
 }) {
   const chosen = useApp((s) => s.reportsOpen[id]);
   const setReportOpen = useApp((s) => s.setReportOpen);
   const open = chosen ?? !longReport(text);
   const body = useId();
   const name = failed ? "How it ended" : "What it reported";
+  const copy = () => { void navigator.clipboard.writeText(text); };
   return (
-    <section className={`subagent-view-result${className ? ` ${className}` : ""}`} data-error={failed || undefined} data-open={open || undefined} aria-label={name}>
-      <h3 className="subagent-view-result-head">
-        <button type="button" className="subagent-view-result-toggle" aria-expanded={open} aria-controls={body}
-          title={open ? "Hide the report" : "Show the report"} onClick={() => setReportOpen(id, !open)}>
-          <Icon name={failed ? "errorCircle" : "checkCircle"} size={14} />
-          <span className="subagent-view-result-name">{name}</span>
-          {!open && <span className="subagent-view-result-gist" aria-hidden>{gistOf(text)}</span>}
-          <Icon name="chevronRight" size={12} className="subagent-view-result-chevron" />
-        </button>
-      </h3>
+    <section className={`subagent-view-result${className ? ` ${className}` : ""}`} data-viewer={viewer || undefined} data-error={failed || undefined} data-open={open || undefined} aria-label={name}>
+      <div className="subagent-view-result-bar">
+        <h3 className="subagent-view-result-head">
+          <button type="button" className="subagent-view-result-toggle" aria-expanded={open} aria-controls={body}
+            aria-label={viewer ? name : undefined} title={open ? "Hide the report" : "Show the report"} onClick={() => setReportOpen(id, !open)}>
+            <Icon name={failed ? "errorCircle" : "checkCircle"} size={viewer ? 16 : 14} />
+            <span className="subagent-view-result-name">{viewer && !failed ? "Report" : name}</span>
+            {!open && <span className="subagent-view-result-gist" aria-hidden>{gistOf(text)}</span>}
+            {!viewer && <Icon name="chevronRight" size={12} className="subagent-view-result-chevron" />}
+          </button>
+        </h3>
+        {viewer && <>
+          <span className="subagent-view-result-to">sent to the parent</span>
+          <div className="subagent-view-result-actions"><button type="button" className="subagent-ghost" onClick={copy}>Copy</button></div>
+        </>}
+      </div>
       <div className="subagent-view-result-wrap" id={body} data-open={open || undefined}>
         <div className="subagent-view-result-clip" inert={!open || undefined}>{children}</div>
       </div>

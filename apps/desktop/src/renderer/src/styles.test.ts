@@ -431,19 +431,12 @@ describe("§6 motion table", () => {
     expect(bodiesFor(".delegation-line .tool-row > .tool-name:last-child").join(" ")).toMatch(/max-width:\s*none/);
   });
 
-  /* THE mutant is the card left to shrink (`flex: 0 1 auto`): shrink is shared in proportion to size,
-     so beside a long log the report came out a strip two lines high — 126px of a 822px viewer, showing
-     91px of a 314px report (calmer-surfaces-live.mjs). The rest is what reading it takes. */
-  it("gives a sub-agent's report its own height, never the log's leftovers, and reads it at the body size", () => {
-    const card = bodiesFor(".subagent-view-result").join(" ");
-    expect(card).toMatch(/flex:\s*none/);
-    expect(Number(/max-height:\s*(\d+)%/.exec(card)?.[1])).toBeGreaterThanOrEqual(50);
-    // Real padding on every side the words meet; the right one is the scroller's, for its bar.
-    const [top, right, bottom, left] = /padding:\s*(\d+)px (\d+)px (\d+)px (\d+)px/.exec(card)!.slice(1).map(Number) as [number, number, number, number];
-    const scrollerPad = Number(/padding-right:\s*(\d+)px/.exec(bodiesFor(".subagent-view-result-scroll").join(" "))?.[1]);
-    expect(Math.min(top, bottom, left, right + scrollerPad)).toBeGreaterThanOrEqual(12);
-    expect(bodiesFor(".subagent-view-result-head").join(" ")).toMatch(/font-size:\s*var\(--t-small\).*color:\s*var\(--ink\)/);
-    expect(bodiesFor(".subagent-view-result .subagent-view-prose").join(" ")).toMatch(/font-size:\s*var\(--t-body\);\s*color:\s*var\(--ink\)/);
+  it("uses the mockup's report padding and reading size in the viewer", () => {
+    const card = bodiesFor(".subagent-view .subagent-view-result[data-viewer]").join(" ");
+    expect(card).toContain("margin: 12px 0 16px; padding: 4px 0 6px");
+    const body = bodiesFor(".subagent-view [data-viewer] .subagent-view-report-body").join(" ");
+    expect(body).toContain("padding: 0 14px 6px");
+    expect(body).toContain("var(--t-body)/var(--t-body-line) var(--font-ui); line-height: 22px; color: var(--ink)");
   });
 
   it("draws a to-do's state in marks that hold on both faces, not in softened edges", () => {
@@ -1371,11 +1364,15 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const prompterPicture = (sel: string) => sel.includes(":has(> .hero-backdrop)") && (
       sel.includes('[data-layout="lifted"]') || sel.endsWith(" .composer-status")
     );
-    const transcript = ":root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary)";
-    expect(bodiesFor(transcript).join(" ")).toContain("backdrop-filter: var(--tx-blur)");
+    const transcript = [
+      ":root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary)",
+      ".subagent-view .subagent-view-result[data-viewer]",
+      ".subagent-view .tool-body",
+    ];
+    for (const sel of transcript) expect(bodiesFor(sel).join(" "), sel).toContain("backdrop-filter: var(--tx-blur)");
     const unscoped = filtering.filter((sel) =>
       !overPicture(sel) && !glass(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
-      !onboardingArt.has(sel) && !wait.has(sel) && sel !== transcript);
+      !onboardingArt.has(sel) && !wait.has(sel) && !transcript.includes(sel));
     expect([...new Set(unscoped)].sort()).toEqual([]);
     for (const sel of prompter) {
       expect(RULES.find((r) => partsOf(r).includes(sel))?.body, sel).toContain("backdrop-filter: var(--composer-picture-blur, var(--composer-blur))");

@@ -108,7 +108,6 @@ export function AgentsTab({ item, visible }: PaneProps) {
   if (!lead) return <div className="pane-placeholder muted">This session no longer exists.</div>;
   return (
     <div className="subagents" data-visible={visible || undefined}>
-      {agents.length > 0 && <SubagentSwitch leadId={leadId} agents={agents} shown={shown === null ? null : shownId} />}
       {shown === "pending" ? null : shown ? <SubagentViewer key={shownId!} leadId={leadId} shown={shown} /> : (
         <>
           <div className="subagents-scroll" ref={scroller}>
@@ -118,6 +117,7 @@ export function AgentsTab({ item, visible }: PaneProps) {
           {full && <BuildWith lead={full} prefill={prefill} />}
         </>
       )}
+      {agents.length > 0 && <SubagentSwitch leadId={leadId} agents={agents} shown={shown === null ? null : shownId} />}
     </div>
   );
 }

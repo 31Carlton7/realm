@@ -298,7 +298,7 @@ function TeammateSender({ from, teammates }: { from: { title: string; teammateId
 /** Scrolling message list. Follows the bottom while the reader is near it; otherwise offers a "new messages" pill.
  *  Content lives in a centered 720px `.transcript-col` so messages share rails with the prompter (§4);
  *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
-export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports }: {
+export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, collectedReport, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports }: {
   transcript: TranscriptModel; sessionStatus: SessionStatus; onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => void; visible?: boolean;
   /** Take the turn a usage limit stopped onto another of the agent's accounts. Absent draws no offer. */
   onContinueOn?: (accountId: string) => void;
@@ -315,6 +315,9 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   /** This log is a sub-agent's, and it has ended: its last message is the report its lead collected,
    *  drawn inside the report's fold (`ReportFold`) under the sub-agent's id, as its viewer draws it. */
   report?: { id: string; failed: boolean } | null;
+  afterMessages?: ReactNode;
+  /** The viewer renders the collected report after the log. Do not repeat its final message. */
+  collectedReport?: string | null;
   /** The space's teammates, so a message one of them sent is drawn as from it. */
   teammates?: readonly Teammate[];
   /** Read the log further back than the transcript holds (`transcript.earlier`): the stretch before it,
@@ -925,6 +928,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                 </span>}
               </Fragment>);
             case "assistant": {
+              if (settled && key === lastAssistantKey && collectedReport && b.text.trim() === collectedReport.trim()) return null;
               const message = <AssistantMessage key={key} text={b.text} streaming={b.streaming} enter={enter} cwd={cwd}
                 actions={key === lastAssistantKey && !footerKey ? answerActions() : null} onPath={onPath} fileLinks={fileLinks}
                 sources={sourcesByKey.get(key)} />;
@@ -1096,6 +1100,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
           <DelegationWaitTray key={group.id} leadId={sessionId} group={group} subagents={subagents} onOpen={onOpenSubagent} />
         ))}
         {!footerKey && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
+        {afterMessages}
         </TeammateCallsContext.Provider>
         </ToolWaiting.Provider>
         </ToolCwd.Provider>

@@ -1186,7 +1186,7 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: var(--r-pill);
+  border-radius: 50%;
   background: none;
   color: var(--ink-3);
 }

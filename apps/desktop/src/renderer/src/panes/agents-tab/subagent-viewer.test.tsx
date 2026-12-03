@@ -158,7 +158,7 @@ describe("a delegated sub-agent's viewer", () => {
   it("heads it with its state in words, its clock, its model and harness, and its branch", async () => {
     await mount({ shown: "se2" });
     const head = (await viewer("Write the tests")).querySelector(".subagent-view-head");
-    expect(head).toHaveTextContent(/Write the tests.*Working.*1m \d+s.*(GPT-6 Luna|gpt-6-luna) on Codex.*realm\/settings-tests/);
+    expect(head).toHaveTextContent(/Write the tests.*Running.*1m \d+s.*(GPT-6 Luna|gpt-6-luna) on Codex.*realm\/settings-tests/);
   });
 
   it("draws its own transcript, live — what it says lands as it says it", async () => {
@@ -184,12 +184,13 @@ describe("a delegated sub-agent's viewer", () => {
     await waitFor(() => expect(api.calls).toContain("respondPermission:se2:r9:allow"));
   });
 
-  it("pins its report under the head once it has ended — and draws none while it works", async () => {
+  it("shows the report after the transcript once it has ended and draws none while it works", async () => {
     await mount({ shown: "se3" });
     const done = await viewer("Write the migration");
     expect(within(done).getByRole("region", { name: "What it reported" })).toHaveTextContent("Added the column. All 12 pass.");
-    // Outside the log's scroller: the report stays put while the transcript under it scrolls.
-    expect(within(done).getByRole("region", { name: "What it reported" }).closest(".subagent-view-body")).toBeNull();
+    const report = within(done).getByRole("region", { name: "What it reported" });
+    expect(within(done).getByRole("log")).toContainElement(report);
+    expect(report.nextElementSibling).toHaveClass("subagent-view-return");
     fireEvent.click(screen.getByRole("tab", { name: "Write the tests, Working" }));
     const working = await viewer("Write the tests");
     expect(within(working).queryByRole("region", { name: "What it reported" })).toBeNull();
@@ -211,7 +212,7 @@ describe("a harness sub-agent's viewer", () => {
     expect(within(view).getByText("1 call")).toBeInTheDocument();
     // The brief in full, which the line in the transcript could only name.
     expect(within(view).getByText(/drops a field/)).toBeInTheDocument();
-    expect(view.querySelector(".subagent-view-head")).toHaveTextContent(/Working.*Explore inside Claude/);
+    expect(view.querySelector(".subagent-view-head")).toHaveTextContent(/Running.*Explore inside Claude/);
   });
 
   it("pins a blocking call's result as its report, and a background agent's launch receipt as nothing", async () => {
@@ -251,7 +252,7 @@ describe("the report's disclosure", () => {
     expect(head).toHaveAttribute("aria-expanded", "false");
     // Closed, its words leave the reading order and the keyboard, and the head keeps their first line.
     expect(body.querySelector(".subagent-view-result-clip")).toHaveAttribute("inert");
-    expect(head).toHaveTextContent("What it reported" + "Added the column. All 12 pass.");
+    expect(head).toHaveTextContent("Report" + "Added the column. All 12 pass.");
     fireEvent.click(head);
     expect(head).toHaveAttribute("aria-expanded", "true");
     expect(body.querySelector("[inert]")).toBeNull();
@@ -265,7 +266,7 @@ describe("the report's disclosure", () => {
     expect(head.tagName).toBe("BUTTON");
     expect(head).toHaveAttribute("type", "button");
     expect(head.tabIndex).toBe(0);
-    expect(head.closest("h3")).toHaveTextContent("What it reported");
+    expect(head.closest("h3")).toHaveTextContent("Report");
     head.focus();
     expect(head).toHaveFocus();
   });
@@ -292,7 +293,7 @@ describe("the report's disclosure", () => {
     await mount({ shown: "se3", children: [CHILDREN[0]!, { ...CHILDREN[1]!, report: long }] });
     const head = toggle(await viewer("Write the migration"));
     expect(head).toHaveAttribute("aria-expanded", "false");
-    expect(head).toHaveTextContent("What it reported" + "Every surface that shows a report");
+    expect(head).toHaveTextContent("Report" + "Every surface that shows a report");
     cleanup();
     await mount({ shown: "se3" });
     expect(toggle(await viewer("Write the migration"))).toHaveAttribute("aria-expanded", "true");
