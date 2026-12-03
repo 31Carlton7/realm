@@ -749,7 +749,7 @@ function RunCard({ effort, fast, model }: { effort?: EffortControl; fast?: FastM
           <div className="eff mp-run">
             <div className="eff-head">
               <span className="l">Effort</span>
-              <span className="v mp-run-level" data-unset={cur && !cur.choice ? "" : undefined}>{cur ? cur.choice?.label ?? "Default" : ""}</span>
+              <span className={`v mp-run-level${cur?.choice && levelFx(cur.choice.id).lv === "max" ? " shimmer" : cur?.choice && levelFx(cur.choice.id).lv === "ultra" ? " rainbow-text" : ""}`} data-unset={cur && !cur.choice ? "" : undefined}>{cur ? cur.choice?.label ?? "Default" : ""}</span>
               {cur?.chosen && effort.value !== effort.defaultId && (
                 <button type="button" className="mp-run-reset" aria-label="Reset effort"
                   title={def ? `Back to ${model}’s default, ${def.label}` : "Back to the model’s own default"}

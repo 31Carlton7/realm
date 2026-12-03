@@ -3706,7 +3706,7 @@ describe("light mode", () => {
     [".mp-track-knob", "the same knob the switch wears"],
     [".mp-switch-pill::after", "the same knob the switch wears"],
     // The effort effects (10-model-picker) are light: white sheens, the knob's face and the passed stops are the same white in both faces.
-    [".model-chip .scan::before", "a sheen of white light"], [".model-chip .shimmer", "the Max word's white highlight"],
+    [".model-chip .scan::before", "a sheen of white light"], [".model-chip .shimmer", "the Max word's white highlight"], [".eff-head .shimmer", "the Max word's white highlight"],
     [".model-picker .track .knob i.k-face", "the knob's face is white in both faces"], [".model-picker .track .stop.in", "a passed stop is white on the accent fill"],
     [".model-picker .track.lv-max .k-face", "the knob's face is white in both faces"], [".model-picker .track.lv-ultra .stop.in", "a passed stop is white on the spectrum"],
     // 10-model-picker's dark menu: a glass face with white and black hairlines, drawn for dark only.
@@ -4988,7 +4988,7 @@ describe("the model picker's light and its fast-mode moment", () => {
   const LOOPS = [".model-picker .track.lv-max .glow", ".model-picker .track.lv-ultra .glow", ".model-picker .track .l-max i.sa", ".model-picker .track .l-max i.sb",
     ".model-picker .track .l-max i.sc", ".model-picker .track.lv-max .k-ring", ".model-picker .track .l-ultra canvas", ".model-picker .track .k-rim::before",
     ".model-picker .track.lv-ultra .k-halo", ".model-picker .track.lv-ultra .knob", ".model-picker .list-row.fastrow.on-fx::after", ".bolt", ".ultra .bolt",
-    ".model-chip.max::before", ".model-chip .rim::before", ".model-chip .rglow", ".model-chip .shimmer", ".model-chip .rainbow-text", ".model-chip .scan::before"];
+    ".model-chip.max::before", ".model-chip .rim::before", ".model-chip .rglow", ".model-chip .shimmer", ".model-chip .rainbow-text", ".model-chip .scan::before", ".eff-head .shimmer", ".eff-head .rainbow-text"];
 
   it("pauses every looping layer with every other ambient loop", () => {
     // THE MUTANT: a layer of the effects left off the quiet list keeps a core busy in a window nobody

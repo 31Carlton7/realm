@@ -141,10 +141,10 @@ html[data-mode="dark"] .model-picker {
 .mp-seg-opt[aria-pressed="true"] { background: var(--fill-1); color: var(--ink); box-shadow: var(--shadow-hairline); }
 /* Effort: the label and the level in force, then the track. */
 .eff { padding: 6px 10px 16px; }
-.eff-head { display: flex; align-items: center; gap: 6px; height: 24px; font-size: var(--t-body); line-height: var(--t-body-line); }
+.eff-head { display: flex; align-items: center; height: 24px; font-size: var(--t-body); line-height: var(--t-body-line); }
 .eff-head .l { color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
 .eff-head .v { margin-left: auto; font-weight: var(--t-weight-medium); }
-.mp-run-reset { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; --btn-h: 24px;
+.mp-run-reset { margin-left: 6px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; --btn-h: 24px;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); background: transparent; color: var(--ink-2);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .mp-run-reset:hover { background: var(--fill-2); color: var(--ink); }
@@ -264,10 +264,10 @@ html[data-mode="dark"] .model-picker {
   --mp-glow-shadow: 0 0 14px 1px rgb(from var(--neon-2) r g b / calc(var(--glow-a) * 0.6)), inset 0 0 0 0.5px rgb(from var(--neon-1) r g b / 0.6);
   box-shadow: var(--mp-glow-shadow);
   animation: rl-fx-breathe 2.4s cubic-bezier(.42, 0, .58, 1) infinite; }
-.model-chip .shimmer { background: linear-gradient(100deg, var(--neon-3) 0%, var(--neon-2) 25%, var(--neon-1) 42%, #fff 50%, var(--neon-1) 58%, var(--neon-3) 80%, var(--neon-2) 100%);
+.model-chip .shimmer, .eff-head .shimmer { background: linear-gradient(100deg, var(--neon-3) 0%, var(--neon-2) 25%, var(--neon-1) 42%, #fff 50%, var(--neon-1) 58%, var(--neon-3) 80%, var(--neon-2) 100%);
   background-size: 260% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; -webkit-text-fill-color: transparent;
   animation: rl-fx-shimmer 2.4s linear infinite; }
-:root[data-mode="light"] .model-chip .shimmer { background-image: linear-gradient(100deg, var(--neon-4) 0%, var(--neon-3) 30%, #0aa8e0 45%, #3fd0ff 50%, #0aa8e0 55%, var(--neon-3) 72%, var(--neon-4) 100%); }
+:root[data-mode="light"] .model-chip .shimmer, :root[data-mode="light"] .eff-head .shimmer { background-image: linear-gradient(100deg, var(--neon-4) 0%, var(--neon-3) 30%, #0aa8e0 45%, #3fd0ff 50%, #0aa8e0 55%, var(--neon-3) 72%, var(--neon-4) 100%); }
 .model-chip:is(.max, .xhigh) canvas { inset: -14px -10px -4px -10px; width: calc(100% + 20px); height: calc(100% + 18px); }
 /* Extra high: a few sparks rise off the chip, about a third of Max's, and nothing else. */
 /* Ultra: explosive. A spectrum rim that whips round, a spectrum glow that pulses and cycles hue, the
@@ -284,7 +284,7 @@ html[data-mode="dark"] .model-picker {
   background: linear-gradient(90deg, var(--rainbow)); filter: blur(10px); opacity: calc(var(--glow-a) * 0.8);
   animation: rl-fx-hue 1.2s linear infinite, rl-fx-throb .6s cubic-bezier(.42, 0, .58, 1) infinite alternate; }
 .model-chip canvas.burst { inset: -18px -16px; width: calc(100% + 32px); height: calc(100% + 36px); z-index: 1; }
-.model-chip .rainbow-text { background: linear-gradient(90deg, var(--rb-1), var(--rb-3), var(--rb-5), var(--rb-7));
+.model-chip .rainbow-text, .eff-head .rainbow-text { background: linear-gradient(90deg, var(--rb-1), var(--rb-3), var(--rb-5), var(--rb-7));
   -webkit-background-clip: text; background-clip: text; color: transparent !important; -webkit-text-fill-color: transparent; animation: rl-fx-hue 1.2s linear infinite; }
 .model-chip .scan::before { content: ""; position: absolute; top: -4px; bottom: -4px; width: 22px; left: 0; transform: translateX(-30px) skewX(-20deg);
   background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.40), transparent); mix-blend-mode: plus-lighter;
@@ -422,7 +422,7 @@ html[data-mode="dark"] .model-picker {
 :root[data-quiet] .model-chip.max::before,
 :root[data-quiet] .model-chip .rim::before,
 :root[data-quiet] .model-chip .rglow,
-:root[data-quiet] .model-chip .shimmer,
+:root[data-quiet] .model-chip .shimmer, :root[data-quiet] .eff-head .shimmer, :root[data-quiet] .eff-head .rainbow-text,
 :root[data-quiet] .model-chip .rainbow-text,
 :root[data-quiet] .model-chip .scan::before { animation-play-state: paused !important; }
 
