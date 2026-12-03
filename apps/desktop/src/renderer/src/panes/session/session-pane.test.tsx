@@ -936,7 +936,7 @@ describe("control-row rework (prompter rework atop Ara refresh §3)", () => {
     expect(actions.lastElementChild).toBe(screen.getByRole("button", { name: "Send" }));
   });
 
-  it("the model chip wears the SESSION's vendor mark in brand colour; picker rows are coloured too", async () => {
+  it("the model chip wears the SESSION's vendor mark in brand colour; picker rows keep the mockup's quiet ink", async () => {
     await mountFresh(); // claude
     const chip = screen.getByRole("button", { name: "Model" });
     const mark = chip.querySelector("[data-brand]")!;
@@ -944,7 +944,8 @@ describe("control-row rework (prompter rework atop Ara refresh §3)", () => {
     expect(mark.querySelector("path")).toHaveAttribute("stroke", "#d97757");
     expect(chip.querySelector(".chip-caret")).not.toBeNull(); // `⟡ Fable 5 ⌄`
     openPicker();
-    expect(document.querySelector(".mp-row [data-brand='claude'] path")).toHaveAttribute("fill", "var(--claude, #d97757)");
+    expect(document.querySelector(".mp-row .mp-row-mark")).toHaveAttribute("data-brand", "claude");
+    expect(document.querySelector(".mp-row .mp-row-mark svg")).not.toHaveAttribute("data-brand"); // Hugeicons' stroke glyph, not the coloured mark
   });
 
   it("uses the Codex teal token for its model chip", async () => {

@@ -43,7 +43,7 @@ html[data-mode="dark"] .model-picker {
 .model-picker .hr { height: 1px; background: var(--line); margin: 4px -6px; }
 .mp-row { height: var(--picker-row-h); }
 .mp-row[data-active], .mp-row[aria-selected="true"] { background: var(--fill-2); }
-.mp-row-mark { flex: none; }
+.mp-row-mark { flex: none; display: grid; place-items: center; }
 .mp-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-row-hint { flex: none; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); white-space: nowrap; }
 .mp-row-hint[data-tone="warning"] { color: var(--orange); }
