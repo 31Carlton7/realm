@@ -412,6 +412,7 @@
    the material behind it is the lightest native one: the tint is black at about half, so what is on
    the desktop stays recognisable through it while the white type keeps its contrast. */
 :root[data-surface="quick-chat"][data-assistant] {
+  --assistant-tint: 50%;
   --panel-ground: color-mix(in srgb, #000 var(--assistant-tint, 50%), transparent);
   --panel-rim: rgb(255 255 255 / 0.12);
 }
@@ -427,5 +428,5 @@
 /* Keycap hints in the assistant's capsule, as Cluely shows them: the action, then its keys. */
 .quick-chat-hints { display: inline-flex; align-items: center; gap: 10px; margin-right: 4px; white-space: nowrap; -webkit-app-region: no-drag; }
 .quick-chat-hint { display: inline-flex; align-items: center; gap: 4px; font-size: var(--t-meta); color: var(--ink-2); }
-.quick-chat-hint kbd { min-width: 18px; padding: 1px 5px; border-radius: 5px; text-align: center; color: var(--ink-2);
-  background: rgb(255 255 255 / 0.12); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.18); }
+.quick-chat-hint kbd { min-width: 18px; padding: 1px 5px; border-radius: var(--r-xs); text-align: center; color: var(--ink-2);
+  background: rgb(255 255 255 / 0.12); box-shadow: var(--shadow-keycap-edge); }

@@ -31,7 +31,7 @@ const REVEAL_FROM = 120;
 const TWEEN_MS = 200;
 /** The assistant's pill widens out of its middle, quicker, as Cluely's does. */
 const ASSISTANT_TWEEN_MS = 120;
-/** How much of the HUD material the assistant's shapes keep. A CSS backdrop-filter cannot see the
+/** How much of the HUD material the assistant's shapes keep. A CSS blur cannot see the
  *  desktop through a transparent window, so the material is the only blur there is; at half, the page
  *  behind stays recognisable through it, and the black tint over it keeps the type readable. */
 const ASSISTANT_MATERIAL_ALPHA = 0.5;
