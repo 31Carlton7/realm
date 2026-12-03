@@ -111,6 +111,15 @@ export function toolVerb(name: string, toolKind?: string): string {
   return at < 0 ? name : name.slice(at + 2);
 }
 
+const PAST: Record<string, string> = {
+  Run: "Ran", Search: "Searched", Edit: "Edited", Write: "Wrote", Read: "Read", "Find files": "Found files",
+  Fetch: "Fetched", "Search web": "Searched the web", Delete: "Deleted", Move: "Moved",
+};
+
+/** What a row says once the call has finished, the way a ledger does: "Ran", "Edited". A verb with no
+ *  past form here keeps the word `toolVerb` gave it. */
+export const pastVerb = (verb: string): string => PAST[verb] ?? verb;
+
 /** The glyph a call's row leads with at rest — what KIND of act it was, so thirty settled rows are
  *  found by shape rather than by a column of identical ticks. A read or an edit wears its file's own
  *  mark instead (`fileIconFor`, at the card), which says more than any generic page. */
