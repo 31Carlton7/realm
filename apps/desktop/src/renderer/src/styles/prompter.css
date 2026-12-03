@@ -26,13 +26,13 @@
   margin-block-end: max(var(--composer-dock-inset), env(safe-area-inset-bottom));
   transition: transform var(--dur-wallpaper) var(--spring-smooth);
 }
-:root:not([data-glass], [data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] {
+:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] {
   --composer-surface: var(--prompter-fill);
   --ink-2: var(--ink-2-base);
   --ink-3: var(--ink-3-base);
 }
 @media (prefers-reduced-transparency: reduce) {
-  :root[data-mode]:not([data-glass], [data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] {
+  :root[data-mode]:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] {
     --composer-surface: var(--canvas);
     --composer-blur: none;
   }
@@ -700,6 +700,7 @@
   background: none;
 }
 .composer-status {
+  align-self: center;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -762,6 +763,8 @@
   box-shadow: var(--shadow-raised);
   clip-path: none;
 }
+:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer:not([data-dropping], .session-pane:has(> .hero-backdrop) *),
+:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer:not([data-dropping]),
 .composer-dock[data-layout="lifted"] .composer:not([data-look="glass"], [data-dropping]),
 :root[data-squircle] .composer-dock[data-layout="lifted"] .composer:not([data-look="glass"], [data-dropping])::before {
   border-radius: var(--composer-radius);
@@ -769,19 +772,23 @@
 }
 :root[data-squircle] .composer-dock[data-layout="lifted"] .composer-glass { clip-path: none; }
 
-/* The border box carries the fill, rim and blur on the same curve. */
-:root:not([data-glass], [data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] :is(.composer:not([data-dropping]), .composer-status):not(.session-pane:has(> .hero-backdrop) *),
-:root:not([data-glass], [data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.composer:not([data-dropping]), .composer-status) {
+/* Canvas and the default wallpaper treatment share the approved card and status surfaces. */
+:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] :is(.composer:not([data-dropping]), .composer-status):not(.session-pane:has(> .hero-backdrop) *),
+:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.composer:not([data-dropping]), .composer-status) {
   background: var(--composer-surface);
   backdrop-filter: var(--composer-picture-blur, var(--composer-blur));
   box-shadow: var(--shadow-raised);
 }
-:root[data-squircle]:not([data-glass], [data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer:not([data-dropping], .session-pane:has(> .hero-backdrop) *)::before,
-:root[data-squircle]:not([data-glass], [data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer::before {
+:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer-glass:not(.session-pane:has(> .hero-backdrop) *),
+:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-glass {
+  display: none;
+}
+:root[data-squircle]:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer:not([data-dropping], .session-pane:has(> .hero-backdrop) *)::before,
+:root[data-squircle]:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer::before {
   content: none;
 }
-:root[data-squircle]:not([data-glass], [data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer[data-mode="build"]:not([data-dropping], .session-pane:has(> .hero-backdrop) *)::after,
-:root[data-squircle]:not([data-glass], [data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer[data-mode="build"]:not([data-dropping])::after {
+:root[data-squircle]:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer[data-mode="build"]:not([data-dropping], .session-pane:has(> .hero-backdrop) *)::after,
+:root[data-squircle]:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer[data-mode="build"]:not([data-dropping])::after {
   content: none;
 }
 
@@ -862,14 +869,18 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-weight: var(--t-weight-medium);
+  gap: var(--sp-1-5);
+  width: var(--h-md);
+  height: var(--h-md);
+  padding: 0;
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
+  white-space: nowrap;
 }
 .composer-dock[data-layout="lifted"] .composer-send > .stop-icon { position: absolute; }
 .composer-dock[data-layout="lifted"] .composer-send[data-state="send"] {
   background: var(--accent-fill);
-  color: var(--on-accent);
+  color: var(--on-media);
 }
-:root:is([data-theme="realm"], [data-theme="codex"]) .composer-dock[data-layout="lifted"] .composer-send[data-state="send"] { color: var(--on-media); }
 .composer-dock[data-layout="lifted"] :is(.composer-attach, .composer-send, .composer-status) svg [stroke-width] {
   stroke-width: 1.5;
 }
@@ -943,15 +954,9 @@
   --composer-picture-fill: var(--prompter-fill);
   --composer-picture-blur: var(--composer-blur);
 }
-:root:not([data-clear-over-picture], [data-glass]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
+:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
   --prompter-thin: 0%;
-}
-:root:not([data-glass], [data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
   --composer-surface: var(--composer-picture-fill);
-}
-:root[data-glass]:not([data-clear-over-picture]) .session-pane[data-composer="docked"]:has(> .hero-backdrop) .composer-status {
-  background: var(--composer-picture-fill);
-  backdrop-filter: var(--composer-picture-blur);
 }
 
 .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {

@@ -1166,7 +1166,7 @@ function AppearanceTab() {
         <div className="settings-row" data-setting="prompter-ground">
           <div className="settings-row-main"><span className="settings-row-name">Prompter on plain panes</span></div>
           <fieldset className="settings-tabs" aria-label="Prompter on plain panes"
-            title="Choose the Plain prompter's fill on panes without wallpaper. Match pane follows the Pane translucency slider.">
+            title="Choose the prompter's fill on panes without wallpaper. Match pane follows the Pane translucency slider.">
             {([[false, "Canvas"], [true, "Match pane"]] as const).map(([followsPane, label]) => (
               <label key={label} className="settings-tab" data-selected={prompterFollowsPane === followsPane || undefined}>
                 <input type="radio" name="settings-prompter-ground" checked={prompterFollowsPane === followsPane}
