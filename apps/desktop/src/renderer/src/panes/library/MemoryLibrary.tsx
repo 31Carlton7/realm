@@ -117,6 +117,15 @@ export function MemoryLibrary({ spaceId, rail, source: sourceId, onSource }: {
   const [mode, setMode] = useState<Mode>({ kind: "read" });
   /** Re-read on the way back to the window: an agent outside Realm may have written a file meanwhile. */
   const [focusRev, setFocusRev] = useState(0);
+  /** A memory another page asked for (Profile ▸ Memory's rows): selected, with the whole list behind it, and scrolled to. */
+  const wanted = useApp((s) => s.memoryLibraryFocus);
+  const takeFocus = useApp((s) => s.takeMemoryLibraryFocus);
+  const [reveal, setReveal] = useState<string | null>(null);
+  useEffect(() => {
+    const id = takeFocus();
+    if (id === null) return;
+    onSource(null); setQuery(""); setPicked(id); setMode({ kind: "read" }); setReveal(id);
+  }, [wanted, takeFocus, onSource]);
   useEffect(() => {
     const onFocus = () => setFocusRev((n) => n + 1);
     window.addEventListener("focus", onFocus);
@@ -176,7 +185,7 @@ export function MemoryLibrary({ spaceId, rail, source: sourceId, onSource }: {
     <div className="page-body memory-lib">
       <PageRail label="Library" title="Library">{nav}</PageRail>
       <MemoryList title={source?.label ?? "Memory"} vantage={source ? null : profileName} source={source} byId={byId}
-        entries={entries} query={query} onQuery={setQuery} shownId={file?.id ?? shownId} onOpen={open}
+        entries={entries} query={query} onQuery={setQuery} shownId={file?.id ?? shownId} reveal={reveal} onOpen={open}
         onNew={() => setMode({ kind: "new" })} newing={mode.kind === "new"} />
       <section className="memory-lib-reader" aria-label="Memory">
         {mode.kind === "new" && sources ? (
@@ -228,15 +237,20 @@ function MemorySources({ sources, current, onPick }: { sources: MemoryLibrarySou
   );
 }
 
-function MemoryList({ title, vantage, source, byId, entries, query, onQuery, shownId, onOpen, onNew, newing }: {
+function MemoryList({ title, vantage, source, byId, entries, query, onQuery, shownId, reveal, onOpen, onNew, newing }: {
   title: string; vantage: string | null; source: MemoryLibrarySource | undefined; byId: Map<string, MemoryLibrarySource>;
-  entries: MemoryLibraryEntry[] | null; query: string; onQuery: (q: string) => void; shownId: string | null;
+  entries: MemoryLibraryEntry[] | null; query: string; onQuery: (q: string) => void; shownId: string | null; reveal: string | null;
   onOpen: (id: string) => void; onNew: () => void; newing: boolean;
 }) {
   const now = useNow();
   const scroller = useRef<HTMLUListElement>(null);
   useDissolve(scroller);
-  const reveal = window.realm?.files?.reveal;
+  useEffect(() => {
+    if (reveal === null || entries === null) return;
+    const rows = scroller.current?.querySelectorAll<HTMLElement>(".memory-row[data-selected]");
+    rows?.[0]?.scrollIntoView?.({ block: "center" });
+  }, [reveal, entries]);
+  const showInFinder = window.realm?.files?.reveal;
   return (
     <section className="memory-lib-list" aria-label="Memories">
       <header className="memory-lib-head">
@@ -254,7 +268,7 @@ function MemoryList({ title, vantage, source, byId, entries, query, onQuery, sho
       {source && (
         <div className="memory-source-note">
           <p>{source.by}</p>
-          {reveal && <button type="button" className="btn-quiet" onClick={() => { void reveal(source.path); }}>Show in Finder</button>}
+          {showInFinder && <button type="button" className="btn-quiet" onClick={() => { void showInFinder(source.path); }}>Show in Finder</button>}
         </div>
       )}
       {entries === null ? null : entries.length === 0 ? (

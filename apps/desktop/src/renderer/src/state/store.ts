@@ -1932,6 +1932,8 @@ export type AppState = TeammatesSlice & {
   /** Moves whenever memory changes anywhere — an agent's save, an edit in another window, a file the
    *  library wrote outside Realm — so the Library's Memory page reads its list again. */
   memoryLibraryRev: number;
+  /** The memory `openMemoryLibrary(id)` asked for, until the Memory section takes it. */
+  memoryLibraryFocus: string | null;
   /**
    * The skill the Library page is READING, per space — null (or absent) means it is showing its tabs.
    *
@@ -3012,7 +3014,9 @@ export type AppState = TeammatesSlice & {
   setConnectionsTab(tab: ConnectionsTab): void;
   /** Open the Library on its Memory section, from a page that is not the Library — `openSkillPage`'s
    *  two steps. */
-  openMemoryLibrary(): Promise<void>;
+  openMemoryLibrary(memoryId?: string): Promise<void>;
+  /** A memory the Library's Memory section should select and scroll to; it takes it and clears it. */
+  takeMemoryLibraryFocus(): string | null;
   /** Memory changed somewhere: see `memoryLibraryRev`. */
   memoryLibraryChanged(): void;
   /** The Library's Memory page's reads and writes — `Api`'s, returned rather than stored. */
@@ -5199,7 +5203,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       failover: null,
       laya: null,
       savedTurns: {}, savedTurnsRev: 0, promptFor: null,
-      spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, librarySkill: {}, mcpPanelSpaceId: null,
+      spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, memoryLibraryFocus: null, librarySkill: {}, mcpPanelSpaceId: null,
       sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
@@ -8851,9 +8855,15 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       setLibrarySkill(spaceId, id) { set({ librarySkill: { ...get().librarySkill, [spaceId]: id } }); },
       setLibraryTab(spaceId, tab) { set({ libraryTab: { ...get().libraryTab, [spaceId]: tab } }); },
       setConnectionsTab(tab) { set({ connectionsTab: tab }); },
-      async openMemoryLibrary() {
+      takeMemoryLibraryFocus() {
+        const id = get().memoryLibraryFocus;
+        if (id !== null) set({ memoryLibraryFocus: null });
+        return id;
+      },
+      async openMemoryLibrary(memoryId) {
         const spaceId = get().activeSpaceId;
         if (!spaceId) return;
+        set({ memoryLibraryFocus: memoryId ?? null });
         get().setLibrarySkill(spaceId, null);
         get().setLibraryTab(spaceId, "memory");
         await get().openDestinationPage("library-page");

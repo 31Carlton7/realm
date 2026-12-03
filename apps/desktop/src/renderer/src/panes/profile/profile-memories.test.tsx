@@ -56,7 +56,9 @@ describe("ProfilePage · Memory · the memories", () => {
     const { store } = await openMemory();
     fireEvent.click(screen.getByRole("button", { name: /^Open Role/ }));
     await waitFor(() => expect(store.getState().libraryTab.s1).toBe("memory"));
+    expect(store.getState().memoryLibraryFocus).toBe(`${REPO}:Role.md`);
     fireEvent.click(screen.getByRole("button", { name: "Write memory" }));
+    await waitFor(() => expect(store.getState().memoryLibraryFocus).toBeNull());
     await waitFor(() => expect(store.getState().pageOverlay).toMatchObject({ kind: "library-page" }));
   });
 

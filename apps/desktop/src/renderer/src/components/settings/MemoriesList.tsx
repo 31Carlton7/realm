@@ -7,7 +7,7 @@ import { MEMORY_CHIPS, memoriesOf, memoryCounts, memoryIcon, shortAge, visibleMe
 /**
  * A profile's memories, as rows: what the profile's memory repo holds, filtered by type and by a search.
  * The header's count and every chip's count come from the array the rows are drawn from. A row opens
- * the Library's Memory section, where a memory is read, edited and removed, and "Write memory" opens
+ * that memory in the Library's Memory section, where it is read, edited and removed, and "Write memory" opens
  * the same place to write one.
  */
 export function MemoriesList({ profileId }: { profileId: string }) {
@@ -28,7 +28,7 @@ export function MemoriesList({ profileId }: { profileId: string }) {
   const counts = memoryCounts(memories);
   const rows = visibleMemories(memories, chip, query);
   const now = Date.now();
-  const open = () => run(() => openMemoryLibrary());
+  const open = (id?: string) => run(() => openMemoryLibrary(id));
 
   return (
     <>
@@ -39,7 +39,7 @@ export function MemoriesList({ profileId }: { profileId: string }) {
             <Icon name="search" size={16} className="sp-glyph" />
             <input value={query} placeholder="Search memories" aria-label="Search memories" onChange={(e) => setQuery(e.target.value)} />
           </label>
-          <button type="button" className="sp-btn secondary" onClick={open}><Icon name="add" size={16} className="sp-glyph" />Write memory</button>
+          <button type="button" className="sp-btn secondary" onClick={() => open()}><Icon name="add" size={16} className="sp-glyph" />Write memory</button>
         </span>
       </div>
       <div className="sp-chips" role="group" aria-label="Memory type">
@@ -59,7 +59,7 @@ export function MemoriesList({ profileId }: { profileId: string }) {
             </div>
           </div>
         ) : rows.map((m) => (
-          <button key={m.id} type="button" className="sp-row sp-set sp-mem" aria-label={`Open ${m.title} in the Library`} onClick={open}>
+          <button key={m.id} type="button" className="sp-row sp-set sp-mem" aria-label={`Open ${m.title} in the Library`} onClick={() => open(m.id)}>
             <span className="sp-tile32"><Icon name={memoryIcon(m.type)} size={16} /></span>
             <div className="txt"><div className="lbl"><b>{m.title}</b></div><div className="cap">{m.description ?? ""}</div></div>
             <span className="age">{shortAge(m.updatedAt, now)}</span>
