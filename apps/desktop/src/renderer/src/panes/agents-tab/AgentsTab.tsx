@@ -15,7 +15,7 @@ import type { Block } from "../session/transcript-model";
 import { useElapsed } from "../session/use-elapsed";
 import { canSend, delegationBrief, type BriefPick } from "./brief";
 import { ModelChooser, OWN } from "./ModelChooser";
-import { StateMark } from "./StateMark";
+import { SubagentModelMark, SubagentStatusPill } from "./StateMark";
 import { SubagentSwitch, SubagentViewer, useSubagent, useUnheldSubagents, whereLabel, type ShownSubagent } from "./SubagentViewer";
 import { STATE_LABEL, childTitle, isLive, orchestratorOrder, reportSummary, rollup, sessionModelLabel, spentMs, subagentElapsed, subagentState, type SubagentState } from "./subagent-state";
 
@@ -157,22 +157,21 @@ function SubagentList({ leadId, children, loaded }: { leadId: string; children: 
   const ordered = orchestratorOrder(entries, stateOf);
   const states = ordered.map(stateOf);
   const live = ordered.filter((_, i) => isLive(states[i]!));
-  // The oldest thing still going — how long this session has had agents out.
-  const since = live.length > 0 ? Math.min(...live.map((c) => c.startedAt)) : 0;
-  const elapsed = useElapsed(since, live.length > 0);
+  const interruptSession = useApp((s) => s.interruptSession);
+  const stoppable = live.flatMap(({ child }) => child ? [child.session.id] : []);
   // Nothing until the list has answered: an empty state shown for the moment before cards arrive is
   // a claim that there are none.
   if (!loaded && own.length === 0) return null;
   if (entries.length === 0) return <SubagentsEmpty />;
   return (
     <section className="subagents-section" aria-label="Sub-agents">
-      {/* Where they all stand, in words — the cards below each say their own. Not sticky: it is a
-          head, and the cards are what is read while scrolling (design.md). */}
-      <h2 className="subagents-head">
-        Sub-agents
-        <span className="subagents-count">{rollup(states)}{unheld ? ` · ${unheld} older` : ""}</span>
-        {live.length > 0 && <span className="subagents-since" title="Since the oldest sub-agent still going started">{formatDuration(elapsed)}</span>}
-      </h2>
+      <header className="subagents-head">
+        <h2>Sub-agents <span className="subagents-count">{rollup(states)}{unheld ? ` · ${unheld} older` : ""}</span></h2>
+        <span className="subagents-head-actions">
+          {stoppable.length > 0 && <button type="button" className="subagent-ghost"
+            onClick={() => run(async () => { await Promise.all(stoppable.map((id) => interruptSession(id))); })}>Stop all</button>}
+        </span>
+      </header>
       <ul className="subagents-list" ref={list}>
         {ordered.map((e) => e.child
           ? <SubagentCard key={e.child.session.id} child={e.child} leadId={leadId} tabLead={leadId} />
@@ -199,15 +198,14 @@ function HarnessCard({ agent, leadId }: { agent: HarnessAgent; leadId: string })
       <button type="button" className="subagent-summary"
         aria-label={`${agent.label}, ${inside}. ${STATE_LABEL[agent.state]}${elapsed !== null ? `, ${formatDuration(elapsed)}` : ""}. Open it`}
         title="Show what it has done" onClick={() => showSubagent(leadId, agent.id)}>
-        <span className="subagent-top">
-          <span className="subagent-caret"><Icon name="bot" size={12} /></span>
-          <span className="subagent-task">{agent.label}</span>
-          <span className="subagent-state"><StateMark state={agent.state} />{STATE_LABEL[agent.state]}
-            {elapsed !== null && <span className="subagent-time">{formatDuration(elapsed)}</span>}</span>
+        <span className="subagent-mark-tile"><SubagentModelMark kind={kind} /></span>
+        <span className="subagent-main">
+          <span className="subagent-top"><span className="subagent-task">{agent.label}</span></span>
+          <span className="subagent-step"><span className="subagent-step-text">Runs {inside}</span></span>
         </span>
-        <span className="subagent-facts">
-          <Icon name={AGENT_META[kind].icon} size={14} colored className="subagent-mark" />
-          <span className="subagent-harness">Runs {inside}</span>
+        <span className="subagent-end">
+          <SubagentStatusPill state={agent.state} elapsed={elapsed} />
+          <SubagentOpenLabel />
         </span>
       </button>
     </li>
@@ -269,28 +267,37 @@ function SubagentCard({ child, leadId, tabLead, nested = false }: { child: Deleg
     <li className="subagent subagent-card" data-state={state} data-nested={nested || undefined} data-child={id}>
       <button ref={card} type="button" className="subagent-summary"
         aria-label={`${title}. ${model} on ${AGENT_META[kind].label}. ${STATE_LABEL[state]}, ${formatDuration(elapsed)}. Open it`}
-        title="Open its transcript here" onClick={open}>
-        <span className="subagent-top">
-          <span className="subagent-caret"><Icon name="chevronRight" size={12} /></span>
-          <span className="subagent-task">{title}</span>
-          <span className="subagent-state"><StateMark state={state} />{STATE_LABEL[state]}<span className="subagent-time">{formatDuration(elapsed)}</span></span>
-        </span>
-        <span className="subagent-facts">
-          <Icon name={AGENT_META[kind].icon} size={14} colored className="subagent-mark" />
-          <span className="subagent-model">{model}</span>
-          <span className="subagent-harness">{AGENT_META[kind].label}</span>
-          {where && <span className="subagent-where" data-branch={where.branch || undefined} title={where.path}>{where.text}</span>}
-          <span className="subagent-mode" title={`Runs in ${mode.label}`}><Icon name={mode.icon} size={12} />{mode.label}</span>
-          {spent !== null && child.budgetMs != null && (
-            <span className="subagent-budget" title="Working time spent of its budget. Time waiting on you is not counted.">
-              {formatDuration(spent)} of {formatDuration(child.budgetMs)}
+        title={[title, model, AGENT_META[kind].label, where?.text, mode.label,
+          spent !== null && child.budgetMs != null ? `${formatDuration(spent)} of ${formatDuration(child.budgetMs)}` : null,
+          child.note].filter(Boolean).join(" · ")} onClick={open}>
+        <span className="subagent-mark-tile"><SubagentModelMark kind={kind} /></span>
+        <span className="subagent-main">
+          <span className="subagent-top">
+            <span className="subagent-task">{title}</span><span className="subagent-model">{model}</span>
+          </span>
+          {/* The permission request below already says what a waiting agent is doing. */}
+          {doing && state !== "waiting" ? (
+            <span className="subagent-step">
+              <Icon name={doing.fileAction === "Editing" ? "edit" : doing.icon} size={14} />
+              {doing.fileAction ? <><span className="subagent-step-text">{doing.fileAction}</span><code>{doing.text}</code></>
+                : <span className="subagent-step-text">{doing.text}</span>}
             </span>
+          ) : (summary || child.note) && (
+            <span className="subagent-step"><span className="subagent-step-text">{summary || child.note}</span></span>
           )}
         </span>
-        {/* Waiting, the request itself says what it is doing; the line would say it twice. */}
-        {doing && state !== "waiting" && <span className="subagent-doing"><Icon name={doing.icon} size={12} /><span className="subagent-doing-text">{doing.text}</span></span>}
-        {child.note && <span className="subagent-note">{child.note}</span>}
-        {summary && <span className="subagent-report">{summary}</span>}
+        <span className="subagent-end">
+          <SubagentStatusPill state={state} elapsed={elapsed} />
+          <SubagentOpenLabel />
+        </span>
+        <span className="subagent-facts visually-hidden">
+          <span>{AGENT_META[kind].label}</span>
+          {where && <span className="subagent-where">{where.text}</span>}
+          <span className="subagent-mode">{mode.label}</span>
+          {spent !== null && child.budgetMs != null && (
+            <span className="subagent-budget">{formatDuration(spent)} of {formatDuration(child.budgetMs)}</span>
+          )}
+        </span>
       </button>
       {state === "waiting" && (
         <div className="subagent-detail">
@@ -309,6 +316,10 @@ function SubagentCard({ child, leadId, tabLead, nested = false }: { child: Deleg
       )}
     </li>
   );
+}
+
+function SubagentOpenLabel() {
+  return <span className="subagent-open" aria-hidden="true">Open<Icon name="chevronRight" size={14} /></span>;
 }
 
 /** A sub-agent the CHILD's harness is running in its own process — no session behind it, so a click

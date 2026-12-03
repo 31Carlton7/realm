@@ -3480,7 +3480,7 @@ describe("squircle surfaces", () => {
  *  in the composited window is cards-live.mjs's to measure; this pins what the stylesheet promises. */
 describe("one card", () => {
   /** The card family. A new card joins it here, or the fill check below names it. */
-  const CARDS = [".subagent-card", ".subagent-view-result", ".subagent-view-brief",
+  const CARDS = [".subagent-view-result", ".subagent-view-brief",
     ".edit-summary", ".permission-card", ".question-card", ".question-answered", ".plan-card", ".plan-decision", ".app-view-request",
     ".settings-row", ".sched-card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader",
     ".stat-tile", ".usage-card", ".usage-figures", ".plan-account", ".market-card", ".tm-card", ".machine-route", ".sim-device"];
@@ -3517,8 +3517,6 @@ describe("one card", () => {
       expect(painted, sel).toContain("--sq-radius-top: var(--r-squircle-card)");
       expect(painted, sel).not.toMatch(EDGE);
     }
-    const shared = bodiesFor(":root[data-squircle] .subagent-card").join(" ");
-    expect(shared).toContain("box-shadow: var(--card-lift)");
   });
 
   it("draws the delegation results on the mockup's native curve", () => {
@@ -3540,9 +3538,14 @@ describe("one card", () => {
     expect(chip).toContain("padding: 2px 5px");
   });
 
-  it("fits the box of a painted card to the card rung", () => {
-    const card = bodiesFor(":root[data-squircle] .subagent-card").join(" ");
-    expect(card).toContain("border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg)");
+  it("keeps the sub-agent list flat and draws the curve only on interaction", () => {
+    expect(bodiesFor(".subagent-card").join(" ")).not.toMatch(/background|box-shadow|border/);
+    expect(RULES.some(({ selectors }) => selectors.includes(":root[data-squircle] .subagent-card"))).toBe(false);
+    const row = bodiesFor(".subagent-summary").join(" ");
+    expect(row).toContain("background: none");
+    expect(row).toContain("border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k))");
+    expect(bodiesFor(".subagent-summary:hover").join(" ")).toContain("background: var(--fill-2)");
+    expect(bodiesFor(".subagent-card + .subagent-card > .subagent-summary::before").join(" ")).toContain("background: var(--line)");
   });
 
   it("draws a card as its fill alone: no lift, no ring and no inset line, in both faces", () => {
