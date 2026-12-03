@@ -6,6 +6,16 @@ import { hushTrack } from "./chat-backdrop";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi } from "../../state/store.test-fakes";
 
+/* The chat's softened, hushed picture is what a picture shown as it is wears behind a transcript when
+   it moves; every other look is the wall (WallBackdrop). */
+vi.mock("./backdrop-gallery", async (actual) => ({
+  ...(await actual<typeof import("./backdrop-gallery")>()),
+  resolveBackdrop: () => ({
+    key: "moving-as-is", effect: "as-is", moves: false, image: { light: "light.jpg", dark: "dark.jpg" },
+    loop: { light: { kind: "video", url: "light.mp4" }, dark: { kind: "video", url: "dark.mp4" } },
+  }),
+}));
+
 vi.mock("./chat-backdrop", async (actual) => {
   const canvas = () => Object.assign(document.createElement("canvas"), { width: 4, height: 4 });
   return { ...(await actual<typeof import("./chat-backdrop")>()), printed: vi.fn(async () => canvas()), soften: vi.fn(canvas), hushTrack: vi.fn() };

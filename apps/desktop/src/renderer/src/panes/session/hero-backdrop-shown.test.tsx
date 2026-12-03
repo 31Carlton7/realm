@@ -125,7 +125,7 @@ describe("a backdrop in a pane kept hidden", () => {
   });
 
   it("lets a loop's context go while hidden and builds it again on show", async () => {
-    const { show } = await mount("snow-cabin", false);
+    const { show } = await mount("snow-cabin", true);
     await painted();
     expect(loops).toHaveLength(1);
     show(false);
@@ -137,7 +137,7 @@ describe("a backdrop in a pane kept hidden", () => {
   });
 
   it("builds a loop's renderer once the frame its pane opened in has painted, not in that frame", async () => {
-    await mount("snow-cabin", false);
+    await mount("snow-cabin", true);
     expect(loops).toHaveLength(0);
     runFrames(1);
     expect(loops).toHaveLength(0);
@@ -146,7 +146,7 @@ describe("a backdrop in a pane kept hidden", () => {
   });
 
   it("builds no loop renderer for a pane closed before it painted", async () => {
-    const { unmount } = await mount("snow-cabin", false);
+    const { unmount } = await mount("snow-cabin", true);
     runFrames(1);
     unmount();
     await act(() => new Promise((r) => setTimeout(r, 0)));
