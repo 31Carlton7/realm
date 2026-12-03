@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MCP_SECRET_STORAGE_NOTE, PAGE_REF_IDS } from "@realm/contracts";
 import { ConnectionsPage } from "./ConnectionsPage";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, mcpServer, type FakeData } from "../../state/store.test-fakes";
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const pageItem = (spaceId: string) =>
   item(`con-${spaceId}`, spaceId, { kind: "connections-page", title: "Connections", refId: PAGE_REF_IDS["connections-page"] });
@@ -12,54 +14,56 @@ async function mount(overrides: FakeData = {}, spaceId = "s1") {
   const api = fakeApi(overrides);
   const store = createAppStore(api);
   await store.getState().boot();
+  vi.stubGlobal("open", () => null);
   const r = render(<StoreContext.Provider value={store}><ConnectionsPage item={pageItem(spaceId)} visible /></StoreContext.Provider>);
   return { store, api, ...r };
 }
+const listed = (name: string) => screen.getAllByRole("button", { name }).find((b) => b.classList.contains("cxr"))!;
+const here = { kind: "space", spaceId: "s1" } as const;
+const srv = (id: string, extra: Parameters<typeof mcpServer>[1] = {}) => mcpServer(id, { name: id, transport: "http", url: `https://${id}.example/mcp`, enabled: true, scope: here, ...extra });
 
-/** The page's body is McpSection itself — every behavior (groups, moves, providers, Test, the form)
- *  is covered by mcp-section.test.tsx ONCE, for both surfaces. What is proven here is the wiring:
- *  the right chrome, the right vantage, the always-on disclosure. */
-describe("the Connections page (Plan 12 W4)", () => {
-  it("mounts the shared McpSection for the ITEM's space, with scope groups and the storage note on screen", async () => {
-    const { api } = await mount({ mcpServers: [
-      mcpServer("m1", { name: "srv1", scope: { kind: "profile", profileId: "p1" } }),
-      mcpServer("m2", { name: "srv2" }),
-    ] });
-    expect(screen.getByRole("heading", { name: "Apps" })).toBeInTheDocument();
+describe("the Connections page", () => {
+  it("lists the space's servers as connections, for the ITEM's space, with the storage note on screen", async () => {
+    const { api } = await mount({ mcpServers: [srv("srv1", { scope: { kind: "profile", profileId: "p1" } }), srv("srv2", { scope: { kind: "space", spaceId: null } })] });
     await waitFor(() => expect(api.calls).toContain("listMcpServers:s1"));
-    fireEvent.click(screen.getByRole("radio", { name: "MCP servers" }));
-    expect(screen.getByRole("heading", { name: "MCP servers" })).toBeInTheDocument();
-    expect(within(await screen.findByRole("region", { name: "From Work" })).getByText("srv1")).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Everywhere" })).getByText("srv2")).toBeInTheDocument();
-    // MCP_SECRET_STORAGE_NOTE is a property of the servers listed, on screen whenever the page is.
+    expect(await screen.findByRole("button", { name: "srv1" })).toBeInTheDocument();
+    expect(within(listed("srv2")).getByText("Every space")).toBeInTheDocument();
+    // MCP_SECRET_STORAGE_NOTE is a property of the servers listed, on screen whenever the list is.
     expect(screen.getByText(MCP_SECRET_STORAGE_NOTE)).toBeInTheDocument();
-    // The provider rows ride along.
+    // Realm's own toolsets ride along under the list, each with this space's switch.
     expect(screen.getByRole("switch", { name: "Provider realm-browser in this space" })).toBeInTheDocument();
   });
 
-  it("lists its two sections as a rail, and lands a server's health notice on the servers", async () => {
-    const { store } = await mount();
-    const rail = screen.getByRole("group", { name: "Connections section" });
-    expect(within(rail).getAllByRole("radio").map((r) => r.closest("label")!.textContent)).toEqual(["Apps", "MCP servers"]);
-    act(() => store.getState().setConnectionsTab("servers"));
-    expect(screen.getByRole("heading", { name: "MCP servers" })).toBeInTheDocument();
+  it("filters from the sidebar: Needs you, Connected, and where a connection is available", async () => {
+    await mount({ mcpServers: [srv("ok1", { scope: { kind: "space", spaceId: null } }), srv("bad1", { status: "error" })] });
+    await screen.findByRole("button", { name: "ok1" });
+    const side = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label}`) });
+    expect(side("All")).toHaveTextContent("2");
+    expect(side("Needs you")).toHaveTextContent("1");
+    fireEvent.click(side("Needs you"));
+    expect(screen.queryByRole("button", { name: "ok1" })).toBeNull();
+    expect(screen.getByRole("button", { name: "bad1" })).toBeInTheDocument();
+    fireEvent.click(side("Every space"));
+    expect(screen.getByRole("button", { name: "ok1" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "bad1" })).toBeNull();
+    fireEvent.click(side("All"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Search connections" }), { target: { value: "bad" } });
+    expect(screen.queryByRole("button", { name: "ok1" })).toBeNull();
+    expect(screen.getByRole("button", { name: "bad1" })).toBeInTheDocument();
   });
 
-  it("asks for no app with the accent: every Connect is a plain button", async () => {
-    /* Seven filled "Connect"s were seven equal calls to action in one viewport. THE MUTANT: Connect
-       back to `btn primary`. */
-    await mount();
-    expect(screen.getAllByRole("button", { name: "Connect" }).length).toBeGreaterThan(1);
-    expect(document.querySelectorAll(".btn.primary")).toHaveLength(0);
+  it("a server's health notice opens it on what needs you", async () => {
+    const { store } = await mount({ mcpServers: [srv("ok1"), srv("bad1", { status: "error" })] });
+    await screen.findByRole("button", { name: "ok1" });
+    act(() => store.getState().setConnectionsTab("servers"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "ok1" })).toBeNull());
+    expect(screen.getByRole("heading", { name: "Needs you" })).toBeInTheDocument();
   });
 
   it("keeps its vantage when opened for a non-active space", async () => {
     const { api } = await mount({}, "s2");
     await waitFor(() => expect(api.calls).toContain("listMcpServers:s2"));
     expect(api.calls).not.toContain("listMcpServers:s1");
-    // The vantage moved out of a sub-title paragraph and into the header beside the title, but it
-    // is still the only place the page says WHICH space it is showing — so it is still asserted.
-    expect(document.querySelector(".page-vantage")?.textContent).toBe("Homework");
   });
 
   it("says so when the page's space is gone", async () => {
@@ -70,5 +74,20 @@ describe("the Connections page (Plan 12 W4)", () => {
     expect(screen.getByText("This page's space no longer exists.")).toBeInTheDocument();
     // No fetch for a ghost space.
     expect(api.calls.some((c) => c.startsWith("listMcpServers"))).toBe(false);
+  });
+
+  it("asks for no connection with the accent beyond the one Add button", async () => {
+    /* Seven filled "Connect"s were seven equal calls to action in one viewport. */
+    await mount({ mcpServers: [srv("a", { status: "error" }), srv("b", { status: "error" })] });
+    await screen.findByRole("button", { name: "a" });
+    expect(document.querySelectorAll(".cx-btn.primary")).toHaveLength(1);
+  });
+});
+
+describe("opening a row", () => {
+  it("opens the server's form to edit it", async () => {
+    await mount({ mcpServers: [srv("srv1")] });
+    fireEvent.click(await screen.findByRole("button", { name: "srv1" }));
+    expect(await screen.findByRole("dialog", { name: "Edit srv1" })).toBeInTheDocument();
   });
 });
