@@ -92,16 +92,8 @@ export function usePanelFit(ref: RefObject<HTMLElement | null>): void {
     if (!root || !panel || !isPanel()) return;
     let last = -1;
     let lastShapes = "";
-    /* The shapes stand on macOS's material where main can cut it to them, and on the page's own
-       ground where it cannot, or under Reduce Transparency (the stylesheet's `data-panel-material`). */
-    const html = document.documentElement;
-    const material = () => {
-      if (window.realm?.panelMaterial && !solid()) html.dataset.panelMaterial = "";
-      else delete html.dataset.panelMaterial;
-    };
-    material();
     const transparency = window.matchMedia?.("(prefers-reduced-transparency: reduce)");
-    const onTransparency = () => { material(); lastShapes = ""; send(); };
+    const onTransparency = () => { lastShapes = ""; send(); };
     transparency?.addEventListener?.("change", onTransparency);
     let frame = 0;
     const send = () => {

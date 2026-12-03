@@ -261,38 +261,11 @@
   --sq-radius-top: inherit; --sq-radius-bottom: inherit;
   background: paint(rl-squircle);
 }
-:root[data-squircle] .composer-dock[data-layout="lifted"] .composer:not([data-look], [data-dropping])::after {
+:root[data-squircle] .composer-dock[data-layout="lifted"] .composer:not([data-dropping])::after {
   border-radius: var(--composer-radius);
   corner-shape: var(--composer-corner);
   background: var(--sq-fill);
 }
-/* The prompter's glass, when it is chosen (Settings ▸ Appearance ▸ Controls, plain by default; the
-   rest of the app's glass is under "Glass", further down). The layer sits over the card's face and
-   under its content. On a plain pane the face's tint is in the backdrop it bends, so the lens never
-   filters the window's bare transparency (the smudge under "The dissolve"); over a picture the card has
-   no face and the backdrop is the picture's canvas. The editor, the caret and the bars stay ordinary
-   children above it. Under the painter its corner fits the painted face at the card's radius,
-   which sits on the painted curve, so the glass never reaches past the card. No lift under it: a
-   shadow round glass reads as a slab. The lens is fitted to the card (glass/fitted-lens.ts reads the prompter's bezel,
-   bend and frost here and names its filter as `--glass-lens`); until it exists the CSS frost stands in. */
-.composer-glass { position: absolute; inset: 0; z-index: var(--z-local-background); pointer-events: none;
-  border-radius: inherit; corner-shape: inherit; }
-.composer-glass > svg { position: absolute; width: 0; height: 0; }
-.composer[data-look="glass"] { --shadow-card: none; --shadow-card-lift: none; }
-:root[data-squircle] .composer-glass { border-radius: var(--r-squircle); corner-shape: var(--corner-xl); }
-:root[data-squircle] .composer[data-look="glass"]::before { display: none; }
-:root[data-squircle] .composer[data-look="glass"]::after { z-index: var(--z-local-underlay); }
-:root[data-glass] .composer-glass {
-  --glass-bezel: var(--glass-prompter-bezel); --glass-bend: var(--glass-prompter-bend); --glass-frost-px: var(--glass-blur);
-  backdrop-filter: var(--glass-lens, blur(var(--glass-blur))) saturate(var(--glass-saturate)); }
-/* Over a picture the glass is the picture's ground: the lens with its slight frost, then the dim. */
-:root[data-glass] .session-pane:has(> .hero-backdrop) .composer-glass { backdrop-filter: var(--glass-lens, blur(var(--glass-blur))) var(--glass-tone); }
-:root[data-glass][data-clear-over-picture] .composer-glass { --glass-frost-px: 0px; }
-/* In dark the lens floods the pane's ground under the picture before it dims it, as a picker's does.
-   The guard may draw a bright picture see-through, and Chromium lays the filter's result over the
-   backdrop, so a see-through result let the picture back through the dim: over a white sky the
-   placeholder stood on a ground half again lighter than the dim allowed (11-18). */
-:root[data-glass]:not([data-mode="light"]):not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-glass { --glass-ground-share: 1; }
 /* ⌘K's lift, the same way. This is the square at the palette's corners: its `box-shadow` (four
    layers, one of them a ring) drew from the border box, which under the painted regime is a
    RECTANGLE with no radius at all — so a hard-cornered halo sat over the curve the worklet had
@@ -549,3 +522,62 @@
    vanished over a picture and on the light face, and the owner asked for the border back (11-18). */
 :root[data-squircle] :is(.composer, .composer-goal, .composer-todos, .composer-overstrip) {
   --sq-ring: var(--line); }
+
+/* ── The prompter on a thinned pane ──
+   The tabs above and below the card wear the frame's tone at the card's own alpha (tokens.css).
+
+   Each tucks 10px behind the card. See-through, the overlap shows as a denser band, and a cut at the
+   card's line leaves a notch where the card's corner has curved away from it. So the tab touching the
+   card is painted SEATED on it (squircle-paint.js, `clipOutsideCard`); opaque, that draws exactly
+   what the tuck drew.
+
+   Without the painter, and between two stacked tabs (whose join is a straight line), the tuck is
+   simply cut at the line. While the card is opaque that clip stands 24px outside every edge and cuts
+   nothing: the `* 1000` turns any alpha under 100% into the full 10px. */
+.composer-dock, .cr-ask-where { --prompter-strip: color-mix(in srgb, var(--page) var(--prompter-alpha), transparent); }
+.composer-dock { --tuck: min(10px, calc((100% - var(--prompter-alpha)) * 1000 - 24px)); }
+.composer-goal, .composer-todos, .composer-overstrip { clip-path: inset(-24px -24px var(--tuck) -24px); }
+:root[data-squircle] .composer-goal:has(+ .composer),
+:root[data-squircle] .composer-todos:has(+ .composer),
+:root[data-squircle] .composer-overstrip:has(+ .composer) {
+  clip-path: none; --sq-seat: bottom; --sq-seat-radius: var(--r-squircle); --sq-seat-inset: 10px; }
+/* The words hold by moving their ink, not by holding the fill (the way the chat does over a picture):
+   as the prompter thins, the hints (the placeholder, the strips' labels) step toward the quiet ink,
+   and the quiet ink steps toward body ink at half that rate. `--prompter-thin` is 0% while the card is opaque and
+   about 71% at its 40% floor, so the hints go about 71% of the way and the quiet ink about 36%. Set on
+   the dock, not :root, so quick chat's opaque prompter reads 0%. */
+.composer-dock {
+  --prompter-thin: min(100%, calc((100% - var(--prompter-alpha)) * 100 / 84));
+  --ink-3: color-mix(in oklab, var(--ink-2-base) var(--prompter-thin), var(--ink-3-base));
+  --ink-2: color-mix(in oklab, var(--ink) calc(var(--prompter-thin) / 2), var(--ink-2-base)); }
+/* Quick chat floats on its own surface and the viewer's ground is opaque, so their prompters stay
+   solid; so does code review's question box. The quick chat panel's card has no fill over its
+   window's ground, and keeps this for its ink. */
+.quick-chat, .media-viewer, .cr-ask, :is(.quick-chat, .media-viewer, .cr-ask) .session-pane:has(> .hero-backdrop) { --prompter-alpha: 100%; }
+/* Over a picture or a loop the prompter's ground is the picture (tokens.css, `--picture-ground`): its
+   fill is gone (`--prompter-alpha` is 0% there) and the layer that cast its lift blurs and dims what is
+   behind it instead, with no shadow, since any halo of ours is a neutral glow on the picture's colour
+   (the owner, 11-17). A tab's blur starts at the card's line rather than under the card, where it
+   would be blurred and dimmed twice; these come after the seats so they outrank them. The blur follows the card's fitted corner. */
+:root .session-pane:has(> .hero-backdrop) .composer::before {
+  inset: 0; opacity: 1; box-shadow: none; filter: none;
+  border-radius: var(--r-xl); corner-shape: var(--corner-xl); backdrop-filter: var(--picture-ground); }
+:root .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip) { backdrop-filter: var(--picture-ground); }
+:root .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip) {
+  border-radius: var(--r-xl) var(--r-xl) 0 0; corner-shape: var(--corner-xl); clip-path: inset(-24px -24px var(--tuck) -24px); }
+:root .session-pane:has(> .hero-backdrop) :is(.composer-goal + .composer-todos, .composer-goal + .composer-overstrip, .composer-todos + .composer-overstrip) { border-radius: 0; }
+/* The blur needs a fitted corner on its own box. The seat ends where the
+   card’s fitted corner reaches the strip’s inset, so the blurs meet once. */
+.composer-dock { --seat-drop: 7.08px; }
+.composer { --seat-top: 0px; --seat-bottom: 0px; }
+:is(.composer-goal, .composer-todos, .composer-overstrip) + .composer { --seat-top: var(--seat-drop); }
+:root[data-squircle] .session-pane:has(> .hero-backdrop) .composer::before {
+  border-radius: var(--r-squircle); corner-shape: var(--corner-xl); clip-path: inset(var(--seat-top) 0 var(--seat-bottom) 0); }
+:root[data-squircle] .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip) {
+  border-radius: var(--sq-radius-top) var(--sq-radius-top) 0 0; corner-shape: var(--corner-xl); }
+:root[data-squircle] .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip):has(+ .composer) {
+  clip-path: inset(-24px -24px calc(var(--tuck) - var(--seat-drop)) -24px); }
+:root[data-squircle] .install-card {
+  --sq-fill: var(--fill-1); --sq-ring: var(--line); --sq-ring-w: var(--hairline-w);
+  box-shadow: var(--shadow-float);
+}

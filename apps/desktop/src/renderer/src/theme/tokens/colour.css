@@ -146,7 +146,5 @@
   --stripe-bg: var(--fill-1);
   --well-tint: var(--fill-2);
   --chart-grid: var(--line);
-  --glass-ground: var(--canvas);
-  --glass-knob: var(--on-media);
   --scrim-soft: var(--scrim);
 }

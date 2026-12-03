@@ -55,8 +55,6 @@ const names = {
   "--stripe-bg": "--fill-1",
   "--well-tint": "--fill-2",
   "--chart-grid": "--line",
-  "--glass-ground": "--canvas",
-  "--glass-knob": "--on-media",
   "--scrim-soft": "--scrim",
 };
 

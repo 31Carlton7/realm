@@ -862,8 +862,7 @@ function createQuickChatPanelWindow(info: { port: number; home: string; token: s
     ...(process.platform === "darwin" ? { type: "panel" as const } : {}),
     webPreferences: { preload: join(__dirname, "../preload/index.mjs"), contextIsolation: true, sandbox: false,
       ...(quiet ? { backgroundThrottling: false } : {}),
-      additionalArguments: [...windowArguments({ ...info, profileId: null, spaceId: null, land: null }), `--realm-surface=${QUICK_CHAT_SURFACE}`,
-        ...(panelMaterial() ? ["--realm-panel-material=1"] : [])] },
+      additionalArguments: [...windowArguments({ ...info, profileId: null, spaceId: null, land: null }), `--realm-surface=${QUICK_CHAT_SURFACE}`] },
   });
   if (quiet) quietKeyable(win);
   // Above a full-screen app and on every Space, without turning Realm into an agent app to get there.

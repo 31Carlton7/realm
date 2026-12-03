@@ -290,20 +290,15 @@ while IFS= read -r command; do echo "$command" >> "$MW_RIG/commands"; done
     fs.writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(flat, "base64"));
     shots.push(`${name}.png`);
   };
-  // The store reads the theme and the look at boot, so a change over RPC lands with a reload.
+  // The store reads the theme at boot, so a change over RPC lands with a reload.
   const shootAll = async (state) => {
-    for (const look of ["plain", "glass"]) {
-      for (const mode of ["dark", "light"]) {
-        await api.call("settings.set", { key: "ui.look", value: look });
-        await api.call("settings.set", { key: "ui.theme", value: mode });
-        await page.send("Page.reload", {});
-        await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)} && !!document.querySelector('.composer')`), 20_000, `${look} ${mode}`);
-        await openSettings();
-        await sleep(500);
-        const drawn = await ev(`document.documentElement.hasAttribute("data-glass") ? "glass" : "plain"`);
-        if (drawn !== look) say(`  ${look} ${mode}: drawn ${drawn} (Glass is held back on this Mac)`);
-        await shot(`settings-${state}-${look}-${mode}`);
-      }
+    for (const mode of ["dark", "light"]) {
+      await api.call("settings.set", { key: "ui.theme", value: mode });
+      await page.send("Page.reload", {});
+      await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)} && !!document.querySelector('.composer')`), 20_000, mode);
+      await openSettings();
+      await sleep(500);
+      await shot(`settings-${state}-${mode}`);
     }
   };
 

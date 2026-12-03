@@ -12,7 +12,7 @@
  *   save      ⌘Return with an empty prompter on a chat with one answer that was never saved, in the
  *             panel and in a Realm window's card (⌥⌘N): it ends saved in the space it ran in and open
  *             there in a Realm window
- *   picture   the panel in dark and light, Plain and Glass, empty and answered, each laid over a busy
+ *   picture   the panel in dark and light, empty and answered, each laid over a busy
  *             backdrop and a white one. The window's material is macOS's and is in no page capture,
  *             so the backdrop stands in for the worst of what could be behind it.
  *
@@ -231,13 +231,12 @@ try {
   const panelPage = await attachPanel(app);
   await until(() => panelPage.eval(`!!document.querySelector(".quick-chat .composer-input")`), 20_000, "the panel's prompter");
   const empty = await barTitle(panelPage);
-  for (const mode of ["dark", "light"]) for (const look of ["plain", "glass"]) {
+  for (const mode of ["dark", "light"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
-    await api.call("settings.set", { key: "ui.look", value: look });
     await closePanel(app); await timedPress(app);
-    await until(() => panelPage.eval(`document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.hasAttribute("data-glass") === ${look === "glass"}`), 15_000, `the panel in ${mode} ${look}`);
-    const alpha = await picture(panelPage, path.join(OUT_DIR, `panel-${mode}-${look}-empty.png`));
-    row("picture", `${mode} ${look}, empty`, { file: `panel-${mode}-${look}-empty.png`, groundAlpha: alpha }, look === "plain" ? alpha === 255 : alpha < 255);
+    await until(() => panelPage.eval(`document.documentElement.dataset.mode === ${js(mode)}`), 15_000, `the panel in ${mode}`);
+    const alpha = await picture(panelPage, path.join(OUT_DIR, `panel-${mode}-empty.png`));
+    row("picture", `${mode}, empty`, { file: `panel-${mode}-empty.png`, groundAlpha: alpha }, alpha === 255);
   }
   await ask(panelPage, ASK_PANEL);
   const asking = await barTitle(panelPage);
@@ -245,16 +244,14 @@ try {
   const after = await barTitle(panelPage);
   row("bar", "before the first answer, and after it", { empty, asking, answered: after },
     empty === "Quick chat" && after !== "New session");
-  for (const mode of ["dark", "light"]) for (const look of ["plain", "glass"]) {
+  for (const mode of ["dark", "light"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
-    await api.call("settings.set", { key: "ui.look", value: look });
     await closePanel(app); await timedPress(app);
-    await until(() => panelPage.eval(`document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.hasAttribute("data-glass") === ${look === "glass"}`), 15_000, `the panel in ${mode} ${look}`);
-    const alpha = await picture(panelPage, path.join(OUT_DIR, `panel-${mode}-${look}-answered.png`));
-    row("picture", `${mode} ${look}, answered`, { file: `panel-${mode}-${look}-answered.png`, groundAlpha: alpha }, look === "plain" ? alpha === 255 : alpha < 255);
+    await until(() => panelPage.eval(`document.documentElement.dataset.mode === ${js(mode)}`), 15_000, `the panel in ${mode}`);
+    const alpha = await picture(panelPage, path.join(OUT_DIR, `panel-${mode}-answered.png`));
+    row("picture", `${mode}, answered`, { file: `panel-${mode}-answered.png`, groundAlpha: alpha }, alpha === 255);
   }
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
-  await api.call("settings.set", { key: "ui.look", value: "plain" });
 
   /* ── save: ⌘Return in the panel ──────────────────────────────────────────────────────────── */
   const panelChat = (await api.call("settings.get", { key: "ui.quickChat" })).value?.sessionId;

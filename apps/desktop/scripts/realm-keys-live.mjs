@@ -410,8 +410,7 @@ async function settingsPart() {
       { name: "active", state: "active", say: [] },
       { name: "active-seen", state: "active", say: ['{"t":"doubleTap"}', '{"t":"hold","down":true}'] },
     ];
-    for (const look of ["plain", "glass"]) {
-      await api.call("settings.set", { key: "ui.look", value: look });
+    {
       await app.page.send("Page.reload", {});
       await until(() => app.page.eval(`!!document.querySelector('.composer')`), 20_000, "the prompter after a reload");
       await app.page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -428,11 +427,11 @@ async function settingsPart() {
         for (const mode of ["dark", "light"]) {
           await app.page.eval(`document.documentElement.dataset.mode = ${JSON.stringify(mode)}; true`);
           await sleep(350);
-          const file = await shoot(app, path.join(out, `settings-${s.name}-${look}-${mode}.png`), '[data-setting="double-tap-command"]', ".field");
+          const file = await shoot(app, path.join(out, `settings-${s.name}-${mode}.png`), '[data-setting="double-tap-command"]', ".field");
           console.log(`SHOT ${file}`);
         }
-        results.push({ name: `settings rows, ${look}, ${s.name}`, ok: true, detail: rows });
-        console.log(`ROWS ${look} ${s.name} ${JSON.stringify(rows)}`);
+        results.push({ name: `settings rows, ${s.name}`, ok: true, detail: rows });
+        console.log(`ROWS ${s.name} ${JSON.stringify(rows)}`);
       }
     }
     api.close();
@@ -622,12 +621,11 @@ async function sidesOnFreshHome(app) {
   await sleep(300);
   check("switch on again: a double-tap of Left Command opens the quick chat", await opens(app, "leftCommand"));
 
-  // Captures of the control: Plain and Glass, dark and light, on Left Command and on Right Control.
+  // Captures of the control: dark and light, on Left Command and on Right Control.
   const api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
   await app.page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
-  for (const look of ["plain", "glass"]) {
-    await api.call("settings.set", { key: "ui.look", value: look });
+  {
     await app.page.send("Page.reload", {});
     await until(() => app.page.eval(`!!document.querySelector('.composer, input[name="settings-page-tab"]')`), 20_000, "the window after a reload");
     await app.page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -637,7 +635,7 @@ async function sidesOnFreshHome(app) {
       for (const mode of ["dark", "light"]) {
         await app.page.eval(`document.documentElement.dataset.mode = ${JSON.stringify(mode)}; true`);
         await sleep(350);
-        console.log(`SHOT ${await shoot(app, path.join(out, `double-tap-key-${choice}-${look}-${mode}.png`), '[data-setting="double-tap-side"]', ".field")}`);
+        console.log(`SHOT ${await shoot(app, path.join(out, `double-tap-key-${choice}-${mode}.png`), '[data-setting="double-tap-side"]', ".field")}`);
       }
     }
   }
