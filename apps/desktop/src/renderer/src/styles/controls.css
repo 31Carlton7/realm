@@ -37,18 +37,6 @@
   --sq-radius-bottom: var(--r-squircle);
 }
 :root[data-squircle] .commit-card { position: relative; isolation: isolate; }
-/* The machine screen, and the one surface in this list whose corner had to be PROVED rather than
-   declared. A canvas cannot be painted behind — its content is opaque, and `mask-image: paint()`
-   parses in this Chromium and does not mask (measured: the masked box renders square). So the curve
-   goes on the GROUND the screen is letterboxed into, which is an ordinary background and takes the
-   painter like any other card, and the picture keeps its own square edge inside it. */
-:root[data-squircle] .machine-screen {
-  border-radius: 0;
-  background: paint(rl-squircle);
-  --sq-fill: var(--terminal-ground);
-  --sq-radius-top: var(--r-squircle-screen);
-  --sq-radius-bottom: var(--r-squircle-screen);
-}
 /* The App pane's screen, for the machine screen's reason: an `<img>` cannot be painted behind. */
 :root[data-squircle] .viewer-screen {
   border-radius: 0;

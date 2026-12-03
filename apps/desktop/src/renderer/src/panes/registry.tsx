@@ -6,6 +6,7 @@ import { SessionMeta, SessionPanelActions, useSessionMenuItems } from "./session
 import { MachineMeta, MachinePanelActions, useMachineMenuItems } from "./machine/MachineBar";
 import { TerminalMeta } from "./TerminalMeta";
 import { useDocumentsMenuItems } from "./documents/shown-file";
+import { PageWall, PAGE_KINDS } from "./PageWall";
 import { TeammateHead, useTeammateMenu, useTeammateOfItem } from "./teammate/TeammateHead";
 
 /** `focused`: the pane sits in the focused leaf (keyboard target — e.g. permission autofocus). */
@@ -15,7 +16,8 @@ export function registerPane(kind: Item["kind"], c: ComponentType<PaneProps>) { 
 export function PaneFor(props: PaneProps) {
   const C = registry[props.item.kind] ?? PlaceholderPane;
   // A pane whose code is still loading (`lazyComponent`) draws nothing over the pane's own ground.
-  return <Suspense fallback={null}><C {...props} /></Suspense>;
+  const pane = <Suspense fallback={null}><C {...props} /></Suspense>;
+  return PAGE_KINDS.has(props.item.kind) ? <PageWall item={props.item} shown={props.visible}>{pane}</PageWall> : pane;
 }
 
 /** Optional right-side PanelBar content per item kind. */
