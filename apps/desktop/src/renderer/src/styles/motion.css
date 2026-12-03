@@ -102,7 +102,7 @@
 .spinner-cell:nth-child(8) { animation-delay: calc(-3 * var(--orbit-step)); }
 .spinner-cell:nth-child(7) { animation-delay: calc(-2 * var(--orbit-step)); }
 .spinner-cell:nth-child(4) { animation-delay: calc(-1 * var(--orbit-step)); }
-.spinner-cell:nth-child(5) { animation: rl-orbit-center calc(2 * var(--loop-work)) var(--ease-in-out-strong) infinite; }
+.spinner-cell:nth-child(5) { animation: rl-orbit-center calc(2 * var(--loop-work)) var(--ease-orbit-core) infinite; }
 
 @keyframes rl-orbit {
   0% { opacity: 1; }

@@ -1,7 +1,7 @@
 
 
 /* ── The prompter (§4): one floating card, two states, one element moving ─ */
-/* The dock reserves transcript space at the foot and moves the greeting and card together. */
+/* The hero dock stays in flow while the session dock reserves its measured height. */
 /* z-index: the hero transform below makes the dock a stacking context, which traps .composer's own
    z-index inside it and drops the whole dock to layer 0 — under the transcript's old fade band
    (layer 1), whose blur then cut across the middle of the hero card. The band is gone (the dissolve
@@ -29,6 +29,32 @@
 .session-pane[data-agents-beside] .composer-dock[data-layout="lifted"] {
   --composer-dock-inset: 12px;
   width: min(var(--prompter-w), 100% - 32px);
+}
+.session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]) {
+  --composer-dock-inset: 10px;
+  --composer-dock-height: 0px;
+}
+.session-pane[data-composer="docked"][data-agents-beside] {
+  --composer-dock-inset: 12px;
+}
+.session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]) > .composer-position > .composer-dock[data-layout="lifted"] {
+  position: absolute;
+  left: 50%;
+  bottom: var(--composer-dock-inset);
+  transform: translateX(-50%);
+  z-index: var(--z-local-floating);
+  margin: 0;
+}
+.session-pane[data-composer="docked"][data-agents-beside]:not([data-dock-pinned], [data-dock-bottom]) > .composer-position > .composer-dock[data-layout="lifted"] {
+  left: 16px;
+  right: 16px;
+  width: auto;
+  max-width: var(--prompter-w);
+  margin-inline: auto;
+  transform: none;
+}
+.session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]):has(> .composer-position > .composer-dock[data-layout="lifted"]) > .transcript-wrap {
+  margin-block-end: calc(var(--composer-dock-height) + var(--composer-dock-inset) + 8px);
 }
 :root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] {
   --composer-surface: var(--prompter-fill);
@@ -1048,9 +1074,11 @@
 .delegation-wait-end { margin-left: auto; display: flex; align-items: center; gap: 2px; }
 .delegation-wait-end .delegation-wait-button { color: var(--ink-2); }
 .delegation-wait-button {
-  display: inline-grid;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1-5);
   flex: none;
-  place-items: center;
   width: 28px;
   height: 28px;
   padding: 0;
@@ -1058,6 +1086,8 @@
   border-radius: var(--sq-sm);
   corner-shape: superellipse(var(--sq-k));
   background: none;
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
+  white-space: nowrap;
 }
 .delegation-wait-button:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
 

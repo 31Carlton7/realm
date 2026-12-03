@@ -1379,8 +1379,23 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       run={{ model: session.model, effort: session.effort, fastMode: session.fastMode, turn: queueTurn, modelName: (m) => sessionModelLabel(kind, m, agentProbe) }} />
   );
 
+  const dockRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const dock = dockRef.current;
+    const pane = firstSessionScroll.current?.parentElement;
+    if (!lifted || !dock || !pane?.classList.contains("session-pane") || typeof ResizeObserver === "undefined") return;
+    const reserveTranscriptSpace = () => pane.style.setProperty("--composer-dock-height", `${dock.offsetHeight}px`);
+    reserveTranscriptSpace();
+    const observer = new ResizeObserver(reserveTranscriptSpace);
+    observer.observe(dock);
+    return () => {
+      observer.disconnect();
+      pane.style.removeProperty("--composer-dock-height");
+    };
+  }, [lifted]);
+
   const dock = (
-    <div className="composer-dock" data-layout={lifted ? "lifted" : undefined}>
+    <div ref={dockRef} className="composer-dock" data-layout={lifted ? "lifted" : undefined}>
       {onboardingReady && (
         <div className="hero-greeting onboarding-ready" data-yield={greetingYields || undefined}>
           <img src={realmMark} alt="" width={44} style={{ height: 53 }} draggable={false} />

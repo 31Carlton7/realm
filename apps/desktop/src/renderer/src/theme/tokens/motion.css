@@ -38,6 +38,7 @@
   --dur-slow: var(--dur-enter);
   --ease: var(--ease-out);
   --ease-out-strong: var(--ease-out);
+  --ease-orbit-core: ease-in-out;
   --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
 }
 

@@ -2059,7 +2059,11 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .delegation-group-open:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
 .delegation-group-retry { justify-content: space-between; color: var(--ink-2); }
 
-.session-pane .transcript { position: absolute; inset: 0; padding: 36px 0 72px; scrollbar-gutter: stable both-edges; }
+.session-pane .transcript-wrap[data-delegation-review] { overflow: hidden; }
+.session-pane .transcript { position: absolute; inset: 0; padding: 36px 0 0; scrollbar-gutter: stable both-edges; }
+.session-pane .transcript::after { content: ""; display: block; height: 72px; }
+.session-pane .transcript-wrap[data-delegation-review]:not([data-delegation-waiting]) .transcript { --fade-top-h: 40px; }
+.session-pane[data-agents-beside] .transcript::after { display: none; }
 .session-pane .transcript-wrap[data-delegation-review] .transcript { padding-top: 28px; }
 .session-pane[data-agents-beside] { overflow: hidden; }
 .session-pane[data-agents-beside] .transcript { padding: 24px 28px 0; scrollbar-gutter: auto; }
@@ -2077,7 +2081,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 
 .session-pane .transcript-col > .msg-user-row { position: relative; margin: 0 0 16px auto; width: fit-content; max-width: 100%; gap: 6px; }
 .session-pane .transcript-col .msg-user {
-  width: fit-content; max-width: min(520px, 100%); padding: 10px 16px;
+  width: fit-content; max-width: 520px; padding: 10px 16px;
   border-radius: var(--sq-xl); corner-shape: superellipse(var(--sq-k));
 }
 :root:not([data-theme-bubble]) .session-pane .transcript-wrap[data-delegation-review] .msg-user {
@@ -2105,6 +2109,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .session-pane .msg-action {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5);
   width: var(--h-sm); height: var(--h-sm); padding: 0; white-space: nowrap; border-radius: var(--sq-sm);
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
   corner-shape: superellipse(var(--sq-k));
 }
 .session-pane .msg-action > .copied-icon { position: absolute; }
@@ -2165,7 +2170,9 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 }
 .session-pane .md-code-mark, .session-pane .md-copy { color: var(--ink-3); }
 .session-pane .md-copy {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5);
   margin-left: auto; width: var(--h-sm); height: var(--h-sm);
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); white-space: nowrap;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
 }
 .session-pane .transcript-col .md-code pre {
@@ -2219,8 +2226,11 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   width: 28px; height: 28px; display: grid; place-items: center; color: var(--ink-2); background: var(--fill-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); flex: none;
 }
-.session-pane .edit-summary-actions > .btn {
-  height: var(--h-sm); padding: 0 var(--sp-2); background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control);
+.session-pane .edit-summary-review {
+  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
+  gap: var(--sp-1-5); height: var(--h-sm); padding: 0 var(--sp-2);
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
+  background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
 }
 .session-pane .edit-summary-actions :is(.edit-summary-undo, .edit-summary-quiet) {
@@ -2234,7 +2244,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .session-pane .edit-counts { gap: 6px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; }
 
 @container (max-width: 520px) {
-  .session-pane .transcript, .session-pane .transcript-wrap[data-delegation-review] .transcript { padding: 24px 28px 72px; }
+  .session-pane .transcript, .session-pane .transcript-wrap[data-delegation-review] .transcript { padding: 24px 28px 0; }
   .session-pane[data-agents-beside] .transcript-wrap[data-delegation-review] .transcript { padding: 24px 28px 0; }
   .session-pane .transcript-col { max-width: 100%; }
   .session-pane .transcript-col .msg-user { max-width: min(340px, 100%); padding-inline: 14px; }
