@@ -50,8 +50,6 @@ describe("menus on the phone", () => {
 
   it("leave only the named settings pickers to iOS", () => {
     expect(sites(/\.pickerStyle\(\.menu\)/)).toEqual([
-      // A session's reasoning level, in its settings sheet.
-      "Views/ComposerSettings.swift SettingsForm",
       // Settings' list style and space order.
       "Views/SettingsView.swift ChoiceStyle",
     ]);
