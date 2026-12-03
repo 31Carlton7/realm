@@ -8,7 +8,7 @@ import { harnessState, labelOf, useOpenChild } from "../session/DelegatedRuns";
 import { Markdown } from "../session/Markdown";
 import { PendingRequest } from "../session/PendingRequest";
 import type { SessionSubagent } from "../session/session-subagents";
-import { ToolCard } from "../session/ToolCard";
+import { SubagentToolLedger, ToolCard } from "../session/ToolCard";
 import { Transcript } from "../session/Transcript";
 import { findToolNode, flattenRun, formatDuration, summarizeToolRun, withEnter, type ToolBlock, type ToolNode } from "../session/tool-group";
 import { emptyTranscript, waitingToolIds, type Block, type UserBlock } from "../session/transcript-model";
@@ -227,7 +227,7 @@ function Frame({ leadId, title, state, elapsed, context, actions, foot, children
         <span className="visually-hidden">{context}</span>
         <span className="subagent-view-head-actions">{actions}</span>
       </header>
-      <div className="subagent-view-body">{children}</div>
+      <div className="subagent-view-body"><SubagentToolLedger.Provider value>{children}</SubagentToolLedger.Provider></div>
       {foot}
     </section>
   );

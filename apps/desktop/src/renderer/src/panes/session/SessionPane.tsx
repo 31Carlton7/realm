@@ -39,6 +39,7 @@ import type { SlashCommand } from "./slash-commands";
 import { sessionAsker } from "./PendingRequest";
 import { MediaSessionContext } from "../../components/viewer/open";
 import { capabilities } from "../../platform";
+import { visibleAgentsSession } from "../../state/view-room";
 
 /** Stable empty array: a fresh `[]` from the selector on every render makes useSyncExternalStore
  *  re-render (and warn) forever. */
@@ -245,6 +246,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const openSession = useApp((s) => s.openSession);
   const sendMessage = useApp((s) => s.sendMessage);
   const delegationGroups = useApp((s) => s.delegationGroups[id]);
+  const agentsBeside = useApp((s) => visibleAgentsSession(s) === id);
   const retryDelegationReports = useApp((s) => s.retryDelegationReports);
   const interruptSession = useApp((s) => s.interruptSession);
   const cleanDictation = useApp((s) => s.cleanDictation);
@@ -758,7 +760,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   ) : null;
   const body = (
     <div ref={setPane} className="session-pane" data-visible={visible || undefined} data-focused={focused || undefined} data-composer={hero ? "hero" : "docked"}
-      data-peek={peek || undefined} data-onboarding-ready={ready || undefined} data-first-run-session={firstRunSession || undefined}
+      data-peek={peek || undefined} data-agents-beside={agentsBeside || undefined} data-onboarding-ready={ready || undefined} data-first-run-session={firstRunSession || undefined}
       data-dropping={fileDrop.dropping || undefined} {...(peek ? {} : fileDrop.handlers)}>
       {ready ? <OnboardingArt src={readyArt} ready />
         : !peek && <SessionBackdrop sessionId={id} hero={hero} shown={visible} />}
@@ -767,7 +769,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         onExpandPlan={(planId) => openSheet({ kind: "session-plan", sessionId: id, planId })}
         // A plan, or an answer, handed to other models: this session's Agents tab, with it as the work.
         onImplementWith={peek ? undefined : (text) => run(() => openAgentsTabFor(id, { plan: text }))}
-        sessionId={id} brief={brief} report={report}
+        sessionId={id} brief={brief} report={report} agentsBeside={agentsBeside}
         delegationGroups={delegationGroups} subagents={peek || blocked ? subagents : undefined}
         onOpenSubagent={peek ? undefined : (childId) => run(() => openAgentsTabFor(id, { childId }))}
         onRetryReports={peek ? undefined : (groupId) => run(() => retryDelegationReports(id, groupId))}
@@ -811,7 +813,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
               else if (outcome === "full") setRefNote("That is as many sessions as one message can point at.");
               else setRefNote(null);
             }}
-            delegationGroups={delegationGroups} waitSubagents={subagents}
+            delegationGroups={delegationGroups} waitSubagents={subagents} agentsBeside={agentsBeside}
             onOpenSubagent={(childId) => run(() => openAgentsTabFor(id, { childId }))}
             onSend={(text, afterGroupId) => {
               if (afterGroupId || pendingPrompt || status === "running" || status === "waiting_permission") {

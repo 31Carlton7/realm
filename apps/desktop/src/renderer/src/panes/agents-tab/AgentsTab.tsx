@@ -169,7 +169,9 @@ function SubagentList({ leadId, children, loaded }: { leadId: string; children: 
         <h2>Sub-agents <span className="subagents-count">{rollup(states)}{unheld ? ` · ${unheld} older` : ""}</span></h2>
         <span className="subagents-head-actions">
           {stoppable.length > 0 && <button type="button" className="subagent-ghost"
-            onClick={() => run(async () => { await Promise.all(stoppable.map((id) => interruptSession(id))); })}>Stop all</button>}
+            onClick={() => run(async () => { await Promise.all(stoppable.map((id) => interruptSession(id))); })}>
+            {stoppable.length === live.length ? "Stop all" : "Stop delegated agents"}
+          </button>}
         </span>
       </header>
       <ul className="subagents-list" ref={list}>
@@ -257,7 +259,8 @@ function SubagentCard({ child, leadId, tabLead, nested = false }: { child: Deleg
   const model = sessionModelLabel(kind, child.session.model, probe);
   const title = childTitle(child);
   const doing = ticking ? latestDoing(liveDoing, child.activity) : null;
-  const summary = !ticking && child.report ? reportSummary(child.report) : "";
+  const failure = state === "failed" ? latestDoing(liveDoing, child.activity) : null;
+  const summary = !ticking && child.report ? reportSummary(child.report) : failure?.icon === "errorCircle" ? failure.text : "";
   const where = whereLabel(env);
   const mode = permissionMark(child.session.permissionMode);
   const inAgent = useMemo(() => harnessSubagents(blocks), [blocks]);
@@ -267,7 +270,7 @@ function SubagentCard({ child, leadId, tabLead, nested = false }: { child: Deleg
     <li className="subagent subagent-card" data-state={state} data-nested={nested || undefined} data-child={id}>
       <button ref={card} type="button" className="subagent-summary"
         aria-label={`${title}. ${model} on ${AGENT_META[kind].label}. ${STATE_LABEL[state]}, ${formatDuration(elapsed)}. Open it`}
-        title={[title, model, AGENT_META[kind].label, where?.text, mode.label,
+        aria-description={[title, model, AGENT_META[kind].label, where?.text, mode.label,
           spent !== null && child.budgetMs != null ? `${formatDuration(spent)} of ${formatDuration(child.budgetMs)}` : null,
           child.note].filter(Boolean).join(" · ")} onClick={open}>
         <span className="subagent-mark-tile"><SubagentModelMark kind={kind} /></span>

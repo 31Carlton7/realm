@@ -184,6 +184,24 @@ describe("a delegated sub-agent's viewer", () => {
     await waitFor(() => expect(api.calls).toContain("respondPermission:se2:r9:allow"));
   });
 
+  it("groups reads and searches while the command and following read stay available in the ledger", async () => {
+    const call = (id: string, name: string, input: Record<string, unknown>) =>
+      sessionEvent("tool_call", { toolUseId: id, name, input, parentToolUseId: null });
+    await mount({ shown: "se3", transcripts: { se3: [
+      call("r1", "Read", { file_path: "schema.ts" }), result("r1", "schema"),
+      call("r2", "Grep", { pattern: "column" }), result("r2", "found"),
+      call("r3", "Bash", { command: "pnpm test" }), result("r3", "12 passed\n[exit 0]"),
+      call("r4", "Read", { file_path: "migration.ts" }), result("r4", "migration"),
+    ] } });
+    const ledger = within(await viewer("Write the migration"));
+    expect(ledger.getByRole("button", { name: "2 tool calls" })).toHaveTextContent("Read 1 file, searched 1 time");
+    expect(ledger.getByRole("button", { name: "Read tool call" })).toHaveTextContent("migration.ts");
+    fireEvent.click(ledger.getByRole("button", { name: "Bash tool call" }));
+    expect(ledger.getByRole("button", { name: "Copy command" })).toBeInTheDocument();
+    expect(ledger.getByText("12 passed")).toBeInTheDocument();
+    expect(ledger.getByText("Exit 0")).toBeInTheDocument();
+  });
+
   it("shows the report after the transcript once it has ended and draws none while it works", async () => {
     await mount({ shown: "se3" });
     const done = await viewer("Write the migration");
