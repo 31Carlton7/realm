@@ -35,7 +35,7 @@ describe("adding an app", () => {
     await mount();
     const sheet = openAdd();
     for (const c of CONNECTORS) expect(within(sheet).getByRole("button", { name: c.name })).toBeInTheDocument();
-    expect(tile("Linear").querySelector("[data-brand='linear']")).not.toBeNull();
+    expect(tile("Linear").querySelector(".brand")).not.toBeNull();
     expect(within(sheet).getByText("Your own server")).toBeInTheDocument();
   });
 

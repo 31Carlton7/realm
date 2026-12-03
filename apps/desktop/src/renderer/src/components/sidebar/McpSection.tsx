@@ -171,7 +171,7 @@ function RealmProviders({ spaceId }: { spaceId: string }) {
   );
 }
 
-function McpServerRow({ spaceId, server }: { spaceId: string; server: McpServer }) {
+export function McpServerRow({ spaceId, server }: { spaceId: string; server: McpServer }) {
   const run = useApp((s) => s.run);
   const setMcpEnabled = useApp((s) => s.setMcpEnabled);
   const setMcpShowViews = useApp((s) => s.setMcpShowViews);

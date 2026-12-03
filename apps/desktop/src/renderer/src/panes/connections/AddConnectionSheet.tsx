@@ -30,7 +30,7 @@ export function AddConnectionSheet({ spaceName, servers, refused, onClose, onOpe
   const tiles = CONNECTORS.filter((c) => !q || address || c.name.toLowerCase().includes(q.toLowerCase()));
   const refusedHere = CONNECTORS.filter((c) => refused[c.id] && !servers.some((s) => s.name === connectorServerName(c) && s.oauthStatus === "connected"));
   return (
-    <Sheet title="Add a connection" onClose={onClose} width={640}>
+    <Sheet bare title="Add a connection" onClose={onClose} width={640}>
       <div className="cx-sheet">
         <label className="cx-field">
           <Icon name="search" size={16} />

@@ -158,4 +158,16 @@ describe("a connection's detail", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Edit server…" }));
     expect(await screen.findByRole("dialog", { name: "Edit srv1" })).toBeInTheDocument();
   });
+
+  it("keeps Edit, Test, enable, Remove, Disconnect and the tool allowlist reachable from the row before any detail view exists", async () => {
+    await mount({ mcpServers: [srv("srv1", { authKind: "oauth", oauthStatus: "connected", tools: [{ name: "a", description: "d" }] })] });
+    fireEvent.click(await screen.findByRole("button", { name: "srv1" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit srv1" });
+    expect(within(dialog).getByRole("switch", { name: /Enabled/ })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Test" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Remove…" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("checkbox", { name: "a" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Edit" }));
+    expect(within(dialog).getByRole("button", { name: "Disconnect" })).toBeInTheDocument();
+  });
 });
