@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { CLEAR_DESIGN_SELECTION_JS, DESIGN_SELECTION_HOST, designSelectionScript, pickerScript } from "./browser-agent";
 
-const theme = { canvas: "#fff", ink: "#111", ink2: "#555", fill2: "#eee", line: "#ddd" };
+const theme = { canvas: "#fff", bar: "#fff", ink: "#111", ink2: "#555", fill2: "#eee", line: "#ddd" };
 const host = () => document.querySelector(DESIGN_SELECTION_HOST) as HTMLElement | null;
 const text = (selector: string) => host()?.shadowRoot?.querySelector(selector)?.textContent;
 

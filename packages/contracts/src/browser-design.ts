@@ -31,7 +31,7 @@ export const DesignElementSchema = BrowserInspectionSchema.extend({
 export type DesignElement = z.infer<typeof DesignElementSchema>;
 
 /** The window's own colours, handed to the page so design mode's glass bar matches the app. */
-export const DesignThemeSchema = z.object({ canvas: css, ink: css, ink2: css, fill2: css, line: css });
+export const DesignThemeSchema = z.object({ canvas: css, bar: css, ink: css, ink2: css, fill2: css, line: css });
 export type DesignTheme = z.infer<typeof DesignThemeSchema>;
 
 export const DesignPromptSchema = z.string().trim().min(1).max(32_768);

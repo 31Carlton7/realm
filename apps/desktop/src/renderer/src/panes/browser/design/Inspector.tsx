@@ -46,7 +46,7 @@ export function Inspector({ element }: { element: DesignElement | null }) {
     </div>
     <div className="dm-sec">
       <div className="dm-sec-t">Colour</div>
-      <div className="dm-r2"><Swatch css={colour.ink} /><Swatch css={colour.fill} /></div>
+      <div className="dm-r2"><Swatch css={colour.fill} /><Swatch css={colour.ink} /></div>
     </div>
     <div className="dm-sec">
       <div className="dm-sec-t">Spacing</div>

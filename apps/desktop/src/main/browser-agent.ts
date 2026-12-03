@@ -2289,8 +2289,8 @@ const PICKER_SCRIPT = `(() => {
     "[data-on]{opacity:1}",
     "[data-instant]{transition:none}",
     DESIGN ? ".box{border-color:color-mix(in srgb,#3a83f7 70%,transparent);background:rgb(58 131 247/.06)}"
-      + ".label{align-items:center;height:22px;padding:0 8px;border-radius:6px;background:color-mix(in srgb,#3a83f7 85%,#000);color:#fff;box-shadow:none;font:500 12px/16px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}"
-      + ".size{font:400 11px/14px ui-monospace,SFMono-Regular,Menlo,monospace;color:#fff;opacity:.8}" : "",
+      + ".label{align-items:center;height:22px;padding:0 8px;border-radius:6px;background:color-mix(in srgb,#3a83f7 85%,#000);color:#fff;box-shadow:none;font:500 12px/16px Inter,ui-sans-serif,system-ui,sans-serif}"
+      + ".size{font:400 11px/14px 'JetBrains Mono',ui-monospace,'SF Mono',monospace;color:#fff;opacity:.8}" : "",
     ".box[data-picked]{background:color-mix(in srgb," + ACCENT + " 26%,transparent);opacity:0;transition:background-color 80ms ease,opacity 160ms ease 80ms}",
     "@media (prefers-reduced-motion:reduce){.box,.label{transition:none!important}}",
   ].join("");
@@ -2455,7 +2455,7 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   host.setAttribute("aria-hidden", "true");
   host.style.cssText = "all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none";
   const root = host.attachShadow({ mode: "open" });
-  const T = spec.theme, BLUE = "#3a83f7", UI = "-apple-system,BlinkMacSystemFont,system-ui,sans-serif", MONO = "ui-monospace,SFMono-Regular,Menlo,monospace";
+  const T = spec.theme, BLUE = "#3a83f7", UI = "Inter,ui-sans-serif,system-ui,sans-serif", MONO = '"JetBrains Mono",ui-monospace,"SF Mono",monospace';
   const style = document.createElement("style");
   style.textContent = [
     ".sel{position:absolute;left:0;top:0;box-sizing:border-box;border:1.5px solid " + BLUE + "}",
@@ -2463,9 +2463,9 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
     ".tl{left:-4.5px;top:-4.5px}.tr{right:-4.5px;top:-4.5px}.bl{left:-4.5px;bottom:-4.5px}.br{right:-4.5px;bottom:-4.5px}",
     ".tag{position:absolute;left:-1.5px;bottom:calc(100% + 4px);display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:6px;white-space:nowrap;font:500 12px/16px " + UI + ";color:#fff;background:" + BLUE + "}",
     ".d{font:400 11px/14px " + MONO + ";opacity:.8}",
-    ".bar{position:absolute;left:12px;bottom:12px;display:inline-flex;align-items:center;gap:2px;height:36px;padding:4px 6px;box-sizing:border-box;font:400 12px/16px " + MONO + ";color:" + T.ink2 + ";"
-      + "background:color-mix(in srgb," + T.canvas + " 94%,transparent);backdrop-filter:blur(24px) saturate(1.6);border-radius:12px;box-shadow:inset 0 0 0 .5px " + T.line + ",0 8px 24px rgba(0,0,0,.18)}",
-    ".c{display:inline-flex;align-items:center;height:22px;padding:0 6px;border-radius:4px}",
+    ".bar{position:absolute;left:12px;bottom:12px;display:inline-flex;align-items:center;gap:2px;height:28px;padding:0 6px;box-sizing:border-box;font:400 12px/16px " + MONO + ";color:" + T.ink2 + ";"
+      + "background:" + T.bar + ";backdrop-filter:blur(24px) saturate(1.6);border-radius:22.4px;box-shadow:inset 0 0 0 .5px " + T.line + ",0 8px 24px rgba(0,0,0,.18)}",
+    ".c{display:inline-flex;align-items:center;height:22px;padding:0 6px;border-radius:6px}",
     ".c.on{color:" + T.ink + ";background:" + T.fill2 + ";font-weight:500}",
     ".sep{opacity:.6}",
   ].join("");

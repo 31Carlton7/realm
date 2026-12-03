@@ -12,7 +12,8 @@ export interface DesignSelection { sessionId: string; element: DesignElement }
 function readTheme(): DesignTheme {
   const style = getComputedStyle(document.documentElement);
   const read = (name: string) => style.getPropertyValue(name).trim();
-  return { canvas: read("--canvas"), ink: read("--ink"), ink2: read("--ink-2"), fill2: read("--fill-2"), line: read("--line") };
+  const light = document.documentElement.dataset.mode === "light";
+  return { canvas: read("--canvas"), bar: `color-mix(in srgb, ${read("--canvas")} ${light ? 78 : 94}%, transparent)`, ink: read("--ink"), ink2: read("--ink-2"), fill2: read("--fill-2"), line: read("--line") };
 }
 
 /**

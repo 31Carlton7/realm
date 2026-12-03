@@ -190,7 +190,7 @@
 /* ── Design mode (50 Design mode): the toggle, the hairline under the bar, the inspector column ─────
    The outline, handles, size tag and the glass path bar are drawn IN the page (browser-agent.ts), because
    the native view composites over this DOM; only what sits beside the page lives here. */
-.browser-design-toggle { display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-sm); padding: 0 var(--sp-2); font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); background: transparent; border: 0;
+.browser-design-toggle { display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-sm); padding: 0 var(--sp-2); font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); background: transparent; border: 0;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .browser-design-toggle:hover:not(:disabled) { color: var(--ink); box-shadow: var(--shadow-control); }
 .browser-design-toggle[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-tint); box-shadow: none; }
