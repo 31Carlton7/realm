@@ -404,3 +404,29 @@
 .terminal-host .xterm-rows .xterm-fg-13.xterm-dim { color: color-mix(in srgb, var(--term-ansi-13, currentColor) var(--term-dim, 50%), transparent); }
 .terminal-host .xterm-rows .xterm-fg-14.xterm-dim { color: color-mix(in srgb, var(--term-ansi-14, currentColor) var(--term-dim, 50%), transparent); }
 .terminal-host .xterm-rows .xterm-fg-15.xterm-dim { color: color-mix(in srgb, var(--term-ansi-15, currentColor) var(--term-dim, 50%), transparent); }
+
+/* The meeting assistant, the panel's other face: a pill 440 pt wide hung at the top centre of the main
+   display, Cluely-style, with its card dropping from under it. Main moves and sizes the window
+   (quick-chat-panel.ts, ASSISTANT_PANEL_SIZE); the page lays out and tints by `data-assistant`, which
+   the quick chat never has, so the quick chat keeps ChatGPT's look. The page is always dark here, and
+   the material behind it is the lightest native one: the tint is black at about half, so what is on
+   the desktop stays recognisable through it while the white type keeps its contrast. */
+:root[data-surface="quick-chat"][data-assistant] {
+  --assistant-tint: 50%;
+  --panel-ground: color-mix(in srgb, #000 var(--assistant-tint, 50%), transparent);
+  --panel-rim: rgb(255 255 255 / 0.12);
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-surface="quick-chat"][data-assistant] { --panel-ground: var(--prompter-ground); }
+}
+:root[data-surface="quick-chat"][data-assistant] .quick-chat { padding: 0 var(--panel-inset) var(--panel-inset);
+  flex-direction: column-reverse; justify-content: flex-end; }
+:root[data-surface="quick-chat"][data-assistant] .quick-chat-foot { justify-content: center; }
+:root[data-surface="quick-chat"][data-assistant][data-panel-tween] .quick-chat > * {
+  clip-path: inset(0 calc((1 - var(--panel-reveal)) * max(0px, 100% - 120px) / 2) round 20px); opacity: var(--panel-alpha); }
+:root[data-surface="quick-chat"][data-assistant] .quick-chat .composer-input::placeholder { color: var(--ink-2); }
+/* Keycap hints in the assistant's capsule, as Cluely shows them: the action, then its keys. */
+.quick-chat-hints { display: inline-flex; align-items: center; gap: 10px; margin-right: 4px; white-space: nowrap; -webkit-app-region: no-drag; }
+.quick-chat-hint { display: inline-flex; align-items: center; gap: 4px; font-size: var(--t-meta); color: var(--ink-2); }
+.quick-chat-hint kbd { min-width: 18px; padding: 1px 5px; border-radius: var(--r-xs); text-align: center; color: var(--ink-2);
+  background: rgb(255 255 255 / 0.12); box-shadow: var(--shadow-keycap-edge); }

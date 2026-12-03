@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { CaretBridge, PressTrackingBridge, RubberBandBridge, ScrollbarStyleBridge, ThemeBridge, TooltipBridge, subscribeSessionEvents } from "./App";
 import { dismissBootSplash } from "./boot-splash";
 import { QuickChat } from "./components/QuickChat";
 import { panelCameIn, putPanelAway } from "./components/quick-chat-panel-frame";
 import { Toasts } from "./components/Toasts";
 import { desktopMeetingAssistant } from "./meeting/desktop";
-import { useAssistantPage } from "./meeting/MeetingAssistantView";
+import { useAssistantPage, useAssistantState } from "./meeting/MeetingAssistantView";
 import { rpc } from "./rpc/client";
 import { liveApi } from "./state/live-api";
 import { StoreContext, createAppStore, useApp } from "./state/store";
@@ -29,6 +29,10 @@ export function QuickChatPanelApp() {
      panel away, leaves a run listening, and the menu bar's mark says so. */
   const assistant = useMemo(() => desktopMeetingAssistant(() => store.getState().activeSpaceId), [store]);
   useAssistantPage(assistant);
+  /* The assistant is the panel's other face: pinned at the top centre as a dark see-through pill. The
+     stylesheet and main both key off it (`data-assistant`, `meeting-assistant:shown`). */
+  const assistantShown = useAssistantState(assistant)?.shown === true;
+  useLayoutEffect(() => { document.documentElement.toggleAttribute("data-assistant", assistantShown); }, [assistantShown]);
   const newChat = useRef<() => void>(() => {});
   useEffect(() => {
     document.documentElement.dataset.surface = QUICK_CHAT_SURFACE;
@@ -100,7 +104,7 @@ export function QuickChatPanelApp() {
   }, [store]);
   return (
     <StoreContext.Provider value={store}>
-      <ThemeBridge />
+      <ThemeBridge pinDark={assistantShown} />
       <ScrollbarStyleBridge />
       <RubberBandBridge />
       <PressTrackingBridge />

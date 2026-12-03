@@ -60,11 +60,14 @@ export type AppliedTheme = {
   fonts?: FontPref;
   groundAlpha?: number;
   paneAlpha?: number;
+  /** The face is dark whatever the preference says, and the app's native appearance stays the
+   *  preference's: the meeting assistant's card is white type over black. */
+  pinDark?: boolean;
 };
 
 export function useApplyTheme({ color, pref, themes = DEFAULT_SELECTION, overrides = {},
-  contrast = CONTRAST_RANGE.default, fonts = DEFAULT_FONTS, groundAlpha = DEFAULT_GROUND_ALPHA, paneAlpha = DEFAULT_PANE_ALPHA }: AppliedTheme): Mode {
-  const mode = useResolvedMode(pref);
+  contrast = CONTRAST_RANGE.default, fonts = DEFAULT_FONTS, groundAlpha = DEFAULT_GROUND_ALPHA, paneAlpha = DEFAULT_PANE_ALPHA, pinDark = false }: AppliedTheme): Mode {
+  const mode = useResolvedMode(pinDark ? "dark" : pref);
   const theme = paletteFor(themes, mode);
   const override = overrides[overrideKey(theme, mode)];
   // Layout effect so the first paint already carries the mode (no flash of default vars).

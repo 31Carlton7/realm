@@ -3707,6 +3707,9 @@ describe("light mode", () => {
     // injected one is on a page, and white words on a palette colour that does not flip either.
     [".machine-cursor-glyph", "an agent's pointer is white on both faces"],
     [".machine-cursor[data-hue]", "ink on a palette colour that does not flip"],
+    // The meeting assistant is pinned dark on purpose (ThemeBridge pinDark): black tint over the HUD
+    // material, white hairlines and keycaps, one value for both modes.
+    [':root[data-surface="quick-chat"][data-assistant]', "the assistant is pinned dark"], [".quick-chat-hint kbd", "a keycap on the pinned-dark assistant"],
     [":is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet)", "the onboarding modal scrim and Return key badge keep their ink in both modes"],
   ]);
 

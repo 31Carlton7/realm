@@ -29,6 +29,13 @@ const CARD_RADIUS = 20;
 const REVEAL_FROM = 120;
 
 const TWEEN_MS = 200;
+/** The assistant's pill widens out of its middle, quicker, as Cluely's does. */
+const ASSISTANT_TWEEN_MS = 120;
+/** How much of the HUD material the assistant's shapes keep. A CSS blur cannot see the
+ *  desktop through a transparent window, so the material is the only blur there is; at half, the page
+ *  behind stays recognisable through it, and the black tint over it keeps the type readable. */
+const ASSISTANT_MATERIAL_ALPHA = 0.5;
+const assistantUp = () => document.documentElement.hasAttribute("data-assistant");
 
 export function isPanel(): boolean {
   return document.documentElement.dataset.surface === "quick-chat" && !!window.realm?.quickChatPanel;
@@ -68,9 +75,9 @@ export function panelShapes(root: ParentNode, reveal = 1, leaving = false): Pane
     if (!rect || rect.width <= 0 || rect.height <= 0) continue;
     const shown = Math.min(rect.width, REVEAL_FROM + reveal * Math.max(0, rect.width - REVEAL_FROM));
     shapes.push({
-      x: rect.x + rect.width - shown, y: rect.y, width: shown, height: rect.height,
+      x: assistantUp() ? rect.x + (rect.width - shown) / 2 : rect.x + rect.width - shown, y: rect.y, width: shown, height: rect.height,
       radius: outline === "card" ? CARD_RADIUS : rect.height / 2, squircle: outline === "card",
-      alpha: leaving ? reveal : 0.4 + 0.6 * reveal,
+      alpha: (leaving ? reveal : 0.4 + 0.6 * reveal) * (assistantUp() ? ASSISTANT_MATERIAL_ALPHA : 1),
     });
   }
   return shapes;
@@ -169,9 +176,10 @@ function runTween(out: boolean, done: () => void): void {
   const start = performance.now();
   root.dataset.panelTween = out ? "out" : "in";
   // A window Chromium thinks is hidden or covered gets no frames, and the panel must still go.
-  tweenGuard = setTimeout(finish, TWEEN_MS + 100);
+  const ms = assistantUp() ? ASSISTANT_TWEEN_MS : TWEEN_MS;
+  tweenGuard = setTimeout(finish, ms + 100);
   const step = (now: number) => {
-    const t = Math.min(1, (now - start) / TWEEN_MS);
+    const t = Math.min(1, (now - start) / ms);
     // Out eases in, as an exit does; in settles, as the spring does.
     const reveal = out ? 1 - t * t : 1 - (1 - t) ** 3;
     tween = { reveal, leaving: out };

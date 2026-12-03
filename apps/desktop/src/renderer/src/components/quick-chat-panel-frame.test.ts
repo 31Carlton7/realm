@@ -69,3 +69,26 @@ describe("the shapes the panel's material is cut to", () => {
     expect(panelShapes(root, 0)[0]).toMatchObject({ x: 234, width: 112 });
   });
 });
+
+describe("the assistant's panel shapes", () => {
+  afterEach(() => { document.documentElement.removeAttribute("data-assistant"); });
+
+  it("widen out of their middle, as the chat's widen out of their right end", () => {
+    const root = panel();
+    const foot = shape("quick-chat-foot", { x: 16, y: 0, width: 440, height: 40 }, root);
+    shape("composer", { x: 16, y: 0, width: 440, height: 40 }, foot);
+    expect(panelShapes(root, 0)[0]).toMatchObject({ x: 16 + 320, width: 120 });
+    document.documentElement.setAttribute("data-assistant", "");
+    expect(panelShapes(root, 0)[0]).toMatchObject({ x: 16 + 160, width: 120 });
+    expect(panelShapes(root, 0.5)[0]).toMatchObject({ x: 96, width: 280 });
+  });
+
+  it("keep half the HUD material, so the page behind shows through, and the chat's keep all of it", () => {
+    const root = panel();
+    const foot = shape("quick-chat-foot", { x: 16, y: 0, width: 440, height: 40 }, root);
+    shape("composer", { x: 16, y: 0, width: 440, height: 40 }, foot);
+    expect(panelShapes(root)[0]!.alpha).toBe(1);
+    document.documentElement.setAttribute("data-assistant", "");
+    expect(panelShapes(root)[0]!.alpha).toBe(0.5);
+  });
+});

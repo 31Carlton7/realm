@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  QUICK_CHAT_BAR, QUICK_CHAT_PANEL_INSET, QUICK_CHAT_PANEL_MAX_HEIGHT, QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_PANEL_SIZE, QuickChatPanel, QuickChatShortcut,
-  quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw, type PanelWindow,
+  ASSISTANT_BAR, ASSISTANT_PANEL_SIZE, QUICK_CHAT_BAR, QUICK_CHAT_PANEL_INSET, QUICK_CHAT_PANEL_MAX_HEIGHT, QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_PANEL_SIZE, QuickChatPanel, QuickChatShortcut,
+  assistantPanelFit, assistantPanelPlace, assistantPanelTop, quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw, type PanelWindow,
 } from "./quick-chat-panel";
 
 const DISPLAY = { x: 0, y: 25, width: 1440, height: 875 };
@@ -414,5 +414,48 @@ describe("quickChatPanelStep", () => {
     const second = { x: 1440, y: 0, width: 1920, height: 1080 };
     expect(quickChatPanelStep(1440, second, 1)).toBe(1440 + Math.round((1920 - QUICK_CHAT_PANEL_SIZE.width) / 2));
     expect(quickChatPanelStep(3000, second, 1)).toBe(1440 + 1920 - QUICK_CHAT_PANEL_SIZE.width);
+  });
+});
+
+describe("the meeting assistant's place, which the quick chat's is not", () => {
+  const { width } = ASSISTANT_PANEL_SIZE;
+  const flat = { bounds: { x: 0, y: 0, width: 1440, height: 900 }, workArea: DISPLAY };
+  const notched = { bounds: { x: 0, y: 0, width: 1512, height: 982 }, workArea: { x: 0, y: 38, width: 1512, height: 944 } };
+
+  it("is a pill 440 by 40 in a margin at its sides and bottom, and the quick chat's bar is still ChatGPT's 330", () => {
+    expect(ASSISTANT_BAR).toEqual({ width: 440, height: 40 });
+    expect(ASSISTANT_PANEL_SIZE).toEqual({ width: 440 + 2 * QUICK_CHAT_PANEL_INSET, height: 40 + QUICK_CHAT_PANEL_INSET });
+    expect(QUICK_CHAT_BAR).toEqual({ width: 330, height: 40 });
+  });
+
+  it("opens centred at the top of the main display, over the menu bar when there is no notch", () => {
+    expect(assistantPanelPlace(null, [flat.bounds], flat)).toEqual({ x: (1440 - width) / 2, y: 6 });
+  });
+
+  it("hangs from the menu bar's lower edge under a notch, which draws nothing", () => {
+    expect(assistantPanelPlace(null, [notched.bounds], notched)).toEqual({ x: (1512 - width) / 2, y: 40 });
+    expect(assistantPanelTop(notched)).toBe(40);
+  });
+
+  it("keeps a place it was dragged to by its top edge, and comes back to the top when that is off every display", () => {
+    const saved = { x: 900, y: 300, ...ASSISTANT_PANEL_SIZE, height: 400, maximized: false, fullScreen: false };
+    expect(assistantPanelPlace(saved, [flat.bounds], flat)).toEqual({ x: 900, y: 300 });
+    expect(assistantPanelPlace({ ...saved, x: 9000 }, [flat.bounds], flat)).toEqual({ x: (1440 - width) / 2, y: 6 });
+  });
+
+  it("grows down out of the pill with its top held, and stops at the display's bottom", () => {
+    const pill = { x: 500, y: 6, ...ASSISTANT_PANEL_SIZE };
+    const area = { x: 0, y: 0, width: 1440, height: 900 };
+    expect(assistantPanelFit(pill, 300, area)).toEqual({ x: 500, y: 6, width, height: 300 + QUICK_CHAT_PANEL_INSET });
+    expect(assistantPanelFit(pill, 0, area)).toEqual(pill);
+    expect(assistantPanelFit(pill, 5000, area).height).toBe(QUICK_CHAT_PANEL_MAX_HEIGHT + QUICK_CHAT_PANEL_INSET);
+    const grown = assistantPanelFit({ ...pill, y: 700 }, QUICK_CHAT_PANEL_MAX_HEIGHT, area);
+    expect(grown.y + grown.height).toBe(900);
+  });
+
+  it("steps along its own width, so the right-hand stop keeps the pill on the display", () => {
+    const area = { x: 0, y: 0, width: 1440, height: 900 };
+    expect(quickChatPanelStep(0, area, 1, width)).toBe(Math.round((1440 - width) / 2));
+    expect(quickChatPanelStep(600, area, 1, width)).toBe(1440 - width);
   });
 });

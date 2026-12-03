@@ -72,6 +72,53 @@ export function quickChatPanelPlace(saved: SavedWindow | null, displays: Rect[],
 }
 
 /**
+ * The meeting assistant's place. Under the assistant the panel is a pill 440 × 40 pt hung at the top
+ * centre of the main display, where Cluely's sits, and its card drops from under it. Its own size,
+ * place and saved state: the quick chat is ChatGPT's panel and keeps the bottom-right one above.
+ */
+export const ASSISTANT_BAR = { width: 440, height: 40 } as const;
+export const ASSISTANT_PANEL_SIZE = {
+  width: ASSISTANT_BAR.width + 2 * QUICK_CHAT_PANEL_INSET,
+  height: ASSISTANT_BAR.height + QUICK_CHAT_PANEL_INSET,
+} as const;
+
+/** The native material behind the assistant's shapes. */
+export const ASSISTANT_MATERIAL = "hud";
+
+/** How far under the top edge the pill hangs on a display with no notch, so it overlaps the menu bar. */
+const TOP_GAP = 6;
+/** A menu bar this tall or taller is a notch's: the notch is black and draws nothing, so a pill
+ *  hung across it would lose its middle. The pill hangs from the menu bar's lower edge instead. */
+const NOTCHED_MENU_BAR = 32;
+
+type DisplayRects = { bounds: Rect; workArea: Rect };
+
+/** The window's top edge on a display: under the menu bar when that is a notch's, else a few points
+ *  below the display's top edge. Taken from the display's own bounds, not its work area, so the pill
+ *  can overlap the menu bar. */
+export function assistantPanelTop({ bounds, workArea }: DisplayRects): number {
+  const menuBar = workArea.y - bounds.y;
+  return bounds.y + (menuBar >= NOTCHED_MENU_BAR ? menuBar + 2 : TOP_GAP);
+}
+
+/** Where the assistant opens: where it was dragged to while enough of that is still on a display
+ *  (the displays' own bounds), otherwise centred at the top of the main one. */
+export function assistantPanelPlace(saved: SavedWindow | null, displays: Rect[], main: DisplayRects): { x: number; y: number } {
+  const kept = restoredBounds(saved && { ...saved, ...ASSISTANT_PANEL_SIZE }, displays,
+    { ...ASSISTANT_PANEL_SIZE, minWidth: ASSISTANT_PANEL_SIZE.width, minHeight: ASSISTANT_PANEL_SIZE.height });
+  if (!kept.center) return { x: kept.x, y: kept.y };
+  return { x: Math.round(main.bounds.x + (main.bounds.width - ASSISTANT_PANEL_SIZE.width) / 2), y: assistantPanelTop(main) };
+}
+
+/** The assistant's bounds for shapes `height` tall: the pill alone, or the pill with the card under
+ *  it. The top edge stays where it is, and the bottom never falls past the display's bottom edge. */
+export function assistantPanelFit(bounds: Rect, height: number, area: Rect): Rect {
+  const shapes = Math.min(QUICK_CHAT_PANEL_MAX_HEIGHT, Math.max(ASSISTANT_BAR.height, Math.round(height || 0)));
+  const tall = Math.max(ASSISTANT_PANEL_SIZE.height, Math.min(shapes + QUICK_CHAT_PANEL_INSET, area.y + area.height - bounds.y));
+  return { x: bounds.x, y: bounds.y, width: ASSISTANT_PANEL_SIZE.width, height: tall };
+}
+
+/**
  * The window's bounds for shapes `height` tall: the bar alone, or the bar with the conversation above
  * it. The bottom edge stays where it is, so the bar does not move and the card grows up out of it,
  * and the top never rises past the display's work area.
@@ -88,8 +135,8 @@ export function quickChatPanelFit(bounds: Rect, height: number, area: Rect): Rec
  * middle and its right edge, at the height it is at. Between two places it goes to the next one in
  * that direction; at an edge it stays.
  */
-export function quickChatPanelStep(x: number, area: Rect, direction: -1 | 1): number {
-  const stops = [area.x, Math.round(area.x + (area.width - QUICK_CHAT_PANEL_SIZE.width) / 2), area.x + area.width - QUICK_CHAT_PANEL_SIZE.width];
+export function quickChatPanelStep(x: number, area: Rect, direction: -1 | 1, width: number = QUICK_CHAT_PANEL_SIZE.width): number {
+  const stops = [area.x, Math.round(area.x + (area.width - width) / 2), area.x + area.width - width];
   if (direction < 0) return [...stops].reverse().find((stop) => stop < x) ?? stops[0]!;
   return stops.find((stop) => stop > x) ?? stops[2]!;
 }

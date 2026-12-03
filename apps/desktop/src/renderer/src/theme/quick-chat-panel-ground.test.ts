@@ -110,3 +110,21 @@ describe("the quick chat panel's frame", () => {
     expect(rule(':root[data-surface="quick-chat"] .quick-chat:not([data-expanded]) .quick-chat-card')).toContain("display: none;");
   });
 });
+
+describe("the meeting assistant's ground", () => {
+  const rule = /:root\[data-surface="quick-chat"\]\[data-assistant\] \{[^}]*\}/.exec(styles)?.[0] ?? "";
+
+  it("is black at about half over the material, with the hairline rim at 12% white", () => {
+    expect(rule).toMatch(/--panel-ground: color-mix\(in srgb, #000 var\(--assistant-tint, 50%\), transparent\);/);
+    expect(rule).toContain("--panel-rim: rgb(255 255 255 / 0.12);");
+  });
+
+  it("leaves the quick chat's ground alone", () => {
+    expect(styles).toMatch(/:root\[data-surface="quick-chat"\] \{[^}]*--panel-ground: color-mix\(in srgb, var\(--prompter-ground\) 84%, transparent\);/);
+  });
+
+  it("pins the face dark for the assistant only, not for every quick chat", () => {
+    expect(readFileSync(repoFile("apps/desktop/src/renderer/src/QuickChatPanelApp.tsx"), "utf8")).toContain("<ThemeBridge pinDark={assistantShown} />");
+    expect(readFileSync(repoFile("apps/desktop/src/renderer/src/theme/useTheme.ts"), "utf8")).toContain('useResolvedMode(pinDark ? "dark" : pref)');
+  });
+});

@@ -11,7 +11,8 @@
  *   grown     one exchange grows the window upward, its bottom edge where the bar's was: the answer
  *             as a pill over a toolbar of new chat, the assistant and expand
  *   expanded  expand shows the card with the answer and the Save row above the capsule
- *   assistant the meeting assistant fills the panel to its ceiling, above the same capsule
+ *   assistant the meeting assistant moves the window to the display's top centre, its pill 440 pt wide
+ *             with the card dropping under it to the ceiling
  *   away      Escape narrows the shapes away and main hides the window
  *   picture   each state in dark and light: the whole page, laid over `--page`
  */
@@ -203,8 +204,9 @@ try {
   await showAssistant();
   await sleep(800);
   const assistant = { bounds: await bounds(), shapes: await shapes(page) };
-  row("assistant", "fills the panel to its ceiling above the same capsule", assistant,
-    assistant.bounds.height === 520 + 32 && bottom(assistant.bounds) === bottom(bar.bounds) && assistant.shapes.card !== null);
+  row("assistant", "hangs from the top centre, the card under the pill and filling to its ceiling", assistant,
+    assistant.bounds.height === 520 + 16 && assistant.bounds.width === 472 && assistant.bounds.y <= 40 && assistant.shapes.card !== null
+      && assistant.shapes.card.y > assistant.shapes.capsule.y + assistant.shapes.capsule.height);
   await everyFace(page, "3-assistant", showAssistant);
   await page.eval(`document.querySelector(".quick-chat-mic").click(); true`);
 
