@@ -81,7 +81,7 @@ import {
   ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserGroupIcon, UserIcon,
 } from "@hugeicons/core-free-icons-v4";
 import { GoBackward10SecIcon, GoForward10SecIcon } from "@hugeicons/core-free-icons-v4";
-import { PencilEdit01Icon, Tick02Icon } from "@hugeicons/core-free-icons-v4";
+import { PencilEdit01Icon } from "@hugeicons/core-free-icons-v4";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";
 
