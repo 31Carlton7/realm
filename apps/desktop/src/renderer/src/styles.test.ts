@@ -1363,16 +1363,24 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       ".session-pane[data-onboarding-ready] .composer",
       ".session-pane[data-onboarding-ready] .composer-understrip",
     ]);
+    const prompterFace = ':is(.composer:not([data-dropping]), .composer-status)';
+    const prompter = new Set([
+      `:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] ${prompterFace}:not(.session-pane:has(> .hero-backdrop) *)`,
+      `:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] ${prompterFace}`,
+    ]);
     const prompterPicture = (sel: string) => sel.includes(":has(> .hero-backdrop)") && (
       sel.includes('[data-layout="lifted"]') || sel.endsWith(" .composer-status")
     );
     const transcript = ":root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary)";
     expect(bodiesFor(transcript).join(" ")).toContain("backdrop-filter: var(--tx-blur)");
     const unscoped = filtering.filter((sel) =>
-      !overPicture(sel) && !glass(sel) && !library.has(sel) && !prompterPicture(sel) &&
+      !overPicture(sel) && !glass(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
       !onboardingArt.has(sel) && !wait.has(sel) && sel !== transcript);
     expect([...new Set(unscoped)].sort()).toEqual([]);
-    for (const rule of RULES.filter((r) => !partsOf(r).some(overPicture) && partsOf(r).some(prompterPicture) && /backdrop-filter:/.test(r.body))) {
+    for (const sel of prompter) {
+      expect(RULES.find((r) => partsOf(r).includes(sel))?.body, sel).toContain("backdrop-filter: var(--composer-picture-blur, var(--composer-blur))");
+    }
+    for (const rule of RULES.filter((r) => !partsOf(r).some((sel) => overPicture(sel) || prompter.has(sel)) && partsOf(r).some(prompterPicture) && /backdrop-filter:/.test(r.body))) {
       expect(rule.body).toContain("backdrop-filter: var(--composer-picture-blur)");
     }
     const glassRules = RULES.filter((r) => partsOf(r).some(glass) && /backdrop-filter:/.test(r.body));

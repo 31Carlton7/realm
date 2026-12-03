@@ -33,14 +33,20 @@ const prompter = { dark: (v: number) => at(dark, v), light: (v: number) => at(li
 const slider = Array.from({ length: PANE_ALPHA_RANGE.max - PANE_ALPHA_RANGE.min + 1 }, (_, i) => PANE_ALPHA_RANGE.min + i);
 const faces = ["dark", "light"] as const;
 
-it("uses the approved Canvas fill for the plain lifted prompter", () => {
+it("uses the approved Canvas fill for the lifted prompter with either control style", () => {
   const canvas = "color-mix(in srgb, var(--canvas) 96%, transparent)";
   expect(tokensCss).toContain(`--prompter-fill: ${canvas};`);
+  expect(stylesCss).toContain("--composer-blur: blur(24px) saturate(1.4);");
   expect(tokensCss).toContain(`--prompter-fill: linear-gradient(var(--fill-1), var(--fill-1)), ${canvas};`);
   expect(stylesCss).toContain(
-    ':root:not([data-glass], [data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] {\n  --composer-surface: var(--prompter-fill);',
+    ':root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] {\n  --composer-surface: var(--prompter-fill);',
   );
-  expect(stylesCss).toMatch(/\.composer\[data-mode="build"\]:not\(\[data-dropping\]\) \{\s*background: var\(--composer-surface\);/);
+  expect(stylesCss).toMatch(/:is\(\.composer:not\(\[data-dropping\]\), \.composer-status\) \{\s*background: var\(--composer-surface\);/);
+  expect(stylesCss).toContain(
+    ':root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer-glass:not(.session-pane:has(> .hero-backdrop) *),\n' +
+    ':root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-glass {\n  display: none;',
+  );
+  expect(stylesCss).toContain("--composer-picture-blur: blur(32px) saturate(1.15);");
   expect(stylesCss).toMatch(/\.composer-status \{[^}]*background: var\(--composer-surface\);/);
 });
 
@@ -245,10 +251,11 @@ describe("the prompter over a picture", () => {
     // the theme's ladder (a grey slab) or casts a box-shadow (a neutral glow).
     const theme = /var\(--(surface|canvas|page|inset|hover|rl-raised|rl-frame|rl-panel|rl-hover|prompter-strip|shadow-[\w-]+|prompter-lift)\)/;
     expect(overPicture.length).toBeGreaterThan(6);
-    const card = ':root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer:not([data-look="glass"])::before';
-    expect(rules.find((rule) => rule.sel === card)?.body).toContain("backdrop-filter: var(--composer-picture-blur)");
+    const card = ':root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.composer:not([data-dropping]), .composer-status)';
+    expect(rules.find((rule) => rule.sel.split(",\n").includes(card))?.body).toContain("backdrop-filter: var(--composer-picture-blur, var(--composer-blur))");
     for (const r of overPicture.filter((rule) =>
-      !rule.sel.startsWith(":root:not([data-clear-over-picture])") && !rule.sel.includes('[data-composer="hero"]'))) {
+      !rule.sel.includes(":root:not([data-clear-over-picture])") &&
+      !rule.sel.includes('[data-composer="hero"]'))) {
       const fills = r.body.split(";").filter((d) => /^\s*(background|--sq-fill|box-shadow|filter)\s*:/.test(d));
       for (const decl of fills) {
         expect(decl, r.sel).not.toMatch(theme);
