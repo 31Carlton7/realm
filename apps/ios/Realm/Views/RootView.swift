@@ -86,6 +86,9 @@ struct RootView: View {
                 }
             }
         }
+        .sheet(isPresented: whatsNewShown) {
+            WhatsNewSheet { model.closeWhatsNew() }
+        }
         // Chrome is monochrome, as iOS draws its own bars: a bar's glyphs and a menu's icons in ink, and
         // the accent kept for what it means — a selection, a link, a switch that is on, the one primary
         // action, the caret — each of which asks for it where it is drawn.
@@ -94,6 +97,12 @@ struct RootView: View {
         .overlay(alignment: .top) { ToastView() }
         // Over the top, the pairing sheet asks it instead: one sheet cannot present over another from here.
         .pairConfirmation(shown: !model.settingsShown && !pairingOverTheTop.wrappedValue)
+    }
+
+    private var whatsNewShown: Binding<Bool> {
+        Binding(get: { model.whatsNewShown }, set: { shown in
+            if !shown, model.whatsNewShown { model.closeWhatsNew() }
+        })
     }
 
     private var subagentsLead: Binding<ShownLead?> {
