@@ -3,20 +3,12 @@ import { useApp } from "../../state/store";
 import { BackdropRenderer, LOOKS, readPalette, resolveColor, type Palette, type Rect, type Rgb } from "./hero-backdrop";
 import { COLOR_LOOKS, paintColorBackdrop, type ColorRender, type Picture, type TextRun } from "./hero-backdrop-color";
 import { loopMayRun, resolveBackdrop, type Backdrop } from "./backdrop-gallery";
-import { useYourBackgrounds, yourBackgroundUrl } from "../../state/your-backgrounds";
+import { useYourBackgrounds } from "../../state/your-backgrounds";
+import { pictureFor } from "./backdrop-picture";
+import { WallBackdrop } from "./WallBackdrop";
 import { SCALE, hush, hushToward, hushTrack, printed, readableRange, soften, trackOf } from "./chat-backdrop";
 import { LoopRenderer, gpuHush, type LoopUniforms } from "./loop-gl";
 import { loopStats, refreshLoops, setWrapDissolve, sourceKey, watchLoop, type LoopSource, type Wrap } from "./loop-player";
-
-/** The picture for a face, as a URL: a shipped look's own file, or a kept picture asked of main. */
-async function pictureFor(b: Backdrop, dark: boolean): Promise<Picture | null> {
-  if ("mine" in b.image) {
-    const url = await yourBackgroundUrl(b.image.mine, "full");
-    return url ? { key: `mine:${b.image.mine}`, url } : null;
-  }
-  const url = dark ? b.image.dark : b.image.light;
-  return { key: url, url };
-}
 
 /** The box round the greeting and the prompter, in the pane's CSS px, with room to breathe. */
 function calmRect(pane: Element, box: DOMRect): Rect | null {
@@ -101,16 +93,21 @@ export function SessionBackdrop({ sessionId, hero, shown = true }: { sessionId: 
   if (!backdrop) return null;
   const loops = !!backdrop.loop;
   const keepPicture = backdrop.effect === "as-is" && !loops;
+  // Once the chat has begun every look but a picture shown as it is is the Realm 3.0 wallpaper: black
+  // and white in the theme's own hue. Colour stays in the empty session, and in "as it is".
+  const wall = backdrop.effect !== "as-is";
   // One shape for both states, so the empty session's canvas is the same element through the settle.
   return <>
     {(hero || under) && <HeroBackdrop key="hero" backdrop={backdrop} held={!hero} underLoop={looping.hero} shown={shown} />}
     {loops && (hero || under) && <LoopBackdrop key="hero-loop" backdrop={backdrop} phase="hero" held={!hero} shown={shown}
       onShowing={(on) => setLooping((l) => ({ ...l, hero: on }))} />}
     {(hero || under) && <div className="hero-wallpaper-gradient" data-settle={!hero || undefined} aria-hidden="true" />}
-    {!hero && (keepPicture
-      ? <SessionPicture key={backdrop.key} backdrop={backdrop} onReady={settlePicture} />
-      : <ChatBackdrop key="chat" backdrop={backdrop} settle={under} onSettled={settlePicture} underLoop={looping.chat} />)}
-    {loops && !hero && <LoopBackdrop key="chat-loop" backdrop={backdrop} phase="chat" settle={under} shown={shown}
+    {!hero && (wall
+      ? <WallBackdrop key="wall" backdrop={backdrop} settle={under} onSettled={settlePicture} shown={shown} />
+      : keepPicture
+        ? <SessionPicture key={backdrop.key} backdrop={backdrop} onReady={settlePicture} />
+        : <ChatBackdrop key="chat" backdrop={backdrop} settle={under} onSettled={settlePicture} underLoop={looping.chat} />)}
+    {loops && !hero && !wall && <LoopBackdrop key="chat-loop" backdrop={backdrop} phase="chat" settle={under} shown={shown}
       onShowing={(on) => setLooping((l) => ({ ...l, chat: on }))} />}
   </>;
 }
