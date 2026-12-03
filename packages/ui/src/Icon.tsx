@@ -80,7 +80,7 @@ import {
   SourceCodeIcon, StarIcon, Target02Icon, Task01Icon, TestTube01Icon,
   ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserGroupIcon, UserIcon, FolderAddIcon, CloudUploadIcon, Calendar03Icon,
 } from "@hugeicons/core-free-icons-v4";
-import { PencilEdit01Icon, Tick02Icon } from "@hugeicons/core-free-icons-v4";
+import { PencilEdit01Icon } from "@hugeicons/core-free-icons-v4";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";
 
