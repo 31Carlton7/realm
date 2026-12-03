@@ -643,6 +643,7 @@ contextBridge.exposeInMainWorld("realm", {
     pickElement: (id: string, accent?: string, design?: DesignTheme): Promise<BrowserPickedElement | null> =>
       ipcRenderer.invoke("browser:pick-element", id, accent, design),
     cancelPick: (id: string): Promise<void> => ipcRenderer.invoke("browser:cancel-pick", id),
+    setDesignPending: (id: string, pending: boolean): Promise<void> => ipcRenderer.invoke("browser:design-pending", id, pending),
     /** Plan 26 W7d — the picker kept armed. Pending until the user presses Send in the page's toolbar,
      *  or ends it; `dir` is where Send's screenshot of the pins goes (`browsers.screenshotDir`). */
     annotate: (id: string, accent?: string, dir?: string | null): Promise<BrowserAnnotateResult> => ipcRenderer.invoke("browser:annotate", id, accent, dir),

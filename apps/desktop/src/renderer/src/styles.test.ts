@@ -3486,7 +3486,7 @@ describe("one card", () => {
   const CARDS = [".subagent-view-result", ".subagent-view-brief",
     ".edit-summary", ".permission-card", ".question-card", ".question-answered", ".plan-card", ".plan-decision", ".app-view-request",
     ".settings-row", ".sched-card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader",
-    ".stat-tile", ".usage-card", ".market-card", ".tm-card", ".machine-route", ".sim-device"];
+    ".stat-tile", ".usage-card", ".tm-card", ".machine-route", ".sim-device"];
   /** Cards made of a run of boxes, one card a list long: each box takes its share of the corners. */
   const RUNS = [".settings-row", ".engine-card"];
   /** An edge drawn round a box or along one side of it: a border, a zero-blur ring, a stack with a ring
@@ -3505,7 +3505,7 @@ describe("one card", () => {
       if (sel === ".settings-row") continue; // a run of rows rounds its ends, below
       expect(body, sel).toContain("border-radius: var(--r-squircle-card)");
       // A file is a card through the object token, which is the card's depth by another name.
-      if (sel !== ".market-card") expect(body, sel).toMatch(/box-shadow: var\(--(card-lift|rl-object-shadow)\)/);
+      expect(body, sel).toMatch(/box-shadow: var\(--(card-lift|rl-object-shadow)\)/);
     }
     expect(bodiesFor(".settings-row:not(.settings-row + .settings-row)").join(" ")).toContain("border-start-start-radius: var(--r-squircle-card)");
     expect(bodiesFor(".settings-row:not(:has(+ .settings-row))").join(" ")).toContain("border-end-end-radius: var(--r-squircle-card)");

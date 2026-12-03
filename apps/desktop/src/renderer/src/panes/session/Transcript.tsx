@@ -1069,8 +1069,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             // rewrites it.
             case "access_changed": return <AccessLine key={key} block={b} enter={enter} />;
             case "space_made": return <SpaceMadeLine key={key} block={b} enter={enter} />;
-            case "design_edit": return <div key={key} className="msg-handoff" role="note" data-enter={enter || undefined}>
-              Applied design edit · {b.label}
+            case "design_edit": return <div key={key} className="msg-design-edit" role="note" data-enter={enter || undefined}>
+              <Icon name="edit" size={14} />Applied design edit <b>{b.label}</b>
             </div>;
             case "context_reset": return <div key={key} className="msg-handoff" role="note" data-enter={enter || undefined}>
               <span>{b.note}</span>
