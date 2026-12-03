@@ -389,24 +389,26 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    Ported from redesigns/53-connections.html (new-features.css, "53 Connections"). The mockup's
    squircle ladder and type shorthands are named once on the page root, so each rule below reads as
    the mockup's does. */
-:is(.cx-root, .cx-side, .cx-sheet) {
-  --cx-sq-sm: 16px; --cx-sq-md: 22.4px; --cx-sq-lg: 32px; --cx-k: superellipse(1.78);
+:is(.cx-root, .cx-side, .cx-sheet, .cx-panel) {
+  --cx-sq-xl: 44.8px; --cx-sq-sm: 16px; --cx-sq-md: 22.4px; --cx-sq-lg: 32px; --cx-k: superellipse(1.78);
   --cx-space-radius: 6.4px; --cx-scope-radius: 4px;
 }
 .cx-root {
   position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: row;
 }
-.cx-root > .cx-side { width: 220px; flex: none; border-right: var(--hairline-w) solid var(--line); }
+.cx-root > .cx-side { width: 280px; flex: none; border-right: var(--hairline-w) solid var(--line); }
 .cx { flex: 1; min-width: 0; min-height: 0; display: flex; }
 /* The list page is one column the mockup's 760px wide, centred in the scroller. */
 .cx-root .cx:not(.split) .page-content { padding-inline: max(24px, calc((100% - 760px) / 2)); max-width: none; }
 .cx-head.page-head { align-items: center; gap: 8px; padding: 32px 0 0; margin-bottom: 4px; }
-.cx-head .page-title { margin-right: auto; }
+.cx-head .page-title { display: contents; }
+.cx-head h1 { margin: 0 auto 0 0; white-space: normal; }
 .cx-lede { display: flex; align-items: center; gap: 6px; margin-bottom: 20px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .cx-lede .why { display: inline-grid; color: var(--ink-3); }
 .cx-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
-.cx-field { flex: 1; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; background: var(--fill-2); color: var(--ink-3);
+.cx-field { flex: 1; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; background: var(--fill-2); color: var(--ink);
   border-radius: var(--cx-sq-sm); corner-shape: var(--cx-k); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
+.cx-field > svg { color: var(--ink-3); }
 .cx-field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: none; font: inherit; color: var(--ink); }
 .cx-field input::placeholder { color: var(--ink-3); }
 .cx-field:focus-within { box-shadow: var(--ring-focus); }
@@ -424,12 +426,15 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cxr .a.err { color: var(--ink); }
 .cxr .end { display: flex; align-items: center; gap: 8px; flex: none; }
 .cxr .chev { color: var(--ink-3); }
-.cx-mark { position: relative; flex: none; display: grid; place-items: center; background: oklch(0.985 0.002 250); color: oklch(0.25 0.01 260);
-  border-radius: var(--cx-sq-sm); corner-shape: var(--cx-k); box-shadow: var(--shadow-app-icon-edge); }
-.cx-mark .sdot { position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border-radius: var(--r-pill); border: 2px solid var(--canvas); }
+.lw { position: relative; flex: none; display: grid; }
+.brand { display: grid; place-items: center; flex: none; border-radius: var(--cx-sq-sm); corner-shape: var(--cx-k); }
+.brand svg { width: 62%; height: 62%; }
+.brand.bring { box-shadow: var(--shadow-brand-ring); }
+.brand.brand-plain { background: var(--fill-2); color: var(--ink-2); }
+.lw .sdot { position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border-radius: var(--r-pill); border: 2px solid var(--canvas); }
 .sdot.g { background: var(--green); } .sdot.o { background: var(--orange); } .sdot.r { background: var(--red); }
 .cxr:hover .sdot, .cxr.on .sdot { border-color: color-mix(in srgb, var(--canvas) 90%, var(--ink)); }
-.cx-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 8px; border: 0; background: var(--fill-2); color: var(--ink);
+.cx-btn { text-align: start; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 8px; border: 0; background: var(--fill-2); color: var(--ink);
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); white-space: nowrap; border-radius: var(--cx-sq-sm); corner-shape: var(--cx-k); box-shadow: var(--shadow-control); }
 .cx-btn:hover:not(:disabled) { background: var(--fill-3); }
 .cx-btn.md { height: 32px; padding: 0 12px; }
@@ -438,6 +443,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cx-btn.ghost { background: none; box-shadow: none; color: var(--ink-2); }
 .cx-btn.ghost:hover:not(:disabled) { background: var(--fill-2); box-shadow: var(--shadow-control); }
 .cx-btn.icon { padding: 0; width: 32px; }
+.cx-btn.icon.sm { width: 28px; }
 .cx-btn.redtext { color: var(--red); }
 .cx-btn:disabled { opacity: .45; }
 .cx-btn:focus-visible, .cxr:focus-visible, .tilec:focus-visible, .cx-side .sb-row:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
@@ -464,22 +470,25 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cx-side .space-tile { width: 16px; height: 16px; border-radius: var(--cx-space-radius); display: grid; place-items: center; }
 
 /* Add a connection: a sheet over the page. */
-.cx-sheet .cx-field { flex: none; height: 44px; padding: 0 14px; border-radius: var(--cx-sq-md); }
+.cx-sheet .cx-field { flex: none; height: 44px; padding: 0 14px; gap: 8px; border-radius: var(--cx-sq-md); }
 .cx-sheet .lab { padding: 16px 4px 0 6px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--ink-3); }
 .cx-sheet .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
 .tilec { display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 12px; border: 0; color: inherit; text-align: left; background: var(--fill-1);
   border-radius: var(--cx-sq-md); corner-shape: var(--cx-k); min-width: 0; }
 .tilec:hover { background: var(--fill-2); }
-.tilec > div { min-width: 0; flex: 1; }
-.tilec .n { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tilec .a { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tilec .n { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
+.tilec .a { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
 .tilec .added { margin-left: auto; color: var(--green); flex: none; }
 .cx-custom { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 0 8px 0 12px; height: 60px; background: var(--fill-1); border-radius: var(--cx-sq-md); corner-shape: var(--cx-k); }
 .cx-custom .tile { width: 32px; height: 32px; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2); border-radius: var(--cx-sq-sm); corner-shape: var(--cx-k); }
 .cx-custom .b { flex: 1; min-width: 0; }
 .cx-custom .n { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
 .cx-custom .a { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.cx-addto { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 8px 4px 0 6px; }
+.cx-addto { display: flex; align-items: center; gap: 12px; min-height: 52px; margin-top: 8px; padding: 8px 4px 0 6px; }
+.cx-addto .seg { display: inline-flex; gap: 4px; padding: 2px; height: 32px; background: var(--fill-2); border-radius: var(--cx-sq-md); corner-shape: var(--cx-k); }
+.cx-addto .seg-opt { display: inline-flex; align-items: center; padding: 0 12px; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); border-radius: var(--cx-sq-sm); corner-shape: var(--cx-k); }
+.cx-addto .seg-opt[data-selected] { background: var(--canvas); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
+:root[data-mode="dark"] .cx-addto .seg-opt[data-selected] { background: var(--fill-3); }
 .cx-addto .t { flex: 1; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
 
 /* Detail: the list narrows to a column, the connection opens beside it. */
@@ -516,3 +525,8 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cx-test { padding: 0 10px 8px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 
 .cx-detail .row .v.mono-s, .tool .nm { letter-spacing: normal; }
+
+/* The add sheet's panel: the mockup's .sheet, drawn at its top edge rather than the middle. */
+.sheet.cx-panel { display: block; align-self: start; position: relative; top: 64px; padding: 14px; border-radius: var(--cx-sq-xl); corner-shape: var(--cx-k); }
+.cx-panel .sh { display: flex; align-items: center; gap: 8px; padding: 6px 4px 12px 10px; }
+.cx-panel .sh h2 { margin: 0 auto 0 0; font-size: var(--t-title-s); line-height: var(--t-title-s-line); font-weight: var(--t-weight-semibold); letter-spacing: normal; }

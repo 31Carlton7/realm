@@ -5,7 +5,7 @@ import { PageRail } from "../../components/page-nav";
 import { PageScroll } from "../../components/ScrollFades";
 import { Sheet } from "../../components/Sheet";
 import { useApp } from "../../state/store";
-import { McpServerForm } from "../../components/sidebar/McpSection";
+import { McpServerForm, McpServerRow } from "../../components/sidebar/McpSection";
 import { McpSignInSheet } from "../../components/sidebar/McpSignInSheet";
 import type { PaneProps } from "../registry";
 import { AddConnectionSheet } from "./AddConnectionSheet";
@@ -182,9 +182,10 @@ export function ConnectionsPage({ item }: PaneProps) {
         </Sheet>
       )}
       {editServer && (
+        /* The server's own row, with every control it has had: Enabled, Test, Edit, Move, Remove, its views
+           and idle switches, the tool allowlist, and Disconnect inside Edit. The detail view replaces this. */
         <Sheet title={`Edit ${editServer.name}`} onClose={() => setEditing(null)} width={560}>
-          <McpServerForm spaceId={spaceId} server={editServer} onDone={() => setEditing(null)}
-            scopeNote={editServer.scope.kind === "profile" ? "Defined for every space of this profile. Changes here apply to all of them." : undefined} />
+          <ul className="env-list"><McpServerRow spaceId={spaceId} server={editServer} /></ul>
         </Sheet>
       )}
       {appFor && <AppClientSheet connector={appFor} onClose={() => setAppFor(null)}
