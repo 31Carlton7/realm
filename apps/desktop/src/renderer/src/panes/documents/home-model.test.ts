@@ -3,8 +3,9 @@ import { documentKindFor } from "@realm/contracts";
 import { codeLanguageFor } from "./code-languages";
 import {
   CODE_FILE_LANGUAGES, checkoutFileOf, homeFilesOf, identityOf, matchRun, meetingFileOf, paneTabOf, placeFile, planNewFile, sessionDetail,
-  tildePath, withExtension, withoutShown,
+  shapeFiles, tildePath, withExtension, withoutShown,
 } from "./home-model";
+import { DEFAULT_BROWSE, readHomeBrowse } from "./view-memory";
 
 const ROOT = "/Users/ada/work/yooo";
 
@@ -128,5 +129,43 @@ describe("a new file, by its name", () => {
       if (ext !== "txt") expect(codeLanguageFor(`a.${ext}`), label).not.toBe("text");
     }
     expect(new Set(CODE_FILE_LANGUAGES.map((l) => l.ext)).size).toBe(CODE_FILE_LANGUAGES.length);
+  });
+});
+
+describe("Filter and Sort", () => {
+  const now = new Date(2026, 11, 3, 15, 0).getTime();
+  const day = 86_400_000;
+  const file = (name: string, ts: number, extra: Partial<ReturnType<typeof homeFilesOf>[number]> = {}) => ({
+    key: name, path: name, name, rel: name, abs: null, type: "doc", detail: "", ts, from: { sessionId: "s", spaceId: "sp", sessionTitle: "T", kind: "output" }, ...extra,
+  }) as ReturnType<typeof homeFilesOf>[number];
+  const files = [
+    file("a.md", now - 1000, { facts: { starred: true, created: now - 9 * day, details: { size: 50, detail: null, progress: null } } }),
+    file("b.pdf", now - 3 * day, { from: { sessionId: null, spaceId: null, sessionTitle: null, kind: "added" }, facts: { starred: false, created: now - 3 * day, details: { size: 900, detail: null, progress: null } } }),
+    file("c.png", now - 20 * day, { facts: { starred: true, created: now - 20 * day, details: { size: 300, detail: null, progress: null } } }),
+  ];
+  const names = (b: Partial<typeof DEFAULT_BROWSE>) => shapeFiles(files, { ...DEFAULT_BROWSE, ...b }, now).map((f) => f.name);
+
+  it("keeps the files that pass every filter, by day for the date choices", () => {
+    expect(names({ date: "today" })).toEqual(["a.md"]);
+    expect(names({ date: "week" })).toEqual(["a.md", "b.pdf"]);
+    expect(names({ date: "month" })).toEqual(["a.md", "b.pdf", "c.png"]);
+    expect(names({ starred: true })).toEqual(["a.md", "c.png"]);
+    expect(names({ origin: "you" })).toEqual(["b.pdf"]);
+    expect(names({ origin: "session", starred: true, date: "week" })).toEqual(["a.md"]);
+  });
+
+  it("orders by each sort's own first order, and turns it over when reversed", () => {
+    expect(names({ sort: "size" })).toEqual(["b.pdf", "c.png", "a.md"]);
+    expect(names({ sort: "size", reversed: true })).toEqual(["a.md", "c.png", "b.pdf"]);
+    expect(names({ sort: "created" })).toEqual(["b.pdf", "a.md", "c.png"]);
+    expect(names({ sort: "name", reversed: true })).toEqual(["c.png", "b.pdf", "a.md"]);
+    expect(names({ sort: "kind" })).toEqual(["a.md", "c.png", "b.pdf"]);
+  });
+
+  it("reads a stored choice back, field by field, falling to the default for what is not one", () => {
+    expect(readHomeBrowse({ sort: "size", date: "week", starred: true, kind: "pdf", origin: "you", reversed: true, foldersOnTop: false }))
+      .toEqual({ sort: "size", date: "week", starred: true, kind: "pdf", origin: "you", reversed: true, foldersOnTop: false });
+    expect(readHomeBrowse({ sort: "bogus", date: 3, starred: "yes" })).toEqual(DEFAULT_BROWSE);
+    expect(readHomeBrowse(null)).toEqual(DEFAULT_BROWSE);
   });
 });

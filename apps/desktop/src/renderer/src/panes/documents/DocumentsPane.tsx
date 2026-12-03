@@ -440,7 +440,7 @@ export function DocumentsPane({ item }: PaneProps) {
       {error && <div className="documents-error">{error}</div>}
 
       {showingHome && ws && (
-        <DocumentsHome spaceId={item.spaceId} root={root} sessionId={sessionId} searchAsk={searchAsk}
+        <DocumentsHome spaceId={item.spaceId} documentsId={documentsId} root={root} sessionId={sessionId} searchAsk={searchAsk}
           onOpen={(p) => run(() => openPath(p))} onNewKind={createNew} onNewFile={createNamed}
           onBrowse={() => setPicking(true)} taken={takenNames} />
       )}

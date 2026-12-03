@@ -148,6 +148,8 @@ export const LibraryBrowseEntrySchema = LibraryEntrySchema.extend({
   day: z.string(),
   details: libraryFileDetails.nullish(),
   isNew: z.boolean().optional(),
+  /** When the file was first recorded: the oldest of the events that touched it. `ts` is the newest. */
+  created: z.number().optional(),
 });
 export type LibraryBrowseEntry = z.infer<typeof LibraryBrowseEntrySchema>;
 

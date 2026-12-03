@@ -649,12 +649,12 @@
 .libpage .lp-head .end { margin-left: auto; display: flex; gap: 8px; }
 .libpage .lp-tools { flex: none; display: flex; align-items: center; gap: 8px; padding: 18px 32px 6px 40px; }
 .libpage .lp-tools .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.libpage .desktop-search {
+:is(.libpage, .docs-lib) .desktop-search {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.libpage .search-glass, .libpage .search-action {
+:is(.libpage, .docs-lib) .search-glass, :is(.libpage, .docs-lib) .search-action {
   display: flex;
   align-items: center;
   height: 32px;
@@ -666,14 +666,14 @@
   backdrop-filter: blur(24px) saturate(1.35);
   box-shadow: var(--shadow-library-search);
 }
-.libpage .search-glass {
+:is(.libpage, .docs-lib) .search-glass {
   flex: 1;
   gap: 8px;
   min-width: 0;
   padding-inline: 12px;
   color: var(--library-ink-2);
 }
-.libpage .search-glass input {
+:is(.libpage, .docs-lib) .search-glass input {
   flex: 1;
   min-width: 0;
   border: 0;
@@ -682,18 +682,18 @@
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui);
   outline: 0;
 }
-.libpage .search-glass input::placeholder { color: var(--library-ink-2); opacity: 1; }
-.libpage .search-glass:focus-within, .libpage .search-action:focus-visible { outline: var(--library-outline-focus); outline-offset: 2px; }
-.libpage .search-action {
+:is(.libpage, .docs-lib) .search-glass input::placeholder { color: var(--library-ink-2); opacity: 1; }
+:is(.libpage, .docs-lib) .search-glass:focus-within, :is(.libpage, .docs-lib) .search-action:focus-visible { outline: var(--library-outline-focus); outline-offset: 2px; }
+:is(.libpage, .docs-lib) .search-action {
   position: relative;
   flex: none;
   justify-content: center;
   width: 32px;
   padding: 0;
 }
-.libpage .search-action:hover, .libpage .search-action[aria-expanded="true"] { background-color: var(--library-fill-2); }
-.libpage .search-action:is([data-pressed], :active:focus-visible) { background-color: var(--library-fill-3); }
-.libpage .search-action.on { color: var(--library-accent-ink); }
+:is(.libpage, .docs-lib) .search-action:hover, :is(.libpage, .docs-lib) .search-action[aria-expanded="true"] { background-color: var(--library-fill-2); }
+:is(.libpage, .docs-lib) .search-action:is([data-pressed], :active:focus-visible) { background-color: var(--library-fill-3); }
+:is(.libpage, .docs-lib) .search-action.on { color: var(--library-accent-ink); }
 .libpage .desktop-search { width: min(420px, 100%); }
 
 .libpage .library-add {
@@ -704,20 +704,20 @@
   box-shadow: var(--library-shadow-control);
   border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
 }
-.libpage .library-view {
+:is(.libpage, .docs-lib) .library-view {
   display: inline-flex; gap: 2px; padding: 2px; height: 28px;
   background: var(--library-fill-2); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
 }
-.libpage .library-view > button {
+:is(.libpage, .docs-lib) .library-view > button {
   display: inline-flex; align-items: center; justify-content: center; width: 30px; padding: 0;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--library-ink-2);
   border-radius: var(--library-segment-radius); corner-shape: var(--library-corner);
 }
-.libpage .library-view > button.on { background: var(--library-canvas); color: var(--library-ink); font-weight: var(--t-weight-medium); box-shadow: var(--library-shadow-control); }
-:root[data-mode="dark"] .libpage .library-view > button.on { background: var(--library-fill-3); }
-.libpage .library-view > button svg { color: var(--library-ink-3); }
-.libpage .library-view > button.on svg { color: var(--library-ink); }
-.libpage .library-kbd {
+:is(.libpage, .docs-lib) .library-view > button.on { background: var(--library-canvas); color: var(--library-ink); font-weight: var(--t-weight-medium); box-shadow: var(--library-shadow-control); }
+:root[data-mode="dark"] :is(.libpage, .docs-lib) .library-view > button.on { background: var(--library-fill-3); }
+:is(.libpage, .docs-lib) .library-view > button svg { color: var(--library-ink-3); }
+:is(.libpage, .docs-lib) .library-view > button.on svg { color: var(--library-ink); }
+:is(.libpage, .docs-lib) .library-kbd {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 20px; height: 20px; padding: 0 6px;
   font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); letter-spacing: 0.01em; color: var(--library-ink-2);
