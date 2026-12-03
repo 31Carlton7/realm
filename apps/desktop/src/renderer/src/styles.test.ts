@@ -2288,14 +2288,18 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(RULES.flatMap(partsOf).filter((sel) => /\.sim-chassis[^,]*::(before|after)/.test(sel))).toEqual([]);
     expect(chassis).not.toContain("box-shadow");
 
-    /* The status pill's padding is the same on both sides, so the dot is not nearer an edge than the word. */
+    /* The status pill keeps 10px on the right. Holding the dot, the halo (its visible edge) is concentric with the
+       pill's rounded left end: its gap to the left edge equals its gap to the top and bottom. */
     const status = bodiesFor(".sim-toolbar-status").join(" ");
     expect(status).toMatch(/padding: 0 10px;/);
-    // The dot's halo paints outside its box, so the dot is set in by the halo's width to keep the visible edge even.
+    const pillHeight = Number(status.match(/height: (\d+)px/)?.[1]);
+    const live = bodiesFor(".sim-toolbar-status[data-live]").join(" ");
+    const livePadLeft = Number(live.match(/padding-left: (\d+)px/)?.[1]);
     const dot = bodiesFor(".sim-status-dot").join(" ");
-    const halo = dot.match(/outline: (\d+)px solid/)?.[1];
-    expect(halo).toBeDefined();
-    expect(dot).toContain(`margin-left: ${halo}px;`);
+    const halo = Number(dot.match(/outline: (\d+)px solid/)?.[1]);
+    const dotSize = Number(dot.match(/width: (\d+)px/)?.[1]);
+    const dotMargin = Number(dot.match(/margin-left: (\d+)px/)?.[1]);
+    expect(livePadLeft + dotMargin - halo).toBe((pillHeight - dotSize - 2 * halo) / 2);
 
     /* The device art, which lies OVER the stream. It must never take a press meant for the device,
        and focus traces the ART's own silhouette — a box-shadow there is a rectangle whose corners
