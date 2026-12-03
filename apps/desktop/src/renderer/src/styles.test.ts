@@ -2283,6 +2283,15 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(chassis).toContain("background: var(--sim-chassis-fill)");
     expect(RULES.flatMap(partsOf).filter((sel) => /\.sim-(rail-key|mockup)/.test(sel))).toEqual([]);
 
+    /* The device sits straight on the pane: no card, border or shadow laid behind it. THE MUTANT is
+       a `::before` on the chassis (it was a raised squircle panel around the phone). */
+    expect(RULES.flatMap(partsOf).filter((sel) => /\.sim-chassis[^,]*::(before|after)/.test(sel))).toEqual([]);
+    expect(chassis).not.toContain("box-shadow");
+
+    /* The status pill's padding is the same on both sides, so the dot is not nearer an edge than the word. */
+    const status = bodiesFor(".sim-toolbar-status").join(" ");
+    expect(status).toMatch(/padding: 0 10px;/);
+
     /* The device art, which lies OVER the stream. It must never take a press meant for the device,
        and focus traces the ART's own silhouette — a box-shadow there is a rectangle whose corners
        show through the frame's transparent ones, which is a blue L in each corner of a black

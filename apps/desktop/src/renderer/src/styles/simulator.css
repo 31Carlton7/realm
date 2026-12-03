@@ -78,14 +78,8 @@
      pane's ground is dark in both faces (`--rl-terminal-bg`, kept dark on the light face too).
      `--rl-raised` there is white, and a white slab of frame around a phone was the loudest thing on
      the light screen — louder than the device. A translucent white is the same quiet step above the
-     ground in both modes. No border: the step IS the edge, and the lift below is the one shadow tabs and
-     buttons wear. */
-  --sim-chassis-fill: oklch(from var(--on-media) l c h / 0.08); background: var(--sim-chassis-fill); --sim-lift-r: var(--sim-outer-r); }
-/* The framed device takes the same slight lift outside its rim as tabs and buttons (F8): one elevation
-   for the viewers and the controls. On a layer behind the picture rather than on the chassis, because
-   the painter leaves the chassis no radius and a box-shadow on it would be a rectangle. */
-.sim-chassis:is([data-frame="drawn"], [data-frame="art"])::before { content: ""; position: absolute; inset: 0; border-radius: var(--sim-lift-r);
-  corner-shape: superellipse(var(--sq-k)); box-shadow: var(--shadow-raised); }
+     ground in both modes. No border and no shadow: the step IS the edge. */
+  --sim-chassis-fill: oklch(from var(--on-media) l c h / 0.08); background: var(--sim-chassis-fill); }
 /* The device art, over its own screen. Positioned and turned from the pane, which is the only side
    that knows how the device is being held; `transform-origin` is the corner the rotation is composed
    about (`device-art.ts` does the arithmetic in the same frame of reference). */
@@ -161,7 +155,7 @@
 .sim-toolbar .icon-btn { flex: none; border-radius: var(--r-pill); corner-shape: round; }
 /* What the stream is doing: a still dot, its word, and the device's resolution in mono. What a
    narrow toolbar stops showing it still says to a screen reader, and on the tooltip. */
-.sim-toolbar-status { display: flex; align-items: center; gap: 6px; min-width: 0; height: 24px; padding: 0 10px 0 8px;
+.sim-toolbar-status { display: flex; align-items: center; gap: 6px; min-width: 0; height: 24px; padding: 0 10px;
   font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); color: var(--ink-2); white-space: nowrap;
   background: var(--fill-2); border-radius: var(--r-pill); }
 .sim-toolbar-status[data-live] { color: var(--green); background: var(--green-tint); }
