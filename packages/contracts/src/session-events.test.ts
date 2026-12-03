@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendDelta, sessionEvent, withStreamed, type StoredSessionEvent } from "./session-events";
+import { SessionEventSchema, appendDelta, sessionEvent, withStreamed, type StoredSessionEvent } from "./session-events";
 
 const delta = (messageId: string, text: string, at: number): StoredSessionEvent => ({ seq: -1, sessionId: "s", event: sessionEvent("assistant_delta", { messageId, delta: text, at }, 1) });
 const stored = (seq: number, event: StoredSessionEvent["event"]): StoredSessionEvent => ({ seq, sessionId: "s", event });
@@ -28,5 +28,18 @@ describe("withStreamed", () => {
     const arrived = [delta("m1", "Hi", 0), stored(3, sessionEvent("assistant_text", { messageId: "m1", text: "Hi" })), delta("m2", "Next", 0)];
     expect(said(withStreamed("s", arrived, { seq: 3, message: null }))).toEqual(["#3", "m2+Next@0"]);
     expect(said(withStreamed("s", arrived, { seq: 2, message: null }))).toEqual(["m1+Hi@0", "#3", "m2+Next@0"]);
+  });
+});
+
+describe("design_edit", () => {
+  const base = { type: "design_edit", ts: 1, payload: { checkpointId: "01JC0000000000000000000001", label: "Make it a pill" } };
+  it("parses the event as it was written before the element fields", () => {
+    expect(SessionEventSchema.parse(base)).toEqual(base);
+  });
+  it("parses the element, file and property changes, and refuses a change without its new value", () => {
+    const payload = { ...base.payload, element: { name: "Button", selector: "div.actions > button" }, file: "src/Hero.tsx",
+      changes: [{ prop: "Radius", from: "6", to: "10" }, { prop: "Fill", to: "#2f6bdf" }] };
+    expect(SessionEventSchema.parse({ ...base, payload }).payload).toEqual(payload);
+    expect(SessionEventSchema.safeParse({ ...base, payload: { ...payload, changes: [{ prop: "Radius" }] } }).success).toBe(false);
   });
 });

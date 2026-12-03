@@ -271,3 +271,6 @@
 .msg-design-edit { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: 2px 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .msg-design-edit svg { color: var(--ink-3); flex: none; }
 .msg-design-edit b { font-weight: var(--t-weight-medium); color: var(--ink); }
+.msg-design-edit .was { color: var(--ink-3); text-decoration: line-through; }
+.msg-design-log { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 14px; }
+.msg-design-log .msg-design-edit { margin: 0; }

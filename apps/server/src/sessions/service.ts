@@ -1,4 +1,4 @@
-import { designContext, type Checkpoint, type DesignElement, type DesignRun } from "@realm/contracts";
+import { designContext, designElementName, type Checkpoint, type DesignElement, type DesignRun } from "@realm/contracts";
 import { realpathSync, statSync } from "node:fs";
 import { realpath, rm } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -200,6 +200,7 @@ export class SessionService {
   private designWakes = new Map<string, boolean>();
   private designEdits = new Map<string, {
     checkpoint: Checkpoint; startedAt: number; targetFile: string | null; model: string | null; finishing: boolean;
+    element: { name: string; selector: string };
   }>();
 
   /** Sessions a message has been written into since their last settle. Recorded as the message goes
@@ -642,7 +643,7 @@ export class SessionService {
       const checkpoint = await checkpoints.startDesign(session, prompt);
       const init = this.d.events.lastOfType(id, "init");
       this.designEdits.set(id, {
-        checkpoint, targetFile: element.source?.file ?? null, startedAt: Date.now(),
+        checkpoint, targetFile: element.source?.file ?? null, element: { name: designElementName(element.selector), selector: element.selector }, startedAt: Date.now(),
         model: session.model ?? (init?.type === "init" ? init.payload.model : null), finishing: false,
       });
       await this.send(id, { text: prompt, attachments: [], byPerson: true, designEdit: true, note: designContext(element) }, "queue");
@@ -711,7 +712,10 @@ export class SessionService {
     edit.finishing = true;
     try {
       if (await this.designCheckpoints().finishDesign(edit.checkpoint.id)) {
-        this.onEvent(id, sessionEvent("design_edit", { checkpointId: edit.checkpoint.id, label: edit.checkpoint.label }));
+        this.onEvent(id, sessionEvent("design_edit", {
+          checkpointId: edit.checkpoint.id, label: edit.checkpoint.label, element: edit.element,
+          ...(edit.targetFile ? { file: edit.targetFile } : {}),
+        }));
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
