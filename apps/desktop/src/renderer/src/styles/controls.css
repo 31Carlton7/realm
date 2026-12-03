@@ -10,7 +10,6 @@
 :root[data-squircle] .tool-body .fd-file,
 :root[data-squircle] .ui-block,
 :root[data-squircle] .subagents-compose,
-:root[data-squircle] .subagent-view-compose,
 :root[data-squircle] .diff-review,
 :root[data-squircle] .cr-review,
 :root[data-squircle] .cr-ask-where,
@@ -364,8 +363,8 @@
 :root[data-squircle] .ui-block { --sq-fill: var(--fill-1); box-shadow: none; }
 /* The Agents tab's composer, on the prompter's curve and painted like it; its focus edge moves to
    the painter, because a box-shadow would trace the square border box `border-radius: 0` leaves. */
-:root[data-squircle] :is(.subagents-compose, .subagent-view-compose) { --sq-fill: var(--fill-1); }
-:root[data-squircle] :is(.subagents-compose, .subagent-view-compose):focus-within { box-shadow: none; --sq-ring: var(--line-strong); --sq-ring-w: var(--hairline-w); }
+:root[data-squircle] .subagents-compose { --sq-fill: var(--fill-1); }
+:root[data-squircle] .subagents-compose:focus-within { box-shadow: none; --sq-ring: var(--line-strong); --sq-ring-w: var(--hairline-w); }
 /* The palette keeps its overlay lift — it floats over the whole window, where a code block sits in
    a message. `overflow: hidden` clips a square, which costs nothing: its own head and list carry
    the surface, so there is nothing at the corners for the square clip to reveal. */
