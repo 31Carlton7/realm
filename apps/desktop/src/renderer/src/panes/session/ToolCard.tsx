@@ -469,14 +469,14 @@ export function ToolGroup({ steps, sessionStatus, subagent = false, endsTurn = f
             work.searches,
             work.commands,
             work.unasked,
-          ]).filter(Boolean).map((part, i) => <span key={i}> · {part}</span>)}
+          ]).filter(Boolean).map((part, i) => <span key={i}> <span className="tool-group-separator">·</span> {part}</span>)}
         </span>
         {summary.failed > 0 && (
           <span className="tool-group-failed">
             <span className="tool-group-failed-dot">·</span><Icon name="errorCircle" size={12} />{summary.failed} failed
           </span>
         )}
-        <Icon name="chevronRight" size={12} className="tool-chevron" />
+        <Icon name="chevronRight" size={14} className="tool-chevron" />
       </button>
       {open && (
         <div className="tool-group-steps">

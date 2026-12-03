@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useApp } from "../../state/store";
 import { BackdropRenderer, LOOKS, readPalette, resolveColor, type Palette, type Rect, type Rgb } from "./hero-backdrop";
 import { COLOR_LOOKS, paintColorBackdrop, type ColorRender, type Picture, type TextRun } from "./hero-backdrop-color";
@@ -95,21 +95,44 @@ export function SessionBackdrop({ sessionId, hero, shown = true }: { sessionId: 
   const mine = useYourBackgrounds();
   const backdrop = useMemo(() => resolveBackdrop(pref, sessionId, motion, mine), [pref, sessionId, motion, mine]);
   const [under, setUnder] = useState(hero);
+  const settlePicture = useCallback(() => setUnder(false), []);
   // Which of the two phases' loops is on screen over its still, which is then hidden under it.
   const [looping, setLooping] = useState({ hero: false, chat: false });
   if (hero && !under) setUnder(true);
   if (!backdrop) return null;
   const loops = !!backdrop.loop;
+  const keepPicture = backdrop.effect === "as-is" && !loops;
   // One shape for both states, so the empty session's canvas is the same element through the settle.
   return <>
     {(hero || under) && <HeroBackdrop key="hero" backdrop={backdrop} held={!hero} underLoop={looping.hero} shown={shown} />}
     {loops && (hero || under) && <LoopBackdrop key="hero-loop" backdrop={backdrop} phase="hero" held={!hero} shown={shown}
       onShowing={(on) => setLooping((l) => ({ ...l, hero: on }))} />}
     {(hero || under) && <div className="hero-wallpaper-gradient" data-settle={!hero || undefined} aria-hidden="true" />}
-    {!hero && <ChatBackdrop key="chat" backdrop={backdrop} settle={under} onSettled={() => setUnder(false)} underLoop={looping.chat} />}
+    {!hero && (keepPicture
+      ? <SessionPicture key={backdrop.key} backdrop={backdrop} onReady={settlePicture} />
+      : <ChatBackdrop key="chat" backdrop={backdrop} settle={under} onSettled={settlePicture} underLoop={looping.chat} />)}
     {loops && !hero && <LoopBackdrop key="chat-loop" backdrop={backdrop} phase="chat" settle={under} shown={shown}
       onShowing={(on) => setLooping((l) => ({ ...l, chat: on }))} />}
   </>;
+}
+
+function SessionPicture({ backdrop, onReady }: { backdrop: Backdrop; onReady: () => void }) {
+  const [url, setUrl] = useState<string | null>();
+  useEffect(() => {
+    let active = true;
+    void pictureFor(backdrop, false).then(async (picture) => {
+      if (!active) return;
+      if (!picture) { setUrl(null); return; }
+      const image = new Image();
+      image.src = picture.url;
+      await image.decode();
+      if (active) setUrl(picture.url);
+    }).catch(() => { if (active) setUrl(null); });
+    return () => { active = false; };
+  }, [backdrop]);
+  useEffect(() => { if (url !== undefined) onReady(); }, [url, onReady]);
+  return url ? <div className="hero-backdrop session-picture" aria-hidden="true" data-look={backdrop.key}
+    data-phase="chat" data-drawn="" style={{ "--session-picture": `url(${JSON.stringify(url)})` } as CSSProperties} /> : null;
 }
 
 /** `held` stops the picture where it is: it no longer follows the greeting or the prompter, or moves.
@@ -362,7 +385,7 @@ function keepHushed(key: string, pixels: ImageData) {
  * only to the pane's size and the face, never to the transcript, so scrolling and streaming cost it
  * nothing.
  *
- * `settle` fades it in over the empty session's picture (the dock's move, `--dur-move`); otherwise
+ * `settle` fades it in over the empty session's picture (the dock's move, `--dur-wallpaper`); otherwise
  * it is simply there once drawn. `onSettled` says the picture under it can go.
  */
 function ChatBackdrop({ backdrop, settle, onSettled, underLoop }: { backdrop: Backdrop; settle: boolean; onSettled: () => void; underLoop: boolean }) {
