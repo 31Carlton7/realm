@@ -1,7 +1,8 @@
 import { MCP_SECRET_STORAGE_NOTE, SPACE_COLORS, type McpServer, type Profile, type Skill } from "@realm/contracts";
 import { Icon, type IconName } from "@realm/ui";
 import { useEffect, useRef, useState } from "react";
-import { useApp, type ProfilePageTab, type ProfileUsage } from "../../state/store";
+import { useApp, type ProfilePageTab, type ProfileSkillsView, type ProfileUsage } from "../../state/store";
+import { Menu } from "../../components/Menu";
 import { MoveScopeConfirm } from "../../components/scoped/ScopeGroups";
 import { McpServerForm } from "../../components/sidebar/McpSection";
 import { IconPicker } from "../../components/IconPicker";
@@ -25,6 +26,10 @@ const PROFILE_TABS: { id: ProfilePageTab; label: string; icon: IconName }[] = [
 
 /** The one sentence every pre-scoping row carries here: these rows are governed per space, so the
  *  page points at where they are actually used instead of pretending to own them. */
+const DEFAULT_SKILLS_VIEW: ProfileSkillsView = { scope: "all", sort: "asc" };
+const SKILL_SCOPES: [ProfileSkillsView["scope"], string][] = [["all", "All locations"], ["profile", "This profile"], ["everywhere", "Everywhere"]];
+const SKILL_SORTS: [ProfileSkillsView["sort"], string][] = [["asc", "A to Z"], ["desc", "Z to A"]];
+
 const EVERYWHERE_NOTE = "Available in every space until someone moves it — manage it from a space page.";
 
 /**
@@ -95,7 +100,7 @@ export function ProfilePage({ item }: PaneProps) {
         </div>
         </PageRail>
         <PageScroll>
-          {tab !== "general" && (
+          {tab !== "general" && tab !== "skills" && (
             <header className="page-head">
               <div className="page-title"><h1>{profile.name}</h1></div>
             </header>
@@ -271,69 +276,142 @@ const isEverywhere = (scope: Skill["scope"] | McpServer["scope"]) =>
  * any scope (a skill IS its directory — SkillsPanel's rule), so "full editor" here means the full
  * defining-scope affordance set: the row, and the demote move. Enablement stays per space — each
  * space's own Skills tab holds that switch — so no toggle pretends otherwise here.
+ *
+ * The search, filter and sort are mockup 03's. The filter is where a skill is defined (the only
+ * thing a skill's data says about it), the sort is by name, and both are kept per profile.
  */
 function ProfileSkillsTab({ spaceId, profileId, profileName, spaceName }: { spaceId: string; profileId: string; profileName: string; spaceName: string }) {
   const skills = useApp((s) => s.spaceSkills[spaceId]);
+  const view = useApp((s) => s.profileSkillsView[profileId]) ?? DEFAULT_SKILLS_VIEW;
+  const setView = useApp((s) => s.setProfileSkillsView);
   const refreshSkills = useApp((s) => s.refreshSkills);
   const openSkillPage = useApp((s) => s.openSkillPage);
   const run = useApp((s) => s.run);
+  const [query, setQuery] = useState("");
+  const [menu, setMenu] = useState<"filter" | "sort" | null>(null);
+  const searchField = useRef<HTMLInputElement>(null);
+  const filterButton = useRef<HTMLButtonElement>(null);
+  const sortButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { run(() => refreshSkills(spaceId)); }, [spaceId, refreshSkills, run]);
+  useEffect(() => {
+    const focusSearch = (event: KeyboardEvent) => {
+      if (!event.metaKey || event.key.toLowerCase() !== "f" || !searchField.current?.getClientRects().length) return;
+      event.preventDefault();
+      searchField.current.focus();
+      searchField.current.select();
+    };
+    window.addEventListener("keydown", focusSearch);
+    return () => window.removeEventListener("keydown", focusSearch);
+  }, []);
 
-  if (!skills) return <div className="form settings-panel"><p className="env-empty">Loading…</p></div>;
-  const own = skills.filter((sk) => ownedBy(sk.scope, profileId));
-  const everywhere = skills.filter((sk) => isEverywhere(sk.scope));
+  const header = (
+    <header className="page-head sf-head">
+      <div className="txt">
+        <h1>{profileName}</h1>
+        <div className="sf-lede">Skills here are seen by every space of {profileName}.<span className="sf-info" title="Each space keeps its own on/off switch, on its Skills tab."><Icon name="info" size={14} /></span></div>
+      </div>
+    </header>
+  );
+  if (!skills) return <>{header}<div className="form settings-panel"><p className="env-empty">Loading…</p></div></>;
+
+  const needle = query.trim().toLowerCase();
+  const arrange = (list: Skill[]) => list
+    .filter((sk) => sk.name.toLowerCase().includes(needle))
+    .sort((a, b) => view.sort === "asc" ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name));
+  const ownAll = skills.filter((sk) => ownedBy(sk.scope, profileId));
+  const everywhereAll = skills.filter((sk) => isEverywhere(sk.scope));
+  const own = arrange(ownAll);
+  const everywhere = arrange(everywhereAll);
+  const choose = (next: Partial<ProfileSkillsView>) => setView(profileId, { ...view, ...next });
 
   return (
-    <div className="form settings-panel">
-      <p className="settings-note">Skills here are seen by every space of {profileName}. Each space keeps its own on/off switch, on its Skills tab.</p>
-      <div className="field">
-        <span>{profileName}'s skills</span>
-        {own.length === 0
-          ? <p className="env-empty">No skills are defined at this profile yet — move one here with "Move to profile…" on a space's Skills tab.</p>
-          : <ul className="settings-list">{own.map((sk) => <ProfileSkillRow key={sk.id} spaceId={spaceId} skill={sk} profileName={profileName} spaceName={spaceName} onOpen={() => run(() => openSkillPage(sk.id))} />)}</ul>}
-      </div>
-      {everywhere.length > 0 && (
-        <div className="field">
-          <span>Everywhere</span>
-          <p className="settings-hint">{EVERYWHERE_NOTE}</p>
-          <ul className="settings-list">
-            {everywhere.map((sk) => (
-              <li key={sk.id} className="settings-row">
-                <div className="settings-row-main">
-                  <button type="button" className="settings-row-name skill-open" onClick={() => run(() => openSkillPage(sk.id))}>{sk.name}</button>
-                  <span className="settings-row-desc">{sk.valid ? sk.description : sk.reason}</span>
-                </div>
-              </li>
-            ))}
-          </ul>
+    <>
+      {header}
+      <div className="sf-page sf-skillspage">
+        <div className="sf-search">
+          <label className="sf-search-field"><Icon name="search" size={16} />
+            <input ref={searchField} type="search" aria-label="Search skills" placeholder="Search skills" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <kbd className="sf-kbd" aria-hidden="true">⌘F</kbd>
+          </label>
+          <button ref={filterButton} type="button" className={`sf-search-action${view.scope !== "all" ? " on" : ""}`} aria-label="Filter" title="Filter"
+            aria-haspopup="menu" aria-expanded={menu === "filter"} onClick={() => setMenu(menu === "filter" ? null : "filter")}>
+            <Icon name="filter" size={16} />
+          </button>
+          <button ref={sortButton} type="button" className="sf-search-action" aria-label="Sort" title="Sort"
+            aria-haspopup="menu" aria-expanded={menu === "sort"} onClick={() => setMenu(menu === "sort" ? null : "sort")}>
+            <Icon name="librarySort" size={16} />
+          </button>
         </div>
-      )}
-    </div>
+        {menu === "filter" && <Menu inApp className="sf-search-menu" align="right" anchorRef={filterButton} label="Show skills from" onClose={() => setMenu(null)}
+          items={[{ kind: "header", label: "Show skills from" }, ...SKILL_SCOPES.map(([scope, label]) => ({ label, checked: view.scope === scope, checkIcon: "check02" as const, onSelect: () => choose({ scope }) }))]} />}
+        {menu === "sort" && <Menu inApp className="sf-search-menu" align="right" anchorRef={sortButton} label="Sort by name" onClose={() => setMenu(null)}
+          items={[{ kind: "header", label: "Sort by name" }, ...SKILL_SORTS.map(([sort, label]) => ({ label, checked: view.sort === sort, checkIcon: "check02" as const, onSelect: () => choose({ sort }) }))]} />}
+
+        {view.scope !== "everywhere" && (
+          <div>
+            <div className="sf-sec"><span className="t">{profileName}’s skills</span></div>
+            {ownAll.length === 0 ? (
+              <div className="sf-card sf-empty">
+                <span className="sf-skill-tile"><Icon name="magicWand" size={18} /></span>
+                <div><div className="t">No skills here yet</div><div className="c">Move one here with “Move to profile…” on a space’s Skills tab.</div></div>
+              </div>
+            ) : own.length === 0 ? (
+              <div className="sf-card sf-empty">
+                <span className="sf-skill-tile"><Icon name="search" size={18} /></span>
+                <div><div className="t">Nothing matches</div><div className="c">No skill of {profileName}’s has that in its name.</div></div>
+              </div>
+            ) : (
+              <ul className="sf-card group sf-skills">
+                {own.map((sk) => <ProfileSkillRow key={sk.id} spaceId={spaceId} skill={sk} profileName={profileName} spaceName={spaceName} onOpen={() => run(() => openSkillPage(sk.id))} />)}
+              </ul>
+            )}
+          </div>
+        )}
+        {view.scope !== "profile" && everywhereAll.length > 0 && (
+          <div>
+            <div className="sf-sec"><span className="t">Everywhere</span><span className="n">{everywhereAll.length}</span><span className="sf-info" title={EVERYWHERE_NOTE}><Icon name="info" size={14} /></span></div>
+            {everywhere.length === 0
+              ? <div className="sf-card sf-empty">
+                  <span className="sf-skill-tile"><Icon name="search" size={18} /></span>
+                  <div><div className="t">Nothing matches</div><div className="c">No skill available everywhere has that in its name.</div></div>
+                </div>
+              : <ul className="sf-card group sf-skills">
+                  {everywhere.map((sk) => <ProfileSkillRow key={sk.id} skill={sk} onOpen={() => run(() => openSkillPage(sk.id))} />)}
+                </ul>}
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 
-/** One of the profile's own skills: the row plus its demote move behind the shared confirm. The name
- *  is the same door every other skill list carries — it opens the Library's one skill viewer. */
-function ProfileSkillRow({ spaceId, skill: sk, profileName, spaceName, onOpen }: { spaceId: string; skill: Skill; profileName: string; spaceName: string; onOpen: () => void }) {
+/** One skill row, the mockup's: tile, name and description, and an arrow. The whole row opens the
+ *  Library's one skill viewer; the name is the keyboard's door to it. The profile's own skills also
+ *  carry their demote move behind the shared confirm (a pre-scoping row has none: it is governed per
+ *  space). */
+function ProfileSkillRow({ spaceId, skill: sk, profileName, spaceName, onOpen }: { spaceId?: string; skill: Skill; profileName?: string; spaceName?: string; onOpen: () => void }) {
   const demoteSkill = useApp((s) => s.demoteSkill);
   const run = useApp((s) => s.run);
   const [confirming, setConfirming] = useState(false);
+  const canDemote = spaceId !== undefined && profileName !== undefined && spaceName !== undefined;
   return (
-    <li className="settings-row" data-invalid={!sk.valid || undefined}>
-      <div className="settings-row-main">
-        <button type="button" className="settings-row-name skill-open" onClick={onOpen}>{sk.name}</button>
-        {sk.valid
-          ? <span className="settings-row-desc">{sk.description}</span>
-          : <span className="settings-row-problem"><Icon name="alert" size={12} /> {sk.reason}</span>}
+    <li className="sf-row sf-skill" data-invalid={!sk.valid || undefined} title={sk.valid ? sk.description : sk.reason ?? undefined}>
+      <span className="sf-skill-tile"><Icon name={sk.valid ? "magicWand" : "alert"} size={16} /></span>
+      <div className="txt">
+        <button type="button" className="name skill-open" onClick={onOpen}>{sk.name}</button>
+        <div className="what">{sk.valid ? sk.description : sk.reason}</div>
       </div>
-      {sk.valid && !confirming && (
+      {canDemote && sk.valid && !confirming && (
         <button type="button" className="btn-quiet scope-move" onClick={() => setConfirming(true)}>Keep in one space…</button>
       )}
-      {confirming && (
-        <MoveScopeConfirm direction="demote" name={sk.name} profileName={profileName} spaceName={spaceName}
-          onCancel={() => setConfirming(false)}
-          onConfirm={() => { setConfirming(false); run(() => demoteSkill(spaceId, sk.id)); }} />
+      {canDemote && confirming && (
+        <div className="scope-confirm-slot">
+          <MoveScopeConfirm direction="demote" name={sk.name} profileName={profileName} spaceName={spaceName}
+            onCancel={() => setConfirming(false)}
+            onConfirm={() => { setConfirming(false); run(() => demoteSkill(spaceId, sk.id)); }} />
+        </div>
       )}
+      <span className="go"><Icon name="chevronRight" size={16} /></span>
     </li>
   );
 }

@@ -111,3 +111,58 @@ button.sf-set:hover, .sf-set.hover { background: var(--fill-2); border-radius: v
 .sf-lede-note { margin: 16px 0 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .sf-confirm { display: flex; flex-direction: column; gap: 10px; padding: 10px 10px 12px; }
 .sf-confirm .settings-hint { margin: 0; }
+
+/* ── Profile Skills (mockup 03): search, filter and sort, skill rows, the empty state ────────────── */
+.sf-skillspage { --shadow-sf-search: inset 0 0 0 0.5px var(--line-strong), inset 0 1px 0 rgb(255 255 255 / 0.24), var(--shadow-control); }
+.sf-page.sf-skillspage .sf-sec { gap: 6px; margin: 28px 0 8px; min-height: 0; }
+.sf-search { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-5); }
+.sf-search-field, .sf-search-action {
+  display: flex; align-items: center; height: var(--h-md); border: 0; border-radius: var(--r-pill); color: var(--ink);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.14), transparent 60%), color-mix(in srgb, var(--canvas) 72%, transparent);
+  backdrop-filter: blur(24px) saturate(1.35);
+  box-shadow: var(--shadow-sf-search);
+}
+.sf-search-field { flex: 1; gap: var(--sp-2); min-width: 0; padding-inline: var(--sp-3); color: var(--ink-2); }
+.sf-search-field input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); outline: 0; }
+.sf-search-field input::placeholder { color: var(--ink-2); opacity: 1; }
+.sf-search-field:focus-within, .sf-search-action:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
+.sf-search-action { position: relative; flex: none; justify-content: center; width: var(--h-md); padding: 0; }
+.sf-search-action:hover, .sf-search-action[aria-expanded="true"] { background-color: var(--fill-2); }
+.sf-search-action:is([data-pressed], :active:focus-visible) { background-color: var(--fill-3); }
+.sf-search-action.on { color: var(--accent-ink); }
+.sf-kbd {
+  display: inline-flex; align-items: center; justify-content: center; min-width: var(--h-xs); height: var(--h-xs); padding: 0 var(--sp-1-5);
+  font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-ui); letter-spacing: 0.01em; color: var(--ink-2); background: var(--fill-2); border-radius: var(--r-xs);
+}
+.menu.sf-search-menu {
+  position: fixed; width: 200px; min-width: 0; border: 0; padding: var(--sp-1-5); color: var(--ink); background: var(--canvas); box-shadow: var(--shadow-float);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
+}
+.sf-search-menu .menu-list { padding: 0; }
+.sf-search-menu .menu-head { padding: var(--sp-1-5) 10px var(--sp-1); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.sf-search-menu [role="menuitemcheckbox"] {
+  display: flex; align-items: center; gap: 10px; width: 100%; height: var(--h-md); padding: 0 10px; border: 0; text-align: left;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); background: none;
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
+}
+.sf-search-menu:not([data-resting]) [role="menuitemcheckbox"]:focus { background: var(--fill-2); }
+.sf-search-menu .menu-check { margin-left: auto; color: var(--accent); }
+@media (prefers-reduced-transparency: reduce) { .sf-search-field, .sf-search-action { background: var(--canvas); backdrop-filter: none; } }
+
+.sf-skills { list-style: none; margin: 0; padding: 6px; }
+.sf-skills.group > .sf-row + .sf-row::before { left: 10px; right: 10px; }
+.sf-skill { position: relative; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 16px; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sf-skill .txt { flex: 1; min-width: 0; }
+.sf-skill .name { display: block; max-width: 100%; padding: 0; border: 0; background: none; text-align: left; color: inherit;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
+/* the name's button covers the row, so the whole row opens the skill and only one control carries it */
+.sf-skill .name::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; }
+.sf-skill :is(.scope-move, .scope-confirm-slot) { position: relative; z-index: var(--z-local-overlay); }
+.sf-skill .what { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-skill .go { flex: none; display: block; color: var(--ink-3); }
+.sf-skill:hover { background: var(--fill-2); }
+.sf-skills.group > .sf-skill:hover + .sf-skill::before, .sf-skills.group > .sf-skill:hover::before { opacity: 0; }
+.sf-skill-tile { width: 32px; height: 32px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.sf-empty { display: flex; align-items: center; gap: 12px; padding: 16px 22px; }
+.sf-empty .t { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
+.sf-empty .c { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
