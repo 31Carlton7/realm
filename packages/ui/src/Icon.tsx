@@ -12,7 +12,7 @@ import {
   // Space icon picker's "Default" section (SPACE_ICONS, packages/contracts/src/presets.ts) — every
   // name there must have a matching key below.
   Rocket01Icon, Book01Icon, Camera01Icon, MusicNote01Icon, Shield01Icon, Flag01Icon, Coffee01Icon, RadioButtonIcon, Target01Icon, Compass01Icon,
-  CrownIcon, Calendar01Icon, Clock01Icon, GameController01Icon, PaintBrush01Icon, MagicWand01Icon, Tree01Icon, Building01Icon, ZapIcon, DiamondIcon,
+  CrownIcon, Calendar01Icon, Clock01Icon, GameController01Icon, PaintBrush01Icon, MagicWand01Icon, Tree01Icon, Building01Icon, ZapIcon, DiamondIcon, FlashIcon, Tick02Icon,
   FireIcon, Leaf01Icon, MountainIcon, FlowerIcon, RainbowIcon, UmbrellaIcon, CloudIcon, AnchorIcon, PuzzleIcon, GiftIcon,
   Award01Icon, BulbIcon, Key01Icon, LockIcon, Notification01Icon, HeadphonesIcon, Video01Icon, DiceIcon, Store01Icon,
   House01Icon, PlaneIcon, Train01Icon, BicycleIcon, Globe02Icon, PaintBucketIcon, Pen01Icon, RulerIcon, PenTool01Icon, StartUp01Icon,
@@ -73,7 +73,7 @@ import {
 } from "#hugeicons";
 import {
   Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowExpand01Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
-  Cancel01Icon, ChatGptIcon, ComputerTerminal01Icon, Copy01Icon, CursorMagicSelection02Icon, DashboardSpeed01Icon, Database01Icon,
+  Cancel01Icon, ChatGptIcon, ClaudeIcon, ComputerTerminal01Icon, Copy01Icon, CursorMagicSelection02Icon, DashboardSpeed01Icon, Database01Icon,
   Delete02Icon, Download01Icon, FileCodeIcon, Folder01Icon, GitForkIcon, Home09Icon,
   InformationCircleIcon, Layers01Icon, LayoutTwoColumnIcon, LayoutTwoRowIcon, ListViewIcon, Mic01Icon,
   MoreHorizontalIcon, RamMemoryIcon, Settings01Icon, ShieldCheckIcon, SmartPhone01Icon,
@@ -166,7 +166,7 @@ export const icons = {
   rocket: Rocket01Icon, star: StarIcon, book: Book01Icon, camera: Camera01Icon, musicNote: MusicNote01Icon,
   shield: Shield01Icon, flag: Flag01Icon, coffee: Coffee01Icon, target: Target01Icon, compass: Compass01Icon,
   crown: CrownIcon, calendar: Calendar01Icon, clock: Clock01Icon, gameController: GameController01Icon, paintBrush: PaintBrush01Icon,
-  magicWand: MagicWand01Icon, tree: Tree01Icon, building: Building01Icon, zap: ZapIcon, diamond: DiamondIcon,
+  magicWand: MagicWand01Icon, tree: Tree01Icon, building: Building01Icon, zap: ZapIcon, flash: FlashIcon, check02: Tick02Icon, diamond: DiamondIcon,
   fire: FireIcon, leaf: Leaf01Icon, mountain: MountainIcon, flower: FlowerIcon, rainbow: RainbowIcon,
   umbrella: UmbrellaIcon, cloud: CloudIcon, anchor: AnchorIcon, puzzle: PuzzleIcon, gift: GiftIcon,
   trophy: Award01Icon, lightbulb: BulbIcon, key: Key01Icon, lock: LockIcon, bell: Notification01Icon,
@@ -277,7 +277,7 @@ export const icons = {
   listView: ListViewIcon,
   settingsUsage: DashboardSpeed01Icon, settingsRam: RamMemoryIcon, settingsStorage: Database01Icon,
   settingsImport: Download01Icon, settingsArchived: ArchiveIcon,
-  chatGpt: ChatGptIcon, toolLayers: Layers01Icon, delegationSecurity: ShieldCheckIcon, alertCircle: AlertCircleIcon, transcriptFileCode: FileCodeIcon,
+  chatGpt: ChatGptIcon, claudeStroke: ClaudeIcon, toolLayers: Layers01Icon, delegationSecurity: ShieldCheckIcon, alertCircle: AlertCircleIcon, transcriptFileCode: FileCodeIcon,
 } as const;
 /** Hugeicons names plus the vendored provider marks — one namespace, so callers (and `AGENT_META`)
  *  never have to know which pack a glyph came from. */
