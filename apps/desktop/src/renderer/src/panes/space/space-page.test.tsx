@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { render, screen, act, fireEvent, waitFor, within } from "@testing-library/react";
 import { SpacePage } from "./SpacePage";
 import { StoreContext, createAppStore } from "../../state/store";
-import { fakeApi, checkpoint, item, runAttempt, runRow, session, shipRow, type FakeData } from "../../state/store.test-fakes";
+import { fakeApi, checkpoint, item, runAttempt, runRow, session, shipRow, teammate, type FakeData } from "../../state/store.test-fakes";
 import type { Environment } from "@realm/contracts";
 
 /** The page pane as PaneHost mounts it: an item whose refId is the SPACE id (Plan 12 W3). */
@@ -243,18 +243,25 @@ describe("the space's checkouts", () => {
 describe("the page header", () => {
   it("is headed by the space, its icon and its name, with the section it shows under it, and carries no session action", async () => {
     // THE MUTANTS: the h1 back to the section's name; the section line left on General on every tab;
-    // the icon dropped from the head, or drawn in the theme's ink rather than the space's colour.
+    // the icon dropped from the head, or drawn off the space's colour. General and Team are mockup 20's
+    // hero: the tile in the space's colour, its folder under the name, and no section line.
     const { store } = await mount({ sessions: [session("se1", "s1"), session("se2", "s1")] });
     expect(screen.getByRole("heading", { level: 1, name: "Versed" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "General" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    const hero = document.querySelector(".page-head .sf-tile") as HTMLElement;
+    expect(hero.querySelector("svg")).not.toBeNull();
+    expect(hero.style.background).not.toBe("");
+    // A settings page no longer carries a session call to action in its head.
+    expect(document.querySelector(".page-head .btn")).toBeNull();
+    // Another tab keeps the sheet-era head: the space's icon, its name, and the section under it.
+    act(() => store.getState().setSpacePageTab("s1", "memory"));
+    expect(screen.getByRole("heading", { level: 2, name: "Memory" })).toBeInTheDocument();
     const icon = document.querySelector(".page-head .space-page-icon") as HTMLElement;
     expect(icon).toHaveAttribute("aria-hidden", "true");
     expect(icon.querySelector("svg")).not.toBeNull();
     // The tile's tint is the space's colour, named on the tile for the painter (tokens.css).
     expect(icon.style.color).not.toBe("");
     expect(icon.style.getPropertyValue("--space-tint")).toMatch(/^#[0-9a-f]{6}$/i);
-    // A settings page no longer carries a session call to action in its head.
-    expect(document.querySelector(".page-head .btn")).toBeNull();
     act(() => store.getState().setSpacePageTab("s1", "sessions"));
     expect(screen.getByRole("heading", { level: 1, name: "Versed" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Sessions" })).toBeInTheDocument();
@@ -727,5 +734,28 @@ describe("per-space tab isolation", () => {
     expect(store.getState().spacePageTab.s1).toBe("skills");
     // The OTHER space's page state is untouched: its page would open on General.
     expect(store.getState().spacePageTab.s2 ?? "general").toBe("general");
+  });
+});
+
+describe("SpacePage · Team on the General page", () => {
+  const team = { teammates: [teammate("t1", "s1", { name: "Reviewer", brief: "Reads every diff before it ships" })] };
+
+  it("lists the team under General, with Add teammate, and a row opens its teammate", async () => {
+    // THE MUTANTS: the list left on its own tab only; a row that does nothing; Add teammate dropped.
+    const { store } = await mount(team);
+    await act(() => store.getState().refreshTeammates());
+    const row = await screen.findByRole("button", { name: "Open Reviewer" });
+    expect(row).toHaveTextContent("Reads every diff before it ships");
+    expect(screen.getByRole("textbox", { name: "Space name" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add teammate" }));
+    expect(store.getState().sheet).toEqual({ kind: "teammate", spaceId: "s1" });
+  });
+
+  it("opens the same page from the Team tab, which is where the sidebar's Team header lands", async () => {
+    const { store } = await mount(team);
+    await act(() => store.getState().refreshTeammates());
+    act(() => store.getState().setSpacePageTab("s1", "team"));
+    expect(await screen.findByRole("button", { name: "Open Reviewer" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Space name" })).toBeInTheDocument();
   });
 });

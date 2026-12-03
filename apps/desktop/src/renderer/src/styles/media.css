@@ -41,32 +41,43 @@
    picture — and while playing only for a moment after the pointer or a key last moved, so a film is
    not watched through its controls. Chrome over a picture answers to the picture, so its ink is white
    on a dark scrim on both faces. */
+:root { --shadow-video-knob: 0 1px 3px oklch(from var(--scrim) l c h / .4); }
 .video-player { outline: none; }
+/* The pane's player is the mockup's .video: a squircle on black, a hairline round it on the light face (32-video-pane). */
+.video-player[data-variant="pane"] { color: var(--on-media); background: #000; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+:root[data-mode="light"] .video-player[data-variant="pane"] { box-shadow: var(--shadow-hairline); }
 .video-player:focus-visible { box-shadow: var(--shadow-hairline), var(--ring-focus); }
 .video-controls {
   position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 2px;
-  padding: 18px 10px 6px; color: var(--on-media);
-  background: linear-gradient(to top, oklch(from var(--scrim) l c h / .72), transparent);
+  padding: 54px 10px 8px; color: var(--on-media); pointer-events: none;
+  background: linear-gradient(transparent, oklch(from var(--scrim) l c h / .62));
   opacity: 0; transition: opacity var(--dur-swap) var(--ease-out-strong);
 }
+/* The scrim is the controls' own ground, 110px tall with the seek track and the one row on it
+   (32-video-pane); only the track and the row take the pointer, so the picture above still plays on a click. */
+.video-controls > * { pointer-events: auto; }
 .video-player:not([data-playing]) .video-controls,
 .video-player[data-active] .video-controls,
 .video-player:focus-within .video-controls { opacity: 1; }
 /* Playing with nothing moving, the pointer goes too, as every player's does. */
 .video-player[data-playing]:not([data-active]) .media-el { cursor: none; }
-.video-bar { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.video-bar { display: flex; align-items: center; gap: 2px; margin-top: 2px; min-width: 0; }
 .video-bar-gap { flex: 1 1 auto; min-width: 0; }
 .video-btn {
   display: grid; place-items: center; min-width: 28px; height: 28px; flex: none; padding: 0 4px;
   border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: none; color: inherit;
-  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums;
+  font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-medium); font-variant-numeric: tabular-nums;
   transition: background-color var(--dur-hover) var(--ease-out);
 }
 .video-btn:hover { background: oklch(from var(--on-media) l c h / .18); transition: none; }
-.video-btn[aria-pressed="true"] { background: oklch(from var(--on-media) l c h / .24); }
+.video-btn[aria-pressed="true"] { background: oklch(from var(--on-media) l c h / .18); box-shadow: var(--shadow-control); }
+/* Play and pause are filled, never stroked: the free Hugeicons set has no solid variants, so the glyph
+   fills its own outline with its colour, which keeps the rounded joins (32-video-pane). */
+.video-pp svg path, .media-play svg path { fill: currentColor; }
 .video-btn:focus-visible { outline: var(--outline-focus); outline-offset: 0; }
-.video-time { flex: none; margin-left: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.video-time-total { opacity: .7; }
+.video-rate { padding: 0 8px; }
+.video-time { flex: none; margin-left: 6px; font-size: var(--t-small); line-height: var(--t-small-line); font-variant-numeric: tabular-nums; color: var(--on-media); white-space: nowrap; }
+.video-time-total { color: oklch(from var(--on-media) l c h / .62); }
 .video-copy-note { flex: none; margin-left: 6px; font-size: var(--t-micro); opacity: .8; white-space: nowrap; }
 /* Volume: a short track beside the mute, its filled half painted from --video-volume. */
 .video-volume {
@@ -76,18 +87,17 @@
 .video-volume::-webkit-slider-thumb { appearance: none; width: 10px; height: 10px; border-radius: var(--r-pill); corner-shape: round; background: var(--on-media); border: none; }
 /* The seek bar: a 16px target round a 3px track, what has loaded drawn under what has played, and
    the time under the pointer above it before the click. The track thickens under the pointer. */
-.video-scrub { position: relative; height: 16px; display: flex; align-items: center; touch-action: none; outline: none; }
+.video-scrub { position: relative; height: 16px; margin: 0 6px; display: flex; align-items: center; touch-action: none; outline: none; }
 .video-scrub[aria-disabled] { cursor: default; }
-.video-scrub-track { position: relative; flex: 1 1 auto; height: 3px; border-radius: var(--r-pill); corner-shape: round; background: oklch(from var(--on-media) l c h / .25);
+.video-scrub-track { position: relative; flex: 1 1 auto; height: 4px; border-radius: var(--r-pill); corner-shape: round; background: oklch(from var(--on-media) l c h / .24);
   transition: height var(--dur-hover) var(--ease-out); }
-.video-scrub:hover .video-scrub-track, .video-scrub:focus-visible .video-scrub-track { height: 5px; }
-.video-scrub-buffered { position: absolute; top: 0; bottom: 0; border-radius: var(--r-pill); corner-shape: round; background: oklch(from var(--on-media) l c h / .35); }
-.video-scrub-played { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--r-pill); corner-shape: round; background: var(--accent); }
-.video-scrub-thumb { position: absolute; top: 50%; width: 11px; height: 11px; translate: -50% -50%; border-radius: var(--r-pill); corner-shape: round; background: var(--on-media);
-  opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
-.video-scrub:hover .video-scrub-thumb, .video-scrub:focus-visible .video-scrub-thumb { opacity: 1; }
-.video-scrub-hover { position: absolute; bottom: 16px; translate: -50% 0; padding: 2px 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
-  background: oklch(from var(--scrim) l c h / .78); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.video-scrub-buffered { position: absolute; top: 0; bottom: 0; border-radius: var(--r-pill); corner-shape: round; background: oklch(from var(--on-media) l c h / .34); }
+.video-scrub-played { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--r-pill); corner-shape: round; background: var(--on-media); }
+.video-scrub-thumb { position: absolute; top: 50%; width: 12px; height: 12px; translate: -50% -50%; border-radius: var(--r-pill); corner-shape: round; background: var(--on-media); box-shadow: var(--shadow-video-knob);
+  opacity: 1; }
+.video-scrub-hoverline { position: absolute; top: 4px; width: 2px; height: 8px; border-radius: var(--r-pill); background: oklch(from var(--on-media) l c h / .7); pointer-events: none; }
+.video-scrub-hover { position: absolute; bottom: 20px; translate: -50% 0; min-width: 44px; height: 20px; display: grid; place-items: center; border-radius: var(--r-xs); corner-shape: var(--corner-sm);
+  color: var(--on-media); background: oklch(from var(--scrim) l c h / .6); backdrop-filter: blur(12px); font-size: var(--t-micro); line-height: var(--t-micro-line); font-weight: var(--t-weight-medium); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 /* A narrow frame keeps play, mute, the time and full screen; speed, loop, picture in picture and the
    volume track fold away (their keys still work), and a tiny one drops the speed too. */
 .video-player[data-size] :is(.video-volume, .video-loop, .video-pip, .video-copy-note) { display: none; }
@@ -138,31 +148,42 @@
    filtered overlay however it is stacked (scripts/media-live.mjs measured it). Over the quick chat
    (70) and under the toasts and menus, which it raises: its prompter's model list opens over it. */
 .media-viewer {
-  position: fixed; inset: 0; z-index: var(--z-media-viewer); display: flex; flex-direction: column; outline: none;
+  position: absolute; inset: 0; z-index: var(--z-media-viewer); display: flex; flex-direction: column; outline: none;
   background: var(--canvas); color: var(--ink);
   animation: rl-fade-in var(--dur-swap) var(--ease-out-strong);
 }
+/* The window's back and forward stay in view: they are the title bar's, and the viewer's crumb starts after them. */
+body[data-media-viewer] .window-lead { z-index: var(--z-media-viewer-chrome); }
+/* The title bar's row (30-image-viewer .crumb): the window's back and forward ride above it, so it starts after them. */
+.media-viewer-crumb { flex: none; display: flex; align-items: center; gap: var(--sp-1-5); height: var(--frame-top); padding-left: 20px; min-width: 0;
+  font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); white-space: nowrap; -webkit-app-region: drag; }
+.app[data-sidebar-collapsed] .media-viewer-crumb { padding-left: calc(var(--lead-nav-end) - 52px); }
+.media-viewer-crumb b { font-weight: var(--t-weight-medium); color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+.media-viewer-crumb-sep { color: var(--ink-3); flex: none; }
+.media-viewer-crumb-session { overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.media-viewer-crumb-tile { flex: none; display: grid; place-items: center; width: 18px; height: 18px; color: var(--on-media); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 /* The window's top row, as every page's bar is: it moves the window, past the traffic lights, and its
    controls opt out of the drag. */
-.media-viewer-head { flex: none; display: flex; align-items: center; gap: 12px; height: var(--frame-top);
-  padding: 0 12px 0 var(--lead-x); user-select: none; -webkit-user-select: none; -webkit-app-region: drag; }
+.media-viewer-head { flex: none; display: flex; align-items: center; gap: 8px; height: 52px;
+  padding: 0 12px 0 20px; user-select: none; -webkit-user-select: none; -webkit-app-region: drag; }
 .media-viewer-head button { -webkit-app-region: no-drag; }
 /* The name is the one item of unbounded length in the row, so it alone yields; the count and the
    size beside it are a few characters that always fit. */
 .media-viewer-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
 .media-viewer-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink); }
-.media-viewer-count, .media-viewer-detail { flex: none; font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink); }
+.media-viewer-detail { flex: none; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
 .media-viewer-from { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--t-meta); color: var(--ink-2); }
 span.media-viewer-from { align-self: center; }
 .media-viewer-actions { flex: none; display: flex; align-items: center; gap: 2px; }
+.media-viewer-vr { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
 
-.media-viewer-body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 4px 20px 0; }
+.media-viewer-body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 0; }
 /* The file takes whatever the prompter and its exchange leave, and never less than a picture's worth. */
-.media-viewer-stagewrap { position: relative; flex: 1 1 auto; min-height: 160px; width: 100%; display: flex; }
+.media-viewer-stagewrap { position: relative; flex: 1 1 auto; min-height: 160px; width: 100%; display: flex; padding-bottom: 8px; }
 .media-viewer-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 10px; }
+  justify-content: center; gap: 12px; }
 .media-viewer-note { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 46ch;
   text-align: center; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 .media-viewer-glyph { color: var(--ink-3); }
@@ -190,18 +211,23 @@ span.media-viewer-from { align-self: center; }
 /* The edge every picture in the app gets (`.md img`): white at low alpha on dark, black on light —
    drawn inside it, so a screenshot of a page on a ground of the same tone still has one. */
 .media-viewer-img { display: block; max-width: 100%; max-height: 100%; user-select: none; -webkit-user-select: none;
-  outline: 1px solid var(--picture-outline); outline-offset: -1px; }
+  outline: 1px solid var(--picture-outline); outline-offset: -1px; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 /* The zoom, a small pill under the picture — Codex's tool strip, holding the one tool a viewer owes
    every picture. The readout is the way between fit and actual size. It rests on the ground beside
    the file rather than floating over it, so it takes the card's edge and lift: the overlay's long
    shadow reached up onto a page of a PDF as a grey smudge across its foot. */
-.media-viewer-tools { flex: none; display: flex; align-items: center; gap: 2px; padding: 3px;
-  border-radius: var(--r-pill); corner-shape: round; background: var(--fill-1); box-shadow: var(--shadow-card); }
-.media-viewer-zoom { min-width: 52px; height: 28px; padding: 0 8px; border: none; border-radius: var(--r-pill); corner-shape: round; background: none;
-  font-size: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--ink-2);
+.media-viewer-tools { flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 4px;
+  background: color-mix(in srgb, var(--canvas) 62%, transparent); backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: var(--shadow-glassbar); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+:root[data-mode="light"] .media-viewer-tools { background: color-mix(in srgb, var(--canvas) 78%, transparent); box-shadow: var(--shadow-glassbar-light); }
+:root { --shadow-glassbar: inset 0 0 0 0.5px oklch(from var(--on-media) l c h / .10), var(--shadow-float);
+  --shadow-glassbar-light: inset 0 0 0 0.5px oklch(from var(--scrim) l c h / .06), var(--shadow-float); }
+.media-viewer-tools .icon-btn { color: var(--ink); }
+.media-viewer-zoom { min-width: 48px; height: 28px; padding: 0; border: none; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); background: none;
+  font-size: var(--t-small); line-height: var(--t-small-line); font-variant-numeric: tabular-nums; color: var(--ink);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
-.media-viewer-zoom:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); transition: none; }
-.media-viewer-tools-sep { flex: none; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--line-strong); }
+.media-viewer-zoom:hover:not(:disabled) { background: var(--fill-2); transition: none; }
+.media-viewer-tools-sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
 /* Marks: the picture and its marks are one box, the marks an SVG in the picture's own pixels laid
    exactly over it. The pen takes the crosshair, the cursor every markup tool draws with. */
 .media-viewer-frame { position: relative; line-height: 0; }
@@ -209,6 +235,14 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-marks { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .media-viewer-marks polyline { fill: none; stroke: var(--red); stroke-linecap: round; stroke-linejoin: round; }
 .media-viewer-marks-note { flex: none; white-space: nowrap; color: var(--ink-2); }
+/* Original and v2 (30-image-viewer .vseg): the two pictures one click apart, beside the zoom. */
+.media-viewer-versions { display: inline-flex; gap: 2px; height: 28px; padding: 2px; background: var(--fill-2);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.media-viewer-version { --inner: calc(var(--sq-sm) - 3px); display: inline-flex; align-items: center; padding: 0 10px; border: none; background: none; color: var(--ink-2);
+  font-size: var(--t-small); line-height: var(--t-small-line); border-radius: var(--inner); corner-shape: superellipse(var(--sq-k)); }
+.media-viewer-version[data-on] { background: var(--canvas); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
+:root[data-mode="dark"] .media-viewer-version[data-on] { background: var(--fill-3); }
+.media-viewer-new-dot { width: 6px; height: 6px; margin-left: 6px; border-radius: var(--r-pill); background: var(--accent); }
 /* A video or a sound keeps the transcript's own player, given the window's width. Resting, so no
    shadow: the raised stack drew a dark halo the size of the window round a clip on the dark face. */
 .media-viewer-player { display: flex; justify-content: center; width: min(1200px, 100%); max-height: 100%; }
@@ -217,13 +251,13 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-player .media-audio { width: min(560px, 100%); background: var(--fill-1); }
 
 /* Previous and next, on the stage's two edges, while there is more than one file to walk. */
-.media-viewer-step { position: absolute; top: 50%; translate: 0 -50%; z-index: var(--z-local-overlay); display: grid; place-items: center;
-  width: 36px; height: 36px; border: none; border-radius: var(--r-pill); corner-shape: round; background: var(--canvas); color: var(--ink-2);
-  box-shadow: var(--shadow-float); transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
-.media-viewer-step[data-dir="prev"] { left: 0; }
-.media-viewer-step[data-dir="next"] { right: 0; }
-.media-viewer-step:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); transition: none; }
-.media-viewer-step:disabled { color: var(--ink-3); box-shadow: var(--shadow-hairline); }
+.media-viewer-step { position: absolute; top: calc(50% - 30px); z-index: var(--z-local-overlay); display: grid; place-items: center;
+  width: var(--h-md); height: var(--h-md); padding: 0; border: none; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); background: var(--fill-2); color: var(--ink);
+  transition: background-color var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover) var(--ease-out); }
+.media-viewer-step[data-dir="prev"] { left: 24px; }
+.media-viewer-step[data-dir="next"] { right: 24px; }
+.media-viewer-step:hover:not(:disabled) { box-shadow: var(--shadow-control); transition: none; }
+.media-viewer-step:disabled { color: var(--ink-3); }
 
 /* The quick chat about the file: its exchange, where its questions go, and the prompter — on the
    prompter's own column, so the answer reads where the next question is typed. */
@@ -241,11 +275,42 @@ span.media-viewer-from { align-self: center; }
 .media-viewer .transcript .media-el { max-height: 72px; }
 .media-viewer .msg-user-files:has(~ .msg-user), .media-viewer .msg-transcript-summary { display: none; }
 .media-viewer-waiting { margin: 0 4px 8px; font-size: var(--t-meta); color: var(--ink-3); }
-.media-viewer-owner { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0 6px 6px; font-size: var(--t-meta); color: var(--ink-3); }
-.media-viewer-owner-mark { flex: none; }
-.media-viewer-owner-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border: none;
-  background: none; font: inherit; color: var(--ink-2); }
-button.media-viewer-owner-name:hover { color: var(--ink); text-decoration: underline; }
+/* The exchange as one raised card over the prompter (30-image-viewer): the question, how the turn is
+   going, the answer. */
+.media-viewer-band { display: grid; gap: 4px; margin-bottom: 6px; padding: 10px 12px 10px 16px; background: var(--prompter-fill);
+  box-shadow: var(--shadow-raised); backdrop-filter: blur(24px) saturate(1.4); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.media-viewer-ask { display: flex; align-items: center; gap: 8px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.media-viewer-ask-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.media-viewer-you { flex: none; width: 16px; height: 16px; display: grid; place-items: center; border-radius: var(--r-pill); background: var(--fill-3); color: var(--ink-2);
+  font-size: var(--t-micro); line-height: 1; font-weight: var(--t-weight-medium); }
+.media-viewer-run { display: flex; align-items: center; gap: 8px; height: 28px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
+.media-viewer-run .spinner { color: var(--accent); }
+.media-viewer-run-ok { color: var(--green); }
+.media-viewer-run-meta { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.media-viewer-run-step { min-width: 0; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.media-viewer-run-open { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 6px; height: var(--h-sm); padding: 0 8px; border: none; background: none;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); color: var(--ink-2); font: inherit; font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); }
+.media-viewer-run-open:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.media-viewer-answer { padding-left: 24px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
+/* The foot under the prompter: the target, a control that says where the words go and changes it. */
+.media-viewer-foot { position: relative; display: flex; align-items: center; gap: 2px; height: 24px; padding: 0 10px; }
+.media-viewer-target { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; border: none; background: none; min-width: 0;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.media-viewer-target svg { flex: none; color: var(--ink-3); }
+.media-viewer-target b { font-weight: var(--t-weight-medium); color: var(--ink); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media-viewer-target:is(:hover, [data-hover]) { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.media-viewer-pick { position: absolute; left: 4px; bottom: 30px; width: 360px; z-index: var(--z-local-overlay); padding: 6px; background: var(--canvas);
+  box-shadow: var(--shadow-float); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.media-viewer-pick-head { padding: 6px 10px 4px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
+.media-viewer-pick-row { display: flex; align-items: center; gap: 10px; width: 100%; height: var(--h-md); padding: 0 10px; border: none; background: none; text-align: left;
+  font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.media-viewer-pick-row svg { color: var(--ink-2); flex: none; }
+.media-viewer-pick-row:is(:hover, [data-on]) { background: var(--fill-2); }
+.media-viewer-pick-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.media-viewer-pick-end { color: var(--ink-3); font-size: var(--t-meta); line-height: var(--t-meta-line); }
+.media-viewer-pick-row .media-viewer-pick-tick { color: var(--accent); }
+.media-viewer-pick-gap { width: 16px; flex: none; }
+.media-viewer-pick-sep { height: 1px; margin: 6px 10px; background: var(--line); }
 .media-viewer .composer-dock { width: 100%; margin: 0 0 max(14px, env(safe-area-inset-bottom)); }
 /* A file held over the viewer: the pane's own glow round the whole window, naming the gesture in the
    middle of it, as the quick chat's does — over the file and the prompter alike, since both take it. */

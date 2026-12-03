@@ -1,4 +1,4 @@
-import { BrowserInspectionSchema, type BrowserInspection } from "@realm/contracts";
+import { BrowserInspectionSchema, type BrowserInspection, type DesignTheme } from "@realm/contracts";
 /**
  * The browser agent's CDP logic (Plan 11 W3), Electron-free and pure over a `CdpSend` function so the
  * mutants that must die here — occlusion dropped, password value leaked, stale-coordinate acts,
@@ -2265,7 +2265,11 @@ const PICKER_SCRIPT = `(() => {
   if (window.__realmPicker) window.__realmPicker.stop();
   for (const n of document.querySelectorAll(HOST_NAME)) n.remove();
   const ACCENT = ACCENT_RGB;
+  const DESIGN = DESIGN_FLAG;
   const GAP = GAP_PX, MIN_R = MIN_RADIUS_PX;
+  /* Design mode is drawn in the mock's blue, not the user's accent: a hover outline 6 px wide and
+     4 px tall off the element, a 4 px corner, and a blue tag that carries the size. */
+  const GX = DESIGN ? 6 : GAP, GY = DESIGN ? 4 : GAP;
   const host = document.createElement(HOST_NAME);
   host.setAttribute("aria-hidden", "true");
   host.style.cssText = "all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none";
@@ -2284,6 +2288,9 @@ const PICKER_SCRIPT = `(() => {
     ".size{font-weight:450;color:rgba(245,245,246,.62);font-variant-numeric:tabular-nums}",
     "[data-on]{opacity:1}",
     "[data-instant]{transition:none}",
+    DESIGN ? ".box{border-color:color-mix(in srgb,#3a83f7 70%,transparent);background:rgb(58 131 247/.06)}"
+      + ".label{align-items:center;height:22px;padding:0 8px;border-radius:6px;background:color-mix(in srgb,#3a83f7 85%,#000);color:#fff;box-shadow:none;font:500 12px/16px Inter,ui-sans-serif,system-ui,sans-serif}"
+      + ".size{font:400 11px/14px 'JetBrains Mono',ui-monospace,'SF Mono',monospace;color:#fff;opacity:.8}" : "",
     ".box[data-picked]{background:color-mix(in srgb," + ACCENT + " 26%,transparent);opacity:0;transition:background-color 80ms ease,opacity 160ms ease 80ms}",
     "@media (prefers-reduced-motion:reduce){.box,.label{transition:none!important}}",
   ].join("");
@@ -2318,14 +2325,14 @@ const PICKER_SCRIPT = `(() => {
     const vh = document.documentElement.clientHeight || window.innerHeight;
     /* Off the element by GAP, and inside the viewport: an outline round the whole page would
        otherwise be drawn where nobody can see it. */
-    const left = Math.max(1, r.left - GAP), top = Math.max(1, r.top - GAP);
-    const right = Math.min(vw - 1, r.right + GAP), bottom = Math.min(vh - 1, r.bottom + GAP);
+    const left = Math.max(1, r.left - GX), top = Math.max(1, r.top - GY);
+    const right = Math.min(vw - 1, r.right + GX), bottom = Math.min(vh - 1, r.bottom + GY);
     const w = Math.max(0, right - left), h = Math.max(0, bottom - top);
     /* Concentric: the element's own corner plus the gap, and never squarer than MIN_R — or rounder
        than half the outline's short side, past which a corner stops being one. */
     const cs = getComputedStyle(el);
     const short = Math.min(r.width, r.height);
-    const radii = CORNERS.map((p) => Math.min(Math.min(w, h) / 2, Math.max(MIN_R, length(cs.getPropertyValue(p).split(" ")[0], short) + GAP)) + "px");
+    const radii = DESIGN ? CORNERS.map(() => "4px") : CORNERS.map((p) => Math.min(Math.min(w, h) / 2, Math.max(MIN_R, length(cs.getPropertyValue(p).split(" ")[0], short) + GAP)) + "px");
     if (instant) { box.setAttribute("data-instant", ""); label.setAttribute("data-instant", ""); }
     box.style.transform = "translate(" + left + "px," + top + "px)";
     box.style.width = w + "px";
@@ -2335,7 +2342,7 @@ const PICKER_SCRIPT = `(() => {
     sizeEl.textContent = Math.round(r.width) + " \\u00d7 " + Math.round(r.height);
     /* Above the outline; below it when there is no room above; inside its top edge when there is
        room for neither. A label that runs off the viewport is a label nobody can read. */
-    const lw = label.offsetWidth, LH = 20, LGAP = 4;
+    const lw = label.offsetWidth, LH = DESIGN ? 22 : 20, LGAP = 4;
     let ly = top - LH - LGAP;
     if (ly < 2) ly = bottom + LGAP + LH <= vh - 2 ? bottom + LGAP : top + LGAP;
     const lx = Math.max(2, Math.min(left, vw - lw - 2));
@@ -2411,8 +2418,9 @@ const PICKER_SCRIPT = `(() => {
 
 /** The picker script with its page-side constants substituted in. `accent` is the user's own theme
  *  colour, so the overlay is the colour of the app it belongs to rather than a fixed blue. */
-export function pickerScript(accent: string): string {
+export function pickerScript(accent: string, design = false): string {
   return PICKER_SCRIPT
+    .replace("DESIGN_FLAG", String(design))
     .replace("ACCENT_RGB", JSON.stringify(accent))
     .replace("GAP_PX", String(PICK_OUTLINE_GAP))
     .replace("MIN_RADIUS_PX", String(PICK_OUTLINE_MIN_RADIUS))
@@ -2428,18 +2436,108 @@ export function pickerScript(accent: string): string {
  */
 export const STOP_PICKER_JS = `(() => { try { if (window.__realmPicker) window.__realmPicker.stop(); for (const n of document.querySelectorAll(${JSON.stringify(`${PICKER_HOST}:not([data-leaving])`)})) n.remove(); } catch (e) {} })()`;
 
+export const DESIGN_SELECTION_HOST = "realm-design-selection";
+
+/**
+ * Design mode's selection, drawn in the page and left there after the pick: a 1.5 px blue outline
+ * with four handles, the name tag with its size, and a glass bar at the foot with the parent path.
+ * Its own host element, so `STOP_PICKER_JS` (the hover picker's) never takes it down by accident;
+ * `CLEAR_DESIGN_SELECTION_JS` does. It finds the element again by its selector so it follows a scroll.
+ */
+export function designSelectionScript(spec: { selector: string; name: string; parents: string[]; theme: DesignTheme }): string {
+  return `(() => {
+  const spec = ${JSON.stringify(spec)};
+  for (const n of document.querySelectorAll(${JSON.stringify(DESIGN_SELECTION_HOST)})) n.remove();
+  let el = null;
+  try { el = document.querySelector(spec.selector); } catch (e) {}
+  if (!el) return;
+  const host = document.createElement(${JSON.stringify(DESIGN_SELECTION_HOST)});
+  host.setAttribute("aria-hidden", "true");
+  host.style.cssText = "all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none";
+  const root = host.attachShadow({ mode: "open" });
+  const T = spec.theme, BLUE = "#3a83f7", UI = "Inter,ui-sans-serif,system-ui,sans-serif", MONO = '"JetBrains Mono",ui-monospace,"SF Mono",monospace';
+  const style = document.createElement("style");
+  style.textContent = [
+    ".sel{position:absolute;left:0;top:0;box-sizing:border-box;border:1.5px solid " + BLUE + "}",
+    ".sel[data-pending]{border-style:dashed}",
+    ".sweep{display:none;position:absolute;inset:2.5px;overflow:hidden;pointer-events:none}",
+    ".sel[data-pending] .sweep{display:block}",
+    ".sweep::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,rgb(255 255 255/.55) 45%,transparent 70%);animation:sweep 1.4s cubic-bezier(.4,0,.2,1) infinite}",
+    "@keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}",
+    "@media (prefers-reduced-motion:reduce){.sweep::after{animation:none;transform:translateX(10%)}}",
+    ".h{position:absolute;width:7px;height:7px;box-sizing:border-box;background:#fff;border:1.5px solid " + BLUE + ";border-radius:2px}",
+    ".tl{left:-4.5px;top:-4.5px}.tr{right:-4.5px;top:-4.5px}.bl{left:-4.5px;bottom:-4.5px}.br{right:-4.5px;bottom:-4.5px}",
+    ".tag{position:absolute;left:-1.5px;bottom:calc(100% + 4px);display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:6px;white-space:nowrap;font:500 12px/16px " + UI + ";color:#fff;background:" + BLUE + "}",
+    ".d{font:400 11px/14px " + MONO + ";opacity:.8}",
+    ".bar{position:absolute;left:12px;bottom:12px;display:inline-flex;align-items:center;gap:2px;height:28px;padding:0 6px;box-sizing:border-box;font:400 12px/16px " + MONO + ";color:" + T.ink2 + ";"
+      + "background:" + T.bar + ";backdrop-filter:blur(24px) saturate(1.6);border-radius:22.4px;box-shadow:inset 0 0 0 .5px " + T.line + ",0 8px 24px rgba(0,0,0,.18)}",
+    ".c{display:inline-flex;align-items:center;height:22px;padding:0 6px;border-radius:6px}",
+    ".c.on{color:" + T.ink + ";background:" + T.fill2 + ";font-weight:500}",
+    ".sep{opacity:.6}",
+  ].join("");
+  const sel = document.createElement("div");
+  sel.className = "sel";
+  const sweep = document.createElement("span");
+  sweep.className = "sweep";
+  sel.append(sweep);
+  for (const k of ["tl", "tr", "bl", "br"]) { const h = document.createElement("span"); h.className = "h " + k; sel.append(h); }
+  const tag = document.createElement("span");
+  tag.className = "tag";
+  const d = document.createElement("span");
+  d.className = "d";
+  tag.append(spec.name, d);
+  sel.append(tag);
+  const bar = document.createElement("div");
+  bar.className = "bar";
+  const last = (p) => p.split(" > ").pop();
+  const trail = spec.parents.length > 1 ? [["\u2026", spec.parents.join(" \u203a ")]] : [];
+  const near = spec.parents[spec.parents.length - 1];
+  if (near) trail.push([last(near), ""]);
+  trail.push([spec.name, "", true]);
+  trail.forEach(([text, title, on], i) => {
+    if (i) { const s = document.createElement("span"); s.className = "sep"; s.textContent = "\u203a"; bar.append(s); }
+    const c = document.createElement("span");
+    c.className = on ? "c on" : "c";
+    c.textContent = text;
+    bar.append(c);
+  });
+  root.append(style, sel, bar);
+  document.documentElement.appendChild(host);
+  const place = () => {
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    const rad = Math.min(Math.min(r.width, r.height) / 2, parseFloat(cs.borderTopLeftRadius) || 0) + 4;
+    sel.style.transform = "translate(" + (r.left - 4) + "px," + (r.top - 4) + "px)";
+    sel.style.width = r.width + 8 + "px";
+    sel.style.height = r.height + 8 + "px";
+    sel.style.borderRadius = Math.max(4, rad) + "px";
+    sweep.style.borderRadius = Math.max(0, rad - 4) + "px";
+    d.textContent = Math.round(r.width) + " \u00d7 " + Math.round(r.height);
+  };
+  place();
+  window.addEventListener("scroll", place, true);
+  window.addEventListener("resize", place);
+  window.addEventListener("pagehide", () => host.remove());
+})()`;
+}
+
+/** The selection's pending look while an agent applies an edit to it: dashed outline and a light sweep. */
+export const designPendingScript = (pending: boolean): string => `(() => { const h = document.querySelector(${JSON.stringify(DESIGN_SELECTION_HOST)}); const s = h && h.shadowRoot && h.shadowRoot.querySelector(".sel"); if (s) s.toggleAttribute("data-pending", ${pending}); })()`;
+
+export const CLEAR_DESIGN_SELECTION_JS = `(() => { for (const n of document.querySelectorAll(${JSON.stringify(DESIGN_SELECTION_HOST)})) n.remove(); })()`;
+
 /**
  * Arm the picker. The caller listens for `Runtime.bindingCalled` on `PICK_BINDING`; a non-empty
  * payload means the page has stamped `PICK_ATTR` on the chosen element, and an empty one means the
  * user pressed Escape.
  */
-export async function armElementPick(send: CdpSend, accent?: string): Promise<void> {
+export async function armElementPick(send: CdpSend, accent?: string, design = false): Promise<void> {
   await send("Runtime.enable").catch(() => {});
   await send("Runtime.addBinding", { name: PICK_BINDING });
   // Two accent overlays chasing one pointer is the failure this removal exists to prevent: the
   // agent's cursor and the picker's box are the same colour and follow the same hand.
   await send("Runtime.evaluate", { expression: REMOVE_AGENT_MARKS_JS }).catch(() => {});
-  await send("Runtime.evaluate", { expression: pickerScript(accent ?? DEFAULT_PICK_ACCENT), returnByValue: true });
+  await send("Runtime.evaluate", { expression: pickerScript(accent ?? DEFAULT_PICK_ACCENT, design), returnByValue: true });
 }
 
 /**

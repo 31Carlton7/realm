@@ -78,14 +78,31 @@
      pane's ground is dark in both faces (`--rl-terminal-bg`, kept dark on the light face too).
      `--rl-raised` there is white, and a white slab of frame around a phone was the loudest thing on
      the light screen — louder than the device. A translucent white is the same quiet step above the
-     ground in both modes. No border and no shadow: the step IS the edge, and a resting object casts
-     nothing. */
-  --sim-chassis-fill: oklch(from var(--on-media) l c h / 0.08); background: var(--sim-chassis-fill); }
+     ground in both modes. No border: the step IS the edge, and the lift below is the one shadow tabs and
+     buttons wear. */
+  --sim-chassis-fill: oklch(from var(--on-media) l c h / 0.08); background: var(--sim-chassis-fill); --sim-lift-r: var(--sim-outer-r); }
+/* The framed device takes the same slight lift outside its rim as tabs and buttons (F8): one elevation
+   for the viewers and the controls. On a layer behind the picture rather than on the chassis, because
+   the painter leaves the chassis no radius and a box-shadow on it would be a rectangle. */
+.sim-chassis:is([data-frame="drawn"], [data-frame="art"])::before { content: ""; position: absolute; inset: 0; border-radius: var(--sim-lift-r);
+  corner-shape: superellipse(var(--sq-k)); box-shadow: var(--shadow-raised); }
 /* The device art, over its own screen. Positioned and turned from the pane, which is the only side
    that knows how the device is being held; `transform-origin` is the corner the rotation is composed
    about (`device-art.ts` does the arithmetic in the same frame of reference). */
 .sim-art { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none;
   -webkit-user-drag: none; user-select: none; }
+
+/* Connecting: the picture is up and input is not yet; the screen says so without a modal. */
+.sim-veil { position: absolute; inset: 0; z-index: var(--z-local-overlay); background: rgb(255 255 255 / 0.35); clip-path: var(--sim-clip, none); pointer-events: none; }
+.sim-hint-live { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: var(--z-local-overlay); display: inline-flex; align-items: center; gap: 8px;
+  height: 36px; padding: 0 14px 0 12px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); white-space: nowrap;
+  background: color-mix(in srgb, var(--canvas) 62%, transparent); backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: var(--shadow-float);
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sim-hint-live::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; border: 0.5px solid rgb(255 255 255 / 0.10); pointer-events: none; }
+:root[data-mode="light"] .sim-hint-live { background: color-mix(in srgb, var(--canvas) 78%, transparent); }
+:root[data-mode="light"] .sim-hint-live::after { border-color: rgb(0 0 0 / 0.06); }
+.sim-hint-live .spinner { --orbit-size: 14px; color: var(--ink-2); }
 
 /* ── The device's own elements, over its picture ──
    The picture is one node to the page — every icon and row inside it is pixels — so this is the only
@@ -144,8 +161,13 @@
 .sim-toolbar .icon-btn { flex: none; border-radius: var(--r-pill); corner-shape: round; }
 /* What the stream is doing: a still dot, its word, and the device's resolution in mono. What a
    narrow toolbar stops showing it still says to a screen reader, and on the tooltip. */
-.sim-toolbar-status { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 6px 0 10px;
-  font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); white-space: nowrap; }
+.sim-toolbar-status { display: flex; align-items: center; gap: 6px; min-width: 0; height: 24px; padding: 0 10px 0 8px;
+  font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); color: var(--ink-2); white-space: nowrap;
+  background: var(--fill-2); border-radius: var(--r-pill); }
+.sim-toolbar-status[data-live] { color: var(--green); background: var(--green-tint); }
+.sim-status-dot { width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--green); outline: 3px solid var(--green-tint); }
+.sim-toolbar-status .spinner { --orbit-size: 10px; }
+.sim-toolbar-status .machine-bar-size { font: inherit; font-weight: var(--t-weight-regular); color: var(--ink-3); }
 .sim-toolbar[data-status="word"] .machine-bar-size,
 .sim-toolbar[data-status="dot"] :is(.sim-toolbar-word, .machine-bar-size) {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

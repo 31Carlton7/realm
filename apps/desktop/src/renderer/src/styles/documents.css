@@ -601,21 +601,6 @@ span.documents-name:hover { background: none; }
 .move-pending { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .share-sheet-status { flex: 1; min-width: 0; align-self: center; margin: 0 8px 0 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2);
   font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* What's new (WhatsNewSheet): the app's icon and the version over the notes, then the notes as a
-   list, read at the body size in the secondary ink with each bold lead in the primary. */
-.whats-new-hero { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0 6px; text-align: center; }
-.whats-new-icon { width: 64px; height: 64px; margin-bottom: 8px; }
-.whats-new-version { margin: 0; font-size: var(--t-title); letter-spacing: var(--t-tracking-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
-.whats-new-date { margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.whats-new-group { margin-top: 16px; }
-.whats-new-group h4 { margin: 0 0 6px; font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
-.whats-new-group ul { margin: 0; padding-left: 18px; list-style: disc; }
-.whats-new-group li { font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); text-wrap: pretty; }
-.whats-new-group li + li { margin-top: 6px; }
-.whats-new-group li::marker { color: var(--ink-3); }
-.whats-new-group strong { font-weight: var(--t-weight-semibold); color: var(--ink); }
-.whats-new-group code { font-family: var(--font-mono); font-size: var(--t-small); }
-.whats-new-none { margin: 16px 0 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); text-align: center; text-wrap: balance; }
 .lecture-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow: auto; --fade-h: 24px; --fade-top-h: 24px; }
 .lecture-row {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
