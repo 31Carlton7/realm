@@ -86,7 +86,7 @@ export function CommandView({ command, cwd, description }: { command: string; cw
 /** Command output. `exitCode` is shown only where the payload actually carried one (Codex's
  *  `[exit N]` trailer) — a green "exit 0" badge on output that never stated its status would be an
  *  invented verdict on a command that may well have failed. */
-export function TerminalView({ output, exitCode }: { output: string; exitCode: number | null }) {
+export function TerminalView({ output, exitCode, ledger = false }: { output: string; exitCode: number | null; ledger?: boolean }) {
   const [showAll, setShowAll] = useState(false);
   const total = lineCount(output);
   const shown = showAll || total <= LINE_CLAMP ? output : output.split("\n").slice(0, LINE_CLAMP).join("\n");
@@ -94,7 +94,7 @@ export function TerminalView({ output, exitCode }: { output: string; exitCode: n
   useDissolve(out);
   return (
     <>
-      <pre className="term-out" ref={out}>{shown || "(no output)"}</pre>
+      <pre className="term-out" ref={out}>{shown ? (ledger ? ledgerOutput(shown) : shown) : "(no output)"}</pre>
       {!showAll && total > LINE_CLAMP && <More label={`Show all ${total} lines`} onClick={() => setShowAll(true)} />}
       {exitCode !== null && <span className="term-exit" data-bad={exitCode !== 0 || undefined}>exit {exitCode}</span>}
     </>
@@ -273,7 +273,7 @@ const COPIED_MS = 1400;
  *  copies where a head carries two of them ("Command", "Output"). It copies the raw string it is
  *  handed — what a reader pastes into a shell has to be what the tool was given, not Realm's drawing
  *  of it — and keeps one accessible name throughout. */
-export function PanelCopy({ what, text, word = null }: { what: string; text: string; word?: string | null }) {
+export function PanelCopy({ what, text, word = null, size = 12 }: { what: string; text: string; word?: string | null; size?: 12 | 14 }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -286,8 +286,8 @@ export function PanelCopy({ what, text, word = null }: { what: string; text: str
         timer.current = setTimeout(() => setCopied(false), COPIED_MS);
       }}>
       <span className="icon-swap" data-on={copied || undefined}>
-        <Icon name="copy" size={12} className="swap-off" />
-        <Icon name="check" size={12} className="swap-on" />
+        <Icon name="copy" size={size} className="swap-off" />
+        <Icon name="check" size={size} className="swap-on" />
       </span>
       {word && <span>{word}</span>}
     </button>
@@ -369,6 +369,39 @@ function RunPanel({ command, cwd, output, diff, exitCode }: Extract<ToolPanel, {
   );
 }
 
+const ledgerForeground: Record<string, string> = { "31": "bad", "32": "ok", "90": "dim" };
+
+function ledgerOutput(text: string) {
+  const parts = text.split(/\x1b\[([\d;]*)m/);
+  let foreground: string | undefined;
+  return parts.map((part, index) => {
+    if (index % 2 !== 0) {
+      foreground = ledgerForeground[part];
+      return null;
+    }
+    return foreground && part ? <span key={index} className={foreground}>{part}</span> : part;
+  });
+}
+
+function LedgerCommand({ panel, duration }: { panel: Extract<ToolPanel, { kind: "run" }>; duration: string | null }) {
+  return (
+    <>
+      <div className="tool-command-input" title={panel.cwd ?? undefined}>
+        <span className="tool-command-prompt" aria-hidden="true">$</span>
+        <code>{panel.command}</code>
+        <span className="tool-command-actions"><PanelCopy what="command" text={panel.command} size={14} /></span>
+      </div>
+      {panel.diff ? <DiffView files={panel.diff} />
+        : panel.output !== null && <div className="tool-command-output"><TerminalView output={panel.output} exitCode={null} ledger /></div>}
+      {(panel.exitCode !== null || duration) && <div className="tool-command-foot">
+        {panel.exitCode !== null && <span>Exit {panel.exitCode}</span>}
+        {panel.exitCode !== null && duration && <span className="tool-command-separator">·</span>}
+        {duration && <span>{duration}</span>}
+      </div>}
+    </>
+  );
+}
+
 /** "lines 40–58", from the file's own numbering, or nothing where the listing carried none. */
 const lineSpan = (text: string, first: number | null): string | null => {
   if (first === null) return null;
@@ -390,9 +423,13 @@ function McpArgs({ args }: { args: ToolArg[] }) {
 }
 
 /** An opened call's body: the panel for its kind (`toolPanel`). */
-export function ToolPanelBody({ panel, cwd }: { panel: Exclude<ToolPanel, { kind: "media" }>; cwd: string | null }) {
+export function ToolPanelBody({ panel, cwd, ledger }: {
+  panel: Exclude<ToolPanel, { kind: "media" }>; cwd: string | null; ledger?: { duration: string | null };
+}) {
   switch (panel.kind) {
-    case "run": return <RunPanel {...panel} cwd={panel.cwd ?? cwd} />;
+    case "run": return ledger
+      ? <LedgerCommand panel={{ ...panel, cwd: panel.cwd ?? cwd }} duration={ledger.duration} />
+      : <RunPanel {...panel} cwd={panel.cwd ?? cwd} />;
     // The diff alone: an edit's own receipt ("The file … has been updated") says nothing the diff does
     // not, and it is still in Show raw.
     case "diff": return <>{<DiffView files={panel.files.map((f) => ({ ...f, path: fromCwd(f.path, cwd) }))} />}{panel.error && <ErrorPanel text={panel.error} />}</>;

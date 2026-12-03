@@ -486,7 +486,7 @@ function WorkingPill({ since }: { since: number | null }) {
   );
 }
 
-export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalActive = false, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, onOpenSubagent }: {
+export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalActive = false, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent }: {
   session: Session; status: SessionStatus; gitInfo: GitInfo | null;
   workingSince?: number | null;
   /** The checkout's changed files (`workspace.diff`), for the pill over the card. */
@@ -534,6 +534,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   onRemoveAttachment: (path: string) => void;
   delegationGroups?: readonly DelegationGroup[];
   waitSubagents?: readonly SessionSubagent[];
+  agentsBeside?: boolean;
   onOpenSubagent?: (childId: string) => void;
   onSend: (text: string, afterGroupId?: string) => void; onStop: () => void; onOptions: (o: SessionOptions) => void;
   /** Dictation into this draft, where this prompter offers it (`voice/use-dictation.ts`). */
@@ -1373,8 +1374,23 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       run={{ model: session.model, effort: session.effort, fastMode: session.fastMode, turn: queueTurn, modelName: (m) => sessionModelLabel(kind, m, agentProbe) }} />
   );
 
+  const dockRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const dock = dockRef.current;
+    const pane = firstSessionScroll.current?.parentElement;
+    if (!lifted || !dock || !pane?.classList.contains("session-pane") || typeof ResizeObserver === "undefined") return;
+    const reserveTranscriptSpace = () => pane.style.setProperty("--composer-dock-height", `${dock.offsetHeight}px`);
+    reserveTranscriptSpace();
+    const observer = new ResizeObserver(reserveTranscriptSpace);
+    observer.observe(dock);
+    return () => {
+      observer.disconnect();
+      pane.style.removeProperty("--composer-dock-height");
+    };
+  }, [lifted]);
+
   const dock = (
-    <div className="composer-dock" data-layout={lifted ? "lifted" : undefined}>
+    <div ref={dockRef} className="composer-dock" data-layout={lifted ? "lifted" : undefined}>
       {onboardingReady && (
         <div className="hero-greeting onboarding-ready" data-yield={greetingYields || undefined}>
           <img src={realmMark} alt="" width={44} style={{ height: 53 }} draggable={false} />
@@ -1428,7 +1444,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       {waitingGroups.length > 0 && (
         <div className="composer-wait">
           <div className="composer-wait-queue" ref={setDeferredPillHost} />
-          {waitingGroups.map((group) => (
+          {!agentsBeside && waitingGroups.map((group) => (
             <DelegationWaitTray key={group.id} leadId={session.id} group={group} subagents={waitSubagents} onOpen={onOpenSubagent} />
           ))}
         </div>

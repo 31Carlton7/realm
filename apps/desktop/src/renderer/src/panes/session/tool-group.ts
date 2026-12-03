@@ -40,6 +40,8 @@ export const isHarnessLaunch = (b: ToolBlock): boolean => SUBAGENT_TOOLS.has(b.n
  *  call was for, and a ledger line is no place to keep it. */
 const standsAlone = (b: ToolBlock): boolean => isDelegationLine(b) || isDelegationWait(b) || isTeammateCall(b) || isHarnessLaunch(b) || b.view !== undefined;
 
+const VIEWER_GROUP_VERBS = new Set(["Read", "Search", "Find files", "Search web"]);
+
 /** §2.8: "the agent's work is a quiet ledger" — a run of consecutive tool calls collapses to one
  *  summary line ("18 tools · 5 files · 2 commands · 6m 12s") that expands into its steps.
  *
@@ -94,15 +96,16 @@ const NO_NESTED: readonly ToolNode[] = [];
  *
  *  Lifting a sub-agent's calls out of the top level closes the gaps they left, so a parent's own
  *  calls that were only separated by its child's now group as the one run they always were. */
-export function groupTranscript(blocks: readonly Block[], base = 0): TranscriptItem[] {
+export function groupTranscript(blocks: readonly Block[], base = 0, viewer = false): TranscriptItem[] {
+  const inline = (block: ToolBlock) => standsAlone(block) || (viewer && !VIEWER_GROUP_VERBS.has(toolVerb(block.name, block.toolKind)));
   const { top } = buildToolTree(blocks, base);
   const out: TranscriptItem[] = [];
   let i = 0;
   while (i < top.length) {
     const e = top[i]!;
-    if (!e.node || standsAlone(e.node.block)) { out.push({ kind: "block", key: e.key, block: e.block, nested: e.node?.nested ?? NO_NESTED }); i++; continue; }
+    if (!e.node || inline(e.node.block)) { out.push({ kind: "block", key: e.key, block: e.block, nested: e.node?.nested ?? NO_NESTED }); i++; continue; }
     const steps: ToolNode[] = [];
-    for (let n = top[i]?.node; n && !standsAlone(n.block); n = top[i]?.node) { steps.push(n); i++; }
+    for (let n = top[i]?.node; n && !inline(n.block); n = top[i]?.node) { steps.push(n); i++; }
     // Keyed on the run's first tool: a run only ever grows at its tail, so the group keeps its
     // identity — and the user's expand/collapse choice — as more tools land in it.
     if (steps.length >= GROUP_MIN) out.push({ kind: "group", key: `group:${steps[0]!.key}`, steps });

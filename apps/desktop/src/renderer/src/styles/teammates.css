@@ -17,7 +17,7 @@
    up under the pointer, after the name, and stays while the group is folded so a folded group says so. */
 .sb-team-group { min-height: 24px; }
 .sb-team-members { display: flex; flex-direction: column; gap: 4px; }
-.sb-team-group > .sb-caption { align-self: stretch; align-items: flex-end; gap: 4px; padding: 0 10px 4px;
+.sb-team-group > .sb-caption { flex: none; width: 100%; align-self: stretch; align-items: flex-end; gap: 4px; padding: 0 10px 4px;
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
 .sb-team-group > .sb-caption > .item-title { flex: 0 1 auto; }
 .sb-team-group .sb-caret { opacity: 0; }

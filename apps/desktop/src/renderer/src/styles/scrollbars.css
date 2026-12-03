@@ -46,7 +46,7 @@
   .composer-todos .todo-list,
   /* a session's Agents tab: its list of sub-agents and the composer's model chooser — and its viewer:
      a harness agent's log, and the pinned report */
-  .subagents-scroll, .subagents-chooser-list, .subagent-view-log, .subagent-view-result-scroll,
+  .subagents-scroll, .subagents-chooser-list, .subagent-view-log,
   /* a teammate's computer, as a tab of its chat's side pane */
   .tm-computer,
   /* the Google Fonts browser's result list */

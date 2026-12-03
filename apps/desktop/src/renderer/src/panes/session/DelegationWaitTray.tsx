@@ -107,3 +107,14 @@ export function DelegationWaitTray({ leadId, group, subagents, onOpen }: {
     </section>
   );
 }
+
+export function DelegationWaitInline({ group }: { group: DelegationGroup }) {
+  const elapsed = useElapsed(group.startedAt, true);
+  const pending = group.members.filter((member) => member.outcome === null).length;
+  return (
+    <div className="delegation-transcript-note delegation-wait-inline">
+      <Spinner size={12} />
+      Waiting on {delegationGroupSize(pending)} · {formatDuration(elapsed)}
+    </div>
+  );
+}

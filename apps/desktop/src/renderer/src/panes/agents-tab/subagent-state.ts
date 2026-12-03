@@ -56,11 +56,11 @@ export function orchestratorOrder<T extends { startedAt: number }>(children: rea
   return [...children].sort((a, b) => ORDER[stateOf(a)] - ORDER[stateOf(b)] || a.startedAt - b.startedAt);
 }
 
-/** The roll-up over the cards, in words, most urgent first: "1 needs you · 3 working · 1 done". */
+/** The roll-up over the cards, in words, most urgent first: "1 needs you · 3 running · 1 done". */
 export function rollup(states: readonly SubagentState[]): string {
   const n = (...of: SubagentState[]) => states.filter((s) => of.includes(s)).length;
   return [
-    [n("waiting"), n("waiting") === 1 ? "needs you" : "need you"], [n("working", "queued"), "working"], [n("done"), "done"],
+    [n("waiting"), n("waiting") === 1 ? "needs you" : "need you"], [n("working", "queued"), "running"], [n("done"), "done"],
     [n("failed", "timeout"), "failed"], [n("stopped", "cancelled"), "stopped"],
   ].filter(([k]) => (k as number) > 0).map(([k, w]) => `${k} ${w}`).join(" · ");
 }

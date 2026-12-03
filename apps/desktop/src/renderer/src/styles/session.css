@@ -771,56 +771,63 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    scrolls beneath it, so it rests: a surface step and no lift. */
 /* `flex: 1` because the pane slot is a flex ROW: without it the tab is as wide as its content, which
    at a wide pane left the composer and the empty state in a column short of the pane's right edge. */
-.subagents { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.subagents { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--canvas); }
 /* A list's band, not the transcript's 68px: Show older is the list's last line, and that depth drew it
    as disabled text. The scroll padding brings it into view at the end, where no band is drawn. */
-.subagents-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px 16px 8px; display: flex; flex-direction: column;
+.subagents-scroll { flex: 1; position: relative; min-height: 0; overflow-y: auto; display: flex; flex-direction: column;
   --fade-h: 24px; --fade-top-h: 24px; scroll-padding-block: 24px; }
-.subagents-section { display: flex; flex-direction: column; gap: 10px; }
-.subagents-head { margin: 0; display: flex; align-items: baseline; gap: 8px; font-size: var(--t-meta); font-weight: var(--t-weight-semibold); color: var(--ink-2); }
-.subagents-count { font-weight: var(--t-weight-medium); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.subagents-section { display: flex; flex-direction: column; }
+.subagents-head { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 12px 0 20px; flex: none; }
+.subagents-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font: var(--t-weight-semibold) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
+.subagents-count { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.subagents-head-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.subagent-ghost { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5);
+  height: var(--h-sm); padding: 0 var(--sp-2); font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
+  border: 0; background: none; color: var(--ink-2); white-space: nowrap;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.subagent-ghost:hover, .subagent-ghost:is([data-pressed], :active:focus-visible) { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.subagent-ghost > svg { flex: none; display: block; }
+.subagent-ghost-icon { width: var(--h-sm); padding: 0; }
 /* None yet: centred in the space above the composer, both ways. A sentence pinned to the top left of
    an empty column reads as a list that has not finished loading. */
 .subagents-empty { margin: auto; max-width: 400px; padding: 24px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 .subagents-empty-mark { color: var(--ink-3); }
 .subagents-empty-title { margin: 6px 0 0; font-size: var(--t-title-s); letter-spacing: var(--t-tracking-title); line-height: var(--t-title-s-line); font-weight: var(--t-weight-semibold); color: var(--ink); text-wrap: balance; }
 .subagents-empty-line { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: balance; }
-/* Each sub-agent is several lines — model, task, what it is doing or what it said — so the list is
-   one of cards with air between them, not rows under a rule (design.md). */
-.subagents-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-/* A card is the sub-agent; its summary is the disclosure, and what opens under it — the request to
-   answer, the brief, what can be done — is part of the same card rather than a panel of its own. */
-.subagent-card { display: flex; flex-direction: column; min-width: 0;
-  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--fill-1); box-shadow: var(--card-lift); color: var(--ink);
-  transition: box-shadow var(--dur-slow) var(--ease-out); }
-.subagent-summary { display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; padding: 10px 12px 11px; text-align: left;
-  border: none; border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: transparent; color: inherit; font: inherit; }
+.subagents-list { list-style: none; margin: 0; padding: 0 12px; display: flex; flex-direction: column; }
+.subagent-card { display: flex; flex-direction: column; min-width: 0; }
+.subagent-summary { position: relative; display: flex; gap: 12px; width: 100%; min-width: 0; padding: 12px 10px 12px 12px;
+  border: 0; background: none; text-align: left; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.subagent-card + .subagent-card > .subagent-summary::before {
+  content: ""; position: absolute; top: 0; left: 48px; right: 10px; height: 1px; background: var(--line); }
+.subagent-summary:hover { background: var(--fill-2); }
+:root[data-mode="light"] .subagent-summary :is(.subagent-top, .subagent-step) { color: #b25a10; }
+.subagent-summary:hover::before, .subagent-card:has(> .subagent-summary:hover) + .subagent-card > .subagent-summary::before { opacity: 0; }
 .subagent-summary:focus-visible { outline: none; box-shadow: var(--ring-focus); }
-/* Asked for from a transcript line: lit long enough to be found, then let go. */
-.subagent-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.subagent-caret { flex: none; display: inline-flex; margin-left: -2px; color: var(--ink-3); }
-.subagent-mark { flex: none; }
-/* The title is the unbounded item and gives way first; the state and its time keep their width. */
-.subagent-task { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-medium); color: var(--ink); }
-.subagent-state { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-meta); color: var(--ink-2); }
-.subagent-state > svg { color: var(--ink-3); }
-.subagent[data-state="failed"] .subagent-state > svg, .subagent[data-state="timeout"] .subagent-state > svg { color: var(--red); }
-.subagent[data-state="waiting"] .subagent-state { color: var(--ink); }
-.subagent-time { color: var(--ink-3); font-variant-numeric: tabular-nums; }
-/* What it runs on, where and how: one line of facts under the title, each giving way to the next. */
-.subagent-facts { display: flex; align-items: center; gap: 6px; min-width: 0; padding-left: 16px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
-.subagent-model { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.subagent-harness, .subagent-where, .subagent-mode, .subagent-budget { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); }
-.subagent-where[data-branch] { font-family: var(--font-mono); }
-.subagent-mode { display: inline-flex; align-items: center; gap: 4px; }
-/* The facts are separate things, so they read as a list rather than one run-on phrase. */
-.subagent-facts > .subagent-model ~ span:not(.subagent-budget)::before { content: "·"; margin-right: 6px; color: var(--ink-3); }
-.subagent-mode > svg { flex: none; }
-.subagent-budget { flex-shrink: 1; margin-left: auto; font-variant-numeric: tabular-nums; }
-.subagent-doing { display: flex; align-items: center; gap: 6px; min-width: 0; padding-left: 16px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
-.subagent-doing > svg { flex: none; }
-.subagent-doing-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.subagent-report, .subagent-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-left: 16px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.subagent-mark-tile { width: 24px; height: 24px; flex: none; display: grid; place-items: center; margin-top: 1px;
+  background: var(--fill-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.subagent-model-mark { flex: none; display: block; }
+.subagent-model-codex { color: var(--codex); }
+.subagent-main { flex: 1; min-width: 0; }
+.subagent-top { display: flex; align-items: center; gap: 8px; height: 20px;
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
+.subagent-task, .subagent-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subagent-model { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.subagent-step { display: flex; align-items: center; gap: 6px; margin-top: 3px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; }
+.subagent-step svg { color: var(--ink-3); flex: none; display: block; }
+.subagent-step code { font: var(--t-weight-regular) var(--t-meta)/var(--t-small-line) var(--font-mono); color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+.subagent-step-text { overflow: hidden; text-overflow: ellipsis; }
+.subagent-end { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.subagent-open { display: inline-flex; align-items: center; gap: 2px;
+  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.subagent-summary:hover .subagent-open, .subagent-summary:focus-visible .subagent-open { color: var(--accent-ink); }
+.subagent-status-pill { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px 0 6px;
+  font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); border-radius: var(--r-pill); flex: none; }
+.subagent-status-pill[data-state="working"] { color: var(--accent-ink); background: var(--accent-tint); }
+.subagent-status-pill[data-state="working"] .spinner { --orbit-size: 10px; color: var(--accent); }
+.subagent-status-pill[data-state="done"] { color: var(--green); background: var(--green-tint); }
+.subagent-status-pill:is([data-state="failed"], [data-state="timeout"]) { color: var(--red); background: var(--red-tint); }
 /* The agents a child runs inside its own harness, under it. */
 .subagent-inner { list-style: none; margin: -4px 0 0; padding: 0 12px 8px 28px; display: flex; flex-direction: column; gap: 2px; }
 .subagent-inner-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; height: 26px; padding: 0 6px; border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
@@ -830,10 +837,11 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-inner-where { flex: none; color: var(--ink-3); }
 .subagent-nested { padding: 0 8px 8px 20px; }
 .subagent-detail { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 10px 28px; }
-.subagents-since { margin-left: auto; font-weight: var(--t-weight-medium); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 .subagents-build { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 16px 16px; }
+.subagents-build[hidden] { display: none; }
 .subagents-build-head { display: flex; flex-direction: column; gap: 8px; }
+.subagents-build-title { display: flex; align-items: center; justify-content: space-between; }
 .subagents-picks { display: flex; flex-wrap: wrap; gap: 6px; }
 /* A model to build with: a toggle, and on is the accent's tint — a selection, which is what the
    accent is for — the same one appearance whichever chip it is. */
@@ -887,44 +895,29 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    no bar under it, which would be the tallest thing in the row. The chosen one is lit by fill, as a
    segment is, and its mark keeps the state's shape, so the strip reads without colour. */
 .subagent-switch { flex: none; display: flex; gap: 2px; min-width: 0; padding: 10px 12px 0; overflow-x: auto; scrollbar-width: none; --fade-h: 24px; --fade-top-h: 24px; }
-.subagent-switch-tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; max-width: 200px; height: 28px; padding: 0 10px; border: none;
-  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--t-small); transition: background-color var(--dur-hover) var(--ease-out); }
+.subagent-switch-tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; max-width: 200px; height: 20px; padding: 0 7px; border: none;
+  border-radius: var(--r-pill); background: var(--fill-2); color: var(--ink-2);
+  font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-ui); transition: background-color var(--dur-hover) var(--ease-out); }
 .subagent-switch-tab:hover { background: var(--fill-2); color: var(--ink); transition: none; }
-.subagent-switch-tab[aria-selected="true"] { background: var(--fill-3); color: var(--ink); transition: none; }
+.subagent-switch-tab[aria-selected="true"] { background: var(--accent-tint); color: var(--accent-ink); transition: none; }
 .subagent-switch-tab:focus-visible { outline: none; box-shadow: var(--ring-focus); }
 .subagent-switch-tab > svg, .subagent-switch-mark { flex: none; display: inline-flex; color: var(--ink-3); }
 .subagent-switch-tab[data-state="failed"] .subagent-switch-mark, .subagent-switch-tab[data-state="timeout"] .subagent-switch-mark { color: var(--red); }
 .subagent-switch-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.subagent-view { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
-.subagent-view-head { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 12px 16px 10px; }
-.subagent-view-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: var(--t-read); line-height: var(--t-read-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
-/* The facts under the title in the order the yield wants: the state and its clock never give way,
-   the model takes what is left, and the branch — user data of any length — gives first. */
-.subagent-view-facts { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
-.subagent-view-facts > * + *::before { content: "·"; margin-right: 6px; color: var(--ink-3); }
-.subagent-view-state, .subagent-view-time { flex: none; display: inline-flex; align-items: center; gap: 6px; }
-.subagent-view-state > svg { color: var(--ink-3); }
-.subagent-view-state[data-state="failed"] > svg, .subagent-view-state[data-state="timeout"] > svg { color: var(--red); }
-.subagent-view-state[data-state="waiting"] { color: var(--ink); }
-.subagent-view-time { color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.subagent-view-model, .subagent-view-where { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; }
-.subagent-view-model { flex: 0 1 auto; }
-.subagent-view-where { flex: 0 1000 auto; color: var(--ink-3); }
-.subagent-view-where[data-branch] { font-family: var(--font-mono); }
-.subagent-view-model > svg, .subagent-view-where > svg { flex: none; }
-/* What it came back with, pinned under the head: the reason anyone delegated, so it is a card as tall
-   as the report, up to most of the viewer, scrolling inside itself only past that. It never gives way
-   to the log under it — `flex: none`, because shrink is shared in proportion to size, and beside a
-   long transcript a report of a dozen lines came out a strip two lines high. Read at the body size
-   in the primary ink, with the padding a card the eye rests in gets; the right edge is the scroller's,
-   so a bar has somewhere to go. Its head is the disclosure that folds it (below), so the gap under the
-   head belongs to the body and folds with it, and a closed card is the head on even padding. */
+.subagent-view { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; background: var(--canvas); }
+.subagent-view-head { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 10px; flex: none;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); box-shadow: var(--subagent-head-edge); }
+.subagent-view-crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
+.subagent-view-parent { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+.subagent-view-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  font: inherit; font-weight: var(--t-weight-medium); color: var(--ink); }
+.subagent-view-crumbs > svg { display: block; flex: none; color: var(--ink-3); }
+.subagent-view-head > .subagent-status-pill { margin-left: 6px; }
+.subagent-view-head-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+/* A report opened as its own session keeps the session transcript's card. */
 .subagent-view-result { flex: none; max-height: 60%; display: flex; flex-direction: column; margin: 0 12px 10px; padding: 12px 6px 12px 16px;
   border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--fill-1); box-shadow: var(--card-lift); }
-/* The same card in place of a sub-agent's last message, opened as a session: as tall as the report,
-   since the transcript is what scrolls, with the message itself — its words and its actions — as the
-   body, set the gap under the head the viewer's report is. */
+/* The report in its own session takes the height of its message, which scrolls with the transcript. */
 .msg-report { max-height: none; margin: 0; padding-right: 16px; }
 .msg-report .msg-assistant-row { padding-top: 12px; }
 .subagent-view-result-head { flex: none; margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
@@ -944,9 +937,25 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-view-result-toggle:hover > .subagent-view-result-chevron { color: var(--ink); transition: none; }
 .subagent-view-result-wrap { flex: 0 1 auto; min-height: 0; }
 .subagent-view-result-clip { display: flex; flex-direction: column; }
-.subagent-view-result-scroll { flex: 0 1 auto; min-height: 0; margin: 12px 0 2px; overflow-y: auto; overscroll-behavior: contain; padding-right: 10px; --fade-h: 20px; --fade-top-h: 16px; }
 .subagent-view-prose { font-size: var(--t-small); color: var(--ink-2); }
 .subagent-view-result .subagent-view-prose { font-size: var(--t-body); color: var(--ink); }
+:root .subagent-view .subagent-view-result[data-viewer] { position: relative; max-height: none; margin: 12px 0 16px; padding: 4px 0 6px;
+  background: var(--tx-face); backdrop-filter: var(--tx-blur); box-shadow: var(--tx-edge);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.subagent-view-result-bar { flex: none; }
+.subagent-view [data-viewer] .subagent-view-result-bar { display: flex; align-items: center; gap: 8px; height: 40px;
+  padding: 0 12px 0 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.subagent-view [data-viewer] .subagent-view-result-toggle { gap: 8px; width: auto; margin: 0; padding: 0; font: inherit; }
+.subagent-view [data-viewer]:not([data-error]) .subagent-view-result-toggle > svg:first-child { color: var(--green); }
+.subagent-view [data-viewer] .subagent-view-result-name { font-weight: var(--t-weight-medium); color: var(--ink); }
+.subagent-view [data-viewer] .subagent-view-result-actions { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+.subagent-view [data-viewer] .subagent-view-report-body { margin: 0; padding: 0 14px 6px; overflow: visible;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); line-height: 22px; color: var(--ink); }
+.subagent-view [data-viewer] .subagent-view-prose { font: inherit; }
+.subagent-view [data-viewer] .subagent-view-report-body :is(p, ul) { margin: 0; padding: 0; }
+.subagent-view [data-viewer] .subagent-view-report-body li { margin: 4px 0 0 18px; }
+.subagent-view [data-viewer] .subagent-view-report-body li::marker { color: var(--ink-3); }
+
 /* What it was asked: the lead's brief in the parts it was written in, at a reading measure rather than
    the panel's width. Each part's head wears its mark in the hanging margin, so the words of every part
    start on one edge; the place is a chip with its branch, the files to read are chips that open them,
@@ -961,6 +970,14 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-view-brief { padding: 14px 16px 18px; border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   background: var(--fill-1); box-shadow: var(--card-lift); }
 .subagent-view-brief > .subagent-view-section { margin-bottom: 14px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
+:root[data-squircle] .subagent-view .subagent-view-brief, .subagent-view .subagent-view-brief { padding: 12px 14px 12px; background: var(--fill-1); box-shadow: none;
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.subagent-view-brief-head { display: flex; align-items: center; gap: 6px; margin: 0;
+  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.subagent-view-brief-head > svg { display: block; flex: none; }
+.subagent-view-brief-from { margin-left: auto; font-weight: var(--t-weight-regular); display: inline-flex; align-items: center; gap: 4px; }
+.subagent-view .subagent-brief { max-width: none; }
+.subagent-view .subagent-brief-prose p { margin: 6px 0 0; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
 .subagent-brief-part { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .subagent-brief-part > .subagent-brief-head ~ * { margin-left: 20px; }
 .subagent-brief-head { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
@@ -989,10 +1006,60 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
   font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink-3); }
 .subagent-brief-note { flex: 1 1 16ch; min-width: 0; font-size: var(--t-small); color: var(--ink-2); }
 .subagent-brief-note p { margin: 0; }
-/* The log: a delegated child's own transcript, set compact, or a harness agent's calls. */
-.subagent-view-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.subagent-view .transcript { padding: 8px 12px 16px; }
-.subagent-view-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 4px 16px 16px; }
+/* Both transcript sources have their own scroller to keep its controls and focus tied to the log. */
+.subagent-view-body { flex: 1; position: relative; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.subagent-view .transcript, .subagent-view-log { flex: 1; position: relative; overflow-y: auto; padding: 18px 28px 0; }
+.subagent-view .transcript-col { display: block; width: auto; max-width: none; margin: 0; }
+.subagent-view .subagent-tool-ledger, .subagent-view .subagent-view-steps {
+  display: flex; flex-direction: column; gap: 2px; margin: 6px 0 14px -8px;
+}
+.subagent-view .msg-brief + .subagent-tool-ledger { margin-top: 12px; }
+.subagent-view :is(.subagent-tool-ledger, .subagent-view-steps) > .tool-card { margin-left: 0; }
+.subagent-view .tool-card[data-open] > .tool-body-wrap { margin-top: 2px; }
+.subagent-view .tool-group-row { width: 100%; max-width: none; margin-left: 0; }
+.subagent-view :is(.tool-status, .tool-ledger-mark) { width: 16px; height: 16px; flex: none; color: var(--ink-3); }
+.subagent-view .tool-row-meta { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; flex: none; padding-left: 12px; }
+.subagent-view :is(.tool-time, .tool-result-count) {
+  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.subagent-view :is(.tool-row, .tool-group-row) { position: relative; display: flex; align-items: center; gap: 10px; height: 34px;
+  padding: 0 10px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
+  white-space: nowrap; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.subagent-view :is(.tool-row, .tool-group-row):is(:hover, [aria-expanded=true]) { background: var(--fill-2); }
+.subagent-view :is(.tool-name, .tool-group-label) { font-weight: var(--t-weight-medium); color: var(--ink-2); }
+.subagent-view .tool-object { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink); }
+.subagent-view :is(.tool-summary[data-form="code"], .tool-file, .tool-file-dir, .tool-file-name) { font: inherit; color: inherit; }
+.subagent-view .tool-summary[data-form="prose"] { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.tool-command-actions .tool-panel-copy { justify-content: center; gap: var(--sp-1-5); width: var(--h-sm); height: var(--h-sm); padding: 0; color: var(--ink-3); border-radius: var(--sq-sm); }
+.subagent-view .tool-chevron { margin-left: 0; color: var(--ink-3); transition: rotate var(--dur-pop) var(--spring-smooth); }
+.subagent-view [aria-expanded=true] > .tool-chevron,
+.subagent-view [aria-expanded=true] > .tool-row-meta > .tool-chevron { transform: none; rotate: 90deg; }
+.subagent-view .tool-body { position: relative; margin: -2px 0 8px 20px; padding: 0; gap: 0; overflow: hidden;
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--fill-1);
+  backdrop-filter: var(--tx-blur); box-shadow: none; }
+.tool-command-input { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 14px;
+  font: 400 12.5px/18px var(--font-mono); color: var(--ink); }
+.tool-command-input > code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-command-prompt, .tool-command-separator { color: var(--ink-3); }
+.tool-command-actions { margin-left: auto; display: flex; align-items: center; gap: 6px;
+  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.tool-command-output { position: relative; padding: 10px 14px 12px;
+  font: var(--t-weight-regular) var(--t-meta)/var(--t-small-line) var(--font-mono); color: var(--ink-2); white-space: pre; }
+.tool-command-output::before { content: ""; position: absolute; left: 14px; right: 14px; top: 0; height: 1px; background: var(--tx-rule); }
+.subagent-view .tool-command-output .term-out { margin: 0; padding: 0; border-radius: 0; background: none; font: inherit; color: inherit; white-space: pre; }
+.tool-command-output .ok { color: var(--green); }
+.tool-command-output .bad { color: var(--red); }
+.tool-command-output .dim { color: var(--ink-3); }
+.tool-command-foot { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px;
+  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); box-shadow: var(--tx-top-rule); }
+.subagent-view .tool-object, .tool-command-input, .tool-command-output { letter-spacing: normal; }
+.tool-command-foot + .tool-raw:not(:has([aria-expanded=true])) { position: absolute; right: 8px; bottom: 3px; opacity: 0; }
+.tool-body:is(:hover, :focus-within) .tool-command-foot + .tool-raw { opacity: 1; }
+.subagent-view .subagent-view-prose code { font-size: var(--t-meta); line-height: 1; font-weight: var(--t-weight-medium);
+  padding: 2px 5px; border-radius: var(--r-xs); background: var(--tx-code); box-shadow: var(--tx-code-edge); }
+.subagent-view-return { display: flex; align-items: center; gap: 6px; height: 24px; margin-top: -4px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3); }
+.subagent-view-return > button { margin-left: -8px; color: var(--ink-2); }
 .subagent-view-section { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: var(--t-meta); font-weight: var(--t-weight-semibold); color: var(--ink-2); }
 .subagent-view-count { margin-left: auto; font-weight: var(--t-weight-medium); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .subagent-view-steps { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -1001,9 +1068,9 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .subagent-view-foot { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px 16px 16px; }
 .subagent-view-actions { display: flex; align-items: center; gap: 4px; margin-left: -7px; }
 .subagent-view-actions .btn-quiet { display: inline-flex; align-items: center; gap: 5px; }
-.subagent-view-open { margin-left: auto; margin-right: -7px; }
-.subagent-view-compose { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: var(--r-squircle); corner-shape: var(--corner-xl); background: var(--fill-1); }
-.subagent-view-compose:focus-within { box-shadow: var(--shadow-group-focus-edge); }
+.subagent-view-compose { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px;
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); background: var(--prompter-fill); box-shadow: var(--shadow-raised); }
+.subagent-view-compose:focus-within { box-shadow: var(--shadow-raised), var(--ring-focus); }
 .subagent-view-compose input { flex: 1 1 auto; min-width: 0; height: 32px; padding: 0; border: none; outline: none; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-body); }
 .subagent-view-compose input::placeholder { color: var(--ink-3); }
 
@@ -1897,7 +1964,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .delegation-transcript-note svg { flex: none; color: var(--ink-3); }
 .delegation-starts > summary { list-style: none; }
 .delegation-starts > summary::-webkit-details-marker { display: none; }
-.delegation-starts[open] > summary svg { transform: rotate(90deg); }
+.delegation-starts[open] > summary .delegation-disclosure { transform: rotate(90deg); }
 
 
 .delegation-group {
@@ -1967,6 +2034,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   border-radius: var(--r-xs);
   background: var(--fill-2);
 }
+.delegation-group-report code { display: inline-block; max-width: 100%; }
 .delegation-group-report code { letter-spacing: normal; }
 .delegation-group-done { color: var(--green); }
 .delegation-group-state[data-state="done"] { color: var(--green); background: var(--green-tint); }
@@ -1991,8 +2059,18 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .delegation-group-open:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
 .delegation-group-retry { justify-content: space-between; color: var(--ink-2); }
 
-.session-pane .transcript { position: absolute; inset: 0; padding: 36px 0 72px; scrollbar-gutter: stable both-edges; }
+.session-pane .transcript-wrap[data-delegation-review] { overflow: hidden; }
+.session-pane .transcript { position: absolute; inset: 0; padding: 36px 0 0; scrollbar-gutter: stable both-edges; }
+.session-pane .transcript::after { content: ""; display: block; height: 72px; }
+.session-pane .transcript-wrap[data-delegation-review]:not([data-delegation-waiting]) .transcript { --fade-top-h: 40px; }
+.session-pane[data-agents-beside] .transcript::after { display: none; }
 .session-pane .transcript-wrap[data-delegation-review] .transcript { padding-top: 28px; }
+.session-pane[data-agents-beside] { overflow: hidden; }
+.session-pane[data-agents-beside] .transcript { padding: 24px 28px 0; scrollbar-gutter: auto; }
+.session-pane[data-agents-beside] .transcript[data-dissolve] { scrollbar-width: none; }
+.session-pane[data-agents-beside] .transcript-col { max-width: 100%; }
+.session-pane[data-agents-beside] .transcript .msg-user { max-width: 340px; padding-inline: 14px; }
+.session-pane[data-agents-beside] .transcript-wrap[data-delegation-review] .msg-assistant p { margin-bottom: 12px; }
 .session-pane .transcript-col { width: 720px; max-width: calc(100% - 40px); margin: 0 auto; position: relative; gap: 0; }
 
 .session-pane .transcript-col:has(> :is(.edit-summary, .delegation-group)) { display: flow-root; }
@@ -2003,7 +2081,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 
 .session-pane .transcript-col > .msg-user-row { position: relative; margin: 0 0 16px auto; width: fit-content; max-width: 100%; gap: 6px; }
 .session-pane .transcript-col .msg-user {
-  width: fit-content; max-width: min(520px, 100%); padding: 10px 16px;
+  width: fit-content; max-width: 520px; padding: 10px 16px;
   border-radius: var(--sq-xl); corner-shape: superellipse(var(--sq-k));
 }
 :root:not([data-theme-bubble]) .session-pane .transcript-wrap[data-delegation-review] .msg-user {
@@ -2030,10 +2108,11 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .session-pane .msg-actions[data-turn-footer] { height: 32px; margin: 8px 0 0 -6px; }
 .session-pane .msg-action {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5);
-  width: var(--h-sm); height: var(--h-sm); padding: 0; border-radius: var(--sq-sm);
+  width: var(--h-sm); height: var(--h-sm); padding: 0; white-space: nowrap; border-radius: var(--sq-sm);
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
   corner-shape: superellipse(var(--sq-k));
 }
-.session-pane .msg-action:has(> .copy-icon) { display: grid; place-items: center; }
+.session-pane .msg-action > .copied-icon { position: absolute; }
 .session-pane .msg-actions[data-turn-footer] .msg-action { color: var(--ink-2); }
 .session-pane .msg-action:hover:not(:disabled) { background: var(--fill-2); box-shadow: var(--shadow-control); }
 .session-pane .msg-action-divider { width: 1px; height: 14px; background: var(--line-strong); margin: 0 8px 0 6px; }
@@ -2055,6 +2134,9 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .session-pane .transcript-wrap[data-delegation-waiting] .msg-assistant-row:is(:hover, :focus-within) .msg-actions {
   opacity: 1; pointer-events: auto;
 }
+.session-pane[data-agents-beside] .delegation-starts > summary { color: var(--ink); }
+.delegation-viewing { margin-left: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--accent-ink); }
+.delegation-wait-inline .spinner { color: var(--accent); }
 .session-pane .transcript-col > .delegation-starts { min-width: 0; }
 .session-pane .scroll-track:not(:hover, :focus-within) { opacity: 0; }
 .session-pane .tool-group-row {
@@ -2069,10 +2151,11 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   font: 500 calc(12.5px * var(--code-text-scale, 1))/var(--t-body-line) var(--font-mono); padding: 1px 6px; margin: 0 1px; color: var(--ink);
   background: var(--tx-code); box-shadow: var(--tx-code-edge); border-radius: var(--r-xs);
 }
-:root .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p code:not(.md-file, .md-path) {
+:root .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p :is(code, .md-file) {
   font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-mono); line-height: 1; padding: 3px 6px; margin: 0; border-radius: var(--r-xs);
-  background: var(--fill-2); box-shadow: none;
+  background: var(--fill-2); box-shadow: none; color: var(--ink);
 }
+.session-pane .transcript-wrap[data-delegation-review] .msg-assistant p .md-file-mark { display: none; }
 :root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary) {
   position: relative; margin: 16px 0;
   background: var(--tx-face); backdrop-filter: var(--tx-blur);
@@ -2086,12 +2169,15 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   color: var(--ink-2);
 }
 .session-pane .md-code-mark, .session-pane .md-copy { color: var(--ink-3); }
+.session-pane .md-copy .copied-icon { position: absolute; inset: 0; margin: auto; }
 .session-pane .md-copy {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5);
   margin-left: auto; width: var(--h-sm); height: var(--h-sm);
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); white-space: nowrap;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
 }
 .session-pane .transcript-col .md-code pre {
-  margin: 0 16px; padding: 0 0 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-body-line) var(--font-mono); color: var(--ink);
+  margin: 0; padding: 0 16px 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-body-line) var(--font-mono); color: var(--ink);
 }
 .session-pane .md-code .hljs { color: var(--ink); }
 .session-pane .md-code .hljs-keyword { color: #8ab4ff; }
@@ -2141,8 +2227,11 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   width: 28px; height: 28px; display: grid; place-items: center; color: var(--ink-2); background: var(--fill-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); flex: none;
 }
-.session-pane .edit-summary-actions > .btn {
-  height: var(--h-sm); padding: 0 var(--sp-2); background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control);
+.session-pane .edit-summary-review {
+  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
+  gap: var(--sp-1-5); height: var(--h-sm); padding: 0 var(--sp-2);
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
+  background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
 }
 .session-pane .edit-summary-actions :is(.edit-summary-undo, .edit-summary-quiet) {
@@ -2150,11 +2239,14 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 }
 .session-pane .edit-summary-head:is(:hover, :focus-within) :is(.edit-summary-undo, .edit-summary-quiet) { opacity: 1; }
 .session-pane .edit-file { height: 30px; padding: 0 12px 0 46px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); color: var(--ink); }
+.session-pane .edit-file-path { flex: 0 1 auto; }
 .session-pane .edit-file-name { font-weight: inherit; }
+.session-pane .edit-file .edit-counts { margin-left: auto; }
 .session-pane .edit-counts { gap: 6px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; }
 
 @container (max-width: 520px) {
-  .session-pane .transcript, .session-pane .transcript-wrap[data-delegation-review] .transcript { padding: 24px 28px 72px; }
+  .session-pane .transcript, .session-pane .transcript-wrap[data-delegation-review] .transcript { padding: 24px 28px 0; }
+  .session-pane[data-agents-beside] .transcript-wrap[data-delegation-review] .transcript { padding: 24px 28px 0; }
   .session-pane .transcript-col { max-width: 100%; }
   .session-pane .transcript-col .msg-user { max-width: min(340px, 100%); padding-inline: 14px; }
   .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p { margin-bottom: 12px; }
@@ -2163,7 +2255,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 
 .session-pane .tool-group-work :is(.tool-stat-add, .tool-stat-del),
 .session-pane .transcript-col .msg-assistant p code:not(.md-file, .md-path),
-:root .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p code:not(.md-file, .md-path),
+:root .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p :is(code, .md-file),
 .session-pane .transcript-col .md-code pre,
 .session-pane .transcript-col .md-table .md-file,
 .session-pane .edit-file,

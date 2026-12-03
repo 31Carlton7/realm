@@ -37,6 +37,7 @@ const COPIED_MS = 1400;
 /** The session's directory, for saying an edited file's path from where the agent stands. Provided
  *  by the transcript; absent — a card drawn somewhere with no session — the path is said whole. */
 export const ToolCwd = createContext<string | null>(null);
+export const SubagentToolLedger = createContext(false);
 
 /**
  * The file a call read or changed, named the way the turn's edit card and the prose name it: the
@@ -230,8 +231,13 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
   const verb = toolVerb(block.name, block.toolKind);
   /* An edit names its counts, from the call's own two sides where it carries them, or from the diff
      an ACP agent's result carries (map-acp.ts). */
+  const viewer = useContext(SubagentToolLedger);
   const file = editTarget(block)?.path ?? readTarget(block);
-  const glyph = file ? fileIconFor(file) : toolGlyph(block.name, block.toolKind);
+  const glyph = file && !viewer ? fileIconFor(file) : toolGlyph(block.name, block.toolKind);
+  const duration = block.endedAt === undefined ? null : formatDuration(Math.max(0, block.endedAt - block.ts));
+  const passed = viewer && verb === "Run" && state === "ok"
+    ? block.result?.content.match(/(?:^|\n)(?:\x1b\[[\d;]*m)*Tests\s+(?:\x1b\[[\d;]*m)*(\d+ passed)\b/)?.[1]
+    : undefined;
   const stat = editStat(block.name, block.input) ?? resultEditStat(block);
   const elapsed = useElapsed(block.ts, state === "running");
   const exit = block.result?.isError ? statedExit(block.result.content) : null;
@@ -262,14 +268,14 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
             swap; the state layer's glyph is bound to the block's real result, never a clock. */}
         <span className="tool-status icon-swap" data-on={(state === "running" && !work) || state === "waiting" || state === "error" || undefined}
           role="img" aria-label={STATE_LABEL[state]}>
-          <span className="swap-off" data-glyph={glyph}><Icon name={glyph} size={14} /></span>
+          <span className="swap-off" data-glyph={glyph}><Icon name={glyph} size={viewer ? 16 : 14} /></span>
           <span className="swap-on">
             {state === "running" && <Spinner size={16} />}
             {state === "waiting" && <Icon name="shieldQuestion" size={14} />}
             {state === "error" && <Icon name="errorCircle" size={14} />}
           </span>
         </span>
-        <span className="tool-name">{verb}</span>
+        <span className="tool-name">{viewer && verb === "Run" && state === "ok" ? "Ran" : verb}</span>
         <span className="tool-object"><ToolObject block={block} summary={summary} title={clip(said, TITLE_CHARS)} /></span>
         {stat && (
           /* A zero side is dropped rather than printed: "−0" on a pure addition is a count of
@@ -288,7 +294,13 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
         {block.ranUnasked && state !== "error" && (
           <span className="tool-meta" data-tone="quiet" title="The agent's CLI asked about this call, and Full access allowed it without asking you.">Ran without asking</span>
         )}
-        <Icon name="chevronRight" size={12} className="tool-chevron" />
+        {viewer ? (
+          <span className="tool-row-meta">
+            {passed && <span className="tool-result-count">{passed}</span>}
+            {duration && <span className="tool-time">{duration}</span>}
+            <Icon name="chevronRight" size={14} className="tool-chevron" />
+          </span>
+        ) : <Icon name="chevronRight" size={12} className="tool-chevron" />}
       </button>
       {/* Why it failed, without opening it: that is the thing a reader of a failed call came for. */}
       {reason && <div className="tool-reason" title={block.result!.content}>{reason}</div>}
@@ -319,7 +331,7 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
                 <>
                   {panel.kind === "media"
                     ? <><ToolMedia path={panel.path} />{panel.error && <ErrorPanel text={panel.error} />}</>
-                    : <ToolPanelBody panel={panel} cwd={cwd} />}
+                    : <ToolPanelBody panel={panel} cwd={cwd} ledger={viewer ? { duration } : undefined} />}
                   <RawWells block={block} />
                 </>
               ) : (
@@ -454,29 +466,43 @@ export function ToolGroup({ steps, sessionStatus, subagent = false, endsTurn = f
   // postdate the one that spawned them. Only the END of the span needs looking for (summarizeToolRun).
   const workedFor = useWorkedFor(working, blocks[0]!.ts, summary.durationMs);
   const workRef = useWorkFit(working && summary.liveStep ? summary.liveStep : formatToolRun(summary));
+  const viewer = useContext(SubagentToolLedger);
+  const reads = summary.reads > 0 && summary.files > 0 && summary.edits === 0 ? `Read ${summary.files} ${summary.files === 1 ? "file" : "files"}` : work.reads;
+  const searches = summary.searches > 0
+    ? `${reads ? "searched" : "Searched"} ${summary.searches} ${summary.searches === 1 ? "time" : "times"}` : null;
+  const observed = [reads, searches].filter(Boolean).join(", ");
   return (
     <div className="tool-group" data-subagent={subagent || undefined} data-open={open || undefined} data-working={working || undefined}>
       <button className="tool-group-row" aria-expanded={open} aria-label={`${blocks.length} ${subagent ? "sub-agent " : ""}tool calls`}
         title={formatToolRun(summary)} onClick={() => setManual(!open)}>
-        <span className="tool-group-summary">{subagent ? "Sub-agent worked for" : "Worked for"} {workedFor}</span>
-        {/* Parts in reading order, yielding from the right as the pane narrows. */}
-        <span className="tool-group-work" ref={workRef}>
-          {(working && summary.liveStep ? [summary.liveStep] : [
-            work.reads,
-            work.edits && <>{work.edits}
-              {summary.add > 0 && <span className="tool-stat-add"> +{summary.add}</span>}
-              {summary.del > 0 && <span className="tool-stat-del"> −{summary.del}</span>}</>,
-            work.searches,
-            work.commands,
-            work.unasked,
-          ]).filter(Boolean).map((part, i) => <span key={i}> <span className="tool-group-separator">·</span> {part}</span>)}
-        </span>
+        {viewer && observed ? <>
+          <Icon name="toolLayers" size={16} className="tool-ledger-mark" />
+          <span className="tool-group-label">{observed}</span>
+          <span className="tool-row-meta">
+            <span className="tool-time">{workedFor}</span>
+            <Icon name="chevronRight" size={14} className="tool-chevron" />
+          </span>
+        </> : <>
+          <span className="tool-group-summary">{subagent ? "Sub-agent worked for" : "Worked for"} {workedFor}</span>
+          {/* Parts in reading order, yielding from the right as the pane narrows. */}
+          <span className="tool-group-work" ref={workRef}>
+            {(working && summary.liveStep ? [summary.liveStep] : [
+              work.reads,
+              work.edits && <>{work.edits}
+                {summary.add > 0 && <span className="tool-stat-add"> +{summary.add}</span>}
+                {summary.del > 0 && <span className="tool-stat-del"> −{summary.del}</span>}</>,
+              work.searches,
+              work.commands,
+              work.unasked,
+            ]).filter(Boolean).map((part, i) => <span key={i}> <span className="tool-group-separator">·</span> {part}</span>)}
+          </span>
+        </>}
         {summary.failed > 0 && (
           <span className="tool-group-failed">
             <span className="tool-group-failed-dot">·</span><Icon name="errorCircle" size={12} />{summary.failed} failed
           </span>
         )}
-        <Icon name="chevronRight" size={14} className="tool-chevron" />
+        {!(viewer && observed) && <Icon name="chevronRight" size={14} className="tool-chevron" />}
       </button>
       {open && (
         <div className="tool-group-steps">

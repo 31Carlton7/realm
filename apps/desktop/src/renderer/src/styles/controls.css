@@ -10,7 +10,6 @@
 :root[data-squircle] .tool-body .fd-file,
 :root[data-squircle] .ui-block,
 :root[data-squircle] .subagents-compose,
-:root[data-squircle] .subagent-view-compose,
 :root[data-squircle] .diff-review,
 :root[data-squircle] .cr-review,
 :root[data-squircle] .cr-ask-where,
@@ -337,8 +336,8 @@
 :root[data-squircle] .ui-block { --sq-fill: var(--fill-1); box-shadow: none; }
 /* The Agents tab's composer, on the prompter's curve and painted like it; its focus edge moves to
    the painter, because a box-shadow would trace the square border box `border-radius: 0` leaves. */
-:root[data-squircle] :is(.subagents-compose, .subagent-view-compose) { --sq-fill: var(--fill-1); }
-:root[data-squircle] :is(.subagents-compose, .subagent-view-compose):focus-within { box-shadow: none; --sq-ring: var(--line-strong); --sq-ring-w: var(--hairline-w); }
+:root[data-squircle] .subagents-compose { --sq-fill: var(--fill-1); }
+:root[data-squircle] .subagents-compose:focus-within { box-shadow: none; --sq-ring: var(--line-strong); --sq-ring-w: var(--hairline-w); }
 /* The palette keeps its overlay lift — it floats over the whole window, where a code block sits in
    a message. `overflow: hidden` clips a square, which costs nothing: its own head and list carry
    the surface, so there is nothing at the corners for the square clip to reveal. */
@@ -363,7 +362,6 @@
 }
 /* Cards paint their fill on the shared curve. The box uses the CSS fit for
    overflow clipping and the layers that draw on its edge. */
-:root[data-squircle] .subagent-card,
 :root[data-squircle] .subagent-view-result,
 :root[data-squircle] .subagent-view-brief,
 :root[data-squircle] .edit-summary,
@@ -433,8 +431,6 @@
 /* The marketplace's card is a well the page is cut into, not a card standing on it: the curve, with
    no lift. */
 :root[data-squircle] .market-card { --sq-fill: var(--page); box-shadow: none; }
-/* A sub-agent's card is its summary until it opens, so the summary's focus ring is the card's shape. */
-:root[data-squircle] .subagent-summary { border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
 /* A run of settings rows is one card, painted a row at a time: the first row takes the top corners,
    the last the bottom corners, and no row casts the lift onto its neighbour. */
 :root[data-squircle] .settings-row { border-radius: 0; --sq-radius-top: 0px; --sq-radius-bottom: 0px; box-shadow: none; }

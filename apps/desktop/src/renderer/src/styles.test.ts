@@ -423,19 +423,12 @@ describe("§6 motion table", () => {
     expect(bodiesFor(".delegation-line .tool-row > .tool-name:last-child").join(" ")).toMatch(/max-width:\s*none/);
   });
 
-  /* THE mutant is the card left to shrink (`flex: 0 1 auto`): shrink is shared in proportion to size,
-     so beside a long log the report came out a strip two lines high — 126px of a 822px viewer, showing
-     91px of a 314px report (calmer-surfaces-live.mjs). The rest is what reading it takes. */
-  it("gives a sub-agent's report its own height, never the log's leftovers, and reads it at the body size", () => {
-    const card = bodiesFor(".subagent-view-result").join(" ");
-    expect(card).toMatch(/flex:\s*none/);
-    expect(Number(/max-height:\s*(\d+)%/.exec(card)?.[1])).toBeGreaterThanOrEqual(50);
-    // Real padding on every side the words meet; the right one is the scroller's, for its bar.
-    const [top, right, bottom, left] = /padding:\s*(\d+)px (\d+)px (\d+)px (\d+)px/.exec(card)!.slice(1).map(Number) as [number, number, number, number];
-    const scrollerPad = Number(/padding-right:\s*(\d+)px/.exec(bodiesFor(".subagent-view-result-scroll").join(" "))?.[1]);
-    expect(Math.min(top, bottom, left, right + scrollerPad)).toBeGreaterThanOrEqual(12);
-    expect(bodiesFor(".subagent-view-result-head").join(" ")).toMatch(/font-size:\s*var\(--t-small\).*color:\s*var\(--ink\)/);
-    expect(bodiesFor(".subagent-view-result .subagent-view-prose").join(" ")).toMatch(/font-size:\s*var\(--t-body\);\s*color:\s*var\(--ink\)/);
+  it("uses the mockup's report padding and reading size in the viewer", () => {
+    const card = bodiesFor(":root .subagent-view .subagent-view-result[data-viewer]").join(" ");
+    expect(card).toContain("margin: 12px 0 16px; padding: 4px 0 6px");
+    const body = bodiesFor(".subagent-view [data-viewer] .subagent-view-report-body").join(" ");
+    expect(body).toContain("padding: 0 14px 6px");
+    expect(body).toContain("var(--t-body)/var(--t-body-line) var(--font-ui); line-height: 22px; color: var(--ink)");
   });
 
   it("draws a to-do's state in marks that hold on both faces, not in softened edges", () => {
@@ -1359,11 +1352,15 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const prompterPicture = (sel: string) => sel.includes(":has(> .hero-backdrop)") && (
       sel.includes('[data-layout="lifted"]') || sel.endsWith(" .composer-status")
     );
-    const transcript = ":root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary)";
-    expect(bodiesFor(transcript).join(" ")).toContain("backdrop-filter: var(--tx-blur)");
+    const transcript = [
+      ":root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary)",
+      ":root .subagent-view .subagent-view-result[data-viewer]",
+      ".subagent-view .tool-body",
+    ];
+    for (const sel of transcript) expect(bodiesFor(sel).join(" "), sel).toContain("backdrop-filter: var(--tx-blur)");
     const unscoped = filtering.filter((sel) =>
       !overPicture(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
-      !onboardingArt.has(sel) && !wait.has(sel) && sel !== transcript);
+      !onboardingArt.has(sel) && !wait.has(sel) && !transcript.includes(sel));
     expect([...new Set(unscoped)].sort()).toEqual([]);
     for (const sel of prompter) {
       expect(RULES.find((r) => partsOf(r).includes(sel))?.body, sel).toContain("backdrop-filter: var(--composer-picture-blur, var(--composer-blur))");
@@ -1408,6 +1405,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const font = new RegExp(String.raw`^${weight} ${size}/${line} var\(--font-(?:ui|content|mono)\)$`);
     const sizeToken = new RegExp(`^${size}$`);
     const approvedFonts = new Map([
+      [".tool-command-input", "400 12.5px/18px var(--font-mono)"],
       [".library-items .who .mk", "600 9px/1 var(--font-ui)"],
       [".library-items .pv .dur", "500 11px/1 var(--font-ui)"],
       [".library-items .pv-guide .q b", "600 10px/13px var(--font-ui)"],
@@ -3454,7 +3452,7 @@ describe("squircle surfaces", () => {
  *  in the composited window is cards-live.mjs's to measure; this pins what the stylesheet promises. */
 describe("one card", () => {
   /** The card family. A new card joins it here, or the fill check below names it. */
-  const CARDS = [".subagent-card", ".subagent-view-result", ".subagent-view-brief",
+  const CARDS = [".subagent-view-result", ".subagent-view-brief",
     ".edit-summary", ".permission-card", ".question-card", ".question-answered", ".plan-card", ".plan-decision", ".app-view-request",
     ".settings-row", ".sched-card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader",
     ".stat-tile", ".usage-card", ".usage-figures", ".plan-account", ".market-card", ".tm-card", ".machine-route", ".sim-device"];
@@ -3491,8 +3489,6 @@ describe("one card", () => {
       expect(painted, sel).toContain("--sq-radius-top: var(--r-squircle-card)");
       expect(painted, sel).not.toMatch(EDGE);
     }
-    const shared = bodiesFor(":root[data-squircle] .subagent-card").join(" ");
-    expect(shared).toContain("box-shadow: var(--card-lift)");
   });
 
   it("draws the delegation results on the mockup's native curve", () => {
@@ -3514,9 +3510,14 @@ describe("one card", () => {
     expect(chip).toContain("padding: 2px 5px");
   });
 
-  it("fits the box of a painted card to the card rung", () => {
-    const card = bodiesFor(":root[data-squircle] .subagent-card").join(" ");
-    expect(card).toContain("border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg)");
+  it("keeps the sub-agent list flat and draws the curve only on interaction", () => {
+    expect(bodiesFor(".subagent-card").join(" ")).not.toMatch(/background|box-shadow|border/);
+    expect(RULES.some(({ selectors }) => selectors.includes(":root[data-squircle] .subagent-card"))).toBe(false);
+    const row = bodiesFor(".subagent-summary").join(" ");
+    expect(row).toContain("background: none");
+    expect(row).toContain("border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k))");
+    expect(bodiesFor(".subagent-summary:hover").join(" ")).toContain("background: var(--fill-2)");
+    expect(bodiesFor(".subagent-card + .subagent-card > .subagent-summary::before").join(" ")).toContain("background: var(--line)");
   });
 
   it("draws a card as its fill alone: no lift, no ring and no inset line, in both faces", () => {
@@ -3920,7 +3921,7 @@ describe("§6 do-NOT-animate list", () => {
     const reveal = "animation: rl-fade-in var(--dur-pop) var(--ease-fade) var(--wait-show) both";
     expect(bodiesFor(".spinner").join(" ")).toContain(reveal);
     expect(blockAfter("@keyframes rl-fade-in")).toMatch(/from \{ opacity: 0; \}/);
-    expect(bodiesFor(".spinner-cell").join(" ")).toContain("animation: rl-orbit var(--loop-work) linear infinite");
+    expect(bodiesFor(".spinner-cell").join(" ")).toContain("animation: px-orbit var(--loop-work) linear infinite");
     const reduced = blockAfter("@media (prefers-reduced-motion: reduce)");
     expect(reduced).toContain(`.spinner { ${reveal} !important; }`);
     expect(reduced).toContain(".spinner-cell:nth-child(1) { opacity: 1; }");

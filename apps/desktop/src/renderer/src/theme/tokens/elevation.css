@@ -29,7 +29,9 @@
   --tx-face: linear-gradient(rgb(255 255 255 / 0.025), rgb(255 255 255 / 0.025)), rgb(22 23 25 / 0.96);
   --tx-blur: blur(28px) saturate(1.6);
   --tx-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.13), inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
+  --tx-top-rule: inset 0 1px 0 var(--tx-rule);
   --tx-rule: rgb(242 243 244 / 0.06);
+  --subagent-head-edge: inset 0 -1px 0 var(--line);
   --tx-code: rgb(242 243 244 / 0.09);
   --tx-code-edge: inset 0 0 0 0.5px rgb(242 243 244 / 0.08);
   --focus-width: 2px;

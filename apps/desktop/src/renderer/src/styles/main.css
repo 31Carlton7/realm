@@ -101,6 +101,13 @@ button.panel-title:hover { background: var(--fill-2); }
 .panel[data-window-top]:not([data-tabbed]) > .panel-bar { height: calc(var(--frame-top) + var(--frame-border)); padding-bottom: var(--frame-border); }
 .panel[data-window-top][data-tabbed] { padding-top: calc(var(--frame-top) + var(--frame-border)); }
 .panel[data-tabbed] > .panel-bar { height: 44px; background: var(--tabs-ground); padding-inline: 10px 8px; border-bottom: var(--frame-border) solid var(--line); }
+.panel[data-tabbed] > .panel-bar[data-subagents] { gap: 4px; }
+.panel-bar[data-subagents] .pane-tabs { padding-inline: 0; }
+.panel-bar[data-subagents] .pane-strip { margin-left: 0; }
+.panel-bar[data-subagents] .panel-meta:empty { display: none; }
+.panel-bar[data-subagents] .panel-actions { margin-left: auto; }
+.panel-bar[data-subagents] .panel-actions .icon-btn,
+.panel-bar[data-subagents] .pane-tabs-add { color: var(--ink-2); }
 .panel[data-window-top][data-tabbed] > .drop-overlay { top: calc(var(--frame-top) + var(--frame-border) + 44px); }
 .pane-tab[data-active] { background: var(--tab-on); box-shadow: var(--shadow-tab); }
 /* Where a dragged tab will land: before this one, or — the pointer on its far half — after it. */
@@ -112,6 +119,7 @@ button.panel-title:hover { background: var(--fill-2); }
 .pane-tab-label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 100%;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); text-align: left; }
 .pane-tab-label > svg { color: var(--ink-3); }
+.panel-bar[data-subagents] .pane-tab-label { white-space: nowrap; }
 .pane-tab[data-active] .pane-tab-label > svg { color: var(--ink-2); }
 .pane-tab:not([data-active]):is(:hover, :focus-within) .pane-tab-title {
   mask-image: linear-gradient(to left, transparent 12px, #000 24px); }

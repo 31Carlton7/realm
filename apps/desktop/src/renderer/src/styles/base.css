@@ -34,7 +34,7 @@
 .terminal-dock-title,
 .sim-detail, .upl-path, .wt-branch, .move-path, .move-branch, .laya-facts code, .whats-new-group code, .laya-reason, .computer-app-id, .agent-card-tail, .agent-code, .browser-error-code, .browser-runner-score,
 .edit-counts, .cr-tab-counts, .cr-branch, .cr-finding-where, .diff-split-cell, .cr-pending-where,
-.subagent-where[data-branch], .subagent-view-where[data-branch], .subagent-brief-branch, .subagent-brief-dir, .signin-hint code, .signin-code {
+.subagent-step code, .subagent-brief-branch, .subagent-brief-dir, .signin-hint code, .signin-code {
   letter-spacing: normal;
 }
 
@@ -155,7 +155,7 @@ button { font: inherit; color: inherit; background: none; border: none; padding:
    whole interface blue is the same tell at full size. So nothing selects until it is named as content
    below — a header, a chip or a page of settings written tomorrow is chrome without a rule of its
    own. The images and glyphs chrome is drawn with do not lift off as drag ghosts either. */
-body { -webkit-user-select: none; user-select: none; }
+body { overflow: hidden; font-feature-settings: "cv11", "ss01"; -webkit-user-select: none; user-select: none; }
 /* Content: what a person reads or copies. Prose, either side's — a message, a report, a plan, a skill
    (`.md`, and the user's own words); a finished question's answers; a diff, in a tool's card or a pane;
    a tool's search hits; a document in its editor, a PDF's text. Code, output and fields follow. A surface of content that is none of these says so with
@@ -220,3 +220,4 @@ kbd { font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--fon
 }
 /* xterm paints selection via its own layer and ignores native ::selection, so terminals are unaffected. */
 .panel ::selection { background: var(--accent-tint); }
+:is(.session-pane, .sb-list, .subagents, .subagent-view) svg { flex: none; }
