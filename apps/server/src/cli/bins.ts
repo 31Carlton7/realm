@@ -36,6 +36,8 @@ const AGENT_BINS = {
   // two as equivalent entry points and names `hermes` with args `["acp"]` as the fallback any host
   // should configure, so the main binary is what Realm spawns and what its provenance lookup finds.
   "acp:hermes": { env: "REALM_HERMES_BIN", bin: "hermes" },
+  // Its installer puts `agy` in ~/.local/bin, which the app's login-shell PATH already carries.
+  "acp:antigravity": { env: "REALM_ANTIGRAVITY_BIN", bin: "agy" },
   fake: null,
 } as const satisfies Record<AgentKind, { env: string; bin: string } | null>;
 

@@ -118,6 +118,7 @@ export const AGENT_MEMORY_CHANNEL = {
   // Hermes carries a great deal of durable context of its own — memory, skills, a user model — none
   // of it Realm's. Realm's reaches it the way it reaches every ACP agent, beside that, not instead.
   "acp:hermes": "firstPrompt",
+  "acp:antigravity": "firstPrompt",
   fake: "none",
 } as const satisfies Record<AgentKind, MemoryChannel>;
 
