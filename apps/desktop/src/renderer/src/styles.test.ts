@@ -84,6 +84,8 @@ describe("renderer elevation and focus", () => {
     const raw = RULES.flatMap(({ body, selectors }) =>
       [...body.matchAll(/(?:^|;)\s*box-shadow:\s*([^;]+)/g)]
         .filter(([, shadow]) => !tokenList.test(shadow!.trim()))
+        // The tour's sparks are four dots drawn from one box-shadow, each with its own offset and colour (What's new).
+        .filter(() => !selectors.includes(".wn[data-playing] .wn-effort-knob::after"))
         .map(([, shadow]) => `${selectors.join(", ")} { box-shadow: ${shadow} }`),
     );
     expect(raw).toEqual([]);
@@ -298,6 +300,9 @@ describe("§6 motion ladder", () => {
     // grain's drift: an ambient tempo an order of magnitude off the slowest rung, and putting it on
     // the ladder would invite a UI transition to reach for it.
     for (const period of ["0.9s", "1.4s", "24s", "40ms"]) bare.delete(period);
+    // The tour's scenes (What's new) keep the mockup's tempo: a 1.8s charge loop on the effort spectrum, the
+    // sparks' 950ms burst, and the 550ms the output, report and chip wait before they arrive.
+    for (const tempo of ["1.8s", "950ms", "550ms"]) bare.delete(tempo);
     // The model picker's effects (10-model-picker) are loops with tempos of their own, and two fades
     // timed to how long a level takes to settle.
     for (const period of [".32s", ".6s", ".64s", ".7s", ".9s", "1.1s", "1.2s", "1.3s", "1.5s", "1.6s", "2.4s", "2.6s", "3.2s", "420ms", "520ms"]) bare.delete(period);
@@ -1521,6 +1526,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The video scrubber's fill (MediaView.tsx): the played fraction, set inline per frame so the
       // track and the knob are one box and cannot drift out of register.
       "--media-progress",
+      // The tour's segment fill (components/whats-new-stages.tsx): how much of a chapter has played, set inline.
+      "--progress",
       // A space page's head tile (SpacePage.tsx): the space's colour, set inline beside `color`
       // because the painter cannot read `currentcolor`.
       "--space-tint",
@@ -3768,7 +3775,7 @@ describe("light mode", () => {
     // What's new's stages are drawn scenes of the product on a mockup-fixed ground: the effort spectrum's white knob
     // and stops sit on its colour ramp, and the tour's duration is white on the dark chip over the picture.
     [".wn-effort-knob", "the knob on the effort spectrum is white on its colour ramp"], [".wn-effort-stops i", "a stop on the effort spectrum is white on its colour ramp"],
-    [".wn-watch time", "white on the tour chip over the header picture"],
+    [".wn-watch time", "white on the tour chip over the header picture"], [".wn[data-playing] .wn-effort-knob::after", "the sparks off the effort knob are white on its colour ramp"],
     [":is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet)", "the onboarding modal scrim and Return key badge keep their ink in both modes"],
   ]);
 

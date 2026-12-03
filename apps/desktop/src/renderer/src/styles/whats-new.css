@@ -109,8 +109,8 @@
    the app's type tokens are sizes. */
 .wn { --wn-stage: color-mix(in srgb, var(--ink) 5%, var(--canvas)); --wn-ease: var(--dur-enter) var(--ease-out); }
 .wn button:focus-visible, .wn a:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
-.wn-deck h2, .wn-deck p { margin: 0; }
-.wn-deck h2 { font-size: var(--t-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); letter-spacing: -.018em; }
+.wn-deck h2, .wn-deck p, .wn-expanded h2, .wn-expanded p, .wn-film-caption h2, .wn-film-caption p { margin: 0; }
+.wn-deck h2, .wn-expanded h2, .wn-film-caption h2 { font-size: var(--t-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); letter-spacing: -.018em; }
 .wn-deck small { font-family: var(--font-ui); color: var(--ink-2); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); }
 .wn-deck b { font-weight: var(--t-weight-semibold); }
 .wn-watch time { color: rgb(255 255 255 / .83); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); }
@@ -250,10 +250,142 @@
 .wn-filter-chip { background: var(--accent-tint); color: var(--accent-ink); }
 .wn-library-action b { color: var(--accent-ink); }
 
+/* The gallery (direction B) and the tour (direction C), ported from redesigns/whats-new.css. The base .wn above is
+   the deck's two columns; these two lay the sheet out as one. */
+.wn[data-layout="gallery"], .wn[data-layout="film"] { display: block; min-height: 0; }
+.wn small { color: var(--ink-2); font-family: var(--font-ui); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); }
+.wn b { font-weight: var(--t-weight-semibold); }
+.wn time { font-variant-numeric: tabular-nums; }
+/* The mockup sets these three times with the font shorthand, which resets the numerals to the default. */
+.wn-watch time, .wn-transport time, .wn-chapter time { font-variant-numeric: normal; }
+.wn-mark { max-width: none; }
+.wn button.wn-icon[data-action="close"] { z-index: var(--z-local-control); }
+.wn button.wn-watch, .wn button.wn-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--h-lg);
+  font-weight: var(--t-weight-medium);
+}
+.wn button.wn-watch { padding-inline: var(--sp-3); color: var(--on-media); background: rgb(7 18 39 / .71); border-radius: var(--r-pill); }
+.wn button.wn-watch:hover { background: rgb(7 18 39 / .86); }
+.wn[data-layout="gallery"] button.wn-icon[data-action="close"] { background: rgb(7 18 39 / .71); color: var(--on-media); }
+
+.wn[data-layout="gallery"] .wn-hero {
+  height: 160px;
+  background-position: 50% 46%;
+  background-image: linear-gradient(90deg, rgb(7 18 39 / .82), rgb(7 18 39 / 0) 78%), var(--wn-art);
+}
+.wn[data-layout="gallery"] .wn-release { padding: var(--sp-6); }
+.wn[data-layout="gallery"] .wn-release h1 { max-width: none; }
+.wn-gallery-body { padding: var(--sp-6); }
+.wn-gallery { display: grid; grid-template-columns: 1.16fr 1fr 1fr; gap: var(--sp-3); }
+.wn-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  background: var(--fill-1);
+  border-radius: var(--sq-lg);
+  corner-shape: superellipse(var(--sq-k));
+}
+.wn-tile:hover { background: var(--fill-2); }
+.wn button.wn-tile-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-1);
+  min-height: var(--h-lg);
+  width: 100%;
+  height: 100%;
+  text-align: left;
+  padding: var(--sp-2) var(--sp-3);
+}
+.wn-tile-label::after { content: ""; position: absolute; inset: 0; }
+.wn-tile:has(.wn-tile-label:focus-visible) { outline: var(--outline-focus); outline-offset: 2px; }
+.wn-tile-label .hi { color: var(--ink-2); }
+.wn-expanded .wn-stage { height: 352px; }
+.wn button.wn-back { width: fit-content; padding: 0 var(--sp-2); border-radius: var(--sq-sm); color: var(--accent-ink); }
+.wn button.wn-back:hover { background: var(--fill-2); }
+.wn-expanded .wn-back { margin-bottom: var(--sp-2); }
+
+.wn[data-layout="film"] { padding: var(--sp-6); }
+.wn-film-head { display: flex; align-items: center; min-height: var(--h-lg); margin-bottom: var(--sp-4); padding-right: var(--sp-12); }
+.wn-theater { display: grid; grid-template-columns: minmax(0, 1fr) 228px; gap: var(--sp-4); align-items: start; }
+.wn-movie { min-width: 0; }
+.wn-screen {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--sq-lg);
+  corner-shape: superellipse(var(--sq-k));
+  background: linear-gradient(90deg, rgb(7 18 39 / .43), rgb(7 18 39 / 0)), var(--wn-art) 58% 47% / cover;
+}
+.wn-screen .wn-stage { background: none; border-radius: 0; height: 355px; }
+.wn-screen .wn-window { box-shadow: var(--shadow-float); }
+.wn-playbar { margin-top: var(--sp-3); }
+.wn-progress { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--sp-1); overflow: hidden; }
+.wn-progress i { height: 4px; border-radius: var(--r-pill); overflow: hidden; background: var(--fill-3); }
+.wn-progress b { display: block; height: 100%; background: var(--accent); transform: scaleX(var(--progress, 0)); transform-origin: left; }
+.wn-transport { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.wn-transport time { color: var(--ink-2); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); }
+.wn .wn-transport .wn-watch { color: var(--ink); background: none; padding: 0 var(--sp-2); }
+.wn .wn-transport .wn-watch:hover { background: var(--fill-2); }
+.wn-film-caption .wn-caption { margin-top: var(--sp-2); }
+.wn-chapters { display: grid; gap: var(--sp-1); }
+.wn button.wn-chapter {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 55px;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--sq-md);
+  corner-shape: superellipse(var(--sq-k));
+  text-align: left;
+  background: var(--fill-1);
+}
+.wn-chapter time { font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); color: var(--ink-2); }
+.wn-chapter .hi { color: var(--ink-2); }
+.wn button.wn-chapter:hover { background: var(--fill-2); }
+.wn button.wn-chapter[aria-current] { color: var(--accent-ink); background: var(--accent-tint); }
+.wn-tour-back { margin-top: var(--sp-2); }
+.wn-screen .wn-stage::before { content: none; }
+.wn-tile .wn-stage { flex: none; height: 176px; padding: var(--sp-2); border-radius: 0; }
+.wn-tile .wn-window { width: min(100%, 402px); zoom: .79; }
+.wn-tile:hover .wn-window { outline-color: var(--accent); }
+.wn-tile .wn-agent-report { display: none; }
+
+/* The tour's own animations: they play only while the tour does. */
+@media (prefers-reduced-motion: no-preference) {
+.wn[data-playing] .wn-tool .wn-output { animation: wn-disclose var(--dur-move) var(--spring-smooth) 550ms both; }
+.wn[data-playing] .wn-agent-report, .wn[data-playing] .wn-filter-chip, .wn[data-playing] .wn-attachments { animation: wn-arrive var(--wn-ease) 550ms both; }
+.wn[data-playing] .wn-spectrum { background-size: 190% 100%; animation: wn-charge 1.8s var(--ease-fade) infinite alternate; }
+.wn[data-playing] .wn-effort-knob { animation: wn-select-ultra var(--dur-move) var(--spring-smooth) both; }
+.wn[data-playing] .wn-effort-knob::after {
+  content: "";
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  top: 50%;
+  left: 50%;
+  box-shadow: -26px -4px #fff, -9px 12px #ffd063, -17px 7px #fff, 6px -8px #fff;
+  animation: wn-sparks 950ms var(--ease-out) 260ms 3 both;
+}
+@keyframes wn-disclose { from { opacity: 0; clip-path: inset(0 0 100%); } to { opacity: 1; clip-path: inset(0); } }
+@keyframes wn-charge { to { background-position: 100% 0; } }
+@keyframes wn-select-ultra { from { transform: translateX(calc(var(--travel, 1) * -55px)); } to { transform: translateX(0); } }
+@keyframes wn-sparks { from { opacity: 1; transform: translateX(-7px); } to { opacity: 0; transform: translateX(7px); } }
+}
+
 @media (prefers-reduced-motion: reduce) { .wn-stage .wn-window { animation: none; } }
 @media (max-width: 660px) {
   .wn-deck { padding: var(--sp-4); }
   .wn-stage { height: 260px; }
+  .wn-theater { grid-template-columns: minmax(0, 1fr); }
+  .wn-chapters, .wn-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wn-tile .wn-stage { height: 152px; }
   .wn-pager { gap: var(--sp-1); }
   .wn button.wn-dot { width: min(40px, calc((100vw - 168px) / 6)); }
 }

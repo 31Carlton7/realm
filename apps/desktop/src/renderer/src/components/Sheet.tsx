@@ -25,7 +25,7 @@ const FOCUSABLE = 'input, select, textarea, button:not([disabled]), [href], [tab
  *  viewport coordinates `centerOverComplement` returns below were measured against the wrong
  *  origin. The z-index ladder in the stylesheet already says a sheet floats over a page; only the
  *  DOM position made that a lie. */
-export function Sheet({ title, onClose, children, footer, width = 420, tone, titleAside, bare, panelClass }: {
+export function Sheet({ title, onClose, children, footer, width = 420, tone, titleAside, bare, panelClass, layout, playing }: {
   title: string; onClose: () => void; children: ReactNode;
   /** `confirm` sets the sheet's title on the title-s step: the confirmation pattern (ConfirmSheet). */
   tone?: "confirm";
@@ -40,6 +40,9 @@ export function Sheet({ title, onClose, children, footer, width = 420, tone, tit
   /** A sheet that draws everything inside its panel itself (What's new): no head, body or foot, and
    *  the caller's class on the panel instead of `.sheet`, and `<class>-backdrop` on its scrim. */
   panelClass?: string;
+  /** Such a sheet's current layout and whether its film is running, as the data attributes its stylesheet keys on. */
+  layout?: string;
+  playing?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   /* The body scrolls between the head and the foot, and dissolves at an end once there is more of it
@@ -83,7 +86,7 @@ export function Sheet({ title, onClose, children, footer, width = 420, tone, tit
   }, [onClose, panelClass]);
   return createPortal(
     <div className={"sheet-backdrop" + (panelClass ? ` ${panelClass}-backdrop` : "")} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={panel} role="dialog" aria-modal="true" aria-label={title} className={panelClass ?? (bare ? "sheet cx-panel" : "sheet")} data-tone={tone} style={style} tabIndex={-1}>
+      <div ref={panel} role="dialog" aria-modal="true" aria-label={title} className={panelClass ?? (bare ? "sheet cx-panel" : "sheet")} data-tone={tone} data-layout={layout} data-playing={playing ? "" : undefined} style={style} tabIndex={-1}>
         {panelClass ? children : bare ? (
           <>
             <div className="sh"><h2>{title}</h2><button type="button" className="cx-btn icon sm ghost" aria-label="Close" title="Close (Esc)" onClick={onClose}><Icon name="close" size={16} /></button></div>
