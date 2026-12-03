@@ -451,7 +451,6 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 
 /* The filter sidebar. */
 .cx-side { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 4px; padding: 12px; }
-.cx-side .sb-title { display: flex; align-items: center; height: 40px; padding: 0 8px; margin-bottom: 4px; font: var(--t-weight-semibold) var(--t-title-s)/var(--t-title-s-line) var(--font-ui); font-size: var(--t-read); line-height: var(--t-body-line); flex: none; }
 .cx-side .sb-row { display: flex; align-items: center; gap: 10px; height: 28px; padding: 0 10px; flex: none; width: 100%; border: 0; background: none; text-align: left;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); border-radius: var(--cx-sq-sm); corner-shape: var(--cx-k); }
 .cx-side .sb-row:hover { background: var(--fill-2); }
