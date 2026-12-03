@@ -17,6 +17,7 @@ import { sortForDevice } from "./device-files";
 import { SimulatorToolbar } from "./SimulatorBar";
 import { LayaRecordRow } from "./LayaRecord";
 import { useWindowUnseen } from "../../window-seen";
+import { useTilt } from "./sim-tilt";
 import { describeDeviceElement, deviceKind, devicePictureName, sessionForDevice } from "./device-pick";
 
 /**
@@ -274,6 +275,7 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
   const holder = useRef<HTMLDivElement>(null);
   const above = useRef<HTMLDivElement>(null);
   const below = useRef<HTMLDivElement>(null);
+  const chassis = useRef<HTMLDivElement>(null);
   const elements = useApp((s) => s.simulatorElements[simulatorId] ?? false);
   /* A simulator Realm booted is shut down once no pane has shown it for a while: this pane says it is
      showing it, as long as it is on screen. */
@@ -381,6 +383,8 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
   const height = onArt ? onArt.pictureHeight : fit.cssHeight;
   const radius = onArt ? onArt.radius : drawn ? laid.frame.screenRadius : PICTURE_RADIUS;
   const clip = useMemo(() => squirclePath(width, height, radius), [width, height, radius]);
+  // Off while the elements are up: their boxes are positioned against a flat picture.
+  useTilt(holder, chassis, frame.tilt && framed && !elements);
 
   /** Where the touch is on the DEVICE, 0..1 — read off the picture's own box, never the pane's. */
   const pointOf = (e: { clientX: number; clientY: number }, clamped: boolean): { x: number; y: number } | null => {
@@ -522,7 +526,7 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
               brings it back black. Swapping the frame used to swap the element around it, so changing
               your mind about the frame cost you the screen for a second. The frame is now a data
               attribute on a node that never moves. */}
-          <div className="sim-chassis" data-frame={onArt ? "art" : drawn ? "drawn" : "none"}
+          <div className="sim-chassis" ref={chassis} data-frame={onArt ? "art" : drawn ? "drawn" : "none"}
             style={onArt
               ? { width: `${onArt.frameWidth}px`, height: `${onArt.frameHeight}px`, ["--sim-lift-r" as string]: `${onArt.radius + onArt.pictureLeft}px` }
               : drawn
@@ -602,31 +606,37 @@ export type FrameChoice = {
    *  should look like it is in this app. */
   kind: "none" | "framed";
   set: (kind: "none" | "framed") => void;
+  /** Whether the framed device turns toward the pointer beside it (sim-tilt.ts). */
+  tilt: boolean;
+  setTilt: (on: boolean) => void;
 };
 
 /** The stored choice, read once and written through. */
 function useFrameChoice(simulatorId: string): FrameChoice {
   const [kind, setKind] = useState<"none" | "framed">("framed");
+  const [tilt, setTiltState] = useState(true);
 
   useEffect(() => {
     let live = true;
     void rpc().call("settings.get", { key: frameKey(simulatorId) }).then((r) => {
       if (!live) return;
-      const v = r.value as { kind?: unknown } | null;
+      const v = r.value as { kind?: unknown; tilt?: unknown } | null;
       /* Only `none` is read back. Everything else stored here is either the frame or a mode this
          pane no longer has — a metal finish, a mockup image someone pointed it at — and all of them
          land on the frame, which is the one thing every device can wear. */
       if (v && typeof v === "object" && v.kind === "none") setKind("none");
+      if (v && typeof v === "object" && v.tilt === false) setTiltState(false);
     }).catch(() => {});
     return () => { live = false; };
   }, [simulatorId]);
 
-  const set = useCallback((next: "none" | "framed") => {
-    setKind(next);
-    void rpc().call("settings.set", { key: frameKey(simulatorId), value: { kind: next } }).catch(() => {});
+  const save = useCallback((value: { kind: "none" | "framed"; tilt: boolean }) => {
+    void rpc().call("settings.set", { key: frameKey(simulatorId), value }).catch(() => {});
   }, [simulatorId]);
+  const set = useCallback((next: "none" | "framed") => { setKind(next); save({ kind: next, tilt }); }, [save, tilt]);
+  const setTilt = useCallback((on: boolean) => { setTiltState(on); save({ kind, tilt: on }); }, [save, kind]);
 
-  return { kind, set };
+  return { kind, set, tilt, setTilt };
 }
 
 /**
