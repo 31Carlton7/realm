@@ -308,7 +308,7 @@ function ProfileSkillsTab({ spaceId, profileId, profileName, spaceName }: { spac
     <header className="page-head sf-head">
       <div className="txt">
         <h1>{profileName}</h1>
-        <div className="sf-lede">Skills here are seen by every space of {profileName}.<span className="sf-info" title="Each space keeps its own on/off switch, on its Skills tab."><Icon name="info" size={14} /></span></div>
+        <div className="sf-lede skills-lede">Skills here are seen by every space of {profileName}.<span className="sf-info" title="Each space keeps its own on/off switch, on its Skills tab."><Icon name="info" size={14} /></span></div>
       </div>
     </header>
   );

@@ -113,6 +113,7 @@ button.sf-set:hover, .sf-set.hover { background: var(--fill-2); border-radius: v
 .sf-confirm .settings-hint { margin: 0; }
 
 /* ── Profile Skills (mockup 03): search, filter and sort, skill rows, the empty state ────────────── */
+.sf-head .sf-lede.skills-lede { margin-top: 6px; }
 .sf-skillspage { --shadow-sf-search: inset 0 0 0 0.5px var(--line-strong), inset 0 1px 0 rgb(255 255 255 / 0.24), var(--shadow-control); }
 .sf-page.sf-skillspage .sf-sec { gap: 6px; margin: 28px 0 8px; min-height: 0; }
 .sf-search { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-5); }
@@ -132,7 +133,7 @@ button.sf-set:hover, .sf-set.hover { background: var(--fill-2); border-radius: v
 .sf-search-action.on { color: var(--accent-ink); }
 .sf-kbd {
   display: inline-flex; align-items: center; justify-content: center; min-width: var(--h-xs); height: var(--h-xs); padding: 0 var(--sp-1-5);
-  font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-ui); letter-spacing: 0.01em; color: var(--ink-2); background: var(--fill-2); border-radius: var(--r-xs);
+  font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); letter-spacing: 0.01em; color: var(--ink-2); background: var(--fill-2); border-radius: var(--r-xs);
 }
 .menu.sf-search-menu {
   position: fixed; width: 200px; min-width: 0; border: 0; padding: var(--sp-1-5); color: var(--ink); background: var(--canvas); box-shadow: var(--shadow-float);
@@ -153,7 +154,7 @@ button.sf-set:hover, .sf-set.hover { background: var(--fill-2); border-radius: v
 .sf-skills.group > .sf-row + .sf-row::before { left: 10px; right: 10px; }
 .sf-skill { position: relative; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 16px; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .sf-skill .txt { flex: 1; min-width: 0; }
-.sf-skill .name { display: block; max-width: 100%; padding: 0; border: 0; background: none; text-align: left; color: inherit;
+.sf-skill .name { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; color: inherit;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
 /* the name's button covers the row, so the whole row opens the skill and only one control carries it */
 .sf-skill .name::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; }
@@ -163,6 +164,6 @@ button.sf-set:hover, .sf-set.hover { background: var(--fill-2); border-radius: v
 .sf-skill:hover { background: var(--fill-2); }
 .sf-skills.group > .sf-skill:hover + .sf-skill::before, .sf-skills.group > .sf-skill:hover::before { opacity: 0; }
 .sf-skill-tile { width: 32px; height: 32px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-.sf-empty { display: flex; align-items: center; gap: 12px; padding: 16px 22px; }
+.sf-empty { color: var(--ink); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); display: flex; align-items: center; gap: 12px; padding: 16px 22px; }
 .sf-empty .t { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
 .sf-empty .c { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
