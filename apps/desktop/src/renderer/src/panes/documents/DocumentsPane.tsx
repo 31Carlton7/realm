@@ -615,7 +615,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
         {filePath && canReveal() && (
           <button type="button" className="icon-btn documents-reveal" aria-label={`Show ${baseName(buffer.path)} in ${capabilities().fileManager}`}
             title={showInLabel()} onClick={() => revealPath(filePath)}>
-            <Icon name="folder" size={14} />
+            <Icon name="folder" size={16} />
           </button>
         )}
         <DocumentMore kind={kind} filePath={filePath} readOnly={readOnly} onRename={() => onRenaming(true)} />
@@ -643,7 +643,7 @@ function DocumentMore({ kind, filePath, readOnly, onRename }: {
   return (
     <>
       <button ref={anchor} type="button" className="icon-btn documents-more" aria-label="More" aria-haspopup="menu" aria-expanded={open} title="More"
-        onClick={() => setOpen(true)}><Icon name="more" size={14} /></button>
+        onClick={() => setOpen(true)}><Icon name="more" size={16} /></button>
       {open && <Menu anchorRef={anchor} align="right" label="More" items={items} onClose={() => setOpen(false)} />}
     </>
   );

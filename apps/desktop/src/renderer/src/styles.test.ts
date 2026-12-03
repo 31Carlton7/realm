@@ -1415,6 +1415,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The approved documents pane (31-documents-pane .doc): inline code and a fence in the column.
       [".documents-rich-surface code", "500 13px/1 var(--font-mono)"],
       [".documents-rich-surface pre", "400 13px/20px var(--font-mono)"],
+      [".documents-rich-surface .md-code pre", "400 13px/20px var(--font-mono)"],
       [".tool-hit", "400 12px/18px var(--font-mono)"],
       [".library-items .who .mk", "600 9px/1 var(--font-ui)"],
       [".library-items .pv .dur", "500 11px/1 var(--font-ui)"],
@@ -5864,8 +5865,9 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
     const inline = (margin: string) => px(margin.split(" ")[1] ?? margin.split(" ")[0]!);
     // Fenced code, in the transcript and in a document: the pre scrolls, on the head's 18px inset,
     // with the panel's own padding under it.
+    // The document's fence takes the approved documents mockup's 16px inset instead.
     for (const pre of [".md-code pre", ".documents-rich-surface .md-code pre"]) {
-      expect(inline(decl(pre, "margin")), pre).toBe(18);
+      expect(inline(decl(pre, "margin")), pre).toBe(pre.startsWith(".documents") ? 16 : 18);
       expect(px(decl(pre, "padding").split(" ")[1]!), `${pre} pads its sides instead of insetting its box`).toBe(0);
     }
     expect(px(decl(".md-code", "padding-bottom"))).toBeGreaterThan(0);

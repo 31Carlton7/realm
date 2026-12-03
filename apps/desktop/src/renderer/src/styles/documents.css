@@ -81,7 +81,7 @@
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
   border-radius: var(--documents-seg-inner); corner-shape: superellipse(var(--sq-k));
 }
-.documents-modes button[aria-pressed="true"] { background: var(--canvas); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
+.documents-modes button[aria-pressed="true"] { background: var(--canvas); color: var(--ink); box-shadow: var(--shadow-control); }
 :root[data-mode="dark"] .documents-modes button[aria-pressed="true"] { background: var(--fill-3); }
 .documents-reveal, .documents-more { flex: none; }
 
@@ -616,3 +616,25 @@ span.documents-name:hover { background: none; }
 
 :root[data-mode="dark"] { --shadow-pdf-glassbar: inset 0 0 0 0.5px rgb(255 255 255 / 0.10), var(--shadow-float); }
 :root[data-mode="light"] { --shadow-pdf-glassbar: inset 0 0 0 0.5px rgb(0 0 0 / 0.06), var(--shadow-float); }
+
+/* The fence is the transcript's panel (UiBlockNode): in the document column it takes the column's own
+   rhythm, the mockup's 14 and 16 inset and its 20px lines. */
+.documents-rich-surface .md-code { margin: 0 0 12px; }
+.documents-rich-surface .md-code pre { margin: 0 16px; padding: 14px 0; font: 400 13px/20px var(--font-mono); }
+.documents-state.t-xs { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); }
+.documents-rich-surface .md-code { position: relative; padding-bottom: 0; border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.documents-rich-surface .md-code-head { position: absolute; top: 4px; right: 4px; min-height: 0; padding: 0; }
+.documents-rich-surface pre code { line-height: inherit; font-weight: inherit; }
+.documents-rich-surface .md-code pre { color: var(--ink); }
+
+/* The approved buttons (tokens.css .btn.icon.sm.ghost) in the document's bar, formatting bar and PDF bar. */
+:is(.documents-head, .documents-rich-toolbar, .pdf-glassbar) .icon-btn {
+  display: flex; align-items: center; justify-content: center; gap: 6px; width: 28px; height: 28px;
+  font-weight: var(--t-weight-medium); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.documents-rich-toolbar .documents-h { display: inline-flex; width: auto; padding: 0 7px; }
+.documents-state.t-xs { letter-spacing: normal; color: var(--ink-3); }
+.pdf-glassbar .pdf-page-field { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
+.pdf-glassbar .pdf-tools-of { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
+:root[data-mode="light"] :is(.pdf-body, .pdf-view) { background: var(--fill-1); }
+:root[data-mode="light"] .pdf-view { background: transparent; }
+.pdf-glassbar .pdf-tools-page { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }

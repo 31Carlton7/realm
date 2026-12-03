@@ -7,7 +7,7 @@ afterEach(cleanup);
 
 /** The markup a glyph draws at the toolbar's size, to compare a button's drawing against. */
 const drawn = (name: Parameters<typeof Icon>[0]["name"]) => {
-  const { container, unmount } = render(<Icon name={name} size={14} />);
+  const { container, unmount } = render(<Icon name={name} size={16} />);
   const svg = container.innerHTML;
   unmount();
   return svg;
