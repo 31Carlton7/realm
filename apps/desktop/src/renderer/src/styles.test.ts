@@ -3522,6 +3522,16 @@ describe("one card", () => {
     expect(RULES.some(({ selectors }) => selectors.includes(":root[data-squircle] .delegation-group"))).toBe(false);
   });
 
+  it("keeps result summary code inside the line below the title", () => {
+    expect(bodiesFor(".delegation-group-report").join(" ")).toContain("margin-top: var(--sp-1)");
+    const chip = bodiesFor(".delegation-group-report code").join(" ");
+    expect(chip).toContain("display: inline-block");
+    expect(chip).toContain("max-width: 100%");
+    expect(chip).toContain("font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-mono)");
+    expect(chip).toContain("line-height: 1;");
+    expect(chip).toContain("padding: 2px 5px");
+  });
+
   it("fits the box of a painted card to the card rung", () => {
     const card = bodiesFor(":root[data-squircle] .subagent-card").join(" ");
     expect(card).toContain("border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg)");
