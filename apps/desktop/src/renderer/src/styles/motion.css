@@ -48,7 +48,7 @@
    with data-enter the first time it is seen after mount and never takes the mark away — so a
    re-render, a scroll, or coming back to the session cannot replay (or abort) an entrance, and a
    restored history animates nothing at all. */
-.transcript-col > [data-enter], .tool-group-steps > [data-enter] { animation: rl-msg-in var(--dur-enter) var(--ease-out-strong); }
+.transcript-col > [data-enter], .tool-ledger > [data-enter], .tool-group-steps > [data-enter] { animation: rl-msg-in var(--dur-enter) var(--ease-out-strong); }
 @keyframes rl-msg-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 /* …except for the lines that are the SYSTEM talking: the run receipt, the two seams, an error, the
