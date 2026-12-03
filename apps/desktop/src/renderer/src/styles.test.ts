@@ -1316,7 +1316,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        carrying state rather than structure, and thinning one of those weakens a signal. */
     const heavy = RULES
       .filter((r) => /border(?:-top|-bottom|-left|-right)?:\s*1px solid var\(--(?:rl-)?(?:line|line-strong|hairline)\)/.test(r.body))
-      .flatMap((r) => r.selectors);
+      .flatMap((r) => r.selectors)
+      // The edge of a viewer's well (approved mockup 34): the rim of a picture, not a row separator.
+      .filter((sel) => sel !== ".machine-screen::after");
     expect([...new Set(heavy)].sort(), "draw it at var(--hairline-w), or say why it is structural").toEqual([]);
   });
 
@@ -4762,13 +4764,14 @@ describe("a terminal's surface", () => {
  * other pane in the app, and the answers are easy to undo by someone tidying up.
  */
 describe("the machine pane's screen", () => {
-  it("letterboxes on the terminal's ground, not the canvas token", () => {
-    // A guest desktop must not fight a near-white surround in light mode. `--canvas` is the working
-    // plane's colour and would put a pale border around a pale screen in exactly the mode it shows
-    // most.
+  it("is the mockup's well: the neutral fill, the raised lift, and its rim drawn over it", () => {
+    // `--fill-1` and not `--canvas`, which is the working plane's colour and would put a pale border
+    // around a pale screen in exactly the mode it shows most.
     const body = bodiesFor(".machine-screen").join(" ");
-    expect(body).toContain("background: var(--terminal-ground)");
+    expect(body).toContain("background: var(--fill-1)");
+    expect(body).toContain("box-shadow: var(--shadow-raised)");
     expect(body).not.toContain("var(--canvas)");
+    expect(bodiesFor(".machine-screen::after").join(" ")).toContain("border: 1px solid var(--line)");
   });
 
   it("gives the canvas the one-device-pixel outline every screenshot in the app wears", () => {
@@ -4792,23 +4795,15 @@ describe("the machine pane's screen", () => {
     expect(bodiesFor(".machine-pane").join(" ")).not.toMatch(/border|box-shadow/);
   });
 
-  it("puts the curve on the GROUND the screen sits in, never on the picture itself", () => {
-    /* Reversed from the original rule, deliberately, and the distinction it replaces it with is the
-       part worth keeping. The old rule was "no curve anywhere in this pane", on the argument that a
-       remote desktop is content rather than a surface and a rounded corner eats pixels the guest
-       drew. The second half of that is still true — so the canvas is still square, and what rounds
-       is the letterbox it is centred in, which is Realm's surface and not the guest's.
-
-       That split is also the only one this Chromium can actually draw. A canvas cannot be painted
-       behind, and `mask-image: paint(rl-squircle)` parses here and does not mask — measured against
-       the real renderer, where the masked box came out square. A curve on the picture would have to
-       be a circular `border-radius` pretending to be the signature, next to a prompter wearing the
-       real one. */
+  it("puts the frame's curve on all four corners of the well, never on the picture itself", () => {
+    /* The curve is the well's, which is Realm's surface, and the canvas is still square: a remote
+       desktop is content, and a rounded corner would eat pixels the guest drew. The well draws the
+       curve itself (`corner-shape`) rather than under the paint worklet, as the sidebar's frame does,
+       so its raised shadow follows the same silhouette. */
     const screen = bodiesFor(".machine-screen").join(" ");
-    expect(screen).toContain("corner-shape: var(--corner-xl)");
-    expect(screen).toContain("border-radius: var(--r-squircle-screen)");
-    // Painted, or it is a circular arc wearing the signature's name — see the invariant above.
-    expect(bodiesFor(":root[data-squircle] .machine-screen").join(" ")).toContain("--sq-fill: var(--terminal-ground)");
+    expect(screen).toContain("corner-shape: superellipse(var(--sq-k))");
+    expect(screen).toMatch(/border-radius: var\(--sq-frame\);/);
+    expect(RULES.filter((r) => r.selectors.includes(":root[data-squircle] .machine-screen"))).toEqual([]);
 
     // The picture keeps its square edge, on both paths a frame can arrive by.
     for (const sel of [".machine-host canvas", ".machine-poll"]) {
@@ -4822,8 +4817,9 @@ describe("the machine pane's screen", () => {
        these four numbers exist in a stylesheet AND in a module, and nothing but this test stops them
        drifting. A drift is not a crash: it is a picture whose corner is a degree off the ground's,
        which nobody notices and everybody feels. */
-    expect(tokensCss).toContain(`--r-xl: ${SCREEN_RADIUS}px;`);
-    expect(tokensCss).toContain("--r-squircle-screen: var(--r-xl);");
+    expect(tokensCss).toContain("--r-frame: 16px;");
+    expect(tokensCss).toContain("--sq-frame: calc(var(--r-frame) * 1.6);");
+    expect(SCREEN_RADIUS).toBe(16 * 1.6);
     const screen = bodiesFor(".machine-screen").join(" ");
     expect(screen).toContain(`padding: ${SCREEN_PAD}px`);
     expect(tokensCss).toContain(`--sidebar-inset: ${SCREEN_INSET}px;`);
