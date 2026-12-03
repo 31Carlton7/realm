@@ -1,16 +1,18 @@
 /* File cards in replies (F14a). Ported from redesigns/58-file-cards.html, option A: the compact row.
    B (wide thumbnail) and C (poster above) are `.fc.wide` / `.fc.poster` in the mockup and would be
    two more rules here, not a second component. */
+.fcs, .made { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
 .fcs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-4); max-width: 400px; }
 .fc {
   --file-thumb-ground: #222;
   --shadow-file-thumb: inset 0 0 0 0.5px rgb(0 0 0 / 0.14);
   min-width: 0; width: 100%; display: flex; align-items: center; gap: var(--sp-3); min-height: 64px;
   padding: 10px var(--sp-3) 10px 10px; color: var(--ink); text-decoration: none; text-align: left;
-  border: 0; font: inherit;
+  border: 0;
   background: var(--fill-1); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
 }
 :root[data-mode="dark"] .fc { --shadow-file-thumb: inset 0 0 0 0.5px rgb(255 255 255 / 0.12); }
+.fc { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
 .fc .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-0-5); }
 .fc .nm { display: flex; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); white-space: nowrap; }
 .fc .stem { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -18,7 +20,7 @@
 .fc .meta-group { display: inline-flex; align-items: center; gap: var(--sp-1-5); white-space: nowrap; }
 .fc .end { display: flex; align-items: center; gap: var(--sp-1); color: var(--ink-2); flex: none; }
 .spc { display: inline-flex; align-items: center; gap: var(--sp-1); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
-.spc .space-tile { position: relative; flex: none; display: grid; place-items: center; color: var(--on-media); width: 14px; height: 14px; border-radius: var(--r-xs); }
+.spc .space-tile { position: relative; flex: none; display: grid; place-items: center; color: var(--on-media); width: 14px; height: 14px; border-radius: var(--r-xs); corner-shape: superellipse(var(--sq-k)); }
 .fc .ft {
   width: 40px; height: 40px; flex: none; display: grid; place-items: center; position: relative;
   color: var(--ink-2); background: var(--fill-2);
@@ -60,6 +62,5 @@
   .made-row, .made-row[data-more], .made-row.extra { grid-template-columns: minmax(0, 1fr); padding-inline-end: 0; }
 }
 /* A fence that stays code (still streaming, or nowhere to open it): its paths, as written. */
-.md-filecards { white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--t-small); color: var(--ink-2); }
-.md-filecards:empty { display: contents; }
-.md-filecards { letter-spacing: normal; }
+.md-filecards:not([data-drawn]) { white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--t-small); color: var(--ink-2); }
+.md-filecards:not([data-drawn]) { letter-spacing: normal; }

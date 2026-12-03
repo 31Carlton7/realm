@@ -18,6 +18,8 @@ describe("card model", () => {
   it("says what a file is and how big", () => {
     expect(cardKindOf("/a/b.csv", "data")).toBe("xls");
     expect(cardKindOf("/a/b.mp4", "video")).toBe("vid");
+    expect(cardKindOf("/a/p95.png")).toBe("img");
+    expect(cardKindOf("/a/t.mp4")).toBe("vid");
     expect(kindLabel("/a/b.html", "html")).toBe("Web page");
     expect(kindLabel("/a/b.png", "img")).toBe("PNG");
     expect(sizeLabel(538_000)).toBe("538 KB");

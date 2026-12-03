@@ -847,7 +847,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     return null;
   }, [transcript.blocks]);
   const fileLinks = useMemo<FileLinkContext | undefined>(() => (checkout && cwd && touched
-    ? { cwd, root: checkout.root, known: touched, onOpen: checkout.onOpen, working: busy } : undefined), [checkout, cwd, touched, busy]);
+    ? { cwd, root: checkout.root, known: touched, onOpen: checkout.onOpen, working: busy, space } : undefined), [checkout, cwd, touched, busy, space]);
 
   const subagentLedger = useContext(SubagentToolLedger);
   const transcriptItems = groupDelegationStarts(groupTranscript(shown, startKey, subagentLedger));

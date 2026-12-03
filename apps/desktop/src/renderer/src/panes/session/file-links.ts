@@ -3,6 +3,7 @@ import { documentKindFor, type TurnChanges } from "@realm/contracts";
 import { useEffect, useLayoutEffect, useMemo, useState, type RefObject } from "react";
 import { fileIconFor } from "../../components/file-icon";
 import type { Block } from "./transcript-model";
+import type { CardSpace } from "../../components/file-card/DeliverableCard";
 
 /**
  * The files an agent names, as links that open them — Codex's file reference: the file's mark, its
@@ -29,6 +30,8 @@ export type FileLinkContext = {
   onOpen: (path: string, line: number | null) => void;
   /** The turn is still running: a card for a file that is not there yet says it is being written. */
   working?: boolean;
+  /** Named on the meta line of the cards the reply draws. */
+  space?: CardSpace | null;
 };
 
 /** A filename's letter in any script — `\w` is ASCII, and cut `café.md` at the é. */

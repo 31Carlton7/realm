@@ -633,6 +633,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
      throw takes the whole window down to a blank screen. */
   if (!session) return <div className="pane-placeholder muted">Loading session…</div>;
   const space = spaces.find((s) => s.id === session.spaceId);
+  const cardSpace = useMemo(() => (space ? { name: space.name, color: space.color, icon: space.icon } : null), [space?.name, space?.color, space?.icon]);
   /* What the empty session's greeting names, and links to the space's page: the space, when the
      session works in the space's own folder; otherwise the checkout it works in, by its folder name,
      because that is the place the next message runs. The environment's kind says which when it has
@@ -764,7 +765,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       data-dropping={fileDrop.dropping || undefined} {...(peek ? {} : fileDrop.handlers)}>
       {ready ? <OnboardingArt src={readyArt} ready />
         : !peek && <SessionBackdrop sessionId={id} hero={hero} shown={visible} />}
-      <Transcript space={space ? { name: space.name, color: space.color, icon: space.icon } : null} transcript={shownTranscript} landing={landing} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
+      <Transcript space={cardSpace} transcript={shownTranscript} landing={landing} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
         saved={savedSeqs} onSave={onSaveTurn} reveal={promptFor} onRevealed={promptTaken} onEarlier={onEarlier}
         onExpandPlan={(planId) => openSheet({ kind: "session-plan", sessionId: id, planId })}
         // A plan, or an answer, handed to other models: this session's Agents tab, with it as the work.

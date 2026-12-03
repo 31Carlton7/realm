@@ -1,4 +1,4 @@
-import { documentKindFor, extOf, type TurnDeliverable } from "@realm/contracts";
+import { artifactTypeOf, documentKindFor, extOf, type TurnDeliverable } from "@realm/contracts";
 import type { IconName } from "@realm/ui";
 
 /** The glyph and tint family a card draws, one per kind the mockup (58-file-cards.html) names. */
@@ -9,7 +9,11 @@ const SHEETS = new Set(["csv", "tsv", "xls", "xlsx", "numbers"]);
 export function cardKindOf(path: string, kind?: TurnDeliverable["kind"]): CardKind {
   const ext = extOf(path.split("/").pop() ?? "");
   if (SHEETS.has(ext)) return "xls";
-  const k = kind ?? (documentKindFor(path) === "unsupported" ? "other" : documentKindFor(path));
+  const broad = artifactTypeOf(ext);
+  if (!kind && broad === "image") return "img";
+  if (!kind && broad === "video") return "vid";
+  const document = documentKindFor(path);
+  const k = kind ?? (document !== "unsupported" ? document : artifactTypeOf(ext));
   if (k === "video") return "vid";
   if (k === "image") return "img";
   if (k === "pdf") return "pdf";

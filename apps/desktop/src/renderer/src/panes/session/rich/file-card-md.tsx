@@ -23,7 +23,7 @@ function ProseCards({ lines, files }: { lines: string[]; files: FileLinkContext 
   const paths = lines.map((ref) => fileCandidates(ref, files)[0] ?? (ref.startsWith("/") ? ref : `${files.cwd}/${ref}`));
   const { state, size } = useCardStates(paths, files.working ?? false);
   const opened = useOpenedFiles();
-  return <div className="fcs">{paths.map((p) => <DeliverableCard key={p} path={p} size={size(p)} kind={cardKindOf(p)} state={state(p)} open={opened.has(p)}
+  return <div className="fcs">{paths.map((p) => <DeliverableCard key={p} path={p} size={size(p)} kind={cardKindOf(p)} state={state(p)} space={files.space} open={opened.has(p)}
     onOpen={(path) => { noteOpened(path); files.onOpen(path, null); }} />)}</div>;
 }
 
@@ -34,7 +34,7 @@ export function useFileCardPortals(body: RefObject<HTMLDivElement | null>, html:
     if (!root || !files) { setRefs((prev) => (prev.length ? [] : prev)); return; }
     const found = Array.from(root.querySelectorAll<HTMLElement>(".md-filecards")).flatMap((el) => el.dataset["mark"] === BLOCK_MARK
       ? [{ lines: (el.dataset["paths"] ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean), el }] : []);
-    for (const r of found) r.el.textContent = "";
+    for (const r of found) if (r.el.dataset["drawn"] === undefined) { r.el.textContent = ""; r.el.dataset["drawn"] = ""; }
     setRefs((prev) => (prev.length === found.length && prev.every((r, i) => r.el === found[i]!.el) ? prev : found));
   }, [html, body, files]);
   return files ? refs.map((r, i) => createPortal(<ProseCards lines={r.lines} files={files} />, r.el, String(i))) : null;
