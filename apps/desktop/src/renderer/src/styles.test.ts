@@ -2288,18 +2288,14 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(RULES.flatMap(partsOf).filter((sel) => /\.sim-chassis[^,]*::(before|after)/.test(sel))).toEqual([]);
     expect(chassis).not.toContain("box-shadow");
 
-    /* The status pill keeps 10px on the right. Holding the dot, the halo (its visible edge) is concentric with the
-       pill's rounded left end: its gap to the left edge equals its gap to the top and bottom. */
+    /* The status pill's padding is the same on both sides, so the dot is not nearer an edge than the word. */
     const status = bodiesFor(".sim-toolbar-status").join(" ");
     expect(status).toMatch(/padding: 0 10px;/);
-    const pillHeight = Number(status.match(/height: (\d+)px/)?.[1]);
-    const live = bodiesFor(".sim-toolbar-status[data-live]").join(" ");
-    const livePadLeft = Number(live.match(/padding-left: (\d+)px/)?.[1]);
+    // The dot's halo paints outside its box, so the dot is set in by the halo's width to keep the visible edge even.
     const dot = bodiesFor(".sim-status-dot").join(" ");
-    const halo = Number(dot.match(/outline: (\d+)px solid/)?.[1]);
-    const dotSize = Number(dot.match(/width: (\d+)px/)?.[1]);
-    const dotMargin = Number(dot.match(/margin-left: (\d+)px/)?.[1]);
-    expect(livePadLeft + dotMargin - halo).toBe((pillHeight - dotSize - 2 * halo) / 2);
+    const halo = dot.match(/outline: (\d+)px solid/)?.[1];
+    expect(halo).toBeDefined();
+    expect(dot).toContain(`margin-left: ${halo}px;`);
 
     /* The device art, which lies OVER the stream. It must never take a press meant for the device,
        and focus traces the ART's own silhouette — a box-shadow there is a rectangle whose corners
@@ -2354,12 +2350,18 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
        counted as a whole pixel). Change the toolbar's box and the budget stops describing it —
        buttons clip, or fold into the overflow with room to spare. */
     const bar = bodiesFor(".sim-toolbar").join(" ");
-    const pad = Number(/padding: (\d+)px/.exec(bar)?.[1]);
+    const [padTop, padRight, padBottom, padLeft] = /padding: (\d+)px (\d+)px (\d+)px (\d+)px/.exec(bar)!.slice(1).map(Number) as [number, number, number, number];
+    expect(padTop).toBe(padRight);
+    expect(padBottom).toBe(padTop);
     const gap = Number(/gap: (\d+)px/.exec(bar)?.[1]);
     const margin = Number(/margin: 0 (\d+)px/.exec(bodiesFor(".sim-toolbar-rule").join(" "))?.[1]);
     const button = Number(/width: (\d+)px/.exec(bodiesFor(".icon-btn").join(" "))?.[1]);
     expect(TOOLBAR_BUTTON).toBe(button + gap);
-    expect(TOOLBAR_CHROME).toBe(2 * pad + 1 + 2 * margin + button + 2 * gap);
+    // The state's pill sits concentric in the toolbar's rounded end: as far in from the left as from the top and bottom.
+    const barHeight = Number(/height: (\d+)px/.exec(bar)?.[1]);
+    const pillHeight = Number(/height: (\d+)px/.exec(bodiesFor(".sim-toolbar-status").join(" "))?.[1]);
+    expect(padLeft).toBe((barHeight - pillHeight) / 2);
+    expect(TOOLBAR_CHROME).toBe(padLeft + padRight + 1 + 2 * margin + button + 2 * gap);
   });
 
   it("preserves the band’s outer edge when its goal and plan strips stack", () => {

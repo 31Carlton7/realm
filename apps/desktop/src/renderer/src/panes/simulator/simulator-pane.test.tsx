@@ -632,10 +632,10 @@ describe("the device's toolbar", () => {
   it("hands a narrow pane's presses to the overflow in a stated order, first and by name", async () => {
     /* THE MUTANT: hide the buttons the toolbar has no room for and say nothing — a press nobody can
        reach. One number decides both halves: what leaves the toolbar arrives at the head of the
-       overflow, Rotate first and Home last. 130px holds the state's dot and two presses. */
+       overflow, Rotate first and Home last. 132px holds the state's dot and two presses. */
     vi.stubGlobal("ResizeObserver", class {
       constructor(private cb: ResizeObserverCallback) {}
-      observe() { this.cb([{ contentRect: { width: 130, height: 800 } } as ResizeObserverEntry], this as never); }
+      observe() { this.cb([{ contentRect: { width: 132, height: 800 } } as ResizeObserverEntry], this as never); }
       disconnect() {}
     });
     await mount(RUNNING);

@@ -150,8 +150,11 @@
 .sim-toolbar, .sim-record-start, .sim-recording, .sim-live {
   height: 32px; border-radius: var(--r-pill); corner-shape: round; background: var(--fill-1); box-shadow: var(--rl-object-shadow); }
 /* The state, a rule, the four presses and the overflow. A narrow pane takes it apart in the order
-   `toolbar-fit.ts` states, and its numbers are this rule's: 2px of padding, 2px gaps, 28px buttons. */
-.sim-toolbar { display: flex; align-items: center; gap: 2px; max-width: 100%; padding: 2px; }
+   `toolbar-fit.ts` states, and its numbers are this rule's: 2px of padding but at the state's end, 2px
+   gaps, 28px buttons. The state's pill is 24px in a 32px toolbar, so its end sits in by the 4px it has
+   above and below it, which is what makes it concentric with the toolbar's rounded end. The overflow
+   at the other end is a 28px circle with 2px all round, concentric already. */
+.sim-toolbar { display: flex; align-items: center; gap: 2px; max-width: 100%; padding: 2px 2px 2px 4px; }
 .sim-toolbar .icon-btn { flex: none; border-radius: var(--r-pill); corner-shape: round; }
 /* What the stream is doing: a still dot, its word, and the device's resolution in mono. What a
    narrow toolbar stops showing it still says to a screen reader, and on the tooltip. */
@@ -159,8 +162,6 @@
   font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); color: var(--ink-2); white-space: nowrap;
   background: var(--fill-2); border-radius: var(--r-pill); }
 .sim-toolbar-status[data-live] { color: var(--green); background: var(--green-tint); }
-/* The dot's halo is its visible edge, so the left padding is what makes the halo as far from the pill's rounded end as from its top and bottom. */
-.sim-toolbar-status[data-live] { padding-left: 6px; }
 .sim-status-dot { width: 6px; height: 6px; margin-left: 3px; border-radius: var(--r-pill); background: var(--green); outline: 3px solid var(--green-tint); }
 .sim-toolbar-status .spinner { --orbit-size: 10px; }
 .sim-toolbar-status .machine-bar-size { font: inherit; font-weight: var(--t-weight-regular); color: var(--ink-3); }
