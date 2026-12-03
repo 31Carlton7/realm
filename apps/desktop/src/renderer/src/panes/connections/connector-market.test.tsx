@@ -141,12 +141,12 @@ describe("adding an app", () => {
     expect(within(form).getByLabelText("Transport")).toHaveValue("http");
   });
 
-  it("an app already added shows a tick and opens its server instead of connecting again", async () => {
+  it("an app already added shows a tick and opens its detail instead of connecting again", async () => {
     const { api } = await mount({ mcpServers: [connectorRow(linear, { authKind: "oauth", oauthStatus: "connected" })] });
     await screen.findByRole("button", { name: "Linear" });
     openAdd();
     fireEvent.click(tile("Linear, added"));
-    expect(await screen.findByRole("dialog", { name: "Edit realm-linear" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Linear" })).toBeInTheDocument();
     expect(api.calls.some((c) => c.startsWith("addMcpServer:"))).toBe(false);
   });
 });
