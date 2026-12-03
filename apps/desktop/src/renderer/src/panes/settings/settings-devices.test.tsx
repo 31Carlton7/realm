@@ -162,13 +162,13 @@ describe("paired phones", () => {
     expect(remove).toHaveFocus();
   });
 
-  it("Keep it, Escape and the close all put the question away with the phone still paired", async () => {
+  it("Cancel, Escape and the close all put the question away with the phone still paired", async () => {
     const { api } = await devices({ remote: remoteStatus({ state: "connected", phones: two }) });
     const ask = async () => {
       fireEvent.click(phones().getByRole("button", { name: "Remove Carlton's iPhone" }));
       return screen.findByRole("dialog", { name: "Remove Carlton's iPhone?" });
     };
-    fireEvent.click(within(await ask()).getByRole("button", { name: "Keep it" }));
+    fireEvent.click(within(await ask()).getByRole("button", { name: "Cancel" }));
     fireEvent.keyDown(await ask(), { key: "Escape" });
     fireEvent.click(within(await ask()).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

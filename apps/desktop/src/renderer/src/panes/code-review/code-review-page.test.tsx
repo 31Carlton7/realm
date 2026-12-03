@@ -284,7 +284,7 @@ describe("Review with…", () => {
     expect(within(sheet).getByRole("button", { name: "Model" }).querySelector('svg[data-brand="claude"]')).not.toBeNull();
     const picker = await openPicker(sheet);
     const claude = within(picker).getByRole("group", { name: "Claude" });
-    for (const row of within(claude).getAllByRole("option")) expect(row.querySelector('svg[data-brand="claude"]')).not.toBeNull();
+    for (const row of within(claude).getAllByRole("option")) expect(row.querySelector('.mp-row-mark[data-brand="claude"]')).not.toBeNull();
     // A press in the picker, which is portalled out of the menu, is not a press outside the menu.
     // THE MUTANT: the hook's own surface as the only inside — the menu closes under the pick.
     const opus = within(claude).getByRole("option", { name: /^Claude Opus 5\.5/ });
