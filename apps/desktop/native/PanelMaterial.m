@@ -8,7 +8,7 @@
 //
 // Loaded into main as a Node-API module, so it runs on the main thread with the window.
 //
-//   setShapes(handle: Buffer, shapes: [{ x, bottom, width, height, radius, squircle, alpha }], material: string)
+//   setShapes(handle: Buffer, shapes: [{ x, bottom, width, height, radius, squircle, smooth, alpha }], material: string)
 //
 // `handle` is BrowserWindow.getNativeWindowHandle() (the window's content view). Shapes are in points
 // from the view's left and BOTTOM edges, so a window that grows upward keeps them in place. An empty
@@ -20,7 +20,48 @@
 
 static NSString *const kShapeId = @"realm.panel-material";
 
-static NSBezierPath *Outline(NSRect rect, CGFloat r, BOOL squircle) {
+// The curve the page paints its card with (public/squircle-paint.js, smoothCorner): a circular arc of
+// radius r with tangent cubic transitions, reaching 1.6 r along each side. Kept in step with it, so the
+// material ends where the painted card does and no frosted wedge shows outside the fill.
+static CGFloat SmoothExtent(CGFloat r) { return 1.6 * r; }
+
+static NSBezierPath *SmoothOutline(NSRect rect, CGFloat r) {
+  const CGFloat w = NSWidth(rect), h = NSHeight(rect);
+  const CGFloat extent = MIN(SmoothExtent(r), MIN(w, h) / 2);
+  const double angle = M_PI_4 * (extent / r - 1);
+  const double cs = cos(angle), sn = sin(angle);
+  const double chord = r * (cs - sn);
+  const double tangent = r * tan(angle / 2);
+  const double tangentX = tangent * cs, tangentY = tangent * sn;
+  const double join = chord + tangentY;
+  const double edge = (extent - join - tangentX) / 3;
+  const double arc = (4.0 / 3.0) * r * tan((M_PI_2 - 2 * angle) / 4);
+  const double curves[3][6] = {
+    {-extent + 2 * edge, 0, -join - tangentX, 0, -join, tangentY},
+    {-join + arc * cs, tangentY + arc * sn, -tangentY - arc * sn, join - arc * cs, -tangentY, join},
+    {0, join + tangentX, 0, join + tangentX + edge, 0, extent},
+  };
+  // The page's coordinates run down from the top left; the mask's run up from the bottom left.
+  NSPoint (^at)(double, double) = ^NSPoint(double px, double py) { return NSMakePoint(NSMinX(rect) + px, NSMaxY(rect) - py); };
+  NSBezierPath *path = [NSBezierPath bezierPath];
+  [path moveToPoint:at(extent, 0)];
+  const double corners[4][4] = {{w, 0, 1, 0}, {w, h, 0, 1}, {0, h, -1, 0}, {0, 0, 0, -1}};
+  for (int c = 0; c < 4; c++) {
+    const double x = corners[c][0], y = corners[c][1], dx = corners[c][2], dy = corners[c][3];
+    [path lineToPoint:at(x - extent * dx, y - extent * dy)];
+    for (int i = 0; i < 3; i++) {
+      const double *k = curves[i];
+      [path curveToPoint:at(x + k[4] * dx - k[5] * dy, y + k[4] * dy + k[5] * dx)
+           controlPoint1:at(x + k[0] * dx - k[1] * dy, y + k[0] * dy + k[1] * dx)
+           controlPoint2:at(x + k[2] * dx - k[3] * dy, y + k[2] * dy + k[3] * dx)];
+    }
+  }
+  [path closePath];
+  return path;
+}
+
+static NSBezierPath *Outline(NSRect rect, CGFloat r, BOOL squircle, BOOL smooth) {
+  if (smooth) return SmoothOutline(rect, r);
   if (!squircle) return [NSBezierPath bezierPathWithRoundedRect:rect xRadius:r yRadius:r];
   // The painter's curve: each corner a quarter of |x|^4 + |y|^4 = 1 inside an r × r box.
   NSBezierPath *path = [NSBezierPath bezierPath];
@@ -42,14 +83,15 @@ static NSBezierPath *Outline(NSRect rect, CGFloat r, BOOL squircle) {
 }
 
 // A corner drawn once and stretched along the shape's sides, so any size takes the same image.
-static NSImage *MaskImage(CGFloat r, BOOL squircle) {
-  CGFloat side = 2 * r + 1;
+static NSImage *MaskImage(CGFloat r, BOOL squircle, BOOL smooth) {
+  CGFloat reach = smooth ? SmoothExtent(r) : r;
+  CGFloat side = 2 * reach + 1;
   NSImage *image = [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO drawingHandler:^BOOL(NSRect rect) {
     [[NSColor blackColor] setFill];
-    [Outline(rect, r, squircle) fill];
+    [Outline(rect, r, squircle, smooth) fill];
     return YES;
   }];
-  image.capInsets = NSEdgeInsetsMake(r, r, r, r);
+  image.capInsets = NSEdgeInsetsMake(reach, reach, reach, reach);
   image.resizingMode = NSImageResizingModeStretch;
   return image;
 }
@@ -116,6 +158,7 @@ static napi_value SetShapes(napi_env env, napi_callback_info info) {
     CGFloat x = NumberOf(env, shape, "x", 0), bottom = NumberOf(env, shape, "bottom", 0);
     CGFloat r = MIN(NumberOf(env, shape, "radius", 0), MIN(w, h) / 2);
     BOOL squircle = BoolOf(env, shape, "squircle");
+    BOOL smooth = BoolOf(env, shape, "smooth");
     NSRect frame = NSMakeRect(x, content.isFlipped ? height - bottom - h : bottom, w, h);
 
     NSVisualEffectView *view = i < views.count ? views[i] : nil;
@@ -132,9 +175,9 @@ static napi_value SetShapes(napi_env env, napi_callback_info info) {
     }
     view.material = MaterialNamed(materialName);
     view.frame = frame;
-    NSNumber *key = @(r * (squircle ? -1 : 1));
+    NSString *key = [NSString stringWithFormat:@"%g/%@", r, smooth ? @"smooth" : squircle ? @"squircle" : @"round"];
     if (![objc_getAssociatedObject(view, (__bridge void *)kShapeId) isEqual:key]) {
-      view.maskImage = MaskImage(r, squircle);
+      view.maskImage = MaskImage(r, squircle, smooth);
       objc_setAssociatedObject(view, (__bridge void *)kShapeId, key, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     view.alphaValue = MAX(0, MIN(1, NumberOf(env, shape, "alpha", 1)));

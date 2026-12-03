@@ -25,8 +25,8 @@ describe("the shapes the panel's material is cut to", () => {
     const foot = shape("quick-chat-foot", { x: 16, y: 84, width: 330, height: 40 }, root);
     shape("quick-chat-tools", { x: 234, y: 84, width: 112, height: 40 }, foot);
     expect(panelShapes(root)).toEqual([
-      { x: 16, y: 20, width: 330, height: 56, radius: 28, squircle: false, alpha: 1 },
-      { x: 234, y: 84, width: 112, height: 40, radius: 20, squircle: false, alpha: 1 },
+      { x: 16, y: 20, width: 330, height: 56, radius: 28, squircle: false, smooth: false, alpha: 1 },
+      { x: 234, y: 84, width: 112, height: 40, radius: 20, squircle: false, smooth: false, alpha: 1 },
     ]);
   });
 
@@ -36,7 +36,7 @@ describe("the shapes the panel's material is cut to", () => {
     const foot = shape("quick-chat-foot", { x: 16, y: 324, width: 330, height: 40 }, root);
     shape("composer", { x: 16, y: 324, width: 330, height: 40 }, foot);
     const [card, bar] = panelShapes(root);
-    expect(card).toMatchObject({ radius: 20, squircle: true });
+    expect(card).toMatchObject({ radius: 20, squircle: true, smooth: false });
     expect(bar).toMatchObject({ x: 16, width: 330, radius: 20, squircle: false });
   });
 
@@ -90,5 +90,13 @@ describe("the assistant's panel shapes", () => {
     expect(panelShapes(root)[0]!.alpha).toBe(1);
     document.documentElement.setAttribute("data-assistant", "");
     expect(panelShapes(root)[0]!.alpha).toBe(0.5);
+  });
+
+  it("cut the card's material to the smooth curve it is painted with, and the chat's card keeps its own", () => {
+    const root = panel();
+    shape("quick-chat-card", { x: 16, y: 54, width: 440, height: 400 }, root);
+    expect(panelShapes(root)[0]).toMatchObject({ squircle: true, smooth: false });
+    document.documentElement.setAttribute("data-assistant", "");
+    expect(panelShapes(root)[0]).toMatchObject({ squircle: true, smooth: true });
   });
 });
