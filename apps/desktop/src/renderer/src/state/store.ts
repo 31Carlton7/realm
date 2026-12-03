@@ -2922,8 +2922,6 @@ export type AppState = TeammatesSlice & {
   refreshSubagents(sessionId: string): Promise<void>;
   /** Show older: read the page before the cursor, and add it among the rows held, in order. */
   loadOlderSubagents(sessionId: string): Promise<void>;
-  /** Show older until there is none left: what "Show all" over the viewer asks for. */
-  loadEveryOlderSubagent(sessionId: string): Promise<void>;
   /** Read one of a lead's sub-agents that something names but no page held has (`delegation.child`),
    *  and put it in its place, or remember that it is not the lead's. */
   loadSubagent(sessionId: string, childId: string): Promise<void>;
@@ -8580,15 +8578,6 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         }).finally(() => readingOlderSubagents.delete(sessionId));
         readingOlderSubagents.set(sessionId, read);
         return read;
-      },
-      async loadEveryOlderSubagent(sessionId) {
-        // Until a read moves the cursor no further, so a page that fails to move it ends the loop.
-        for (let at = get().subagentsBefore[sessionId]; at;) {
-          await get().loadOlderSubagents(sessionId);
-          const next = get().subagentsBefore[sessionId];
-          if (next === at) return;
-          at = next;
-        }
       },
       loadSubagent(sessionId, childId) {
         const held = get().subagents[sessionId];
