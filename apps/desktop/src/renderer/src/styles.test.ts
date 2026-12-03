@@ -2728,7 +2728,10 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(css).not.toContain("--search-ground");
     expect(tokensCss).not.toContain("--search-ground");
     // The typed field is untouched — it is the Library's, and it never was this one.
-    expect(bodiesFor(".search-field").join(" ")).toContain("--search-h: 34px");
+    expect(bodiesFor(".search-field").join(" ")).toContain("--search-h: var(--field-height-compact)");
+    expect(tokensCss).toContain("--field-height-compact: 32px");
+    expect(tokensCss).toContain("--field-height-tall: 44px");
+    expect(bodiesFor('.search-field[data-size="tall"]').join(" ")).toContain("--search-h: var(--field-height-tall)");
   });
 
   it("a painted control's hover FADES — `background-color` has nothing to animate when the background is a paint", () => {
@@ -2772,7 +2775,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     // magnifier and its inner input do not, and a rule with no user is how one comes back.
     expect(css).not.toMatch(/\.skills-filter(?!-row|-toggle)/);
     const panel = readFileSync(repoFile("apps/desktop/src/renderer/src/components/settings/SkillsPanel.tsx"), "utf8");
-    expect(panel).toContain('className="search-field" type="search"');
+    expect(panel).toContain("<SearchField");
     expect(panel).not.toContain("skills-filter-input");
     // The toggle beside it is still its own control, and still outside the field's box.
     expect(panel).toContain('className="skills-filter-toggle"');

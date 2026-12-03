@@ -1,4 +1,7 @@
 :root {
+  /* Field heights: compact for sidebars, toolbars and the URL bar; tall for forms, sheets and popover heads. */
+  --field-height-compact: 32px;
+  --field-height-tall: 44px;
   --r-xs: 6px;
   --r-sm: 10px;
   --r-md: 14px;
