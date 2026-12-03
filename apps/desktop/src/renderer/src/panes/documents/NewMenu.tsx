@@ -43,10 +43,12 @@ let lastCodeExt = "ts";
  * could write — any name ending in `.ts` or `.py` — and nothing on screen said so, so nobody knew.
  * "Code file…" asks for its language or its name, because that is the one decision it needs made.
  */
-export function NewMenu({ variant, folder, onNewKind, onNewFile, onOpenExisting, taken }: {
-  /** The strip's "+" or the home's labelled button. Two openers for one menu must not share a name:
+export function NewMenu({ variant, folder, onNewKind, onNewFile, onOpenExisting, taken, extra = [] }: {
+  /** The strip's "+" or the home's More. Two openers for one menu must not share a name:
    *  the strip's is always there, the home's is the page's own. */
-  variant: "strip" | "home";
+  variant: "strip" | "more";
+  /** Rows after the menu's own, for what the page adds to its More. */
+  extra?: MenuItem[];
   /** The checkout's folder name, for the open row's description. */
   folder: string | null;
   onNewKind: (kind: DocumentKind, ext: string, stem: string) => void;
@@ -71,6 +73,7 @@ export function NewMenu({ variant, folder, onNewKind, onNewFile, onOpenExisting,
     ...NEW_KINDS.slice(1).map(row),
     { kind: "header", label: "Open" },
     { label: "A file in this folder…", icon: <Icon name="folder" size={16} />, detail: folder ?? undefined, onSelect: onOpenExisting },
+    ...(extra.length > 0 ? [{ kind: "separator" as const }, ...extra] : []),
   ];
   function row({ kind, menu, detail, stem, ext }: (typeof NEW_KINDS)[number]): MenuItem {
     return { label: menu, icon: <Icon name={iconForKind(kind)} size={16} />, detail, onSelect: () => onNewKind(kind, ext, stem) };
@@ -78,17 +81,16 @@ export function NewMenu({ variant, folder, onNewKind, onNewFile, onOpenExisting,
   return (
     <>
       <button ref={ref} type="button" aria-haspopup="menu" aria-expanded={open}
-        className={variant === "home" ? "btn docs-home-new" : "icon-btn documents-new"}
-        aria-label={variant === "home" ? undefined : "Add a document"}
-        title={variant === "home" ? "Make a document, a code file or a sheet" : "Add a document"}
+        className={variant === "more" ? "icon-btn" : "icon-btn documents-new"}
+        aria-label={variant === "more" ? "More" : "Add a document"}
+        title={variant === "more" ? "More" : "Add a document"}
         onClick={() => setOpen((v) => !v)}>
-        <Icon name="add" size={variant === "home" ? 14 : 13} />
-        {variant === "home" && <>New<Icon name="chevronDown" size={12} className="docs-home-new-chevron" /></>}
+        <Icon name={variant === "more" ? "more" : "add"} size={variant === "more" ? 16 : 13} />
       </button>
       {open && <Menu items={items} anchorRef={ref} onClose={() => setOpen(false)} label="New" inApp className="new-doc-menu"
-        align={variant === "home" ? "right" : "left"} />}
+        align={variant === "more" ? "right" : "left"} />}
       {prompt && (
-        <CodeFilePrompt anchorRef={ref} taken={prompt} align={variant === "home" ? "right" : "left"}
+        <CodeFilePrompt anchorRef={ref} taken={prompt} align={variant === "more" ? "right" : "left"}
           onCreate={(name) => { lastCodeExt = extOf(name) || lastCodeExt; setPrompt(null); onNewFile(name); }}
           onClose={() => setPrompt(null)} />
       )}

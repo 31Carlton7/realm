@@ -1354,7 +1354,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       ".sp-opt .pv .ui",
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
       ".library-items .pv .play", ".library-items .pv .dur",
-      ".libpage .search-glass", ".libpage .search-action",
+      ":is(.libpage, .docs-lib) .search-glass", ":is(.libpage, .docs-lib) .search-action",
       ".sf-search-field", ".sf-search-action",
       // The glass bar over a device's picture while its touch and keyboard connect (approved mockup 33).
       ".sim-hint-live",
@@ -1444,6 +1444,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const relativeSizes = new Map([
       [".md-cite", "0.6em"],
       [".md a[data-footnote-ref]", "0.6em"],
+      // The approved docs-library mockup leaves Filter and Sort on the browser's own button size.
+      [".docs-lib .search-action", "13.3333px"],
     ]);
     const violations = RULES.flatMap(({ body, selectors }) =>
       [...body.matchAll(/(?:^|;)\s*(font-size|font)\s*:\s*([^;]+)/g)].flatMap(([, property, value]) => {
@@ -2105,11 +2107,7 @@ describe("Plan 9 W2 — BUI transcript primitives", () => {
       .filter((sel) => !/^\.palette > /.test(sel))
       /* Nor is a rule already under the painter: there `corner-shape` is how a BLUR the worklet cannot
          paint (the prompter's over a picture) takes the painted curve. */
-      .filter((sel) => !sel.startsWith(":root[data-squircle]"))
-      /* Nor is a card's preview, which takes the card's corner less its inset and clips a picture —
-         a fill painted behind an image would be under it, so Chromium's own curve draws the clip. Nor
-         are the controls in a file card's corners, cut from their ground's corner the same way. */
-      .filter((sel) => ![".docs-card-preview", ".docs-card-preview[data-shows=\"picture\"]::after", ".docs-card-cell > .docs-home-attach"].includes(sel));
+      .filter((sel) => !sel.startsWith(":root[data-squircle]"));
     expect(declared.filter((sel) => !painted.has(sel)).sort(),
       "these wear the signature curve but are never painted — they will render as round rects").toEqual([]);
   });
@@ -3735,8 +3733,8 @@ describe("light mode", () => {
     [".library-tile-caption", "on the file's own picture"],
     [":is(.library-sidebar, .library-items, .library-search-menu)", "approved paper, ink on previews, and media overlays"],
     [':root[data-mode="dark"]:is(:not([data-theme]), [data-theme="realm"]) :is(.library-sidebar, .library-items, .library-search-menu)', "Library’s approved dark control edge"],
-    [".libpage .search-glass", "the search field’s glass highlight"],
-    [".libpage .search-action", "the search button’s glass highlight"],
+    [":is(.libpage, .docs-lib) .search-glass", "the search field’s glass highlight"],
+    [":is(.libpage, .docs-lib) .search-action", "the search button’s glass highlight"],
     [".sf-skillspage", "the profile Skills search’s glass highlight (mockup 03)"],
     [".sf-search-field", "the search field’s glass highlight"],
     [".sf-search-action", "the search button’s glass highlight"],
@@ -5407,7 +5405,7 @@ describe("the focus ring on a painted control", () => {
      outline is a square around a squircle — measured live (visual-review-live.mjs), a blue rectangle
      around the composer's model chip. */
   it("is drawn by the painter on the control's own curve, not as a square outline", () => {
-    const rule = bodiesFor(":root[data-squircle] :is(.btn, .ghost-chip, .palette-opt, .docs-home-open):focus-visible").join(" ");
+    const rule = bodiesFor(":root[data-squircle] :is(.btn, .ghost-chip, .palette-opt):focus-visible").join(" ");
     expect(rule).toContain("outline: none");
     expect(rule).toContain("--sq-ring: var(--accent)");
     expect(rule).toContain("--sq-ring-w: var(--focus-width)");
@@ -5416,7 +5414,7 @@ describe("the focus ring on a painted control", () => {
     // Every control the worklet paints is covered — the list must not drift from the paint rule's. A
     // document tab is the one exception: the tab itself never takes focus, its label and close do.
     const painted = RULES.find((r) => r.body.includes("background: paint(rl-squircle)") && r.selectors.includes(":root[data-squircle] .ghost-chip"))!;
-    for (const sel of painted.selectors) expect(sel.replace(":root[data-squircle] ", ""), sel).toMatch(/^\.(btn|ghost-chip|palette-opt|docs-home-open|documents-tab)$/);
+    for (const sel of painted.selectors) expect(sel.replace(":root[data-squircle] ", ""), sel).toMatch(/^\.(btn|ghost-chip|palette-opt|documents-tab)$/);
     expect(bodiesFor(":root[data-squircle] .btn.primary:focus-visible").join(" ")).toContain("--on-accent");
   });
 });
@@ -5450,10 +5448,10 @@ describe("the radius ladder", () => {
     expect(corners.filter((c) => !rung.test(c) && !other.includes(c))).toEqual([]);
   });
 
-  it("paints the document tabs and the home's rows on the control rung, with every fill on the painter", () => {
+  it("paints the document tabs on the control rung, with every fill on the painter", () => {
     // THE MUTANTS: either one dropped from the painted list, its fallback corner back on --r-ctl, or a
     // state written to `background`, which the painter never reads.
-    for (const sel of [".documents-tab", ".docs-home-open"]) {
+    for (const sel of [".documents-tab"]) {
       expect(RULES.some((r) => r.selectors.includes(`:root[data-squircle] ${sel}`) && r.body.includes("background: paint(rl-squircle)")
         && r.body.includes("--sq-radius-top: var(--r-sm)")), sel).toBe(true);
       const own = bodiesFor(sel).join(" ");
@@ -5462,14 +5460,12 @@ describe("the radius ladder", () => {
       expect(own, sel).toContain("--sq-fill var(--dur-hover)");
     }
     expect(bodiesFor(".documents-tab").join(" ")).toContain("--btn-h: 30px");
-    expect(bodiesFor(".docs-home-open").join(" ")).toContain("--btn-h: 32px");
-    for (const sel of [".documents-tab:hover", ".documents-tab[data-active]", ".docs-home-open:hover",
-      ".docs-home-open:is([data-pressed], :active:focus-visible)"]) {
+    for (const sel of [".documents-tab:hover", ".documents-tab[data-active]"]) {
       const body = bodiesFor(sel).join(" ");
       expect(body, sel).toMatch(/--fill: var\(--fill-[23]\)/);
       expect(body, sel).not.toMatch(/background/);
     }
-    expect(bodiesFor(":root[data-squircle] :is(.btn, .ghost-chip, .palette-opt, .docs-home-open):focus-visible").join(" "))
+    expect(bodiesFor(":root[data-squircle] :is(.btn, .ghost-chip, .palette-opt):focus-visible").join(" "))
       .toContain("--sq-ring: var(--accent)");
   });
 
@@ -5505,7 +5501,7 @@ describe("segmented controls", () => {
   it("lets a track grow with its labels' text size", () => {
     // Segment labels scale with the UI text size (theme/text-scale.ts); a track fixed at its default
     // height kept its 26px at an 18px UI size while its labels grew to 26.6px, and they hung out of it.
-    for (const sel of [...TRACKS, ".page .seg", ".docs-home-view.seg"])
+    for (const sel of [...TRACKS, ".page .seg"])
       expect(bodiesFor(sel).join(" "), sel).not.toMatch(/(^|[ ;])(max-)?height:/);
     // A fieldset's min-height stops at the fieldset, so the segment holds the floor for an icon-only one.
     expect(bodiesFor(".seg-opt").join(" ")).toContain("min-height: calc(var(--seg-h) - 2 * var(--seg-pad));");
@@ -5544,7 +5540,6 @@ describe("file cards", () => {
   const CARD_R = "var(--r-squircle-card)";
   /** Each file card, the well inside it and its padding, and the control in the corner with its gap. */
   const CARDS = [
-    { card: ".docs-card", well: ".docs-card-preview", corner: ".docs-card-cell > .docs-home-attach" },
     { card: ".library-tile" },
     { card: ".saved-turn-open" },
   ];
@@ -5578,15 +5573,7 @@ describe("file cards", () => {
   it("keeps nested file card corners concentric", () => {
     const radius = (token: string) => Number(new RegExp(`--r-${token}: (\\d+)px;`).exec(tokensCss)![1]);
     const inset = (box: string, token: string) => Number(new RegExp(`--${token}: (\\d+)px;`).exec(box)![1]);
-    const preview = bodiesFor(".docs-card-preview").join(" ");
-    const attach = bodiesFor(".docs-card-cell > .docs-home-attach").join(" ");
-    expect(preview).toContain("border-radius: var(--r-md); corner-shape: var(--corner-md)");
-    expect(attach).toContain("border-radius: var(--r-sm); corner-shape: var(--corner-sm)");
     expect(radius("lg") - inset(tokensCss, "doc-card-inset")).toBe(radius("md"));
-    expect(radius("md") - inset(attach, "attach-gap")).toBe(radius("sm"));
-    expect(attach).toContain("top: calc(var(--doc-card-inset) + var(--attach-gap)); right: calc(var(--doc-card-inset) + var(--attach-gap));");
-    expect(bodiesFor(".docs-card-cell:has(> .docs-card:hover:not([data-pressed], :active:focus-visible)) > .docs-home-attach").join(" "))
-      .toContain("translate: 0 -1px");
 
     const libraryThumb = bodiesFor(".library-items .gi .th").join(" ");
     const more = bodiesFor(".library-items .gi .glass-more").join(" ");
@@ -5596,8 +5583,8 @@ describe("file cards", () => {
   });
 
   it("lets no state of a card redraw its corner or drop the painted fill", () => {
-    for (const { card, well, corner } of CARDS) {
-      const parts = [card, well, corner].filter(Boolean) as string[];
+    for (const { card } of CARDS) {
+      const parts = [card];
       const states = RULES.filter((r) => partsOf(r).map((s) => s.replace(/^:root\[data-squircle\] /, "")).some((s) => parts.some((p) => s !== p
         && s.includes(p.split(" ").at(-1)!) && /:(hover|focus|active|has)|\[data-|\[aria-/.test(s))));
       // Only a layer laid over the box may name the corner, and then as the box's own.
@@ -5605,11 +5592,6 @@ describe("file cards", () => {
         expect(decl(r.body, "border-radius") ?? "inherit", partsOf(r).join(", ")).toBe("inherit");
         expect(decl(r.body, "corner-shape") ?? "inherit", partsOf(r).join(", ")).toBe("inherit");
       }
-    }
-    // A state that sets the card's background replaces the painted fill unless its painted twin sets it
-    // back: the pressed card was a plain rounded rect, its base rule later than the painter's at equal weight.
-    for (const r of RULES.filter((x) => partsOf(x).some((s) => /^\.docs-card:/.test(s)) && decl(x.body, "background"))) {
-      for (const s of partsOf(r).filter((x) => /^\.docs-card:/.test(x))) expect(bodiesFor(`:root[data-squircle] ${s}`).join(" "), s).toContain("paint(rl-squircle)");
     }
   });
 });
@@ -5884,28 +5866,6 @@ describe("ink over a picture behind the chat", () => {
       expect(sel).toContain("[data-footnote-ref]");
       expect(sel).toContain("[data-footnote-backref]");
     }
-  });
-});
-
-describe("the Documents home (the owner, 11-17)", () => {
-  it("draws a file's mark alone, with no tile and no shadow behind it", () => {
-    // THE MUTANTS: the tile's fill, its object shadow or its corner put back on the row's glyph.
-    const glyphs = RULES.filter((r) => r.selectors.some((sel) => sel.startsWith(".docs-home-glyph")));
-    expect(glyphs.length).toBeGreaterThan(0);
-    for (const rule of glyphs) {
-      expect(rule.body, rule.selectors.join(", ")).not.toMatch(/background|box-shadow|border-radius|corner-shape/);
-    }
-  });
-
-  it("thins the search field and New with the pane, in every state", () => {
-    // THE MUTANTS: either control back on its solid fill, painted or not, or New going solid under
-    // the pointer or the press.
-    const thinned = (token: string) => `color-mix(in srgb, var(${token}) var(--prompter-alpha), transparent)`;
-    expect(bodiesFor(".docs-home-search > .search-field").join(" ")).toContain(`background: ${thinned("--fill-2")}`);
-    expect(bodiesFor(":root[data-squircle] .docs-home-search > .search-field").join(" ")).toContain(`--sq-fill: ${thinned("--fill-2")}`);
-    expect(bodiesFor(".docs-home-new").join(" ")).toContain(`--fill: ${thinned("--prompter-ground")}`);
-    expect(bodiesFor(".docs-home-new:hover:not(:disabled)").join(" ")).toContain(`--fill: ${thinned("--fill-2")}`);
-    expect(bodiesFor(".docs-home-new:is([data-pressed], :active:focus-visible):not(:disabled)").join(" ")).toContain(`--fill: ${thinned("--fill-3")}`);
   });
 });
 

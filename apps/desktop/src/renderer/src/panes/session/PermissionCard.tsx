@@ -14,7 +14,7 @@ import { askerIcon, askerLine } from "./QuestionCard";
  *  selected row is an --rl-active pill, and the footer carries the navigation hints on the left and
  *  the accent Submit pill on the right. Order is deliberate — Allow is first, so it is what the
  *  default selection and a bare Enter mean. */
-export type Option = {
+type Option = {
   decision: PermissionDecision; label: string; kbd: string;
   /** Turn on agent sign-ins in Settings' own IPC first, then answer `decision`. */
   turnsOnSignins?: true;
