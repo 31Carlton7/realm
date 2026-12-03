@@ -464,7 +464,7 @@ private struct QueuedPicture: View {
         .pictureTile(radius: Radius.well)
         // Made at the size the sent message's tile draws it: the same path is that tile's once it goes.
         .task(id: model.isConnected) {
-            if file.isImage { await model.loadThumbnail(file.path, in: sessionId, side: SentPicture.side * displayScale) }
+            if file.isImage { await model.loadThumbnail(file.path, in: sessionId, side: SentPicture.side * SentPicture.aspect * displayScale) }
         }
     }
 }
