@@ -3,7 +3,7 @@
  *
  * A fresh install opens on first run and records its version without showing the sheet. Seeding an
  * older version into userData then stands in for an update: the next launch opens the sheet by
- * itself, Done writes the running version down, and a launch after that stays quiet. The rail's
+ * itself, Continue writes the running version down, and a launch after that stays quiet. The rail's
  * button, above the profile, opens the sheet again. Captured in dark and light, sheet and button.
  *
  * Ports: env-overridable. Touches only a scratch dir; kills only the processes it started. Sends no
@@ -108,7 +108,7 @@ async function launch() {
   await c.ready;
   await c.send("Runtime.enable");
   await c.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await c.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 860, deviceScaleFactor: 2, mobile: false });
+  await c.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 901, deviceScaleFactor: 2, mobile: false });
   // A window that is not key greys its accent; this one is a test's, behind the person's own.
   await evalIn(c, `(() => { const root = document.documentElement; root.removeAttribute('data-window-inactive');
     new MutationObserver(() => root.hasAttribute('data-window-inactive') && root.removeAttribute('data-window-inactive'))
@@ -144,7 +144,7 @@ async function captureSheet(c, face) {
   await until(() => sheetUp(c), 5000, "sheet");
   await sleep(700); // the sheet's entrance
   await shoot(c, `sheet-${face}-window`);
-  await shoot(c, `sheet-${face}`, await boxOf(c, ".sheet", 24));
+  await shoot(c, `sheet-${face}`, await boxOf(c, ".wn", 24));
 }
 
 async function main() {
@@ -175,17 +175,17 @@ async function main() {
   await until(() => sheetUp(c), 10000, "sheet after update").catch(() => {});
   check("an update opens the sheet by itself", await sheetUp(c));
   const facts = await evalIn(c, `(() => { const d = document.querySelector('[role=dialog]');
-    return { version: d.querySelector('.whats-new-version')?.textContent, items: [...d.querySelectorAll('li')].map((li) => li.textContent),
-      href: d.querySelector('a.btn')?.getAttribute('href'), img: d.querySelector('img.whats-new-icon')?.naturalWidth ?? 0 }; })()`);
-  check("it names the running version", facts.version === `Realm ${version}`, facts.version);
+    return { version: d.querySelector('.wn-meta')?.textContent, items: [...d.querySelectorAll('li')].map((li) => li.textContent),
+      href: d.querySelector('.wn-footer a')?.getAttribute('href'), img: d.querySelector('img.wn-mark')?.naturalWidth ?? 0 }; })()`);
+  check("it names the running version", facts.version?.startsWith(`Realm ${version}`), facts.version);
   check("it lists this version's notes", facts.items.length > 0, facts.items);
   check("it links the changelog", facts.href === "https://realm.computer/changelog", facts.href);
   check("its image loaded", facts.img > 0, facts.img);
   await captureSheet(c, "dark");
-  await evalIn(c, `[...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent === 'Done').click(); true`);
+  await evalIn(c, `[...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent === 'Continue').click(); true`);
   await until(async () => !(await sheetUp(c)), 5000, "closed");
   await until(() => seen() === version, 5000, "seen written").catch(() => {});
-  check("Done records the running version", seen() === version, seen());
+  check("Continue records the running version", seen() === version, seen());
 
   // 3. The rail's button, above the profile, opens it again — dark, then light.
   const order = await evalIn(c, `[...document.querySelectorAll('.rail-foot > *')].map((e) => e.getAttribute('aria-label'))`);

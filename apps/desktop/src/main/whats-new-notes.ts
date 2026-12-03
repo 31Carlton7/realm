@@ -10,13 +10,26 @@
  *    sentence alone — it is the summary, and the rest is a click away on the changelog;
  *  - a "- " list item is listed whole, since its bold lead is a name rather than a sentence.
  * A "### " heading starts a group. A paragraph with no bold lead is listed whole.
+ *
+ * A release can also name its tour video and its header picture, each on a line of its own that no
+ * reader of the changelog sees: `<!-- tour: https://… -->` and `<!-- image: https://… -->`. Both are
+ * optional; an entry without them reads as it always did.
  */
 
 /** A run of text, bold or code or neither — the only two spans the changelog uses. */
 export type NoteSpan = { text: string; strong?: true; code?: true };
 export type NoteGroup = { title: string | null; items: NoteSpan[][] };
-export type ReleaseNotes = { version: string; date: string | null; groups: NoteGroup[] };
+export type ReleaseNotes = {
+  version: string;
+  date: string | null;
+  groups: NoteGroup[];
+  /** Where the release's tour video plays, when it has one. */
+  tour?: string;
+  /** The release's own header picture, when it ships one. */
+  image?: string;
+};
 
+const META = /^<!--\s*(tour|image):\s*(\S+)\s*-->$/;
 const HEAD = /^##\s+v?(\S+?)(?:\s+[—–-]\s+(\d{4}-\d{2}-\d{2}))?\s*$/;
 
 /** The notes for `version` ("2.1.1" or "v2.1.1"), or null when the changelog has no section for it. */
@@ -36,7 +49,10 @@ export function releaseNotes(markdown: string, version: string): ReleaseNotes | 
     if (block.length > 0) group.items.push(...itemsOf(block));
     block = [];
   };
+  const meta: { tour?: string; image?: string } = {};
   for (const line of body) {
+    const m = META.exec(line.trim());
+    if (m) { meta[m[1] as "tour" | "image"] = m[2]!; continue; }
     const h = /^###\s+(.+?)\s*$/.exec(line);
     if (h) {
       flush();
@@ -47,7 +63,7 @@ export function releaseNotes(markdown: string, version: string): ReleaseNotes | 
   }
   flush();
   if (group.items.length > 0) groups.push(group);
-  return { version: want, date, groups };
+  return { version: want, date, groups, ...meta };
 }
 
 /** One block of lines — a paragraph, or a run of list items — as the items it lists. */

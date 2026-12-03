@@ -81,3 +81,16 @@ describe("release notes from CHANGELOG.md", () => {
     expect(notes.groups.every((g) => g.items.length > 0)).toBe(true);
   });
 });
+
+describe("a release's tour and picture", () => {
+  const md = "## v3.0.0 — 2026-12-04\n\n<!-- tour: https://realm.computer/tour.mp4 -->\n<!-- image: https://realm.computer/art.png -->\n\nRealm 3.0.\n\n- **A thing.** Done.\n";
+  it("reads both from their comment lines and keeps them out of the list", () => {
+    const notes = releaseNotes(md, "3.0.0")!;
+    expect(notes.tour).toBe("https://realm.computer/tour.mp4");
+    expect(notes.image).toBe("https://realm.computer/art.png");
+    expect(notes.groups.flatMap((g) => g.items)).toHaveLength(2);
+  });
+  it("leaves them off an entry that names neither", () => {
+    expect(releaseNotes("## v1.0.0 — 2026-01-01\n\nHi.\n", "1.0.0")).toEqual({ version: "1.0.0", date: "2026-01-01", groups: [{ title: null, items: [[{ text: "Hi." }]] }] });
+  });
+});
