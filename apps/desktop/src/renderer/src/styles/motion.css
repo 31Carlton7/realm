@@ -87,6 +87,7 @@
   animation: rl-fade-in var(--dur-pop) var(--ease-fade) var(--wait-show) both;
 }
 .spinner[data-size="10"] { --orbit-size: 10px; }
+.spinner[data-size="14"] { --orbit-size: 14px; }
 .spinner[data-size="12"] { --orbit-size: 12px; }
 .spinner[data-size="24"] { --orbit-size: 24px; --orbit-cell-radius: 2px; }
 

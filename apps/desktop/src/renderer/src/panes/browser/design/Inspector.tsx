@@ -22,7 +22,7 @@ function Running({ runs, sessionId, element }: { runs: RunningEdit[]; sessionId:
   return <div className="dm-running" role="status">
     <div className="dm-running-h">Currently running<span className="dm-running-c">{runs.length}</span></div>
     {ordered.map((run) => <div key={run.sessionId} className="dm-ra" data-on={run.sessionId === sessionId || undefined}>
-      <SubagentModelMark kind={run.kind} size={14} />
+      <SubagentModelMark kind={run.kind} size={16} />
       <div className="dm-ra-b"><div className="dm-ra-n">{run.model}</div>{(() => {
         const own = run.sessionId === sessionId && element ? elementName(element.selector).name : null;
         const detail = [own, run.file].filter(Boolean).join(" · ");

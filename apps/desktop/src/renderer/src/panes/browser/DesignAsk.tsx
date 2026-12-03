@@ -72,7 +72,7 @@ export function DesignAsk({ browserId, sessionId, element, run, onAsked, onStop,
       onSubmit={(event) => { event.preventDefault(); if (!applying && prompt.trim()) void act(ask); }}>
       {applying ? <>
         <div className="dm-working">
-          <Spinner size={12} />Editing {run.file ?? "the source"}
+          <Spinner size={14} />Editing {run.file ?? "the source"}
           <span className="dm-working-m">{formatDuration(run.elapsedMs)}</span>
           <span className="dm-model"><SubagentModelMark kind={run.kind} size={14} />{run.model}</span>
           <button type="button" className="dm-send dm-stop" aria-label="Stop the design edit" onClick={onStop}><span className="dm-stopmark" /></button>
