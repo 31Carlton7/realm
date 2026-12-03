@@ -1,10 +1,10 @@
 import { Icon } from "@realm/ui";
 import { Fragment, useContext, useLayoutEffect, useRef, useState, type DragEvent } from "react";
-import { chordsForCommand, displayKeyChord, type Item } from "@realm/contracts";
-import { useApp, useAppStore } from "../state/store";
+import type { Item } from "@realm/contracts";
+import { useApp } from "../state/store";
 import { REALM_ITEM_TYPE } from "./drag-types";
 import { Menu } from "./Menu";
-import { SIDE_TOOLS, openSideTool, sideToolChord, sideToolReady } from "./side-tools";
+import { useNewTabItems } from "./new-tab-items";
 import { DELETES_ON_CLOSE, PAGE_KINDS, closeTab } from "./pane-close";
 import { ItemIcon } from "./PageIcon";
 import { terminalTitle, useTerminalPrograms } from "./ProgramMark";
@@ -73,23 +73,11 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
   const deleteItem = useApp((s) => s.deleteItem);
   const moveTab = useApp((s) => s.moveTab);
   const confirmDelete = useApp((s) => s.confirmDelete);
-  const newTab = useApp((s) => s.newTab);
-  const keybindings = useApp((s) => s.keybindings);
-  const store = useAppStore();
-  /* The session a new tab is for, whose tools the "+" opens: the one the keyboard is working for, else
-     the first on screen (`peekOwner`). With no session on screen there are no tools, only a new tab. */
-  const served = useApp((s) => {
-    const owner = s.peekOwner();
-    const it = owner ? s.items.find((i) => i.id === owner) : undefined;
-    return it?.kind === "session" ? it.refId : null;
-  });
   const activeAgents = tabs.find((t) => t.id === activeId && t.kind === "agents");
-  const openAgentsTab = useApp((s) => s.openAgentsTab);
+  const { served, items: newTabItems } = useNewTabItems(activeAgents?.refId);
   const items = useApp((s) => s.items);
   const ownerTitle = (id: string) => items.find((i) => i.id === id)?.title ?? "";
   const cue = useContext(OwnerCueContext);
-  /* Which of its tools can open now, as one string so the selector hands back something stable. */
-  const ready = useApp((s) => (served ? SIDE_TOOLS.filter((t) => sideToolReady(s, served, t.tool)).map((t) => t.tool).join(" ") : ""));
   const peekId = useApp((s) => s.peek?.item.id ?? null);
   const run = useApp((s) => s.run);
   const programOf = useTerminalPrograms(tabs.some((t) => t.kind === "terminal"));
@@ -115,12 +103,6 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
   }, [activeId]);
   const ids = tabs.map((t) => t.id);
   const carriesItem = (e: DragEvent) => Array.from(e.dataTransfer.types).includes(REALM_ITEM_TYPE);
-  /* From the keymap the handler reads, as the palette's hints are: a user who rebinds the chord sees
-     their own, and an unbound command shows none rather than one Realm has no basis for. */
-  const chord = (command: string) => {
-    const c = chordsForCommand(keybindings, command)[0];
-    return c ? displayKeyChord(c) : undefined;
-  };
   return (
     <div className="pane-strip">
       <ScrollFadesX scroller={strip} />
@@ -207,21 +189,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
         {activeAgents ? <Icon name="add" size={16} /> : <ShellGlyph name="add" size={16} />}
       </button>
       {adding && (
-        <Menu anchorRef={addBtn} label="New tab" onClose={() => setAdding(false)} items={[
-          { label: "New tab", icon: <Icon name="add" size={14} />, kbd: chord("pane.newTab"), onSelect: () => run(() => newTab()) },
-          /* The glyph pane focus wears in the bar and in every pane's menu, because this is that action. */
-          { label: "New tab in full view", icon: <Icon name="focusPane" size={14} />, kbd: chord("pane.newTabFullView"),
-            onSelect: () => run(() => newTab(null, { full: true })) },
-          ...(activeAgents ? [{ label: "Build with…", icon: <Icon name="team" size={14} />,
-            onSelect: () => run(() => openAgentsTab(activeAgents.refId, { compose: true })) }] : []),
-          ...(served ? [
-            { kind: "separator" as const },
-            ...SIDE_TOOLS.filter((t) => ready.split(" ").includes(t.tool)).map((t) => ({
-              label: t.label, icon: <Icon name={t.icon} size={14} />, kbd: sideToolChord(keybindings, t.tool), title: t.hint,
-              onSelect: () => run(() => openSideTool(store.getState(), served, t.tool)),
-            })),
-          ] : []),
-        ]} />
+        <Menu anchorRef={addBtn} label="New tab" onClose={() => setAdding(false)} items={newTabItems} />
       )}
     </div>
   );
