@@ -25,7 +25,7 @@ const FOCUSABLE = 'input, select, textarea, button:not([disabled]), [href], [tab
  *  viewport coordinates `centerOverComplement` returns below were measured against the wrong
  *  origin. The z-index ladder in the stylesheet already says a sheet floats over a page; only the
  *  DOM position made that a lie. */
-export function Sheet({ title, onClose, children, footer, width = 420, tone, titleAside, bare }: {
+export function Sheet({ title, onClose, children, footer, width = 420, tone, titleAside, bare, panelClass }: {
   title: string; onClose: () => void; children: ReactNode;
   /** `confirm` sets the sheet's title on the title-s step: the confirmation pattern (ConfirmSheet). */
   tone?: "confirm";
@@ -37,6 +37,9 @@ export function Sheet({ title, onClose, children, footer, width = 420, tone, tit
   width?: number;
   /** The Connections mockup's sheet: one padded panel with its title and close inside it, no body of its own. */
   bare?: boolean;
+  /** A sheet that draws everything inside its panel itself (What's new): no head, body or foot, and
+   *  the caller's class on the panel instead of `.sheet`, and `<class>-backdrop` on its scrim. */
+  panelClass?: string;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   /* The body scrolls between the head and the foot, and dissolves at an end once there is more of it
@@ -51,7 +54,7 @@ export function Sheet({ title, onClose, children, footer, width = 420, tone, tit
   useEffect(() => {
     const el = panel.current; if (!el) return;
     const prev = document.activeElement as HTMLElement | null;
-    ((el.querySelector(".sheet-body, .cx-panel-body") ?? el).querySelector<HTMLElement>(FOCUSABLE) ?? el).focus();
+    (panelClass ? el : (el.querySelector(".sheet-body, .cx-panel-body") ?? el).querySelector<HTMLElement>(FOCUSABLE) ?? el).focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         /* A popup that a control in the panel has open — the icon picker, portalled out of it —
@@ -77,11 +80,11 @@ export function Sheet({ title, onClose, children, footer, width = 420, tone, tit
       const now = document.activeElement;
       if (!now || now === document.body || el.contains(now)) prev?.focus?.();
     };
-  }, [onClose]);
+  }, [onClose, panelClass]);
   return createPortal(
-    <div className="sheet-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={panel} role="dialog" aria-modal="true" aria-label={title} className={bare ? "sheet cx-panel" : "sheet"} data-tone={tone} style={style} tabIndex={-1}>
-        {bare ? (
+    <div className={"sheet-backdrop" + (panelClass ? ` ${panelClass}-backdrop` : "")} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={panel} role="dialog" aria-modal="true" aria-label={title} className={panelClass ?? (bare ? "sheet cx-panel" : "sheet")} data-tone={tone} style={style} tabIndex={-1}>
+        {panelClass ? children : bare ? (
           <>
             <div className="sh"><h2>{title}</h2><button type="button" className="cx-btn icon sm ghost" aria-label="Close" title="Close (Esc)" onClick={onClose}><Icon name="close" size={16} /></button></div>
             <div className="cx-panel-body" ref={body}>{children}</div>

@@ -474,6 +474,26 @@ describe("BrowserPane", () => {
       expect(sent.at(-1)).toEqual({ show: false, shown: true });
     });
 
+    it("an empty space's Overview over another space's pane reports the pane hidden, and coming back shows it again", async () => {
+      // The window switches to a space with no sessions: its Overview fills the window over this pane,
+      // which belongs to s1. Nothing swaps the layout, so only the shown flag can tell main's idle clock.
+      const sent: { show: boolean; shown: boolean | undefined }[] = [];
+      const f = fakeBridges({ url: "https://example.com" });
+      f.bridges.host.setBounds = (_id, _rect, _dpr, show, shown) => { sent.push({ show, shown }); };
+      const { store } = mountWithStore(f);
+      await settle();
+      expect(sent.at(-1)).toEqual({ show: true, shown: true });
+      await act(async () => { store.setState({ pageOverlay: { kind: "space-page", refId: "s2", spaceId: "s2" } }); await settle(); });
+      expect(sent.at(-1)).toEqual({ show: false, shown: false });
+      await act(async () => { store.setState({ pageOverlay: { kind: "space-page", refId: "s1", spaceId: "s1" } }); await settle(); });
+      // Its own space's Overview is a page over the pane, like Settings: still the pane showing.
+      expect(sent.at(-1)).toEqual({ show: false, shown: true });
+      await act(async () => { store.setState({ pageOverlay: { kind: "space-page", refId: "s2", spaceId: "s2" } }); await settle(); });
+      expect(sent.at(-1)).toEqual({ show: false, shown: false });
+      await act(async () => { store.setState({ pageOverlay: null }); await settle(); });
+      expect(sent.at(-1)).toEqual({ show: true, shown: true });
+    });
+
     it("shows it again when the page closes", async () => {
       const shows: boolean[] = [];
       const f = fakeBridges({ url: "https://example.com" });
