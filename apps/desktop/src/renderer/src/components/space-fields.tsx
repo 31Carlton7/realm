@@ -2,7 +2,7 @@ import { SPACE_COLORS } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { tildePath } from "../panes/documents/home-model";
-import { useApp } from "../state/store";
+import { folderName, useApp } from "../state/store";
 import { IconPicker } from "./IconPicker";
 import { useSpaceTint } from "./sidebar/use-sidebar-model";
 import { useFileDrop } from "./use-file-drop";
@@ -19,10 +19,9 @@ export const DEFAULT_SPACE_ICON = "folder";
 /**
  * A space's name, with how it will look beside it.
  *
- * The icon is a tile left of the field — the glyph, in the colour, that the sidebar will draw — and
- * the tile is also the control: a click opens the picker (symbols, emoji, generated, uploaded), and
- * an image dropped on it becomes the icon. The swatches sit under both, so the identity reads as one
- * thing and changes as it is chosen. The host focuses `nameRef`: the name is the one field anybody
+ * The icon is a tile left of the field, flush with it at 44 — the glyph, in the colour, that the
+ * sidebar will draw — and the tile is also the control: a click opens the picker (symbols, emoji,
+ * generated, uploaded, and the colours), and an image dropped on it becomes the icon. The host focuses `nameRef`: the name is the one field anybody
  * has to type, and a sheet focuses its first control, which is the tile.
  */
 export function SpaceIdentityField({ name, onName, placeholder, icon, onIcon, color, onColor, profileId, nameRef, className }: {
@@ -37,13 +36,12 @@ export function SpaceIdentityField({ name, onName, placeholder, icon, onIcon, co
   const id = useId();
   return (
     <div className={className ? `space-identity ${className}` : "space-identity"}>
-      <label className="space-identity-label" htmlFor={id}>Name</label>
       <div className="space-identity-row">
-        <IconPicker variant="tile" tint={tint} icon={icon} profileId={profileId} onPick={onIcon} />
+        <IconPicker variant="tile" tint={tint} icon={icon} profileId={profileId} onPick={onIcon}
+          footer={<SpaceColorSwatches color={color} onColor={onColor} />} />
         <input id={id} ref={nameRef} className="space-name" aria-label="Space name" value={name} placeholder={placeholder}
           spellCheck={false} autoComplete="off" onChange={(e) => onName(e.target.value)} />
       </div>
-      <SpaceColorSwatches color={color} onColor={onColor} />
     </div>
   );
 }
@@ -104,27 +102,28 @@ export function SpaceFolderField({ folder, onFolder, profileId, name, className 
   const made = useMadeFolder(profileId, folder ? "" : name);
   return (
     <div className={className ? `space-folder ${className}` : "space-folder"} data-dropping={drop.dropping || undefined} {...drop.handlers}>
-      <span className="space-folder-label">Folder <span className="space-optional">optional</span></span>
       <div className="space-folder-control" data-chosen={folder !== null || undefined}>
         {folder ? (
           <>
-            <Icon name="folder" size={14} />
-            <span className="space-folder-path" title={folder}>{folder}</span>
+            <Icon name="folder" size={16} />
+            <span className="space-folder-chosen" title={folder}>
+              <span className="space-folder-name">{folderName(folder)}</span>
+              <span className="space-folder-path">{tildePath(folder)}</span>
+            </span>
             <button type="button" className="icon-btn" aria-label="Remove folder" title="Remove folder" onClick={() => onFolder(null)}>
               <Icon name="close" size={12} />
             </button>
           </>
         ) : (
           <>
-            <button type="button" className="btn" onClick={choose}>Choose folder…</button>
-            <span className="space-folder-note">{drop.dropping ? "Drop to use this folder" : "or drop a repo here"}</span>
+            <span className="space-folder-note">{drop.dropping ? "Drop to use this folder" : "Drop a folder or choose one"}</span>
+            <button type="button" className="btn space-folder-choose" onClick={choose}>Choose…</button>
           </>
         )}
       </div>
       {!folder && made && (
         // The path is the data and gets the line; the sentence around it is the same on every first
-        // run, so it is the tooltip and the accessible name. Beside "Without one, sessions run in" the
-        // path got 115px and read "…e/personal/home".
+        // run, so it is the tooltip and the accessible name.
         <p className="space-folder-default" title={`Without one, sessions run in ${made}`}>
           <Icon name="folder" size={12} />
           <span className="visually-hidden">Without one, sessions run in </span>
