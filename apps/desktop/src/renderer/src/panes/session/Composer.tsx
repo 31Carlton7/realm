@@ -189,6 +189,32 @@ function AttachmentRow({ kind, attachments, onRemove, lifted }: {
   const [expanded, setExpanded] = useState(false);
   const [shown, setShown] = useState(attachments.length);
   const hidden = Math.max(0, attachments.length - shown);
+  /** The row's height and the chips already showing when "+N" or "Show less" was pressed, so the
+   *  toggle can grow or fold the room in place (the insert primitive) instead of jumping. */
+  const toggled = useRef<{ height: number; shown: number } | null>(null);
+
+  const toggle = () => {
+    const list = row.current;
+    if (list) toggled.current = { height: list.offsetHeight, shown };
+    setExpanded(!expanded);
+  };
+
+  useLayoutEffect(() => {
+    const list = row.current;
+    const from = toggled.current;
+    toggled.current = null;
+    if (!list || !from || typeof list.animate !== "function") return;
+    const tokens = getComputedStyle(document.documentElement);
+    const ms = (name: string) => parseFloat(tokens.getPropertyValue(name)) || 0;
+    const easing = tokens.getPropertyValue("--ease-out").trim();
+    const travel = parseFloat(tokens.getPropertyValue("--travel") || "1");
+    list.animate([{ height: `${from.height}px` }, { height: `${list.offsetHeight}px` }],
+      { duration: expanded ? ms("--dur-enter") : ms("--dur-exit") + 60, easing });
+    if (!expanded) return;
+    [...list.querySelectorAll<HTMLElement>(".composer-attach-item")].slice(from.shown).forEach((chip, i) =>
+      chip.animate([{ opacity: 0, transform: `translateY(${-6 * travel}px)` }, { opacity: 1, transform: "none" }],
+        { duration: ms("--dur-enter"), delay: ms("--stagger") * (1 + Math.min(i, 6) * 0.5), easing, fill: "backwards" }));
+  }, [expanded]);
 
   useLayoutEffect(() => {
     const list = row.current;
@@ -227,15 +253,15 @@ function AttachmentRow({ kind, attachments, onRemove, lifted }: {
           <li key={a.path} className="composer-attach-item" data-overflow={lifted && !expanded && index >= shown || undefined}>
             <AttachmentTile path={a.path} mime={a.mime} name={a.name} disposition={attachmentDisposition(kind, a.mime)}
               detail={`${isDirectoryMime(a.mime) ? "Folder" : formatAttachmentSize(a.size)} · ${attachmentNote(kind, a.mime)}`}
-              onRemove={() => onRemove(a.path)} siblings={attachments} layout={lifted ? "chip" : "card"} size={isDirectoryMime(a.mime) ? undefined : a.size} />
+              onRemove={() => onRemove(a.path)} siblings={attachments} layout={lifted ? "chip" : "card"} size={isDirectoryMime(a.mime) ? undefined : a.size} progress={a.progress} />
           </li>
         ))}
         {lifted && (
           <li ref={disclosure} className="attachment-disclosure" data-overflow={hidden === 0 || undefined}>
             <button type="button" className="attachment-chip attachment-chip-more" aria-expanded={expanded}
               aria-label={expanded ? "Show fewer attachments" : `Show ${hidden} more attachments`}
-              onClick={() => setExpanded(!expanded)}>
-              {expanded ? "Show less" : `+${hidden}`}
+              onClick={toggle}>
+              {expanded ? <>Show less<OnboardingIcon name="ArrowDown01" size={14} className="attachment-chip-fold" /></> : `+${hidden}`}
             </button>
           </li>
         )}

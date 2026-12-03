@@ -1358,7 +1358,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const transcript = [
       ":root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary)",
       ":root .subagent-view .subagent-view-result[data-viewer]",
-      ".subagent-view .tool-body",
+      ":is(.subagent-view, .transcript-col) .tool-body",
     ];
     for (const sel of transcript) expect(bodiesFor(sel).join(" "), sel).toContain("backdrop-filter: var(--tx-blur)");
     const unscoped = filtering.filter((sel) =>
@@ -1409,6 +1409,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const sizeToken = new RegExp(`^${size}$`);
     const approvedFonts = new Map([
       [".tool-command-input", "400 12.5px/18px var(--font-mono)"],
+      [".tool-diff", "400 12px/20px var(--font-mono)"],
+      [".tool-hit", "400 12px/18px var(--font-mono)"],
       [".library-items .who .mk", "600 9px/1 var(--font-ui)"],
       [".library-items .pv .dur", "500 11px/1 var(--font-ui)"],
       [".library-items .pv-guide .q b", "600 10px/13px var(--font-ui)"],
@@ -1914,13 +1916,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
 
 describe("Plan 9 W2 — BUI transcript primitives", () => {
 
-  it("the tool ledger wears ThinkingState: shimmer on the working header (data-working, never a clock), a solid 1px trace rail, a quiet lead glyph", () => {
-    const shimmer = bodiesFor('.tool-group[data-working] .tool-group-summary').join(" ");
-    // Three sweeps, then still on the last frame: a sweep repaints every vsync (the 2026-10-12 power audit).
-    expect(shimmer).toContain("animation: shimmer-text 1.4s linear 3 forwards");
-    expect(shimmer).toContain("background-clip: text");
-    // BUI's trace rail is a solid hairline; the old dashed connector is gone.
-    expect(bodiesFor(".tool-group-steps::before").join(" ")).toMatch(/width: var\(--hairline-w\); background: var\(--line\)/);
+  it("the tool ledger's lead glyph is quiet", () => {
     // The lead slot rests in quiet ink — it says what kind of act the call was, and colour stays for
     // the states that need it: failed in danger ink, waiting in warning ink.
     expect(bodiesFor(".tool-status").join(" ")).toContain("color: var(--ink-3)");
@@ -1982,28 +1978,12 @@ describe("Plan 9 W2 — BUI transcript primitives", () => {
     expect(px(toggle, "margin-left") + pad).toBe(inset);
   });
 
-  it("a run's head reserves its failures and yields its work; its steps' glyphs share the free rows' column", () => {
-    expect(bodiesFor(".tool-group-summary").join(" ")).toContain("flex: none");
-    const work = bodiesFor(".tool-group-work").join(" ");
-    expect(work).toMatch(/flex: 0 1 auto; min-width: 0;/);
-    // Its parts yield whole: one visible line, the parts that do not fit wrapped off it. THE mutant is
-    // the ellipsis back on the whole run, which cut "+7 −3" mid-number at 760px.
-    expect(work).toContain("flex-wrap: wrap");
-    expect(work).toContain("overflow: hidden");
-    expect(work).not.toContain("text-overflow");
-    expect(bodiesFor(".tool-group-work > span").join(" ")).toMatch(/flex: none; white-space: pre/);
-    // …except the first, which is all the row has to say when even it does not fit.
-    expect(bodiesFor(".tool-group-work > span:first-child").join(" ")).toContain("text-overflow: ellipsis");
-    expect(work).toContain("color: var(--ink-3)");
-    const failed = bodiesFor(".tool-group-failed").join(" ");
-    expect(failed).toContain("flex: none");
+  it("a failed call and a failed run say so in one red pill, and a run's steps sit two apart", () => {
+    const failed = bodiesFor(".tool-failed").join(" ");
     expect(failed).toContain("color: var(--red)");
-    // The head is one sentence: each "·" sits a word space from its neighbours, never a wider gap
-    // between the duration and the work than inside the work.
-    expect(bodiesFor(".tool-group-row").join(" ")).toContain("gap: 4px");
-    // The body and the reason line hang under the verb column: the row's inset, its lead and its gap.
-    expect(bodiesFor(".tool-row").join(" ")).toContain("gap: 8px");
-    expect(bodiesFor(".tool-body").join(" ")).toContain("calc(var(--tool-inset) + var(--tool-lead) + 8px)");
+    expect(failed).toContain("background: var(--red-tint)");
+    expect(failed).toContain("border-radius: var(--r-pill)");
+    expect(bodiesFor(".tool-group-steps").join(" ")).toContain("gap: 2px");
     expect(bodiesFor(".tool-reason").join(" ")).toContain("calc(var(--tool-inset) + var(--tool-lead) + 8px)");
   });
 
