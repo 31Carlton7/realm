@@ -105,7 +105,7 @@ export function folderName(path: string): string {
 export type SessionOptions = { model?: string; effort?: string | null; permissionMode?: string; fastMode?: boolean };
 /** A pending attachment as the prompter holds it. `path`/`mime` are the wire fields; `name` labels the
  *  chip and `size` is what the MAX_ATTACHMENT_BYTES check reads — neither is transmitted. */
-export type PickedAttachment = Attachment & { name: string; size: number; /** 0 to 1 while the file is still arriving. */ progress?: number };
+export type PickedAttachment = Attachment & { name: string; size: number };
 /** A pane's card in a draft: the pane as the `@` list offered it, and its preview once read (null
  *  while the read is on its way). */
 export type DraftTab = TabEntry & { card: TabCard | null };
