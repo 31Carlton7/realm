@@ -13,6 +13,7 @@ import { browserMenuItems, parseBrowserMenuChoice, type BrowserMenuChoice } from
 import { DesignAsk } from "./DesignAsk";
 import { Inspector } from "./design/Inspector";
 import { useDesignMode } from "./design/use-design-mode";
+import { useDesignRuns } from "./design/use-design-runs";
 import { sessionForPick } from "./pick-target";
 import { SETTLE_MS, isRealmItemDrag, shouldShowView } from "./view-sync";
 import { yieldViewTo } from "../../state/no-overlay";
@@ -503,6 +504,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   const picker = useElementPicker(browserId, store, toast.say);
   const designMode = useDesignMode(browserId, store, toast.say);
   const design = designMode.selection;
+  const designRuns = useDesignRuns(store, designMode.on);
   const annotate = useAnnotate(browserId, item.spaceId, store, toast.say);
   const find = useFindInPage(browserId, url);
   const suggest = useSuggestions(item.spaceId, draft, addressFocused);
@@ -995,8 +997,6 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       )}
       {/* At a device size main narrows the view to the device's box, centred here; the ground beside it
           is the pane's, so the box reads as a device rather than as a page with white margins. */}
-      {design && design.element.url === url && <DesignAsk browserId={browserId} sessionId={design.sessionId} element={design.element}
-        onRestore={() => nav("reload")} onError={(message) => toast.say(message, "alert")} />}
       <div className="browser-body">
       <div className="browser-view-host" ref={hostRef} data-device={state?.device ?? undefined} data-page={showsPage || undefined}>
         {/* A blank tab is a new tab: the tools beside the address field, in place of an empty page.
@@ -1006,8 +1006,11 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         {loadError && <BrowserErrorPage error={loadError} busy={state?.loading === true} onReload={() => nav("reload")} />}
         {hasUrl && !loadError && !ready && state?.loading === true && <BrowserConnecting />}
       </div>
-      {designMode.on && <Inspector element={design && design.element.url === url ? design.element : null} />}
+      {designMode.on && <Inspector element={design && design.element.url === url ? design.element : null} runs={designRuns.runs} sessionId={design?.sessionId ?? null} />}
       </div>
+      {design && design.element.url === url && <DesignAsk browserId={browserId} sessionId={design.sessionId} element={design.element}
+        run={designRuns.runs.find((r) => r.sessionId === design.sessionId) ?? null} onAsked={designRuns.refresh}
+        onRestore={() => nav("reload")} onError={(message) => toast.say(message, "alert")} />}
     </div>
   );
 }

@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import type { DesignElement } from "@realm/contracts";
 import { Icon } from "@realm/ui";
+import { formatDuration } from "../../session/tool-group";
+import { SubagentModelMark } from "../../agents-tab/StateMark";
+import type { RunningEdit } from "./use-design-runs";
 import { borderLabel, elementName, firstFont, hexOf, paddingVH, px, radiusLabel, weightName } from "./read-styles";
 
 function Field({ title, children }: { title?: string; children: ReactNode }) {
@@ -12,11 +15,25 @@ function Swatch({ css }: { css: string }) {
   return <Field><span className="dm-sw" data-none={hex === null || undefined} style={hex ? { background: `#${hex}` } : undefined} /><span className="dm-v dm-mono">{hex ?? "None"}</span></Field>;
 }
 
+/** Every agent editing a page at once, the selected element's own session first. */
+function Running({ runs, sessionId }: { runs: RunningEdit[]; sessionId: string | null }) {
+  if (runs.length === 0) return null;
+  const ordered = [...runs].sort((a, b) => Number(b.sessionId === sessionId) - Number(a.sessionId === sessionId));
+  return <div className="dm-running" role="status">
+    <div className="dm-running-h">Currently running<span className="dm-running-c">{runs.length}</span></div>
+    {ordered.map((run) => <div key={run.sessionId} className="dm-ra" data-on={run.sessionId === sessionId || undefined}>
+      <SubagentModelMark kind={run.kind} size={14} />
+      <div className="dm-ra-b"><div className="dm-ra-n">{run.model}</div>{run.file && <div className="dm-ra-t">{run.file}</div>}</div>
+      <span className="dm-ra-m">{formatDuration(run.elapsedMs)}</span>
+    </div>)}
+  </div>;
+}
+
 /**
  * Design mode's inspector column: what the picked element is, read off the page, in the mock's
  * compact rows. Display only: a change is asked for through the Ask strip, which edits the source.
  */
-export function Inspector({ element }: { element: DesignElement | null }) {
+export function Inspector({ element, runs = [], sessionId = null }: { element: DesignElement | null; runs?: RunningEdit[]; sessionId?: string | null }) {
   if (!element) {
     return <aside className="dm-insp" aria-label="Inspector">
       <div className="dm-empty">
@@ -24,6 +41,7 @@ export function Inspector({ element }: { element: DesignElement | null }) {
         <span className="dm-empty-title">Click to select</span>
         <span className="dm-empty-cap">Point at anything to see it. Click it to edit it or ask the agent.</span>
       </div>
+      <Running runs={runs} sessionId={sessionId} />
     </aside>;
   }
   const { name, tag } = elementName(element.selector);
@@ -35,6 +53,7 @@ export function Inspector({ element }: { element: DesignElement | null }) {
       <div className="dm-name">{name}<span className="dm-tagchip">{tag}</span></div>
       {element.source && <div className="dm-src"><Icon name="transcriptFileCode" size={12} />{file}:{element.source.line}<Icon name="external" size={12} /></div>}
     </div>
+    <Running runs={runs} sessionId={sessionId} />
     {element.text && <div className="dm-sec">
       <div className="dm-sec-t">Text</div>
       <Field><span className="dm-v dm-clip">{element.text}</span></Field>

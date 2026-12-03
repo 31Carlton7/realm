@@ -223,3 +223,47 @@
 .dm-empty-title { font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
 .dm-empty-cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); max-width: 320px; }
 .dm-src, .dm-mono, .dm-note b { letter-spacing: normal; }
+
+/* Design mode, applying: the Ask box and versions bar docked under the page, and the running card. */
+.dm-dock { flex: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 12px; border-top: var(--hairline-w) solid var(--line); }
+.dm-ask { position: relative; width: 360px; max-width: 100%; display: flex; flex-direction: column; background: var(--canvas); box-shadow: var(--shadow-raised);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+:root[data-mode="dark"] .dm-ask { background: linear-gradient(var(--fill-2), var(--fill-2)), var(--canvas); }
+.dm-ask-input { min-width: 0; padding: 12px 14px 2px; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); background: transparent; border: 0; outline: 0; }
+.dm-ask-input::placeholder { color: var(--ink-3); }
+.dm-ask-ctl { display: flex; align-items: center; gap: 2px; padding: 4px 6px 6px; }
+.dm-ask-spacer { flex: 1; }
+.dm-target { display: inline-flex; align-items: center; gap: 6px; height: var(--h-sm); padding: 0 12px 0 10px; margin-left: 2px; font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--accent-ink); background: var(--accent-tint);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.dm-send { width: var(--h-sm); height: var(--h-sm); display: grid; place-items: center; padding: 0; border: 0; color: var(--on-media); background: var(--accent-fill); border-radius: var(--r-pill); corner-shape: round; }
+.dm-send:disabled { opacity: .4; }
+.dm-working { display: flex; align-items: center; gap: 8px; padding: 12px 14px 4px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.dm-working .spinner { color: var(--accent); }
+.dm-working-m { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.dm-model { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 6px; margin-left: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); background: var(--fill-2);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.dm-said { padding: 2px 14px 12px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
+/* Applying: the light sweep and dashed outline the page's own overlay draws are main's; the box carries the state here. */
+.dm-ask[data-applying] { outline: var(--hairline-w) solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: calc(var(--hairline-w) * -1); }
+.dm-versions { display: inline-flex; align-items: center; gap: 4px; padding: 4px; background: color-mix(in srgb, var(--canvas) 94%, transparent); box-shadow: var(--shadow-float);
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+:root[data-mode="light"] .dm-versions { background: color-mix(in srgb, var(--canvas) 78%, transparent); }
+.dm-versions-lab { padding: 0 6px 0 8px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.dm-v-pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.dm-v-pill[data-on] { color: var(--ink); background: var(--fill-3); font-weight: var(--t-weight-medium); }
+.dm-v-pill .spinner { color: var(--accent); }
+.dm-v-rule { width: var(--hairline-w); height: 16px; margin: 0 2px; background: var(--line); }
+.dm-running { margin: 0 12px 12px; padding: 4px; background: var(--fill-1); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.dm-running-h { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.dm-running-c { font-weight: var(--t-weight-regular); font-variant-numeric: tabular-nums; }
+.dm-ra { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.dm-ra[data-on] { background: var(--accent-tint); }
+.dm-ra-b { flex: 1; min-width: 0; }
+.dm-ra-n { font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
+.dm-ra-t { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm-ra-m { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* One line per applied edit in the transcript, in the log's own register (mock: .dm-log .e). */
+.msg-design-edit { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: 2px 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.msg-design-edit svg { color: var(--ink-3); flex: none; }
+.msg-design-edit b { font-weight: var(--t-weight-medium); color: var(--ink); }
