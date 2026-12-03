@@ -187,3 +187,39 @@
   from { opacity: 0; transform: translateX(-50%) translateY(-6px); }
   to { opacity: 1; transform: translateX(-50%); }
 }
+/* ── Design mode (50 Design mode): the toggle, the hairline under the bar, the inspector column ─────
+   The outline, handles, size tag and the glass path bar are drawn IN the page (browser-agent.ts), because
+   the native view composites over this DOM; only what sits beside the page lives here. */
+.browser-design-toggle { display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-sm); padding: 0 var(--sp-2); font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); background: transparent; border: 0;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.browser-design-toggle:hover:not(:disabled) { color: var(--ink); box-shadow: var(--shadow-control); }
+.browser-design-toggle[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-tint); box-shadow: none; }
+.browser-design-toggle:disabled { opacity: .4; }
+.browser-chrome[data-design] { border-bottom: var(--hairline-w) solid var(--line); }
+.browser-body { flex: 1; display: flex; min-height: 0; }
+.dm-insp { width: 264px; flex: none; border-left: var(--hairline-w) solid var(--line); background: var(--canvas); display: flex; flex-direction: column; overflow: hidden; }
+.dm-head { padding: 14px 16px 12px; }
+.dm-name { display: flex; align-items: center; gap: 8px; font: var(--t-weight-semibold) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
+.dm-tagchip { font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); color: var(--accent-ink); background: var(--accent-tint); border-radius: var(--r-xs); padding: 3px 6px; }
+.dm-src { display: flex; align-items: center; gap: 6px; margin-top: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-3); }
+.dm-sec { padding: 10px 16px 12px; border-top: var(--hairline-w) solid var(--line); }
+.dm-sec-t { display: flex; align-items: center; margin-bottom: 8px; font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.dm-r2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dm-r2 + .dm-r2, .dm-field + .dm-r2, .dm-r2 + .dm-field { margin-top: 6px; }
+.dm-field { display: flex; align-items: center; gap: 8px; height: var(--h-md); padding: 0 10px; min-width: 0; font-size: var(--t-small); color: var(--ink); background: var(--fill-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.dm-field .hi { color: var(--ink-3); }
+.dm-k { width: 14px; text-align: center; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.dm-v { color: var(--ink); font-variant-numeric: tabular-nums; }
+.dm-clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-quiet { color: var(--ink-2); }
+.dm-mono { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); }
+.dm-chev { margin-left: auto; color: var(--ink-3); }
+.dm-sw { width: 16px; height: 16px; flex: none; border-radius: var(--r-xs); box-shadow: var(--shadow-hairline); }
+.dm-sw[data-none] { background: repeating-conic-gradient(var(--fill-3) 0 25%, transparent 0 50%) 0 0 / 8px 8px; }
+.dm-note { margin-top: auto; padding: 12px 16px 14px; border-top: var(--hairline-w) solid var(--line); display: flex; align-items: center; gap: 6px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.dm-note b { font-weight: var(--t-weight-medium); color: var(--ink-2); font-family: var(--font-mono); }
+.dm-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 0 24px; }
+.dm-tile { width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink-2); background: var(--fill-1); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.dm-empty-title { font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
+.dm-empty-cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); max-width: 320px; }
+.dm-src, .dm-mono, .dm-note b { letter-spacing: normal; }
