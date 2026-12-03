@@ -5,6 +5,7 @@ import { basenameOf, formatAttachmentSize, isOpenableArtifact, isOpenablePath } 
 import { useApp } from "../../state/store";
 import { VIEWER_SLOT, type FileProvenance, type ViewerState } from "../../state/viewer";
 import { Menu, type MenuItem } from "../Menu";
+import { SpaceIcon } from "../SpaceIcon";
 import { canQuickLook, canShare, quickLook, shareFile } from "../file-actions";
 import { downloadPdfItems, removeFromLibraryItem } from "../file-menu";
 import { useFileDrop } from "../use-file-drop";
@@ -16,15 +17,16 @@ import { ViewerStage, typingIn } from "./ViewerStage";
 type Facts = { size: number | null; mtimeMs: number | null } | null;
 
 /**
- * The media viewer: one file, over the whole window, with the session's prompter docked under it.
+ * The media viewer: one file, over the workspace, with the session's prompter docked under it.
  *
  * The one place a file is looked at. A picture in a message, a chip in the prompter, a tile in the
  * Library, a row of the documents pane's home, a session's summary and its file browser all open
  * here, and the same file reached from any of them is the same view with the same actions — the
  * lightbox and the preview sheet this replaces were two answers to one question.
  *
- * A portal to `document.body`, over everything but the toasts and menus: a pane's stacking context
- * would clip it. While it is up the transcript's own video frames are hidden, because Chromium has
+ * A portal into the frame's own content box (`main.main`), so the rail and the title bar stay and the
+ * person still sees which space they are in; over everything in that box, a pane's stacking context
+ * would clip it otherwise. While it is up the transcript's own video frames are hidden, because Chromium has
  * painted a video layer through an overlay however it was stacked (`data-media-viewer`, styles.css),
  * and every browser pane's native view steps out of the way, as it does for a page (`shouldShowView`):
  * a native view composites over anything the renderer draws.
@@ -113,6 +115,8 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
   const [beat, setBeat] = useState(0);
   const settled = useCallback(() => setBeat((n) => n + 1), []);
   const facts = useFacts(file.path, beat);
+  // A picture's pixels, known once it has loaded; the head says them beside its size on disk.
+  const [pixels, setPixels] = useState<{ path: string; w: number; h: number } | null>(null);
 
   /* A file dropped anywhere on the viewer goes with the next question — a reference picture, the
      palette to match — the way the quick chat's whole window takes one: the prompter is the bottom
@@ -124,11 +128,13 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
   return createPortal(
     <div ref={ref} className="media-viewer" role="dialog" aria-modal="true" aria-label={name} tabIndex={-1}
       data-dropping={fileDrop.dropping || undefined} {...fileDrop.handlers}>
-      <ViewerHead viewer={viewer} facts={facts} onClose={closeViewer} />
+      <ViewerCrumb viewer={viewer} name={name} />
+      <ViewerHead viewer={viewer} facts={facts} pixels={pixels?.path === file.path ? pixels : null} onClose={closeViewer} />
       <div className="media-viewer-body">
         <div className="media-viewer-stagewrap">
           {facts !== undefined && (
-            <ViewerStage key={file.path} file={file} gone={facts === null} version={facts?.mtimeMs ?? null} onBackdrop={closeViewer} />
+            <ViewerStage key={file.path} file={file} gone={facts === null} version={facts?.mtimeMs ?? null} onBackdrop={closeViewer}
+              onNatural={(size) => setPixels({ path: file.path, ...size })} />
           )}
           {count > 1 && (
             <>
@@ -151,7 +157,32 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
         </div>
       )}
     </div>,
-    document.body,
+    // The frame's own content box: the rail and the title bar stay, so the person still sees which space this is.
+    document.querySelector("main.main") ?? document.body,
+  );
+}
+
+/**
+ * The title bar's line (30-image-viewer .crumb): the space, the session the viewer was opened from and
+ * the file, so the person still reads where they are with the rest of the window put behind the file.
+ * The window's back and forward stay at its left, above this row.
+ */
+function ViewerCrumb({ viewer, name }: { viewer: ViewerState; name: string }) {
+  const space = useApp((s) => s.spaces.find((x) => x.id === (viewer.spaceId ?? viewer.files[viewer.index]?.from?.spaceId ?? s.activeSpaceId)));
+  const session = useApp((s) => (viewer.sessionId ? s.sessions[viewer.sessionId] : undefined));
+  return (
+    <div className="media-viewer-crumb">
+      {space && <span className="media-viewer-crumb-tile" style={{ backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={12} shell /></span>}
+      {space?.name}
+      {session && (
+        <>
+          <Icon name="chevronRight" size={14} className="media-viewer-crumb-sep" />
+          <span className="media-viewer-crumb-session">{session.title}</span>
+        </>
+      )}
+      <Icon name="chevronRight" size={14} className="media-viewer-crumb-sep" />
+      <b>{name}</b>
+    </div>
   );
 }
 
@@ -179,7 +210,7 @@ function useFacts(path: string, beat: number): Facts | undefined {
  * its ⋯ the way its tile's menu does, with the row that takes it back out; the viewer then goes on to
  * the next file it holds.
  */
-function ViewerHead({ viewer, facts, onClose }: { viewer: ViewerState; facts: Facts | undefined; onClose: () => void }) {
+function ViewerHead({ viewer, facts, pixels, onClose }: { viewer: ViewerState; facts: Facts | undefined; pixels: { w: number; h: number } | null; onClose: () => void }) {
   const file = viewer.files[viewer.index]!;
   const name = file.name ?? basenameOf(file.path);
   const sessions = useApp((s) => s.sessions);
@@ -219,8 +250,9 @@ function ViewerHead({ viewer, facts, onClose }: { viewer: ViewerState; facts: Fa
     <header className="media-viewer-head">
       <div className="media-viewer-title">
         <span className="media-viewer-name" title={file.path}>{name}</span>
-        {viewer.files.length > 1 && <span className="media-viewer-count">{viewer.index + 1} of {viewer.files.length}</span>}
-        {facts?.size != null && <span className="media-viewer-detail">{formatAttachmentSize(facts.size)}</span>}
+        <span className="media-viewer-detail">
+          {[facts?.size != null ? formatAttachmentSize(facts.size) : null, pixels ? `${pixels.w} × ${pixels.h}` : null, viewer.files.length > 1 ? `${viewer.index + 1} of ${viewer.files.length}` : null].filter(Boolean).join(" · ")}
+        </span>
         {file.from && <Provenance from={file.from} onLeave={onClose} />}
       </div>
       <div className="media-viewer-actions">
@@ -228,32 +260,33 @@ function ViewerHead({ viewer, facts, onClose }: { viewer: ViewerState; facts: Fa
           <>
             {inPane && (
               <button type="button" className="icon-btn" aria-label="Open in the documents pane" title="Open in the documents pane" onClick={openInPane}>
-                <Icon name="documents" size={14} />
+                <Icon name="libraryBook" size={16} />
               </button>
             )}
             {toOs && !inPane && (
               <button type="button" className="icon-btn" aria-label="Open with the default app" title="Open with the default app" onClick={toApp}>
-                <Icon name="focusPane" size={14} />
+                <Icon name="focusPane" size={16} />
               </button>
             )}
             {/* Realm's folder, at the weight of the glyphs beside it. Finder's own icon is a full-colour
                 face, and in a row of quiet marks it was the one that shouted. */}
             <button type="button" className="icon-btn" aria-label="Reveal in Finder" title="Reveal in Finder"
               onClick={() => { void window.realm?.files?.reveal?.(file.path); }}>
-              <Icon name="folder" size={14} />
+              <Icon name="folder" size={16} />
             </button>
             <button type="button" className="icon-btn" aria-label="Save a copy…" title="Save a copy…"
               onClick={() => { void window.realm?.files?.saveCopy?.(file.path); }}>
-              <Icon name="download" size={14} />
+              <Icon name="settingsImport" size={16} />
             </button>
             <button ref={more} type="button" className="icon-btn" aria-label="More actions" title="More actions"
               aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
-              <Icon name="more" size={14} />
+              <Icon name="more" size={16} />
             </button>
           </>
         )}
+        <span className="media-viewer-vr" aria-hidden="true" />
         <button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={onClose}>
-          <Icon name="close" size={14} />
+          <Icon name="close" size={16} />
         </button>
       </div>
       {menuOpen && <Menu items={items} anchorRef={more} align="right" onClose={() => setMenuOpen(false)} label={name} />}

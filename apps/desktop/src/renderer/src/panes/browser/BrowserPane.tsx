@@ -901,10 +901,13 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
           field's focus on press, so a click picks the row instead of blurring the list away. */}
       {suggest.rows.length > 0 && (
         <div className="browser-suggest" role="listbox" id={suggestId} aria-label="Suggestions"
-          style={suggestEdges ? { paddingLeft: suggestEdges.left, paddingRight: suggestEdges.right } : undefined}>
+          data-float={blank || undefined}
+          style={suggestEdges
+            ? blank ? { left: suggestEdges.left, width: `min(560px, calc(100% - ${suggestEdges.left}px - 8px))` } : { paddingLeft: suggestEdges.left, paddingRight: suggestEdges.right }
+            : undefined}>
           {suggest.rows.map((row, i) => (
             <div key={row.kind === "page" ? row.page.url : "search"} id={`${suggestId}-${i}`} role="option"
-              aria-selected={i === suggest.highlight} className="browser-suggest-row"
+              aria-selected={i === suggest.highlight} className="browser-suggest-row" data-kind={row.kind}
               onMouseDown={(e) => e.preventDefault()} onMouseMove={() => suggest.setHighlight(i)}
               onClick={() => { void openSuggestion(row); }}>
               {row.kind === "page" ? (
@@ -916,7 +919,8 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
               ) : (
                 <>
                   <Icon name="search" size={16} />
-                  <span className="browser-suggest-title">Search the web for “{row.query}”</span>
+                  <span className="browser-suggest-search"><span className="browser-suggest-q">Search the web for</span> “{row.query}”</span>
+                  {i === suggest.highlight && <span className="browser-suggest-end" aria-hidden="true">↵</span>}
                 </>
               )}
             </div>

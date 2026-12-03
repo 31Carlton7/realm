@@ -163,7 +163,7 @@ describe("walking the siblings", () => {
     await mount(three);
     fireEvent.click(await screen.findByRole("button", { name: "Open b.png larger" }));
     const dialog = await screen.findByRole("dialog", { name: "b.png" });
-    expect(within(dialog).getByText("2 of 3")).toBeInTheDocument();
+    expect(within(dialog).getByText(/2 of 3/)).toBeInTheDocument();
     fireEvent.keyDown(prompter(), { key: "ArrowRight" });
     expect(await screen.findByRole("dialog", { name: "c.png" })).toBeInTheDocument();
     // At the end the next button is spent, not gone: the same control, saying there is no more.
@@ -313,7 +313,25 @@ describe("the prompter docked under it", () => {
     const { api } = await openAndAsk();
     expect(api.sent[0]).toEqual({ id: "lead", text: "Make the sky warmer", attachments: [{ path: "/work/hero.png", mime: "image/png" }] });
     // And says so before anything is typed: where the question goes is what the send means.
-    expect(within(viewerEl()!).getByRole("button", { name: "Logo rework" })).toBeInTheDocument();
+    expect(within(viewerEl()!).getByRole("button", { name: /Sending to Logo rework/ })).toBeInTheDocument();
+  });
+
+  it("changes where the question goes from the foot's list, and can aim at a new session", async () => {
+    bridge([media("/banner/wallpaper.png")]);
+    const { store } = await mount([], {
+      sessions: [session("lead", "s1", { title: "Logo rework", cwd: "/work" }), session("other", "s2", { title: "Banner" })],
+      items: { s1: [item("i-lead", "s1", { kind: "session", refId: "lead" })], s2: [item("i-other", "s2", { kind: "session", refId: "other" })] },
+    });
+    await act(() => store.getState().refreshAllSessions());
+    act(() => store.getState().openViewer({ sessionId: "lead", files: [{ path: "/banner/wallpaper.png",
+      from: { sessionId: "other", spaceId: "s2", sessionTitle: "Banner", kind: "output" } }] }));
+    const dialog = await screen.findByRole("dialog", { name: "wallpaper.png" });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Sending to Logo rework/ }));
+    fireEvent.click(within(dialog).getByRole("menuitemradio", { name: /Banner/ }));
+    expect(within(dialog).getByRole("button", { name: /Sending to Banner/ })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: /Sending to Banner/ }));
+    fireEvent.click(within(dialog).getByRole("menuitemradio", { name: /New session in/ }));
+    expect(within(dialog).getByRole("button", { name: /Sending to New session in/ })).toBeInTheDocument();
   });
 
   it("names the session that opened it over the one that made the file, and sends there", async () => {
@@ -329,7 +347,7 @@ describe("the prompter docked under it", () => {
     act(() => store.getState().openViewer({ sessionId: "lead", files: [{ path: "/banner/wallpaper.png",
       from: { sessionId: "other", spaceId: "s2", sessionTitle: "Banner", kind: "output" } }] }));
     const dialog = await screen.findByRole("dialog", { name: "wallpaper.png" });
-    expect(within(dialog).getByRole("button", { name: "Logo rework" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: /Sending to Logo rework/ })).toBeInTheDocument();
     fireEvent.change(prompter(), { target: { value: "Make it warmer" } });
     fireEvent.keyDown(prompter(), { key: "Enter" });
     await waitFor(() => expect(api.sent).toHaveLength(1));
@@ -343,7 +361,7 @@ describe("the prompter docked under it", () => {
       { seq: 2, sessionId: "lead", event: sessionEvent("assistant_text", { messageId: "m0", text: "An earlier answer" }) },
     ] } });
     answer(store, "Warmer it is.", 3);
-    const thread = await waitFor(() => { const t = viewerEl()!.querySelector(".media-viewer-thread"); expect(t).not.toBeNull(); return t!; });
+    const thread = await waitFor(() => { const t = viewerEl()!.querySelector(".media-viewer-band"); expect(t).not.toBeNull(); return t!; });
     await waitFor(() => expect(thread.textContent).toContain("Warmer it is."));
     expect(thread.textContent).not.toContain("An earlier answer");
   });
@@ -352,7 +370,7 @@ describe("the prompter docked under it", () => {
     const { store } = await openAndAsk({}, [media("/work/hero.png"), media("/work/hero-warm.png")]);
     answer(store, "Saved the warmer one as `hero-warm.png`.");
     expect(await screen.findByRole("dialog", { name: "hero-warm.png" })).toBeInTheDocument();
-    expect(within(viewerEl()!).getByText("2 of 2")).toBeInTheDocument();
+    expect(within(viewerEl()!).getByText(/2 of 2/)).toBeInTheDocument();
     fireEvent.click(within(viewerEl()!).getByRole("button", { name: "Previous file" }));
     expect(await screen.findByRole("dialog", { name: "hero.png" })).toBeInTheDocument();
   });
