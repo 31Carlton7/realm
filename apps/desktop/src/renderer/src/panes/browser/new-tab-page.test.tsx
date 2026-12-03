@@ -57,6 +57,15 @@ describe("a blank tab's new-tab page", () => {
     expect(named).toEqual([["Documents", "⌘O"], ["Terminal", "⌘⌥T"], ["Agents", null], ["Simulator", null], ["Machine", null], ["App", null]]);
   });
 
+  it("draws a chord as one keycap per key, as the mockup's keycaps are", async () => {
+    // THE MUTANT: print the chord as one string in one cap. ⌘⌥T is three keys, and the mockup draws three.
+    const { store } = await mount();
+    store.setState({ keybindings: [...store.getState().keybindings,
+      { key: "mod+j", command: "" }, { key: "mod+alt+t", command: "terminal.toggle", when: "!overlayOpen && sessionFocus" }] });
+    const terminal = (await page()).getByRole("button", { name: /^Terminal/ });
+    await waitFor(() => expect([...terminal.querySelectorAll(".new-tab-kbd")].map((k) => k.textContent)).toEqual(["⌘", "⌥", "T"]));
+  });
+
   it("opens the session's Agents in the tab's place — the page is how a session with no side pane reaches them", async () => {
     // THE MUTANT: leave Agents off the page. The toggle at the window's top right opens a session's
     // first side pane onto this page, so its sub-agents would be two menus away, not one row.

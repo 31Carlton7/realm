@@ -10,6 +10,7 @@ import { squirclePath } from "../machine/squircle-path";
 import { SimulatorInput, normalizedPoint } from "./sim-input";
 import { fitFramed, frameMetrics } from "./device-frame";
 import { artFor, fitDeviceArt } from "./device-art";
+import { Spinner } from "../../components/Spinner";
 import { useFileDrop } from "../../components/use-file-drop";
 import { useFadedScroller } from "../../components/ScrollFades";
 import { sortForDevice } from "./device-files";
@@ -516,13 +517,15 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
               attribute on a node that never moves. */}
           <div className="sim-chassis" data-frame={onArt ? "art" : drawn ? "drawn" : "none"}
             style={onArt
-              ? { width: `${onArt.frameWidth}px`, height: `${onArt.frameHeight}px` }
+              ? { width: `${onArt.frameWidth}px`, height: `${onArt.frameHeight}px`, ["--sim-lift-r" as string]: `${onArt.radius + onArt.pictureLeft}px` }
               : drawn
                 ? { ["--sim-bezel" as string]: `${laid.frame.bezel}px`, ["--sim-outer-r" as string]: `${laid.frame.outerRadius}px` }
                 : undefined}>
             <div className="sim-glass"
               style={onArt ? { position: "absolute", left: `${onArt.pictureLeft}px`, top: `${onArt.pictureTop}px` } : undefined}>
               {pictureEl}{overlay}
+              {/* The picture is up and the touch and keyboard are not yet: the screen says so, without a modal. */}
+              {!live && <span className="sim-veil" aria-hidden="true" />}
             </div>
             {/* The device, over its own screen. `aria-hidden` and no pointer events: it is a picture OF
                 the phone lying on the phone, and a press meant for the device has to reach it through
@@ -536,6 +539,11 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
                 }} />
             )}
           </div>
+          {!live && (
+            <div className="sim-hint-live" role="status">
+              <Spinner size={12} />Connecting the keyboard and touch…
+            </div>
+          )}
         </div>
         {/* …and under it, what is done WITH the device: recording its use for Laya, and a phone's offer
             to go live. The same pill as the toolbar, centred on the same line. */}

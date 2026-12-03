@@ -96,9 +96,11 @@ export function ProfilePage({ item }: PaneProps) {
         </div>
         </PageRail>
         <PageScroll>
-          <header className="page-head">
-            <div className="page-title"><h1>{profile.name}</h1></div>
-          </header>
+          {tab !== "general" && (
+            <header className="page-head">
+              <div className="page-title"><h1>{profile.name}</h1></div>
+            </header>
+          )}
           {tab === "general" && <ProfileGeneralTab profile={profile} />}
           {tab === "skills" && <ProfileSkillsTab spaceId={spaceId} profileId={profile.id} profileName={profile.name} spaceName={space.name} />}
           {tab === "connections" && <ProfileConnectionsTab spaceId={spaceId} profileId={profile.id} profileName={profile.name} spaceName={space.name} />}
@@ -118,6 +120,10 @@ function ProfileGeneralTab({ profile }: { profile: Profile }) {
   const renameProfile = useApp((s) => s.renameProfile);
   const updateProfile = useApp((s) => s.updateProfile);
   const recolourProfile = useApp((s) => s.recolourProfile);
+  const spaces = useApp((s) => s.spaces);
+  const sessions = useApp((s) => s.sessions);
+  const selectSpace = useApp((s) => s.selectSpace);
+  const openSheet = useApp((s) => s.openSheet);
   const run = useApp((s) => s.run);
   const [name, setName] = useState(profile.name);
   const [hex, setHex] = useState(profile.color);
@@ -133,26 +139,61 @@ function ProfileGeneralTab({ profile }: { profile: Profile }) {
     setHex(h);
     if (HEX.test(h) && h !== profile.color) run(() => recolourProfile(profile.id, h));
   };
+  const mine = spaces.filter((sp) => sp.profileId === profile.id);
+  const sessionsIn = (spaceId: string) => Object.values(sessions).filter((x) => x.spaceId === spaceId).length;
   return (
-    <div className="form">
-      <label className="field"><span>Name</span>
-        <input aria-label="Profile name" value={name} onChange={(e) => setName(e.target.value)} onBlur={commitName}
-          onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
-      </label>
-      <div className="field"><span>Icon</span>
-        <IconPicker icon={profile.icon} profileId={profile.id} onPick={(icon) => run(() => updateProfile({ id: profile.id, icon }))} />
-      </div>
-      <div className="field"><span>Colour</span>
-        <div className="swatches" role="radiogroup" aria-label="Colour">
-          {SPACE_COLORS.map((c) => (
-            <button key={c} type="button" role="radio" aria-checked={profile.color === c} aria-label={`Colour ${c}`} className="swatch"
-              data-selected={profile.color === c || undefined} style={{ background: c }} onClick={() => commitHex(c)} />
-          ))}
-          <input aria-label="Custom colour" className="hex" value={hex} onChange={(e) => commitHex(e.target.value)} placeholder="#rrggbb" spellCheck={false} />
+    <>
+      <header className="page-head sf-head sf-hero">
+        {/* off-ladder: the mockup's hero glyph is 24 in its 48 tile, a rung above the ladder's 20 */}
+        <span className="sf-tile" style={{ background: profile.color }}><SpaceIcon icon={profile.icon} size={24} /></span>
+        <div className="txt"><h1>{profile.name}</h1><div className="sf-lede">Profile · {mine.length === 1 ? "1 space" : `${mine.length} spaces`}</div></div>
+      </header>
+      <div className="sf-page">
+
+      <div className="sf-sec"><span className="t">General</span></div>
+      <div className="sf-card group">
+        <label className="sf-row sf-set">
+          <div className="txt"><div className="lbl">Name</div></div>
+          <span className="sf-field sm name-field">
+            <input aria-label="Profile name" value={name} onChange={(e) => setName(e.target.value)} onBlur={commitName}
+              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+          </span>
+        </label>
+        <div className="sf-row sf-set">
+          <div className="txt"><div className="lbl">Icon and colour</div></div>
+          <div className="sf-swatches" role="radiogroup" aria-label="Colour">
+            {SPACE_COLORS.map((c) => (
+              <button key={c} type="button" role="radio" aria-checked={profile.color === c} aria-label={`Colour ${c}`} className={`sf-sw${profile.color === c ? " on" : ""}`}
+                style={{ background: c }} onClick={() => commitHex(c)} />
+            ))}
+          </div>
+          <span className="sf-field sm" style={{ width: 96 }}>
+            <input aria-label="Custom colour" value={hex} onChange={(e) => commitHex(e.target.value)} placeholder="#rrggbb" spellCheck={false} />
+          </span>
+          <IconPicker icon={profile.icon} profileId={profile.id} buttonClass="sf-btn secondary icon" iconOnly onPick={(icon) => run(() => updateProfile({ id: profile.id, icon }))} />
         </div>
       </div>
+
+      <div className="sf-sec"><span className="t">Spaces</span><span className="n">{mine.length}</span>
+        <span className="end"><button type="button" className="sf-btn ghost sm" onClick={() => openSheet({ kind: "new-space" })}><Icon className="sf-glyph" name="add" size={16} />New space</button></span>
+      </div>
+      <div className="sf-card group">
+        {mine.map((sp) => {
+          const n = sessionsIn(sp.id);
+          return (
+            <button key={sp.id} type="button" className="sf-row sf-set" title={`Switch to ${sp.name}`} onClick={() => run(() => selectSpace(sp.id))}>
+              <span className="sf-tile" style={{ background: sp.color }}><SpaceIcon icon={sp.icon} size={16} /></span>
+              <div className="txt"><div className="lbl">{sp.name}</div></div>
+              <span className="sf-num">{n === 1 ? "1 session" : `${n} sessions`}</span>
+              <Icon className="go" name="chevronRight" size={16} />
+            </button>
+          );
+        })}
+      </div>
+
       <DeleteProfile profile={profile} />
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -180,24 +221,26 @@ function DeleteProfile({ profile }: { profile: Profile }) {
   const [asking, setAsking] = useState(false);
   const [typed, setTyped] = useState("");
   const open = () => { setTyped(""); setUsage(null); setAsking(true); void profileUsage(profile.id).then(setUsage, () => setUsage(null)); };
+  const row = (children: React.ReactNode) => <><div className="sf-sec"><span className="t">Delete</span></div><div className="sf-card group">{children}</div></>;
   if (last) {
-    return (
-      <div className="form-actions danger-zone">
-        <button type="button" className="btn danger" disabled>Delete profile…</button>
-        <span className="muted">This is the only profile, so it can't be deleted. Make another profile first.</span>
-      </div>
+    return row(
+      <div className="sf-row sf-set">
+        <div className="txt"><div className="lbl">Delete this profile<span className="sf-info" title="This is the only profile, so it can't be deleted. Make another profile first."><Icon name="info" size={14} /></span></div></div>
+        <button type="button" className="sf-btn secondary muted" disabled>Delete profile…</button>
+      </div>,
     );
   }
   if (!asking) {
-    return (
-      <div className="form-actions danger-zone">
-        <button type="button" className="btn danger" onClick={open}>Delete profile…</button>
-      </div>
+    return row(
+      <div className="sf-row sf-set">
+        <div className="txt"><div className="lbl">Delete this profile</div></div>
+        <button type="button" className="sf-btn secondary danger-text" onClick={open}>Delete profile…</button>
+      </div>,
     );
   }
   const matches = typed.trim() === profile.name;
-  return (
-    <div className="field danger-zone profile-delete" role="group" aria-label={`Delete ${profile.name}`}>
+  return row(
+    <div className="sf-row sf-confirm profile-delete" role="group" aria-label={`Delete ${profile.name}`}>
       <p className="settings-hint">
         {usage === null
           ? `Deleting ${profile.name} deletes its spaces and every session in them.`
@@ -210,10 +253,10 @@ function DeleteProfile({ profile }: { profile: Profile }) {
           onChange={(e) => setTyped(e.target.value)} />
       </label>
       <div className="form-actions">
-        <button type="button" className="btn" onClick={() => setAsking(false)}>Cancel</button>
-        <button type="button" className="btn danger" disabled={!matches} onClick={() => run(() => deleteProfile(profile.id))}>Delete {profile.name}</button>
+        <button type="button" className="sf-btn secondary" onClick={() => setAsking(false)}>Cancel</button>
+        <button type="button" className="sf-btn danger" disabled={!matches} onClick={() => run(() => deleteProfile(profile.id))}>Delete {profile.name}</button>
       </div>
-    </div>
+    </div>,
   );
 }
 
