@@ -134,11 +134,11 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
             <>
               <button type="button" className="media-viewer-step" data-dir="prev" aria-label="Previous file" title="Previous (←)"
                 disabled={viewer.index === 0} onClick={() => stepViewer(-1)}>
-                <Icon name="chevronLeft" size={16} />
+                <Icon name="chevronLeft" size={14} />
               </button>
               <button type="button" className="media-viewer-step" data-dir="next" aria-label="Next file" title="Next (→)"
                 disabled={viewer.index === count - 1} onClick={() => stepViewer(1)}>
-                <Icon name="chevronRight" size={16} />
+                <Icon name="chevronRight" size={14} />
               </button>
             </>
           )}
@@ -219,8 +219,9 @@ function ViewerHead({ viewer, facts, onClose }: { viewer: ViewerState; facts: Fa
     <header className="media-viewer-head">
       <div className="media-viewer-title">
         <span className="media-viewer-name" title={file.path}>{name}</span>
-        {viewer.files.length > 1 && <span className="media-viewer-count">{viewer.index + 1} of {viewer.files.length}</span>}
-        {facts?.size != null && <span className="media-viewer-detail">{formatAttachmentSize(facts.size)}</span>}
+        <span className="media-viewer-detail">
+          {[facts?.size != null ? formatAttachmentSize(facts.size) : null, viewer.files.length > 1 ? `${viewer.index + 1} of ${viewer.files.length}` : null].filter(Boolean).join(" · ")}
+        </span>
         {file.from && <Provenance from={file.from} onLeave={onClose} />}
       </div>
       <div className="media-viewer-actions">
@@ -228,7 +229,7 @@ function ViewerHead({ viewer, facts, onClose }: { viewer: ViewerState; facts: Fa
           <>
             {inPane && (
               <button type="button" className="icon-btn" aria-label="Open in the documents pane" title="Open in the documents pane" onClick={openInPane}>
-                <Icon name="documents" size={14} />
+                <Icon name="libraryBook" size={14} />
               </button>
             )}
             {toOs && !inPane && (
@@ -244,7 +245,7 @@ function ViewerHead({ viewer, facts, onClose }: { viewer: ViewerState; facts: Fa
             </button>
             <button type="button" className="icon-btn" aria-label="Save a copy…" title="Save a copy…"
               onClick={() => { void window.realm?.files?.saveCopy?.(file.path); }}>
-              <Icon name="download" size={14} />
+              <Icon name="settingsImport" size={14} />
             </button>
             <button ref={more} type="button" className="icon-btn" aria-label="More actions" title="More actions"
               aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
@@ -252,6 +253,7 @@ function ViewerHead({ viewer, facts, onClose }: { viewer: ViewerState; facts: Fa
             </button>
           </>
         )}
+        <span className="media-viewer-vr" aria-hidden="true" />
         <button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={onClose}>
           <Icon name="close" size={14} />
         </button>

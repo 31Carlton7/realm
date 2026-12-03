@@ -284,7 +284,7 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null }: {
             <span className="media-viewer-tools-sep" aria-hidden="true" />
             <button type="button" className="icon-btn" aria-label="Mark up" aria-pressed={drawing} disabled={!natural}
               title="Draw on the picture — a copy with your marks goes with the next question" onClick={togglePen}>
-              <Icon name="pen" size={14} />
+              <Icon name="markup" size={14} />
             </button>
             {marking && marking.marks.length > 0 && (
               <button type="button" className="icon-btn" aria-label="Undo the last mark" title="Undo the last mark"

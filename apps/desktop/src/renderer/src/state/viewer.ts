@@ -93,6 +93,9 @@ export type ViewerState = {
   /** The viewed file the person took off the next message. It comes back on with the next file
    *  viewed, or once the message has gone — the default is that a question about a file carries it. */
   detached: string | null;
+  /** Where the prompter's next question goes when the person chose it in the foot's picker: a session
+   *  id, or "new" for a session the send makes. Absent or null leaves it to `ownerOf`'s order. */
+  target?: string | null;
   /** How a session made on the first send will run — its agent and model, and the level, fast mode
    *  and permission set on the prompter's card — chosen in the viewer's own prompter while there is
    *  no session yet. Null takes the last agent used, as it comes. */
@@ -114,8 +117,9 @@ export const VIEWER_SLOT = "media-viewer";
  * viewer was opened from, the session that made the file, the session a first send made. Null is
  * nobody yet: the next send makes a session.
  */
-export function ownerOf(v: Pick<ViewerState, "sessionId" | "started">, file: ViewerFile | undefined, reachable: (sessionId: string) => boolean): string | null {
-  for (const id of [v.sessionId, file?.from?.sessionId, v.started]) if (id && reachable(id)) return id;
+export function ownerOf(v: Pick<ViewerState, "sessionId" | "started" | "target">, file: ViewerFile | undefined, reachable: (sessionId: string) => boolean): string | null {
+  if (v.target === "new") return null;
+  for (const id of [v.target, v.sessionId, file?.from?.sessionId, v.started]) if (id && reachable(id)) return id;
   return null;
 }
 
@@ -159,4 +163,24 @@ export function exchangeResults(blocks: readonly Block[], cwd: string | null): s
     if (b.kind === "assistant" && !b.streaming) for (const p of mediaCandidatesIn(b.text, cwd)) add(p);
   }
   return out;
+}
+
+/** What the viewer's exchange says in its turn card: the question, the answer so far, when it began
+ *  and, once the turn has ended, when it finished. `step` is the call the agent is in the middle of. */
+export type ExchangeBand = { ask: string; answer: string | null; startedAt: number; endedAt: number | null; step: string | null };
+
+export function bandOf(blocks: readonly Block[], busy: boolean): ExchangeBand | null {
+  const first = blocks[0];
+  if (!first || first.kind !== "user") return null;
+  let answer: string | null = null;
+  let step: string | null = null;
+  for (const b of blocks) {
+    if (b.kind === "assistant" && b.text.trim()) answer = b.text.trim();
+    if (b.kind === "tool") {
+      const written = writtenPathOf(b.input);
+      step = b.result === null ? `${bareToolName(b.name)}${written ? ` ${written.split("/").pop()}` : ""}` : step;
+    }
+  }
+  const last = blocks[blocks.length - 1]!;
+  return { ask: first.text, answer, startedAt: first.ts, endedAt: busy ? null : last.ts, step: busy ? step : null };
 }
