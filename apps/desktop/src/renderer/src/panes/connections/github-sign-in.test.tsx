@@ -23,9 +23,9 @@ async function mount(overrides: FakeData = {}) {
   const opened: string[] = [];
   vi.stubGlobal("open", (url: string) => { opened.push(url); return null; });
   render(<StoreContext.Provider value={store}><ConnectionsPage item={item("pg-s1", "s1", { kind: "connections-page", title: "Connections", refId: PAGE_REF_IDS["connections-page"] })} visible /></StoreContext.Provider>);
-  const card = () => within(screen.getByRole("region", { name: "Connect an app" })).getByText("GitHub").closest(".market-card") as HTMLElement;
-  await waitFor(() => expect(within(card()).getByRole("button", { name: "Finish signing in" })).toBeInTheDocument());
-  const press = () => fireEvent.click(within(card()).getByRole("button", { name: "Finish signing in" }));
+  const listed = () => screen.getByRole("button", { name: "GitHub" });
+  await waitFor(() => expect(within(listed()).getByRole("button", { name: "Finish signing in" })).toBeInTheDocument());
+  const press = () => fireEvent.click(within(listed()).getByRole("button", { name: "Finish signing in" }));
   return { api, store, opened, press };
 }
 
