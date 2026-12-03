@@ -528,7 +528,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
                 <Icon name="edit" size={16} />New document
               </button>
             </div>
-            <div className={`drop${dropping ? " over" : ""}`} role="group" aria-label="Drop files to add them to the Library"
+            <div className="drop" data-dragover={dropping || undefined} role="group" aria-label="Drop files to add them to the Library"
               onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true); } }}
               onDragLeave={() => setDropping(false)}
               onDrop={(e) => { e.preventDefault(); setDropping(false); drop([...e.dataTransfer.files]); }}>

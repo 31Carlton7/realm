@@ -28,13 +28,14 @@ async function mount(rows: PlanLimits[]) {
   return { api, store };
 }
 
-const bars = () => Array.from(document.querySelectorAll(".plan-window"));
-const meters = () => Array.from(document.querySelectorAll<HTMLElement>(".plan-track"));
+const meters = () => Array.from(document.querySelectorAll<HTMLElement>('[role="meter"]'));
+/** A window's line: its label, then its figure. */
+const lines = () => Array.from(document.querySelectorAll<HTMLElement>(".lim .l"));
 
 describe("the plan card", () => {
   it("names the plan the way a person would say it, provider first", async () => {
     await mount([row({ agentKind: "claude", subscriptionType: "max", windows: [win("five_hour", "5-hour", 12)] })]);
-    expect(await screen.findByText("Claude Max")).toBeInTheDocument();
+    expect((await screen.findByText("Claude")).getAttribute("title")).toMatch(/^Claude Max/);
   });
 
   it("draws each window as a meter carrying its real percentage", async () => {
@@ -44,6 +45,7 @@ describe("the plan card", () => {
     })]);
     await waitFor(() => expect(meters()).toHaveLength(2));
     expect(meters().map((m) => m.getAttribute("aria-valuenow"))).toEqual(["78", "31"]);
+    expect(lines().map((l) => l.lastElementChild?.textContent)).toEqual(["78 %", "31 %"]);
   });
 
   /* Fullest first: the card answers "what stops me next", and that is the closest window to its
@@ -53,8 +55,8 @@ describe("the plan card", () => {
       agentKind: "claude", subscriptionType: "max",
       windows: [win("five_hour", "5-hour", 10), win("seven_day", "Weekly", 90), win("model:Fable", "Fable weekly", 50)],
     })]);
-    await waitFor(() => expect(bars()).toHaveLength(3));
-    expect(bars().map((b) => b.querySelector(".plan-window-label")?.textContent)).toEqual(["Weekly", "Fable weekly", "5-hour"]);
+    await waitFor(() => expect(lines()).toHaveLength(3));
+    expect(lines().map((l) => l.firstElementChild?.textContent)).toEqual(["Weekly", "Fable weekly", "5-hour"]);
   });
 
   /* The single most expensive wrong thing this card could say. A window the provider named without a
@@ -93,45 +95,35 @@ describe("the plan card", () => {
       row({ agentKind: "acp:cursor", unavailable: "unsupported" }),
       row({ agentKind: "acp:gemini", unavailable: "unsupported" }),
     ]);
-    const note = await screen.findByText(/report no plan limits/);
-    expect(note.textContent).toContain("2 other agents");
-    expect(note.getAttribute("title")).toBe("Cursor, Gemini");
+    const note = await screen.findByTitle(/report no plan limits/);
+    expect(note.getAttribute("title")).toContain("2 other agents report no plan limits");
     // And they get no bars of their own.
     await waitFor(() => expect(meters()).toHaveLength(1));
   });
 
-  it("tones only the window the provider named, not every window on the account", async () => {
+  it("says limit reached only on the window the provider named", async () => {
     await mount([row({
-      agentKind: "claude", subscriptionType: "max", alert: "approaching", alertWindow: "seven_day",
-      windows: [win("five_hour", "5-hour", 20), win("seven_day", "Weekly", 92)],
+      agentKind: "claude", subscriptionType: "max", alert: "exceeded", alertWindow: "seven_day",
+      windows: [win("five_hour", "5-hour", 20), win("seven_day", "Weekly", 100)],
     })]);
-    await waitFor(() => expect(bars()).toHaveLength(2));
-    const alerted = bars().filter((b) => b.hasAttribute("data-alert"));
-    expect(alerted).toHaveLength(1);
-    expect(alerted[0]!.querySelector(".plan-window-label")?.textContent).toBe("Weekly");
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    expect(lines().map((l) => l.lastElementChild?.textContent)).toEqual(["limit reached", "20 %"]);
   });
 
   it("says when a window resets as a countdown and a time, never a raw stamp", async () => {
     const soon = Date.now() + (72 * 60 + 30) * 1000;
     await mount([row({ agentKind: "claude", subscriptionType: "max", ts: Date.now(), windows: [win("five_hour", "5-hour", 31, soon)] })]);
-    expect(await screen.findByText(/^Resets in 1h 12m · (Today|Tomorrow) at /)).toBeInTheDocument();
+    const line = await waitFor(() => { const l = lines()[0]!; expect(l).toBeTruthy(); return l; });
+    expect(line.getAttribute("title")).toMatch(/^Resets in 1h 12m · (Today|Tomorrow) at /);
   });
 
-  it("leads with what is LEFT, and states used, left and the reset in the meter's own words", async () => {
-    const soon = Date.now() + 3 * 3_600_000;
-    await mount([row({ agentKind: "claude", subscriptionType: "max", ts: Date.now(), windows: [win("five_hour", "5-hour", 62, soon)] })]);
-    expect(await screen.findByText("38% left")).toBeInTheDocument();
-    expect(screen.getByText("62% used")).toBeInTheDocument();
-    expect(meters()[0]!.getAttribute("aria-valuetext")).toMatch(/^62% used, 38% left\. Resets in 2h 59m/);
-  });
-
-  it("marks where even spending would be, and says whether the window is ahead of it", async () => {
+  it("states used, left and the reset in the meter's own words, and whether it is ahead of pace", async () => {
     // Two hours into five is 40% of the window; 62% used is ahead of that.
     const soon = Date.now() + 3 * 3_600_000;
     await mount([row({ agentKind: "claude", subscriptionType: "max", ts: Date.now(), windows: [win("five_hour", "5-hour", 62, soon)] })]);
-    await screen.findByText("ahead of pace");
-    const tick = document.querySelector<HTMLElement>(".plan-pace-tick");
-    expect(parseFloat(tick!.style.left)).toBeCloseTo(40, 0);
+    await waitFor(() => expect(meters()).toHaveLength(1));
+    expect(meters()[0]!.getAttribute("aria-valuetext")).toMatch(/^62% used, 38% left\. Resets in 2h 59m · .*, ahead of pace$/);
+    expect(lines()[0]!.getAttribute("title")).toMatch(/ahead of pace$/);
   });
 
   it("draws a window that has reset since its reading as reset, not at its old figure", async () => {
@@ -139,14 +131,14 @@ describe("the plan card", () => {
     // someone to wait for quota they already have.
     await mount([row({ agentKind: "claude", subscriptionType: "max", ts: Date.now() - 6 * 3_600_000,
       windows: [win("five_hour", "5-hour", 92, Date.now() - 3_600_000)] })]);
-    expect(await screen.findByText("reset since this reading")).toBeInTheDocument();
+    expect(await screen.findByText("reset")).toBeInTheDocument();
     expect(meters()).toHaveLength(0);
-    expect(screen.queryByText(/92%/)).toBeNull();
+    expect(screen.queryByText(/92/)).toBeNull();
   });
 
   it("says how old a kept reading is", async () => {
     await mount([row({ agentKind: "codex", subscriptionType: "plus", ts: Date.now() - 40 * 60_000,
       windows: [win("primary", "5-hour", 17, Date.now() + 3_600_000)] })]);
-    expect(await screen.findByText("as of 40m ago")).toBeInTheDocument();
+    expect((await screen.findByText("Codex")).getAttribute("title")).toBe("Codex Plus · as of 40m ago");
   });
 });

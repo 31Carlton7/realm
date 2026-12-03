@@ -10,6 +10,12 @@ import { SIDE_TOOLS, sideToolChord, sideToolOffered } from "../../components/sid
  *  with the icon it last showed, when it showed one. */
 export type RecentVisit = { url: string; title: string; favicon?: string };
 
+/** A printed chord as its keycaps: each modifier symbol, then the key. */
+const chordKeys = (chord: string): string[] => {
+  const mods = chord.match(/^[⌃⌥⇧⌘]*/)![0];
+  return [...mods, ...(mods.length < chord.length ? [chord.slice(mods.length)] : [])];
+};
+
 /** Whether this blank tab is a session's tab of the side panel — the only place its sub-agents can open. */
 const servesSession = (s: AppState, itemId: string): boolean => {
   const owner = s.layout ? ownerOfTab(s.layout, itemId) : null;
@@ -60,7 +66,7 @@ export function NewTabPage({ itemId, recent = [], onVisit }: {
                 <button type="button" className="new-tab-row" title={t.hint} disabled={!store} onClick={() => open(t.tool)}>
                   <Icon name={t.icon} size={16} />
                   <span className="new-tab-row-label">{t.label}</span>
-                  {chord && <kbd className="menu-kbd">{chord}</kbd>}
+                  {chord && <kbd className="new-tab-kbds">{chordKeys(chord).map((key, i) => <span key={i} className="new-tab-kbd">{key}</span>)}</kbd>}
                 </button>
               </li>
             );

@@ -100,15 +100,6 @@
    skeleton, so nothing jumps and the reader never loses their place mid-comparison. */
 .usage-panel[data-loading] > * { opacity: .55; transition: opacity var(--dur-fast) var(--ease-out); }
 
-.usage-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.usage-refresh { margin-left: auto; }
-/* Only what is genuinely different from the shared select skin: this one is a compact chip in a
-   toolbar rather than a form control. It used to restate the whole skin — ground, border, radius,
-   padding — which is how it came to be missing the one declaration that mattered (`appearance:
-   none`) and drew a native arrow with a square focus ring inside a rounded toolbar. The padding
-   keeps `padding-right` off the shorthand so the shared chevron still has its gutter. */
-.usage-scope select { height: 28px; padding-left: 8px; font-size: var(--t-small); }
-
 /* A segmented control: one row of radios wearing a shared track — the same track and the same lit
    segment as Settings' `.settings-tabs`, so a control is drawn one way wherever it stands. Usage once
    ringed its own in a hairline on the frame's fill, a third skin on the page that has two. A track's
@@ -265,99 +256,10 @@
 .usage-table td { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .usage-table tbody tr:last-child th, .usage-table tbody tr:last-child td { border-bottom: none; }
 .usage-swatch { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: var(--r-xs); vertical-align: baseline; }
-.usage-session-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30ch; }
-.usage-session-space, .usage-session-model { display: block; font-size: var(--t-meta); color: var(--ink-2); }
-
-/* ——— budget ——— */
-.budget-meter { --budget-hue: var(--accent); }
-.budget-meter[data-state="warn"] { --budget-hue: var(--orange); }
-.budget-meter[data-state="over"] { --budget-hue: var(--red); }
-.budget-track { position: relative; height: 12px; border-radius: var(--r-pill); corner-shape: round; overflow: hidden;
-  /* The unfilled track is a lighter step of the SAME ramp, so state reads across the whole bar
-     rather than only where the fill happens to stop. */
-  background: color-mix(in srgb, var(--budget-hue) 16%, transparent); }
-.budget-fill { height: 100%; border-radius: var(--r-pill); corner-shape: round; background: var(--budget-hue);
-  transition: width var(--dur-base) var(--ease-out-strong); }
-/* A projection is a thin rule, not a second fill: drawing it as area would state it as spend that
-   has already happened. */
-.budget-projection { position: absolute; top: -2px; bottom: -2px; width: 2px; border-radius: var(--r-xs);
-  background: var(--ink-2); }
-.budget-line { margin: 0; font-size: var(--t-small); color: var(--ink-2); }
-/* ——— the page's sections ———
-   Two sections head the page in the settings head's own type (15/20, title weight): what the plan has
-   left, then what the range came to. Everything under them is cards; the heads are not, because a
-   head inside a card is a card that has to explain itself. */
-.usage-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.usage-section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.usage-section-head h2 { margin: 0; font-size: var(--t-read); line-height: var(--t-read-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
-.usage-section-sub { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 .usage-error { margin: 0; font-size: var(--t-small); color: var(--red); }
-
-/* ——— Plan limits ———
-   One card per engine that reports, side by side where the page is wide enough for two to read as
-   peers, stacked where it is not. A window is a row of three lines: its name and what is LEFT (the
-   question asked), the bar (what is used), then the countdown and pace in words. The tone follows the
-   provider's own alert (`data-alert`), never a percentage compared against a threshold picked here. */
-.plan-accounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
-.plan-account { --plan-hue: var(--accent); display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 14px 16px;
-  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--chart-surface); box-shadow: var(--card-lift); }
-.plan-account-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
-.plan-account-name { font-size: var(--t-body); font-weight: var(--t-weight-semibold); color: var(--ink); }
-.plan-account-tier, .plan-account-org { font-size: var(--t-small); color: var(--ink-2); }
-/* The reading's age sits at the head's far end: read last, and only there when it is worth saying. */
-.plan-account-age { margin-left: auto; font-size: var(--t-meta); color: var(--ink-2); white-space: nowrap; }
-.plan-windows { display: flex; flex-direction: column; gap: 14px; }
-.plan-window { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.plan-window[data-alert="approaching"] { --plan-hue: var(--orange); }
-.plan-window[data-alert="exceeded"] { --plan-hue: var(--red); }
-.plan-window-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.plan-window-label { font-size: var(--t-small); color: var(--ink); }
-.plan-window-figure { font-size: var(--t-body); font-weight: var(--t-weight-semibold); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.plan-window[data-alert] .plan-window-figure { color: var(--plan-hue); }
-.plan-window[data-reset] .plan-window-figure { font-weight: var(--t-weight-medium); color: var(--ink-2); }
-/* The unfilled track is a lighter step of the SAME ramp, so state reads across the whole bar. */
-.plan-track { position: relative; height: 8px; border-radius: var(--r-pill); corner-shape: round;
-  background: color-mix(in srgb, var(--plan-hue) 16%, transparent); }
-.plan-fill { height: 100%; border-radius: var(--r-pill); corner-shape: round; background: var(--plan-hue);
-  transition: width var(--dur-base) var(--ease-out-strong); }
-/* Where even spending would have the fill by now. A tick in the ink, taller than the track, because it
-   is a position to compare against and not usage. */
-.plan-pace-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: var(--r-xs); background: var(--ink-2); }
-.plan-window-foot { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
-.plan-window-used { font-variant-numeric: tabular-nums; }
-.plan-window-pace[data-pace="ahead"] { color: var(--orange); }
-.plan-note { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
-.plan-note-silent { font-size: var(--t-meta); line-height: var(--t-meta-line); }
-
-/* ——— the range's figures ———
-   One strip, four cells divided by hairlines: one reading of one range, so one object. The spend
-   leads at the title rung; the rest sit a rung down. The cells wrap to two-by-two, then one column. */
-.usage-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); min-width: 0;
-  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--chart-surface); box-shadow: var(--card-lift); overflow: hidden; }
-.usage-figure { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px 16px;
-  box-shadow: var(--shadow-chart-cell-seams); }
-.usage-figure-label { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
-.usage-figure-value { font-size: var(--t-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); color: var(--ink); }
-.usage-figure-hero .usage-figure-value { font-size: var(--t-display); line-height: var(--t-display-line); letter-spacing: var(--t-tracking-title); }
-.usage-figure-sub { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .usage-skeleton-bar, .usage-skeleton-line { display: block; border-radius: var(--r-xs); background: var(--fill-2); }
 .usage-skeleton-bar { width: 6em; height: 24px; margin: 3px 0; }
 .usage-skeleton-line { width: 9em; height: 12px; margin: 2px 0; }
-
-/* ——— two cards that share a row where the page is wide ——— */
-.usage-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start; }
-.usage-pair > * { min-width: 0; }
-
-/* ——— heaviest sessions: rows that open ——— */
-.usage-sessions { display: flex; flex-direction: column; margin: 0 -8px; padding: 0; list-style: none; }
-.usage-session { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 1px; width: 100%;
-  padding: 7px 8px; border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: transparent; text-align: left; font: inherit; }
-.usage-session:hover { background: var(--fill-2); }
-.usage-session:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
-.usage-session-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
-.usage-session-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
-.usage-session-cost { grid-column: 2; grid-row: 1; text-align: right; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); font-variant-numeric: tabular-nums; }
-.usage-session-tokens { grid-column: 2; grid-row: 2; text-align: right; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
 .budget-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .budget-input { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-meta); color: var(--ink-2); }
@@ -372,7 +274,6 @@
 .budget-threshold input { position: absolute; opacity: 0; pointer-events: none; }
 .budget-threshold[data-selected] { background: var(--fill-2); color: var(--ink); }
 .budget-threshold:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: 1px; }
-.budget-note { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); max-width: 78ch; }
 
 /* ——— activity ——— */
 .usage-activity { display: flex; flex-wrap: wrap; gap: 12px; }

@@ -37,18 +37,6 @@
   --sq-radius-bottom: var(--r-squircle);
 }
 :root[data-squircle] .commit-card { position: relative; isolation: isolate; }
-/* The machine screen, and the one surface in this list whose corner had to be PROVED rather than
-   declared. A canvas cannot be painted behind — its content is opaque, and `mask-image: paint()`
-   parses in this Chromium and does not mask (measured: the masked box renders square). So the curve
-   goes on the GROUND the screen is letterboxed into, which is an ordinary background and takes the
-   painter like any other card, and the picture keeps its own square edge inside it. */
-:root[data-squircle] .machine-screen {
-  border-radius: 0;
-  background: paint(rl-squircle);
-  --sq-fill: var(--terminal-ground);
-  --sq-radius-top: var(--r-squircle-screen);
-  --sq-radius-bottom: var(--r-squircle-screen);
-}
 /* The App pane's screen, for the machine screen's reason: an `<img>` cannot be painted behind. */
 :root[data-squircle] .viewer-screen {
   border-radius: 0;
@@ -380,8 +368,6 @@
 :root[data-squircle] .tm-card,
 :root[data-squircle] .stat-tile,
 :root[data-squircle] .usage-card,
-:root[data-squircle] .usage-figures,
-:root[data-squircle] .plan-account,
 :root[data-squircle] .machine-route,
 :root[data-squircle] .sim-device,
 :root[data-squircle] .market-card {
@@ -404,15 +390,13 @@
 :root[data-squircle] .saved-turn-open,
 :root[data-squircle] .library-tile { box-shadow: var(--rl-object-shadow); }
 :root[data-squircle] .stat-tile,
-:root[data-squircle] .usage-card,
-:root[data-squircle] .usage-figures,
-:root[data-squircle] .plan-account { --sq-fill: var(--chart-surface); }
+:root[data-squircle] .usage-card { --sq-fill: var(--chart-surface); }
 /* The cards that took the surface as their fill, and the Usage cards on the chart's: on the light face
    that is the paper's own white, so they take the card's fill instead, as every other card does. */
 :root[data-mode="light"] :is(.edit-summary, .permission-card, .question-card, .question-answered, .plan-card, .plan-decision,
-  .app-view-request, .stat-tile, .usage-card, .usage-figures, .plan-account) { --sq-fill: var(--fill-1); }
+  .app-view-request, .stat-tile, .usage-card) { --sq-fill: var(--fill-1); }
 :root[data-mode="light"]:not([data-squircle]) :is(.edit-summary, .permission-card, .question-card, .question-answered, .plan-card,
-  .plan-decision, .app-view-request, .stat-tile, .usage-card, .usage-figures, .plan-account) { background: var(--fill-1); }
+  .plan-decision, .app-view-request, .stat-tile, .usage-card) { background: var(--fill-1); }
 :root[data-squircle] .saved-turn-open:hover { --sq-fill: var(--fill-2); }
 :root[data-squircle] .settings-link-row:hover { --sq-fill: var(--fill-2); }
 :root[data-squircle] .library-tile:hover { --sq-fill: var(--fill-2); }
