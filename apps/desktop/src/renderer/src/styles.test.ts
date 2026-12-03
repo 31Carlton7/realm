@@ -84,6 +84,8 @@ describe("renderer elevation and focus", () => {
     const raw = RULES.flatMap(({ body, selectors }) =>
       [...body.matchAll(/(?:^|;)\s*box-shadow:\s*([^;]+)/g)]
         .filter(([, shadow]) => !tokenList.test(shadow!.trim()))
+        // The tour's sparks are four dots drawn from one box-shadow, each with its own offset and colour (What's new).
+        .filter(() => !selectors.includes(".wn[data-playing] .wn-effort-knob::after"))
         .map(([, shadow]) => `${selectors.join(", ")} { box-shadow: ${shadow} }`),
     );
     expect(raw).toEqual([]);
@@ -298,6 +300,9 @@ describe("§6 motion ladder", () => {
     // grain's drift: an ambient tempo an order of magnitude off the slowest rung, and putting it on
     // the ladder would invite a UI transition to reach for it.
     for (const period of ["0.9s", "1.4s", "24s", "40ms"]) bare.delete(period);
+    // The tour's scenes (What's new) keep the mockup's tempo: a 1.8s charge loop on the effort spectrum, the
+    // sparks' 950ms burst, and the 550ms the output, report and chip wait before they arrive.
+    for (const tempo of ["1.8s", "950ms", "550ms"]) bare.delete(tempo);
     // The model picker's effects (10-model-picker) are loops with tempos of their own, and two fades
     // timed to how long a level takes to settle.
     for (const period of [".32s", ".6s", ".64s", ".7s", ".9s", "1.1s", "1.2s", "1.3s", "1.5s", "1.6s", "2.4s", "2.6s", "3.2s", "420ms", "520ms"]) bare.delete(period);
@@ -521,8 +526,9 @@ describe("§6 motion table", () => {
   it("rings every text field, the queued message's edit field among them, with one token (MN-05)", () => {
     const ring = (sel: string) => RULES.filter((r) => r.selectors.includes(sel)).map((r) => r.body.match(/box-shadow:[^;]*/)?.[0]).filter(Boolean);
     expect(tokensCss).toContain("--ring-focus: 0 0 0 var(--focus-width) var(--accent);");
+    expect(tokensCss).toContain("--ring-focus-field: inset 0 0 0 var(--focus-width) var(--accent);");
     for (const sel of [".field textarea:focus", ".search-field:focus", ".settings-row > .settings-text:focus", ".composer-queue-item .queue-edit:focus"]) {
-      expect(ring(sel), sel).toEqual(["box-shadow: var(--ring-focus)"]);
+      expect(ring(sel), sel).toEqual(["box-shadow: var(--ring-focus-field)"]);
     }
   });
 
@@ -1349,6 +1355,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
       ".library-items .pv .play", ".library-items .pv .dur",
       ".libpage .search-glass", ".libpage .search-action",
+      ".sf-search-field", ".sf-search-action",
       // The glass bar over a device's picture while its touch and keyboard connect (approved mockup 33).
       ".sim-hint-live",
     ]);
@@ -1520,6 +1527,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The video scrubber's fill (MediaView.tsx): the played fraction, set inline per frame so the
       // track and the knob are one box and cannot drift out of register.
       "--media-progress",
+      // The tour's segment fill (components/whats-new-stages.tsx): how much of a chapter has played, set inline.
+      "--progress",
       // A space page's head tile (SpacePage.tsx): the space's colour, set inline beside `color`
       // because the painter cannot read `currentcolor`.
       "--space-tint",
@@ -1890,6 +1899,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(rim).toContain("box-shadow: var(--shadow-frame)");
     expect(rim).toContain("pointer-events: none");
     expect(bodiesFor(".sidebar::before").join(" ")).toContain("border-right: var(--frame-border) solid var(--line)");
+    // The sheets run under the rim, not up to its inner edge: abutting translucent edges on one curve
+    // leave a dark dotted seam at the corner.
+    expect(bodiesFor(".main::before").join(" ")).toContain("inset: var(--frame-top) 0 0");
     expect(bodiesFor(".panel-bar").join(" ")).toContain("height: var(--frame-top)");
     expect(bodiesFor(".page-overlay-bar").join(" ")).toContain("min-height: calc(var(--frame-top) + var(--frame-border))");
     expect(bodiesFor(".panel[data-top-right]:not([data-tabbed]) > .panel-body").join(" ")).toContain("border-top-right-radius: var(--sq-frame)");
@@ -2716,7 +2728,10 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(css).not.toContain("--search-ground");
     expect(tokensCss).not.toContain("--search-ground");
     // The typed field is untouched — it is the Library's, and it never was this one.
-    expect(bodiesFor(".search-field").join(" ")).toContain("--search-h: 34px");
+    expect(bodiesFor(".search-field").join(" ")).toContain("--search-h: var(--field-height-compact)");
+    expect(tokensCss).toContain("--field-height-compact: 32px");
+    expect(tokensCss).toContain("--field-height-tall: 44px");
+    expect(bodiesFor('.search-field[data-size="tall"]').join(" ")).toContain("--search-h: var(--field-height-tall)");
   });
 
   it("a painted control's hover FADES — `background-color` has nothing to animate when the background is a paint", () => {
@@ -2760,7 +2775,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     // magnifier and its inner input do not, and a rule with no user is how one comes back.
     expect(css).not.toMatch(/\.skills-filter(?!-row|-toggle)/);
     const panel = readFileSync(repoFile("apps/desktop/src/renderer/src/components/settings/SkillsPanel.tsx"), "utf8");
-    expect(panel).toContain('className="search-field" type="search"');
+    expect(panel).toContain("<SearchField");
     expect(panel).not.toContain("skills-filter-input");
     // The toggle beside it is still its own control, and still outside the field's box.
     expect(panel).toContain('className="skills-filter-toggle"');
@@ -3160,7 +3175,7 @@ describe("the side panel's surfaces", () => {
     expect(RULES.some((r) => r.selectors.some((x) => x.startsWith(".browser-find-input") && x.includes(":focus")))).toBe(false);
     // The address field is the mockup's `.field.focus`: its ring is the shadow, in place of the outline.
     const focused = RULES.filter((r) => r.selectors.includes(".browser-address input:focus-visible")).map((r) => r.body).join(" ");
-    expect(focused).toContain("box-shadow: var(--ring-focus)");
+    expect(focused).toContain("box-shadow: var(--ring-focus-field)");
   });
 
   it("sets the summary's section heads at the caption rung, in ink that is read", () => {
@@ -3721,6 +3736,9 @@ describe("light mode", () => {
     [':root[data-mode="dark"]:is(:not([data-theme]), [data-theme="realm"]) :is(.library-sidebar, .library-items, .library-search-menu)', "Library’s approved dark control edge"],
     [".libpage .search-glass", "the search field’s glass highlight"],
     [".libpage .search-action", "the search button’s glass highlight"],
+    [".sf-skillspage", "the profile Skills search’s glass highlight (mockup 03)"],
+    [".sf-search-field", "the search field’s glass highlight"],
+    [".sf-search-action", "the search button’s glass highlight"],
     /* A switch knob is white in both modes, the way it is on every platform that has one. It used to
        take `--fill-1`, which flips — so in dark mode the OFF state was a dark dot on a light track,
        backwards from every switch a person has ever used, and the ON state was a dark dot on the
@@ -3764,7 +3782,7 @@ describe("light mode", () => {
     // What's new's stages are drawn scenes of the product on a mockup-fixed ground: the effort spectrum's white knob
     // and stops sit on its colour ramp, and the tour's duration is white on the dark chip over the picture.
     [".wn-effort-knob", "the knob on the effort spectrum is white on its colour ramp"], [".wn-effort-stops i", "a stop on the effort spectrum is white on its colour ramp"],
-    [".wn-watch time", "white on the tour chip over the header picture"],
+    [".wn-watch time", "white on the tour chip over the header picture"], [".wn[data-playing] .wn-effort-knob::after", "the sparks off the effort knob are white on its colour ramp"],
     [":is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet)", "the onboarding modal scrim and Return key badge keep their ink in both modes"],
   ]);
 

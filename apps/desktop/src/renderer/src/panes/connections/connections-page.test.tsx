@@ -84,22 +84,78 @@ describe("the Connections page", () => {
   });
 });
 
-describe("opening a row", () => {
-  it("opens the server's form to edit it", async () => {
-    await mount({ mcpServers: [srv("srv1")] });
-    fireEvent.click(await screen.findByRole("button", { name: "srv1" }));
-    expect(await screen.findByRole("dialog", { name: "Edit srv1" })).toBeInTheDocument();
+describe("a connection's detail", () => {
+  const openDetail = async (name: string, overrides: FakeData) => {
+    const m = await mount(overrides);
+    fireEvent.click(await screen.findByRole("button", { name }));
+    await screen.findByRole("heading", { name });
+    return m;
+  };
+
+  it("opens beside the list with where it is available, whether new sessions get it, and its server", async () => {
+    await openDetail("srv1", { mcpServers: [srv("srv1"), srv("srv2")] });
+    // The list stays, narrowed, with the open one lit.
+    expect(listed("srv1")).toHaveClass("on");
+    expect(listed("srv2")).toBeInTheDocument();
+    expect(screen.getByText("Use in new sessions")).toBeInTheDocument();
+    expect(screen.getByText("https://srv1.example/mcp")).toBeInTheDocument();
   });
 
-  it("keeps Edit, Test, enable, Remove, Disconnect and the tool allowlist reachable from the row before any detail view exists", async () => {
-    await mount({ mcpServers: [srv("srv1", { authKind: "oauth", oauthStatus: "connected", tools: [{ name: "a", description: "d" }] })] });
-    fireEvent.click(await screen.findByRole("button", { name: "srv1" }));
-    const dialog = await screen.findByRole("dialog", { name: "Edit srv1" });
-    expect(within(dialog).getByRole("switch", { name: /Enabled/ })).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Test" })).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Remove…" })).toBeInTheDocument();
-    expect(within(dialog).getByRole("checkbox", { name: "a" })).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Edit" }));
-    expect(within(dialog).getByRole("button", { name: "Disconnect" })).toBeInTheDocument();
+  it("its switch is this space's and its menu moves it to every space and back", async () => {
+    const { api } = await openDetail("srv1", { mcpServers: [srv("srv1")] });
+    fireEvent.click(screen.getByRole("switch", { name: "Use srv1 in new sessions" }));
+    await waitFor(() => expect(api.calls).toContain("setMcpEnabled:s1:srv1=false"));
+    fireEvent.click(screen.getByRole("button", { name: "Available in" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Every space" }).catch(() => screen.findByRole("menuitemcheckbox", { name: "Every space" })));
+    await waitFor(() => expect(api.calls).toContain("promoteMcpServer:s1:srv1"));
+  });
+
+  it("untick a tool to keep it out; ticking them all again is back to every tool", async () => {
+    const tools = ["get_a", "get_b", "get_c", "get_d"].map((name) => ({ name, description: `does ${name}` }));
+    const { api } = await openDetail("srv1", { mcpServers: [srv("srv1", { tools })] });
+    expect(screen.getByRole("checkbox", { name: "Allow get_a" })).toBeChecked();
+    // Three show until Show all.
+    expect(screen.queryByRole("checkbox", { name: "Allow get_d" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Allow get_d" }));
+    await waitFor(() => expect(api.calls).toContain("setMcpAllowedTools:s1:srv1=get_a,get_b,get_c"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Allow get_d" }));
+    await waitFor(() => expect(api.calls.some((c) => c === "setMcpAllowedTools:s1:srv1=null")).toBe(true));
+  });
+
+  it("Remove asks twice, and takes the connection out of the list", async () => {
+    const { api } = await openDetail("srv1", { mcpServers: [srv("srv1"), srv("srv2")] });
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(api.calls).not.toContain("removeMcpServer:srv1");
+    fireEvent.click(screen.getByRole("button", { name: "Remove for good" }));
+    await waitFor(() => expect(api.calls).toContain("removeMcpServer:srv1"));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "srv1" })).toBeNull());
+  });
+
+  it("a connected OAuth app says where its token came from and can sign out", async () => {
+    const { api } = await openDetail("srv1", { mcpServers: [srv("srv1", { authKind: "oauth", oauthStatus: "connected", oauthVia: "cli" })] });
+    expect(screen.getByText("Connected with the GitHub CLI's sign-in")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "More for srv1" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+    await waitFor(() => expect(api.calls).toContain("disconnectMcpOauth:srv1"));
+  });
+
+  it("Reconnect on an OAuth server starts its sign-in", async () => {
+    const { api } = await openDetail("srv1", { mcpServers: [srv("srv1", { authKind: "oauth", oauthStatus: "reconnect_needed" })] });
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+    await waitFor(() => expect(api.calls).toContain("startMcpOauth:srv1"));
+  });
+
+  it("Test dials the server and says what came back", async () => {
+    const { api } = await openDetail("srv1", { mcpServers: [srv("srv1", { authKind: "secrets" })] });
+    fireEvent.click(screen.getByRole("button", { name: "Test" }));
+    await waitFor(() => expect(api.calls).toContain("testMcpServer:srv1"));
+  });
+
+  it("Edit opens the server form", async () => {
+    await openDetail("srv1", { mcpServers: [srv("srv1")] });
+    fireEvent.click(screen.getByRole("button", { name: "More for srv1" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Edit server…" }));
+    expect(await screen.findByRole("dialog", { name: "Edit srv1" })).toBeInTheDocument();
   });
 });

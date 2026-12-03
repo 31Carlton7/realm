@@ -1057,6 +1057,8 @@ export type SessionDock = { kind: "summary" } | { kind: "files" } | { kind: "ter
  *  openers that used `tab: "mcp"` (the plus-menu's "Manage connections…") map to it. */
 export type SpacePageTab = "general" | "team" | "memory" | "skills" | "connections" | "scripts" | "sandbox" | "sessions" | "worktrees" | "tasks" | "history";
 /** The profile page's rail (Plan 14 W2). */
+/** The profile Skills tab's filter (where a skill is defined) and name sort. */
+export type ProfileSkillsView = { scope: "all" | "profile" | "everywhere"; sort: "asc" | "desc" };
 export type ProfilePageTab = "general" | "skills" | "connections" | "memory";
 /** The Library page's sections. */
 export type LibraryTab = "files" | "saved" | "skills" | "memory";
@@ -1929,6 +1931,9 @@ export type AppState = TeammatesSlice & {
    *  openers land on a section ("Edit in profile" on an MCP row lands on Connections; the memory
    *  row's on Memory) whether or not the page is already open. */
   profilePageTab: Record<string, ProfilePageTab>;
+  /** The profile Skills tab's location filter and sort, per profile — in the store so they survive
+   *  leaving the tab, as `profilePageTab` does. */
+  profileSkillsView: Record<string, ProfileSkillsView>;
   /** The Settings page's tab. In the store rather than the page for `profilePageTab`'s reason: an
    *  opener lands on a section whether or not the page is already up. One value, not keyed — Settings
    *  are the app's, not a space's. */
@@ -3019,6 +3024,8 @@ export type AppState = TeammatesSlice & {
   openProfilePage(tab?: ProfilePageTab): void;
   /** The profile page's tab, per profile — see `profilePageTab`. */
   setProfilePageTab(profileId: string, tab: ProfilePageTab): void;
+  /** The profile Skills tab's filter and sort, per profile — see `profileSkillsView`. */
+  setProfileSkillsView(profileId: string, view: ProfileSkillsView): void;
   /** Open Settings over the workspace, on `tab` when one is given — `openProfilePage`'s two steps. */
   openSettingsPage(tab?: SettingsPageTab): void;
   setSettingsPageTab(tab: SettingsPageTab): void;
@@ -5218,7 +5225,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       failover: null,
       laya: null,
       savedTurns: {}, savedTurnsRev: 0, promptFor: null,
-      spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, memoryLibraryFocus: null, librarySkill: {}, mcpPanelSpaceId: null,
+      spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, profileSkillsView: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, memoryLibraryFocus: null, librarySkill: {}, mcpPanelSpaceId: null,
       sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
@@ -8883,6 +8890,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const on = get().simulatorElements[simulatorId] === true;
         set({ simulatorElements: { ...get().simulatorElements, [simulatorId]: !on } });
       },
+      setProfileSkillsView(profileId, view) { set({ profileSkillsView: { ...get().profileSkillsView, [profileId]: view } }); },
       setProfilePageTab(profileId, tab) { set({ profilePageTab: { ...get().profilePageTab, [profileId]: tab } }); },
       setLibrarySkill(spaceId, id) { set({ librarySkill: { ...get().librarySkill, [spaceId]: id } }); },
       setLibraryTab(spaceId, tab) { set({ libraryTab: { ...get().libraryTab, [spaceId]: tab } }); },

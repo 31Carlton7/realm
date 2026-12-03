@@ -3,7 +3,7 @@ import { Icon } from "@realm/ui";
 import { useApp, useAppStore } from "../state/store";
 import { Sheet } from "./Sheet";
 import { useDissolve } from "./ScrollFades";
-import { STAGES, StageDeck } from "./whats-new-stages";
+import { STAGES, StageDeck, StageFilm, StageGallery, stageLayout, tourLength, useStageTour } from "./whats-new-stages";
 import markUrl from "../assets/realm-mark.svg";
 
 /**
@@ -24,16 +24,21 @@ export function WhatsNewSheet() {
     void window.realm?.whatsNew?.seen();
     closeSheet();
   }, [closeSheet]);
+  return news ? <Notes news={news} close={close} /> : null;
+}
+
+function Notes({ news, close }: { news: WhatsNew; close: () => void }) {
   const list = useRef<HTMLDivElement>(null);
   useDissolve(list);
-  if (!news) return null;
   const { version, notes, url } = news;
   const stages = STAGES[version];
+  const tour = useStageTour(stages ?? [], stageLayout(notes?.layout));
   /* The changelog's opening line, the one before any heading, is the lede; the rest is the list. */
   const [first, ...rest] = notes?.groups ?? [];
   const lede = first && first.title === null && first.items.length > 0 ? first.items[0] : null;
   const groups = lede && first ? [{ ...first, items: first.items.slice(1) }, ...rest] : notes?.groups ?? [];
   const listed = groups.filter((g) => g.items.length > 0);
+  const title = `What’s new in Realm ${version}`;
   const art = notes?.image ? ({ "--wn-art": `url("${notes.image}")` } as CSSProperties) : undefined;
   const footer = (
     <footer className="wn-footer">
@@ -42,17 +47,20 @@ export function WhatsNewSheet() {
     </footer>
   );
   return (
-    <Sheet title="What's new" onClose={close} width={1000} panelClass="wn">
+    <Sheet title="What's new" onClose={close} width={tour.layout === "deck" ? 1000 : tour.layout === "gallery" ? 1040 : 1060} panelClass="wn" layout={stages ? tour.layout : undefined} playing={tour.playing}>
+      {stages && tour.layout === "film" ? <StageFilm stages={stages} tour={tour} title={title} mark={markUrl} footer={footer} /> : <>
       <header className="wn-hero" style={art}>
         <div className="wn-release">
-          <h1>What’s new in Realm {version}</h1>
-          {notes?.tour && (
+          <h1>{title}</h1>
+          {stages ? (
+            <button type="button" className="wn-watch" data-action="watch" onClick={tour.watch}><Icon name="play" size={16} className="hi wn-play-icon" /><span>Watch the tour</span><time>{notes?.duration ?? tourLength(stages)}</time></button>
+          ) : notes?.tour && (
             <a className="wn-watch" href={notes.tour} target="_blank" rel="noreferrer"><Icon name="play" size={16} className="hi wn-play-icon" /><span>Watch the tour</span>{notes.duration && <time>{notes.duration}</time>}</a>
           )}
         </div>
         <img className="wn-mark" src={markUrl} alt="" draggable={false} />
       </header>
-      {stages ? <StageDeck stages={stages} footer={footer} /> : (
+      {stages ? (tour.layout === "gallery" ? <StageGallery stages={stages} tour={tour} footer={footer} /> : <StageDeck stages={stages} tour={tour} footer={footer} />) : (
         <section className="wn-body">
           <p className="wn-meta">Realm {version}{notes?.date && <> · {releaseDate(notes.date)}</>}</p>
           <p className="wn-lede">{lede ? lede.map((s, k) => <Span key={k} span={s} />) : "What changed since your last update."}</p>
@@ -73,6 +81,7 @@ export function WhatsNewSheet() {
           {footer}
         </section>
       )}
+      </>}
       <button type="button" className="wn-icon" data-action="close" aria-label="Close" onClick={close}><Icon name="close" size={18} className="hi" /></button>
     </Sheet>
   );

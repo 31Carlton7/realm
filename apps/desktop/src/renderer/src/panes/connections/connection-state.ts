@@ -1,4 +1,5 @@
 import { mcpServerMark } from "../../components/mcp-mark";
+import { BRANDS } from "./brands";
 import { CONNECTORS, connectorServerName, type Connector, type McpServer } from "@realm/contracts";
 
 /** What a connection needs from the person, in the order the page sorts it: nothing, a sign-in, or
@@ -70,7 +71,7 @@ export function connectionEntries(servers: readonly McpServer[], refused: Readon
     return {
       server, connector,
       name: connector?.name ?? server.name,
-      icon: connector?.icon ?? mcpServerMark(server.name),
+      icon: connector?.icon ?? (server.name.toLowerCase() in BRANDS ? server.name.toLowerCase() : mcpServerMark(server.name)),
       status: connectionStatus(server, connector, connector ? refused[connector.id] : undefined),
     };
   }).sort((a, b) => Number(b.status.needsYou) - Number(a.status.needsYou) || a.name.localeCompare(b.name));

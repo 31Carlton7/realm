@@ -92,7 +92,10 @@
 }
 .workspace-frame { position: relative; display: flex; flex: 1; min-width: 0; padding-inline: var(--frame-border); }
 
-/* Back the rim and its corner cutouts without adding alpha under either sheet. */
+/* Back the rim and its corner cutouts. The sheets start at the rim's outer edge, under it, rather than
+   at its inner edge: two translucent edges that merely meet on one curve each cover a pixel's fraction
+   of the curve, and where they abut the two fractions leave less than a whole pixel's alpha, a dotted
+   dark seam of whatever is behind the window along the corner. */
 .workspace-frame::before {
   content: ""; position: absolute; inset: var(--frame-top) 0 0;
   border: var(--frame-border) solid var(--sidebar-ground); border-bottom: 0;
@@ -106,7 +109,7 @@
   box-shadow: var(--shadow-frame);
 }
 .sidebar::before, .main::before {
-  content: ""; position: absolute; inset: calc(var(--frame-top) + var(--frame-border)) 0 0;
+  content: ""; position: absolute; inset: var(--frame-top) 0 0;
   pointer-events: none;
 }
 .sidebar::before {

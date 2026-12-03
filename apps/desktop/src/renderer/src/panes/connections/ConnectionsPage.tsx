@@ -10,6 +10,7 @@ import { McpSignInSheet } from "../../components/sidebar/McpSignInSheet";
 import type { PaneProps } from "../registry";
 import { AddConnectionSheet } from "./AddConnectionSheet";
 import { BuiltInTools } from "./BuiltInTools";
+import { ConnectionDetail } from "./ConnectionDetail";
 import { ConnectionMark, SpaceTileMark } from "./ConnectionMark";
 import { actionLabel, connectionEntries, type ConnectionEntry } from "./connection-state";
 
@@ -44,6 +45,7 @@ export function ConnectionsPage({ item }: PaneProps) {
 
   const [filter, setFilter] = useState<Filter>(() => (tab === "servers" ? { kind: "needs" } : { kind: "all" }));
   const [query, setQuery] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState<{ url?: string; addTo: "every" | "space" } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -74,6 +76,7 @@ export function ConnectionsPage({ item }: PaneProps) {
   const shown = entries.filter((e) =>
     (filter.kind === "all" || (filter.kind === "needs" ? e.status.needsYou : filter.kind === "connected" ? !e.status.needsYou : reachOf(e.server) === filter.kind))
     && (!q || e.name.toLowerCase().includes(q) || e.server.name.toLowerCase().includes(q)));
+  const open = entries.find((e) => e.server.id === openId) ?? null;
 
   /* A vendor with no client on the fly (GitHub) may connect with no browser at all, through its CLI's
      sign-in, or come back as `choose`, which opens the sheet of other ways in rather than an error. */
@@ -112,7 +115,7 @@ export function ConnectionsPage({ item }: PaneProps) {
     else if (a) signInAgain(e);
   };
 
-  const pick = (f: Filter) => setFilter(f);
+  const pick = (f: Filter) => { setFilter(f); setOpenId(null); };
   const signInServer = signIn ? servers.find((s) => s.id === signIn.serverId) : undefined;
   const editServer = editing ? servers.find((s) => s.id === editing) : undefined;
 
@@ -124,7 +127,7 @@ export function ConnectionsPage({ item }: PaneProps) {
       <div className="sb-label">Available in</div>
       <SideRow on={filter.kind === "every"} icon="globe2" label="Every space" n={every.length} onClick={() => pick({ kind: "every" })} />
       <SideRow on={filter.kind === "space"} label={space.name} n={inSpace.length} onClick={() => pick({ kind: "space" })}
-        lead={<SpaceTileMark glyph={10} />} />
+        lead={<SpaceTileMark glyph={10} color={space.color} />} />
     </div>
   );
 
@@ -137,8 +140,8 @@ export function ConnectionsPage({ item }: PaneProps) {
   const group = (title: string, rows: ConnectionEntry[], compact: boolean) => rows.length > 0 && (
     <>
       <div className="cx-sec">{title}</div>
-      {compact ? rows.map((e) => <Row key={e.server.id} e={e} space={space.name} open={false} compact onOpen={() => setEditing(e.server.id)} onAct={act} />)
-        : <div className="cx-card">{rows.map((e) => <Row key={e.server.id} e={e} space={space.name} open={false} onOpen={() => setEditing(e.server.id)} onAct={act} />)}</div>}
+      {compact ? rows.map((e) => <Row key={e.server.id} e={e} space={space} open={e.server.id === openId} compact onOpen={() => setOpenId(e.server.id)} onAct={act} />)
+        : <div className="cx-card">{rows.map((e) => <Row key={e.server.id} e={e} space={space} open={false} onOpen={() => setOpenId(e.server.id)} onAct={act} />)}</div>}
     </>
   );
   const needsShown = shown.filter((e) => e.status.needsYou);
@@ -147,6 +150,20 @@ export function ConnectionsPage({ item }: PaneProps) {
   return (
     <div className="page connections-page-pane cx-root">
       <PageRail label="Connections" title="Connections">{side}</PageRail>
+      {open ? (
+        <div className="cx split">
+          <div className="cx-list">
+            <PageScroll wide>
+              {search}
+              {group("Needs you", needsShown, true)}
+              {group("Connected", okShown, true)}
+            </PageScroll>
+          </div>
+          <ConnectionDetail entry={open} spaceId={spaceId} spaceName={space.name} onReconnect={() => signInAgain(open)}
+            onEdit={() => setEditing(open.server.id)} onRemoved={() => setOpenId(null)} refusal={open.connector ? refused[open.connector.id] : refused[open.server.id]}
+            onUseDesktop={(c) => connect(c)} />
+        </div>
+      ) : (
         <div className="cx">
           <PageScroll wide>
             <header className="page-head cx-head">
@@ -164,10 +181,11 @@ export function ConnectionsPage({ item }: PaneProps) {
             <p className="cx-note">{MCP_SECRET_STORAGE_NOTE}</p>
           </PageScroll>
         </div>
+      )}
       {adding && (
         <AddConnectionSheet spaceName={space.name} servers={servers} refused={refused}
           onClose={() => setAdding(false)}
-          onOpen={(id) => { setAdding(false); setEditing(id); }}
+          onOpen={(id) => { setAdding(false); setOpenId(id); }}
           onConnect={(c, addTo) => press(c, addTo, () => setAdding(false))}
           onServer={(url, addTo) => { setAdding(false); setForm({ url, addTo }); }} />
       )}
@@ -177,6 +195,7 @@ export function ConnectionsPage({ item }: PaneProps) {
             onDone={(added) => {
               const to = form.addTo; setForm(null);
               if (!added) return;
+              setOpenId(added.id);
               if (to === "every") run(() => promoteMcpServer(spaceId, added.id));
             }} />
         </Sheet>
@@ -212,7 +231,7 @@ function SideRow({ on, icon, label, n, dot, lead, onClick }: { on: boolean; icon
 
 /** One row of the list: the mark with its status dot, the name and a plain line, then the one action
  *  a problem has (or where the connection is available), then a chevron. Opening it is the row. */
-function Row({ e, space, open, compact = false, onOpen, onAct }: { e: ConnectionEntry; space: string; open: boolean; compact?: boolean; onOpen: () => void; onAct: (e: ConnectionEntry) => void }) {
+function Row({ e, space, open, compact = false, onOpen, onAct }: { e: ConnectionEntry; space: { name: string; color: string }; open: boolean; compact?: boolean; onOpen: () => void; onAct: (e: ConnectionEntry) => void }) {
   const { status } = e;
   const every = reachOf(e.server) === "every";
   return (
@@ -229,7 +248,7 @@ function Row({ e, space, open, compact = false, onOpen, onAct }: { e: Connection
           <span className={`st-ic ${status.dot}`}>{status.dot === "o" ? "Sign in" : <Icon name="alertCircle" size={14} />}</span>
         )}
         {!status.action && !compact && (
-          <span className="scope">{every ? "Every space" : <><SpaceTileMark glyph={9} />{space}</>}</span>
+          <span className="scope">{every ? "Every space" : <><SpaceTileMark glyph={9} color={space.color} />{space.name}</>}</span>
         )}
         {!compact && <Icon name="chevronRight" size={16} className="chev" />}
       </div>
