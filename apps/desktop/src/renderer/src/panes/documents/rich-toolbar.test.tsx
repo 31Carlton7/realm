@@ -19,7 +19,7 @@ describe("the Markdown editor's toolbar", () => {
     // were what the buttons drew, which reads as edit, ideas, more and next.
     render(<RichTextEditor text={"# Notes\n\nA line.\n"} onChange={() => {}} />);
     await screen.findByLabelText("Rich text editor", {}, { timeout: 4000 });
-    const glyphs = { Bold: "bold", Italic: "italic", "Bulleted list": "list", Quote: "quote" } as const;
+    const glyphs = { Bold: "bold", Italic: "italic", "Bulleted list": "list", Quote: "quoteDown" } as const;
     const expected = Object.fromEntries(Object.entries(glyphs).map(([label, name]) => [label, drawn(name)]));
     for (const label of Object.keys(glyphs)) {
       expect(screen.getByRole("button", { name: label }).innerHTML, label).toBe(expected[label]);

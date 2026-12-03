@@ -6,6 +6,8 @@ import {
 } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
 import { useApp } from "../../state/store";
+import { Menu, type MenuItem } from "../../components/Menu";
+import { downloadPdfItems } from "../../components/file-menu";
 import { useDissolve } from "../../components/ScrollFades";
 import { EmptyState } from "../../components/EmptyState";
 import type { PaneProps } from "../registry";
@@ -19,7 +21,7 @@ import { DocumentsHome } from "./DocumentsHome";
 import { folderName, isOutsideTab, tildePath } from "./home-model";
 import { NewMenu, iconFor } from "./NewMenu";
 import { PreviewFrame } from "./PreviewFrame";
-import { canReveal, publishShownFile, revealPath, showInLabel } from "./shown-file";
+import { canOpenInPreview, canReveal, openInPreview, publishShownFile, revealPath, showInLabel } from "./shown-file";
 import { QuickLookView } from "./QuickLookView";
 import { VideoView } from "./VideoView";
 import { recallDocumentsView, rememberDocumentsView } from "./view-memory";
@@ -597,23 +599,53 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
             {kind === "code" && documentExtension(buffer.path) && <span className="documents-name-ext">.{documentExtension(buffer.path)}</span>}
           </button>}
       <span className="documents-state t-xs muted" data-state={state} role="status">{stateLabel}</span>
-      {/* A PDF's page, zoom and fit sit here, where other kinds keep their view toggle: the document's
-          own bar, not a second one under it (PdfView.tsx portals them in). */}
-      {structured === "pdf" && <span className="documents-head-tools" ref={onToolsSlot} />}
-      {structured && structured !== "pdf" && structured !== "render" && (
-        <span className="documents-modes" role="group" aria-label="Editor mode">
-          <button type="button" aria-pressed={mode === "rich"} onClick={() => onSetMode("rich")}>{structuredLabel(structured)}</button>
-          <button type="button" aria-pressed={mode === "source"} onClick={() => onSetMode("source")}>Source</button>
-        </span>
-      )}
-      {/* Last in the row, after the view's own controls: it leaves the pane for the file's folder. */}
-      {filePath && canReveal() && (
-        <button type="button" className="icon-btn documents-reveal" aria-label={`Show ${baseName(buffer.path)} in ${capabilities().fileManager}`}
-          title={showInLabel()} onClick={() => revealPath(filePath)}>
-          <Icon name="folder" size={14} />
-        </button>
-      )}
+      {/* Last in the row, after the view's own controls: leaving the pane for the file's folder, then the rest. */}
+      <span className="documents-end">
+        {/* A PDF's pages toggle and search sit here; its page and zoom float over the pages (PdfView.tsx portals both). */}
+        {structured === "pdf" && <span className="documents-head-tools" ref={onToolsSlot} />}
+        {structured && structured !== "pdf" && structured !== "render" && (
+          <>
+            <span className="documents-modes" role="group" aria-label="Editor mode">
+              <button type="button" aria-pressed={mode === "rich"} onClick={() => onSetMode("rich")}>{structuredLabel(structured)}</button>
+              <button type="button" aria-pressed={mode === "source"} onClick={() => onSetMode("source")}>Source</button>
+            </span>
+            <span className="documents-vr" />
+          </>
+        )}
+        {filePath && canReveal() && (
+          <button type="button" className="icon-btn documents-reveal" aria-label={`Show ${baseName(buffer.path)} in ${capabilities().fileManager}`}
+            title={showInLabel()} onClick={() => revealPath(filePath)}>
+            <Icon name="folder" size={14} />
+          </button>
+        )}
+        <DocumentMore kind={kind} filePath={filePath} readOnly={readOnly} onRename={() => onRenaming(true)} />
+      </span>
     </div>
+  );
+}
+
+/** The bar's More: the actions the pane already has for this file, in one place. Reveal, Open with
+ *  the default app, Copy path, a PDF's Preview and Share, Rename (inside the space only), Save as PDF. */
+function DocumentMore({ kind, filePath, readOnly, onRename }: {
+  kind: DocumentKind; filePath: string | null; readOnly: boolean; onRename: () => void;
+}) {
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const items: MenuItem[] = [
+    ...(!readOnly ? [{ label: "Rename", onSelect: onRename }] : []),
+    ...(filePath && canReveal() ? [{ label: showInLabel(), onSelect: () => revealPath(filePath) }] : []),
+    ...(filePath ? [{ label: "Open with the default app", onSelect: () => { void window.realm?.openAttachment?.(filePath); } }] : []),
+    ...(filePath && kind === "pdf" && canOpenInPreview() ? [{ label: "Open in Preview", onSelect: () => openInPreview(filePath) }] : []),
+    ...(filePath ? [{ label: "Copy path", onSelect: () => { void navigator.clipboard.writeText(filePath); } }] : []),
+    ...(filePath && kind !== "pdf" ? downloadPdfItems(filePath) : []),
+  ];
+  if (items.length === 0) return null;
+  return (
+    <>
+      <button ref={anchor} type="button" className="icon-btn documents-more" aria-label="More" aria-haspopup="menu" aria-expanded={open} title="More"
+        onClick={() => setOpen(true)}><Icon name="more" size={14} /></button>
+      {open && <Menu anchorRef={anchor} align="right" label="More" items={items} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 

@@ -1336,6 +1336,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
       ".library-items .pv .play", ".library-items .pv .dur",
       ":is(.libpage, .docs-lib) .search-glass", ":is(.libpage, .docs-lib) .search-action",
+      // 31-documents-pane: the PDF's page and zoom bar floats over the pages as a glass bar.
+      ".pdf-glassbar",
     ]);
     const wait = new Set([".composer-wait .delegation-wait", ".composer-wait .deferred-prompt-pill"]);
     const onboardingArt = new Set([
@@ -1410,6 +1412,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const approvedFonts = new Map([
       [".tool-command-input", "400 12.5px/18px var(--font-mono)"],
       [".tool-diff", "400 12px/20px var(--font-mono)"],
+      // The approved documents pane (31-documents-pane .doc): inline code and a fence in the column.
+      [".documents-rich-surface code", "500 13px/1 var(--font-mono)"],
+      [".documents-rich-surface pre", "400 13px/20px var(--font-mono)"],
       [".tool-hit", "400 12px/18px var(--font-mono)"],
       [".library-items .who .mk", "600 9px/1 var(--font-ui)"],
       [".library-items .pv .dur", "500 11px/1 var(--font-ui)"],
@@ -3691,6 +3696,8 @@ describe("light mode", () => {
     // An agent's cursor on a machine's screen: white with its colour outside, on both faces, as the
     // injected one is on a page, and white words on a palette colour that does not flip either.
     [".machine-cursor-glyph", "an agent's pointer is white on both faces"],
+    // The PDF glass bar's inner hairline is white on the dark face; the light face has its own black one.
+    [':root[data-mode="dark"]', "the dark face's glass-bar hairline"],
     [".machine-cursor[data-hue]", "ink on a palette colour that does not flip"],
     // The meeting assistant is pinned dark on purpose (ThemeBridge pinDark): black tint over the HUD
     // material, white hairlines and keycaps, one value for both modes.
@@ -5395,8 +5402,8 @@ describe("the radius ladder", () => {
 });
 
 describe("segmented controls", () => {
-  const TRACKS = [".seg", ".settings-tabs", ".mp-seg", ".documents-modes"];
-  const SEGMENTS = [".seg-opt", ".settings-tab", ".mp-seg-opt", ".documents-modes button"];
+  const TRACKS = [".seg", ".settings-tabs", ".mp-seg"];
+  const SEGMENTS = [".seg-opt", ".settings-tab", ".mp-seg-opt"];
   const TRACK_R = "border-radius: var(--r-md); corner-shape: var(--corner-md);";
   const SEGMENT_R = "border-radius: var(--r-sm); corner-shape: var(--corner-sm);";
   /** The segment a selector lights: its state stripped, then the whole selector or its last compound. */
