@@ -1,5 +1,5 @@
 import { OnboardingAgentMark } from "../../components/OnboardingGlyph";
-import { AGENT_META, accountName, type Account, type AgentKind, type AgentSignIn, type ModelInfo } from "@realm/contracts";
+import { AGENT_META, accountName, formatContext, type Account, type AgentKind, type AgentSignIn, type ModelInfo } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -403,6 +403,10 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
     else if (e.metaKey && e.key >= "1" && e.key <= "9") { e.preventDefault(); pick(shortcuts[Number(e.key) - 1]); }
   };
 
+  const needsSetup = (row: ModelRow, route: AgentKind) => {
+    const availability = row.notes[route];
+    return availability === "not installed" || availability === "signed out" || modelAbout(row, route, info).command !== null;
+  };
   const harness = AGENT_META[kind].label;
   const runs = (effort?.levels.length ?? 0) > 0 || !!fast;
   const hasFoot = runs || (overflow?.length ?? 0) > 0 || !!account;
@@ -413,27 +417,31 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
         visibility: pos ? "visible" : "hidden", transformOrigin: pos?.origin ?? "bottom right" } as CSSProperties}
       data-held={height !== null || undefined} data-closing={closing || undefined} data-eggs={eggs || undefined} inert={closing}>
       <div className="mp-search">
-        <Icon name="search" size={14} />
+        <Icon name="search" />
         {/* Focused on open because the picker opens for typing — the command palette's bargain. */}
         <input ref={search} type="text" value={query} placeholder="Search models" aria-label="Search models"
           role="combobox" aria-expanded aria-controls="mp-list" aria-activedescendant={activeRow ? `mp-${activeRow.id}` : undefined}
           onChange={(e) => { setQuery(e.target.value); setActiveKey(null); setTuning(false); setHeight(null); if (!switching) setAsking(null); }} onKeyDown={onKeyDown} />
+        <span className="kbd" aria-hidden="true"><b>⌘M</b></span>
       </div>
       <div ref={wrap} className="mp-list-wrap">
         <ScrollFades scroller={list} />
         <div ref={list} className="mp-list" id="mp-list" role="listbox" aria-label="Models">
           {groups.map((g) => (
             <div key={g.id} id={`mp-group-${g.id}`} className="mp-group" role="group" aria-label={g.label || "Results"}>
-              {g.label && <div className="mp-group-label" aria-hidden="true">{g.label}</div>}
+              {g.label && <div className="list-head mp-group-label" aria-hidden="true">{g.label}</div>}
               {g.rows.map((r) => {
                 const active = r === activeRow;
                 const ways = waysOf(r);
                 const title = g.byHarness ? AGENT_META[r.kind].label : modelLabel(r);
                 const hint = g.byHarness ? agentRowHint(r) : null;
                 const n = shortcuts.indexOf(r);
+                const context = info[r.key]?.context;
+                const about = modelAbout(r, routeOf(r), info);
                 return (
-                  <div key={r.id} id={`mp-${r.id}`} role="option" tabIndex={-1} className="mp-row"
+                  <div key={r.id} id={`mp-${r.id}`} role="option" tabIndex={-1} className="list-row mp-row"
                     aria-selected={r.selected}
+                    title={plainCode([about.note, about.warning, about.specs, about.billing].filter(Boolean).join("\n"))}
                     aria-label={[g.byHarness ? AGENT_META[r.kind].label : r.label, hint, r.note].filter(Boolean).join(", ")}
                     data-active={active || undefined}
                     onMouseEnter={() => setActiveKey(r.id)}
@@ -441,11 +449,11 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
                     // picker outlives the click, and the keys it answers next are the field's.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => pick(r, routeOf(r))}>
-                    <Icon name={AGENT_META[routeOf(r)].icon} size={16} colored className="mp-row-mark" />
+                    <Icon name={AGENT_META[routeOf(r)].icon} colored className="hi mp-row-mark" />
                     <span className="mp-row-name">{title}</span>
                     {hint && <span className="mp-row-hint">{hint}</span>}
                     {r.note && <span className="mp-row-hint" data-tone="warning">{r.note}</span>}
-                    <span className="mp-row-end">
+                    <span className="end mp-row-end">
                       {/* The model's other harnesses, on the row a person is looking at and nowhere
                           else: one click runs it through that one. The lit mark is where Enter goes. */}
                       {active && ways.length > 1 && (
@@ -470,7 +478,8 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
                           <Icon name="star" size={12} />
                         </button>
                       )}
-                      {r.selected && <Icon name="check" size={14} className="mp-check" />}
+                      {context != null && <span className="meta">{formatContext(context)}</span>}
+                      {r.selected && <Icon name="check02" className="tick mp-check" />}
                     </span>
                   </div>
                 );
@@ -492,7 +501,9 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
           onCancel={() => { setAsking(null); setSwitchError(null); search.current?.focus(); }}
           onSwitch={() => void confirmSwitch()} />
       ) : <>
-        {activeRow && <About row={activeRow} route={routeOf(activeRow)} info={info} />}
+        {/* Price and description ride each row's tooltip; the strip stays only where a pick needs a setup
+                step the person must act on. */}
+        {activeRow && needsSetup(activeRow, routeOf(activeRow)) && <About row={activeRow} route={routeOf(activeRow)} info={info} />}
         {hasFoot && (
           <div className="mp-foot">
             {/* Nothing on this surface closes it: the model, the level, fast mode and a folded chip's
@@ -613,7 +624,6 @@ function AccountSection({ control, onGrow }: { control: AccountControl; onGrow: 
           onCode={(code) => control.onCode(adding, code)} onCancel={() => { setAdding(null); control.onCancel(adding); }} />
       ) : (
         <div className="mp-account-well" ref={box} data-open={open || undefined}>
-          {!open && <span className="mp-seg-label">Account</span>}
           {open ? (
             <div className="mp-account-list" role="listbox" aria-label="Accounts">
               {control.accounts.map((a) => (
@@ -632,12 +642,12 @@ function AccountSection({ control, onGrow }: { control: AccountControl; onGrow: 
               </button>
             </div>
           ) : (
-            <button type="button" className="mp-account-row mp-account-head" aria-expanded={false} aria-haspopup="listbox"
+            <button type="button" className="list-row mp-account-head" aria-expanded={false} aria-haspopup="listbox"
               title={current ? accountName(current) : undefined} onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => { onGrow(); control.onOpen(); setByKey(e.detail === 0); setOpen(true); }}>
-              <span className="mp-account-name">{current?.label ?? "Default"}</span>
-              {current?.email && <span className="mp-account-email">{current.email}</span>}
-              <Icon name="unfold" size={12} className="mp-account-caret" />
+              <Icon name="user" className="hi" />
+              Account
+              <span className="end mp-account-cur"><span className="mp-account-name">{current?.label ?? "Default"}</span><Icon name="chevronDown" size={14} /></span>
             </button>
           )}
         </div>
@@ -692,7 +702,7 @@ function RunCard({ effort, fast, model }: { effort?: EffortControl; fast?: FastM
      the chip catching the same light below. Off is quiet. Read from the request the session holds, so
      the card answers whatever switched it — the bolt, the keyboard, another window — and opening the
      picker on a session already asking for it plays nothing. */
-  const bolt = useRef<HTMLButtonElement>(null);
+  const bolt = useRef<HTMLSpanElement>(null);
   const [glint, setGlint] = useState(0);
   const wasOn = useRef(fast?.on ?? false);
   useEffect(() => {
@@ -707,37 +717,42 @@ function RunCard({ effort, fast, model }: { effort?: EffortControl; fast?: FastM
   const refused = !!fast && fast.on && fast.state !== null && fast.state !== "on" && !fastModeUntried(fast);
   const unavailable = fast?.availability.state === "unavailable";
   return (
-    <div className="mp-run">
-      <div className="mp-run-head">
-        {fast ? (
-          <button ref={bolt} type="button" className="mp-bolt" aria-label="Fast mode" aria-pressed={fast.on && !unavailable}
-            aria-disabled={unavailable || undefined} title={fastModeTitle(fast, model)}
-            onClick={() => { if (!unavailable) fast.onChange(!fast.on); }}>
-            <Icon name="zap" size={14} />
-          </button>
-        ) : <span className="mp-run-gap" aria-hidden="true" />}
-        <span className="mp-run-title">
-          <span className="mp-run-level" data-unset={cur && !cur.choice ? "" : undefined}>
-            {cur ? cur.choice?.label ?? "Default" : "Fast mode"}
-          </span>
-          {cur && <span className="mp-run-model">{model}</span>}
-        </span>
-        {effort && cur?.chosen && effort.value !== effort.defaultId ? (
-          <button type="button" className="mp-run-reset" aria-label="Reset effort"
-            title={def ? `Back to ${model}’s default, ${def.label}` : "Back to the model’s own default"}
-            onClick={() => effort.onChange(null)}>
-            <Icon name="undo" size={14} />
-          </button>
-        ) : <span className="mp-run-gap" aria-hidden="true" />}
-      </div>
-      {effort && levels.length > 1 && <EffortTrack effort={effort} glint={glint} />}
-      {/* Held open whenever there is a bolt, empty or not: the popover grows upward from its chip, so a
-          line arriving under the track lifted the bolt out from under the pointer that had just
-          switched it on, and the press meant to switch it off again landed on the track instead. */}
-      {fast && (
-        <p className="mp-fast-note" data-tone={hint && (refused || unavailable) ? "warning" : undefined} title={hint ?? undefined}>{hint}</p>
+    <>
+      {effort && levels.length > 1 && (
+        <>
+          <div className="hr" />
+          <div className="eff mp-run">
+            <div className="eff-head">
+              <span className="l">Effort</span>
+              <span className="v mp-run-level" data-unset={cur && !cur.choice ? "" : undefined}>{cur ? cur.choice?.label ?? "Default" : ""}</span>
+              {cur?.chosen && effort.value !== effort.defaultId && (
+                <button type="button" className="mp-run-reset" aria-label="Reset effort"
+                  title={def ? `Back to ${model}’s default, ${def.label}` : "Back to the model’s own default"}
+                  onClick={() => effort.onChange(null)}>
+                  <Icon name="undo" size={14} />
+                </button>
+              )}
+            </div>
+            <EffortTrack effort={effort} glint={glint} />
+          </div>
+        </>
       )}
-    </div>
+      {fast && (
+        <>
+          <div className="hr" />
+          <button type="button" className="list-row fastrow mp-fastrow" data-on={fast.on && !unavailable ? "" : undefined} aria-label="Fast mode"
+            aria-pressed={fast.on && !unavailable} aria-disabled={unavailable || undefined} title={fastModeTitle(fast, model)}
+            onClick={() => { if (!unavailable) fast.onChange(!fast.on); }}>
+            <span ref={bolt} className="hi mp-bolt"><Icon name="flash" /></span>
+            Fast mode
+            <span className="info" data-tone={hint && (refused || unavailable) ? "warning" : undefined} title={hint ?? undefined}><Icon name="info" size={14} /></span>
+            <span className="end"><span className={`mp-switch-pill${fast.on && !unavailable ? " on" : ""}`} /></span>
+          </button>
+          {/* What a refused or unavailable ask means, said where it happened; every other line is the info mark's hover. */}
+          {hint && (refused || unavailable) && <p className="mp-fast-note" data-tone="warning">{hint}</p>}
+        </>
+      )}
+    </>
   );
 }
 

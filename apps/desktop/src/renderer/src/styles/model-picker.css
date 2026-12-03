@@ -1,52 +1,53 @@
-
-
-/* ── Model picker (prompter): search, one list, the highlighted model's line, and how it runs ── */
-/* One column, Codex-compact, at the prompter pickers' shared width (tokens.css): a model's name, a
-   second harness's mark beside it and the five effort levels each fit on one line. */
-.model-picker { z-index: var(--z-popover); width: var(--picker-w); display: flex; flex-direction: column; overflow: hidden;
-  background: var(--canvas); color: var(--ink); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float); }
-/* Over a picture the picker stands on the picture as the prompter does: no fill or lift of ours, the
-   picture blurred and dimmed (`--picture-ground`), its wells and lit row on the tints. With no picture
-   it keeps its surface: a plain pane cannot blur, so the transcript would read through it. Reduce
-   Transparency keeps the surface and its steps, as it does the prompter's. */
-@media (prefers-reduced-transparency: no-preference) {
-  .model-picker[data-over-picture] { background: none; box-shadow: none; backdrop-filter: var(--picture-ground);
-    --ink-3: color-mix(in oklab, var(--ink-2) 50%, var(--ink-3-base)); }
-  .model-picker[data-over-picture] :is(.mp-track, .mp-seg, .account-signin) { background: var(--fill-2); }
-  .model-picker[data-over-picture] :is(.mp-row[data-active], .mp-bolt:hover, .mp-run-reset:hover, .mp-seg-opt[aria-pressed="true"]) { background: var(--row-tint); }
+/* ── Model picker (prompter): search, one list, how it runs, the account ──
+   10-model-picker: one Popover, 360 wide, calm. Glass in dark, plain in light. */
+.model-picker { --charge: var(--accent); z-index: var(--z-popover); width: 360px; box-sizing: border-box; display: flex; flex-direction: column; padding: var(--sp-1-5);
+  background: var(--canvas); color: var(--ink); box-shadow: var(--shadow-float);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+html[data-mode="dark"] .model-picker {
+  --charge: #3d9aff;
+  --mp-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.10), 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 10px 30px -12px rgb(0 0 0 / 0.3);
+  background: linear-gradient(rgb(255 255 255 / 0.06), transparent 1px), color-mix(in srgb, var(--canvas) 55%, transparent);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: var(--mp-shadow);
 }
-/* No rule under the search: the list below is a flex sibling that clips at its own edge and dissolves
-   there, so nothing ever passes under this bar. */
-.mp-search { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px; color: var(--ink-3); }
-.mp-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: var(--t-small); color: var(--ink); }
+/* Search: 40 tall. The box runs from the popover's top edge to the hairline, which hangs just outside
+   it, so the 40 is the whole visible band. Icon, field and key cap are flex items centred on it. */
+.mp-search { position: relative; flex: none; display: flex; align-items: center; gap: 8px; height: 40px; margin: -6px -6px 6px; padding: 0 14px 0 16px;
+  font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-3); }
+.mp-search::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--line); }
+.mp-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; color: var(--ink); }
 .mp-search input::placeholder { color: var(--ink-3); }
+.mp-search .kbd { display: inline-flex; align-items: center; justify-content: center; min-width: var(--h-xs); height: var(--h-xs); padding: 0 var(--sp-1-5);
+  font-size: var(--t-micro); line-height: var(--t-micro-line); letter-spacing: 0.01em; color: var(--ink-2); background: var(--fill-2); border-radius: var(--r-xs);
+  margin-left: auto; font-weight: var(--t-weight-regular); }
+.mp-search .kbd b { font: inherit; text-box: trim-both cap alphabetic; }
 /* The list scrolls on its own and dissolves at both ends; it pads its foot by the band's depth, so
    the last row under the band is still a row you can click. */
 .mp-list-wrap { position: relative; display: flex; min-height: 0; --fade-h: 20px; --fade-top-h: 16px; }
-.mp-list { flex: 1; min-width: 0; max-height: min(40vh, 320px); overflow-y: auto; padding: 2px 6px 20px; scroll-padding: 16px 0 20px; }
+.mp-list { flex: 1; min-width: 0; max-height: min(40vh, 320px); overflow-y: auto; padding: 0 0 20px; scroll-padding: 16px 0 20px; }
 /* Held after a pick (ModelPicker's `height`): the box keeps its height and the list fills what the
    new model's card leaves, down to the floor the picker set — so the card can change size and nothing
-   above it moves. The slack under the last row keeps a list scrolled to its end from being pulled
-   back down when the room it is given has nothing more to show. */
+   above it moves. */
 .model-picker[data-held] .mp-list-wrap { flex: 1 1 0; min-height: var(--mp-floor, 0px); }
 .model-picker[data-held] .mp-list { max-height: none; padding-bottom: calc(20px + var(--mp-slack, 0px)); }
-.mp-group + .mp-group { margin-top: 2px; }
-/* Section headings for the harness groups: the quietest thing on the surface, because they label
-   rows rather than competing with them. */
-.mp-group-label { padding: 8px 8px 4px; font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-3); }
-/* One line per model. The name is the row's one unbounded item and takes the slack; everything at
-   the end is fixed and drawn only when it has something to say. */
-.mp-row { display: flex; align-items: center; gap: 9px; height: var(--picker-row-h); padding: 0 6px 0 8px; --btn-h: var(--picker-row-h); border-radius: var(--r-md); corner-shape: var(--corner-md);
-  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
-.mp-row[data-active] { background: var(--fill-2); }
+/* Shared with the other pickers (tokens.css in the mockup): the list row and its heading. */
+.model-picker .list-row { display: flex; align-items: center; gap: 10px; height: var(--h-md); padding: 0 10px; box-sizing: border-box; width: 100%; border: 0; background: none;
+  font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); text-align: left; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.model-picker .list-row .hi { color: var(--ink-2); }
+.model-picker .list-row .end { margin-left: auto; }
+.model-picker .list-row .info { color: var(--ink-3); display: grid; place-items: center; }
+.model-picker .list-row .info[data-tone="warning"] { color: var(--orange); }
+.model-picker .list-head { padding: var(--sp-1-5) 10px var(--sp-1); font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
+.model-picker .list-row .meta { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
+.model-picker .list-row .tick { color: var(--accent); }
+.model-picker .hr { height: 1px; background: var(--line); margin: 4px -6px; }
+.mp-row { height: var(--picker-row-h); }
+.mp-row[data-active], .mp-row[aria-selected="true"] { background: var(--fill-2); }
 .mp-row-mark { flex: none; }
-.mp-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); font-weight: var(--t-weight-medium); }
-/* The model in use reads at the label weight beside its tick — the current choice, found without
-   reading the tick column. */
-.mp-row[aria-selected="true"] .mp-row-name { font-weight: var(--t-weight-medium); }
-.mp-row-hint { flex: none; font-size: var(--t-meta); color: var(--ink-3); white-space: nowrap; }
+.mp-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-row-hint { flex: none; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); white-space: nowrap; }
 .mp-row-hint[data-tone="warning"] { color: var(--orange); }
-.mp-row-end { margin-left: auto; flex: none; display: flex; align-items: center; gap: 4px; }
+.mp-row-end { flex: none; display: flex; align-items: center; gap: 8px; }
 .mp-check { flex: none; color: var(--accent); }
 /* The other harnesses a model can run through, as a two- or three-segment control on the row under
    the pointer: the lit mark is the route a click or Enter takes, and pressing another runs it there. */
@@ -92,26 +93,22 @@
 .mp-switch-note[data-tone="warning"] { color: var(--orange); }
 .mp-switch-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 
-/* Which login the agent runs on: one well on the segments' curve, holding the label and the account
-   in force. Opened, the same well holds the accounts as rows, so nothing is drawn twice; the sign-in
-   panel takes the well's place. The well and the row under the pointer are tints of the ink, never a
-   step of the theme's grey, so they show whatever the panel stands on (11-18). */
+/* Which login the agent runs on: one list row, "Account" and the one in force. Opened, the same place
+   holds the accounts as rows, so nothing is drawn twice; the sign-in panel takes its place. */
 .mp-account { display: flex; flex-direction: column; gap: 4px; }
-.mp-account-well { display: grid; grid-template-columns: 62px minmax(0, 1fr); column-gap: 8px; align-items: start; min-width: 0;
-  --seg-h: 32px; padding: var(--seg-pad) var(--seg-pad) var(--seg-pad) 10px; border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); }
-.mp-account-well > .mp-seg-label { width: auto; line-height: var(--t-title-line); }
-/* Opened, the list is the well's whole width, its rows' words on the label's edge. */
-.mp-account-list { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; margin-left: -8px; }
-.mp-account-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; height: 28px; padding: 0 8px; border: 0; background: none;
-  font: inherit; color: var(--ink); text-align: left; border-radius: var(--r-sm); corner-shape: var(--corner-sm); }
-.mp-account-row:hover { background: var(--row-tint); }
+.mp-account-well { min-width: 0; }
+.mp-account-head .mp-account-cur { display: flex; align-items: center; gap: 6px; color: var(--ink-2); min-width: 0; }
+.mp-account-head .mp-account-name { font: inherit; font-weight: var(--t-weight-regular); color: inherit; max-width: 160px; }
+.mp-account-list { display: flex; flex-direction: column; gap: 2px; }
+.mp-account-row { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; height: var(--h-md); padding: 0 10px; border: 0; background: none;
+  font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); text-align: left; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.mp-account-row:hover { background: var(--fill-2); }
 .mp-account-row:focus-visible { outline-offset: -2px; }
-.mp-account-name { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink); }
-.mp-account-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); color: var(--ink-2); }
-.mp-account-caret { margin-left: auto; flex: none; color: var(--ink-3); }
+.mp-account-name { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); }
+.mp-account-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .mp-account-row .mp-check { margin-left: auto; }
 /* Adding is a step after the choices, not one of them: a seam above it and the quiet ink. */
-.mp-account-add { position: relative; margin-top: 2px; gap: 6px; font-size: var(--t-small); color: var(--ink-2); }
+.mp-account-add { position: relative; margin-top: 2px; gap: 6px; color: var(--ink-2); }
 .mp-account-add::before { content: ""; position: absolute; top: -3px; left: 8px; right: 8px; border-top: var(--hairline-w) solid var(--line); }
 .mp-account-add:hover { color: var(--ink); }
 .mp-account-note { margin: 0; padding: 0 10px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); text-wrap: pretty; }
@@ -131,8 +128,8 @@
 .account-signin-actions > :first-child:not(:only-child) { margin-right: auto; }
 
 /* How the answer is produced: effort, fast mode, and whatever the control row could not fit. */
-.mp-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-top: var(--hairline-w) solid var(--line); }
-/* A label column, then the control: one width for every group, so the segments start on one edge. */
+.mp-foot { flex: none; display: flex; flex-direction: column; }
+.mp-foot > .mp-seg-group { padding: 6px 10px; }
 .mp-seg-group { display: flex; align-items: center; gap: 10px; }
 .mp-seg-label { flex: none; width: 72px; font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 /* One row, always, in equal columns: the widest label sets the width and nothing wraps. */
@@ -142,27 +139,31 @@
   font-size: var(--t-micro); color: var(--ink-2); white-space: nowrap; transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .mp-seg-opt:hover { color: var(--ink); }
 .mp-seg-opt[aria-pressed="true"] { background: var(--fill-1); color: var(--ink); box-shadow: var(--shadow-hairline); }
-/* How the answer runs, as Codex draws it: the bolt at one end, the level by name over the model it is
-   for in the middle, the way back to the default at the other end, and the track under all three. */
-.mp-run { display: flex; flex-direction: column; gap: 9px; }
-.mp-run-head { display: grid; grid-template-columns: 28px 1fr 28px; align-items: center; column-gap: 8px; }
-.mp-run-gap { width: 28px; height: 28px; }
-.mp-run-title { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; }
-/* The level in the accent: it is the value this control holds, the one thing on the card in colour. */
-.mp-run-level { font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--accent); }
-.mp-run-level[data-unset] { color: var(--ink-2); }
-.mp-run-model { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
-.mp-bolt, .mp-run-reset { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; --btn-h: 28px;
-  border-radius: var(--r-sm); corner-shape: var(--corner-sm); background: transparent; color: var(--ink-2);
+/* Effort: the label and the level in force, then the track. */
+.eff { padding: 6px 10px 16px; }
+.eff-head { display: flex; align-items: center; gap: 6px; height: 24px; font-size: var(--t-body); line-height: var(--t-body-line); }
+.eff-head .l { color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+.eff-head .v { margin-left: auto; font-weight: var(--t-weight-medium); }
+.mp-run-reset { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; --btn-h: 24px;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); background: transparent; color: var(--ink-2);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
-.mp-bolt:hover, .mp-run-reset:hover { background: var(--fill-2); color: var(--ink); }
-/* Asked for: the bolt takes the accent the way a pressed segment would, on its own tint. */
-.mp-bolt[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent); }
-.mp-bolt[aria-disabled="true"] { color: var(--ink-3); background: transparent; }
+.mp-run-reset:hover { background: var(--fill-2); color: var(--ink); }
+/* Fast mode: a list row with a switch at its end. */
+.mp-bolt { display: grid; place-items: center; }
+.mp-fastrow[aria-disabled="true"] { opacity: .45; }
+.mp-fast-note { margin: 0; padding: 0 10px 4px 36px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); text-wrap: pretty; }
+.mp-fast-note[data-tone="warning"] { color: var(--orange); }
+.mp-switch-pill { position: relative; flex: none; width: 32px; height: 20px; border-radius: var(--r-pill); background: var(--fill-3); }
+.mp-switch-pill::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+  border-radius: var(--r-pill); background: #fff; --mp-knob-shadow: 0 1px 2px rgb(0 0 0 / 0.2); box-shadow: var(--mp-knob-shadow); }
+.mp-switch-pill.on { background: var(--accent); }
+.mp-switch-pill.on::after { left: 14px; }
+.mp-fastrow[data-on] .hi { color: var(--charge, var(--accent)); }
+
 /* The track: a well with a dot per level, the fill up to the knob in the accent. `--at` is a place on
    the run between the first dot and the last, inset by half the track's height so the knob at either
    end sits inside it. */
-.mp-track { --track-inset: 11px; position: relative; height: 22px; border-radius: var(--r-pill); corner-shape: round; background: var(--fill-2); touch-action: none; }
+.mp-track { --track-inset: 11px; position: relative; height: 22px; margin-top: 12px; border-radius: var(--r-pill); corner-shape: round; background: var(--fill-2); touch-action: none; }
 .mp-track:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
 .mp-track-fill { position: absolute; inset: 0 auto 0 0; border-radius: var(--r-pill); corner-shape: round; background: var(--accent);
   width: calc(var(--track-inset) * 2 + (100% - var(--track-inset) * 2) * var(--at, 0)); transition: width var(--dur-hover) var(--ease-out-strong); }
@@ -172,11 +173,6 @@
 .mp-track-knob { position: absolute; top: 50%; left: calc(var(--track-inset) + (100% - var(--track-inset) * 2) * var(--at, 0)); width: 18px; height: 18px; margin: -9px 0 0 -9px;
   border-radius: var(--r-pill); corner-shape: round; background: #fff; box-shadow: var(--shadow-knob), var(--shadow-knob-edge); pointer-events: none;
   transition: left var(--dur-hover) var(--ease-out-strong); }
-/* One line, always the same height (ModelPicker's note on why): a sentence too long for it ends in an
-   ellipsis, and the whole of it is the line's tooltip. */
-.mp-fast-note { margin: -3px 0 0; height: 16px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); text-align: center;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mp-fast-note[data-tone="warning"] { color: var(--orange); }
 
 /* ── The heavy levels: Realm's light in the track ──
    The landing page draws Realm's mark as glass with three streams of light in it — the accent, a

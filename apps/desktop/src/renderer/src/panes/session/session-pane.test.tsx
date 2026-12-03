@@ -1853,13 +1853,12 @@ describe("prompter model picker", () => {
           priceIn: 10, priceOut: 50, context: 1_000_000, efforts: ["max", "low"], blurb: "Vendor prose." } } });
       });
       openPicker();
-      fireEvent.mouseEnter(screen.getByRole("option", { name: /Claude Fable 5\.1/ }));
-      const specs = picker().querySelector(".mp-about-specs")!;
-      expect(specs).toHaveTextContent("1M context · $10 in · $50 out per Mtok");
-      expect(specs.getAttribute("title")).toBe(AGENT_NOTES.claude.billing.replace(/`/g, ""));
+      const tip = screen.getByRole("option", { name: /Claude Fable 5\.1/ }).getAttribute("title")!;
+      expect(tip).toContain("1M context · $10 in · $50 out per Mtok");
+      expect(tip).toContain(AGENT_NOTES.claude.billing.replace(/`/g, ""));
       // Realm's own sentence beats the catalog's marketing first line.
-      expect(picker()).toHaveTextContent(MODEL_NOTES.get(canonicalModelKey("Claude Fable 5.1"))!);
-      expect(picker()).not.toHaveTextContent("Vendor prose.");
+      expect(tip).toContain(MODEL_NOTES.get(canonicalModelKey("Claude Fable 5.1"))!);
+      expect(tip).not.toContain("Vendor prose.");
     });
 
     it("renders a model the catalog has never heard of without inventing a price", async () => {
@@ -1867,9 +1866,9 @@ describe("prompter model picker", () => {
       // guessed, would be worse than one that says who bills and stops.
       await mountFresh();
       openPicker();
-      fireEvent.mouseEnter(screen.getByRole("option", { name: /Composer/ }));
-      expect(picker()).not.toHaveTextContent("per Mtok");
-      expect(picker().querySelector(".mp-about-specs")).toHaveTextContent(AGENT_NOTES["acp:cursor"].billing);
+      const tip = screen.getByRole("option", { name: /Composer/ }).getAttribute("title")!;
+      expect(tip).not.toContain("per Mtok");
+      expect(tip).toContain(AGENT_NOTES["acp:cursor"].billing.replace(/`/g, ""));
     });
 
     it("warns about a harness that cannot do what its neighbours can", async () => {
@@ -1877,9 +1876,9 @@ describe("prompter model picker", () => {
       // half of shipping it; this line is the other half.
       await mountFresh();
       openPicker();
-      fireEvent.mouseEnter(screen.getByRole("option", { name: /DeepSeek V4 Pro/ }));
-      expect(picker()).toHaveTextContent(AGENT_NOTES["acp:deepseek"].limits!);
-      expect(picker()).toHaveTextContent(AGENT_NOTES["acp:deepseek"].billing);
+      const tip = screen.getByRole("option", { name: /DeepSeek V4 Pro/ }).getAttribute("title")!;
+      expect(tip).toContain(AGENT_NOTES["acp:deepseek"].limits!.replace(/`/g, ""));
+      expect(tip).toContain(AGENT_NOTES["acp:deepseek"].billing.replace(/`/g, ""));
     });
 
     it("offers a model's other harness once the session has run, and asks before taking it", async () => {
