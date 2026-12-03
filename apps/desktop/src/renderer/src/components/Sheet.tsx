@@ -25,7 +25,7 @@ const FOCUSABLE = 'input, select, textarea, button:not([disabled]), [href], [tab
  *  viewport coordinates `centerOverComplement` returns below were measured against the wrong
  *  origin. The z-index ladder in the stylesheet already says a sheet floats over a page; only the
  *  DOM position made that a lie. */
-export function Sheet({ title, onClose, children, footer, width = 420, tone, titleAside, bare, layout, playing }: {
+export function Sheet({ title, onClose, children, footer, width = 420, tone, titleAside, panelClass, layout, playing }: {
   title: string; onClose: () => void; children: ReactNode;
   /** `confirm` sets the sheet's title on the title-s step: the confirmation pattern (ConfirmSheet). */
   tone?: "confirm";
@@ -36,9 +36,9 @@ export function Sheet({ title, onClose, children, footer, width = 420, tone, tit
   footer?: ReactNode;
   width?: number;
   /** A sheet that draws everything inside its panel itself (What's new): no head, body or foot, and
-   *  the caller's class on the panel instead of `.sheet`. */
-  bare?: string;
-  /** A bare sheet's current layout and whether its film is running, as the data attributes its stylesheet keys on. */
+   *  the caller's class on the panel instead of `.sheet`, and `<class>-backdrop` on its scrim. */
+  panelClass?: string;
+  /** Such a sheet's current layout and whether its film is running, as the data attributes its stylesheet keys on. */
   layout?: string;
   playing?: boolean;
 }) {
@@ -55,7 +55,7 @@ export function Sheet({ title, onClose, children, footer, width = 420, tone, tit
   useEffect(() => {
     const el = panel.current; if (!el) return;
     const prev = document.activeElement as HTMLElement | null;
-    (bare ? el : (el.querySelector(".sheet-body") ?? el).querySelector<HTMLElement>(FOCUSABLE) ?? el).focus();
+    (panelClass ? el : (el.querySelector(".sheet-body") ?? el).querySelector<HTMLElement>(FOCUSABLE) ?? el).focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         /* A popup that a control in the panel has open — the icon picker, portalled out of it —
@@ -81,11 +81,11 @@ export function Sheet({ title, onClose, children, footer, width = 420, tone, tit
       const now = document.activeElement;
       if (!now || now === document.body || el.contains(now)) prev?.focus?.();
     };
-  }, [onClose, bare]);
+  }, [onClose, panelClass]);
   return createPortal(
-    <div className={bare ? "sheet-backdrop wn-backdrop" : "sheet-backdrop"} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={panel} role="dialog" aria-modal="true" aria-label={title} className={bare ?? "sheet"} data-tone={tone} data-layout={layout} data-playing={playing ? "" : undefined} style={style} tabIndex={-1}>
-        {bare ? children : <>
+    <div className={"sheet-backdrop" + (panelClass ? ` ${panelClass}-backdrop` : "")} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={panel} role="dialog" aria-modal="true" aria-label={title} className={panelClass ?? "sheet"} data-tone={tone} data-layout={layout} data-playing={playing ? "" : undefined} style={style} tabIndex={-1}>
+        {panelClass ? children : <>
         <div className="sheet-head">{titleAside ? <span className="sheet-title"><h3>{title}</h3>{titleAside}</span> : <h3>{title}</h3>}<button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={onClose}><Icon name="close" size={14} /></button></div>
         <div className="sheet-body" ref={body}>{children}</div>
         {footer && <div className="sheet-foot">{footer}</div>}

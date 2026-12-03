@@ -47,7 +47,7 @@ function Notes({ news, close }: { news: WhatsNew; close: () => void }) {
     </footer>
   );
   return (
-    <Sheet title="What's new" onClose={close} width={tour.layout === "deck" ? 1000 : tour.layout === "gallery" ? 1040 : 1060} bare="wn" layout={stages ? tour.layout : undefined} playing={tour.playing}>
+    <Sheet title="What's new" onClose={close} width={tour.layout === "deck" ? 1000 : tour.layout === "gallery" ? 1040 : 1060} panelClass="wn" layout={stages ? tour.layout : undefined} playing={tour.playing}>
       {stages && tour.layout === "film" ? <StageFilm stages={stages} tour={tour} title={title} mark={markUrl} footer={footer} /> : <>
       <header className="wn-hero" style={art}>
         <div className="wn-release">
