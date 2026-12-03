@@ -1347,6 +1347,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
       ".library-items .pv .play", ".library-items .pv .dur",
       ".libpage .search-glass", ".libpage .search-action",
+      // The glass bar over a device's picture while its touch and keyboard connect (approved mockup 33).
+      ".sim-hint-live",
     ]);
     const wait = new Set([".composer-wait .delegation-wait", ".composer-wait .deferred-prompt-pill"]);
     const onboardingArt = new Set([
@@ -3670,6 +3672,8 @@ describe("light mode", () => {
   const NOT_THE_THEMES_TO_FLIP = new Map([
     // Drawn on a video frame or a photo the user supplied. The picture is the same picture in both
     // modes, so chrome over it answers to the picture.
+    // On the device's own picture, which is the same picture in both modes (approved mockup 33).
+    [".sim-veil", "on the device's picture"], [".sim-hint-live::after", "the hint's rim: white over the device in dark, black in light"],
     [".media-play", "on a video frame"], [".media-play:hover", "on a video frame"],
     [".video-controls", "on a video frame"], [".video-btn:hover", "on a video frame"], ['.video-btn[aria-pressed="true"]', "on a video frame"],
     [".video-volume", "on a video frame"], [".video-volume::-webkit-slider-thumb", "on a video frame"],
