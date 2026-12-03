@@ -102,7 +102,10 @@ describe("renderer elevation and focus", () => {
 
   it("uses z-index tokens and gives pickers priority over toasts and pages", () => {
     const layered = RULES.filter(({ body }) => /(?:^|;)\s*z-index:/.test(body));
-    expect(layered.filter(({ body }) => Number.isNaN(zIndexOf(body, tokensCss)))).toEqual([]);
+    // The effort effects stack their own layers inside the track and the chip, which are each a stacking
+    // context, so those z-indexes order a few siblings and are not a place among the app's layers.
+    const withinEffects = ({ selectors }: { selectors: string[] }) => selectors.every((sel) => /\.model-picker \.track|\.model-chip|\.model-picker \.list-row\.fastrow/.test(sel));
+    expect(layered.filter((rule) => !withinEffects(rule) && Number.isNaN(zIndexOf(rule.body, tokensCss)))).toEqual([]);
     const layer = (selector: string) => zIndexOf(bodiesFor(selector).join(" "), tokensCss);
     for (const picker of [".model-picker", ".mention-picker", ".skill-picker", ".icon-picker", ".app-picker", ".documents-picker"]) {
       expect(layer(picker), picker).toBeGreaterThan(layer(".toasts"));
@@ -295,6 +298,9 @@ describe("§6 motion ladder", () => {
     // grain's drift: an ambient tempo an order of magnitude off the slowest rung, and putting it on
     // the ladder would invite a UI transition to reach for it.
     for (const period of ["0.9s", "1.4s", "24s", "40ms"]) bare.delete(period);
+    // The model picker's effects (10-model-picker) are loops with tempos of their own, and two fades
+    // timed to how long a level takes to settle.
+    for (const period of [".32s", ".6s", ".64s", ".7s", ".9s", "1.1s", "1.2s", "1.3s", "1.5s", "1.6s", "2.4s", "2.6s", "3.2s", "420ms", "520ms"]) bare.delete(period);
     // Nor is a threshold: 600ms is how long a browser pane's first page has to keep a person waiting
     // before its spinner comes up at all — a page that answers sooner never shows one.
     bare.delete("600ms");
@@ -1590,6 +1596,10 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // the room it leaves under the last row (`slack`): both read off the laid-out list at the pick.
       // Used with 0px fallbacks, so a held picker that never receives them is merely unpadded.
       "--mp-floor", "--mp-slack",
+      // The effort track's stops and its spectrum layer (ModelPicker.tsx, EffortTrack): each stop's place
+      // on the run (0 to 1) and the track's own width, read off the laid-out track so the fill can grow
+      // over a spectrum that does not resize.
+      "--f", "--tw",
       // The microphone's level while dictating (Composer.tsx), 0–1, written on each of the listening
       // pill's bars each frame; 0 without it.
       "--mic-level",
@@ -3695,6 +3705,10 @@ describe("light mode", () => {
     // …and so is the knob on the model picker's effort track, which is a slider in all but element.
     [".mp-track-knob", "the same knob the switch wears"],
     [".mp-switch-pill::after", "the same knob the switch wears"],
+    // The effort effects (10-model-picker) are light: white sheens, the knob's face and the passed stops are the same white in both faces.
+    [".model-chip .scan::before", "a sheen of white light"], [".model-chip .shimmer", "the Max word's white highlight"],
+    [".model-picker .track .knob i.k-face", "the knob's face is white in both faces"], [".model-picker .track .stop.in", "a passed stop is white on the accent fill"],
+    [".model-picker .track.lv-max .k-face", "the knob's face is white in both faces"], [".model-picker .track.lv-ultra .stop.in", "a passed stop is white on the spectrum"],
     // 10-model-picker's dark menu: a glass face with white and black hairlines, drawn for dark only.
     ['html[data-mode="dark"] .model-picker', "a menu face made for dark mode alone"],
     [".attach-remove", "on the attached picture"], [".attach-remove:hover", "on the attached picture"],
@@ -4971,29 +4985,24 @@ describe("the prompter's mode state draws no ring", () => {
  * frame is parity rather than a departure from it.
  */
 describe("the model picker's light and its fast-mode moment", () => {
-  const LIGHT = [".mp-track-facets", ".mp-track-flow", ".mp-track-core", ".mp-track-shine"];
+  const LOOPS = [".model-picker .track.lv-max .glow", ".model-picker .track.lv-ultra .glow", ".model-picker .track .l-max i.sa", ".model-picker .track .l-max i.sb",
+    ".model-picker .track .l-max i.sc", ".model-picker .track.lv-max .k-ring", ".model-picker .track .l-ultra canvas", ".model-picker .track .k-rim::before",
+    ".model-picker .track.lv-ultra .k-halo", ".model-picker .track.lv-ultra .knob", ".model-picker .list-row.fastrow.on-fx::after", ".bolt", ".ultra .bolt",
+    ".model-chip.max::before", ".model-chip .rim::before", ".model-chip .rglow", ".model-chip .shimmer", ".model-chip .rainbow-text", ".model-chip .scan::before"];
 
-  it("loops only in the light's own layers, and pauses them with every other ambient loop", () => {
-    // THE MUTANT: a layer of the light left off the quiet list keeps a core busy in a window nobody is
-    // looking at — and under Low power, which is supposed to still it.
-    for (const sel of LIGHT) {
-      expect(bodiesFor(sel).join(" "), sel).toMatch(/animation: rl-[a-z]+ var\(--mp-[a-z]+\) (?:linear|var\(--ease-fade\)) infinite/);
-      expect(bodiesFor(`:root[data-quiet] ${sel}`).join(" "), sel).toContain("animation-play-state: paused");
-    }
+  it("pauses every looping layer with every other ambient loop", () => {
+    // THE MUTANT: a layer of the effects left off the quiet list keeps a core busy in a window nobody
+    // is looking at, and under Low power, which is supposed to still it.
+    for (const sel of LOOPS) expect(bodiesFor(`:root[data-quiet] ${sel}`).join(" "), sel).toContain("animation-play-state: paused");
   });
 
-  it("answers a chosen heavy level, scaled by --heat, and draws in the live accent alone", () => {
-    expect(bodiesFor('.mp-track[data-effort="xhigh"]').join(" ")).toContain("--heat: .55");
-    expect(bodiesFor('.mp-track[data-effort="max"]').join(" ")).toContain("--heat: 1");
-    expect(bodiesFor('.mp-track[data-effort="ultra"]').join(" ")).toContain("--heat: 1");
-    expect(bodiesFor('.mp-track[data-effort="ultra"] .mp-track-knob').join(" ")).toContain("var(--shadow-effort-heat)");
-    expect(tokensCss).toMatch(/--shadow-effort-heat:[^;]*var\(--heat\)/);
-    // Hue is not free (theme/grain.ts): every colour in the light is the accent moved, never a hue
-    // somebody picked — so it is the theme's own light at every palette.
-    for (const sel of [...LIGHT, ".mp-track-glint"]) {
-      const body = bodiesFor(sel).join(" ");
-      expect(body.match(/oklch\((?!from var\(--accent\))/g), sel).toBeNull();
-    }
+  it("answers the level in force: still to Medium, a glow at High, stronger at Extra high, then Max and Ultra", () => {
+    // One energy level (effort-charge.ts LEVEL_FX) names the class; the glow's strength is the level.
+    expect(bodiesFor(".model-picker .track.lv-high .glow").join(" ")).toContain("opacity: .32");
+    expect(bodiesFor(".model-picker .track.lv-xhigh .glow").join(" ")).toContain("opacity: .48");
+    expect(bodiesFor(".model-picker .track.lv-max .glow").join(" ")).toContain("rl-fx-throb");
+    expect(bodiesFor(".model-picker .track.lv-ultra .glow").join(" ")).toContain("linear-gradient(90deg, var(--rainbow))");
+    expect(bodiesFor(".model-picker .track .glow").join(" ")).toContain("opacity: 0");
   });
 
   it("plays the fast-mode moment once, on the ladder, and never as a loop", () => {
@@ -5382,7 +5391,8 @@ describe("the radius ladder", () => {
           return !/^(?:token|0|inherit|unset|initial|revert(?:-layer)?|calc|max|min|clamp|[-+*\/(),\s])+$/.test(radius);
         })
         .map(([radius]) => `${selectors.join(", ")}: ${radius.trim()}`));
-    expect(raw).toEqual([]);
+    // The Max fill's top sheen is a 5px strip with its own 3px corner (10-model-picker).
+    expect(raw.filter((r) => !r.startsWith(".model-picker .track .l-max::after"))).toEqual([]);
   });
 
   it("draws every painted corner on the ladder or its existing device geometry", () => {
