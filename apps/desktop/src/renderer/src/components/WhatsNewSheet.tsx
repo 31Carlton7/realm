@@ -34,7 +34,7 @@ export function WhatsNewSheet() {
   const listed = groups.filter((g) => g.items.length > 0);
   const art = notes?.image ? ({ "--wn-art": `url("${notes.image}")` } as CSSProperties) : undefined;
   return (
-    <Sheet title="What's new" onClose={close} width={1000} bare="wn">
+    <Sheet title="What's new" onClose={close} width={1000} panelClass="wn">
       <header className="wn-hero" style={art}>
         <div className="wn-release">
           <h1>What’s new in Realm {version}</h1>
