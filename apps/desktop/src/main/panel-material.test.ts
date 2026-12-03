@@ -29,6 +29,15 @@ describe("the panel material's shapes", () => {
     expect(card).toMatchObject({ radius: 20, squircle: true });
   });
 
+  it("hands the smooth curve flag on, and only when it is set", () => {
+    const [plain, smooth] = materialShapes([
+      { x: 0, y: 0, width: 100, height: 60, radius: 20, squircle: true },
+      { x: 0, y: 70, width: 100, height: 60, radius: 20, squircle: true, smooth: true },
+    ], H, W);
+    expect(plain).toMatchObject({ squircle: true, smooth: false });
+    expect(smooth).toMatchObject({ squircle: true, smooth: true });
+  });
+
   it("keeps the shapes inside the window", () => {
     const [s] = materialShapes([{ x: -10, y: -4, width: 400, height: 40, radius: 20 }], H, W);
     expect(s).toMatchObject({ x: 0, bottom: H - 36, width: W, height: 36 });

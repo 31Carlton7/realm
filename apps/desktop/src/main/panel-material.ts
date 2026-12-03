@@ -10,10 +10,10 @@ import { join } from "node:path";
  */
 
 /** A shape as the page measures it, in CSS pixels from the viewport's top-left. */
-export type PageShape = { x: number; y: number; width: number; height: number; radius: number; squircle?: boolean; alpha?: number };
+export type PageShape = { x: number; y: number; width: number; height: number; radius: number; squircle?: boolean; smooth?: boolean; alpha?: number };
 
 /** A shape as the module takes it: points from the view's left and bottom edges. */
-type MaterialShape = { x: number; bottom: number; width: number; height: number; radius: number; squircle: boolean; alpha: number };
+type MaterialShape = { x: number; bottom: number; width: number; height: number; radius: number; squircle: boolean; smooth: boolean; alpha: number };
 
 /** The panel draws four shapes at most (the card, the answer, the bar, the toolbar). A longer list is a
  *  page bug, and is cut rather than drawn. */
@@ -44,7 +44,7 @@ export function materialShapes(shapes: readonly PageShape[], viewportHeight: num
     out.push({
       x: left, bottom: viewportHeight - bottomEdge, width, height,
       radius: Math.min(Math.max(0, s.radius), width / 2, height / 2),
-      squircle: s.squircle === true, alpha,
+      squircle: s.squircle === true, smooth: s.smooth === true, alpha,
     });
   }
   return out;

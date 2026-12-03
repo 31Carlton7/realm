@@ -154,6 +154,11 @@
 }
 :root[data-surface="quick-chat"][data-squircle] .quick-chat-card::before { content: ""; position: absolute; inset: 0; z-index: var(--z-local-background);
   pointer-events: none; border-radius: var(--r-sm); corner-shape: var(--corner-sm); box-shadow: var(--prompter-lift); }
+/* The assistant's shadow box is rounded as the painted curve is (the corner-xl rung rounds the box as
+   tightly as the card's curve cuts it), so its lift does not show as a ring outside the curve at the
+   corners. The quick chat keeps the half-radius box. */
+:root[data-surface="quick-chat"][data-squircle][data-assistant] .quick-chat-card::before {
+  border-radius: var(--r-xl); corner-shape: var(--corner-xl); }
 :root[data-surface="quick-chat"][data-squircle] .quick-chat .composer,
 :root[data-surface="quick-chat"][data-squircle] .quick-chat .composer:focus-within {
   border-radius: var(--r-pill); corner-shape: round; background: var(--panel-ground);
