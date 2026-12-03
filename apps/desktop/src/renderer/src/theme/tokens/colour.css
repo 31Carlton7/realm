@@ -62,8 +62,8 @@
   --accent-ink: #2c67c5;
   --accent-tint: #e8f3fe;
   --accent-fill: #3a83f7;
-  /* The approved blue needs dark text in light mode to clear AA. */
-  --on-accent: var(--ink);
+  /* The mockup's .btn.primary writes #fff on the blue in light mode as well. */
+  --on-accent: var(--on-media);
   --accent-hover-delta: 0.04;
   --accent-press-delta: 0.09;
   --accent-hover-step: -0.06;

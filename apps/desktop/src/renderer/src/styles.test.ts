@@ -4605,16 +4605,12 @@ describe("custom themes", () => {
     }
   });
 
-  it("a word on Realm's accent fill reads at AA in both modes, at rest, hover and press", () => {
+  it("a word on Realm's accent fill is white in both modes, as the mockup's .btn.primary writes it", () => {
     for (const mode of ["dark", "light"] as const) {
-      const labelToken = mode === "dark" ? "--on-media" : "--ink";
-      expect(valueIn("--on-accent", mode)).toBe(`var(${labelToken})`);
-      const label = colourIn(labelToken, mode);
-      const base = colourIn("--accent-fill", mode);
-      for (const delta of [0, Number(valueIn("--accent-hover-delta", mode)), Number(valueIn("--accent-press-delta", mode))]) {
-        expect(contrast(label, { ...base, l: base.l + delta }), mode).toBeGreaterThanOrEqual(4.5);
-      }
+      expect(valueIn("--on-accent", mode)).toBe("var(--on-media)");
+      expect(colourIn("--on-media", mode)).toEqual(colourIn("--on-media", "dark"));
     }
+    expect(valueIn("--on-media", "light")).toBe("#ffffff");
   });
 
   it("a word on Realm's destructive fill reads at AA in both modes, at rest, hover and press", () => {
