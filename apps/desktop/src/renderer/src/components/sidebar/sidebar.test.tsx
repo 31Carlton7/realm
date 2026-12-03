@@ -84,7 +84,8 @@ describe("the list", () => {
     const { store } = await mount(home());
     expect(rowsIn("Versed")).toEqual(["Alpha"]);
     await act(async () => { await store.getState().selectSpace("s2"); });
-    await waitFor(() => expect(rowsIn("Homework")).toEqual(["Wants a yes"]));
+    // Its one session is waiting on a yes, so it is listed under Needs you and not repeated here.
+    await waitFor(() => expect(rowsIn("Homework")).toEqual([]));
     expect(screen.getByRole("heading", { name: "Homework" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Versed" })).toBeNull();
   });
@@ -288,6 +289,19 @@ describe("the space's sessions", () => {
     await waitFor(() => expect(titles()).toHaveLength(5));
   });
 
+  it("lists a session that needs you once, under Needs you, and not again under Sessions", async () => {
+    // THE MUTANT: Sessions lists every row of the space, so the waiting one shows in both and the
+    // count says "Show all 6" for five sessions.
+    const rows = Array.from({ length: 6 }, (_, i) => session(`n${i}`, "s1",
+      { title: `Task ${i}`, activityAt: 1000 + i, ...(i === 5 ? { status: "waiting_permission" as const } : {}) }));
+    await mount(home({ items: { s1: rows.map((m) => sessionItem(m.id, "s1", m.title)) }, sessions: rows }));
+    const list = () => screen.getByRole("group", { name: "Sessions" });
+    const titles = () => [...list().querySelectorAll(".item-title")].map((t) => t.textContent);
+    await waitFor(() => expect(titles()).toEqual(["Task 4", "Task 3", "Task 2", "Task 1", "Task 0"]));
+    expect(within(screen.getByRole("region", { name: "Needs you" })).getAllByText("Task 5")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
+  });
+
   it("draws no Show all for a space with five sessions or fewer", async () => {
     await mount(home());
     await waitFor(() => expect(rowsIn("Versed")).toEqual(["Alpha"]));
@@ -357,11 +371,10 @@ describe("a session's row", () => {
     expect(trail().textContent).toBe("");
     expect(row()).toHaveAccessibleName("Alpha — working");
     // Needs you: the amber dot, with a stronger title even when the session has been read.
+    // It moves to the Needs you list, and is not repeated under Sessions.
     act(() => store.getState().applySessionStatus("a", "waiting_permission"));
-    expect(row().closest(".sb-row")).toHaveAttribute("data-needs-you");
-    expect(trail().querySelector(".status-dot")).toHaveAttribute("data-status", "waiting_permission");
-    expect(trail().querySelector(".spinner")).toBeNull();
-    expect(row()).toHaveAccessibleName("Alpha — needs you");
+    expect(within(section("Versed")).queryByRole("button", { name: /^Alpha/ })).toBeNull();
+    expect(within(screen.getByRole("region", { name: "Needs you" })).getByRole("button", { name: /^Alpha/ })).toBeInTheDocument();
     // A failure is amber too, and says which in words.
     act(() => store.getState().applySessionStatus("a", "error"));
     expect(trail().querySelector(".status-dot")).toHaveAttribute("data-status", "waiting_permission");
