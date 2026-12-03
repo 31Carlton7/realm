@@ -6,6 +6,7 @@ import { Sidebar } from "./components/sidebar/Sidebar";
 import { Rail } from "./components/sidebar/Rail";
 import { WindowLead } from "./components/sidebar/WindowLead";
 import { SidePaneToggle } from "./components/SidePaneToggle";
+import { SessionPill } from "./components/SessionPill";
 import { closeTab } from "./components/pane-close";
 import { NewSpaceSheet } from "./components/sidebar/NewSpaceSheet";
 import { NewProfileSheet } from "./components/profiles/NewProfileSheet";
@@ -514,6 +515,7 @@ export function Main() {
   const equalizeSplit = useApp((s) => s.equalizeSplit);
   const zoomedLeafId = useApp((s) => s.view?.zoomedLeafId ?? null);
   const sidePanesHidden = useApp((s) => s.sidePanesHidden);
+  const sessionHidden = useApp((s) => s.sessionHidden);
   const view = useApp((s) => s.view);
   const viewRoom = useApp((s) => s.viewRoom);
   const setViewRoom = useApp((s) => s.setViewRoom);
@@ -549,6 +551,7 @@ export function Main() {
     <>
       <PaneHost layout={layout ?? emptyLayout()} items={items} focusedLeafId={focusedLeafId}
         zoomedLeafId={zoomedLeafId} sidePanesHidden={sidePanesHidden}
+        sessionHidden={sessionHidden} sessionPill={<SessionPill />}
         panelPlace={place} panelShare={drawnShare({ layout, view })} covered={covered}
         onRoom={setViewRoom} onResizePanel={resizePanel}
         // Read with the room it was measured in, which is why `viewRoom` is subscribed above.

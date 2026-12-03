@@ -82,7 +82,7 @@ import {
   // Settings ▸ Memory's note and closed folder, the 4.x drawings the mockup uses.
   Note02Icon, Folder02Icon,
 } from "@hugeicons/core-free-icons-v4";
-import { PencilEdit01Icon, Tick02Icon } from "@hugeicons/core-free-icons-v4";
+import { PencilEdit01Icon } from "@hugeicons/core-free-icons-v4";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";
 
