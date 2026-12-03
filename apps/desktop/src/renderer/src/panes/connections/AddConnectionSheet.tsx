@@ -55,7 +55,7 @@ export function AddConnectionSheet({ spaceName, servers, refused, onClose, onOpe
                 <button key={c.id} type="button" className="tilec" aria-label={added ? `${c.name}, added` : c.name}
                   onClick={() => (added && row ? onOpen(row.id) : onConnect(c, addTo))}>
                   <ConnectionMark icon={c.icon} size={32} />
-                  <div><div className="n">{c.name}</div><div className="a">{TAGLINE[c.id] ?? c.blurb}</div></div>
+                  <div><div className="n">{c.name.replace(" (desktop app)", " desktop")}</div><div className="a">{TAGLINE[c.id] ?? c.blurb}</div></div>
                   {added && <Icon name="check" size={16} className="added" />}
                 </button>
               );
