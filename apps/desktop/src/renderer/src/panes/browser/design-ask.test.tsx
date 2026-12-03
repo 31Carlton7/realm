@@ -31,7 +31,7 @@ const element: DesignElement = {
     shape: { radius: "10px", border: ["0px none", "0px none", "0px none", "0px none"] },
   },
 };
-const handlers = { onAsked: vi.fn(), onRestore: vi.fn(), onError: vi.fn() };
+const handlers = { onAsked: vi.fn(), onStop: vi.fn(), onRestore: vi.fn(), onError: vi.fn() };
 const run = { sessionId: "s1", kind: "claude" as const, model: "Opus 5.5", file: "Hero.tsx", elapsedMs: 6000 };
 
 afterEach(() => { cleanup(); calls.length = 0; vi.clearAllMocks(); });
@@ -53,6 +53,11 @@ describe("the design Ask box", () => {
     expect(screen.queryByLabelText("Design prompt")).toBeNull();
     expect((screen.getByLabelText("Undo design edit") as HTMLButtonElement).disabled).toBe(true);
   });
+  it("stops the turn from the Stop button on the applying card", () => {
+    render(<DesignAsk browserId="b1" sessionId="s1" element={element} run={run} {...handlers} />);
+    fireEvent.click(screen.getByLabelText("Stop the design edit"));
+    expect(handlers.onStop).toHaveBeenCalledTimes(1);
+  });
   it("lists the versions the session made and moves between them with undo and redo", async () => {
     const { container } = render(<DesignAsk browserId="b1" sessionId="s1" element={element} run={null} {...handlers} />);
     await waitFor(() => expect(container.textContent).toContain("v3"));
@@ -70,7 +75,7 @@ describe("the running card", () => {
     const { container } = render(<Inspector element={element} runs={[other, run]} sessionId="s1" />);
     expect(container.querySelector(".dm-running-c")?.textContent).toBe("2");
     const rows = [...container.querySelectorAll(".dm-ra")];
-    expect(rows.map((r) => r.querySelector(".dm-ra-t")?.textContent)).toEqual(["Hero.tsx", "Pricing.tsx"]);
+    expect(rows.map((r) => r.querySelector(".dm-ra-t")?.textContent)).toEqual(["Link · Hero.tsx", "Pricing.tsx"]);
     expect(rows[0]?.hasAttribute("data-on")).toBe(true);
     expect(rows[1]?.querySelector(".dm-ra-m")?.textContent).toBe("1m 12s");
   });

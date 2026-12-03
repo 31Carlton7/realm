@@ -1,4 +1,4 @@
-export function Spinner({ size = 16, className }: { size?: 12 | 16 | 24; className?: string }) {
+export function Spinner({ size = 16, className }: { size?: 10 | 12 | 16 | 24; className?: string }) {
   return (
     <span className={className ? `spinner ${className}` : "spinner"} data-size={size} aria-hidden="true">
       {Array.from({ length: 9 }, (_, i) => <span className="spinner-cell" key={i} />)}

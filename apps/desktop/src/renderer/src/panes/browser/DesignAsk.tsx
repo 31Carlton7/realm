@@ -15,13 +15,14 @@ import type { RunningEdit } from "./design/use-design-runs";
  * editing and for how long. Versions are the checkpoints the session's design edits made: undo and
  * redo move between them.
  */
-export function DesignAsk({ browserId, sessionId, element, run, onAsked, onRestore, onError }: {
+export function DesignAsk({ browserId, sessionId, element, run, onAsked, onStop, onRestore, onError }: {
   browserId: string;
   sessionId: string;
   element: DesignElement;
   /** This session's edit in flight, if any. */
   run: RunningEdit | null;
   onAsked(): void;
+  onStop(): void;
   onRestore(): void;
   onError(message: string): void;
 }) {
@@ -74,6 +75,7 @@ export function DesignAsk({ browserId, sessionId, element, run, onAsked, onResto
           <Spinner size={12} />Editing {run.file ?? "the source"}
           <span className="dm-working-m">{formatDuration(run.elapsedMs)}</span>
           <span className="dm-model"><SubagentModelMark kind={run.kind} size={14} />{run.model}</span>
+          <button type="button" className="dm-send dm-stop" aria-label="Stop the design edit" onClick={onStop}><span className="dm-stopmark" /></button>
         </div>
         <div className="dm-said">{said}</div>
       </> : <>
@@ -90,12 +92,12 @@ export function DesignAsk({ browserId, sessionId, element, run, onAsked, onResto
       <span className="dm-versions-lab">Versions</span>
       <span className="dm-v-pill" data-on={current < 0 && !applying || undefined}>Original</span>
       {ordered.map((v, i) => <span key={v.id} className="dm-v-pill" data-on={i === current && !applying || undefined} title={v.label}>v{i + 2}</span>)}
-      {applying && <span className="dm-v-pill" data-on><Spinner size={12} />v{ordered.length + 2}</span>}
+      {applying && <span className="dm-v-pill" data-on><Spinner size={10} />v{ordered.length + 2}</span>}
       <span className="dm-v-rule" />
-      <button type="button" className="icon-btn" aria-label="Undo design edit" title="Undo" disabled={busy || applying || !versions.some((v) => v.applied)}
-        onClick={() => void act(() => restore("undo"))}><Icon name="undo" size={14} /></button>
-      <button type="button" className="icon-btn" aria-label="Redo design edit" title="Redo" disabled={busy || applying || !versions.some((v) => !v.applied)}
-        onClick={() => void act(() => restore("redo"))}><Icon name="redo" size={14} /></button>
+      <button type="button" className="icon-btn dm-v-btn" aria-label="Undo design edit" title="Undo" disabled={busy || applying || !versions.some((v) => v.applied)}
+        onClick={() => void act(() => restore("undo"))}><Icon name="undo" size={16} /></button>
+      <button type="button" className="icon-btn dm-v-btn" aria-label="Redo design edit" title="Redo" disabled={busy || applying || !versions.some((v) => !v.applied)}
+        onClick={() => void act(() => restore("redo"))}><Icon name="redo" size={16} /></button>
     </div>
   </div>;
 }

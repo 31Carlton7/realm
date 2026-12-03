@@ -505,6 +505,12 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   const designMode = useDesignMode(browserId, store, toast.say);
   const design = designMode.selection;
   const designRuns = useDesignRuns(store, designMode.on);
+  const designApplying = design !== null && designRuns.runs.some((r) => r.sessionId === design.sessionId);
+  const designSelector = design?.element.selector;
+  useEffect(() => {
+    if (designSelector === undefined) return;
+    void getBrowserBridges().host.setDesignPending(browserId, designApplying).catch(() => {});
+  }, [browserId, designSelector, designApplying]);
   const annotate = useAnnotate(browserId, item.spaceId, store, toast.say);
   const find = useFindInPage(browserId, url);
   const suggest = useSuggestions(item.spaceId, draft, addressFocused);
@@ -1009,7 +1015,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       {designMode.on && <Inspector element={design && design.element.url === url ? design.element : null} runs={designRuns.runs} sessionId={design?.sessionId ?? null} />}
       </div>
       {design && design.element.url === url && <DesignAsk browserId={browserId} sessionId={design.sessionId} element={design.element}
-        run={designRuns.runs.find((r) => r.sessionId === design.sessionId) ?? null} onAsked={designRuns.refresh}
+        run={designRuns.runs.find((r) => r.sessionId === design.sessionId) ?? null} onAsked={designRuns.refresh} onStop={() => void store?.getState().interruptSession(design.sessionId).then(designRuns.refresh).catch((e) => toast.say(e instanceof Error ? e.message : String(e), "alert"))}
         onRestore={() => nav("reload")} onError={(message) => toast.say(message, "alert")} />}
     </div>
   );

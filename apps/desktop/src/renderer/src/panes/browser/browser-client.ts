@@ -67,6 +67,8 @@ export type BrowserHostBridge = {
    *  overlay is drawn in. */
   pickElement(id: string, accent?: string, design?: DesignTheme): Promise<BrowserPickedElement | null>;
   cancelPick(id: string): Promise<void>;
+  /** Draws the selection as pending (dashed, with a light sweep) while an edit to it is applied. */
+  setDesignPending(id: string, pending: boolean): Promise<void>;
   /** Plan 26 W7d — the picker kept armed: pending until the user presses Send in the page's own
    *  toolbar (every pin, and a screenshot of them saved into `dir`) or ends the session. */
   annotate(id: string, accent?: string, dir?: string | null): Promise<BrowserAnnotateResult>;

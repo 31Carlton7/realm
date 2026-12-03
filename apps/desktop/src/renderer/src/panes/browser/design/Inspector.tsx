@@ -16,14 +16,18 @@ function Swatch({ css }: { css: string }) {
 }
 
 /** Every agent editing a page at once, the selected element's own session first. */
-function Running({ runs, sessionId }: { runs: RunningEdit[]; sessionId: string | null }) {
+function Running({ runs, sessionId, element }: { runs: RunningEdit[]; sessionId: string | null; element: DesignElement | null }) {
   if (runs.length === 0) return null;
   const ordered = [...runs].sort((a, b) => Number(b.sessionId === sessionId) - Number(a.sessionId === sessionId));
   return <div className="dm-running" role="status">
     <div className="dm-running-h">Currently running<span className="dm-running-c">{runs.length}</span></div>
     {ordered.map((run) => <div key={run.sessionId} className="dm-ra" data-on={run.sessionId === sessionId || undefined}>
       <SubagentModelMark kind={run.kind} size={14} />
-      <div className="dm-ra-b"><div className="dm-ra-n">{run.model}</div>{run.file && <div className="dm-ra-t">{run.file}</div>}</div>
+      <div className="dm-ra-b"><div className="dm-ra-n">{run.model}</div>{(() => {
+        const own = run.sessionId === sessionId && element ? elementName(element.selector).name : null;
+        const detail = [own, run.file].filter(Boolean).join(" · ");
+        return detail && <div className="dm-ra-t">{detail}</div>;
+      })()}</div>
       <span className="dm-ra-m">{formatDuration(run.elapsedMs)}</span>
     </div>)}
   </div>;
@@ -41,7 +45,7 @@ export function Inspector({ element, runs = [], sessionId = null }: { element: D
         <span className="dm-empty-title">Click to select</span>
         <span className="dm-empty-cap">Point at anything to see it. Click it to edit it or ask the agent.</span>
       </div>
-      <Running runs={runs} sessionId={sessionId} />
+      <Running runs={runs} sessionId={sessionId} element={element} />
     </aside>;
   }
   const { name, tag } = elementName(element.selector);
@@ -53,7 +57,7 @@ export function Inspector({ element, runs = [], sessionId = null }: { element: D
       <div className="dm-name">{name}<span className="dm-tagchip">{tag}</span></div>
       {element.source && <div className="dm-src"><Icon name="transcriptFileCode" size={12} />{file}:{element.source.line}<Icon name="external" size={12} /></div>}
     </div>
-    <Running runs={runs} sessionId={sessionId} />
+    <Running runs={runs} sessionId={sessionId} element={element} />
     {element.text && <div className="dm-sec">
       <div className="dm-sec-t">Text</div>
       <Field><span className="dm-v dm-clip">{element.text}</span></Field>
