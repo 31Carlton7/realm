@@ -752,9 +752,9 @@ export function ImportThemeButton({ face }: { face: Mode }) {
   );
   return (
     <>
-      <button ref={anchor} type="button" className="sp-btn ghost sm end theme-vsc-add" aria-haspopup="menu" aria-expanded={installed !== null}
+      <button ref={anchor} type="button" className="sp-btn ghost sm end" aria-haspopup="menu" aria-expanded={installed !== null}
         onClick={() => run(async () => setInstalled((await listEditorThemes()).filter((t) => t.mode === face)))}>
-        <Icon name="settingsImport" size={14} className="sp-glyph" />Import a theme…
+        <Icon name="settingsImport" size={16} className="sp-glyph" />Import a theme…
       </button>
       {installed && <Menu anchorRef={anchor} label="Import a theme" onClose={() => setInstalled(null)} items={items} />}
     </>

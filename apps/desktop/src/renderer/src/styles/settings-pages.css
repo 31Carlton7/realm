@@ -154,8 +154,10 @@ button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: v
 .sp-pad { padding: 16px; }
 .sp-sub { display: flex; align-items: center; gap: 8px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--ink-2); margin-bottom: 10px; }
 .sp-sub .end { margin-left: auto; }
+.sp-sub .sp-btn.end { margin-top: 0; text-align: start; }
 .sp-sub .sp-seg { height: var(--h-sm); }
 .sp-sub .sp-seg > label { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); padding: 0 10px; }
+.sp-sub .sp-info { display: block; }
 .sp-divide { height: 1px; background: var(--line); margin: 16px 0; }
 .sp-face[data-off] { display: none; }
 .sp-modes, .sp-treat, .sp-appearance .fold-group { margin: 0; padding: 0; border: 0; min-width: 0; }
