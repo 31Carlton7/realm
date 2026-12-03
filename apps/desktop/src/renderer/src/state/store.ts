@@ -1,6 +1,6 @@
 import { CONNECTORS, connectorServerName, describeLink, expandLinkChips, keepLiveLinks, linkChipLabel, type LinkChip , type StoredTheme, type InstalledFont, type CatalogFont, MAX_SESSION_REFS, type SessionRef, type DelegationOutcome, type DelegatedProgress, type DelegatedChild, type ChildrenCursor, type DelegableModel, type AddTeammate } from "@realm/contracts";
 import { CARET_DEFAULT, CARET_KEY, parseCaretPrefs, type CaretPrefs, type CaretShape, type UnlockPolicy, type UnlockPolicyStatus } from "@realm/contracts";
-import { SETTING_THEME_NAME, newId, type EditorTheme } from "@realm/contracts";
+import { SETTING_THEME_NAME, newId, mediaKindFor, type EditorTheme } from "@realm/contracts";
 import { destinationTarget } from "./page-item";
 import { MAC_SKILL_ID, MAX_TAB_REFS, keepLiveRefs, mentionRefLabel, type AppViewRef, type InstalledApp, type MentionRef, type TabCard, type TabEntry, type TabRef, type UnlabelledRef } from "@realm/contracts";
 import type { SavedTurn } from "@realm/contracts";
@@ -1215,6 +1215,10 @@ export type AppState = TeammatesSlice & {
    *  mounted, a browser's page and an agent's hold on it included — and the panel is not drawn, so
    *  the main panes take its width. Persisted, as the window's other arrangements are. */
   sidePanesHidden: boolean;
+  /** The session put away by the toggle left of that one: the side panel takes the window's width and
+   *  the session rides along as a pill at its foot. Only means anything while the panel is beside
+   *  the panes; not persisted, so a window always opens with its session in view. */
+  sessionHidden: boolean;
   /** The pane host's box, as it last measured itself: the room the main panes and the panel share,
    *  which is what decides whether a split is offered and where the panel stands (`view-room.ts`).
    *  Null until measured — and in jsdom, where everything fits. */
@@ -2210,6 +2214,9 @@ export type AppState = TeammatesSlice & {
    *  in the main panes' place when there is no room for it beside them. With nothing open in it, it
    *  opens a new tab for the session in focus. */
   toggleSidePanes(): Promise<void>;
+  /** Hide the session so the side panel takes the width, or bring it back. Hiding it brings the side
+   *  panel back first if it was put away, since a window with neither is empty. */
+  toggleSessionPane(): Promise<void>;
   /** The pane host measured itself (`viewRoom`). */
   setViewRoom(room: Room | null): void;
   /** The panel's edge dragged: its share of the main area, remembered for this window. Persisted on
@@ -2811,6 +2818,8 @@ export type AppState = TeammatesSlice & {
   setViewerMarks(marking: Marking | null): void;
   /** The person took the viewed file off the next message (its chip's ×). */
   detachViewerFile(path: string): void;
+  /** Aim the viewer's prompter at a session, or at "new": a session its next send makes. */
+  setViewerTarget(target: string | null): void;
   /** The agent and model the viewer's prompter will make a session with, while it has none. */
   pickViewerAgent(agentKind: AgentKind, model: string | null): void;
   /** The level, fast mode or permission set on the viewer's prompter while it has no session: held
@@ -5196,7 +5205,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     return {
       booted: false, onboardingPending: false, onboardingSessionId: null,
-      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, clearOverPicture: false, prompterFollowsPane: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, viewRoom: null, toasts: [], toastReserve: null,
+      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, clearOverPicture: false, prompterFollowsPane: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
       connectionState: "connected",
@@ -6108,11 +6117,19 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const focused = get().focusedLeafId ? findLeaf(layout, get().focusedLeafId!) : null;
         const back = hidden && focused?.tabs ? columnOf(layout, focused.id)?.id ?? firstPaneLeaf(layout).id : null;
         if (place === "full") set(writeView({ ...viewNow(), zoomedLeafId: null }, back ? { focusedLeafId: back } : {}));
-        set({ sidePanesHidden: hidden, ...(back ? { focusedLeafId: back } : {}) });
+        // The panel put away takes the session's place with it: a window shows one or the other.
+        set({ sidePanesHidden: hidden, ...(hidden ? { sessionHidden: false } : {}), ...(back ? { focusedLeafId: back } : {}) });
         // Brought back where there is no room beside the panes, it takes their place.
         if (!hidden) showPanelIfAside();
         await api.setSetting(SETTING_SIDE_PANES_HIDDEN, hidden);
         if (place === "full" || !hidden) await persist();
+      },
+      async toggleSessionPane() {
+        if (get().sessionHidden) { set({ sessionHidden: false }); return; }
+        const layout = get().layout;
+        if (!layout || !findPanel(layout)) return;
+        if (get().sidePanesHidden) await get().toggleSidePanes();
+        if (panelPlace(get()).kind === "beside") set({ sessionHidden: true });
       },
       setViewRoom(room) {
         const cur = get().viewRoom;
@@ -8231,10 +8248,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const fresh = [...new Set(paths)].filter((p) => !known.has(p)).map((path) => ({ path }));
         if (fresh.length === 0) return;
         const files = [...v.files.slice(0, v.index + 1), ...fresh, ...v.files.slice(v.index + 1)];
-        set({ viewer: { ...v, files, ...(show ? { index: v.index + 1, detached: null, marking: null } : {}) } });
+        const isImage = (path: string) => mediaKindFor(mimeForPath(path)) === "image";
+        const version = show && !v.version && isImage(fresh[0]!.path) && isImage(v.files[v.index]!.path)
+          ? { version: { original: v.files[v.index]!.path, made: fresh[0]!.path } } : {};
+        set({ viewer: { ...v, files, ...version, ...(show ? { index: v.index + 1, detached: null, marking: null } : {}) } });
       },
       setViewerMarks(marking) { const v = get().viewer; if (v) set({ viewer: { ...v, marking } }); },
       detachViewerFile(path) { const v = get().viewer; if (v) set({ viewer: { ...v, detached: path } }); },
+      setViewerTarget(target) { const v = get().viewer; if (v) set({ viewer: { ...v, target } }); },
       pickViewerAgent(agentKind, model) {
         const v = get().viewer;
         if (v) set({ viewer: { ...v, pick: { ...(v.pick ?? draftRun(agentKind)), agentKind, model } } });
@@ -8267,7 +8288,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           // The viewer's own from here — of this file and of every other with nobody to ask — and held
           // at once, so a second send while the first is in flight asks the same session.
           const now = get().viewer;
-          if (now) set({ viewer: { ...now, started: sessionId, spaceId: sid } });
+          if (now) set({ viewer: { ...now, started: sessionId, spaceId: sid, target: now.target === "new" ? sessionId : now.target } });
           await loadSpaceItems(sid);
         }
         if (!get().transcripts[sessionId]) await get().openSession(sessionId);

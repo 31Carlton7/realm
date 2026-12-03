@@ -74,12 +74,13 @@ import {
 import {
   Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowExpand01Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
   Cancel01Icon, ChatGptIcon, ClaudeIcon, ComputerTerminal01Icon, Copy01Icon, CursorMagicSelection02Icon, DashboardSpeed01Icon, Database01Icon,
-  Delete02Icon, Download01Icon, FileCodeIcon, Folder01Icon, GitForkIcon, Home09Icon,
+  Delete02Icon, Download01Icon, FileCodeIcon, SquareRoundCornerIcon, Folder01Icon, GitForkIcon, Home09Icon,
   InformationCircleIcon, Layers01Icon, LayoutTwoColumnIcon, LayoutTwoRowIcon, ListViewIcon, Mic01Icon,
   MoreHorizontalIcon, RamMemoryIcon, Settings01Icon, ShieldCheckIcon, SmartPhone01Icon,
   SourceCodeIcon, StarIcon, Target02Icon, Task01Icon, TestTube01Icon,
   ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserAdd01Icon, UserGroupIcon, UserIcon,
 } from "@hugeicons/core-free-icons-v4";
+import { PencilEdit01Icon } from "@hugeicons/core-free-icons-v4";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";
 
@@ -259,7 +260,7 @@ export const icons = {
   /* Lines a diff folded away, opened in place: the two chevrons pulling apart. */
   unfold: UnfoldMoreIcon,
   link: Link01Icon, comment: Comment01Icon, hide: ViewOffIcon,
-  external: ArrowUpRight01Icon,
+  external: ArrowUpRight01Icon, markup: PencilEdit01Icon, tick2: Tick02Icon,
   /* A check still running: the circle not yet drawn closed. */
   pending: DashedLineCircleIcon,
   /* The plain ribbon, outlined until the turn is saved and filled once it is (the model picker's star
@@ -272,7 +273,7 @@ export const icons = {
   review: InboxDownloadIcon, team: UserGroupIcon, userAdd: UserAdd01Icon, records: UserAccountIcon, mail: Mail01Icon, timer: Timer01Icon,
   alarm: AlarmClockIcon, note: Note01Icon, report: Analytics01Icon,
   tiktok: TiktokIcon, instagram: InstagramIcon, youtube: YoutubeIcon,
-  targetOutline: Target02Icon, designPick: CursorMagicSelection02Icon,
+  targetOutline: Target02Icon, designPick: CursorMagicSelection02Icon, squareRoundCorner: SquareRoundCornerIcon,
   browserWindow: BrowserIcon, chat: BubbleChatIcon, fork: GitForkIcon, sourceCode: SourceCodeIcon,
   listView: ListViewIcon,
   settingsUsage: DashboardSpeed01Icon, settingsRam: RamMemoryIcon, settingsStorage: Database01Icon,

@@ -36,7 +36,7 @@ const stylesheetOrder = {
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "schedules",
     "code-review", "library", "documents", "media", "themes-fonts", "you", "session-files",
-    "teammates",
+    "teammates", "settings-pages", "whats-new",
   ],
   "theme/tokens": [
     "colour", "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03",
@@ -1316,7 +1316,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        carrying state rather than structure, and thinning one of those weakens a signal. */
     const heavy = RULES
       .filter((r) => /border(?:-top|-bottom|-left|-right)?:\s*1px solid var\(--(?:rl-)?(?:line|line-strong|hairline)\)/.test(r.body))
-      .flatMap((r) => r.selectors);
+      .flatMap((r) => r.selectors)
+      // The edge of a viewer's well (approved mockup 34): the rim of a picture, not a row separator.
+      .filter((sel) => sel !== ".machine-screen::after");
     expect([...new Set(heavy)].sort(), "draw it at var(--hairline-w), or say why it is structural").toEqual([]);
   });
 
@@ -1331,12 +1333,18 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        picture itself, so they keep its colour rather than wearing a theme grey on it. Those rules
        are scoped to a pane with a picture, read the one token, and paint no fill of their own. The
        model picker opened over a picture stands on it the same way (11-18). */
-    const overPicture = (sel: string) => sel.startsWith(":root .session-pane:has(> .hero-backdrop) ") || sel === ".model-picker[data-over-picture]";
+    const overPicture = (sel: string) => sel.startsWith(":root .session-pane:has(> .hero-backdrop) ") || sel === ".model-picker[data-over-picture]"
+      // The viewer's turn card and zoom bar float over the file on show (30-image-viewer).
+      || sel === ".media-viewer-band" || sel === ".media-viewer-tools";
+    /* What's new's scrim blurs the session behind it by 3px, as the approved 56 mockup draws it. */
+    const whatsNewScrim = (sel: string) => sel === ".sheet-backdrop.wn-backdrop";
     const library = new Set([
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
       ".library-items .pv .play", ".library-items .pv .dur",
       ".libpage .search-glass", ".libpage .search-action",
       ".sf-search-field", ".sf-search-action",
+      // The glass bar over a device's picture while its touch and keyboard connect (approved mockup 33).
+      ".sim-hint-live",
     ]);
     const wait = new Set([".composer-wait .delegation-wait", ".composer-wait .deferred-prompt-pill"]);
     const onboardingArt = new Set([
@@ -1363,7 +1371,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     ];
     for (const sel of transcript) expect(bodiesFor(sel).join(" "), sel).toContain("backdrop-filter: var(--tx-blur)");
     const unscoped = filtering.filter((sel) =>
-      !overPicture(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
+      !overPicture(sel) && !whatsNewScrim(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
       !onboardingArt.has(sel) && !wait.has(sel) && !modelMenu.has(sel) && !transcript.includes(sel));
     expect([...new Set(unscoped)].sort()).toEqual([]);
     for (const sel of prompter) {
@@ -1596,6 +1604,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The microphone's level while dictating (Composer.tsx), 0–1, written on each of the listening
       // pill's bars each frame; 0 without it.
       "--mic-level",
+      // The main panes' width when the session is put away (PaneHost), so its content holds the width
+      // it had while the column slides out.
+      "--session-w",
     ]);
     const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!));
     expect([...used].filter((n) => !defined.has(n) && !n.startsWith("--dsg-")).sort()).toEqual([]);
@@ -3113,8 +3124,11 @@ describe("the side panel's surfaces", () => {
     // THE MUTANT: `outline: none` back on the field, which takes the global :focus-visible ring away.
     for (const field of [".browser-address input", ".browser-find-input"]) {
       expect(bodiesFor(field).join(" "), field).not.toContain("outline: none");
-      expect(RULES.some((r) => r.selectors.some((x) => x.startsWith(field) && x.includes(":focus"))), field).toBe(false);
     }
+    expect(RULES.some((r) => r.selectors.some((x) => x.startsWith(".browser-find-input") && x.includes(":focus")))).toBe(false);
+    // The address field is the mockup's `.field.focus`: its ring is the shadow, in place of the outline.
+    const focused = RULES.filter((r) => r.selectors.includes(".browser-address input:focus-visible")).map((r) => r.body).join(" ");
+    expect(focused).toContain("box-shadow: var(--ring-focus)");
   });
 
   it("sets the summary's section heads at the caption rung, in ink that is read", () => {
@@ -3440,7 +3454,7 @@ describe("one card", () => {
   const CARDS = [".subagent-view-result", ".subagent-view-brief",
     ".edit-summary", ".permission-card", ".question-card", ".question-answered", ".plan-card", ".plan-decision", ".app-view-request",
     ".settings-row", ".sched-card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader",
-    ".stat-tile", ".usage-card", ".usage-figures", ".plan-account", ".market-card", ".tm-card", ".machine-route", ".sim-device"];
+    ".stat-tile", ".usage-card", ".market-card", ".tm-card", ".machine-route", ".sim-device"];
   /** Cards made of a run of boxes, one card a list long: each box takes its share of the corners. */
   const RUNS = [".settings-row", ".engine-card"];
   /** An edge drawn round a box or along one side of it: a border, a zero-blur ring, a stack with a ring
@@ -3652,6 +3666,8 @@ describe("light mode", () => {
   const NOT_THE_THEMES_TO_FLIP = new Map([
     // Drawn on a video frame or a photo the user supplied. The picture is the same picture in both
     // modes, so chrome over it answers to the picture.
+    // On the device's own picture, which is the same picture in both modes (approved mockup 33).
+    [".sim-veil", "on the device's picture"], [".sim-hint-live::after", "the hint's rim: white over the device in dark, black in light"],
     [".media-play", "on a video frame"], [".media-play:hover", "on a video frame"],
     [".video-controls", "on a video frame"], [".video-btn:hover", "on a video frame"], ['.video-btn[aria-pressed="true"]', "on a video frame"],
     [".video-volume", "on a video frame"], [".video-volume::-webkit-slider-thumb", "on a video frame"],
@@ -4769,13 +4785,14 @@ describe("a terminal's surface", () => {
  * other pane in the app, and the answers are easy to undo by someone tidying up.
  */
 describe("the machine pane's screen", () => {
-  it("letterboxes on the terminal's ground, not the canvas token", () => {
-    // A guest desktop must not fight a near-white surround in light mode. `--canvas` is the working
-    // plane's colour and would put a pale border around a pale screen in exactly the mode it shows
-    // most.
+  it("is the mockup's well: the neutral fill, the raised lift, and its rim drawn over it", () => {
+    // `--fill-1` and not `--canvas`, which is the working plane's colour and would put a pale border
+    // around a pale screen in exactly the mode it shows most.
     const body = bodiesFor(".machine-screen").join(" ");
-    expect(body).toContain("background: var(--terminal-ground)");
+    expect(body).toContain("background: var(--fill-1)");
+    expect(body).toContain("box-shadow: var(--shadow-raised)");
     expect(body).not.toContain("var(--canvas)");
+    expect(bodiesFor(".machine-screen::after").join(" ")).toContain("border: 1px solid var(--line)");
   });
 
   it("gives the canvas the one-device-pixel outline every screenshot in the app wears", () => {
@@ -4799,23 +4816,15 @@ describe("the machine pane's screen", () => {
     expect(bodiesFor(".machine-pane").join(" ")).not.toMatch(/border|box-shadow/);
   });
 
-  it("puts the curve on the GROUND the screen sits in, never on the picture itself", () => {
-    /* Reversed from the original rule, deliberately, and the distinction it replaces it with is the
-       part worth keeping. The old rule was "no curve anywhere in this pane", on the argument that a
-       remote desktop is content rather than a surface and a rounded corner eats pixels the guest
-       drew. The second half of that is still true — so the canvas is still square, and what rounds
-       is the letterbox it is centred in, which is Realm's surface and not the guest's.
-
-       That split is also the only one this Chromium can actually draw. A canvas cannot be painted
-       behind, and `mask-image: paint(rl-squircle)` parses here and does not mask — measured against
-       the real renderer, where the masked box came out square. A curve on the picture would have to
-       be a circular `border-radius` pretending to be the signature, next to a prompter wearing the
-       real one. */
+  it("puts the frame's curve on all four corners of the well, never on the picture itself", () => {
+    /* The curve is the well's, which is Realm's surface, and the canvas is still square: a remote
+       desktop is content, and a rounded corner would eat pixels the guest drew. The well draws the
+       curve itself (`corner-shape`) rather than under the paint worklet, as the sidebar's frame does,
+       so its raised shadow follows the same silhouette. */
     const screen = bodiesFor(".machine-screen").join(" ");
-    expect(screen).toContain("corner-shape: var(--corner-xl)");
-    expect(screen).toContain("border-radius: var(--r-squircle-screen)");
-    // Painted, or it is a circular arc wearing the signature's name — see the invariant above.
-    expect(bodiesFor(":root[data-squircle] .machine-screen").join(" ")).toContain("--sq-fill: var(--terminal-ground)");
+    expect(screen).toContain("corner-shape: superellipse(var(--sq-k))");
+    expect(screen).toMatch(/border-radius: var\(--sq-frame\);/);
+    expect(RULES.filter((r) => r.selectors.includes(":root[data-squircle] .machine-screen"))).toEqual([]);
 
     // The picture keeps its square edge, on both paths a frame can arrive by.
     for (const sel of [".machine-host canvas", ".machine-poll"]) {
@@ -4829,8 +4838,9 @@ describe("the machine pane's screen", () => {
        these four numbers exist in a stylesheet AND in a module, and nothing but this test stops them
        drifting. A drift is not a crash: it is a picture whose corner is a degree off the ground's,
        which nobody notices and everybody feels. */
-    expect(tokensCss).toContain(`--r-xl: ${SCREEN_RADIUS}px;`);
-    expect(tokensCss).toContain("--r-squircle-screen: var(--r-xl);");
+    expect(tokensCss).toContain("--r-frame: 16px;");
+    expect(tokensCss).toContain("--sq-frame: calc(var(--r-frame) * 1.6);");
+    expect(SCREEN_RADIUS).toBe(16 * 1.6);
     const screen = bodiesFor(".machine-screen").join(" ");
     expect(screen).toContain(`padding: ${SCREEN_PAD}px`);
     expect(tokensCss).toContain(`--sidebar-inset: ${SCREEN_INSET}px;`);

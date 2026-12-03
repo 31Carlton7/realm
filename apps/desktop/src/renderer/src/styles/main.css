@@ -21,6 +21,25 @@
 .panehost > .view-panel { flex: none; display: flex; position: relative; }
 .view-panel > .panel { flex: 1; min-width: 0; }
 .view-panel[hidden] { display: none; }
+/* The session put away (SidePaneToggle's left button): the panel takes the host's width — the pane
+   primitive's motion, out over --dur-enter on --ease-drawer, back over --dur-move — and the session
+   fades as it narrows, its content held at the width it had (`--session-w`, PaneHost) so it slides
+   out rather than reflowing. The pill that stands for it comes in a beat after (120ms). */
+.panehost > .view-panel { transition: width var(--dur-move) var(--ease-drawer); }
+.view-main { position: relative; overflow: hidden; transition: opacity var(--dur-pop) var(--ease-fade); }
+.panehost[data-session-away] > .view-panel { width: 100%; transition-duration: var(--dur-enter); }
+.panehost[data-session-away] > .view-main { opacity: 0; transition-duration: var(--dur-exit); }
+.panehost[data-session-away] > .view-main > *, .panehost[data-session-back] > .view-main > * { position: absolute; top: 0; bottom: 0; right: 0; width: var(--session-w, 100%); flex: none; }
+.sess-pill { position: absolute; left: 16px; bottom: 16px; z-index: var(--z-local-floating); display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 12px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; background: var(--canvas); box-shadow: var(--shadow-raised); border-radius: var(--r-pill);
+  animation: sess-pill-in var(--dur-enter) var(--spring-smooth) var(--dur-press) both; }
+:root[data-mode="dark"] .sess-pill { background: linear-gradient(var(--fill-2), var(--fill-2)), var(--canvas); }
+@keyframes sess-pill-in { from { opacity: 0; transform: translateY(calc(8px * var(--travel, 1))); } }
+.sess-pill b { font-weight: var(--t-weight-medium); color: var(--ink); max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.sess-pill .spinner[data-size] { --orbit-size: 14px; color: var(--accent); }
+.sess-pill .m { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sess-pill .btn { height: 22px; padding: 0 10px; font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink); background: var(--fill-2); border-radius: var(--r-pill); corner-shape: superellipse(var(--sq-k)); }
+:root[data-squircle] .sess-pill .btn { background: var(--fill-2); border-radius: var(--r-pill); --sq-ring-w: 0; }
 /* Its full view (⌥⌘B, ⌘⇧F in it) takes the panes' place too. */
 .panehost > .view-panel[data-full] { flex: 1; width: auto; }
 /* An inline-size container: the pane's own chrome (its bar, and every pane that queries below) sizes
