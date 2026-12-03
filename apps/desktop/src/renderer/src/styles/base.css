@@ -220,3 +220,4 @@ kbd { font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--fon
 }
 /* xterm paints selection via its own layer and ignores native ::selection, so terminals are unaffected. */
 .panel ::selection { background: var(--accent-tint); }
+:is(.session-pane, .sb-list, .subagents, .subagent-view) svg { flex: none; }

@@ -3947,7 +3947,7 @@ describe("§6 do-NOT-animate list", () => {
     const reveal = "animation: rl-fade-in var(--dur-pop) var(--ease-fade) var(--wait-show) both";
     expect(bodiesFor(".spinner").join(" ")).toContain(reveal);
     expect(blockAfter("@keyframes rl-fade-in")).toMatch(/from \{ opacity: 0; \}/);
-    expect(bodiesFor(".spinner-cell").join(" ")).toContain("animation: rl-orbit var(--loop-work) linear infinite");
+    expect(bodiesFor(".spinner-cell").join(" ")).toContain("animation: px-orbit var(--loop-work) linear infinite");
     const reduced = blockAfter("@media (prefers-reduced-motion: reduce)");
     expect(reduced).toContain(`.spinner { ${reveal} !important; }`);
     expect(reduced).toContain(".spinner-cell:nth-child(1) { opacity: 1; }");

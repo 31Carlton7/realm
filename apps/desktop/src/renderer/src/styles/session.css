@@ -2169,6 +2169,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   color: var(--ink-2);
 }
 .session-pane .md-code-mark, .session-pane .md-copy { color: var(--ink-3); }
+.session-pane .md-copy .copied-icon { position: absolute; inset: 0; margin: auto; }
 .session-pane .md-copy {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5);
   margin-left: auto; width: var(--h-sm); height: var(--h-sm);
