@@ -8,7 +8,7 @@ import {
   Alert02Icon, BotIcon, Wrench01Icon, Bug01Icon, CodeIcon, IdeaIcon, Attachment01Icon, Image01Icon,
   GitBranchIcon, GitCompareIcon, GitCommitIcon, GitPullRequestIcon, LaptopIcon, PlugSocketIcon, Plug01Icon, QuoteUpIcon,
   Book02Icon, Download04Icon, ComputerActivityIcon,
-  HtmlFile01Icon, Xls01Icon, Mortarboard01Icon, Sorting05Icon, FolderAddIcon, CloudUploadIcon, Calendar03Icon,
+  HtmlFile01Icon, Xls01Icon, Mortarboard01Icon, Sorting05Icon,
   // Space icon picker's "Default" section (SPACE_ICONS, packages/contracts/src/presets.ts) — every
   // name there must have a matching key below.
   Rocket01Icon, Book01Icon, Camera01Icon, MusicNote01Icon, Shield01Icon, Flag01Icon, Coffee01Icon, RadioButtonIcon, Target01Icon, Compass01Icon,
@@ -78,7 +78,7 @@ import {
   InformationCircleIcon, Layers01Icon, LayoutTwoColumnIcon, LayoutTwoRowIcon, ListViewIcon, Mic01Icon,
   MoreHorizontalIcon, RamMemoryIcon, Settings01Icon, ShieldCheckIcon, SmartPhone01Icon,
   SourceCodeIcon, StarIcon, Target02Icon, Task01Icon, TestTube01Icon,
-  ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserGroupIcon, UserIcon,
+  ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserGroupIcon, UserIcon, FolderAddIcon, CloudUploadIcon, Calendar03Icon,
 } from "@hugeicons/core-free-icons-v4";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";

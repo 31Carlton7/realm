@@ -22,7 +22,7 @@ import {
 const SECTION_ROWS = 8;
 /** The card's narrowest column and the gap between columns, as the stylesheet lays the grid out
  *  (`.docs-cards`): what a folded section reads its column count from. */
-const CARD_MIN = 132;
+const CARD_MIN = 160;
 const CARD_GAP = 8;
 /** One page of the index for each list. The session's own is every file it has touched, near enough;
  *  the Library's is the newest of the profile's, and its page is where the rest are browsed. */
@@ -121,7 +121,17 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   const filterButton = useRef<HTMLButtonElement>(null);
   const sortButton = useRef<HTMLButtonElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
-  const choose = (next: HomeBrowse) => { setBrowse(next); rememberHomeBrowse(spaceId, next); run(() => saveDocumentsBrowse(spaceId, next)); };
+  /* A choice is a change to the latest browse, not to the one the menu was drawn with: a menu that stays
+     open takes the next pick on top of the last. */
+  const latest = useRef(browse);
+  latest.current = browse;
+  const choose = (change: Partial<HomeBrowse>) => {
+    const next = { ...latest.current, ...change };
+    latest.current = next;
+    setBrowse(next);
+    rememberHomeBrowse(spaceId, next);
+    run(() => saveDocumentsBrowse(spaceId, next));
+  };
   /* A space's filter and sort outlive the run: a space not chosen for yet this run reads them from
      the settings, unless the person has already chosen while they loaded. */
   useEffect(() => {
@@ -367,34 +377,34 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
     { kind: "header", label: "Kind" },
     ...LIBRARY_FILE_KINDS.filter((k) => k !== "other" && k !== "folder").map((kind): MenuItem => ({
       label: <>{LIBRARY_KINDS[kind].label}<span className="n">{kindCount(kind)}</span></>, icon: <Icon name={LIBRARY_KINDS[kind].icon} size={16} />,
-      checked: browse.kind === kind, keepOpen: true, onSelect: () => choose({ ...browse, kind: browse.kind === kind ? "all" : kind }),
+      checked: browse.kind === kind, keepOpen: true, onSelect: () => choose({ kind: browse.kind === kind ? "all" : kind }),
     })),
     { kind: "separator" }, { kind: "header", label: "Where it came from" },
     ...([["session", "Made in a session", "chat"], ["you", "Added by you", "userCircle"]] as const).map(([origin, label, icon]): MenuItem => ({
       label, icon: <Icon name={icon} size={16} />, checked: browse.origin === origin, keepOpen: true,
-      onSelect: () => choose({ ...browse, origin: browse.origin === origin ? "all" : origin }),
+      onSelect: () => choose({ origin: browse.origin === origin ? "all" : origin }),
     })),
     { kind: "separator" },
-    { label: "Starred", icon: <Icon name="star" size={16} />, checked: browse.starred, keepOpen: true, onSelect: () => choose({ ...browse, starred: !browse.starred }) },
+    { label: "Starred", icon: <Icon name="star" size={16} />, checked: browse.starred, keepOpen: true, onSelect: () => choose({ starred: !browse.starred }) },
     { kind: "separator" }, { kind: "header", label: "Date" },
     ...HOME_DATES.filter((d): d is Exclude<HomeDate, "any"> => d !== "any").map((date): MenuItem => ({
       label: DATE_LABELS[date], icon: <Icon name="calendarDay" size={16} />, checked: browse.date === date, keepOpen: true,
-      onSelect: () => choose({ ...browse, date: browse.date === date ? "any" : date }),
+      onSelect: () => choose({ date: browse.date === date ? "any" : date }),
     })),
     { kind: "separator" },
-    { label: "Clear filters", disabled: !filtered, keepOpen: true, onSelect: () => choose({ ...browse, ...clearFilters }) },
+    { label: "Clear filters", disabled: !filtered, keepOpen: true, onSelect: () => choose(clearFilters) },
     { kind: "header", label: `Saved for ${spaceName}` },
   ];
   const sortItems: MenuItem[] = [
     { kind: "header", label: "Sort by" },
-    ...HOME_SORTS.map(([sort, label]): MenuItem => ({ label, checked: browse.sort === sort, keepOpen: true, onSelect: () => choose({ ...browse, sort }) })),
+    ...HOME_SORTS.map(([sort, label]): MenuItem => ({ label, checked: browse.sort === sort, keepOpen: true, onSelect: () => choose({ sort }) })),
     { kind: "separator" },
     ...([false, true] as const).map((reversed): MenuItem => ({
       label: SORT_ORDERS[browse.sort][reversed ? 1 : 0], icon: <Icon name={reversed ? "chevronUp" : "chevronDown"} size={16} />,
-      checked: browse.reversed === reversed, keepOpen: true, onSelect: () => choose({ ...browse, reversed }),
+      checked: browse.reversed === reversed, keepOpen: true, onSelect: () => choose({ reversed }),
     })),
     { kind: "separator" },
-    { label: "Folders on top", checked: browse.foldersOnTop, keepOpen: true, onSelect: () => choose({ ...browse, foldersOnTop: !browse.foldersOnTop }) },
+    { label: "Folders on top", checked: browse.foldersOnTop, keepOpen: true, onSelect: () => choose({ foldersOnTop: !browse.foldersOnTop }) },
     { kind: "header", label: `Saved for ${spaceName}` },
   ];
 
@@ -492,16 +502,16 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
         <div className="lib-active">
           {chips.map((chip) => (
             <span key={chip.key} className="chip"><Icon name={chip.icon} size={14} />{chip.text}
-              <button type="button" className="x" aria-label={`Remove ${chip.text}`} onClick={() => choose({ ...browse, ...chip.clear })}><Icon name="close" size={12} /></button>
+              <button type="button" className="x" aria-label={`Remove ${chip.text}`} onClick={() => choose(chip.clear)}><Icon name="close" size={12} /></button>
             </span>
           ))}
           <span className="count"><b>{count}</b> of {unfiltered.length + (lists?.folders.length ?? 0)}</span>
-          <button type="button" className="btn sm ghost" onClick={() => choose({ ...browse, ...clearFilters })}>Clear</button>
+          <button type="button" className="btn sm ghost" onClick={() => choose(clearFilters)}>Clear</button>
         </div>
       )}
       </>}
-      {filterOpen && <Menu inApp className="library-search-menu" align="right" anchorRef={filterButton} label="Filter" onClose={() => setFilterOpen(false)} items={filterItems} />}
-      {sortOpen && <Menu inApp className="library-search-menu" align="right" anchorRef={sortButton} label="Sort by" onClose={() => setSortOpen(false)} items={sortItems} />}
+      {filterOpen && <Menu inApp className="library-search-menu lib-filter" align="right" anchorRef={filterButton} label="Filter" onClose={() => setFilterOpen(false)} items={filterItems} />}
+      {sortOpen && <Menu inApp className="library-search-menu lib-sort" align="right" anchorRef={sortButton} label="Sort by" onClose={() => setSortOpen(false)} items={sortItems} />}
 
       {nothing && naming === null ? (
         <div className="lib-empty">

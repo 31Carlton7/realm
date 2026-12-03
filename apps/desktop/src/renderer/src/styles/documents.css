@@ -161,12 +161,11 @@ span.documents-name:hover { background: none; }
 .docs-lib .lib-bar .name { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); white-space: nowrap; }
 .docs-lib .lib-bar .meta { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .docs-lib .lib-bar .end { margin-left: auto; display: flex; align-items: center; gap: 2px; }
-.docs-lib .lib-bar .library-view { margin-right: 6px; }
 .docs-lib .lib-tools { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; height: 40px; }
 .docs-lib .lib-tools .desktop-search { flex: 1; min-width: 0; }
 /* Groups run to the pane's edges and scroll; a column so a pane with nothing on it can centre its message. */
 .docs-lib .lib-scroll { padding: 0 8px 24px; }
-.docs-home-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; --fade-h: 28px; --fade-top-h: 24px; }
+.docs-home-scroll { flex: 1; min-height: 0; overflow-y: auto; display: block; --fade-h: 28px; --fade-top-h: 24px; }
 .docs-lib .lib-scroll > section { flex: none; }
 .docs-lib .lib-h.cols { grid-template-columns: 40px minmax(0, 1fr) 116px 52px; }
 .docs-lib .lib-h .end { margin-left: auto; }
@@ -177,10 +176,14 @@ span.documents-name:hover { background: none; }
 .docs-lib .li:has(.attach[aria-pressed="true"]) .when { visibility: hidden; }
 .docs-lib .gi:has(.attach[aria-pressed="true"]) .glass-more.attach { display: grid; }
 .docs-lib .lib-grid { grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); }
+.docs-lib .lib-bar .icon-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: var(--t-weight-medium); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner); }
+.docs-lib .lib-h.cols .c svg { flex: none; }
+/* The mockup leaves these two buttons on the browser's own button font (Arial 13.33px, normal), and the port matches it. */
+.docs-lib .search-action { font-family: Arial; font-size: 13.3333px; line-height: normal; }
 .docs-lib .lib-bar .vr { width: 1px; height: 16px; background: var(--library-line); margin: 0 4px; flex: none; }
 .docs-lib .search-action .cnt {
   position: absolute; top: -3px; right: -3px; display: grid; place-items: center; min-width: 16px; height: 16px; padding-inline: 3px;
-  border-radius: var(--r-pill); background: var(--accent-fill); color: var(--on-media); font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-ui); font-variant-numeric: tabular-nums;
+  border-radius: var(--r-pill); background: var(--accent-fill); color: var(--on-media); font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); font-variant-numeric: tabular-nums;
 }
 /* Active filters: one row of removable chips, then the count, then Clear at the row's end. */
 .docs-lib .lib-active { flex: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 16px; }
@@ -567,3 +570,15 @@ span.documents-name:hover { background: none; }
 .lecture-action { flex: 0 0 auto; font-size: var(--t-micro); color: var(--accent); }
 .plynn-result p { margin: 0 0 8px; font-size: var(--t-small); }
 .plynn-paths { margin: 0 0 8px; padding-left: 18px; font-size: var(--t-meta); }
+/* The filter and sort menus' widths, and their tick on the ink the mockup draws it in. */
+.menu.library-search-menu.lib-filter { width: 264px; }
+.menu.library-search-menu.lib-sort { width: 224px; }
+.library-search-menu:is(.lib-filter, .lib-sort) .menu-check { color: var(--library-ink-2); }
+/* The pane's small buttons: the empty state's actions and Clear. */
+.docs-lib .btn.sm {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--h-sm); padding: 0 8px;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); white-space: nowrap;
+  border: 0; background: none; color: var(--library-ink); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
+}
+.docs-lib .btn.sm.secondary { background: var(--library-fill-2); box-shadow: var(--library-shadow-control); }
+.docs-lib .btn.sm.ghost { color: var(--library-ink-2); }

@@ -1419,6 +1419,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const relativeSizes = new Map([
       [".md-cite", "0.6em"],
       [".md a[data-footnote-ref]", "0.6em"],
+      // The approved docs-library mockup leaves Filter and Sort on the browser's own button size.
+      [".docs-lib .search-action", "13.3333px"],
     ]);
     const violations = RULES.flatMap(({ body, selectors }) =>
       [...body.matchAll(/(?:^|;)\s*(font-size|font)\s*:\s*([^;]+)/g)].flatMap(([, property, value]) => {
