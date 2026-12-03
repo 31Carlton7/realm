@@ -60,7 +60,7 @@ import {
   UserAccountIcon, Mail01Icon, Timer01Icon, AlarmClockIcon, Note01Icon, Analytics01Icon,
   TiktokIcon, InstagramIcon, YoutubeIcon,
   // Code review: a request's state, a fold of unchanged lines, a link to copy, a check still running.
-  GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, UnfoldMoreIcon, Link01Icon, Comment01Icon, ViewOffIcon, DashedLineCircleIcon,
+  GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, UnfoldMoreIcon, Link01Icon, Unlink01Icon, Comment01Icon, ViewOffIcon, DashedLineCircleIcon,
   // A row that leaves the app for a page in the browser (Settings ▸ General ▸ About).
   ArrowUpRight01Icon,
   // A turn saved from the scroll track's card (ScrollTrack.tsx), and the Library's list of them: the
@@ -80,7 +80,7 @@ import {
   SourceCodeIcon, StarIcon, Target02Icon, Task01Icon, TestTube01Icon,
   ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserGroupIcon, UserIcon,
 } from "@hugeicons/core-free-icons-v4";
-import { PencilEdit01Icon, Tick02Icon } from "@hugeicons/core-free-icons-v4";
+import { PencilEdit01Icon, Tick02Icon as Tick02IconV4 } from "@hugeicons/core-free-icons-v4";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";
 
@@ -259,8 +259,8 @@ export const icons = {
   merged: GitMergeIcon, prClosed: GitPullRequestClosedIcon, prDraft: GitPullRequestDraftIcon,
   /* Lines a diff folded away, opened in place: the two chevrons pulling apart. */
   unfold: UnfoldMoreIcon,
-  link: Link01Icon, comment: Comment01Icon, hide: ViewOffIcon,
-  external: ArrowUpRight01Icon, markup: PencilEdit01Icon, tick2: Tick02Icon,
+  link: Link01Icon, unlink: Unlink01Icon, comment: Comment01Icon, hide: ViewOffIcon,
+  external: ArrowUpRight01Icon, markup: PencilEdit01Icon, tick2: Tick02IconV4,
   /* A check still running: the circle not yet drawn closed. */
   pending: DashedLineCircleIcon,
   /* The plain ribbon, outlined until the turn is saved and filled once it is (the model picker's star

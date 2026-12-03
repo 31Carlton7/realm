@@ -592,6 +592,7 @@ export const TURN_CHANGES_MAX_FILES = 200;
 
 /** One turn's media (`files_made`). */
 export type FilesMade = z.infer<(typeof P)["files_made"]>;
+export type TurnDeliverables = z.infer<(typeof P)["turn_deliverables"]>;
 
 /** The most files one `files_made` event lists, for the same reason as TURN_CHANGES_MAX_FILES. */
 export const TURN_MEDIA_MAX = 200;

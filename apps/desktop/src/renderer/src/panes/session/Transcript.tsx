@@ -26,6 +26,8 @@ import { formatDuration, groupDelegationStarts, groupTranscript, newestTeammateC
 import { blockKey, goalTurnLabel, lastUserMessage, waitingToolIds, type Block, type Rating, type Transcript as TranscriptModel, type UserBlock } from "./transcript-model";
 import { dateFormat, stampLabel, stampTitle, useNow } from "./timestamps";
 import { touchedFiles, type FileLinkContext } from "./file-links";
+import { MadeInTurn } from "../../components/file-card/MadeInTurn";
+import type { CardSpace } from "../../components/file-card/DeliverableCard";
 import { EditSummary } from "./EditSummary";
 import { turnEdits, undoOffer, type TurnEdits } from "./turn-edits";
 import { useDissolve, useEdgeBlur } from "../../components/ScrollFades";
@@ -319,7 +321,7 @@ function renderTranscriptItems(
 /** Scrolling message list. Follows the bottom while the reader is near it; otherwise offers a "new messages" pill.
  *  Content lives in a centered 720px `.transcript-col` so messages share rails with the prompter (§4);
  *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
-export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, collectedReport, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false, onOpenChanges }: {
+export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, collectedReport, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false, onOpenChanges, space }: {
   transcript: TranscriptModel; sessionStatus: SessionStatus; onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => void; visible?: boolean;
   /** Take the turn a usage limit stopped onto another of the agent's accounts. Absent draws no offer. */
   onContinueOn?: (accountId: string) => void;
@@ -369,6 +371,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
    *  link (file-links.ts). Null in the read-only mounts, which leave those names as text. `onOpen`
    *  must be stable: it is part of what every finished message re-checks its links against. */
   checkout?: { root: string; onOpen: (path: string, line: number | null) => void } | null;
+  /** The space the session is in, named on the "Made in this turn" row. */
+  space?: CardSpace | null;
   /** What the "Edited N files" cards need beyond the checkout: whose turns these are, every
    *  checkpoint in the checkout (what decides whether Undo is honest), and where Review and Undo go.
    *  Null in the read-only mounts, which draw no card. */
@@ -843,7 +847,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     return null;
   }, [transcript.blocks]);
   const fileLinks = useMemo<FileLinkContext | undefined>(() => (checkout && cwd && touched
-    ? { cwd, root: checkout.root, known: touched, onOpen: checkout.onOpen } : undefined), [checkout, cwd, touched]);
+    ? { cwd, root: checkout.root, known: touched, onOpen: checkout.onOpen, working: busy } : undefined), [checkout, cwd, touched, busy]);
 
   const subagentLedger = useContext(SubagentToolLedger);
   const transcriptItems = groupDelegationStarts(groupTranscript(shown, startKey, subagentLedger));
@@ -1007,7 +1011,9 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               const footerSummary = key === footerKey
                 ? transcript.summary?.text.trim() || (!transcript.earlier && summaryText(transcript.blocks, brief?.text)) || edited?.asked
                 : null;
+              const made = transcript.deliverables?.[b.ts];
               return <Fragment key={key}>
+                {made && checkout && <MadeInTurn deliverables={made} space={space} onOpen={(p) => checkout.onOpen(p, null)} />}
                 {edited && turnEditing && <EditSummary edits={edited} enter={isEntering(editKey(key))}
                   undo={undoOffer(edited, edits!.turns, turnEditing.checkpoints, turnEditing.sessionId)}
                   onOpen={(p) => checkout?.onOpen(p, null)}

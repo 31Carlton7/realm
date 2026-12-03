@@ -27,6 +27,8 @@ export type FileLinkContext = {
    *  means that one — what Realm already knows, not a search. */
   known: ReadonlySet<string>;
   onOpen: (path: string, line: number | null) => void;
+  /** The turn is still running: a card for a file that is not there yet says it is being written. */
+  working?: boolean;
 };
 
 /** A filename's letter in any script — `\w` is ASCII, and cut `café.md` at the é. */
