@@ -62,6 +62,17 @@ describe("the player's keyboard", () => {
     expect(video.currentTime).toBe(0);
   });
 
+  it("has buttons for the 10 second jumps, and a play button drawn filled", () => {
+    stub();
+    const { video } = mount();
+    video.currentTime = 30;
+    fireEvent.click(screen.getByRole("button", { name: "Forward 10 seconds" }));
+    expect(video.currentTime).toBe(40);
+    fireEvent.click(screen.getByRole("button", { name: "Back 10 seconds" }));
+    expect(video.currentTime).toBe(30);
+    expect(screen.getByRole("button", { name: "Play" })).toHaveClass("video-pp");
+  });
+
   it("mutes on M and turns the volume with ↑ and ↓", () => {
     stub();
     const { video, player } = mount();

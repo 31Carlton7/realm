@@ -179,7 +179,7 @@ function SyncRows({ owner, repo }: { owner: MemoryRepoOwner; repo: MemoryRepoSta
           <span className="settings-row-name">Syncs to</span>
           <span className="settings-row-desc">Nowhere. It stays on this Mac.</span>
         </div>
-        <button type="button" className="btn-quiet" title="Name a private remote this repo can sync with" onClick={() => setEditing(true)}>Add remote…</button>
+        <button type="button" className="btn" title="Name a private remote this repo can sync with" onClick={() => setEditing(true)}>Add remote…</button>
       </div>
     );
   }
@@ -192,7 +192,7 @@ function SyncRows({ owner, repo }: { owner: MemoryRepoOwner; repo: MemoryRepoSta
             <code className="env-path settings-row-desc">{repo.remote}</code>
             <span className="settings-row-desc">Not synced. Realm only syncs memory to a private remote.</span>
           </div>
-          <button type="button" className="btn-quiet" onClick={() => { setUrl(repo.remote ?? ""); setEditing(true); }}>Change…</button>
+          <button type="button" className="btn" onClick={() => { setUrl(repo.remote ?? ""); setEditing(true); }}>Change…</button>
           {check === null && (
             <button type="button" className="btn" onClick={() => run(async () => setCheck(await checkMemoryRepoRemote(owner)))}>Turn on sync…</button>
           )}

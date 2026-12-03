@@ -213,7 +213,7 @@ describe("ProfilePage · Memory", () => {
     const doc = await screen.findByRole("textbox", { name: "Work memory document" });
     expect(doc).toHaveValue("old");
     // The reach is page copy, not a banner: this page IS the defining scope.
-    expect(screen.getByText(/every new session in every space of Work/)).toBeInTheDocument();
+    expect(screen.getByText(/Goes into every new session in Work\./)).toBeInTheDocument();
     fireEvent.change(doc, { target: { value: "new profile-wide rule" } });
     fireEvent.blur(doc);
     await waitFor(() => expect(api.data.profileMemoryDocs.p1).toBe("new profile-wide rule"));
