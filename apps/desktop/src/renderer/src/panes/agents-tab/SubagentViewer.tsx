@@ -447,8 +447,8 @@ function AskedFor({ text, files, env, from }: {
   return (
     <section className="subagent-view-brief" aria-label="What it was asked">
       {from ? <h3 className="subagent-view-brief-head">
-        <Icon name="agents" size={12} />Brief
-        <span className="subagent-view-brief-from"><SubagentModelMark kind={from.kind} size={12} />
+        <Icon name="team" size={12} />Brief
+        <span className="subagent-view-brief-from"><SubagentModelMark kind={from.kind} />
           {from.model}{from.title && ` · from ${from.title}`}
         </span>
       </h3> : <h3 className="subagent-view-section">What it was asked</h3>}

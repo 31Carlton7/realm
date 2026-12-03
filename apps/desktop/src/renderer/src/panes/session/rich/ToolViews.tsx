@@ -86,7 +86,7 @@ export function CommandView({ command, cwd, description }: { command: string; cw
 /** Command output. `exitCode` is shown only where the payload actually carried one (Codex's
  *  `[exit N]` trailer) — a green "exit 0" badge on output that never stated its status would be an
  *  invented verdict on a command that may well have failed. */
-export function TerminalView({ output, exitCode }: { output: string; exitCode: number | null }) {
+export function TerminalView({ output, exitCode, ledger = false }: { output: string; exitCode: number | null; ledger?: boolean }) {
   const [showAll, setShowAll] = useState(false);
   const total = lineCount(output);
   const shown = showAll || total <= LINE_CLAMP ? output : output.split("\n").slice(0, LINE_CLAMP).join("\n");
@@ -94,7 +94,7 @@ export function TerminalView({ output, exitCode }: { output: string; exitCode: n
   useDissolve(out);
   return (
     <>
-      <pre className="term-out" ref={out}>{shown || "(no output)"}</pre>
+      <pre className="term-out" ref={out}>{shown ? (ledger ? ledgerOutput(shown) : shown) : "(no output)"}</pre>
       {!showAll && total > LINE_CLAMP && <More label={`Show all ${total} lines`} onClick={() => setShowAll(true)} />}
       {exitCode !== null && <span className="term-exit" data-bad={exitCode !== 0 || undefined}>exit {exitCode}</span>}
     </>
@@ -369,6 +369,20 @@ function RunPanel({ command, cwd, output, diff, exitCode }: Extract<ToolPanel, {
   );
 }
 
+const ledgerForeground: Record<string, string> = { "31": "bad", "32": "ok", "90": "dim" };
+
+function ledgerOutput(text: string) {
+  const parts = text.split(/\x1b\[([\d;]*)m/);
+  let foreground: string | undefined;
+  return parts.map((part, index) => {
+    if (index % 2 !== 0) {
+      foreground = ledgerForeground[part];
+      return null;
+    }
+    return foreground && part ? <span key={index} className={foreground}>{part}</span> : part;
+  });
+}
+
 function LedgerCommand({ panel, duration }: { panel: Extract<ToolPanel, { kind: "run" }>; duration: string | null }) {
   return (
     <>
@@ -378,7 +392,7 @@ function LedgerCommand({ panel, duration }: { panel: Extract<ToolPanel, { kind: 
         <span className="tool-command-actions"><PanelCopy what="command" text={panel.command} size={14} /></span>
       </div>
       {panel.diff ? <DiffView files={panel.diff} />
-        : panel.output !== null && <div className="tool-command-output"><TerminalView output={panel.output} exitCode={null} /></div>}
+        : panel.output !== null && <div className="tool-command-output"><TerminalView output={panel.output} exitCode={null} ledger /></div>}
       {(panel.exitCode !== null || duration) && <div className="tool-command-foot">
         {panel.exitCode !== null && <span>Exit {panel.exitCode}</span>}
         {panel.exitCode !== null && duration && <span className="tool-command-separator">·</span>}

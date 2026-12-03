@@ -2943,7 +2943,7 @@ export type AppState = TeammatesSlice & {
   /** The session's Agents tab, as a tab of its side pane the way its other tools open. `childId`
    *  opens it on that sub-agent's viewer, null on the overview, and absent wherever it was left; a
    *  `plan` starts the overview's composer from it. */
-  openAgentsTab(sessionId: string, ask?: { plan?: string; childId?: string | null }): Promise<void>;
+  openAgentsTab(sessionId: string, ask?: { plan?: string; childId?: string | null; compose?: boolean }): Promise<void>;
   /** Show one sub-agent in the lead's Agents tab, or with null its overview — the viewer's own
    *  switcher. Remembered (`agentsShown`). */
   showSubagent(leadId: string, id: string | null): void;
@@ -8635,9 +8635,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ dismissedSubagents: { ...get().dismissedSubagents, [leadId]: dismissed } });
       },
       async openAgentsTab(sessionId, ask) {
-        if (ask?.plan !== undefined) set({ agentsAsk: { ...get().agentsAsk, [sessionId]: { plan: ask.plan, n: (get().agentsAsk[sessionId]?.n ?? 0) + 1 } } });
-        // A plan is handed to the overview's composer, so it is the overview that opens.
-        const shown = ask?.plan !== undefined ? null : ask?.childId;
+        const compose = ask?.compose || ask?.plan !== undefined;
+        if (compose) set({ agentsAsk: { ...get().agentsAsk, [sessionId]: { plan: ask?.plan, n: (get().agentsAsk[sessionId]?.n ?? 0) + 1 } } });
+        const shown = compose ? null : ask?.childId;
         if (shown !== undefined) { await get().hydrateAgentsShown(); get().showSubagent(sessionId, shown); }
         const sid = get().sessions[sessionId]?.spaceId ?? get().allSessions[sessionId]?.spaceId;
         if (!sid) return;

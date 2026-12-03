@@ -41,6 +41,7 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
   onZoom?: () => void; onUnzoom?: () => void;
 }) {
   const deleteItem = useApp((s) => s.deleteItem);
+  const toggleSidePanes = useApp((s) => s.toggleSidePanes);
   const run = useApp((s) => s.run);
   /* A terminal's title says what it is running first ("claude · realm"); the rename below still edits
      the item's own title, which is the part that is the person's. */
@@ -58,6 +59,7 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
   const menuBtn = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const isBrowser = item.kind === "browser";
+  const isSubagents = !!tabs && item.kind === "agents";
   /* How many of the kind's own actions still fit as buttons; the rest are rows in the ⋯ menu below.
      The browser's bar has no menu to overflow INTO — W2.3 forbids it a dropdown — so it is told it
      has room for everything and keeps the inline cluster it has always had. */
@@ -117,13 +119,18 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
    * reader learns the pane IS focused.
    */
   const focusToggle = (zoomed ? onUnzoom : onZoom) ? (
-    <button className="icon-btn" data-on={zoomed || undefined}
+    <button ref={isSubagents ? menuBtn : undefined} className="icon-btn" data-on={zoomed || undefined}
       aria-label={zoomed ? `Unfocus ${item.title}` : `Focus ${item.title}`}
       title={zoomed ? "Unfocus (⌘⇧F)" : "Focus — fill the space (⌘⇧F)"}
-      onClick={zoomed ? onUnzoom : onZoom}><Icon name="focusPane" size={14} /></button>
+      onClick={zoomed ? onUnzoom : onZoom}><Icon name="focusPane" size={isSubagents ? 16 : 14} /></button>
   ) : null;
   return (
-    <div className="panel-bar" ref={bar}>
+    <div className="panel-bar" ref={bar} data-subagents={isSubagents || undefined}
+      onContextMenu={isSubagents ? (event) => {
+        event.preventDefault();
+        setConfirmingDelete(false);
+        setMenuOpen(true);
+      } : undefined}>
       {/* No arrows of its own: the window's one pair is in the sidebar's head row (WindowNav), and the
           pane's own trail is walked from the keyboard, ⌘[ and ⌘]. */}
       {head && !tabs ? head : (
@@ -169,11 +176,17 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
               </>
             )}
           </>
+        ) : isSubagents && focusToggle && toggleSidePanes ? (
+          <>
+            {focusToggle}
+            <button type="button" className="icon-btn" aria-label="Close side panel" title="Hide side panel"
+              onClick={() => run(() => toggleSidePanes())}><Icon name="close" size={16} /></button>
+          </>
         ) : (
           <>
           <button ref={menuBtn} className="icon-btn" aria-label={`Pane menu for ${item.title}`} aria-haspopup="menu"
             aria-expanded={menuOpen} title="Pane menu" onClick={() => { setConfirmingDelete(false); setMenuOpen((v) => !v); }}>
-            <ShellGlyph name="more" size={16} />
+            {item.kind === "session" ? <Icon name="more" size={16} /> : <ShellGlyph name="more" size={16} />}
           </button>
           </>
         )}

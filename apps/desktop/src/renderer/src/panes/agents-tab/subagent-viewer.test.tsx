@@ -190,15 +190,19 @@ describe("a delegated sub-agent's viewer", () => {
     await mount({ shown: "se3", transcripts: { se3: [
       call("r1", "Read", { file_path: "schema.ts" }), result("r1", "schema"),
       call("r2", "Grep", { pattern: "column" }), result("r2", "found"),
-      call("r3", "Bash", { command: "pnpm test" }), result("r3", "12 passed\n[exit 0]"),
+      call("r3", "Bash", { command: "pnpm test" }), result("r3", "\x1b[32mTests  12 passed\x1b[0m \x1b[90m(12)\x1b[0m\n\x1b[31m71.4\x1b[0m\n[exit 0]"),
       call("r4", "Read", { file_path: "migration.ts" }), result("r4", "migration"),
     ] } });
     const ledger = within(await viewer("Write the migration"));
     expect(ledger.getByRole("button", { name: "2 tool calls" })).toHaveTextContent("Read 1 file, searched 1 time");
     expect(ledger.getByRole("button", { name: "Read tool call" })).toHaveTextContent("migration.ts");
-    fireEvent.click(ledger.getByRole("button", { name: "Bash tool call" }));
+    const command = ledger.getByRole("button", { name: "Bash tool call" });
+    expect(command).toHaveTextContent("12 passed");
+    fireEvent.click(command);
     expect(ledger.getByRole("button", { name: "Copy command" })).toBeInTheDocument();
-    expect(ledger.getByText("12 passed")).toBeInTheDocument();
+    expect(ledger.getByText(/^Tests\s+12 passed$/)).toHaveClass("ok");
+    expect(ledger.getByText("(12)")).toHaveClass("dim");
+    expect(ledger.getByText("71.4")).toHaveClass("bad");
     expect(ledger.getByText("Exit 0")).toBeInTheDocument();
   });
 

@@ -235,6 +235,9 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
   const file = editTarget(block)?.path ?? readTarget(block);
   const glyph = file && !viewer ? fileIconFor(file) : toolGlyph(block.name, block.toolKind);
   const duration = block.endedAt === undefined ? null : formatDuration(Math.max(0, block.endedAt - block.ts));
+  const passed = viewer && verb === "Run" && state === "ok"
+    ? block.result?.content.match(/(?:^|\n)(?:\x1b\[[\d;]*m)*Tests\s+(?:\x1b\[[\d;]*m)*(\d+ passed)\b/)?.[1]
+    : undefined;
   const stat = editStat(block.name, block.input) ?? resultEditStat(block);
   const elapsed = useElapsed(block.ts, state === "running");
   const exit = block.result?.isError ? statedExit(block.result.content) : null;
@@ -291,8 +294,13 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
         {block.ranUnasked && state !== "error" && (
           <span className="tool-meta" data-tone="quiet" title="The agent's CLI asked about this call, and Full access allowed it without asking you.">Ran without asking</span>
         )}
-        {viewer && duration && <span className="tool-time">{duration}</span>}
-        <Icon name="chevronRight" size={viewer ? 14 : 12} className="tool-chevron" />
+        {viewer ? (
+          <span className="tool-row-meta">
+            {passed && <span className="tool-result-count">{passed}</span>}
+            {duration && <span className="tool-time">{duration}</span>}
+            <Icon name="chevronRight" size={14} className="tool-chevron" />
+          </span>
+        ) : <Icon name="chevronRight" size={12} className="tool-chevron" />}
       </button>
       {/* Why it failed, without opening it: that is the thing a reader of a failed call came for. */}
       {reason && <div className="tool-reason" title={block.result!.content}>{reason}</div>}
@@ -470,7 +478,10 @@ export function ToolGroup({ steps, sessionStatus, subagent = false, endsTurn = f
         {viewer && observed ? <>
           <Icon name="toolLayers" size={16} className="tool-ledger-mark" />
           <span className="tool-group-label">{observed}</span>
-          <span className="tool-time">{workedFor}</span>
+          <span className="tool-row-meta">
+            <span className="tool-time">{workedFor}</span>
+            <Icon name="chevronRight" size={14} className="tool-chevron" />
+          </span>
         </> : <>
           <span className="tool-group-summary">{subagent ? "Sub-agent worked for" : "Worked for"} {workedFor}</span>
           {/* Parts in reading order, yielding from the right as the pane narrows. */}
@@ -491,7 +502,7 @@ export function ToolGroup({ steps, sessionStatus, subagent = false, endsTurn = f
             <span className="tool-group-failed-dot">·</span><Icon name="errorCircle" size={12} />{summary.failed} failed
           </span>
         )}
-        <Icon name="chevronRight" size={14} className="tool-chevron" />
+        {!(viewer && observed) && <Icon name="chevronRight" size={14} className="tool-chevron" />}
       </button>
       {open && (
         <div className="tool-group-steps">

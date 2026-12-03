@@ -1428,6 +1428,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const font = new RegExp(String.raw`^${weight} ${size}/${line} var\(--font-(?:ui|content|mono)\)$`);
     const sizeToken = new RegExp(`^${size}$`);
     const approvedFonts = new Map([
+      [".tool-command-input", "400 12.5px/18px var(--font-mono)"],
       [".library-items .who .mk", "600 9px/1 var(--font-ui)"],
       [".library-items .pv .dur", "500 11px/1 var(--font-ui)"],
       [".library-items .pv-guide .q b", "600 10px/13px var(--font-ui)"],

@@ -83,6 +83,8 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
     const it = owner ? s.items.find((i) => i.id === owner) : undefined;
     return it?.kind === "session" ? it.refId : null;
   });
+  const activeAgents = tabs.find((t) => t.id === activeId && t.kind === "agents");
+  const openAgentsTab = useApp((s) => s.openAgentsTab);
   const items = useApp((s) => s.items);
   const ownerTitle = (id: string) => items.find((i) => i.id === id)?.title ?? "";
   const cue = useContext(OwnerCueContext);
@@ -133,6 +135,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
           const runStart = !!owners && i > 0 && owners[tabs[i - 1]!.id] !== owner;
           const whose = owner ? ownerTitle(owner) : "";
           const deletes = DELETES_ON_CLOSE.has(t.kind);
+          const subagents = t.kind === "agents";
           const close = () => {
             if (deletes && confirmDelete && !PAGE_KINDS.has(t.kind) && arming !== t.id) { setArming(t.id); return; }
             if (deletes) setArming(null);
@@ -181,16 +184,17 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
                   if (!active) run(() => openItem(t.id, leafId));
                 }}
                 onDoubleClick={active && !peek ? onRename : undefined}>
-                {peek ? <Icon name="peek" size={14} /> : <ItemIcon item={t} size={14} fallback={t.kind === "browser" ? "globe2" : undefined} />}
+                {peek ? <Icon name="peek" size={14} /> : subagents ? <Icon name="team" size={14} />
+                  : <ItemIcon item={t} size={14} fallback={t.kind === "browser" ? "globe2" : undefined} />}
                 <span className="pane-tab-title" data-tip-text>{title}</span>
               </button>
               {arming === t.id ? (
                 <button type="button" className="icon-btn danger pane-tab-confirm" aria-label={`Really delete ${t.title}?`}
                   title="Click again to delete" autoFocus onBlur={() => setArming(null)} onClick={close}>Delete?</button>
               ) : (
-                <button type="button" className="pane-tab-close" aria-label={deletes ? `Delete ${t.title}` : `Close ${t.title}`}
-                  title={deletes ? "Delete — removes it from the space, not just this tab" : "Close tab (keep in space)"}
-                  onClick={close}><ShellGlyph name={deletes ? "trash" : "close"} size={12} /></button>
+                <button type="button" className="pane-tab-close" aria-label={deletes && !subagents ? `Delete ${t.title}` : `Close ${title}`}
+                  title={subagents ? "Close tab" : deletes ? "Delete — removes it from the space, not just this tab" : "Close tab (keep in space)"}
+                  onClick={close}><ShellGlyph name={deletes && !subagents ? "trash" : "close"} size={12} /></button>
               )}
             </div>
             </Fragment>
@@ -200,7 +204,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
       <button ref={addBtn} type="button" className="icon-btn pane-tabs-add" aria-label="New tab"
         title={served ? "New tab — a page, or one of this session's tools" : "New tab"}
         aria-haspopup="menu" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
-        <ShellGlyph name="add" size={16} />
+        {activeAgents ? <Icon name="add" size={16} /> : <ShellGlyph name="add" size={16} />}
       </button>
       {adding && (
         <Menu anchorRef={addBtn} label="New tab" onClose={() => setAdding(false)} items={[
@@ -208,6 +212,8 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
           /* The glyph pane focus wears in the bar and in every pane's menu, because this is that action. */
           { label: "New tab in full view", icon: <Icon name="focusPane" size={14} />, kbd: chord("pane.newTabFullView"),
             onSelect: () => run(() => newTab(null, { full: true })) },
+          ...(activeAgents ? [{ label: "Build with…", icon: <Icon name="team" size={14} />,
+            onSelect: () => run(() => openAgentsTab(activeAgents.refId, { compose: true })) }] : []),
           ...(served ? [
             { kind: "separator" as const },
             ...SIDE_TOOLS.filter((t) => ready.split(" ").includes(t.tool)).map((t) => ({

@@ -1114,7 +1114,7 @@
   color: var(--ink-2);
 }
 .delegation-wait-step code { letter-spacing: normal; }
-.delegation-wait-row[data-state="done"] .delegation-wait-step svg { color: var(--green); }
+.delegation-wait-row[data-state="done"] .delegation-wait-step svg { color: var(--green); vertical-align: baseline; }
 .delegation-wait-row:is([data-state="failed"], [data-state="timeout"]) .delegation-wait-step svg { color: var(--red); }
 .delegation-wait-clip { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .delegation-wait-track {

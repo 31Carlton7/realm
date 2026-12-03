@@ -83,10 +83,10 @@ export function AgentsTab({ item, visible }: PaneProps) {
 
   /* What the tab was opened FOR — a plan to start the composer from. Taken once and cleared, so a
      remount after a space switch does not put back a plan the user has since edited. */
-  const [prefill, setPrefill] = useState<{ plan: string; n: number } | null>(null);
+  const [prefill, setPrefill] = useState<{ plan?: string; n: number } | null>(null);
   useEffect(() => {
     if (!ask) return;
-    if (ask.plan !== undefined) setPrefill({ plan: ask.plan, n: ask.n });
+    setPrefill(ask);
     clearAgentsAsk(leadId);
   }, [ask, leadId, clearAgentsAsk]);
 
@@ -114,7 +114,8 @@ export function AgentsTab({ item, visible }: PaneProps) {
             <ScrollFades scroller={scroller} />
             <SubagentList leadId={leadId} children={children} loaded={loaded} />
           </div>
-          {full && <BuildWith lead={full} prefill={prefill} />}
+          {full && <BuildWith lead={full} prefill={prefill} visible={!!prefill || (loaded && agents.length === 0)}
+            onDismiss={prefill && agents.length > 0 ? () => setPrefill(null) : undefined} />}
         </>
       )}
       {agents.length > 0 && <SubagentSwitch leadId={leadId} agents={agents} shown={shown === null ? null : shownId} />}
@@ -350,7 +351,9 @@ function HarnessRow({ row, onOpen }: { row: { id: string; label: string; started
  * transcript shows the ask and everything done about it. The composer only makes the request
  * well-formed: models named the way the server resolves them, and the tools that do it named too.
  */
-function BuildWith({ lead, prefill }: { lead: Session; prefill: { plan: string; n: number } | null }) {
+function BuildWith({ lead, prefill, visible, onDismiss }: {
+  lead: Session; prefill: { plan?: string; n: number } | null; visible: boolean; onDismiss?: () => void;
+}) {
   const delegableModels = useApp((s) => s.delegableModels);
   const delegateWork = useApp((s) => s.delegateWork);
   const favorites = useApp((s) => s.modelFavorites);
@@ -376,7 +379,10 @@ function BuildWith({ lead, prefill }: { lead: Session; prefill: { plan: string; 
   }, [lead.id, lead.agentKind, lead.model, delegableModels, run]);
   useEffect(() => {
     if (!prefill) return;
-    setWork(prefill.plan); setFromPlan(true);
+    if (prefill.plan !== undefined) {
+      setWork(prefill.plan);
+      setFromPlan(true);
+    }
     field.current?.focus();
   }, [prefill]);
 
@@ -425,9 +431,13 @@ function BuildWith({ lead, prefill }: { lead: Session; prefill: { plan: string; 
   const onKey = (e: KeyboardEvent) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } };
 
   return (
-    <section className="subagents-build" aria-label="Build with">
+    <section className="subagents-build" aria-label="Build with" hidden={!visible}>
       <div className="subagents-build-head">
-        <h2 className="subagents-head">Build with</h2>
+        <div className="subagents-build-title">
+          <h2 className="subagents-head">Build with</h2>
+          {onDismiss && <button type="button" className="subagent-ghost subagent-ghost-icon" aria-label="Close Build with"
+            title="Close Build with" onClick={onDismiss}><Icon name="close" size={16} /></button>}
+        </div>
         <div className="subagents-picks" role="group" aria-label="Models">
           {chips.map((k) => (
             <button key={k} type="button" className="subagents-pick" aria-pressed={picks.includes(k)}

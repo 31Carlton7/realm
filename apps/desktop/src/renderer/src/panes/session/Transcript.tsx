@@ -295,6 +295,27 @@ function TeammateSender({ from, teammates }: { from: { title: string; teammateId
   return <span className="msg-teammate-head">{t && <TeammateIcon icon={t.icon} size={16} lead={t.lead} />}{t?.name ?? from.title}</span>;
 }
 
+function renderTranscriptItems(
+  items: ReturnType<typeof groupDelegationStarts>, viewer: boolean,
+  render: (item: ReturnType<typeof groupDelegationStarts>[number], index: number) => ReactNode,
+): ReactNode[] {
+  if (!viewer) return items.map(render);
+  const rendered: ReactNode[] = [];
+  const isTool = (item: (typeof items)[number] | undefined) =>
+    item?.kind === "group" || (item?.kind === "block" && item.block.kind === "tool");
+  for (let i = 0; i < items.length;) {
+    const item = items[i]!;
+    if (!isTool(item)) {
+      rendered.push(render(item, i++));
+      continue;
+    }
+    const rows: ReactNode[] = [];
+    while (isTool(items[i])) rows.push(render(items[i]!, i++));
+    rendered.push(<div className="subagent-tool-ledger" key={item.key}>{rows}</div>);
+  }
+  return rendered;
+}
+
 /** Scrolling message list. Follows the bottom while the reader is near it; otherwise offers a "new messages" pill.
  *  Content lives in a centered 720px `.transcript-col` so messages share rails with the prompter (§4);
  *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
@@ -853,12 +874,12 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         {(start > 0 || more) && (
           <button ref={earlierRef} type="button" className="btn-quiet transcript-earlier" onClick={showEarlier}>Show earlier messages</button>
         )}
-        {transcriptItems.map((it, i) => {
+        {renderTranscriptItems(transcriptItems, subagentLedger, (it, i) => {
           if (it.kind === "delegation-starts") {
             return (
               <details key={it.key} className="delegation-starts">
                 <summary className="delegation-transcript-note">
-                  {agentsBeside && <Icon name="agents" size={14} />}
+                  {agentsBeside && <Icon name="team" size={14} />}
                   Started {delegationGroupSize(it.count)}
                   {agentsBeside ? <span className="delegation-viewing">Viewing</span> : <Icon name="chevronRight" size={14} className="delegation-disclosure" />}
                 </summary>
