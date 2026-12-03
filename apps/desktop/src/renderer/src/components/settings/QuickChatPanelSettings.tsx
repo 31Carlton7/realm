@@ -2,6 +2,7 @@ import {
   QUICK_CHAT_HIDE_FROM_SHARING_KEY, QUICK_CHAT_SHORTCUT_KEY, acceleratorForChord, chordFromEvent, displayKeyChord,
   type QuickChatShortcutState,
 } from "@realm/contracts";
+import { Icon } from "@realm/ui";
 import { useEffect, useState } from "react";
 import { rpc } from "../../rpc/client";
 import { useApp } from "../../state/store";
@@ -51,24 +52,24 @@ export function QuickChatShortcutRow() {
 
   const chord = shortcut?.chord ?? null;
   return (
-    <li className="settings-row" data-setting="quick-chat-shortcut"
+    <div className="sp-row sp-set" data-setting="quick-chat-shortcut"
       title="Works while another app is in front, and with no Realm window open. Press it again, or Escape, to put the quick chat away.">
-      <div className="settings-row-main">
-        <span className="settings-row-name">Open the quick chat from any app</span>
+      <div className="txt">
+        <div className="lbl">Open the quick chat from any app</div>
         {recording
-          ? <span className="settings-row-detail">{refused ? `${refused} needs ⌘, ⌃ or ⌥ with it. ` : ""}Press the shortcut. Delete clears it, Escape cancels.</span>
+          ? <div className="cap">{refused ? `${refused} needs ⌘, ⌃ or ⌥ with it. ` : ""}Press the shortcut. Delete clears it, Escape cancels.</div>
           : chord !== null && shortcut?.registered === false
-            ? <span className="settings-row-detail" role="alert">macOS did not give Realm {displayKeyChord(chord)}, so it opens nothing. Record a different one.</span>
+            ? <div className="cap" role="alert">macOS did not give Realm {displayKeyChord(chord)}, so it opens nothing. Record a different one.</div>
             : chord === null && shortcut !== null
-              ? <span className="settings-row-detail">No shortcut</span>
+              ? <div className="cap">No shortcut</div>
               : null}
       </div>
-      <button type="button" className="btn btn-quiet" aria-label="Quick chat shortcut" aria-pressed={recording}
+      <button type="button" className={chord === null || recording ? "sp-btn secondary" : "sp-kbds"} aria-label="Quick chat shortcut" aria-pressed={recording}
         disabled={!panel || shortcut === null}
         onClick={() => { setRecording((r) => !r); setRefused(null); }} onKeyDown={onRecorderKey} onBlur={() => { setRecording(false); setRefused(null); }}>
-        {recording ? "Recording…" : chord === null ? "Record shortcut" : <kbd className="settings-chip">{displayKeyChord(chord)}</kbd>}
+        {recording ? "Recording…" : chord === null ? "Record shortcut" : <ChordKeys chord={chord} />}
       </button>
-    </li>
+    </div>
   );
 }
 
@@ -90,14 +91,21 @@ export function QuickChatHideRow() {
   });
 
   return (
-    <li className="settings-row" data-setting="quick-chat-hide"
+    <div className="sp-row sp-set" data-setting="quick-chat-hide"
       title="Measured on macOS 27: screenshots and screen recordings of the display, and captures of the window alone, leave it out. The window is still listed, without a name, to an app that captures the screen. What the other side of a call sees was not checked.">
-      <div className="settings-row-main">
-        <span className="settings-row-name">Hide the quick chat from screen sharing</span>
-        <span className="settings-row-detail">Left out of screenshots and screen recordings on this Mac. Not yet checked from the other side of a call.</span>
+      <div className="txt">
+        <div className="lbl">Hide the quick chat from screen sharing</div>
+        <div className="cap">Left out of screenshots and screen recordings on this Mac.<span className="sp-info" title="Not yet checked from the other side of a call."><Icon name="info" size={14} /></span></div>
       </div>
       <input type="checkbox" role="switch" className="switch" aria-label="Hide the quick chat from screen sharing"
         checked={hidden} onChange={(e) => toggleHidden(e.target.checked)} />
-    </li>
+    </div>
   );
+}
+
+/** A chord as the design draws it: one keycap per key, so ⌃⌥Space reads as three. */
+function ChordKeys({ chord }: { chord: string }) {
+  const shown = displayKeyChord(chord);
+  const caps = shown.match(/[⌘⌃⌥⇧]|[^⌘⌃⌥⇧]+/g) ?? [shown];
+  return <span className="sp-kbds">{caps.map((c, i) => <kbd key={i} className="sp-kbd">{c}</kbd>)}</span>;
 }

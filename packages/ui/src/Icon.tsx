@@ -81,6 +81,8 @@ import {
   ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserGroupIcon, UserIcon,
   // Settings ▸ Memory's note and closed folder, the 4.x drawings the mockup uses.
   Note02Icon, Folder02Icon,
+  // Settings ▸ Passwords' empty passkeys row.
+  FingerPrintIcon,
 } from "@hugeicons/core-free-icons-v4";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";
@@ -278,7 +280,7 @@ export const icons = {
   browserWindow: BrowserIcon, chat: BubbleChatIcon, fork: GitForkIcon, sourceCode: SourceCodeIcon,
   listView: ListViewIcon,
   settingsUsage: DashboardSpeed01Icon, settingsRam: RamMemoryIcon, settingsStorage: Database01Icon,
-  settingsImport: Download01Icon, settingsArchived: ArchiveIcon,
+  settingsImport: Download01Icon, fingerprint: FingerPrintIcon, settingsArchived: ArchiveIcon,
   chatGpt: ChatGptIcon, claudeStroke: ClaudeIcon, toolLayers: Layers01Icon, delegationSecurity: ShieldCheckIcon, alertCircle: AlertCircleIcon, transcriptFileCode: FileCodeIcon,
 } as const;
 /** Hugeicons names plus the vendored provider marks — one namespace, so callers (and `AGENT_META`)

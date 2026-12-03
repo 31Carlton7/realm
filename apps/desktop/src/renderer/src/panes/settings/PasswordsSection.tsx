@@ -36,7 +36,7 @@ export function UnreadablePasswordsNotice() {
   return (
     <div className="settings-alert passwords-unreadable" role="status" data-setting="passwords-unreadable">
       <p>Realm couldn't read your saved passwords, so it kept the file aside at {notice.path} and started fresh. Nothing was deleted.</p>
-      <button type="button" className="btn-quiet" onClick={() => { void api()?.revealUnreadable?.(); }}>Show in {capabilities().fileManager}</button>
+      <button type="button" className="sp-btn ghost sm" onClick={() => { void api()?.revealUnreadable?.(); }}>Show in {capabilities().fileManager}</button>
       <button type="button" className="icon-btn" aria-label="Dismiss" title="Dismiss"
         onClick={() => { setNotice(null); void api()?.dismissUnreadable?.(); }}>
         <Icon name="close" size={12} />
@@ -63,7 +63,7 @@ export function KeychainNeededNotice({ onUnlocked }: { onUnlocked: () => void })
   return (
     <div className="settings-alert passwords-keychain" role="status" data-setting="passwords-keychain">
       <p>Realm needs Keychain access to read your saved passwords.</p>
-      <button type="button" className="btn-quiet" disabled={busy} onClick={() => { void retry(); }}>Try again</button>
+      <button type="button" className="sp-btn ghost sm" disabled={busy} onClick={() => { void retry(); }}>Try again</button>
     </div>
   );
 }
@@ -167,9 +167,9 @@ export function ImportPasswordsButton({ profileId, onImported }: { profileId: st
   return (
     <>
       {note !== null && <span className="share-note passwords-import-note" role="status">{note}</span>}
-      <button type="button" className="btn" disabled={busy} title={PASSWORDS_IMPORT_NOTE} data-no-agent="import passwords"
+      <button type="button" className="sp-btn ghost" disabled={busy} title={PASSWORDS_IMPORT_NOTE} data-no-agent="import passwords"
         onClick={() => { void run(); }}>
-        {busy ? <Spinner size={12} /> : <Icon name="download" size={14} />} Import…
+        {busy ? <Spinner size={12} /> : <Icon name="settingsImport" size={16} className="sp-glyph" />}Import…
       </button>
     </>
   );
@@ -201,22 +201,22 @@ export function KeychainPasswords({ profileId }: { profileId: string }) {
     : "Offer the internet passwords in your login keychain too.");
   return (
     <>
-      <h3 className="settings-head" data-setting="keychain-passwords">Login keychain</h3>
-      <div className="settings-group">
-        <div className="settings-row" title={KEYCHAIN_PASSWORDS_NOTE} data-no-agent="keychain passwords">
-          <div className="settings-row-main">
-            <span className="settings-row-name">Use passwords from the login keychain</span>
-            <span className="settings-row-desc">{desc}</span>
+      <div className="sp-sec" data-setting="keychain-passwords"><span className="t">Login keychain</span></div>
+      <div className="sp-card group">
+        <div className="sp-row sp-set" title={KEYCHAIN_PASSWORDS_NOTE} data-no-agent="keychain passwords">
+          <div className="txt">
+            <div className="lbl">Use passwords from the login keychain</div>
+            <div className="cap">{desc}</div>
           </div>
           <input type="checkbox" role="switch" className="switch" aria-label="Use passwords from the login keychain"
             checked={status.enabled} disabled={busy} onChange={() => { void toggle(); }} />
         </div>
         {status.enabled && rows.map((c) => (
-          <div key={c.id} className="settings-row" aria-label={`${c.origin}${c.username ? `: ${c.username}` : ""}`}>
-            <span className="creds-mark" aria-hidden="true"><Icon name="key" size={16} /></span>
-            <div className="settings-row-main">
-              <span className="settings-row-name">{c.origin}</span>
-              <span className="settings-row-desc">{c.username || "No username"}</span>
+          <div key={c.id} className="sp-row sp-set" aria-label={`${c.origin}${c.username ? `: ${c.username}` : ""}`}>
+            <span className="sp-tile32"><Icon name="key" size={16} /></span>
+            <div className="txt">
+              <div className="lbl">{c.origin}</div>
+              <div className="cap">{c.username || "No username"}</div>
             </div>
             <PasswordRowActions profileId={profileId} credential={c} />
           </div>
@@ -248,18 +248,17 @@ export function SecurityCodesSwitch() {
   };
   return (
     <>
-      <h3 className="settings-head" data-setting="security-codes">Security codes</h3>
-      <div className="settings-group">
-        <div className="settings-row" title={SECURITY_CODES_NOTE} data-no-agent="security codes">
-          <div className="settings-row-main">
-            <span className="settings-row-name">Fill codes from Messages and Mail</span>
-            <span className="settings-row-desc">{securityCodesLine(status)}</span>
+      <div className="sp-sec" data-setting="security-codes"><span className="t">Security codes</span></div>
+      <div className="sp-card group">
+        <div className="sp-row sp-set" title={SECURITY_CODES_NOTE} data-no-agent="security codes">
+          <div className="txt">
+            <div className="lbl">Fill codes from Messages and Mail<span className="sp-info" title="Realm reads nothing while this is off, keeps nothing it reads, and sends no code anywhere. An agent fills one only while Let agents finish sign-ins is on, and is never told it."><Icon name="info" size={14} /></span></div>
+            <div className="cap" title={securityCodesLine(status)}>{securityCodesLine(status)}</div>
           </div>
           <input type="checkbox" role="switch" className="switch" aria-label="Fill codes from Messages and Mail"
             checked={status.enabled} disabled={busy} onChange={() => { void toggle(); }} />
         </div>
       </div>
-      <p className="settings-hint">Realm reads nothing while this is off, keeps nothing it reads, and sends no code anywhere. An agent fills one only while Let agents finish sign-ins is on, and is never told it.</p>
     </>
   );
 }
@@ -306,15 +305,15 @@ export function PasswordExceptions({ profileId, credentials }: { profileId: stri
     <>
       {allows.length > 0 && (
         <>
-          <h3 className="settings-head" data-setting="agent-fill-allows">Agents fill without asking</h3>
-          <div className="settings-group" data-no-agent="agent fill allows">
+          <div className="sp-sec" data-setting="agent-fill-allows"><span className="t">Agents fill without asking</span></div>
+          <div className="sp-card group" data-no-agent="agent fill allows">
             {allows.map((a) => (
-              <div key={`${a.credentialId}|${a.origin}`} className="settings-row" title="The card is skipped there. Touch ID, or however this profile unlocks, still applies to every fill.">
-                <div className="settings-row-main">
-                  <span className="settings-row-name">{name(a.credentialId)}</span>
-                  <span className="settings-row-desc">On {a.origin}</span>
+              <div key={`${a.credentialId}|${a.origin}`} className="sp-row sp-set" title="The card is skipped there. Touch ID, or however this profile unlocks, still applies to every fill.">
+                <div className="txt">
+                  <div className="lbl">{name(a.credentialId)}</div>
+                  <div className="cap">On {a.origin}</div>
                 </div>
-                <button type="button" className="btn-quiet" onClick={() => {
+                <button type="button" className="sp-btn ghost sm" onClick={() => {
                   void api()?.clearFillAllow?.(profileId, a.credentialId, a.origin).then(() => setAllows((l) => l.filter((x) => x !== a)));
                 }}>Ask again</button>
               </div>
@@ -324,12 +323,12 @@ export function PasswordExceptions({ profileId, credentials }: { profileId: stri
       )}
       {never.length > 0 && (
         <>
-          <h3 className="settings-head" data-setting="never-saved">Never saved</h3>
-          <div className="settings-group" data-no-agent="never saved sites">
+          <div className="sp-sec" data-setting="never-saved"><span className="t">Never saved</span></div>
+          <div className="sp-card group" data-no-agent="never saved sites">
             {never.map((origin) => (
-              <div key={origin} className="settings-row">
-                <div className="settings-row-main"><span className="settings-row-name">{origin}</span></div>
-                <button type="button" className="btn-quiet" onClick={() => { void api()?.setNever?.(profileId, origin, false).then(setNever); }}>Remove</button>
+              <div key={origin} className="sp-row sp-set">
+                <div className="txt"><div className="lbl">{origin}</div></div>
+                <button type="button" className="sp-btn ghost sm" onClick={() => { void api()?.setNever?.(profileId, origin, false).then(setNever); }}>Remove</button>
               </div>
             ))}
           </div>
