@@ -36,7 +36,7 @@ const stylesheetOrder = {
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "schedules",
     "code-review", "library", "documents", "media", "themes-fonts", "you", "session-files",
-    "teammates",
+    "teammates", "whats-new",
   ],
   "theme/tokens": [
     "colour", "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03",
@@ -1331,6 +1331,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        are scoped to a pane with a picture, read the one token, and paint no fill of their own. The
        model picker opened over a picture stands on it the same way (11-18). */
     const overPicture = (sel: string) => sel.startsWith(":root .session-pane:has(> .hero-backdrop) ") || sel === ".model-picker[data-over-picture]";
+    /* What's new's scrim blurs the session behind it by 3px, as the approved 56 mockup draws it. */
+    const whatsNewScrim = (sel: string) => sel === ".sheet-backdrop.wn-backdrop";
     const library = new Set([
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
       ".library-items .pv .play", ".library-items .pv .dur",
@@ -1359,7 +1361,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     ];
     for (const sel of transcript) expect(bodiesFor(sel).join(" "), sel).toContain("backdrop-filter: var(--tx-blur)");
     const unscoped = filtering.filter((sel) =>
-      !overPicture(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
+      !overPicture(sel) && !whatsNewScrim(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
       !onboardingArt.has(sel) && !wait.has(sel) && !transcript.includes(sel));
     expect([...new Set(unscoped)].sort()).toEqual([]);
     for (const sel of prompter) {
