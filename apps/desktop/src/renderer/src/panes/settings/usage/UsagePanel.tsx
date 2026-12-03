@@ -281,7 +281,7 @@ function UsageBody({ data, metric, dimension, setDimension, bucket, setBucketCho
             <span className="t" role="heading" aria-level={3}>Where it went</span>
             <fieldset className="sp-seg">
               <legend className="visually-hidden">Breakdown dimension</legend>
-              {USAGE_DIMENSIONS.map((d) => (
+              {USAGE_DIMENSIONS.filter((d) => d !== "environment" || dimension === d || (data.breakdowns[d] ?? []).length > 0).map((d) => (
                 <label key={d} data-on={d === dimension || undefined}>
                   <input type="radio" name="usage-dimension" value={d} checked={d === dimension} onChange={() => setDimension(d)} />
                   {DIMENSION_LABEL[d]}
@@ -329,7 +329,7 @@ function compactUsd(n: number): string {
   if (n >= 10 || n === 0) return `$${Math.round(n)}`;
   // As many places as the step needs and no more: a small spend's steps are 0.005, 0.01, 0.015, and
   // at cents two of them print as "$0.01".
-  const places = [2, 3, 4].find((d) => Math.abs(Number(n.toFixed(d)) - n) < 1e-9) ?? 4;
+  const places = [0, 1, 2, 3, 4].find((d) => Math.abs(Number(n.toFixed(d)) - n) < 1e-9) ?? 4;
   return `$${n.toFixed(places)}`;
 }
 
@@ -435,18 +435,19 @@ function BudgetCard({ data, onSave }: { data: UsageSummary; onSave: (b: UsageBud
           {/* Deliberately NOT scoped to the chart's range — a reader who narrows the chart to
               yesterday has not spent less this month. */}
           <div className="cap">
-            {ceiling === null ? "No ceiling set" : `${projected !== null ? `On this pace, ${formatUsd(projected)} by month end. ` : "Too early in the month to project a total. "}Alerts at ${alerts} of the ceiling`}
+            {ceiling === null ? "No ceiling set" : `Alerts at ${alerts} of the ceiling`}
           </div>
         </div>
         {ceiling !== null && (
           <>
             <div style={{ width: 180 }}>
               <div className="sp-meter" role="meter" aria-label="Spend against budget" aria-valuemin={0} aria-valuemax={ceiling} aria-valuenow={Math.min(spent, ceiling)}
-                aria-valuetext={`${formatUsd(spent)} of ${formatUsd(ceiling)}`}>
+                aria-valuetext={`${formatUsd(spent)} of ${formatUsd(ceiling)}`}
+                title={projected !== null ? `On this pace, ${formatUsd(projected)} by month end.` : "Too early in the month to project a total."}>
                 <span style={{ width: `${Math.min(100, (spent / Math.max(ceiling, 1e-9)) * 100)}%` }} />
               </div>
             </div>
-            <span className="sp-num" style={{ minWidth: 72 }}>{formatUsd(spent)} / {formatUsd(ceiling)}</span>
+            <span className="sp-num" style={{ minWidth: 72 }}>{formatUsd(spent)} / {ceiling % 1 === 0 ? `$${ceiling.toLocaleString("en-US")}` : formatUsd(ceiling)}</span>
           </>
         )}
         <button type="button" className="sp-btn secondary" aria-expanded={editing} onClick={() => setEditing(!editing)}>{ceiling === null ? "Set…" : "Edit…"}</button>
