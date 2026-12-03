@@ -10,46 +10,47 @@
 }
 :root[data-mode="dark"] .ap-card { background: color-mix(in oklab, var(--canvas), white 4%); }
 .ap-head { display: flex; align-items: center; gap: var(--sp-1-5); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); min-height: 20px; }
-.ap-head .who { font-weight: var(--w-label); color: var(--ink); }
+.ap-head .who { font-weight: var(--t-weight-medium); color: var(--ink); }
 .ap-head .sep { color: var(--ink-3); }
 .ap-head .space-tile { position: relative; width: 14px; height: 14px; flex: none; display: grid; place-items: center; color: #fff; border-radius: var(--r-xs); }
 .ap-head .when { margin-left: auto; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .ap .mark { width: 16px; height: 16px; display: grid; place-items: center; flex: none; }
 .ap .mark.claude { color: var(--claude); } .ap .mark.codex { color: var(--codex); } .ap .mark.realm { color: var(--accent); }
-.ap-what { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--w-label); margin: var(--sp-2) 0 var(--sp-1-5); }
+.ap-what { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); margin: var(--sp-2) 0 var(--sp-1-5); }
 .ap-well {
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-family: var(--font-mono); color: var(--ink); background: var(--fill-2);
   border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); padding: 7px 10px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.ap-well { letter-spacing: normal; }
 .ap-btns { display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-3); }
-.ap-count { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; margin-left: auto; border-radius: var(--r-pill); background: var(--orange-tint); color: var(--orange); font: 500 var(--t-micro)/var(--t-micro-line) var(--font-ui); font-weight: 600; }
+.ap-count { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; margin-left: auto; border-radius: var(--r-pill); background: var(--orange-tint); color: var(--orange); font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); font-weight: var(--t-weight-semibold); }
 
 /* The mockup's `.btn` (tokens.css), md and sm, in the three variants a card uses. */
 .ap-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5);
   height: var(--h-md); padding: 0 var(--sp-3);
-  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--w-label);
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium);
   border: 0; background: none; color: inherit; white-space: nowrap;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
 }
 .ap-btn.sm { height: var(--h-sm); padding: 0 var(--sp-2); }
-.ap-btn.primary { background: var(--accent-fill); color: #fff; box-shadow: var(--shadow-control-fill); }
+.ap-btn.primary { background: var(--accent-fill); color: var(--on-accent); box-shadow: var(--shadow-control-fill); }
 .ap-btn.secondary { background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control); }
 .ap-btn.ghost { color: var(--ink-2); }
 .ap-btn.ghost:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
-.ap-btn:focus-visible { outline: var(--focus-width) solid var(--accent); outline-offset: 1px; }
+.ap-btn:focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
 
 /* A · Sonner stack: two empty cards peek behind the front one; under the pointer the stack fans into
    a column, the older requests folded to one line with their own buttons. */
 .ap-a { position: relative; width: 100%; }
 .ap-a .ap-card.behind { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; padding: 0; }
 .ap-a .ap-card.behind { transform-origin: 50% 0; }
-.ap-a .ap-card.b1 { transform: translateY(-14px) scale(0.95); z-index: -1; background: color-mix(in oklab, var(--canvas), white 2%); }
-.ap-a .ap-card.b2 { transform: translateY(-28px) scale(0.90); z-index: -2; background: var(--canvas); }
+.ap-a .ap-card.b1 { transform: translateY(-14px) scale(0.95); z-index: var(--z-local-background); background: color-mix(in oklab, var(--canvas), white 2%); }
+.ap-a .ap-card.b2 { transform: translateY(-28px) scale(0.90); z-index: var(--z-local-underlay); background: var(--canvas); }
 :root[data-mode="light"] .ap-a .ap-card.b1 { background: color-mix(in oklab, var(--canvas), black 4%); }
 :root[data-mode="light"] .ap-a .ap-card.b2 { background: color-mix(in oklab, var(--canvas), black 8%); }
 .ap-a.fanned { display: flex; flex-direction: column; gap: var(--sp-2); }
 .ap-a.fanned .ap-card.mini { padding: 10px var(--sp-3) 10px var(--sp-4); }
-.ap-a.fanned .ap-card.mini .ap-what { margin: 6px 0 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--w-label); display: flex; align-items: center; gap: var(--sp-2); }
+.ap-a.fanned .ap-card.mini .ap-what { margin: 6px 0 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); display: flex; align-items: center; gap: var(--sp-2); }
 .ap-a.fanned .ap-card.mini .ap-what > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -32,7 +32,7 @@ const tokensCss = readTokens();
 const stylesheetOrder = {
   "styles": [
     "base", "sidebar", "menus", "session-dock", "skills", "model-picker", "simulator",
-    "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts",
+    "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts", "approvals",
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "schedules",
     "code-review", "library", "documents", "media", "themes-fonts", "you", "session-files",
@@ -3717,6 +3717,7 @@ describe("light mode", () => {
     [".sp-mode .w.d .wn", "a picture of the dark window"], [".sp-mode .w.l .pn", "a picture of the light window"],
     [".sp-mode .w.l .pr", "a picture of the light window"], [".sp-mode .w.l .wn", "a picture of the light window"],
     [".sp-radio::after", "the dot is white on the accent"], [".sp-space-tile", "white glyph on the tile"],
+    [".ap-head .space-tile", "white glyph on the space's own colour"],
     [".sp-appearance .sp-set .slider-row input[type=\"range\"]::-webkit-slider-thumb", "a white knob"],
     [".sp-appearance .sp-set .switch::after", "a white knob"],
     // Drawn on a video frame or a photo the user supplied. The picture is the same picture in both
