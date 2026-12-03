@@ -1157,7 +1157,8 @@ describe("Ara refresh §3/§4 geometry", () => {
     const surfaces = [".mention-picker", ".model-picker", ".plus-menu"];
     for (const sel of surfaces) {
       const widths = RULES.filter((r) => r.selectors.includes(sel)).flatMap((r) => r.body.match(/(?:^|[;\s])(?:min-|max-)?width: [^;]+/g) ?? []);
-      expect(widths.map((w) => w.trim()), sel).toEqual(["width: var(--picker-w)"]);
+      // 10-model-picker draws the model menu 360 wide: it holds search, rows, effort and two switches.
+      expect(widths.map((w) => w.trim()), sel).toEqual([sel === ".model-picker" ? "width: 360px" : "width: var(--picker-w)"]);
     }
     // The slash list has no width of its own (it is a `.mention-picker`), checked above.
     const rowHeight = (sel: string) => bodiesFor(sel).join(" ").match(/(?:^|[;\s])(min-height|height): ([^;]+)/)?.[2]?.trim();
@@ -1352,6 +1353,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const prompterPicture = (sel: string) => sel.includes(":has(> .hero-backdrop)") && (
       sel.includes('[data-layout="lifted"]') || sel.endsWith(" .composer-status")
     );
+    // 10-model-picker: the menu is glass in dark, blurring the session behind it.
+    const modelMenu = new Set(['html[data-mode="dark"] .model-picker']);
     const transcript = [
       ":root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary)",
       ":root .subagent-view .subagent-view-result[data-viewer]",
@@ -1360,7 +1363,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     for (const sel of transcript) expect(bodiesFor(sel).join(" "), sel).toContain("backdrop-filter: var(--tx-blur)");
     const unscoped = filtering.filter((sel) =>
       !overPicture(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
-      !onboardingArt.has(sel) && !wait.has(sel) && !transcript.includes(sel));
+      !onboardingArt.has(sel) && !wait.has(sel) && !modelMenu.has(sel) && !transcript.includes(sel));
     expect([...new Set(unscoped)].sort()).toEqual([]);
     for (const sel of prompter) {
       expect(RULES.find((r) => partsOf(r).includes(sel))?.body, sel).toContain("backdrop-filter: var(--composer-picture-blur, var(--composer-blur))");
@@ -3222,7 +3225,8 @@ describe("dividers", () => {
     for (const sel of [".page-overlay-bar", ".terminal-dock-bar"])
       expect(bodiesFor(sel).join(" "), sel).not.toMatch(/border-bottom/);
     // Footers hold their place while the body scrolls past them.
-    for (const sel of [".permission-footer", ".question-footer", ".spaces-foot", ".mp-foot"])
+    // The picker's foot has no rule of its own: its seams are the `.hr` rules between its sections.
+    for (const sel of [".permission-footer", ".question-footer", ".spaces-foot"])
       expect(bodiesFor(sel).join(" "), sel).toMatch(/border-top: var\(--hairline-w\) solid/);
     // A table's rules ARE its structure, and the sidebar's edge is the app's one column boundary.
     expect(bodiesFor(".md th").join(" ")).toContain("border-bottom: var(--hairline-w) solid");
@@ -3673,6 +3677,9 @@ describe("light mode", () => {
     ['.slider-row input[type="range"]::-webkit-slider-thumb', "the same knob the switch wears"],
     // …and so is the knob on the model picker's effort track, which is a slider in all but element.
     [".mp-track-knob", "the same knob the switch wears"],
+    [".mp-switch-pill::after", "the same knob the switch wears"],
+    // 10-model-picker's dark menu: a glass face with white and black hairlines, drawn for dark only.
+    ['html[data-mode="dark"] .model-picker', "a menu face made for dark mode alone"],
     [".attach-remove", "on the attached picture"], [".attach-remove:hover", "on the attached picture"],
     [".backdrop-moves", "on the background's own picture"],
     // An element's name, drawn over the DEVICE's own screen — whatever the simulator is showing is
@@ -5395,8 +5402,8 @@ describe("the radius ladder", () => {
 });
 
 describe("segmented controls", () => {
-  const TRACKS = [".seg", ".settings-tabs", ".mp-seg", ".documents-modes", ".mp-account-well"];
-  const SEGMENTS = [".seg-opt", ".settings-tab", ".mp-seg-opt", ".documents-modes button", ".mp-account-row"];
+  const TRACKS = [".seg", ".settings-tabs", ".mp-seg", ".documents-modes"];
+  const SEGMENTS = [".seg-opt", ".settings-tab", ".mp-seg-opt", ".documents-modes button"];
   const TRACK_R = "border-radius: var(--r-md); corner-shape: var(--corner-md);";
   const SEGMENT_R = "border-radius: var(--r-sm); corner-shape: var(--corner-sm);";
   /** The segment a selector lights: its state stripped, then the whole selector or its last compound. */
@@ -5441,8 +5448,10 @@ describe("segmented controls", () => {
   });
 
   it("keeps the pickers' rows on the control curve", () => {
-    for (const sel of [".mp-row", ".mention-row", ".skill-picker-row"])
+    for (const sel of [".mention-row", ".skill-picker-row"])
       expect(bodiesFor(sel).join(" "), sel).toContain("border-radius: var(--r-md); corner-shape: var(--corner-md);");
+    // The model menu's rows are the mockup's list row: the squircle rung, not the control curve.
+    expect(bodiesFor(".model-picker .list-row").join(" ")).toContain("border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));");
   });
 
   it("draws a lit switch's knob solid white in both faces", () => {
