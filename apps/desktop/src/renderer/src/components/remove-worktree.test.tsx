@@ -45,9 +45,9 @@ describe("RemoveWorktreeSheet", () => {
     await open(status({ dirtyFiles: 2, unpushedCommits: 1 }));
     fireEvent.click(branchBox());
     expect(screen.getByText("This will destroy 2 uncommitted files and 1 unpushed commit. There is no undo.")).toBeInTheDocument();
-    expect(document.querySelector(".wt-target")).toHaveTextContent("realm/fix-login");
+    expect(document.querySelector(".confirm-line")).toHaveTextContent("realm/fix-login");
     expect(screen.getByText(PATH)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Remove and lose that work" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeEnabled();
   });
 
   it("keeps a branch with unpushed commits unless asked, and deletes one that holds nothing of its own", async () => {
@@ -82,7 +82,7 @@ describe("RemoveWorktreeSheet", () => {
     const { api } = await open(status({ dirtyFiles: 2, unpushedCommits: 1 }));
     fireEvent.click(branchBox());
     const before = api.calls.filter((c) => c.startsWith("worktreeStatus:")).length;
-    fireEvent.click(screen.getByRole("button", { name: "Remove and lose that work" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(api.calls).toContain("removeWorktree:env1|2,1"));
     // A second read happened, and it happened BEFORE the removal.
     const reads = api.calls.filter((c) => c.startsWith("worktreeStatus:")).length;
@@ -95,12 +95,12 @@ describe("RemoveWorktreeSheet", () => {
     fireEvent.click(branchBox());
     // The agent wrote another file since the sheet opened. "Yes" now means something else.
     api.data.worktreeStatus.env1 = status({ dirtyFiles: 3, unpushedCommits: 1 });
-    fireEvent.click(screen.getByRole("button", { name: "Remove and lose that work" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(screen.getByText(/The worktree changed while this was open/)).toBeInTheDocument());
     expect(api.calls.some((c) => c.startsWith("removeWorktree:"))).toBe(false);
     expect(screen.getByText("This will destroy 3 uncommitted files and 1 unpushed commit. There is no undo.")).toBeInTheDocument();
     // Confirming again — now against numbers the user has actually seen — goes through.
-    fireEvent.click(screen.getByRole("button", { name: "Remove and lose that work" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(api.calls).toContain("removeWorktree:env1|3,1"));
     expect(store.getState().sheet).toBeNull();
   });
