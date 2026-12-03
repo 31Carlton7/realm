@@ -281,7 +281,9 @@ input.sb-space-name { flex: 1; }
    side panes are out. The bar under it — whichever pane is at the window's top right — leaves it room
    (`data-top-right`, PaneHost), and the bar's action budget follows, since it measures the bar's
    content box. Above the panes' bars in the document, so its button wins their drag regions. */
-.window-trail { position: absolute; z-index: var(--z-window-chrome); top: 0; right: 14px; height: var(--frame-top); display: flex; align-items: center; }
+.window-trail { position: absolute; z-index: var(--z-window-chrome); top: 0; right: 14px; height: var(--frame-top); display: flex; align-items: center; gap: 2px; }
+/* The session toggle reads as lit in both of its states, flat, as the design draws it. */
+:root .window-trail .icon-btn.session-toggle[data-on] { background: var(--fill-2); box-shadow: none; }
 .window-trail button { -webkit-app-region: no-drag; }
 .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px - var(--frame-border)); }
 .app:has(> .window-trail) .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 28px + 2px - var(--frame-border)); }

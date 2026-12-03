@@ -168,7 +168,7 @@ const VIEWER = `(() => {
     count: v.querySelector('.media-viewer-count')?.textContent ?? null,
     detail: v.querySelector('.media-viewer-detail')?.textContent ?? null,
     from: v.querySelector('.media-viewer-from')?.textContent ?? null,
-    owner: v.querySelector('.media-viewer-owner-name')?.textContent ?? null,
+    owner: v.querySelector('.media-viewer-target b')?.textContent ?? null,
     zoom: v.querySelector('.media-viewer-zoom')?.textContent ?? null,
     img: img ? { src: img.getAttribute('src').slice(0, 64), natural: [img.naturalWidth, img.naturalHeight], shown: [Math.round(ib.width), Math.round(ib.height)], complete: img.complete } : null,
     video: !!v.querySelector('video'),
