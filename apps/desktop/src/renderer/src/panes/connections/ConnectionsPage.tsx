@@ -124,7 +124,7 @@ export function ConnectionsPage({ item }: PaneProps) {
       <div className="sb-label">Available in</div>
       <SideRow on={filter.kind === "every"} icon="globe2" label="Every space" n={every.length} onClick={() => pick({ kind: "every" })} />
       <SideRow on={filter.kind === "space"} label={space.name} n={inSpace.length} onClick={() => pick({ kind: "space" })}
-        lead={<SpaceTileMark glyph={10} />} />
+        lead={<SpaceTileMark glyph={10} color={space.color} />} />
     </div>
   );
 
@@ -137,8 +137,8 @@ export function ConnectionsPage({ item }: PaneProps) {
   const group = (title: string, rows: ConnectionEntry[], compact: boolean) => rows.length > 0 && (
     <>
       <div className="cx-sec">{title}</div>
-      {compact ? rows.map((e) => <Row key={e.server.id} e={e} space={space.name} open={false} compact onOpen={() => setEditing(e.server.id)} onAct={act} />)
-        : <div className="cx-card">{rows.map((e) => <Row key={e.server.id} e={e} space={space.name} open={false} onOpen={() => setEditing(e.server.id)} onAct={act} />)}</div>}
+      {compact ? rows.map((e) => <Row key={e.server.id} e={e} space={space} open={false} compact onOpen={() => setEditing(e.server.id)} onAct={act} />)
+        : <div className="cx-card">{rows.map((e) => <Row key={e.server.id} e={e} space={space} open={false} onOpen={() => setEditing(e.server.id)} onAct={act} />)}</div>}
     </>
   );
   const needsShown = shown.filter((e) => e.status.needsYou);
@@ -212,7 +212,7 @@ function SideRow({ on, icon, label, n, dot, lead, onClick }: { on: boolean; icon
 
 /** One row of the list: the mark with its status dot, the name and a plain line, then the one action
  *  a problem has (or where the connection is available), then a chevron. Opening it is the row. */
-function Row({ e, space, open, compact = false, onOpen, onAct }: { e: ConnectionEntry; space: string; open: boolean; compact?: boolean; onOpen: () => void; onAct: (e: ConnectionEntry) => void }) {
+function Row({ e, space, open, compact = false, onOpen, onAct }: { e: ConnectionEntry; space: { name: string; color: string }; open: boolean; compact?: boolean; onOpen: () => void; onAct: (e: ConnectionEntry) => void }) {
   const { status } = e;
   const every = reachOf(e.server) === "every";
   return (
@@ -229,7 +229,7 @@ function Row({ e, space, open, compact = false, onOpen, onAct }: { e: Connection
           <span className={`st-ic ${status.dot}`}>{status.dot === "o" ? "Sign in" : <Icon name="alertCircle" size={14} />}</span>
         )}
         {!status.action && !compact && (
-          <span className="scope">{every ? "Every space" : <><SpaceTileMark glyph={9} />{space}</>}</span>
+          <span className="scope">{every ? "Every space" : <><SpaceTileMark glyph={9} color={space.color} />{space.name}</>}</span>
         )}
         {!compact && <Icon name="chevronRight" size={16} className="chev" />}
       </div>
