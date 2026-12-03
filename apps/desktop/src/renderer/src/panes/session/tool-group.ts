@@ -121,12 +121,12 @@ export function groupDelegationStarts(items: readonly TranscriptItem[]): (Transc
   const grouped: (TranscriptItem | DelegationStarts)[] = [];
   for (let i = 0; i < items.length;) {
     const start = items[i++]!;
-    if (start.kind !== "block" || start.block.kind !== "tool" || !isSettledStart(start.block)) {
+    if (start.kind !== "block" || start.block.kind !== "tool" || !isStart(start.block)) {
       grouped.push(start);
       continue;
     }
     const rows: DelegationStartRow[] = [{ ...start, block: start.block }];
-    for (let next = items[i]; next?.kind === "block" && next.block.kind === "tool" && isSettledStart(next.block); next = items[++i]) {
+    for (let next = items[i]; next?.kind === "block" && next.block.kind === "tool" && isStart(next.block); next = items[++i]) {
       rows.push({ ...next, block: next.block });
     }
     const count = rows.length;
@@ -135,8 +135,7 @@ export function groupDelegationStarts(items: readonly TranscriptItem[]): (Transc
       continue;
     }
     const wait = items[i];
-    if (wait?.kind === "block" && wait.block.kind === "tool" && isDelegationWait(wait.block)
-      && wait.block.input.deferred === true && wait.block.result) {
+    if (wait?.kind === "block" && wait.block.kind === "tool" && isDelegationWait(wait.block)) {
       rows.push({ ...wait, block: wait.block });
       i++;
     }
@@ -145,8 +144,10 @@ export function groupDelegationStarts(items: readonly TranscriptItem[]): (Transc
   return grouped;
 }
 
-function isSettledStart(block: ToolBlock): boolean {
-  return bareToolName(block.name) === "agent_start" && block.result !== null && !block.result.isError;
+/** A sub-agent's own start: a Realm one (`agent_start`, `agent_run`) or one the session's harness
+ *  launched (`Task`), in whatever state it is in. */
+function isStart(block: ToolBlock): boolean {
+  return isDelegationLine(block) || isHarnessLaunch(block);
 }
 
 /**
