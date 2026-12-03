@@ -43,7 +43,7 @@
  *             group in each face too
  *   order     the From anywhere rows in the order settings-keybindings.test.tsx pins
  *   bar       the card's title, mark and Auto-answer switch side by side, and the mic button in the
- *             capsule, at the panel's 362 pt, in
+ *             capsule, at the panel's 472 pt, in
  *             dark and light
  *   keys      each chord does what it names: R shows the assistant and puts it away, G answers, T
  *             types, J and K scroll, , and . move the panel, L starts and stops; R, L and G leave the
@@ -371,7 +371,7 @@ async function barFaces({ app, api }, page) {
     const file = `m3b-bar-${mode}.png`;
     const flat = await shot(page, path.join(OUT_DIR, file), { clip: { ...fit.bar, scale: 2 } });
     row("bar", `title, mark and Auto-answer in the card, the mic in the capsule, at ${fit.width} pt, ${mode}`, { ...fit, file },
-      flat && fit.width === 362 && fit.inside && fit.apart && Object.values(fit.rects).every((r) => r && !r.clipped));
+      flat && fit.width === 472 && fit.inside && fit.apart && Object.values(fit.rects).every((r) => r && !r.clipped));
   }
 }
 
@@ -758,7 +758,7 @@ try {
   chord(".");
   const afterDot = await until(async () => { const x = await panelX(app); return x !== afterComma ? { x } : null; }, 5000, ". to move the panel").then((v) => v.x, () => afterComma);
   row("keys", ", moves the panel left and . moves it right, along its display", { area, x0, afterComma, afterDot },
-    afterComma < x0 && afterComma >= area.x && afterDot > afterComma && afterDot + 362 <= area.x + area.width);
+    afterComma < x0 && afterComma >= area.x && afterDot > afterComma && afterDot + 472 <= area.x + area.width);
 
   /* ── reload ────────────────────────────────────────────────────────────────────────────────── */
   fs.rmSync(helperPidFile, { force: true });

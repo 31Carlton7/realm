@@ -1,4 +1,4 @@
-import { AGENT_META, findLeafOfItem, sessionModeOf, type Space } from "@realm/contracts";
+import { AGENT_META, HOLD_KEY_LABEL, findLeafOfItem, sessionModeOf, type Space } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -226,6 +226,15 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
 
   if (!session) return null;
   const kind = session.agentKind;
+  /* Cluely's keycaps: what the assistant's chords do, beside the capsule's controls, while they are on. */
+  const held = assistantState?.chordsHeld;
+  const hints = inPanel && held && (
+    <span className="quick-chat-hints" aria-hidden="true">
+      {([["Ask", "T"], ["Hide", "R"]] as const).map(([label, key]) => (
+        <span key={key} className="quick-chat-hint">{label}<kbd>{held === "fn" ? "fn" : HOLD_KEY_LABEL[held]}</kbd><kbd>{key}</kbd></span>
+      ))}
+    </span>
+  );
   /* The assistant is one control in the panel's one capsule, as ChatGPT's voice button is in its: in
      the bar beside send, or in the toolbar under an answer. A red dot while it listens. */
   const mic = assistant && (
@@ -385,7 +394,7 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
         <Composer compact session={session} status="idle" gitInfo={null} hero={false} spaceName="" bare
           onOpenDiff={NOOP} draft={assistantDraft} onDraftChange={setAssistantDraft} placeholder={ASSISTANT_PLACEHOLDER[target]}
           attachments={NO_ATTACHMENTS} onAttachPick={NOOP} onAttachFiles={NOOP} onRemoveAttachment={NOOP}
-          onSend={(text) => (target === "ask" ? showing.ask(text) : showing.addContext(text))} accessory={mic}
+          onSend={(text) => (target === "ask" ? showing.ask(text) : showing.addContext(text))} accessory={<>{hints}{mic}</>}
           onStop={NOOP} onOptions={NOOP} onPickModel={NOOP} onMode={NOOP} planReturn={null} canSwitchAgent={false}
           agentProbe={agentProbe} modelFavorites={modelFavorites} modelInfo={modelInfo} onToggleModelFavorite={NOOP}
           submitKey={submitKey} />
@@ -413,7 +422,7 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
         agentProbe={agentProbe} modelFavorites={modelFavorites} modelInfo={modelInfo}
         onToggleModelFavorite={(key) => run(() => toggleModelFavorite(key))}
         sessionInit={transcript.init} fastSupport={fastSupport} effortSupport={effortSupport}
-        submitKey={submitKey} accessory={mic} />
+        submitKey={submitKey} accessory={<>{hints}{mic}</>} />
       )}
       </>
       )}

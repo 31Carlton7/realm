@@ -376,7 +376,7 @@ export function ThemeBridge() {
      every px when you press ⌘−; what this buys is the surfaces that should give up MORE than their
      share when you do — the prompter's column, today. */
   useZoom();
-  const mode = useApplyTheme({ color, pref, themes, overrides, contrast, fonts, groundAlpha, paneAlpha });
+  const mode = useApplyTheme({ color, pref: document.documentElement.dataset.surface === "quick-chat" ? "dark" : pref, themes, overrides, contrast, fonts, groundAlpha, paneAlpha });
   useEffect(() => {
     const root = document.documentElement;
     root.toggleAttribute("data-clear-over-picture", clearOverPicture);

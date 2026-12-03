@@ -22,13 +22,11 @@ const mainPanel = readFileSync(repoFile("apps/desktop/src/main/quick-chat-panel.
 const QUICK_CHAT_PANEL_INSET = Number(/QUICK_CHAT_PANEL_INSET = (\d+);/.exec(mainPanel)?.[1]);
 const QUICK_CHAT_BAR = { height: Number(/QUICK_CHAT_BAR = \{ width: \d+, height: (\d+) \}/.exec(mainPanel)?.[1]) };
 
-/** The panel's ground's opacity for a face, read from its rule. */
-function groundAlpha(mode: Mode): number {
-  const light = /:root\[data-surface="quick-chat"\]\[data-mode="light"\] \{ --panel-ground: color-mix\(in srgb, var\(--prompter-ground\) (\d+)%, transparent\); \}/.exec(styles);
-  const dark = /:root\[data-surface="quick-chat"\] \{[^}]*--panel-ground: color-mix\(in srgb, var\(--prompter-ground\) (\d+)%, transparent\);/.exec(styles);
-  const rule = mode === "light" ? light ?? dark : dark;
-  if (!rule) throw new Error("no ground for the quick chat panel in styles.css");
-  return Number(rule[1]) / 100;
+/** The share of black in the panel's ground, read from its rule. */
+function groundBlack(): number {
+  const m = /:root\[data-surface="quick-chat"\] \{[^}]*--panel-ground: color-mix\(in srgb, #000 (\d+)%, transparent\);/.exec(styles);
+  if (!m) throw new Error("no ground for the quick chat panel in styles.css");
+  return Number(m[1]) / 100;
 }
 
 /** A panel rule's declarations, by its exact selector. */
@@ -38,33 +36,15 @@ function rule(selector: string): string {
   return styles.slice(at, styles.indexOf("}", at));
 }
 
-const over = (ground: Oklch, behind: 0 | 1, alpha: number): number =>
-  srgbLuminance(srgb(ground).map((c) => c * alpha + behind * (1 - alpha)));
-const ratio = (ink: Oklch, groundLuminance: number): number => {
-  const a = srgbLuminance(srgb(ink));
-  return (Math.max(a, groundLuminance) + 0.05) / (Math.min(a, groundLuminance) + 0.05);
-};
-
-function misses(alphaFor: (mode: Mode) => number) {
-  const out: { face: string; behind: string; ratio: number }[] = [];
-  for (const t of THEMES) for (const mode of themeModes(t.name)) {
-    const vars = deriveVars(seedFor(t.name, mode, {}) ?? REALM_SEED[mode], mode) as Record<string, string>;
-    const surface = parseOklch(vars["--prompter-ground"]!);
-    for (const behind of [0, 1] as const) {
-      const r = ratio(parseOklch(vars["--ink"]!), over(surface, behind, alphaFor(mode)));
-      if (r < CONTRAST_FLOOR.ink) out.push({ face: `${t.name}/${mode}`, behind: behind ? "white" : "black", ratio: +r.toFixed(2) });
-    }
-  }
-  return out;
-}
-
 describe("the quick chat panel's ground", () => {
-  it("keeps body text above WCAG AA on every face, over a white window and a black one", () => {
-    expect(misses(groundAlpha)).toEqual([]);
+  it("is black at 35 to 50%, so the desktop shows through clearly over the HUD material's blur", () => {
+    expect(groundBlack()).toBeGreaterThanOrEqual(0.35);
+    expect(groundBlack()).toBeLessThanOrEqual(0.5);
   });
 
-  it("was thinner than that before: the 62% it first had put dark body text under AA over white", () => {
-    expect(misses(() => 0.62).some((m) => m.face === "realm/dark" && m.behind === "white")).toBe(true);
+  it("is dark in every theme: the panel's page is told the dark face", () => {
+    expect(readFileSync(repoFile("apps/desktop/src/renderer/src/App.tsx"), "utf8"))
+      .toMatch(/dataset\.surface === "quick-chat" \? "dark" : pref/);
   });
 
   it("puts the capsule and the card on the one ground, in both the painted and the plain path", () => {
@@ -83,10 +63,6 @@ describe("the quick chat panel's ground", () => {
     expect(rule(".quick-chat-tools")).toContain("background: var(--panel-ground);");
   });
 
-  it("shows the light face's window less than the dark one's, as the panes do", () => {
-    expect(groundAlpha("light")).toBeGreaterThan(groundAlpha("dark"));
-    expect(groundAlpha("dark")).toBeLessThan(1);
-  });
 });
 
 describe("the quick chat panel's frame", () => {

@@ -46,22 +46,24 @@
    quick-chat-panel-ground.test.ts holds the two together. */
 :root[data-surface="quick-chat"] {
   --panel-inset: 16px;
-  --panel-ground: color-mix(in srgb, var(--prompter-ground) 84%, transparent);
-  --panel-rim: var(--window-ring);
+  /* Black at 35% over the HUD material's blur: the desktop shows through, and the type stays readable. */
+  --panel-ground: color-mix(in srgb, #000 35%, transparent);
+  --panel-rim: rgb(255 255 255 / 0.14);
   --panel-rim-w: var(--hairline-w);
   /* The way in and out, set a frame at a time by quick-chat-panel-frame.ts. */
   --panel-reveal: 1;
   --panel-alpha: 1;
 }
-:root[data-surface="quick-chat"][data-mode="light"] { --panel-ground: color-mix(in srgb, var(--prompter-ground) 92%, transparent); }
 @media (prefers-reduced-transparency: reduce) {
   :root[data-surface="quick-chat"] { --panel-ground: var(--prompter-ground); }
 }
 :root[data-surface="quick-chat"] .quick-chat { inset: 0 !important; width: auto !important; height: auto !important;
-  padding: var(--panel-inset); gap: 8px; justify-content: flex-end; overflow: visible;
+  padding: 0 var(--panel-inset) var(--panel-inset); gap: 8px; overflow: visible;
+  /* Reversed and packed to the end: the bar hangs from the top and the answer and card stack below it. */
+  flex-direction: column-reverse; justify-content: flex-end;
   background: none; border-radius: 0; box-shadow: none; animation: none; }
 :root[data-surface="quick-chat"] .quick-chat:hover { box-shadow: none; }
-/* The card: the whole chat above the bar, as tall as what it holds (design.md: a panel is as tall as
+/* The card: the whole chat under the bar, as tall as what it holds (design.md: a panel is as tall as
    its content). It is not there until it is asked for, or the assistant is up. */
 :root[data-surface="quick-chat"] .quick-chat-card { position: relative; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column;
   background: var(--panel-ground); border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
@@ -92,7 +94,7 @@
 .quick-chat-answer-text { grid-column: 1 / -1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
   font-size: var(--t-small); line-height: var(--t-small-line); overflow-wrap: anywhere; }
 /* The foot: the capsule, or once there is an answer the toolbar at its right end. */
-:root[data-surface="quick-chat"] .quick-chat-foot { flex: none; display: flex; align-items: flex-end; justify-content: flex-end; min-width: 0; }
+:root[data-surface="quick-chat"] .quick-chat-foot { flex: none; display: flex; align-items: flex-end; justify-content: center; min-width: 0; }
 :root[data-surface="quick-chat"] .quick-chat .composer-dock { flex: 1; min-width: 0; }
 /* Three 40px cells, as ChatGPT's toolbar is (120pt measured), so a lit end cell is concentric with the
    pill's end. */
@@ -161,12 +163,12 @@
 }
 :root[data-surface="quick-chat"][data-squircle] .quick-chat .composer::before,
 :root[data-surface="quick-chat"][data-squircle] .quick-chat .composer::after { display: none; }
-/* In: the shapes widen out of their right end, ChatGPT's 200ms. Out: they narrow back into it and
+/* In: the shapes widen out of their middle in 120ms. Out: they narrow back into it and
    fade, and main hides the window when they have gone. The page drives both a frame at a time
    (quick-chat-panel-frame.ts), because the material under each shape is a native view that a CSS
    animation cannot move: the clip here and the material's frame read the same two numbers. */
 :root[data-surface="quick-chat"][data-panel-tween] .quick-chat > * {
-  clip-path: inset(0 0 0 calc((1 - var(--panel-reveal)) * max(0px, 100% - 120px)) round 20px); opacity: var(--panel-alpha); }
+  clip-path: inset(0 calc((1 - var(--panel-reveal)) * max(0px, 100% - 120px) / 2) round 20px); opacity: var(--panel-alpha); }
 /* Outside the panel the card and the foot are no boxes at all, and the Save row keeps its place
    under the prompter. */
 :root:not([data-surface="quick-chat"]) :is(.quick-chat-card, .quick-chat-foot) { display: contents; }
@@ -404,3 +406,9 @@
 .terminal-host .xterm-rows .xterm-fg-13.xterm-dim { color: color-mix(in srgb, var(--term-ansi-13, currentColor) var(--term-dim, 50%), transparent); }
 .terminal-host .xterm-rows .xterm-fg-14.xterm-dim { color: color-mix(in srgb, var(--term-ansi-14, currentColor) var(--term-dim, 50%), transparent); }
 .terminal-host .xterm-rows .xterm-fg-15.xterm-dim { color: color-mix(in srgb, var(--term-ansi-15, currentColor) var(--term-dim, 50%), transparent); }
+/* Keycap hints in the assistant's capsule, as Cluely shows them: the action, then its keys. */
+.quick-chat-hints { display: inline-flex; align-items: center; gap: 10px; margin-right: 4px; white-space: nowrap; -webkit-app-region: no-drag; }
+.quick-chat-hint { display: inline-flex; align-items: center; gap: 4px; font-size: var(--t-meta); color: var(--ink-2); }
+.quick-chat-hint kbd { min-width: 18px; padding: 1px 5px; border-radius: 5px; text-align: center; color: var(--ink-2);
+  background: rgb(255 255 255 / 0.12); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.18); }
+:root[data-surface="quick-chat"] .quick-chat .composer-input::placeholder { color: var(--ink-2); }

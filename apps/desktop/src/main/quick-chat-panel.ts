@@ -17,22 +17,27 @@ import { restoredBounds, type SavedWindow } from "./window-state";
  */
 
 /**
- * The bar the panel opens as, and the most its shapes grow to. The bar is ChatGPT's companion bar as
- * measured on 2026-11-25 (330 × 40 pt, a capsule); the ceiling is the card the panel used to be.
+ * The bar the panel opens as, and the most its shapes grow to. The bar is a pill 440 × 40 pt hung at
+ * the top centre of the main display, where Cluely's sits; the card drops from under it, up to the
+ * ceiling, and scrolls past that.
  */
-export const QUICK_CHAT_BAR = { width: 330, height: 40 } as const;
+export const QUICK_CHAT_BAR = { width: 440, height: 40 } as const;
 export const QUICK_CHAT_PANEL_MAX_HEIGHT = 520;
 
-/** The clear margin round the shapes, which holds their shadow. The window is transparent there. */
+/** The clear margin at the window's sides and bottom, which holds the shapes' shadow. The top has
+ *  none: the pill hangs from the window's top edge, which is the display's. */
 export const QUICK_CHAT_PANEL_INSET = 16;
 
-/** How far the bar sits from the display's right and bottom edges when it has not been dragged. */
-const EDGE = 16;
+/** How far under the top edge the pill hangs on a display with no notch, so it overlaps the menu bar. */
+const TOP_GAP = 6;
+/** A menu bar this tall or taller is a notch's: the notch is black and draws nothing, so a pill
+ *  hung across it would lose its middle. The pill hangs from the menu bar's lower edge instead. */
+const NOTCHED_MENU_BAR = 32;
 
 /** The window at its smallest: the bar and its margin. */
 export const QUICK_CHAT_PANEL_SIZE = {
   width: QUICK_CHAT_BAR.width + 2 * QUICK_CHAT_PANEL_INSET,
-  height: QUICK_CHAT_BAR.height + 2 * QUICK_CHAT_PANEL_INSET,
+  height: QUICK_CHAT_BAR.height + QUICK_CHAT_PANEL_INSET,
 } as const;
 
 /** What the panel's renderer is told it is (`window.realm.surface`). */
@@ -52,35 +57,37 @@ export const QUICK_CHAT_PANEL_OPTIONS = {
 } as const;
 
 type Rect = { x: number; y: number; width: number; height: number };
+type DisplayRects = { bounds: Rect; workArea: Rect };
 
-/**
- * Where the panel opens: where it was dragged to while enough of that is still on a display,
- * otherwise in the bottom-right corner of the display the pointer is on, which is the one the person
- * is working on. A saved place is kept by its bottom edge, since the window grows upward from the bar
- * and was saved at whatever height it had then.
- */
-export function quickChatPanelPlace(saved: SavedWindow | null, displays: Rect[], current: Rect): { x: number; y: number } {
-  const bar = saved && { ...saved, ...QUICK_CHAT_PANEL_SIZE, y: saved.y + saved.height - QUICK_CHAT_PANEL_SIZE.height };
-  const kept = restoredBounds(bar, displays,
-    { ...QUICK_CHAT_PANEL_SIZE, minWidth: QUICK_CHAT_PANEL_SIZE.width, minHeight: QUICK_CHAT_PANEL_SIZE.height });
-  if (!kept.center) return { x: kept.x, y: kept.y };
-  const margin = EDGE - QUICK_CHAT_PANEL_INSET;
-  return {
-    x: current.x + current.width - QUICK_CHAT_PANEL_SIZE.width - margin,
-    y: current.y + current.height - QUICK_CHAT_PANEL_SIZE.height - margin,
-  };
+/** The window's top edge on a display: under the menu bar when that is a notch's, else a few points
+ *  below the display's top edge. Taken from the display's own bounds, not its work area, so the pill
+ *  can overlap the menu bar. */
+export function quickChatPanelTop({ bounds, workArea }: DisplayRects): number {
+  const menuBar = workArea.y - bounds.y;
+  return bounds.y + (menuBar >= NOTCHED_MENU_BAR ? menuBar + 2 : TOP_GAP);
 }
 
 /**
- * The window's bounds for shapes `height` tall: the bar alone, or the bar with the conversation above
- * it. The bottom edge stays where it is, so the bar does not move and the card grows up out of it,
- * and the top never rises past the display's work area.
+ * Where the panel opens: where it was dragged to while enough of that is still on a display,
+ * otherwise centred at the top of the main display. A saved place is kept by its top edge, since the
+ * window grows downward from the bar.
+ */
+export function quickChatPanelPlace(saved: SavedWindow | null, displays: Rect[], main: DisplayRects): { x: number; y: number } {
+  const kept = restoredBounds(saved && { ...saved, ...QUICK_CHAT_PANEL_SIZE }, displays,
+    { ...QUICK_CHAT_PANEL_SIZE, minWidth: QUICK_CHAT_PANEL_SIZE.width, minHeight: QUICK_CHAT_PANEL_SIZE.height });
+  if (!kept.center) return { x: kept.x, y: kept.y };
+  return { x: Math.round(main.bounds.x + (main.bounds.width - QUICK_CHAT_PANEL_SIZE.width) / 2), y: quickChatPanelTop(main) };
+}
+
+/**
+ * The window's bounds for shapes `height` tall: the bar alone, or the bar with the conversation under
+ * it. The top edge stays where it is, so the bar does not move and the card drops out of it, and the
+ * bottom never falls past the display's bottom edge.
  */
 export function quickChatPanelFit(bounds: Rect, height: number, area: Rect): Rect {
   const shapes = Math.min(QUICK_CHAT_PANEL_MAX_HEIGHT, Math.max(QUICK_CHAT_BAR.height, Math.round(height || 0)));
-  const bottom = bounds.y + bounds.height;
-  const tall = Math.max(QUICK_CHAT_PANEL_SIZE.height, Math.min(shapes + 2 * QUICK_CHAT_PANEL_INSET, bottom - area.y));
-  return { x: bounds.x, y: bottom - tall, width: QUICK_CHAT_PANEL_SIZE.width, height: tall };
+  const tall = Math.max(QUICK_CHAT_PANEL_SIZE.height, Math.min(shapes + QUICK_CHAT_PANEL_INSET, area.y + area.height - bounds.y));
+  return { x: bounds.x, y: bounds.y, width: QUICK_CHAT_PANEL_SIZE.width, height: tall };
 }
 
 /**

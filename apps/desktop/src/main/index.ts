@@ -92,7 +92,7 @@ import { keychainHelper, keychainSourceFor } from "./keychain-passwords";
 import { attachTextContextMenu } from "./text-context-menu";
 import { lastPress, windowOpenTarget, type LastPress } from "./link-open";
 import { appMenuTemplate, CHANGELOG_URL, pageChords, shouldPageOwn } from "./app-menu";
-import { readWindowState, restoredBounds, trackWindowState, windowStateFileName } from "./window-state";
+import { readWindowState, restoredBounds, trackWindowState, windowStateFileName, type SavedWindow } from "./window-state";
 import { PaneWindows, WindowRegistry, cascadeFrom, readSavedWindows, spaceForNewWindow, splitLaunch, windowTitle, windowsToRestore, writeSavedWindows, type RestoredWindow } from "./window-registry";
 import { WindowIdle, busySpaces, canBeSeen, pageFailed, pageLoaded, paneSpace, sendOnceUp, sharesRenderer, unloadAnswer, wakeForWork, wakesWindows, type IdleKeep, type WindowFrame } from "./window-idle";
 import { endRenderer } from "./pane-health";
@@ -848,12 +848,18 @@ async function createWindow(info: { port: number; home: string; token: string },
  * floats over every app, on every Space. It loads the same bundle as a Realm window and is told it
  * is the panel on its command line (`window.realm.surface`).
  */
-function createQuickChatPanelWindow(info: { port: number; home: string; token: string }) {
-  const stateFile = join(app.getPath("userData"), "quick-chat-panel.json");
+/** The panel's place from the displays now: the main display's own bounds, not its work area, so the
+ *  pill can sit over the menu bar. */
+function quickChatPanelPlaceOnScreen(saved: SavedWindow | null): { x: number; y: number } {
   const primary = screen.getPrimaryDisplay();
-  const place = quickChatPanelPlace(readWindowState(stateFile),
-    [primary.workArea, ...screen.getAllDisplays().filter((d) => d.id !== primary.id).map((d) => d.workArea)],
-    screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea);
+  return quickChatPanelPlace(saved,
+    [primary.bounds, ...screen.getAllDisplays().filter((d) => d.id !== primary.id).map((d) => d.bounds)], primary);
+}
+
+function createQuickChatPanelWindow(info: { port: number; home: string; token: string }) {
+  // Its own file: a place saved when the panel opened bottom-right would keep it there.
+  const stateFile = join(app.getPath("userData"), "quick-chat-panel-top.json");
+  const place = quickChatPanelPlaceOnScreen(readWindowState(stateFile));
   const win = new BrowserWindow({
     ...QUICK_CHAT_PANEL_OPTIONS, ...place,
     // A non-activating panel: it can hold the keyboard while another app stays in front. It has no
@@ -868,6 +874,22 @@ function createQuickChatPanelWindow(info: { port: number; home: string; token: s
   // Above a full-screen app and on every Space, without turning Realm into an agent app to get there.
   win.setAlwaysOnTop(true, "screen-saver");
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  // A display added, removed or resized (or a notch arriving with a new screen): keep the panel
+  // where it is while enough of it is on a display, else bring it back to the top of the main one.
+  const replace = () => {
+    if (win.isDestroyed()) return;
+    const b = win.getBounds();
+    const at = quickChatPanelPlaceOnScreen({ ...b, maximized: false, fullScreen: false });
+    if (at.x !== b.x || at.y !== b.y) win.setPosition(at.x, at.y);
+  };
+  screen.on("display-added", replace);
+  screen.on("display-removed", replace);
+  screen.on("display-metrics-changed", replace);
+  win.on("closed", () => {
+    screen.off("display-added", replace);
+    screen.off("display-removed", replace);
+    screen.off("display-metrics-changed", replace);
+  });
   // The page's own <title> would name the window to anything listing windows.
   win.on("page-title-updated", (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler((details) => {
@@ -928,11 +950,11 @@ ipcMain.handle("quick-chat-panel:set-shortcut", (_e, chord: unknown): QuickChatS
 // Whether the panel's page was loaded to be opened, or made ahead of time and is to wait for a press.
 ipcMain.handle("quick-chat-panel:opening", (e): boolean => e.sender === quickChatPanel.window()?.webContents && quickChatPanel.isOpen());
 ipcMain.on("quick-chat-panel:set-hide-from-sharing", (_e, on: unknown) => quickChatPanel.setHiddenFromSharing(on !== false));
-// The page says how tall its shapes are, and the window takes that height with its bottom edge held.
+// The page says how tall its shapes are, and the window takes that height with its top edge held.
 ipcMain.on("quick-chat-panel:fit", (e, height: unknown) => {
   const win = quickChatPanel.window();
   if (!win || e.sender !== win.webContents || typeof height !== "number") return;
-  const next = quickChatPanelFit(win.getBounds(), height, screen.getDisplayMatching(win.getBounds()).workArea);
+  const next = quickChatPanelFit(win.getBounds(), height, screen.getDisplayMatching(win.getBounds()).bounds);
   const now = win.getBounds();
   if (next.y !== now.y || next.height !== now.height) win.setBounds(next);
 });
@@ -944,7 +966,7 @@ ipcMain.on("quick-chat-panel:shapes", (e, payload: unknown) => {
   if (!win || !material || e.sender !== win.webContents || !payload || typeof payload !== "object") return;
   const { shapes, width, height } = payload as { shapes?: unknown; width?: unknown; height?: unknown };
   if (!Array.isArray(shapes) || typeof width !== "number" || typeof height !== "number") return;
-  material.setShapes(win.getNativeWindowHandle(), materialShapes(shapes as PageShape[], height, width), "popover");
+  material.setShapes(win.getNativeWindowHandle(), materialShapes(shapes as PageShape[], height, width), "hud");
 });
 // Only the panel's own page puts it away: Escape there, or its chat being deleted.
 ipcMain.on("quick-chat-panel:hide", (e) => { if (e.sender === quickChatPanel.window()?.webContents) quickChatPanel.close(); });

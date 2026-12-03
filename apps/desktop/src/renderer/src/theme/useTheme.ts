@@ -72,7 +72,8 @@ export function useApplyTheme({ color, pref, themes = DEFAULT_SELECTION, overrid
   // APP's appearance, which otherwise stays the Mac's — Light on a Dark Mac laid a light ground over a
   // dark material and came out grey (main/appearance.ts). The PREFERENCE, not the resolved mode, so
   // "System" goes on following the Mac rather than being pinned to whatever it was at the time.
-  useEffect(() => { window.realm?.setAppearance?.(pref); }, [pref]);
+  // The quick chat panel is always dark (its page is told "dark"), and must not turn the app's native appearance with it.
+  useEffect(() => { if (document.documentElement.dataset.surface !== "quick-chat") window.realm?.setAppearance?.(pref); }, [pref]);
   useLayoutEffect(() => {
     const done = suppressTransitions(document.documentElement);
     applyTheme({ space: color ?? "#7c6cff", mode, theme, override, contrast, fonts, groundAlpha, paneAlpha });

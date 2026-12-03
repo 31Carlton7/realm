@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   QUICK_CHAT_BAR, QUICK_CHAT_PANEL_INSET, QUICK_CHAT_PANEL_MAX_HEIGHT, QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_PANEL_SIZE, QuickChatPanel, QuickChatShortcut,
-  quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw, type PanelWindow,
+  quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelTop, quickChatPanelWaitsForDraw, type PanelWindow,
 } from "./quick-chat-panel";
 
 const DISPLAY = { x: 0, y: 25, width: 1440, height: 875 };
@@ -38,59 +38,63 @@ describe("the panel window's options", () => {
     expect(QUICK_CHAT_PANEL_OPTIONS).toMatchObject({ transparent: true, hasShadow: false, roundedCorners: false });
   });
 
-  it("opens as ChatGPT's companion bar, 330 by 40, inside a margin that holds its shadow", () => {
-    expect(QUICK_CHAT_BAR).toEqual({ width: 330, height: 40 });
-    expect(QUICK_CHAT_PANEL_OPTIONS).toMatchObject({ width: 330 + 2 * QUICK_CHAT_PANEL_INSET, height: 40 + 2 * QUICK_CHAT_PANEL_INSET });
+  it("opens as a pill 440 by 40 hung from the window's top, inside a margin at its sides and bottom that holds its shadow", () => {
+    expect(QUICK_CHAT_BAR).toEqual({ width: 440, height: 40 });
+    expect(QUICK_CHAT_PANEL_OPTIONS).toMatchObject({ width: 440 + 2 * QUICK_CHAT_PANEL_INSET, height: 40 + QUICK_CHAT_PANEL_INSET });
   });
 });
 
 describe("quickChatPanelPlace", () => {
-  const { width, height } = QUICK_CHAT_PANEL_SIZE;
+  const { width } = QUICK_CHAT_PANEL_SIZE;
+  const flat = { bounds: { x: 0, y: 0, width: 1440, height: 900 }, workArea: DISPLAY };
+  const notched = { bounds: { x: 0, y: 0, width: 1512, height: 982 }, workArea: { x: 0, y: 38, width: 1512, height: 944 } };
 
-  it("opens in the bottom-right corner of the display the pointer is on, the bar 16 points in", () => {
-    const second = { x: 1440, y: 0, width: 1920, height: 1080 };
-    const at = quickChatPanelPlace(null, [DISPLAY, second], second);
-    expect(at).toEqual({ x: 1440 + 1920 - width - (16 - QUICK_CHAT_PANEL_INSET), y: 1080 - height - (16 - QUICK_CHAT_PANEL_INSET) });
-    expect(1440 + 1920 - (at.x + QUICK_CHAT_PANEL_INSET + QUICK_CHAT_BAR.width)).toBe(16);
+  it("opens centred at the top of the main display, over the menu bar when there is no notch", () => {
+    expect(quickChatPanelPlace(null, [flat.bounds], flat)).toEqual({ x: (1440 - width) / 2, y: 6 });
   });
 
-  it("opens where it was dragged to", () => {
-    const saved = { x: 900, y: 300, ...QUICK_CHAT_PANEL_SIZE, maximized: false, fullScreen: false };
-    expect(quickChatPanelPlace(saved, [DISPLAY], DISPLAY)).toEqual({ x: 900, y: 300 });
+  it("hangs from the menu bar's lower edge under a notch, which draws nothing", () => {
+    expect(quickChatPanelPlace(null, [notched.bounds], notched)).toEqual({ x: (1512 - width) / 2, y: 40 });
+    expect(quickChatPanelTop(notched)).toBe(40);
   });
 
-  it("keeps a place saved while it was grown by its bottom edge, where the bar was", () => {
+  it("centres on the main display's own bounds, not another's", () => {
+    const main = { bounds: { x: 1440, y: 0, width: 1920, height: 1080 }, workArea: { x: 1440, y: 25, width: 1920, height: 1055 } };
+    expect(quickChatPanelPlace(null, [main.bounds, flat.bounds], main).x).toBe(1440 + (1920 - width) / 2);
+  });
+
+  it("opens where it was dragged to, by its top edge", () => {
     const saved = { x: 900, y: 300, width, height: 400, maximized: false, fullScreen: false };
-    expect(quickChatPanelPlace(saved, [DISPLAY], DISPLAY)).toEqual({ x: 900, y: 300 + 400 - height });
+    expect(quickChatPanelPlace(saved, [flat.bounds], flat)).toEqual({ x: 900, y: 300 });
   });
 
   it("forgets a place on a display that has gone", () => {
     const saved = { x: 4000, y: 300, ...QUICK_CHAT_PANEL_SIZE, maximized: false, fullScreen: false };
-    expect(quickChatPanelPlace(saved, [DISPLAY], DISPLAY)).toEqual({ x: 1440 - width, y: 25 + 875 - height });
+    expect(quickChatPanelPlace(saved, [flat.bounds], flat)).toEqual({ x: (1440 - width) / 2, y: 6 });
   });
 });
 
 describe("quickChatPanelFit", () => {
-  const bar = { x: 1000, y: 800, ...QUICK_CHAT_PANEL_SIZE };
-  const bottom = bar.y + bar.height;
+  const bar = { x: 500, y: 6, ...QUICK_CHAT_PANEL_SIZE };
+  const area = { x: 0, y: 0, width: 1440, height: 900 };
 
-  it("grows the window up out of the bar: the bottom edge and the left stay where they are", () => {
-    const grown = quickChatPanelFit(bar, 300, DISPLAY);
-    expect(grown).toEqual({ x: 1000, y: bottom - 300 - 2 * QUICK_CHAT_PANEL_INSET, width: bar.width, height: 300 + 2 * QUICK_CHAT_PANEL_INSET });
-    expect(quickChatPanelFit(grown, QUICK_CHAT_BAR.height, DISPLAY)).toEqual(bar);
+  it("grows the window down out of the bar: the top edge and the left stay where they are", () => {
+    const grown = quickChatPanelFit(bar, 300, area);
+    expect(grown).toEqual({ x: 500, y: 6, width: bar.width, height: 300 + QUICK_CHAT_PANEL_INSET });
+    expect(quickChatPanelFit(grown, QUICK_CHAT_BAR.height, area)).toEqual(bar);
   });
 
   it("never shrinks below the bar, nor grows past the ceiling", () => {
-    expect(quickChatPanelFit(bar, 0, DISPLAY)).toEqual(bar);
-    expect(quickChatPanelFit(bar, Number.NaN, DISPLAY)).toEqual(bar);
-    expect(quickChatPanelFit(bar, 5000, DISPLAY).height).toBe(QUICK_CHAT_PANEL_MAX_HEIGHT + 2 * QUICK_CHAT_PANEL_INSET);
+    expect(quickChatPanelFit(bar, 0, area)).toEqual(bar);
+    expect(quickChatPanelFit(bar, Number.NaN, area)).toEqual(bar);
+    expect(quickChatPanelFit(bar, 5000, area).height).toBe(QUICK_CHAT_PANEL_MAX_HEIGHT + QUICK_CHAT_PANEL_INSET);
   });
 
-  it("stops at the top of the work area rather than leaving the display", () => {
-    const high = { ...bar, y: 200 };
-    const grown = quickChatPanelFit(high, QUICK_CHAT_PANEL_MAX_HEIGHT, DISPLAY);
-    expect(grown.y).toBe(DISPLAY.y);
-    expect(grown.y + grown.height).toBe(high.y + high.height);
+  it("stops at the bottom of the display rather than leaving it", () => {
+    const low = { ...bar, y: 700 };
+    const grown = quickChatPanelFit(low, QUICK_CHAT_PANEL_MAX_HEIGHT, area);
+    expect(grown.y).toBe(700);
+    expect(grown.y + grown.height).toBe(900);
   });
 });
 

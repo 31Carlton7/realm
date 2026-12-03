@@ -25,10 +25,10 @@ const PANEL_SHAPES: readonly (readonly [selector: string, outline: "capsule" | "
 ];
 /** The card rung (`--r-squircle-card`). */
 const CARD_RADIUS = 20;
-/** How much of a shape's right end shows at the start of its way in, and at the end of its way out. */
+/** How much of a shape's middle shows at the start of its way in, and at the end of its way out. */
 const REVEAL_FROM = 120;
 
-const TWEEN_MS = 200;
+const TWEEN_MS = 120;
 
 export function isPanel(): boolean {
   return document.documentElement.dataset.surface === "quick-chat" && !!window.realm?.quickChatPanel;
@@ -56,7 +56,7 @@ type PanelShape = { x: number; y: number; width: number; height: number; radius:
 
 /**
  * Where the panel's shapes are, as the material should be cut. `reveal` is the way in or out, 0 to 1:
- * each shape shows its right end, widening to its whole width, and fades in from 0.4, or out to
+ * each shape shows its middle, widening to its whole width, and fades in from 0.4, or out to
  * nothing (`leaving`), the same numbers the stylesheet clips and fades the page's shapes by. A shape
  * that is not laid out (hidden, or not there) has no rect and is left out.
  */
@@ -68,7 +68,7 @@ export function panelShapes(root: ParentNode, reveal = 1, leaving = false): Pane
     if (!rect || rect.width <= 0 || rect.height <= 0) continue;
     const shown = Math.min(rect.width, REVEAL_FROM + reveal * Math.max(0, rect.width - REVEAL_FROM));
     shapes.push({
-      x: rect.x + rect.width - shown, y: rect.y, width: shown, height: rect.height,
+      x: rect.x + (rect.width - shown) / 2, y: rect.y, width: shown, height: rect.height,
       radius: outline === "card" ? CARD_RADIUS : rect.height / 2, squircle: outline === "card",
       alpha: leaving ? reveal : 0.4 + 0.6 * reveal,
     });
@@ -184,7 +184,7 @@ function runTween(out: boolean, done: () => void): void {
   step(start);
 }
 
-/** The bar's way in: it widens out of its right end, as ChatGPT's does on Option+Space. */
+/** The bar's way in: it widens out of its middle. */
 export function panelCameIn(): void {
   hiding = null;
   runTween(false, () => {});
@@ -192,7 +192,7 @@ export function panelCameIn(): void {
 
 let hiding: (() => void) | null = null;
 
-/** Put the panel away the way ChatGPT's goes: the shapes narrow into their right end and fade, and
+/** Put the panel away the way ChatGPT's goes: the shapes narrow into their middle and fade, and
  *  then the window hides. */
 export function putPanelAway(hide: () => void): void {
   if (hiding) return;
