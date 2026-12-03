@@ -33,8 +33,8 @@ button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: v
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sp-btn.sm { height: var(--h-sm); padding: 0 var(--sp-2); }
 .sp-btn.secondary { background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control); }
-.sp-btn.secondary.menu { font-weight: var(--t-weight-regular); }
-.sp-btn.secondary.menu .sp-glyph { color: var(--ink-3); }
+.sp-btn.secondary.drop { font-weight: var(--t-weight-regular); }
+.sp-btn.secondary.drop .sp-glyph { color: var(--ink-3); }
 .sp-btn.ghost { color: var(--ink-2); }
 .sp-btn.ghost .sp-glyph { color: var(--ink-3); }
 .sp-btn.ghost:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
