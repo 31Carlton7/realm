@@ -20,4 +20,9 @@ describe("the viewer's turn card", () => {
     const blocks: Block[] = [user("Warm the sky", 1000), said("First thoughts", 2000), said("Done, v2 is on the stage.", 39000)];
     expect(bandOf(blocks, false)).toEqual({ ask: "Warm the sky", answer: "Done, v2 is on the stage.", startedAt: 1000, endedAt: 39000, step: null });
   });
+
+  it("names the file a finished turn wrote", () => {
+    const blocks: Block[] = [user("Warm the sky", 1000), { kind: "tool", toolUseId: "t1", name: "Write", input: { file_path: "/work/hero-v2.png" }, result: { content: "ok", isError: false }, ts: 2000 }, said("Done.", 3000)];
+    expect(bandOf(blocks, false)).toMatchObject({ step: "Wrote hero-v2.png" });
+  });
 });

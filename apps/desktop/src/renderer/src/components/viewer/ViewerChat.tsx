@@ -247,7 +247,7 @@ function ExchangeBand({ blocks, busy, onOpen }: { blocks: readonly import("../..
     <div className="media-viewer-band" data-state={busy ? "working" : "done"}>
       <div className="media-viewer-ask"><span className="media-viewer-you" aria-hidden="true">{initial}</span><span className="media-viewer-ask-text">{band.ask}</span></div>
       <div className="media-viewer-run">
-        {busy ? <Spinner size={12} /> : <Icon name="checkCircle" size={14} className="media-viewer-run-ok" />}
+        {busy ? <Spinner size={12} /> : <Icon name="checkCircle" size={16} className="media-viewer-run-ok" />}
         <span>{busy ? "Working" : "Done"}</span>
         <span className="media-viewer-run-meta">· {elapsed}</span>
         {band.step && <span className="media-viewer-run-step">· {band.step}</span>}

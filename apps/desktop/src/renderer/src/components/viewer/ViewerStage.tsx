@@ -26,13 +26,14 @@ export function typingIn(target: EventTarget | null): boolean {
  * draw either is its name, said plainly, rather than an empty frame. `version` is the file's
  * modification time: an agent rewriting the file in place moves it, and the stage reads the new one.
  */
-export function ViewerStage({ file, gone, version, onBackdrop }: {
+export function ViewerStage({ file, gone, version, onBackdrop, onNatural }: {
   file: ViewerFile;
   /** The file's stat answered nothing: it has moved or been deleted since it was listed. */
   gone: boolean;
   version: number | null;
   /** A click on the ground around the file, rather than on it. */
   onBackdrop: () => void;
+  onNatural?: (size: Size) => void;
 }) {
   const name = file.name ?? basenameOf(file.path);
   // Only a path the media scheme could serve is put to main as media — a PDF never reaches media:stat.
@@ -40,7 +41,7 @@ export function ViewerStage({ file, gone, version, onBackdrop }: {
   const v = version === null ? "" : `?v=${version}`;
   if (gone) return <StageNote onBackdrop={onBackdrop}>This file is no longer on disk.</StageNote>;
   if (media === undefined) return <div className="media-viewer-stage" onClick={onBackdrop} />;
-  if (media?.kind === "image") return <ZoomPicture key={file.path} src={mediaUrl(media.path) + v} alt={name} onBackdrop={onBackdrop} markPath={file.path} />;
+  if (media?.kind === "image") return <ZoomPicture key={file.path} src={mediaUrl(media.path) + v} alt={name} onBackdrop={onBackdrop} markPath={file.path} onNatural={onNatural} />;
   if (media) {
     return (
       <div className="media-viewer-stage" onClick={(e) => { if (e.target === e.currentTarget) onBackdrop(); }}>
@@ -99,9 +100,13 @@ function DocumentPicture({ path, name, version, onBackdrop }: { path: string; na
  * own pixels so a mark stays where it was put at any zoom, and the next question carries a copy of
  * the file with the marks on it (`markup.ts`). `markPath` is the file the marks are of.
  */
-function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null }: {
+function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNatural }: {
   src: string; alt: string; onBackdrop: () => void; page?: boolean; markPath?: string | null;
+  /** The picture's own pixel size, once it has loaded: the viewer's head says it. */
+  onNatural?: (size: Size) => void;
 }) {
+  const version = useApp((s) => s.viewer?.version);
+  const showViewerFile = useApp((s) => s.showViewerFile);
   const scroller = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Size>({ w: 0, h: 0 });
   const [natural, setNatural] = useState<Size | null>(null);
@@ -251,7 +256,10 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null }: {
           <div ref={frame} className="media-viewer-frame" {...pen}>
             <img className="media-viewer-img" src={src} alt={alt} draggable={false}
               style={natural ? { width: w, height: h, maxWidth: "none", maxHeight: "none" } : { visibility: "hidden" }}
-              onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+              onLoad={(e) => {
+                const size = { w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight };
+                setNatural(size); onNatural?.(size);
+              }}
               onError={() => setFailed(true)} />
             {/* The marks, in the picture's own pixels, laid over it at whatever size it is shown. */}
             {natural && marking && (
@@ -269,7 +277,7 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null }: {
       <div className="media-viewer-tools" role="group" aria-label="Zoom">
         <button type="button" className="icon-btn" aria-label="Zoom out" title="Zoom out (−)"
           disabled={!natural || scale <= MIN_ZOOM + 0.001} onClick={() => zoomTo(stepZoom(scale, -1))}>
-          <Icon name="minus" size={14} />
+          <Icon name="minus" size={16} />
         </button>
         <button type="button" className="media-viewer-zoom" disabled={!natural}
           title={zoom === "fit" ? "Show at actual size" : "Fit to the window (0)"} onClick={() => zoomTo(zoom === "fit" ? 1 : "fit")}>
@@ -277,21 +285,35 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null }: {
         </button>
         <button type="button" className="icon-btn" aria-label="Zoom in" title="Zoom in (+)"
           disabled={!natural || scale >= MAX_ZOOM - 0.001} onClick={() => zoomTo(stepZoom(scale, 1))}>
-          <Icon name="add" size={14} />
+          <Icon name="add" size={16} />
         </button>
         {markPath && (
           <>
             <span className="media-viewer-tools-sep" aria-hidden="true" />
             <button type="button" className="icon-btn" aria-label="Mark up" aria-pressed={drawing} disabled={!natural}
               title="Draw on the picture — a copy with your marks goes with the next question" onClick={togglePen}>
-              <Icon name="markup" size={14} />
+              <Icon name="markup" size={16} />
             </button>
             {marking && marking.marks.length > 0 && (
               <button type="button" className="icon-btn" aria-label="Undo the last mark" title="Undo the last mark"
                 onClick={() => setViewerMarks({ ...marking, marks: marking.marks.slice(0, -1) })}>
-                <Icon name="undo" size={14} />
+                <Icon name="undo" size={16} />
               </button>
             )}
+          </>
+        )}
+        {/* Once the turn wrote a new picture the two are one click apart, here beside the zoom. */}
+        {version && markPath && (markPath === version.original || markPath === version.made) && (
+          <>
+            <span className="media-viewer-tools-sep" aria-hidden="true" />
+            <div className="media-viewer-versions" role="group" aria-label="Version">
+              {([["Original", version.original], ["v2", version.made]] as const).map(([label, path]) => (
+                <button key={label} type="button" className="media-viewer-version" aria-pressed={markPath === path} data-on={markPath === path || undefined}
+                  onClick={() => showViewerFile({ path })}>
+                  {label}{label === "v2" && <span className="media-viewer-new-dot" aria-hidden="true" />}
+                </button>
+              ))}
+            </div>
           </>
         )}
       </div>

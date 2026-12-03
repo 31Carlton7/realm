@@ -104,6 +104,9 @@ export type ViewerState = {
    *  was drawn against. Null is not marking. The marks are the file's, so moving to another file puts
    *  them away. */
   marking: Marking | null;
+  /** The picture an exchange wrote beside the one it was asked about, once it has: the zoom bar then
+   *  offers the two as Original and v2. Absent before an answer wrote anything. */
+  version?: { original: string; made: string };
   opener: HTMLElement | null;
 };
 
@@ -174,13 +177,16 @@ export function bandOf(blocks: readonly Block[], busy: boolean): ExchangeBand | 
   if (!first || first.kind !== "user") return null;
   let answer: string | null = null;
   let step: string | null = null;
+  /** The file the last successful write left, which a finished turn card names (30-image-viewer: "Wrote wallpaper-01-v2.jpg"). */
+  let wrote: string | null = null;
   for (const b of blocks) {
     if (b.kind === "assistant" && b.text.trim()) answer = b.text.trim();
     if (b.kind === "tool") {
       const written = writtenPathOf(b.input);
       step = b.result === null ? `${bareToolName(b.name)}${written ? ` ${written.split("/").pop()}` : ""}` : step;
+      if (written && b.result && !b.result.isError && WRITE_TOOL_NAMES.has(bareToolName(b.name))) wrote = written.split("/").pop()!;
     }
   }
   const last = blocks[blocks.length - 1]!;
-  return { ask: first.text, answer, startedAt: first.ts, endedAt: busy ? null : last.ts, step: busy ? step : null };
+  return { ask: first.text, answer, startedAt: first.ts, endedAt: busy ? null : last.ts, step: busy ? step : wrote ? `Wrote ${wrote}` : null };
 }
