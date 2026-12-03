@@ -970,6 +970,8 @@ export const SETTING_LAST_MODELS = "ui.lastModels";
 const SETTING_LOW_POWER = "ui.lowPower";
 /** Whether the prompter over a picture shows the picture as it is rather than blurred. See `clearOverPicture`. */
 const SETTING_CLEAR_OVER_PICTURE = "ui.clearOverPicture";
+/** Whether a background keeps its own colours in a session rather than the 3.0 wallpaper treatment. See `backgroundOriginal`. */
+const SETTING_BACKGROUND_ORIGINAL = "ui.backgroundOriginal";
 /** Whether your own messages keep the theme's solid bubble. See `themeBubble`. */
 const SETTING_THEME_BUBBLE = "ui.themeBubble";
 const SETTING_PROMPTER_FOLLOWS_PANE = "ui.prompterFollowsPane";
@@ -1180,6 +1182,9 @@ export type AppState = TeammatesSlice & {
   /** Over a picture, whether the prompter's ground is the picture as it is (`ui.clearOverPicture`)
    *  rather than the picture blurred and dimmed. Off by default: blurred. */
   clearOverPicture: boolean;
+  /** Whether a background keeps its own colours once a chat has begun (`ui.backgroundOriginal`),
+   *  rather than turning black and white in the theme's hue. Off by default: Theme tint. */
+  backgroundOriginal: boolean;
   prompterFollowsPane: boolean;
   /** Whether your own messages keep the theme's solid bubble (`ui.themeBubble`) rather than the
    *  see-through one on the prompter's ground. Off by default: see-through. */
@@ -2056,6 +2061,7 @@ export type AppState = TeammatesSlice & {
   setBackground(v: string): Promise<void>;
   setBackgroundMotion(v: boolean): Promise<void>;
   setClearOverPicture(v: boolean): Promise<void>;
+  setBackgroundOriginal(v: boolean): Promise<void>;
   setPrompterFollowsPane(v: boolean): Promise<void>;
   setThemeBubble(v: boolean): Promise<void>;
   setSidebarActivityOrder(v: boolean): Promise<void>;
@@ -5193,7 +5199,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     return {
       booted: false, onboardingPending: false, onboardingSessionId: null,
-      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, clearOverPicture: false, prompterFollowsPane: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, viewRoom: null, toasts: [], toastReserve: null,
+      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, clearOverPicture: false, backgroundOriginal: false, prompterFollowsPane: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
       connectionState: "connected",
@@ -5220,7 +5226,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       activeIndex() { const id = get().activeSpaceId; return id ? get().spaces.findIndex((s) => s.id === id) : -1; },
 
       async boot() {
-        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, clearOverPicture, themeBubble, onboardingPending, prompterFollowsPane] = await Promise.all([
+        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, clearOverPicture, themeBubble, onboardingPending, prompterFollowsPane, backgroundOriginal] = await Promise.all([
           api.listProfiles(), api.listSpaces(), api.getSetting(SETTING_ACTIVE_SPACE), api.getSetting(SETTING_ACTIVE_PROFILE), api.getSetting(SETTING_THEME),
           api.getSetting(SETTING_THEME_NAME.light), api.getSetting(SETTING_THEME_NAME.dark), api.getSetting(SETTING_THEME_NAME_LEGACY), api.getSetting(SETTING_THEME_OVERRIDES), api.getSetting(SETTING_CONTRAST), api.getSetting(SETTING_FONTS), api.getSetting(SETTING_GROUND_ALPHA), api.getSetting(SETTING_PANE_ALPHA), api.getSetting(REDUCED_MOTION_KEY), api.getSetting(SETTING_LOW_POWER), api.getSetting(SETTING_SUBMIT_KEY), api.getSetting(SETTING_SIDEBAR_COLLAPSED), api.getSetting(SETTING_SIDEBAR_WIDTH), api.getSetting(SETTING_SIDEBAR_ACTIVITY_ORDER), api.getSetting(SETTING_CONFIRM_DELETE), api.getSetting(SETTING_LAST_AGENT),
           api.getSetting(SETTING_EASTER_EGGS), api.getSetting(SETTING_KONAMI_UNLOCKED),
@@ -5241,6 +5247,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           api.getSetting(SETTING_THEME_BUBBLE),
           api.getSetting(SETTING_ONBOARDING_PENDING),
           api.getSetting(SETTING_PROMPTER_FOLLOWS_PANE),
+          api.getSetting(SETTING_BACKGROUND_ORIGINAL),
         ]);
         /* Phase 1 kept the background in this window's localStorage. Carried into the setting once, if the
            setting is unset, and then forgotten; a window that never chose one writes nothing. */
@@ -5269,7 +5276,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           themeOverrides: parseThemeOverrides(overrides), contrast: typeof contrast === "number" ? clampContrast(contrast) : CONTRAST_RANGE.default, fonts: parseFontPref(fonts),
           groundAlpha: typeof groundAlpha === "number" ? clampGroundAlpha(groundAlpha) : DEFAULT_GROUND_ALPHA, lowPower: lowPower === true,
           background: backgroundPref(carriedBackground ?? background), backgroundMotion: backgroundMotion !== false,
-          clearOverPicture: clearOverPicture === true, themeBubble: themeBubble === true,
+          clearOverPicture: clearOverPicture === true, backgroundOriginal: backgroundOriginal === true, themeBubble: themeBubble === true,
           prompterFollowsPane: prompterFollowsPane === true,
           paneAlpha: carriedPane, reduceMotion: isReducedMotionPref(motion) ? motion : REDUCED_MOTION_DEFAULT,
           submitKey: isSubmitKey(submitKey) ? submitKey : "enter", sidebarCollapsed: sidebarCollapsed === true,
@@ -5865,6 +5872,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async setClearOverPicture(v) {
         set({ clearOverPicture: v });
         await api.setSetting(SETTING_CLEAR_OVER_PICTURE, v);
+      },
+      async setBackgroundOriginal(v) {
+        set({ backgroundOriginal: v });
+        await api.setSetting(SETTING_BACKGROUND_ORIGINAL, v);
       },
       async setPrompterFollowsPane(v) {
         set({ prompterFollowsPane: v });

@@ -1332,6 +1332,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        model picker opened over a picture stands on it the same way (11-18). */
     const overPicture = (sel: string) => sel.startsWith(":root .session-pane:has(> .hero-backdrop) ") || sel === ".model-picker[data-over-picture]";
     const library = new Set([
+      ".sp-opt .pv .ui",
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
       ".library-items .pv .play", ".library-items .pv .dur",
       ".libpage .search-glass", ".libpage .search-action",
@@ -3645,6 +3646,14 @@ describe("light mode", () => {
   const RAW_INK = /rgba?\(\s*(?:0[\s,]+0[\s,]+0|255[\s,]+255[\s,]+255)[\s,/)]|(?<![\w-])#(?:fff|ffffff)(?![\w-])/i;
   /** Every rule allowed to write one, and the reason it is not the theme's to flip. */
   const NOT_THE_THEMES_TO_FLIP = new Map([
+    // Appearance's mode cards draw a light window and a dark one in fixed colours, whatever mode the page is
+    // in: they are pictures of the modes. The knob, the radio's dot and the app-icon tile are white by design.
+    [".sp-appearance", "the mode cards' fixed shadows"], [".sp-mode .w.d .pr", "a picture of the dark window"],
+    [".sp-mode .w.d .wn", "a picture of the dark window"], [".sp-mode .w.l .pn", "a picture of the light window"],
+    [".sp-mode .w.l .pr", "a picture of the light window"], [".sp-mode .w.l .wn", "a picture of the light window"],
+    [".sp-radio::after", "the dot is white on the accent"], [".sp-space-tile", "white glyph on the tile"],
+    [".sp-appearance .sp-set .slider-row input[type=\"range\"]::-webkit-slider-thumb", "a white knob"],
+    [".sp-appearance .sp-set .switch::after", "a white knob"],
     // Drawn on a video frame or a photo the user supplied. The picture is the same picture in both
     // modes, so chrome over it answers to the picture.
     [".media-play", "on a video frame"], [".media-play:hover", "on a video frame"],

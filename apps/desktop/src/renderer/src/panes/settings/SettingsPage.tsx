@@ -1,7 +1,7 @@
 import { PageScroll, useDissolve } from "../../components/ScrollFades";
 import { plainCode, withCode } from "../../components/with-code";
 import { AppIconPicker, canChooseAppIcon } from "../../components/settings/AppIconPicker";
-import { BackgroundPicker } from "../../components/settings/BackgroundPicker";
+import { BackgroundMotionRow, PictureCredits, PicturePicker, YourImages } from "../../components/settings/BackgroundPicker";
 import { FoldedList } from "../../components/settings/FoldedList";
 import { CaretSettings } from "../../components/settings/CaretSettings";
 import { QuickChatModelRow } from "../../components/settings/QuickChatModelRow";
@@ -25,6 +25,7 @@ import { Spinner } from "../../components/Spinner";
 import { useBypassConfirm } from "../session/Composer";
 import { CommandCopy } from "../../components/CommandCopy";
 import { agentAvailability, isBlocked, probeReasonSentence } from "../../state/agent-availability";
+import { useYourBackgrounds } from "../../state/your-backgrounds";
 import { useApp, type CliJob, type SubmitKey } from "../../state/store";
 import type { PaneProps } from "../registry";
 import { hasWindowMaterial, useResolvedMode, type ThemePref } from "../../theme/useTheme";
@@ -219,7 +220,9 @@ function useLanding(page: RefObject<HTMLDivElement | null>, landing: string | nu
       if (!el) return false;
       const fold = el instanceof HTMLDetailsElement ? el : el.querySelector<HTMLDetailsElement>(":scope > details");
       if (fold && !fold.open) fold.open = true;
-      const row = el.closest<HTMLElement>(".settings-row, .engine-card");
+      // A row inside a disclosure inside another (Appearance's More rows) needs every one of them open.
+      for (let d = el.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
+      const row = el.closest<HTMLElement>(".settings-row, .sp-row, .engine-card");
       el.scrollIntoView?.({ block: row ? "center" : "start" });
       const control = el.querySelector<HTMLElement>(FOCUSABLE);
       if (control) control.focus({ preventScroll: true });
@@ -533,10 +536,10 @@ function TranslucencyRow({ id, label, amount, alpha, range, fallback, material, 
 }) {
   const on = alpha < range.max;
   return (
-    <div className="settings-row" data-setting={id}>
-      <div className="settings-row-main">
-        <span className="settings-row-name">{label}</span>
-        {why && <span className="settings-row-desc">{why}</span>}
+    <div className="sp-row sp-set" data-setting={id}>
+      <div className="txt">
+        <div className="lbl">{label}</div>
+        {why && <div className="cap">{why}</div>}
       </div>
       <div className="slider-row" title={material ? title : undefined}>
         <input type="checkbox" role="switch" className="switch" aria-label={label}
@@ -655,16 +658,16 @@ function facePalette(name: ThemeName, face: Mode, override: ThemeOverride | unde
   return derivationFor(name)(faceSeed(name, face, override), face, contrast);
 }
 
-/** The window, small enough to read at a glance: the ground, the sidebar over it, two cards and the
- *  accent. Built from the derived palette rather than from swatches, so the thing being previewed is
- *  the arrangement the app actually is and not four dots in a row. */
-function MiniWindow({ vars }: { vars: Record<string, string> }) {
-  return (
-    <span className="mini-window" style={vars as CSSProperties} aria-hidden>
-      <span className="mini-sidebar"><i /><i /><i /></span>
-      <span className="mini-body"><span className="mini-card"><i /><i className="mini-accent" /></span><span className="mini-card"><i /></span></span>
-    </span>
+/** One Realm window peeking in from the bottom right over the desktop, in the light or the dark
+ *  face. Drawn in fixed colours: a mode card shows what the mode looks like, not the palette on now. */
+function MiniWindow({ face }: { face: Mode }) {
+  const lines = (
+    <>
+      <span className="sb"><span className="tl"><u /><u /><u /></span><i /><i style={{ width: "80%" }} /><i style={{ width: "60%" }} /></span>
+      <span className="pn"><i className="a" style={{ width: "38%" }} /><i /><i style={{ width: "72%" }} /><span className="pr" /></span>
+    </>
   );
+  return <span className={`w ${face === "light" ? "l" : "d"}`} aria-hidden><span className="wn">{lines}</span></span>;
 }
 
 /** A diff in the palette on the row above it. The spans carry highlight.js's own class names, which
@@ -718,7 +721,6 @@ function ImportedThemes({ face, selected, live }: { face: Mode; selected: ThemeN
             onClick={() => run(() => removeCustomTheme(t.id))}>Remove</button>
         </div>
       )} />}
-      <ImportThemeButton face={face} />
     </div>
   );
 }
@@ -730,7 +732,7 @@ function ImportedThemes({ face, selected, live }: { face: Mode; selected: ThemeN
  * `theme_import` puts the theme on when it lands. The list is read when the menu opens, so a theme
  * installed in an editor a minute ago is on it.
  */
-function ImportThemeButton({ face }: { face: Mode }) {
+export function ImportThemeButton({ face }: { face: Mode }) {
   const listEditorThemes = useApp((s) => s.listEditorThemes);
   const importThemeInSession = useApp((s) => s.importThemeInSession);
   const run = useApp((s) => s.run);
@@ -750,9 +752,9 @@ function ImportThemeButton({ face }: { face: Mode }) {
   );
   return (
     <>
-      <button ref={anchor} type="button" className="btn-quiet theme-vsc-add" aria-haspopup="menu" aria-expanded={installed !== null}
+      <button ref={anchor} type="button" className="sp-btn ghost sm end theme-vsc-add" aria-haspopup="menu" aria-expanded={installed !== null}
         onClick={() => run(async () => setInstalled((await listEditorThemes()).filter((t) => t.mode === face)))}>
-        Import a theme
+        <Icon name="settingsImport" size={14} className="sp-glyph" />Import a theme…
       </button>
       {installed && <Menu anchorRef={anchor} label="Import a theme" onClose={() => setInstalled(null)} items={items} />}
     </>
@@ -919,19 +921,19 @@ function PaletteChoices({ face, selected, onSelect, live }:
   const contrast = useApp((s) => s.contrast);
   return (
     <>
-      <FoldedList items={offered} keyOf={(t) => t.name} chosen={selected} listClass="theme-grid"
+      <FoldedList items={offered} keyOf={(t) => t.name} chosen={selected} listClass="sp-themes"
         label={face === "light" ? "Light theme" : "Dark theme"}
         render={(t) => {
-          const [page, surface, accent, string, line] = themeSwatches(t.name, face);
+          const [page, , accent, string, ink] = themeSwatches(t.name, face);
           return (
-            <label className="theme-card" data-selected={selected === t.name || undefined}
-              style={{ background: page, borderColor: surface }}>
+            <label className="sp-th" data-selected={selected === t.name || undefined}>
               <input type="radio" name={`settings-palette-${face}`} value={t.name} checked={selected === t.name}
                 onChange={() => onSelect(t.name)} />
-              <span className="theme-card-swatches" aria-hidden>
-                {[surface, accent, string].map((c, i) => <span key={i} style={{ background: c, boxShadow: `0 0 0 1px ${line}` }} />)}
+              <span className="sw" style={{ background: page }}>
+                <span className="dots" aria-hidden>{[accent, string].map((c, i) => <b key={i} style={{ background: c }} />)}</span>
+                <span className="ln" style={{ background: ink }} aria-hidden />
               </span>
-              <span className="theme-card-name" style={{ color: accent }}>{t.label}</span>
+              <span className="nm">{t.label}</span>
             </label>
           );
         }} />
@@ -1068,7 +1070,6 @@ function AppearanceTab() {
   const contrast = useApp((s) => s.contrast);
   const setContrast = useApp((s) => s.setContrast);
   const fonts = useApp((s) => s.fonts);
-  const setFonts = useApp((s) => s.setFonts);
   const groundAlpha = useApp((s) => s.groundAlpha);
   const setGroundAlpha = useApp((s) => s.setGroundAlpha);
   const paneAlpha = useApp((s) => s.paneAlpha);
@@ -1087,62 +1088,87 @@ function AppearanceTab() {
   // you are not looking at — so this only decides which row is marked as the live one.
   const mode = useResolvedMode(themePref);
   const other: Mode = mode === "light" ? "dark" : "light";
+  const [shownFace, setShownFace] = useState<Mode | null>(null);
+  const face = shownFace ?? mode;
   const material = hasWindowMaterial();
 
+  /** A row of the Window card: its label, then its control. */
+  const caret = useApp((s) => s.caret);
+  const mine = useYourBackgrounds() ?? [];
+  const sliderRow = (id: string, label: string, control: React.ReactNode) => (
+    <div className="sp-row sp-set" data-setting={id}><div className="txt"><div className="lbl">{label}</div></div>{control}</div>
+  );
+  const tabs = <T extends string | boolean>(label: string, name: string, value: T, choices: readonly (readonly [T, string])[], set: (v: T) => Promise<unknown>, title?: string) => (
+    <fieldset className="sp-seg" aria-label={label} title={title}>
+      {choices.map(([v, text]) => (
+        <label key={text} data-on={value === v || undefined}>
+          <input type="radio" name={name} checked={value === v} onChange={() => run(() => set(v))} />
+          {text}
+        </label>
+      ))}
+    </fieldset>
+  );
+  const moreRow = (id: string, glyph: React.ReactNode, label: string, value: string | null, body: React.ReactNode) => (
+    <details className="sp-more sp-row" data-setting={id || undefined}>
+      <summary className="sp-set">{glyph}<div className="txt"><div className="lbl">{label}</div></div>{value && <span className="val">{value}</span>}<Icon name="chevronRight" size={16} className="go sp-go" /></summary>
+      <div className="sp-more-body">{body}</div>
+    </details>
+  );
+
   return (
-    <div className="form">
-      <div className="settings-group">
-        <div className="settings-row" data-stack data-setting="theme">
-          <div className="settings-row-main"><span className="settings-row-name">Theme</span></div>
-          {/* A card per choice, each showing the window it produces. "System" shows both faces because
-              that is what choosing it means — the card cannot promise which one you will get. */}
-          <fieldset className="mode-grid" aria-label="Theme">
-            {THEME_CHOICES.map((t) => (
-              <label key={t.pref} className="mode-card" data-selected={themePref === t.pref || undefined}>
-                <input type="radio" name="settings-theme" value={t.pref} checked={themePref === t.pref}
-                  onChange={() => run(() => setThemePref(t.pref))} />
-                <span className="mode-card-preview" data-split={t.pref === "system" || undefined}>
-                  {(t.pref === "system" ? (["light", "dark"] as const) : [t.pref as Mode]).map((face) => (
-                    <MiniWindow key={face} vars={facePalette(paletteFor(themeNames, face), face, themeOverrides[overrideKey(paletteFor(themeNames, face), face)], contrast)} />
-                  ))}
-                </span>
-                <span className="mode-card-name">{t.label}</span>
+    <div className="form sp-appearance">
+      <div className="sp-sec"><span className="t">Theme</span></div>
+      <div className="sp-card sp-pad" data-setting="theme">
+        {/* A card per choice, each showing the window it produces. "System" shows both faces because
+            that is what choosing it means — the card cannot promise which one you will get. */}
+        <fieldset className="sp-modes" aria-label="Theme">
+          {THEME_CHOICES.map((t) => (
+            <label key={t.pref} className="sp-mode" data-selected={themePref === t.pref || undefined}>
+              <input type="radio" name="settings-theme" value={t.pref} checked={themePref === t.pref}
+                onChange={() => run(() => setThemePref(t.pref))} />
+              <span className="mini" data-split={t.pref === "system" || undefined}>
+                {(t.pref === "system" ? (["light", "dark"] as const) : [t.pref as Mode]).map((f) => <MiniWindow key={f} face={f} />)}
+              </span>
+              <span className="lab">{t.label}<span className="sp-radio" data-on={themePref === t.pref || undefined} aria-hidden /></span>
+            </label>
+          ))}
+        </fieldset>
+        <div className="sp-divide" />
+        {/* The face you are looking at is the one shown first. Both are drawn, and the one not chosen is
+            hidden by the stylesheet, so each keeps its place in the page. `data-live` marks the face
+            the window is wearing. */}
+        <div className="sp-sub">
+          <fieldset className="sp-seg" aria-label="Palette to choose">
+            {([["dark", "Dark theme"], ["light", "Light theme"]] as const).map(([f, text]) => (
+              <label key={f} data-on={face === f || undefined} data-setting={`palette-${f}`}>
+                <input type="radio" name="settings-palette-face" checked={face === f} onChange={() => setShownFace(f)} />
+                {text}
               </label>
             ))}
           </fieldset>
+          <ImportThemeButton face={face} />
         </div>
-
-        {/* The face you are LOOKING at, in full. `data-live` marks it so the window and the page agree
-            about which row explains what is in front of you. */}
-        <div className="settings-row" data-stack data-live data-setting={`palette-${mode}`}>
-          <div className="settings-row-main">
-            <span className="settings-row-name">{mode === "light" ? "Light theme" : "Dark theme"}</span>
+        {([mode, other] as const).map((f) => (
+          <div key={f} className="sp-face" data-off={f !== face || undefined} data-live={f === mode || undefined}>
+            <PaletteChoices face={f} selected={themeNames[f]} live={f === mode}
+              onSelect={(name) => run(() => setThemeName(f, name))} />
           </div>
-          <PaletteChoices face={mode} selected={themeNames[mode]} live
-            onSelect={(name) => run(() => setThemeName(mode, name))} />
-        </div>
-        {/* And the other one, folded away. Setting the face you are not in is the whole reason there
-            are two rows — but it is a thing you do occasionally, and open it doubled the length of the
-            page with a grid nobody looking at this window can see the effect of. Named as the live row
-            is, so a search for "Light theme" lands on a row that says so. */}
-        <div className="settings-row" data-stack data-setting={`palette-${other}`}>
-          <details className="theme-other">
-            <summary><Icon name="chevronRight" size={12} className="disclosure-mark" />{other === "light" ? "Light theme" : "Dark theme"}</summary>
-            <PaletteChoices face={other} selected={themeNames[other]}
-              onSelect={(name) => run(() => setThemeName(other, name))} />
-          </details>
-        </div>
+        ))}
+      </div>
 
-        <div className="settings-row" data-setting="contrast">
-          <div className="settings-row-main"><span className="settings-row-name">Contrast</span></div>
+      <div className="sp-sec"><span className="t">Background</span></div>
+      <div className="sp-card sp-pad"><PicturePicker mode={mode} /></div>
+
+      <div className="sp-sec"><span className="t">Window</span></div>
+      <div className="sp-card group">
+        {sliderRow("contrast", "Contrast", (
           <div className="slider-row" title="Adjusts the contrast of labels, metadata, fills, and borders.">
             <Slider aria-label="Contrast"
               min={CONTRAST_RANGE.min} max={CONTRAST_RANGE.max} step={1}
               value={contrast} onChange={(e) => run(() => setContrast(Number(e.target.value)))} />
             <span className="slider-value">{contrast}</span>
           </div>
-        </div>
-
+        ))}
         <TranslucencyRow id="sidebar-translucency" label="Sidebar translucency" amount="Sidebar transparency"
           alpha={groundAlpha} range={GROUND_ALPHA_RANGE} fallback={DEFAULT_GROUND_ALPHA} material={material}
           onChange={(v) => run(() => setGroundAlpha(v))}
@@ -1155,85 +1181,59 @@ function AppearanceTab() {
           alpha={paneAlpha} range={PANE_ALPHA_RANGE} fallback={DEFAULT_PANE_ALPHA} material={material}
           onChange={(v) => run(() => setPaneAlpha(v))}
           title="How much of the desktop behind the window shows through the panes, all the way to none of the pane at all. Realm starts at the see-through end; over a bright or busy desktop, move it toward opaque to keep text easy to read. Reduce Transparency makes the panes opaque as well." />
-
-        <div className="settings-row" data-setting="prompter-ground">
-          <div className="settings-row-main"><span className="settings-row-name">Prompter on plain panes</span></div>
-          <fieldset className="settings-tabs" aria-label="Prompter on plain panes"
-            title="Choose the prompter's fill on panes without wallpaper. Match pane follows the Pane translucency slider.">
-            {([[false, "Canvas"], [true, "Match pane"]] as const).map(([followsPane, label]) => (
-              <label key={label} className="settings-tab" data-selected={prompterFollowsPane === followsPane || undefined}>
-                <input type="radio" name="settings-prompter-ground" checked={prompterFollowsPane === followsPane}
-                  onChange={() => run(() => setPrompterFollowsPane(followsPane))} />
-                {label}
-              </label>
-            ))}
-          </fieldset>
-        </div>
-
-        <div className="settings-row" data-setting="your-messages">
-          <div className="settings-row-main"><span className="settings-row-name">Your messages</span></div>
-          <fieldset className="settings-tabs" aria-label="Your messages"
-            title="See-through follows Pane translucency and over a background shows the picture. Theme colour keeps the theme's solid bubble.">
-            {([[false, "See-through"], [true, "Theme colour"]] as const).map(([v, label]) => (
-              <label key={label} className="settings-tab" data-selected={themeBubble === v || undefined}>
-                <input type="radio" name="settings-your-messages" checked={themeBubble === v}
-                  onChange={() => run(() => setThemeBubble(v))} />
-                {label}
-              </label>
-            ))}
-          </fieldset>
-        </div>
-
+        {sliderRow("prompter-ground", "Prompter on plain panes", tabs("Prompter on plain panes", "settings-prompter-ground", prompterFollowsPane,
+          [[false, "Canvas"], [true, "Match pane"]], setPrompterFollowsPane, "Choose the prompter's fill on panes without wallpaper. Match pane follows the Pane translucency slider."))}
+        {sliderRow("your-messages", "Your messages", tabs("Your messages", "settings-your-messages", themeBubble,
+          [[false, "See-through"], [true, "Theme colour"]], setThemeBubble, "See-through follows Pane translucency and over a background shows the picture. Theme colour keeps the theme's solid bubble."))}
+        {sliderRow("prompter-over-picture", "Prompter over a picture", tabs("Prompter over a picture", "settings-prompter-over-picture", clearOverPicture,
+          [[false, "Blur"], [true, "Clear"]], setClearOverPicture, "Blur shows the picture behind the prompter softened and dimmed so its words read. Clear shows the picture as it is."))}
+        <BackgroundMotionRow />
         {/* The app's one motion mechanism is the system's `prefers-reduced-motion`, and this is an
             answer to that same question rather than a second one: main has the window report the
             chosen value, so every rule and listener that already honours the Mac honours this. */}
-        <div className="settings-row" data-setting="reduce-motion">
-          <div className="settings-row-main"><span className="settings-row-name">Reduce motion</span></div>
-          <fieldset className="settings-tabs" aria-label="Reduce motion"
+        {sliderRow("reduce-motion", "Reduce motion", (
+          <fieldset className="sp-seg" aria-label="Reduce motion"
             title="System follows the Mac's own Reduce Motion setting. On and Off decide it for Realm whatever the Mac says.">
             {MOTION_CHOICES.map((m) => (
-              <label key={m.pref} className="settings-tab" data-selected={reduceMotion === m.pref || undefined}>
+              <label key={m.pref} data-on={reduceMotion === m.pref || undefined}>
                 <input type="radio" name="settings-reduce-motion" value={m.pref} checked={reduceMotion === m.pref}
                   onChange={() => run(() => setReduceMotion(m.pref))} />
                 {m.label}
               </label>
             ))}
           </fieldset>
-        </div>
+        ))}
+      </div>
 
+      <div className="sp-sec"><span className="t">More</span></div>
+      <div className="sp-card group">
         {/* Offered only where main can put it on a Dock. The sentence is the one fact the tiles cannot
             say: a running app can change its own Dock tile and nothing else, so the Finder keeps the
             bundle's icon (main/app-icon.ts). */}
-        {canChooseAppIcon() && (
-          <div className="settings-row" data-stack data-setting="app-icon">
+        {canChooseAppIcon() && moreRow("app-icon", <span className="sp-space-tile"><Icon name="cube" size={16} /></span>, "App icon", null, (
+          <div className="settings-row" data-stack>
             <div className="settings-row-main">
-              <span className="settings-row-name">App icon</span>
               <span className="settings-row-desc">Shown in the Dock while Realm is open. The Finder and Launchpad keep the standard icon.</span>
             </div>
             <AppIconPicker />
           </div>
-        )}
+        ))}
+        {moreRow("", <span className="sp-tile28"><Icon name="note02" size={16} /></span>, "Text", `${FONT_FACES.ui.find((f) => f.id === fonts.ui)?.label ?? fonts.ui} · ${fonts.uiSize} px`, <TextSettings />)}
+        {moreRow("", <span className="sp-tile28"><Icon name="pointer" size={16} /></span>, "Cursor", `${caret.shape[0]!.toUpperCase()}${caret.shape.slice(1)} · ${caret.animation[0]!.toUpperCase()}${caret.animation.slice(1)}`, <CaretSettings />)}
+        {moreRow("", <span className="sp-tile28"><Icon name="image" size={16} /></span>, "Your images", mine.length === 0 ? "None" : String(mine.length), <YourImages />)}
+        {moreRow("", <span className="sp-tile28"><Icon name="info" size={16} /></span>, "Picture credits", null, <PictureCredits />)}
       </div>
+    </div>
+  );
+}
 
-      <h3 className="settings-head">Background</h3>
-      <div className="settings-group">
-        <BackgroundPicker mode={mode} />
-        <div className="settings-row" data-setting="prompter-over-picture">
-          <div className="settings-row-main"><span className="settings-row-name">Prompter over a picture</span></div>
-          <fieldset className="settings-tabs" aria-label="Prompter over a picture"
-            title="Blur shows the picture behind the prompter softened and dimmed so its words read. Clear shows the picture as it is.">
-            {([[false, "Blur"], [true, "Clear"]] as const).map(([v, label]) => (
-              <label key={label} className="settings-tab" data-selected={clearOverPicture === v || undefined}>
-                <input type="radio" name="settings-prompter-over-picture" checked={clearOverPicture === v}
-                  onChange={() => run(() => setClearOverPicture(v))} />
-                {label}
-              </label>
-            ))}
-          </fieldset>
-        </div>
-      </div>
-
-      <h3 className="settings-head">Text</h3>
+/** The faces and sizes the text is set in: the rows the Text row of More opens. */
+function TextSettings() {
+  const fonts = useApp((s) => s.fonts);
+  const setFonts = useApp((s) => s.setFonts);
+  const run = useApp((s) => s.run);
+  return (
+    <>
       <div className="settings-group">
         <div className="settings-row" data-setting="ui-font">
           <div className="settings-row-main"><span className="settings-row-name">UI font</span></div>
@@ -1298,8 +1298,7 @@ function AppearanceTab() {
           code weight would mean editing fifty-odd rules or hiding a weight inside a family name. */}
       <p className="settings-hint">Weight follows the app's own scale here.</p>
       <FontLibrary />
-      <CaretSettings />
-    </div>
+    </>
   );
 }
 
