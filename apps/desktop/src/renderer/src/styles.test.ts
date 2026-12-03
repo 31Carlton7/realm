@@ -3752,6 +3752,10 @@ describe("light mode", () => {
     // The meeting assistant is pinned dark on purpose (ThemeBridge pinDark): black tint over the HUD
     // material, white hairlines and keycaps, one value for both modes.
     [':root[data-surface="quick-chat"][data-assistant]', "the assistant is pinned dark"], [".quick-chat-hint kbd", "a keycap on the pinned-dark assistant"],
+    // What's new's stages are drawn scenes of the product on a mockup-fixed ground: the effort spectrum's white knob
+    // and stops sit on its colour ramp, and the tour's duration is white on the dark chip over the picture.
+    [".wn-effort-knob", "the knob on the effort spectrum is white on its colour ramp"], [".wn-effort-stops i", "a stop on the effort spectrum is white on its colour ramp"],
+    [".wn-watch time", "white on the tour chip over the header picture"],
     [":is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet)", "the onboarding modal scrim and Return key badge keep their ink in both modes"],
   ]);
 

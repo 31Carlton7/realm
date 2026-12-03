@@ -3,6 +3,7 @@ import { Icon } from "@realm/ui";
 import { useApp, useAppStore } from "../state/store";
 import { Sheet } from "./Sheet";
 import { useDissolve } from "./ScrollFades";
+import { STAGES, StageDeck } from "./whats-new-stages";
 import markUrl from "../assets/realm-mark.svg";
 
 /**
@@ -27,46 +28,52 @@ export function WhatsNewSheet() {
   useDissolve(list);
   if (!news) return null;
   const { version, notes, url } = news;
+  const stages = STAGES[version];
   /* The changelog's opening line, the one before any heading, is the lede; the rest is the list. */
   const [first, ...rest] = notes?.groups ?? [];
   const lede = first && first.title === null && first.items.length > 0 ? first.items[0] : null;
   const groups = lede && first ? [{ ...first, items: first.items.slice(1) }, ...rest] : notes?.groups ?? [];
   const listed = groups.filter((g) => g.items.length > 0);
   const art = notes?.image ? ({ "--wn-art": `url("${notes.image}")` } as CSSProperties) : undefined;
+  const footer = (
+    <footer className="wn-footer">
+      <a href={url} target="_blank" rel="noreferrer">See the full changelog<Icon name="external" size={14} className="hi" /></a>
+      <button type="button" className="wn-button" data-action="close" onClick={close}>Continue</button>
+    </footer>
+  );
   return (
     <Sheet title="What's new" onClose={close} width={1000} panelClass="wn">
       <header className="wn-hero" style={art}>
         <div className="wn-release">
           <h1>What’s new in Realm {version}</h1>
           {notes?.tour && (
-            <a className="wn-watch" href={notes.tour} target="_blank" rel="noreferrer"><Icon name="play" size={16} className="wn-play-icon" /><span>Watch the tour</span></a>
+            <a className="wn-watch" href={notes.tour} target="_blank" rel="noreferrer"><Icon name="play" size={16} className="hi wn-play-icon" /><span>Watch the tour</span>{notes.duration && <time>{notes.duration}</time>}</a>
           )}
         </div>
         <img className="wn-mark" src={markUrl} alt="" draggable={false} />
       </header>
-      <section className="wn-body">
-        <p className="wn-meta">Realm {version}{notes?.date && <> · {releaseDate(notes.date)}</>}</p>
-        <p className="wn-lede">{lede ? lede.map((s, k) => <Span key={k} span={s} />) : "What changed since your last update."}</p>
-        <div className="wn-list" ref={list}>
-          {listed.length > 0 ? listed.map((g, i) => (
-            <section key={i} className="wn-group" aria-label={g.title ?? undefined}>
-              {g.title && <h2>{g.title}</h2>}
-              <ul>
-                {g.items.map((item, j) => (
-                  <li key={j}><span>{item.map((s, k) => <Span key={k} span={s} />)}</span></li>
-                ))}
-              </ul>
-            </section>
-          )) : (
-            <p className="wn-none">The notes for this version are in the full changelog.</p>
-          )}
-        </div>
-        <footer className="wn-footer">
-          <a href={url} target="_blank" rel="noreferrer">See the full changelog<Icon name="external" size={14} /></a>
-          <button type="button" className="wn-button" data-action="close" onClick={close}>Continue</button>
-        </footer>
-      </section>
-      <button type="button" className="wn-icon" data-action="close" aria-label="Close" onClick={close}><Icon name="close" size={18} /></button>
+      {stages ? <StageDeck stages={stages} footer={footer} /> : (
+        <section className="wn-body">
+          <p className="wn-meta">Realm {version}{notes?.date && <> · {releaseDate(notes.date)}</>}</p>
+          <p className="wn-lede">{lede ? lede.map((s, k) => <Span key={k} span={s} />) : "What changed since your last update."}</p>
+          <div className="wn-list" ref={list}>
+            {listed.length > 0 ? listed.map((g, i) => (
+              <section key={i} className="wn-group" aria-label={g.title ?? undefined}>
+                {g.title && <h2>{g.title}</h2>}
+                <ul>
+                  {g.items.map((item, j) => (
+                    <li key={j}><span>{item.map((s, k) => <Span key={k} span={s} />)}</span></li>
+                  ))}
+                </ul>
+              </section>
+            )) : (
+              <p className="wn-none">The notes for this version are in the full changelog.</p>
+            )}
+          </div>
+          {footer}
+        </section>
+      )}
+      <button type="button" className="wn-icon" data-action="close" aria-label="Close" onClick={close}><Icon name="close" size={18} className="hi" /></button>
     </Sheet>
   );
 }

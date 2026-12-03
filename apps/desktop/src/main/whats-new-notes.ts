@@ -27,9 +27,11 @@ export type ReleaseNotes = {
   tour?: string;
   /** The release's own header picture, when it ships one. */
   image?: string;
+  /** How long the tour runs, as the "Watch the tour" button prints it ("0:42"). */
+  duration?: string;
 };
 
-const META = /^<!--\s*(tour|image):\s*(\S+)\s*-->$/;
+const META = /^<!--\s*(tour|image|duration):\s*(\S+)\s*-->$/;
 const HEAD = /^##\s+v?(\S+?)(?:\s+[—–-]\s+(\d{4}-\d{2}-\d{2}))?\s*$/;
 
 /** The notes for `version` ("2.1.1" or "v2.1.1"), or null when the changelog has no section for it. */
@@ -49,10 +51,10 @@ export function releaseNotes(markdown: string, version: string): ReleaseNotes | 
     if (block.length > 0) group.items.push(...itemsOf(block));
     block = [];
   };
-  const meta: { tour?: string; image?: string } = {};
+  const meta: { tour?: string; image?: string; duration?: string } = {};
   for (const line of body) {
     const m = META.exec(line.trim());
-    if (m) { meta[m[1] as "tour" | "image"] = m[2]!; continue; }
+    if (m) { meta[m[1] as "tour" | "image" | "duration"] = m[2]!; continue; }
     const h = /^###\s+(.+?)\s*$/.exec(line);
     if (h) {
       flush();
