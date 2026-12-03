@@ -1,5 +1,5 @@
 
-/* ── A space's page: its head and its General tab ──────────────────────────────────────────────
+/* ── A space's page: its head (General and Team are mockup 20, in space-profile-pages.css) ──────────────────────────────────────────────
    The page is about one thing, so its head is that thing: the space's icon in its colour beside its
    name at the title rung, and the section it shows on the line under, in the secondary ink.
 
@@ -20,42 +20,10 @@
 :root[data-squircle] .space-page-icon { border-radius: 0; background: paint(rl-squircle); --sq-fill: var(--space-icon-fill);
   --sq-radius-top: var(--r-md); --sq-radius-bottom: var(--r-md); }
 .space-page-section { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink-2); }
-.space-general { display: flex; flex-direction: column; gap: 24px; }
-.space-general { --space-card: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent);
-  --space-field: color-mix(in srgb, var(--fill-2) var(--prompter-alpha), transparent); }
-.space-general .settings-row { min-height: 64px; padding: 14px 18px; background: var(--space-card); }
-:root[data-squircle] .space-general .settings-row { --sq-fill: var(--space-card); }
-/* A label column of one width, so the four controls start on one edge down the card. */
-.space-row > .settings-row-main { flex: 0 0 112px; }
-.space-general .search-field { --search-h: 36px; flex: 1; font-size: var(--t-body); background: var(--space-field); }
-:root[data-squircle] .space-general .search-field { --sq-fill: var(--space-field); }
-.space-row-control { flex: 1; min-width: 0; display: flex; }
-.space-general .btn { --btn-h: 36px; padding: 0 14px; font-size: var(--t-body);
-  --fill: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
-.space-general .btn:hover:not(:disabled) { --fill: color-mix(in srgb, var(--fill-2) var(--prompter-alpha), transparent); }
-.space-general .btn.danger { --fill: transparent; }
-.space-general .btn.danger:hover:not(:disabled) { --fill: color-mix(in srgb, var(--fill-2) var(--prompter-alpha), transparent); }
-/* IconPicker's trigger is one of the page's buttons here (`buttonClass`); a file over it rings it. */
-.space-general .icon-picker-trigger:not([data-dropping]) { color: var(--ink); }
-:root[data-squircle] .space-general .icon-picker-trigger[data-dropping] { --sq-ring: var(--accent); --sq-ring-w: 1.5px; }
-.space-general .swatches { flex: 1; gap: 10px; }
-.space-general .swatch { width: 28px; height: 28px; }
-/* The selected colour is ringed a step off the swatch, so the ring reads on any hue and the gap is the
-   card itself rather than a fill of ours. */
-.space-general .swatch[data-selected] { border-color: transparent; outline: 2px solid var(--ink); outline-offset: 2px; }
-.space-general .hex { flex: none; width: 116px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); }
-.space-general .hex { letter-spacing: normal; }
-/* The profile's select lies clear over the field's painted shape, its chevron drawn by the field. */
-.space-general .space-select { position: relative; display: flex; align-items: center; padding: 0; }
-/* Its own corner, the field's, so the app's focus ring follows the field rather than a square. */
-.space-select > select { flex: 1; min-width: 0; height: 100%; padding: 0 36px 0 12px; border: none; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
-  background: none; color: inherit; font: inherit; appearance: none; outline: none; }
-.space-select > svg { position: absolute; right: 12px; color: var(--ink-3); pointer-events: none; }
-.space-general .danger-zone { margin: 0; justify-content: flex-start; }
-.space-general .danger-zone > .settings-row-main { flex: 1; }
-/* Narrow, a row's label goes over its control, which keeps the whole width. */
-@container (max-width: 440px) { .space-row > .settings-row-main { flex-basis: 100%; } }
-/* The checkouts on the same page: the same tint for each card. */
+.space-general { display: block; }
+/* Profile's select lies clear over the button the mockup draws, so the button's own words and chevron show. */
+.space-select { position: relative; }
+.space-select > select { position: absolute; inset: 0; width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; opacity: 0; appearance: none; }
 .space-page-pane .env-row { background: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
 .page-lede { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); }
 .page-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }

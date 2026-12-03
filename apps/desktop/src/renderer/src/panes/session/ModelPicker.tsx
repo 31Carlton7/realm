@@ -14,6 +14,7 @@ import {
   formatEffort, groupRows, holdRows, isHarnessDefault, modelAbout, modelIdOn, modelLabel, type EffortControl, type FastMode, type ModelRow,
 } from "./model-catalog";
 import { prefersReducedMotion } from "../../reduced-motion";
+import { attachFx, levelFx } from "./effort-charge";
 import type { AgentProbe } from "../../state/store";
 
 export { formatEffort };
@@ -164,18 +165,21 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
   const bolt = fast ? fastModeShown(fast) : false;
   // The level in force, by name — the session's own, or the model's default where one is named.
   const level = effort && effort.levels.length > 0 ? effortCurrent(effort).choice?.label ?? null : null;
+  const levelId = effort && effort.levels.length > 0 ? effortCurrent(effort).choice?.id ?? null : null;
+  const fx = levelFx(levelId).lv;
   useChipSweep(btn, effort?.value ?? null, fast?.on ?? false);
 
   return (
     <>
       {/* The mark is the HARNESS's, in colour: the one fact the model's own name cannot carry, and the
           only place a session says which CLI is running it. */}
-      <button ref={btn} type="button" className="ghost-chip model-chip" aria-label="Model"
+      <button ref={btn} type="button" className={`ghost-chip model-chip${fx === "xhigh" || fx === "max" || fx === "ultra" ? ` ${fx}` : ""}${bolt ? " fast" : ""}`} aria-label="Model"
         title={chipTitle(fullName, kind, level, bolt)}
         aria-haspopup="dialog" aria-expanded={open}
         onClick={() => setOpen((v) => !v)}>
         {showAgentName && model === null && !ran ? <><OnboardingAgentMark kind={kind} size={14} />{kind === "claude" ? "Claude Code" : AGENT_META[kind].label}</> : <>
-          <ModelChipText kind={kind} label={label} level={level} fast={bolt} mark={lifted && kind === "claude" ? (
+          <ChipFx lv={fx} fast={bolt} />
+          <ModelChipText kind={kind} label={label} level={level} fast={bolt} levelClass={fx === "max" ? "shimmer" : fx === "ultra" ? "rainbow-text" : undefined} mark={lifted && kind === "claude" ? (
             <svg className="chip-brand" data-brand="claude" width={14} height={14} viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"
                 stroke="#d97757" strokeWidth={2.6} strokeLinecap="round" />
@@ -191,19 +195,40 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
 }
 
 /**
+ * What the chip throws off at its level (10-model-picker): a few sparks at Extra high, a breathing neon
+ * glow and twelve sparks at Max, the spectrum rim, glow and burst at Ultra with a sheen passing over it,
+ * and speed streaks behind the chip while fast mode is on. The CSS half hangs off `.xhigh`, `.max`,
+ * `.ultra` and `.fast` on the chip itself.
+ */
+function ChipFx({ lv, fast }: { lv: string; fast: boolean }) {
+  return (
+    <>
+      {lv === "xhigh" && <FxCanvas fx="chipsparks" n={4} />}
+      {lv === "max" && <FxCanvas fx="chipsparks" n={12} />}
+      {lv === "ultra" && <>
+        <span className="rim" aria-hidden="true" /><span className="rglow" aria-hidden="true" />
+        <FxCanvas fx="burst" className="burst" />
+      </>}
+      {fast && <FxCanvas fx="streaks" className="streaks" />}
+      {lv === "ultra" && <span className="clip scan" aria-hidden="true" />}
+    </>
+  );
+}
+
+/**
  * What the model chip says, in its own words: the harness's mark, the model, the level in force and
  * the bolt. Anything else that names how work will run reads the same way — a scheduled task's card
  * and its row in the column — because they are the same four facts about the same session to come.
  */
-export function ModelChipText({ kind, label, level, fast, mark }: { kind: AgentKind; label: string; level: string | null; fast: boolean; mark?: ReactNode }) {
+export function ModelChipText({ kind, label, level, fast, mark, levelClass }: { kind: AgentKind; label: string; level: string | null; fast: boolean; mark?: ReactNode; levelClass?: string }) {
   return (
     <>
       {mark ?? <Icon name={AGENT_META[kind].icon} size={14} colored className="chip-brand" />}
       <span className="chip-label">{label}</span>
-      {level && <span className="chip-effort">{level}</span>}
+      {level && <span className={`chip-effort${levelClass ? ` ${levelClass}` : ""}`}>{level}</span>}
       {/* The bolt Codex's own chip wears for its Fast tier: the speed asked for, on a model nothing
           has said cannot serve it. */}
-      {fast && <Icon name="zap" size={12} className="chip-fast" />}
+      {fast && <Icon name="flash" size={12} className="chip-fast bolt" />}
     </>
   );
 }
@@ -732,7 +757,7 @@ function RunCard({ effort, fast, model }: { effort?: EffortControl; fast?: FastM
           <div className="eff mp-run">
             <div className="eff-head">
               <span className="l">Effort</span>
-              <span className="v mp-run-level" data-unset={cur && !cur.choice ? "" : undefined}>{cur ? cur.choice?.label ?? "Default" : ""}</span>
+              <span className={`v mp-run-level${cur?.choice && levelFx(cur.choice.id).lv === "max" ? " shimmer" : cur?.choice && levelFx(cur.choice.id).lv === "ultra" ? " rainbow-text" : ""}`} data-unset={cur && !cur.choice ? "" : undefined}>{cur ? cur.choice?.label ?? "Default" : ""}</span>
               {cur?.chosen && effort.value !== effort.defaultId && (
                 <button type="button" className="mp-run-reset" aria-label="Reset effort"
                   title={def ? `Back to ${model}’s default, ${def.label}` : "Back to the model’s own default"}
@@ -748,10 +773,10 @@ function RunCard({ effort, fast, model }: { effort?: EffortControl; fast?: FastM
       {fast && (
         <>
           <div className="hr" />
-          <button type="button" className="list-row fastrow mp-fastrow" data-on={fast.on && !unavailable ? "" : undefined} aria-label="Fast mode"
+          <button type="button" className={`list-row fastrow mp-fastrow${fast.on && !unavailable ? " on-fx" : ""}${fast.on && !unavailable && levelFx(effort ? effortCurrent(effort).choice?.id : null).lv === "ultra" ? " rb" : ""}`} data-on={fast.on && !unavailable ? "" : undefined} aria-label="Fast mode"
             aria-pressed={fast.on && !unavailable} aria-disabled={unavailable || undefined} title={fastModeTitle(fast, model)}
             onClick={() => { if (!unavailable) fast.onChange(!fast.on); }}>
-            <span ref={bolt} className="hi mp-bolt"><Icon name="flash" /></span>
+            <span ref={bolt} className={`hi mp-bolt${fast.on && !unavailable ? " bolt" : ""}`}><Icon name="flash" /></span>
             Fast mode
             <span className="info" data-tone={hint && (refused || unavailable) ? "warning" : undefined} title={hint ?? undefined}><Icon name="info" size={14} /></span>
             <span className="end"><span className={`mp-switch-pill${fast.on && !unavailable ? " on" : ""}`} /></span>
@@ -764,60 +789,73 @@ function RunCard({ effort, fast, model }: { effort?: EffortControl; fast?: FastM
   );
 }
 
+/** A canvas the shared loop in effort-charge.ts draws into while it is mounted. */
+function FxCanvas({ fx, className, n }: { fx: string; className?: string; n?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => (ref.current ? attachFx(ref.current) : undefined), []);
+  return <canvas ref={ref} className={className} data-fx={fx} data-n={n} aria-hidden="true" />;
+}
+
 /**
- * The level as a track: a dot for every level the model takes, the knob on the one in force and the
+ * The level as a track: a stop for every level the model takes, the knob on the one in force and the
  * fill up to it. A slider for the keyboard — ←/→ (and ↑/↓) step a level, Home and End go to the ends —
- * and for the pointer a press or a drag lands on the nearest dot. A level the session never chose and
+ * and for the pointer a press or a drag lands on the nearest stop. A level the session never chose and
  * the harness never named has no knob at all: there is nothing to point at.
  *
- * At a heavy level the session chose, the fill carries Realm's light, as the landing page draws it:
- * streams running up the fill into a core at the knob, faint facets of the mark's cube drifting under
- * them, and a light circling the knob — stronger at Max than at XHigh (styles.css). `glint` counts
- * fast mode being switched on, and each count runs one pass of light along the whole track.
+ * One energy level drives every effect (10-model-picker): `data-energy` on the track is the number the
+ * `energy` canvas eases toward, and `lv-*` carries the CSS half. `glint` counts fast mode being
+ * switched on, and each count runs one pass of light along the whole track.
  */
 function EffortTrack({ effort, glint = 0 }: { effort: EffortControl; glint?: number }) {
   const { levels } = effort;
   const cur = effortCurrent(effort);
-  const heavy = cur.chosen && !!cur.choice && HEAVY_EFFORTS.has(cur.choice.id);
+  const { lv, energy } = levelFx(cur.choice?.id);
   const ref = useRef<HTMLDivElement>(null);
   const span = levels.length - 1;
   const set = (i: number) => setLevel(effort, i);
-  // The dot nearest the pointer, along the run between the first and the last.
+  // The stop nearest the pointer, along the run between the first and the last, which starts and ends
+  // half the track's height in from each end.
   const nearest = (clientX: number) => {
     const r = ref.current!.getBoundingClientRect();
     const inset = r.height / 2;
     return Math.round(((clientX - r.left - inset) / Math.max(1, r.width - inset * 2)) * span);
   };
+  // The spectrum layer spans the whole track, so the fill can grow over it without the canvas resizing.
+  useLayoutEffect(() => { ref.current?.style.setProperty("--tw", `${ref.current.offsetWidth}px`); }, []);
   const onKeyDown = (e: KeyboardEvent) => {
     const step = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0;
     if (step !== 0) { e.preventDefault(); stepLevel(effort, step); }
     else if (e.key === "Home") { e.preventDefault(); set(0); }
     else if (e.key === "End") { e.preventDefault(); set(span); }
   };
+  const at = cur.index < 0 ? 0 : cur.index / span;
   return (
-    <div ref={ref} className="mp-track" role="slider" tabIndex={0} aria-label="Effort"
+    <div ref={ref} className={`track mp-track lv-${cur.index < 0 ? "calm" : lv}`} role="slider" tabIndex={0} aria-label="Effort"
       aria-valuemin={0} aria-valuemax={span} aria-valuenow={Math.max(0, cur.index)} aria-valuetext={cur.choice?.label ?? "Default"}
-      data-effort={cur.chosen ? cur.choice?.id : undefined}
-      style={{ "--at": cur.index < 0 ? 0 : cur.index / span } as CSSProperties}
+      data-effort={cur.chosen ? cur.choice?.id : undefined} data-energy={cur.index < 0 ? 0 : energy}
+      style={{ "--at": at } as CSSProperties}
       onKeyDown={onKeyDown}
       onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); set(nearest(e.clientX)); }}
       onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture?.(e.pointerId)) set(nearest(e.clientX)); }}>
+      {cur.index >= 0 && <div className="glow" aria-hidden="true" />}
       {cur.index >= 0 && (
-        <span className="mp-track-fill">
-          {heavy && <>
-            <span className="mp-track-facets" aria-hidden="true" />
-            <span className="mp-track-flow" aria-hidden="true" />
-            <span className="mp-track-core" aria-hidden="true" />
-          </>}
-        </span>
+        <div className="fill mp-track-fill">
+          <div className="l-max"><i className="sa" /><i className="sc" /><i className="sb" /></div>
+          <div className="l-ultra"><FxCanvas fx="spectrum" /></div>
+        </div>
       )}
       {levels.map((l, i) => (
-        <span key={l.id} className="mp-track-dot" data-passed={i <= cur.index || undefined}
-          style={{ "--at": i / span } as CSSProperties} />
+        <span key={l.id} className={`stop mp-track-dot${i <= cur.index ? " in" : ""}`} data-passed={i <= cur.index || undefined}
+          style={{ "--f": i / span } as CSSProperties} />
       ))}
       {/* Keyed by the count, so each switch-on mounts a fresh pass rather than replaying a finished one. */}
       {glint > 0 && <span key={glint} className="mp-track-glint" aria-hidden="true" />}
-      {cur.index >= 0 && <span className="mp-track-knob">{heavy && <span className="mp-track-shine" aria-hidden="true" />}</span>}
+      <FxCanvas key={cur.index < 0 ? "off" : "on"} fx="energy" className="fxc" />
+      {cur.index >= 0 && (
+        <div className="knob mp-track-knob">
+          <i className="k-halo" /><i className="k-rim" /><i className="k-ring" /><i className="k-face" />
+        </div>
+      )}
     </div>
   );
 }

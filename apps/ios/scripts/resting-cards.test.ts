@@ -20,6 +20,8 @@ const FLOATING: Record<string, string> = {
   "Views/SessionView.swift SessionPill": "the link's pill and the way to the newest row",
   "Views/SuggestionPanel.swift SuggestionPanel": "the mention list over the composer",
   "Views/WorkingChangesViews.swift WorkingChangesView": "the commit bar over the list",
+  // Not a card: the knob's lift and the sparks' glow on the effort track.
+  "Views/EffortTrack.swift EffortTrack": "the effort track's knob and sparks",
   // Not a card: the play mark's shadow keeps it legible on any picture.
   "Views/Gallery.swift GalleryTile": "the play mark over a video's picture",
 };
