@@ -2291,6 +2291,11 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     /* The status pill's padding is the same on both sides, so the dot is not nearer an edge than the word. */
     const status = bodiesFor(".sim-toolbar-status").join(" ");
     expect(status).toMatch(/padding: 0 10px;/);
+    // The dot's halo paints outside its box, so the dot is set in by the halo's width to keep the visible edge even.
+    const dot = bodiesFor(".sim-status-dot").join(" ");
+    const halo = dot.match(/outline: (\d+)px solid/)?.[1];
+    expect(halo).toBeDefined();
+    expect(dot).toContain(`margin-left: ${halo}px;`);
 
     /* The device art, which lies OVER the stream. It must never take a press meant for the device,
        and focus traces the ART's own silhouette — a box-shadow there is a rectangle whose corners

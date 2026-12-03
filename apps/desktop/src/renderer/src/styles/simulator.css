@@ -159,7 +159,7 @@
   font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); color: var(--ink-2); white-space: nowrap;
   background: var(--fill-2); border-radius: var(--r-pill); }
 .sim-toolbar-status[data-live] { color: var(--green); background: var(--green-tint); }
-.sim-status-dot { width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--green); outline: 3px solid var(--green-tint); }
+.sim-status-dot { width: 6px; height: 6px; margin-left: 3px; border-radius: var(--r-pill); background: var(--green); outline: 3px solid var(--green-tint); }
 .sim-toolbar-status .spinner { --orbit-size: 10px; }
 .sim-toolbar-status .machine-bar-size { font: inherit; font-weight: var(--t-weight-regular); color: var(--ink-3); }
 .sim-toolbar[data-status="word"] .machine-bar-size,
