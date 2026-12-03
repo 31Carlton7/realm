@@ -26,6 +26,10 @@
   margin-block-end: max(var(--composer-dock-inset), env(safe-area-inset-bottom));
   transition: transform var(--dur-wallpaper) var(--spring-smooth);
 }
+.session-pane[data-agents-beside] .composer-dock[data-layout="lifted"] {
+  --composer-dock-inset: 12px;
+  width: min(var(--prompter-w), 100% - 32px);
+}
 :root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] {
   --composer-surface: var(--prompter-fill);
   --ink-2: var(--ink-2-base);
