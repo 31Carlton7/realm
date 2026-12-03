@@ -692,8 +692,6 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const firstSessionScroll = useRef<HTMLDivElement>(null);
   const running = status === "running" || status === "waiting_permission";
   const kind = session.agentKind;
-  // Quick chat, the viewer and code review keep an opaque prompter (styles.css), so glass is the
-  // session pane's alone.
   // Hidden exactly like the model menu is empty when the agent has no models: an option Realm cannot
   // transmit is worse than no option at all.
   const canSetPermissionMode = AGENT_SUPPORTS_PERMISSION_MODES[kind];

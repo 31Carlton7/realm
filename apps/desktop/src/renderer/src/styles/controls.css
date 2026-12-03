@@ -581,3 +581,7 @@
   border-radius: var(--sq-radius-top) var(--sq-radius-top) 0 0; corner-shape: var(--corner-xl); }
 :root[data-squircle] .session-pane:has(> .hero-backdrop) :is(.composer-goal, .composer-todos, .composer-overstrip):has(+ .composer) {
   clip-path: inset(-24px -24px calc(var(--tuck) - var(--seat-drop)) -24px); }
+:root[data-squircle] .install-card {
+  --sq-fill: var(--fill-1); --sq-ring: var(--line); --sq-ring-w: var(--hairline-w);
+  box-shadow: var(--shadow-float);
+}

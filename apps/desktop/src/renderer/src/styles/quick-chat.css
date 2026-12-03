@@ -38,9 +38,9 @@
 
    Each shape stands on macOS's own frosted material, cut to its outline by main
    (main/panel-material.ts, from the rects quick-chat-panel-frame.ts measures), so the desktop's colour
-   comes through it as it does through ChatGPT's. Over it, Plain lays the card's `--surface` at the
+   comes through it as it does through ChatGPT's. Over it the card lays its `--surface` at the
    panes' reading point, 84% and the light face's 92% (tokens.css): what is behind is a desktop nobody
-   
+   chose. Reduce Transparency takes it solid.
 
    `--panel-inset` is main's QUICK_CHAT_PANEL_INSET, the clear margin that holds the shadow;
    quick-chat-panel-ground.test.ts holds the two together. */

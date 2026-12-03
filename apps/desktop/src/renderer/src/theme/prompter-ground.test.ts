@@ -33,7 +33,7 @@ const prompter = { dark: (v: number) => at(dark, v), light: (v: number) => at(li
 const slider = Array.from({ length: PANE_ALPHA_RANGE.max - PANE_ALPHA_RANGE.min + 1 }, (_, i) => PANE_ALPHA_RANGE.min + i);
 const faces = ["dark", "light"] as const;
 
-it("uses the approved Canvas fill for the lifted prompter with either control style", () => {
+it("uses the approved Canvas fill for the lifted prompter", () => {
   const canvas = "color-mix(in srgb, var(--canvas) 96%, transparent)";
   expect(tokensCss).toContain(`--prompter-fill: ${canvas};`);
   expect(stylesCss).toContain("--composer-blur: blur(24px) saturate(1.4);");
@@ -42,10 +42,6 @@ it("uses the approved Canvas fill for the lifted prompter with either control st
     ':root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] {\n  --composer-surface: var(--prompter-fill);',
   );
   expect(stylesCss).toMatch(/:is\(\.composer:not\(\[data-dropping\]\), \.composer-status\) \{\s*background: var\(--composer-surface\);/);
-  expect(stylesCss).toContain(
-    ':root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer-glass:not(.session-pane:has(> .hero-backdrop) *),\n' +
-    ':root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-glass {\n  display: none;',
-  );
   expect(stylesCss).toContain("--composer-picture-blur: blur(32px) saturate(1.15);");
   expect(stylesCss).toMatch(/\.composer-status \{[^}]*background: var\(--composer-surface\);/);
 });
@@ -214,20 +210,7 @@ describe("the prompter over a picture", () => {
     expect(prompterBlock).toContain(":root[data-clear-over-picture] { --picture-ground: none; --picture-veil: transparent; }");
   });
 
-  it("dims glass by a number of its own in dark, the picture's own until the pane measures one, and the picture's own in light", () => {
-    // THE mutants: dark glass back on `--picture-tone` (navy over a dark picture), the fallback lost
-    // (no dim before the first measure), the tones left on the root alone (a pane's measured dim
-    // never reaching them), or light glass taking the dark number.
-    const glassBlock = tokensCss.slice(tokensCss.indexOf("/* Glass (Settings"));
-    expect(token("--glass-dim", glassBlock)).toBe("var(--picture-dim)");
-    const tones = /:root, \.session-pane, \[data-over-picture\] \{([^}]*)\}/.exec(glassBlock)![1]!;
-    expect(token("--glass-picture-tone", tones)).toBe("brightness(calc(1 - var(--glass-dim)))");
-    expect(token("--glass-tone", tones)).toBe("saturate(var(--glass-saturate)) var(--glass-picture-tone)");
-    expect(token("--glass-frost", tones)).toBe("blur(var(--glass-blur)) var(--glass-tone)");
-    expect(glassBlock).toContain(':root[data-mode="light"], :root[data-mode="light"] :is(.session-pane, [data-over-picture]) { --glass-picture-tone: var(--picture-tone); }');
-    // Clear still drops the dim from the glass, on the pane and the picker as well as the root.
-    expect(glassBlock).toMatch(/:root\[data-clear-over-picture\], :root\[data-clear-over-picture\] :is\(\.session-pane, \[data-over-picture\]\) \{\s*--glass-tone: saturate\(var\(--glass-saturate\)\); --glass-frost: var\(--glass-tone\); \}/);
-    // Plain over a picture keeps the picture's own ground.
+  it("keeps the picture's own ground under the prompter's tabs", () => {
     expect(rules.find((r) => r.sel === `${scope} :is(.composer-goal, .composer-todos, .composer-overstrip)`)!.body).toBe("backdrop-filter: var(--picture-ground);");
   });
 
