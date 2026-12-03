@@ -5382,10 +5382,10 @@ describe("the radius ladder", () => {
       expect(own, sel).toContain("height: var(--btn-h)");
       expect(own, sel).toContain("--sq-fill var(--dur-hover)");
     }
-    expect(bodiesFor(".documents-tab").join(" ")).toContain("--btn-h: 30px");
+    expect(bodiesFor(".documents-tab").join(" ")).toContain("--btn-h: var(--h-sm)");
     for (const sel of [".documents-tab:hover", ".documents-tab[data-active]"]) {
       const body = bodiesFor(sel).join(" ");
-      expect(body, sel).toMatch(/--fill: var\(--fill-[23]\)/);
+      expect(body, sel).toMatch(/--fill: var\(--(?:fill-[23]|tab-on)\)/);
       expect(body, sel).not.toMatch(/background/);
     }
     expect(bodiesFor(":root[data-squircle] :is(.btn, .ghost-chip, .palette-opt):focus-visible").join(" "))

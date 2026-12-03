@@ -418,7 +418,7 @@ export function DocumentsPane({ item }: PaneProps) {
           nothing open there is no strip at all: the home's own head carries search and New, and a
           row of one tab would only say "Files" over the page that already is. */}
       <div className="documents-topbar">
-        {tabs.length > 0 && (
+        {(
           <TabStrip
             tabs={tabs} active={showingHome ? null : active} buffers={buffers} home={showingHome}
             onHome={() => { setRenaming(false); setHome(true); }}
@@ -521,9 +521,11 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, menu
   useDissolve(strip, "x");
   return (
     <div className="documents-tabs" ref={strip} role="tablist" aria-label="Open documents">
+      {/* The Library: a tab with its name while it is the page in front, the book alone once a file is. */}
       <div className="documents-tab documents-home-tab" role="tab" aria-selected={home} data-active={home || undefined}>
         <button className="documents-tab-label" onClick={onHome} aria-label="Files" title="This session's files, the Library and search (⌘P)">
-          <Icon name="home" size={12} />
+          <Icon name="libraryBook" size={14} />
+          {home && <span>Library</span>}
         </button>
       </div>
       {tabs.map((path) => {
@@ -532,7 +534,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, menu
           <div key={path} className="documents-tab" role="tab" aria-selected={path === active}
             data-active={path === active || undefined}>
             <button className="documents-tab-label" onClick={() => onSelect(path)} title={path}>
-              <Icon name={iconFor(path)} size={12} />
+              <Icon name={iconFor(path)} size={14} />
               {/* A code file is told apart by its extension — greet.ts and greet.tsx are two files, and
                   the extension is what chose the editor — so its tab keeps it. A document's is its name. */}
               <span>{documentKindFor(path) === "code" ? baseName(path) : documentStem(path)}</span>

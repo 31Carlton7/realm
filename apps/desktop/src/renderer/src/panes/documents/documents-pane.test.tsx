@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { CARET_DEFAULT, platformCapabilities, type Item } from "@realm/contracts";
 
 /** The pane subscribes to `documents.fileChanged` through the rpc singleton, which needs a real
@@ -183,8 +183,8 @@ describe("DocumentsPane", () => {
     expect(screen.getAllByRole("button", { name: "Add files" }).length).toBeGreaterThan(0);
     // The mockup's empty library has nothing to search, and says so rather than drawing a field.
     expect(screen.queryByRole("searchbox", { name: "Search files" })).toBeNull();
-    // No strip: there is nothing open for it to hold.
-    expect(screen.queryByRole("tablist")).toBeNull();
+    // The strip holds only the Library: there is no file open for it to hold.
+    expect(within(screen.getByRole("tablist", { name: "Open documents" })).getAllByRole("tab")).toHaveLength(1);
   });
 });
 
