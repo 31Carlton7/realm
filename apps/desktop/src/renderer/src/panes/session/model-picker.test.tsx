@@ -43,7 +43,7 @@ const option = (name: string | RegExp) => screen.getByRole("option", { name });
 const active = () => document.querySelector(".mp-row[data-active]");
 
 describe("the current choice", () => {
-  it("opens on it: ticked, highlighted, and described in the strip under the list", () => {
+  it("opens on it: ticked, highlighted, and described in its tooltip", () => {
     mount();
     const opus = option("Claude Opus 5");
     expect(opus).toHaveAttribute("aria-selected", "true");
@@ -51,7 +51,9 @@ describe("the current choice", () => {
     expect(opus.querySelector(".mp-check")).not.toBeNull();
     // The vendor's word is the heading's and the mark's; the row says the model.
     expect(opus.querySelector(".mp-row-name")).toHaveTextContent(/^Opus 5$/);
-    expect(document.querySelector(".mp-about-note")).toHaveTextContent(MODEL_NOTES.get(canonicalModelKey("Claude Opus 5"))!);
+    expect(opus.getAttribute("title")).toContain(MODEL_NOTES.get(canonicalModelKey("Claude Opus 5"))!);
+    // The strip stays only where a pick needs a setup step.
+    expect(document.querySelector(".mp-about")).toBeNull();
   });
 
   it("ticks exactly one row", () => {
@@ -93,7 +95,6 @@ describe("no current choice", () => {
     const first = screen.getAllByRole("option")[0]!;
     expect(active()).toBe(first);
     expect(search()).toHaveAttribute("aria-activedescendant", first.id);
-    expect(document.querySelector(".mp-about-name")).toHaveTextContent(first.querySelector(".mp-row-name")!.textContent!);
     expect(picked).toEqual([]);
   });
 
@@ -428,7 +429,6 @@ describe("a session that has run and can hand over", () => {
     fireEvent.click(option(/^GPT-5\.5/));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("group", { name: "Switch to Cursor" })).toBeNull();
-    expect(document.querySelector(".mp-about")).not.toBeNull();
     fireEvent.keyDown(search(), { key: "Enter" });
     expect(screen.getByRole("group", { name: "Switch to Cursor" })).toBeInTheDocument();
     await act(async () => { fireEvent.keyDown(search(), { key: "Enter" }); });
@@ -477,9 +477,9 @@ describe("the account the agent runs on", () => {
     const { c } = control({ current: "work" });
     mount({ account: c });
     const head = within(accountRow()).getByRole("button", { expanded: false });
-    expect(head).toHaveTextContent("Workwork@example.com");
-    expect(accountRow()).toHaveTextContent(/^AccountWorkwork@example\.com$/);
-    expect(accountRow().querySelector(".mp-account-well")).toHaveTextContent(/^AccountWorkwork@example\.com$/);
+    expect(head).toHaveTextContent("AccountWork");
+    expect(accountRow()).toHaveTextContent(/^AccountWork$/);
+    expect(accountRow().querySelector(".mp-account-well")).toHaveTextContent(/^AccountWork$/);
     expect(screen.queryByRole("listbox", { name: "Accounts" })).toBeNull();
   });
 
@@ -591,22 +591,23 @@ describe("the account the agent runs on", () => {
   });
 });
 
-describe("the strip under the list", () => {
-  it("names the context and API price, with who bills for the harness a hover away", () => {
+describe("the tooltip on a row", () => {
+  it("names the context and API price, with who bills for the harness", () => {
     const key = canonicalModelKey("Claude Opus 5");
     mount({ info: { [key]: { key, label: "Claude Opus 5", vendor: "Anthropic", priceIn: 5, priceOut: 25, context: 200_000, efforts: [], blurb: null } } });
-    const specs = document.querySelector(".mp-about-specs")!;
-    expect(specs).toHaveTextContent("200K context · $5 in · $25 out per Mtok");
-    expect(specs.getAttribute("title")).toMatch(/Claude subscription/);
+    const opus = option("Claude Opus 5");
+    expect(opus.getAttribute("title")).toContain("200K context · $5 in · $25 out per Mtok");
+    expect(opus.getAttribute("title")).toMatch(/Claude subscription/);
+    // The context is also the row's own word, at its end.
+    expect(opus.querySelector(".meta")).toHaveTextContent("200K");
   });
 
-  it("sets a harness's commands as code, and keeps the tooltip plain", () => {
+  it("is plain text: a harness's commands are not marked up in it", () => {
     const rows = modelRows({ kind: "acp:openhands", model: null, canSwitchAgent: true, agentProbe: [] });
     mount({ rows, kind: "acp:openhands", model: null });
-    const note = document.querySelector(".mp-about-note")!;
-    expect([...note.querySelectorAll("code")].map((c) => c.textContent)).toEqual(["openhands", "/settings"]);
-    expect(note.textContent).not.toContain("`");
-    expect(note.getAttribute("title")).not.toContain("`");
+    const row = screen.getAllByRole("option")[0]!;
+    expect(row.getAttribute("title")).toContain("openhands");
+    expect(row.getAttribute("title")).not.toContain("`");
   });
 });
 
@@ -628,10 +629,9 @@ describe("a harness's setup command", () => {
     expect(writeText).toHaveBeenCalledWith(command);
   });
 
-  it("leaves a harness with no setup command its specs line", () => {
+  it("draws no strip for a harness with no setup command", () => {
     mount();
-    expect(document.querySelector(".mp-about .install-cmd")).toBeNull();
-    expect(document.querySelector(".mp-about-specs")).not.toBeNull();
+    expect(document.querySelector(".mp-about")).toBeNull();
   });
 });
 
@@ -688,7 +688,7 @@ describe("how it runs", () => {
       onToggleFavorite={() => {}} onPick={() => {}} fast={fastMode({ on })} />;
     const { rerender } = render(ui(false));
     fireEvent.click(screen.getByRole("button", { name: "Model" }));
-    const bolt = screen.getByRole("button", { name: "Fast mode" });
+    const bolt = document.querySelector(".mp-bolt")!;
     expect(bolt).not.toHaveAttribute("data-charge");
     expect(document.querySelector(".mp-track-glint")).toBeNull();
     rerender(ui(true));
@@ -710,7 +710,6 @@ describe("how it runs", () => {
   it("names the level in force over the model it is for, and puts a dot for every level on the track", () => {
     mount({ effort: control(null).effort });
     expect(document.querySelector(".mp-run-level")).toHaveTextContent(/^Medium$/); // the model's default, by name
-    expect(document.querySelector(".mp-run-model")).toHaveTextContent("Opus 5");
     expect(track()).toHaveAttribute("aria-valuenow", "1");
     expect(track()).toHaveAttribute("aria-valuetext", "Medium");
     expect(track().querySelectorAll(".mp-track-dot")).toHaveLength(3);
@@ -781,7 +780,8 @@ describe("how it runs", () => {
   it("draws no track where the harness takes no level", () => {
     mount({ fast: fastMode() });
     expect(screen.queryByRole("slider", { name: "Effort" })).toBeNull();
-    expect(document.querySelector(".mp-run-level")).toHaveTextContent("Fast mode");
+    expect(document.querySelector(".mp-run-level")).toBeNull();
+    expect(screen.getByRole("button", { name: "Fast mode" })).toBeInTheDocument();
   });
 
   it("draws no foot at all where the harness takes neither", () => {

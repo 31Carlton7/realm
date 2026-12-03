@@ -24,6 +24,7 @@ async function mount(api = fakeApi()) {
 const nameField = () => screen.getByRole("textbox", { name: "Space name" });
 const create = () => screen.getByRole("button", { name: "Create" });
 const tile = () => screen.getByRole("button", { name: "Change icon" });
+const more = () => fireEvent.click(screen.getByRole("button", { name: "More options" }));
 /** A glyph by its strokes — the attribute order of two renders of one icon is not the icon. */
 const drawn = (el: Element) => [...el.querySelectorAll("path")].map((p) => p.getAttribute("d"));
 
@@ -58,7 +59,9 @@ describe("NewSpaceSheet", () => {
     const { container } = render(<StoreContext.Provider value={store}><SpaceIcon icon="rocket" size={20} /></StoreContext.Provider>);
     await waitFor(() => expect(drawn(tile())).toEqual(drawn(container)));
     expect(drawn(tile())).not.toEqual(folderGlyph);
-    fireEvent.click(screen.getByRole("radio", { name: "Color #ff6b8b" }));
+    // The colours live in the same popover as the icons, not in the sheet.
+    fireEvent.click(tile());
+    fireEvent.click(await screen.findByRole("radio", { name: "Color #ff6b8b" }));
     expect(screen.getByRole("radio", { name: "Color #ff6b8b" })).toHaveAttribute("aria-checked", "true");
     expect(tile().style.color).not.toBe(before);
     expect(tile().style.color).not.toBe("");
@@ -71,7 +74,9 @@ describe("NewSpaceSheet", () => {
   it("starts on the next colour along, and the arrows move it — one stop for Tab", async () => {
     // Two spaces exist, so the third colour of the palette; the group is a radio group, not ten stops.
     await mount();
-    const radios = within(screen.getByRole("radiogroup", { name: "Color" })).getAllByRole("radio");
+    expect(screen.queryByRole("radiogroup", { name: "Color" })).toBeNull();
+    fireEvent.click(tile());
+    const radios = within(await screen.findByRole("radiogroup", { name: "Color" })).getAllByRole("radio");
     const checked = radios.filter((r) => r.getAttribute("aria-checked") === "true");
     expect(checked.map((r) => r.getAttribute("aria-label"))).toEqual(["Color #ffb454"]);
     expect(radios.filter((r) => r.tabIndex === 0)).toEqual(checked);
@@ -92,7 +97,7 @@ describe("NewSpaceSheet", () => {
     fireEvent.change(nameField(), { target: { value: "Cider App 2" } });
     expect(await screen.findByText("/home/work/cider-app-2")).toBeInTheDocument();
     expect(api.calls).toContain("spaceFolderFor:p1:Cider App 2");
-    fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose…" }));
     await waitFor(() => expect(screen.getByText("/tmp/picked-repo")).toBeInTheDocument());
     expect(screen.queryByText(/Without one, sessions run in/)).toBeNull();
   });
@@ -100,7 +105,7 @@ describe("NewSpaceSheet", () => {
   it("a chosen folder names the space when nothing is typed, becomes its first project, and is where its session works", async () => {
     const { store, api } = await mount();
     expect(create()).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose…" }));
     await waitFor(() => expect(screen.getByText("/tmp/picked-repo")).toBeInTheDocument());
     expect(nameField()).toHaveAttribute("placeholder", "picked-repo");
     expect(create()).toBeEnabled();
@@ -115,12 +120,12 @@ describe("NewSpaceSheet", () => {
 
   it("takes a folder dropped from the Finder, and lets it go again", async () => {
     const { store, api } = await mount();
-    const zone = screen.getByRole("button", { name: "Choose folder…" }).parentElement!;
+    const zone = screen.getByRole("button", { name: "Choose…" }).parentElement!;
     const dir = Object.assign(new File([], "versed", { type: "" }), { path: "/Users/me/code/versed" });
     fireEvent.drop(zone, { dataTransfer: { types: ["Files"], files: [dir], dropEffect: "none" } });
-    expect(screen.getByText("/Users/me/code/versed")).toBeInTheDocument();
+    expect(screen.getByText("~/code/versed")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Remove folder" }));
-    expect(screen.queryByText("/Users/me/code/versed")).toBeNull();
+    expect(screen.queryByText("~/code/versed")).toBeNull();
     fireEvent.change(nameField(), { target: { value: "No folder" } });
     fireEvent.click(create());
     await waitFor(() => expect(store.getState().spaces.some((x) => x.name === "No folder")).toBe(true));
@@ -130,6 +135,7 @@ describe("NewSpaceSheet", () => {
   it("makes the space in the profile picked, and the window follows it there", async () => {
     const { store } = await mount();
     fireEvent.change(nameField(), { target: { value: "Homework 2" } });
+    more();
     fireEvent.change(screen.getByRole("combobox", { name: "Profile" }), { target: { value: "p2" } });
     fireEvent.click(create());
     await waitFor(() => expect(store.getState().spaces.some((s) => s.name === "Homework 2")).toBe(true));
@@ -140,6 +146,7 @@ describe("NewSpaceSheet", () => {
   it("'New profile…' is the profile list's last row: it opens a field in place that makes the profile and picks it", async () => {
     const { store, api } = await mount();
     expect(screen.queryByRole("textbox", { name: "New profile name" })).toBeNull();
+    more();
     const select = screen.getByRole("combobox", { name: "Profile" }) as HTMLSelectElement;
     expect([...select.options].map((o) => o.textContent)).toEqual(["Work", "School", "New profile…"]);
     fireEvent.change(select, { target: { value: "new-profile" } });
@@ -181,6 +188,7 @@ describe("NewSpaceSheet", () => {
     fireEvent.click(tile());
     fireEvent.click(screen.getByRole("tab", { name: "Generated" }));
     fireEvent.click(await screen.findByRole("radio", { name: "a circle" }));
+    more();
     fireEvent.change(screen.getByRole("combobox", { name: "Profile" }), { target: { value: "p2" } });
     fireEvent.change(nameField(), { target: { value: "Elsewhere" } });
     fireEvent.click(create());
@@ -191,7 +199,8 @@ describe("NewSpaceSheet", () => {
   it("memory is one line until asked for; Write… opens the field with the keyboard, and what is typed is the space's memory", async () => {
     const { store, api } = await mount();
     expect(screen.queryByRole("textbox", { name: "Memory" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Write…" }));
+    more();
+    fireEvent.click(screen.getByRole("button", { name: "Write memory…" }));
     const field = screen.getByRole("textbox", { name: "Memory" });
     expect(document.activeElement).toBe(field);
     fireEvent.change(field, { target: { value: "Use pnpm." } });
@@ -203,11 +212,14 @@ describe("NewSpaceSheet", () => {
     await waitFor(() => expect(api.calls).toContain(`setMemory:${made.id}:${"Use pnpm.".length}`));
   });
 
-  it("says beside Create what it does: the space opens on a new session, on the agent last used", async () => {
-    const { store } = await mount();
-    expect(screen.getByText("Opens on a new Claude session.")).toBeInTheDocument();
-    act(() => store.setState({ lastAgentKind: "codex" }));
-    expect(screen.getByText("Opens on a new Codex session.")).toBeInTheDocument();
+  it("keeps the profile and memory folded under More options, and cuts the line beside Create", async () => {
+    await mount();
+    expect(screen.getByRole("button", { name: "More options" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("combobox", { name: "Profile" })).toBeNull();
+    expect(screen.queryByText(/Opens on a new/)).toBeNull();
+    more();
+    expect(screen.getByRole("combobox", { name: "Profile" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Every session in this space reads it before it starts." })).toBeInTheDocument();
   });
 
   /** `createSpace` held in flight until the test lets it go — the window in which the sheet waits. */
@@ -225,12 +237,13 @@ describe("NewSpaceSheet", () => {
     const { store, api } = await mount();
     const release = holdCreate(api);
     fireEvent.change(nameField(), { target: { value: "Slow" } });
+    more();
     fireEvent.submit(nameField().closest("form")!);
     const busy = screen.getByRole("button", { name: "Creating…" });
     expect(busy).toBeDisabled();
     expect(busy).toHaveAttribute("aria-busy", "true");
-    for (const field of [nameField(), tile(), screen.getByRole("combobox", { name: "Profile" }), screen.getByRole("button", { name: "Choose folder…" }),
-      screen.getByRole("radio", { name: "Color #ff6b8b" })]) expect(field).toBeDisabled();
+    for (const field of [nameField(), tile(), screen.getByRole("combobox", { name: "Profile" }), screen.getByRole("button", { name: "Choose…" }),
+      screen.getByRole("button", { name: "More options" })]) expect(field).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
     expect(store.getState().sheet?.kind).toBe("new-space");
     release();
@@ -246,10 +259,12 @@ describe("NewSpaceSheet", () => {
     const realSession = api.createSession;
     api.createSession = async () => { throw new Error("claude is not registered"); };
     fireEvent.change(nameField(), { target: { value: "Fragile" } });
-    fireEvent.click(screen.getByRole("radio", { name: "Color #ff6b8b" }));
-    fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
+    fireEvent.click(tile());
+    fireEvent.click(await screen.findByRole("radio", { name: "Color #ff6b8b" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose…" }));
     await waitFor(() => expect(screen.getByText("/tmp/picked-repo")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "Write…" }));
+    more();
+    fireEvent.click(screen.getByRole("button", { name: "Write memory…" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Memory" }), { target: { value: "Use pnpm." } });
     // A click on a button focuses it in Chromium; jsdom's click does not.
     create().focus();
@@ -261,7 +276,8 @@ describe("NewSpaceSheet", () => {
     expect(store.getState().sheet?.kind).toBe("new-space");
     expect(nameField()).toHaveValue("Fragile");
     expect(nameField()).toBeEnabled();
-    expect(screen.getByRole("radio", { name: "Color #ff6b8b" })).toHaveAttribute("aria-checked", "true");
+    // The picker (and the colour in it) is as it was left.
+    expect(await screen.findByRole("radio", { name: "Color #ff6b8b" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText("/tmp/picked-repo")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Memory" })).toHaveValue("Use pnpm.");
     // The keyboard comes back to where it was when Create was pressed.
@@ -311,9 +327,10 @@ describe("NewSpaceSheet", () => {
       (api as Record<string, unknown>)[step] = async (...args: unknown[]) => { reached = true; await gate; return real(...args); };
       const layout = store.getState().layout;
       fireEvent.change(nameField(), { target: { value: "Abandoned" } });
-      fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
+      fireEvent.click(screen.getByRole("button", { name: "Choose…" }));
       await waitFor(() => expect(screen.getByText("/tmp/picked-repo")).toBeInTheDocument());
-      fireEvent.click(screen.getByRole("button", { name: "Write…" }));
+      more();
+      fireEvent.click(screen.getByRole("button", { name: "Write memory…" }));
       fireEvent.change(screen.getByRole("textbox", { name: "Memory" }), { target: { value: "Use pnpm." } });
       fireEvent.submit(nameField().closest("form")!);
       await waitFor(() => expect(reached).toBe(true));

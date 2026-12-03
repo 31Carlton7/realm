@@ -69,10 +69,12 @@ const openPicker = async () => {
 };
 /** The bolt at the head of the picker's foot — fast mode's one control now, as Codex draws it. */
 const bolt = () => screen.queryByRole("button", { name: "Fast mode" });
-/** The line under the track. It is always there beside a bolt, held open so nothing moves when it fills
- *  (ModelPicker), so "no note" is an empty line rather than a missing one. */
-const fastNote = () => document.querySelector(".mp-fast-note");
-const noNote = () => expect(fastNote()?.textContent ?? "").toBe("");
+/** The fast-mode row's note. Information rides the info mark's hover, so nothing arrives under the pointer
+ *  that just pressed the row; a refusal is also said in a line under it. */
+const fastNote = () => document.querySelector(".mp-fast-note") ?? document.querySelector(".mp-fastrow .info");
+/** What the note says: a warning's line under the row, or the info mark's hover where it is only information. */
+const noteText = () => fastNote()?.textContent || fastNote()?.getAttribute("title") || "";
+const noNote = () => expect(noteText()).toBe("");
 
 describe("the prompter's fast-mode bolt", () => {
   it("is there on a brand-new session before anything has answered, and says the first turn settles it", async () => {
@@ -90,7 +92,7 @@ describe("the prompter's fast-mode bolt", () => {
     await waitFor(() => expect(api.calls.some((c) => c.startsWith("setSessionOptions:"))).toBe(true));
     await waitFor(() => expect(store.getState().sessions.se1?.fastMode).toBe(true));
     expect(bolt()).toHaveAttribute("aria-pressed", "true");
-    expect(fastNote()).toHaveTextContent("Fast mode is asked for — the first turn checks it.");
+    expect(noteText()).toContain("Fast mode is asked for — the first turn checks it.");
     // The same line, filled — not one that arrived and moved the bolt up under the pointer.
     expect(fastNote()).toBe(line);
     // The line is the point, so pressing the bolt does not close the surface that says it.
@@ -122,7 +124,7 @@ describe("the prompter's fast-mode bolt", () => {
     await openPicker();
     expect(bolt()).toHaveAttribute("aria-pressed", "true");
     // Asked for, confirmed, nothing reported yet: the honest note, not the first-turn one.
-    expect(fastNote()).toHaveTextContent(/next turn/);
+    expect(noteText()).toMatch(/next turn/);
   });
 
   it("says what the harness DID, not what the bolt says", async () => {
@@ -132,7 +134,7 @@ describe("the prompter's fast-mode bolt", () => {
       ev(sessionEvent("usage", { costUsd: 0, inputTokens: 1, outputTokens: 1, numTurns: 1, fastMode: "off", fastModeReason: "free" })),
     ], { fastMode: true, model: "claude-opus-5" });
     await openPicker();
-    expect(fastNote()).toHaveTextContent(/plan does not include it/);
+    expect(noteText()).toMatch(/plan does not include it/);
     expect(bolt()).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -142,7 +144,7 @@ describe("the prompter's fast-mode bolt", () => {
       ev(sessionEvent("usage", { costUsd: 0, inputTokens: 1, outputTokens: 1, numTurns: 1, fastMode: "off", fastModeReason: "sdk_opt_in_required", fastModeRequested: false })),
     ], { fastMode: true, model: "claude-opus-5" });
     await openPicker();
-    expect(fastNote()).toHaveTextContent(/next turn/);
+    expect(noteText()).toMatch(/next turn/);
     expect(fastNote()).not.toHaveAttribute("data-tone");
   });
 
@@ -152,7 +154,7 @@ describe("the prompter's fast-mode bolt", () => {
       ev(sessionEvent("usage", { costUsd: 0, inputTokens: 1, outputTokens: 1, numTurns: 1, fastMode: "off", fastModeReason: "free", fastModeRequested: true })),
     ], { fastMode: true, model: "claude-opus-5" });
     await openPicker();
-    expect(fastNote()).toHaveTextContent(/plan does not include/);
+    expect(noteText()).toMatch(/plan does not include/);
     expect(fastNote()).toHaveAttribute("data-tone", "warning");
   });
 
