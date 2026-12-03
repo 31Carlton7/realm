@@ -1,5 +1,39 @@
 # Changelog
 
+## v2.27.0 - 2026-12-03
+
+Realm 3.0 starts here: a new window, a new prompter, a new transcript and a new first run, all drawn from the mockups.
+
+### New
+
+- **The Realm 3.0 window.** The shell, sidebar, colours, type and icons now follow the 3.0 design, and light mode finally looks light. ([#827](https://github.com/31Carlton7/realm/pull/827), [#825](https://github.com/31Carlton7/realm/pull/825), [#822](https://github.com/31Carlton7/realm/pull/822), [#833](https://github.com/31Carlton7/realm/pull/833), [#844](https://github.com/31Carlton7/realm/pull/844))
+- **A new prompter and transcript.** The box you type in and the conversation above it were redrawn to match the mockups, and a prompt you send now lands at the top of the transcript. ([#826](https://github.com/31Carlton7/realm/pull/826), [#834](https://github.com/31Carlton7/realm/pull/834), [#838](https://github.com/31Carlton7/realm/pull/838), [#837](https://github.com/31Carlton7/realm/pull/837), [#815](https://github.com/31Carlton7/realm/pull/815))
+- **Keep chatting while sub-agents work.** You can send more messages to a session while its sub-agents are still running, and the sub-agent tray and viewer were redone. ([#807](https://github.com/31Carlton7/realm/pull/807), [#809](https://github.com/31Carlton7/realm/pull/809), [#808](https://github.com/31Carlton7/realm/pull/808), [#836](https://github.com/31Carlton7/realm/pull/836), [#841](https://github.com/31Carlton7/realm/pull/841), [#843](https://github.com/31Carlton7/realm/pull/843))
+- **A new first run.** Onboarding is replaced, and it can import your past sessions. ([#823](https://github.com/31Carlton7/realm/pull/823), [#835](https://github.com/31Carlton7/realm/pull/835), [#813](https://github.com/31Carlton7/realm/pull/813))
+- **Filters and stars in the Library.** Star the things you want to find again and filter the list down. ([#830](https://github.com/31Carlton7/realm/pull/830))
+- **The meeting assistant at the notch.** It drops in from the top of the screen like Cluely's, and while it is open the keys you type go to it, not to the app behind. ([#842](https://github.com/31Carlton7/realm/pull/842), [#845](https://github.com/31Carlton7/realm/pull/845), [#831](https://github.com/31Carlton7/realm/pull/831))
+- **Quick chat laid out like a companion bar.** ([#649](https://github.com/31Carlton7/realm/pull/649))
+- **Orbit instead of the spinner.** Loading now shows the Orbit mark. ([#814](https://github.com/31Carlton7/realm/pull/814))
+- **Files each turn changed.** Realm records which files a turn made or changed. ([#817](https://github.com/31Carlton7/realm/pull/817))
+- **Claude Ultra.** Max with ultracode is offered only while the session's model can run it. ([#800](https://github.com/31Carlton7/realm/pull/800))
+- **Scoped design edits in browser panes.** ([#828](https://github.com/31Carlton7/realm/pull/828))
+
+### Improved
+
+- The Glass controls look is gone. Plain is the only look for now. ([#840](https://github.com/31Carlton7/realm/pull/840))
+- A session that needs you is listed once, not again under Sessions. ([#846](https://github.com/31Carlton7/realm/pull/846))
+- Corners sit on one radius ladder, and elevation, focus rings and motion come from shared tokens. ([#804](https://github.com/31Carlton7/realm/pull/804), [#805](https://github.com/31Carlton7/realm/pull/805), [#803](https://github.com/31Carlton7/realm/pull/803), [#810](https://github.com/31Carlton7/realm/pull/810))
+- The sub-agent result summary has room under its title. ([#839](https://github.com/31Carlton7/realm/pull/839))
+- When a server's OAuth registration turns Realm away, Realm now says so plainly. ([#794](https://github.com/31Carlton7/realm/pull/794))
+- Realm Mobile moves onto the 3.0 tokens, adds For you and Work, pairing in Settings, and shows failures in red. ([#824](https://github.com/31Carlton7/realm/pull/824), [#820](https://github.com/31Carlton7/realm/pull/820), [#806](https://github.com/31Carlton7/realm/pull/806), [#801](https://github.com/31Carlton7/realm/pull/801))
+
+### Fixed
+
+- Stopping a teammate before its first turn started now works. ([#829](https://github.com/31Carlton7/realm/pull/829))
+- A teammate added while the lead's live runs are being read keeps working. ([#819](https://github.com/31Carlton7/realm/pull/819))
+- A run keeps the label it started with. ([#816](https://github.com/31Carlton7/realm/pull/816))
+- The viewer asks the session that opened it, not the one that made the file. ([#798](https://github.com/31Carlton7/realm/pull/798))
+
 ## v2.26.0 - 2026-12-01
 
 Codex models that offer it now have an Ultra effort above Max in the model picker.
