@@ -93,7 +93,6 @@ const FIND_STORE = `(() => {
 
 const scriptFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "realm-notify-done-script-")), "script.json");
 fs.writeFileSync(scriptFile, JSON.stringify(SCRIPT));
-// Served over http, as the other live checks serve the renderer.
 const httpPort = await freePort();
 const web = spawn("python3", ["-m", "http.server", String(httpPort), "--bind", "127.0.0.1"], { cwd: path.join(desktopRoot, "out/renderer"), stdio: "ignore" });
 process.on("exit", () => { web.kill(); fs.rmSync(path.dirname(scriptFile), { recursive: true, force: true }); });

@@ -6,8 +6,8 @@
  *
  * Boots the built app quietly on a scratch home with the scripted agent, with Settings ▸ Appearance
  * open. The page is marked first, so a reload would show. A theme row passes on the root's `data-mode`
- * changing to the value set. Every row also needs the mark still there. Rows go to results.json in LIVE_OUT_DIR and LIVE_OUT,
- * with light.png and dark.png beside them.
+ * changing to the value set. Every row also needs the mark still there. Rows go to results.json in
+ * LIVE_OUT_DIR and LIVE_OUT, with light.png and dark.png beside them.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -51,7 +51,6 @@ function rpc(port, token) {
 }
 
 const MARK = `settings-set-${Date.now()}`;
-// Served over http, as the other live checks serve the renderer.
 const httpPort = await freePort();
 const web = spawn("python3", ["-m", "http.server", String(httpPort), "--bind", "127.0.0.1"], { cwd: path.join(desktopRoot, "out/renderer"), stdio: "ignore" });
 process.on("exit", () => web.kill());

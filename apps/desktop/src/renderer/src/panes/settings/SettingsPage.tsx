@@ -556,7 +556,6 @@ const MOTION_CHOICES: { pref: ReducedMotionPref; label: string }[] = [
   { pref: "system", label: "System" }, { pref: "on", label: "On" }, { pref: "off", label: "Off" },
 ];
 
-
 const TERMINAL_DOCK_CHOICES: { edge: TerminalDockEdge; label: string }[] = [
   { edge: "right", label: "Right" }, { edge: "bottom", label: "Bottom" },
 ];
