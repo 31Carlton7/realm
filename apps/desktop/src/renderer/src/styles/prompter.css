@@ -371,6 +371,13 @@
 .attachment-chip-glyph { flex: none; display: grid; place-items: center; color: var(--ink-3); }
 .attachment-chip-glyph[data-kind="code"] { color: var(--accent-ink); }
 .attachment-chip-glyph[data-kind="pdf"] { color: var(--red); }
+.attachment-chip-glyph[data-kind="data"] { color: var(--green); }
+.attachment-chip[data-uploading] .attachment-chip-name { color: var(--ink-2); }
+.attachment-chip-percent { flex: none; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.attachment-chip-ring { width: 16px; height: 16px; flex: none; transform: rotate(-90deg); }
+.attachment-chip-ring circle { fill: none; stroke-width: 2.25; stroke-linecap: round; }
+.attachment-chip-ring .track { stroke: var(--fill-3); }
+.attachment-chip-ring .bar { stroke: var(--accent); }
 .attachment-chip-thumb {
   position: relative;
   width: 20px;
@@ -419,6 +426,7 @@
   font-weight: var(--t-weight-medium);
   font-variant-numeric: tabular-nums;
 }
+.attachment-chip-fold { transform: rotate(180deg); }
 .attachment-chip-more:hover { background: var(--fill-2); color: var(--ink); }
 /* The sessions a message points at. The attachment row's geometry exactly — same padding, same gap,
    same place in the card — because they are the same kind of statement: things travelling with this
