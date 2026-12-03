@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 /* The pane components register themselves by side effect (`panes/index.ts`); the overlay renders
    through the same registry, so a test that never imports them gets the placeholder. */
 import "../panes";
+import { loadLazyComponents } from "../lazy-component";
 import { PageOverlay } from "./PageOverlay";
 import { PageNavProvider } from "./page-nav";
 import { Sidebar } from "./sidebar/Sidebar";
@@ -95,6 +96,9 @@ describe("a page's rail in the sidebar's place", () => {
        changing the sidebar with no way back there — or the column's title over a Back, or over a column
        that brings its own (two "Scheduled"s). */
     const { store } = await mount();
+    // Settings is its own chunk, first imported by the first page opened; on a loaded runner that import
+    // can outlast waitFor's second, so wait for the chunk itself, as the window does once idle.
+    await loadLazyComponents();
     const spaceId = store.getState().activeSpaceId!;
     const pages: [name: string, show: () => void, back: boolean, title: string | null][] = [
       ["Settings", () => store.getState().openDestinationPage("settings-page"), true, null],
