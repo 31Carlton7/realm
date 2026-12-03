@@ -1,9 +1,13 @@
 import { Icon } from "@realm/ui";
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { itemIdOfLeaf, type Item } from "@realm/contracts";
 import { age } from "../../panes/code-review/code-review-model";
+import { STATE_LABEL } from "../../panes/agents-tab/subagent-state";
+import { useSessionSubagents } from "../../panes/session/session-subagents";
+import { isDelegationLine } from "../../panes/session/tool-group";
 import { sessionSignal, type RowSignal } from "../../state/attention";
 import { useApp } from "../../state/store";
+import { visibleAgentsSession } from "../../state/view-room";
 import { RenameInput } from "../RenameInput";
 import { SpaceIcon } from "../SpaceIcon";
 import { Spinner } from "../Spinner";
@@ -44,11 +48,11 @@ export function SignalTrail({ signal, at, now }: { signal: RowSignal; at: number
 }
 
 /** One row of the list, whichever kind it is. `where` names its space where the list holds several. */
-export const ListRowView = memo(function ListRowView({ row, where, onChanged }: { row: ListRow; where?: string; onChanged: () => void }) {
+export const ListRowView = memo(function ListRowView({ row, where, nestSubagents, onChanged }: { row: ListRow; where?: string; nestSubagents?: boolean; onChanged: () => void }) {
   return row.kind === "session"
-    ? <SessionRowView row={row} where={where} onChanged={onChanged} />
-    : <FanOutRowView row={row} where={where} onChanged={onChanged} />;
-}, (a, b) => a.where === b.where && a.onChanged === b.onChanged && sameRow(a.row, b.row));
+    ? <SessionRowView row={row} where={where} nestSubagents={nestSubagents} onChanged={onChanged} />
+    : <FanOutRowView row={row} where={where} nestSubagents={nestSubagents} onChanged={onChanged} />;
+}, (a, b) => a.where === b.where && a.nestSubagents === b.nestSubagents && a.onChanged === b.onChanged && sameRow(a.row, b.row));
 
 /** What a session row says about itself: its signal, its sub-agents' request in words, and the whole
  *  of it as the row's accessible name — one sentence whichever shape the row is drawn in. */
@@ -86,11 +90,13 @@ export function useOpenSessionRow(row: SessionRow): () => Promise<void> {
  * (the title is what tells pins apart), and the one action under the pointer is Unpin — what a
  * person does to a pin.
  */
-export function SessionRowView({ row, where, pinned = false, onChanged }: {
-  row: SessionRow; where?: string; pinned?: boolean; onChanged: () => void;
+export function SessionRowView({ row, where, pinned = false, nestSubagents = false, onChanged }: {
+  row: SessionRow; where?: string; pinned?: boolean; nestSubagents?: boolean; onChanged: () => void;
 }) {
   const layout = useApp((s) => s.layout);
   const focused = useApp((s) => (s.layout ? itemIdOfLeaf(s.layout, s.focusedLeafId) === row.item.id : false));
+  const activeChild = useApp((s) => nestSubagents && visibleAgentsSession(s) === row.id ? s.agentsShown[row.id] : undefined);
+  const working = useApp((s) => nestSubagents && (s.delegatedRuns[row.id]?.some((r) => r.owned) ?? false));
   const openItemBeside = useApp((s) => s.openItemBeside);
   const run = useApp((s) => s.run);
   const archive = useArchiveAnywhere(onChanged);
@@ -105,42 +111,75 @@ export function SessionRowView({ row, where, pinned = false, onChanged }: {
   const prefetch = usePrefetchOnHover(row.id);
   return (
     // Every space of the profile is loaded, so any row can be dragged into the view or lit as its focus.
-    <div className="item sb-row" data-session={row.id} data-active={focused || undefined} data-unread={signal.unread || undefined}
-      data-needs-you={signal.needsYou || row.agentsWaiting > 0 || undefined} data-actions="1"
-      data-dragging={dragging || undefined} draggable
-      onDragStart={(e) => { e.dataTransfer.setData("application/x-realm-item", row.item.id); e.dataTransfer.effectAllowed = "move"; setDragging(true); }}
-      onDragEnd={() => setDragging(false)} onContextMenu={onContextMenu(row.item)}>
-      {renaming ? <RenameInput item={row.item} onDone={() => { setRenaming(false); onChanged(); }} /> : (
-        <>
-          <button type="button" className="item-row" aria-label={said} data-tip="clipped" {...prefetch}
-            onClick={(e) => run(() => (e.metaKey ? openItemBeside(row.item.id) : open()))}>
-            {pinned ? <span className="sb-space-icon" style={tint ? { color: tint } : undefined}><SpaceIcon icon={space?.icon || "folder"} size={16} /></span>
-              : row.scheduled ? <Icon name="clock" size={16} /> : <SessionGlyph />}
-            <span className="item-title" data-tip-text>{row.title}</span>
-            {where && !pinned && <span className="item-where">{where}</span>}
-            <span className="item-trail">
-              {row.agentsWaiting > 0 && (
-                <span className="item-tally" title={agents}><span className="item-count">{row.agentsWaiting}</span><span className="status-dot item-status" data-status="waiting_permission" /></span>
-              )}
-              <SignalTrail signal={signal} at={row.at} now={now} />
-              {/* The pane glyph W1 draws, for a session on screen in a split: which side it is. */}
-              {layout && <ItemGlyph layout={layout} itemId={row.item.id} />}
+    <>
+      <div className="item sb-row" data-session={row.id} data-active={focused || undefined} data-unread={signal.unread || undefined}
+        data-needs-you={signal.needsYou || row.agentsWaiting > 0 || undefined} data-actions="1"
+        data-dragging={dragging || undefined} draggable
+        onDragStart={(e) => { e.dataTransfer.setData("application/x-realm-item", row.item.id); e.dataTransfer.effectAllowed = "move"; setDragging(true); }}
+        onDragEnd={() => setDragging(false)} onContextMenu={onContextMenu(row.item)}>
+        {renaming ? <RenameInput item={row.item} onDone={() => { setRenaming(false); onChanged(); }} /> : (
+          <>
+            <button type="button" className="item-row" aria-label={said} data-tip="clipped" {...prefetch}
+              onClick={(e) => run(() => (e.metaKey ? openItemBeside(row.item.id) : open()))}>
+              {pinned ? <span className="sb-space-icon" style={tint ? { color: tint } : undefined}><SpaceIcon icon={space?.icon || "folder"} size={16} /></span>
+                : row.scheduled ? <Icon name="clock" size={16} /> : <SessionGlyph />}
+              <span className="item-title" data-tip-text>{row.title}</span>
+              {where && !pinned && <span className="item-where">{where}</span>}
+              <span className="item-trail">
+                {row.agentsWaiting > 0 && (
+                  <span className="item-tally" title={agents}><span className="item-count">{row.agentsWaiting}</span><span className="status-dot item-status" data-status="waiting_permission" /></span>
+                )}
+                <SignalTrail signal={signal} at={row.at} now={now} />
+                {/* The pane glyph W1 draws, for a session on screen in a split: which side it is. */}
+                {layout && <ItemGlyph layout={layout} itemId={row.item.id} />}
+              </span>
+            </button>
+            <span className="item-actions">
+              {pinned
+                ? <UnpinButton item={row.item} onChanged={onChanged} />
+                : (
+                  <button type="button" className="item-shelf" aria-label={`Archive ${row.title}`} title="Archive" onClick={() => archive(row.item)}>
+                    <Icon name="archive" size={12} />
+                  </button>
+                )}
             </span>
-          </button>
-          <span className="item-actions">
-            {pinned
-              ? <UnpinButton item={row.item} onChanged={onChanged} />
-              : (
-                <button type="button" className="item-shelf" aria-label={`Archive ${row.title}`} title="Archive" onClick={() => archive(row.item)}>
-                  <Icon name="archive" size={12} />
-                </button>
-              )}
-          </span>
-        </>
+          </>
+        )}
+        {element}
+      </div>
+      {nestSubagents && (focused || activeChild || working) && (
+        <SubagentRows lead={row} activeChild={activeChild} />
       )}
-      {element}
-    </div>
+    </>
   );
+}
+
+function SubagentRows({ lead, activeChild }: { lead: SessionRow; activeChild?: string }) {
+  const agents = useSessionSubagents(lead.id);
+  const shouldLoad = useApp((s) => !s.subagents[lead.id] && (s.transcripts[lead.id]?.t.blocks.some(
+    (block) => block.kind === "tool" && isDelegationLine(block),
+  ) ?? false));
+  const dismissed = useApp((s) => s.dismissedSubagents[lead.id]);
+  const loadSubagents = useApp((s) => s.loadSubagents);
+  const revealSession = useApp((s) => s.revealSession);
+  const openAgentsTab = useApp((s) => s.openAgentsTab);
+  const run = useApp((s) => s.run);
+  useEffect(() => { if (shouldLoad) run(() => loadSubagents(lead.id)); }, [shouldLoad, lead.id, loadSubagents, run]);
+
+  return agents.filter(({ id }) => id === activeChild || !dismissed?.includes(id)).map(({ id, title, state }) => (
+    <button type="button" key={id} className="sb-subagent-row" aria-current={id === activeChild || undefined}
+      aria-label={`${title} — ${STATE_LABEL[state]}`} data-tip="clipped"
+      onClick={() => run(async () => {
+        if (await revealSession(lead.id, lead.spaceId)) await openAgentsTab(lead.id, { childId: id });
+      })}>
+      <span className="sb-subagent-title" data-tip-text>{title}</span>
+      <span className="sb-subagent-status" data-state={state} aria-hidden="true">
+        {state === "working" || state === "queued" ? <Spinner size={12} /> :
+          state === "waiting" ? <span className="status-dot item-status" data-status="waiting_permission" /> :
+          <Icon name={state === "done" ? "check" : state === "stopped" || state === "cancelled" ? "stop" : "alertCircle"} size={14} />}
+      </span>
+    </button>
+  ));
 }
 
 /** A pin's one action under the pointer. The menu's Unpin, a click closer. */
@@ -160,7 +199,7 @@ export function UnpinButton({ item, onChanged }: { item: Item; onChanged: () => 
  * siblings do not bury the space. Its count is the number of child sessions. The marks and
  * accessible name say how they are doing.
  */
-export function FanOutRowView({ row, where, onChanged }: { row: FanOutRow; where?: string; onChanged: () => void }) {
+export function FanOutRowView({ row, where, nestSubagents, onChanged }: { row: FanOutRow; where?: string; nestSubagents?: boolean; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
   const name = `Fan-out: ${row.title}`;
   const needsYou = row.tally.waiting + row.tally.failed > 0;
@@ -181,7 +220,7 @@ export function FanOutRowView({ row, where, onChanged }: { row: FanOutRow; where
       </div>
       {open && (
         <div className="item-list sb-fanout-rows">
-          {row.sessions.map((r) => <SessionRowView key={r.id} row={r} onChanged={onChanged} />)}
+          {row.sessions.map((r) => <SessionRowView key={r.id} row={r} nestSubagents={nestSubagents} onChanged={onChanged} />)}
         </div>
       )}
     </>

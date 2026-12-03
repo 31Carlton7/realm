@@ -269,6 +269,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const setParkedPermission = useApp((s) => s.setParkedPermission);
   const openSheet = useApp((s) => s.openSheet);
   const openAgentsTabFor = useApp((s) => s.openAgentsTab);
+  const forkFromCheckpoint = useApp((s) => s.forkFromCheckpoint);
   const setSessionOptions = useApp((s) => s.setSessionOptions);
   const setSessionAgent = useApp((s) => s.setSessionAgent);
   const switchSessionAgent = useApp((s) => s.switchSessionAgent);
@@ -512,8 +513,9 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const turnEditing = useMemo(() => (ownEnvironmentId ? {
     sessionId: id, checkpoints: envCheckpoints,
     onReview: (changes: TurnChanges, asked: string | null) => { run(() => reviewTurn(ownEnvironmentId, { changes, asked })); },
+    onFork: (checkpointId: string) => { run(() => forkFromCheckpoint(checkpointId)); },
     onUndo: (checkpointId: string) => { run(async () => { await openCheckpoints(ownEnvironmentId, id); await askRestoreCheckpoint(checkpointId); }); },
-  } : null), [id, ownEnvironmentId, envCheckpoints, run, reviewTurn, openCheckpoints, askRestoreCheckpoint]);
+  } : null), [id, ownEnvironmentId, envCheckpoints, run, reviewTurn, forkFromCheckpoint, openCheckpoints, askRestoreCheckpoint]);
   /* The whole pane takes a dropped file, not just the prompter: with a transcript on screen the card
      is a strip at the bottom, and aiming at it with a file in hand is the chore this removes. The
      session id is closed over here, so a four-pane split lands each file in the pane it was dropped
@@ -672,6 +674,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   // blocks the pane already holds, and a slice beside the transcript could only disagree with it.
   const todos = latestTodos(transcript.blocks);
   const waitingOnGroup = delegationGroups?.some((group) => group.status === "waiting");
+  const lastExchange = transcript.blocks.findLast((block) => block.kind === "user");
+  const repliedAfterResults = lastExchange?.kind === "user" && lastExchange.afterResults;
   const blocked = isBlocked(availability) && status !== "running" && status !== "waiting_permission";
   /* The prompter's `/` commands.
      Built here rather than in Composer for the same reason the prompt hint is: every one of them is
@@ -787,7 +791,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         ? <PeekBar spaceName={space?.name ?? "another space"} elsewhere={session.spaceId !== activeSpaceId} onOpen={() => run(() => openPeek())} />
         : install && !ready ? install
         : <DraftedComposer onboardingReady={ready} onboardingInstall={ready ? install : null} session={session} status={status} gitInfo={gitInfo} changes={changes} todos={todos} quote={quote}
-            placeholder={teammate ? `Message ${teammate.name}` : waitingOnGroup ? "Ask anything. The sub-agents keep working." : undefined}
+            placeholder={teammate ? `Message ${teammate.name}` : waitingOnGroup ? "Ask anything. The review keeps running." : repliedAfterResults ? "Reply" : undefined}
             onOpenDiff={() => run(() => openDiff(session.environmentId))}
             attachments={attachments}
             onAttachPick={() => run(() => attachFromPicker(id))}
@@ -873,7 +877,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             submitKey={submitKey}
             eggs={easterEggs}
             hero={hero} workingSince={visible ? transcript.run?.startedAt ?? null : null} spaceName={space?.name ?? "this space"} spaceIcon={space?.icon} spaceColor={space?.color} place={place}
-            promptHint={waitingOnGroup ? null : hint} usage={transcript.usage} slashCommands={slashCommands}
+            promptHint={waitingOnGroup || repliedAfterResults ? null : hint} usage={transcript.usage} slashCommands={slashCommands}
             packGreetings={packGreetings}
             goalActive={goal?.status === "active"}
             goal={<GoalStrip goal={goal}

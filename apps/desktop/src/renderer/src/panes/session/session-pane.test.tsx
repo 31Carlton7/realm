@@ -1147,7 +1147,10 @@ describe("fenced code (Plan 9 W2 — BUI CodeBlock)", () => {
   it("wraps a fence in an editor panel: a header naming the language beside a copy control, the <pre> as the body", () => {
     const html = renderMarkdown("```ts\nconst a = 1;\n```");
     expect(html).toContain('<div class="md-code">');
-    expect(html).toContain('<span class="md-code-lang">ts</span>');
+    const code = new DOMParser().parseFromString(html, "text/html");
+    const language = code.querySelector(".md-code-lang");
+    expect(language?.textContent).toBe("ts");
+    expect(language?.querySelector(".md-code-mark")).not.toBeNull();
     expect(html).toMatch(/<button[^>]*aria-label="Copy code"/);
     expect(html.match(/<pre>/g)).toHaveLength(1); // wrapped in place, not duplicated
     expect(renderMarkdown("no code here")).not.toContain("md-code");

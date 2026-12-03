@@ -294,6 +294,31 @@ describe("the space's sessions", () => {
     expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
   });
 
+  it("nests working and finished sub-agents under their session and opens the selected report beside it", async () => {
+    const child = (id: string, title: string, status: Session["status"]) =>
+      session(id, "s1", { title, status, dispatchedBy: { kind: "agent_run", sessionId: "a" } });
+    const security = child("security", "Security review", "running");
+    const coverage = child("coverage", "Test coverage", "idle");
+    const { store } = await mount(home({
+      sessions: [...home().sessions!, security, coverage],
+      delegatedRuns: { a: [{ sessionId: security.id, startedAt: 10, detached: true, owned: true }] },
+      delegatedChildren: { a: [
+        { session: security, goal: security.title, startedAt: 10, settledAt: null, outcome: null, report: null, activity: null },
+        { session: coverage, goal: coverage.title, startedAt: 20, settledAt: 30, outcome: "done", report: "48 tests passed.", activity: null },
+      ] },
+    }));
+    await act(async () => { await store.getState().refreshDelegatedRuns("a"); });
+    fireEvent.click(await within(section("Versed")).findByRole("button", { name: /^Alpha/ }));
+    const list = within(screen.getByRole("group", { name: "Sessions" }));
+    const working = await list.findByRole("button", { name: "Security review — Working" });
+    const finished = list.getByRole("button", { name: "Test coverage — Done" });
+    expect(list.getByRole("button", { name: /^Alpha/ }).closest(".item")?.nextElementSibling).toBe(working);
+    expect(working.querySelector(".spinner")).toBeInTheDocument();
+    fireEvent.click(finished);
+    await waitFor(() => expect(store.getState().agentsShown.a).toBe(coverage.id));
+    await waitFor(() => expect(finished).toHaveAttribute("aria-current", "true"));
+  });
+
   it("offers a new session in an empty space from the Sessions header", async () => {
     const { api, store } = await mount(home({ items: { s1: [], s2: [] }, sessions: [] }));
     fireEvent.click(within(section("Versed")).getByRole("button", { name: "New session in this space" }));

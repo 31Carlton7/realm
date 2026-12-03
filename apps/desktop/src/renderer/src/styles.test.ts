@@ -1334,7 +1334,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect([...new Set(heavy)].sort(), "draw it at var(--hairline-w), or say why it is structural").toEqual([]);
   });
 
-  it("limits backdrop filters to glass, onboarding, and prompter surfaces", () => {
+  it("limits backdrop filters to approved surfaces", () => {
     /* The owner, 11-04: "I don't want this liquid glass like nav background anywhere else in the app".
        A backdrop-filter is how a translucent slab gets made. A menu, a sheet, a card or a button that
        wants depth gets a plain surface and its shadow instead. The edge blur was the one other
@@ -1350,7 +1350,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        Appearance sets and Reduce Transparency and the Mac's Low Power Mode clear. Every one reads the glass tokens
        or a shared lens, so the whole material is one set of numbers. */
     const glass = (sel: string) => sel.startsWith(":root[data-glass] ");
-    const overThumbnail = new Set([
+    const library = new Set([
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
       ".library-items .pv .play", ".library-items .pv .dur",
       ".libpage .search-glass", ".libpage .search-action",
@@ -1366,8 +1366,11 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const prompterPicture = (sel: string) => sel.includes(":has(> .hero-backdrop)") && (
       sel.includes('[data-layout="lifted"]') || sel.endsWith(" .composer-status")
     );
+    const transcript = ":root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary)";
+    expect(bodiesFor(transcript).join(" ")).toContain("backdrop-filter: var(--tx-blur)");
     const unscoped = filtering.filter((sel) =>
-      !overPicture(sel) && !glass(sel) && !overThumbnail.has(sel) && !prompterPicture(sel) && !onboardingArt.has(sel) && !wait.has(sel));
+      !overPicture(sel) && !glass(sel) && !library.has(sel) && !prompterPicture(sel) &&
+      !onboardingArt.has(sel) && !wait.has(sel) && sel !== transcript);
     expect([...new Set(unscoped)].sort()).toEqual([]);
     for (const rule of RULES.filter((r) => !partsOf(r).some(overPicture) && partsOf(r).some(prompterPicture) && /backdrop-filter:/.test(r.body))) {
       expect(rule.body).toContain("backdrop-filter: var(--composer-picture-blur)");
@@ -1419,11 +1422,14 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const weight = String.raw`var\(--t-weight-(?:regular|medium|semibold)\)`;
     const font = new RegExp(String.raw`^${weight} ${size}/${line} var\(--font-(?:ui|content|mono)\)$`);
     const sizeToken = new RegExp(`^${size}$`);
-    const miniatureFonts = new Map([
+    const approvedFonts = new Map([
       [".library-items .who .mk", "600 9px/1 var(--font-ui)"],
       [".library-items .pv .dur", "500 11px/1 var(--font-ui)"],
       [".library-items .pv-guide .q b", "600 10px/13px var(--font-ui)"],
       [".library-items .pv-guide .q span", "500 8px/1 var(--font-ui)"],
+      [".sb-team-mark", "600 9px/1 var(--font-ui)"],
+      [".session-pane .transcript-col .msg-assistant p code:not(.md-file, .md-path)",
+        "500 calc(12.5px * var(--code-text-scale, 1))/var(--t-body-line) var(--font-mono)"],
     ]);
     const relativeSizes = new Map([
       [".md-cite", "0.6em"],
@@ -1435,7 +1441,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
         if (type === "inherit") return [];
         if (property === "font" ? font.test(type) : sizeToken.test(type)) return [];
         return selectors.filter((selector) =>
-          property === "font" ? miniatureFonts.get(selector) !== type : (
+          property === "font" ? approvedFonts.get(selector) !== type : (
             relativeSizes.get(selector) !== type &&
             !([".textLayer > :not(.markedContent, .pdf-hit)", ".textLayer .markedContent span:not(.markedContent, .pdf-hit)"].includes(selector) && type === "calc(var(--text-scale-factor) * var(--font-height))")
           )).map((selector) => `${selector} { ${property}: ${type} }`);
@@ -2808,7 +2814,9 @@ describe("the sidebar and Settings carry one signal", () => {
        wore a green dot and Permissions' Granted green ink (SB / ST-04 audit). THE mutant: either back. */
     const SURFACES = /^(\.sb-|\.rail-|\.item-|\.group-label|\.engine|\.tcc-|\.settings-|\.mcp-|\.market-|\.env-)/;
     const GREEN = /var\(--(rl-success|green|green-tint|color-green)\)/;
-    const green = RULES.filter((r) => r.selectors.some((sel) => SURFACES.test(sel)) && GREEN.test(r.body))
+    const completedChildTick = '.sb-subagent-status[data-state="done"]';
+    expect(bodiesFor(completedChildTick).join(" ")).toContain("color: var(--green)");
+    const green = RULES.filter((r) => r.selectors.some((sel) => SURFACES.test(sel) && sel !== completedChildTick) && GREEN.test(r.body))
       .map((r) => r.selectors.join(", "));
     expect(green).toEqual([]);
     // Connections and a space's servers: Connected is a word, and the status dot has no green of its
@@ -4145,7 +4153,7 @@ describe("no header is pinned", () => {
        beside the lines they count while the code scrolls sideways. THE mutant: `position: sticky` on
        anything else. */
     const pinned = RULES.filter((r) => /position:\s*sticky/.test(r.body)).flatMap(partsOf).sort();
-    expect(pinned).toEqual([".code-gutter", ".md thead th"]);
+    expect(pinned).toEqual([".code-gutter", ".md thead th", ".session-pane .transcript-col .md-table thead"]);
   });
 });
 
@@ -5738,14 +5746,17 @@ it("sets what is read in the reading tier, never the hint tier", () => {
 
 /* In light the bubble's raised fill is white on the default palette's white canvas, 1.01:1. It
    takes the translucent step down, on both paths; dark keeps the raised fill. */
-it("gives your own message a tone in light, and leaves dark's bubble alone", () => {
+it("uses the translucent bubble fill in light and in delegation reviews", () => {
   // THE MUTANTS: either light rule deleted (the painted path reads only `--sq-fill`), or the step
   // spread to dark by dropping the mode from the selector.
   expect(bodiesFor(':root[data-mode="light"]:not([data-squircle]) .msg-user').join(" ")).toContain("background: var(--fill-2)");
   expect(bodiesFor(':root[data-mode="light"][data-squircle] .msg-user').join(" ")).toContain("--sq-fill: var(--fill-2)");
   expect(bodiesFor(".msg-user").join(" ")).toContain("background: var(--fill-1)");
   expect(bodiesFor(":root[data-squircle] .msg-user").join(" ")).toContain("--sq-fill: var(--fill-1)");
-  const unscoped = RULES.filter((r) => partsOf(r).some((p) => /(^|\s)\.msg-user$/.test(p) && !p.includes("light") && !p.includes("quick-chat"))
+  const delegationBubble = ":root:not([data-theme-bubble]) .session-pane .transcript-wrap[data-delegation-review] .msg-user";
+  expect(bodiesFor(delegationBubble).join(" ")).toContain("background: var(--fill-2)");
+  const unscoped = RULES.filter((r) => partsOf(r).some((p) =>
+    /(^|\s)\.msg-user$/.test(p) && !p.includes("light") && !p.includes("quick-chat") && p !== delegationBubble)
     && /--fill-2/.test(r.body));
   expect(unscoped).toEqual([]);
 });
@@ -5804,10 +5815,10 @@ describe("a picture in the Documents pane", () => {
 });
 
 describe("ink over a picture behind the chat", () => {
-  it("moves quiet text and links toward body ink in both faces, from the theme's own inks", () => {
+  it("moves quiet text and links toward body ink over processed wallpapers in both faces", () => {
     // THE mutants: the move left to one face (a dark theme whose link sits near 4.5:1 keeps no picture),
     // or a step written as a fixed colour, which holds for one theme and not the next.
-    const scope = '.session-pane:has(> .hero-backdrop[data-phase="chat"])';
+    const scope = '.session-pane:has(> canvas.hero-backdrop[data-phase="chat"])';
     expect(bodiesFor(scope).join(" ")).toContain("--ink-2: var(--ink-2-over-picture)");
     expect(bodiesFor(scope).join(" ")).toContain("--chat-link: var(--link-over-picture)");
     expect(bodiesFor(":root").join(" ")).toContain("--ink-2-over-picture: color-mix(in oklab, var(--ink) 50%, var(--ink-2))");
@@ -5867,7 +5878,8 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
 
   it("no markdown rule fills with an opaque token", () => {
     const offenders = RULES.filter((r) => partsOf(r).some((sel) => MARKDOWN.test(sel)))
-      .flatMap((r) => fills(r.body).filter((fill) => fill !== STUCK_HEAD)
+      .flatMap((r) => fills(r.body).filter((fill) => fill !== STUCK_HEAD &&
+        !(partsOf(r).length === 1 && partsOf(r)[0] === ".session-pane .transcript-col .md-table thead" && fill === "var(--canvas)"))
         .filter((fill) => OPAQUE.some((token) => fill.includes(`var(${token})`)))
         .map((fill) => `${partsOf(r).join(", ")} { ${fill} }`));
     expect(offenders, "a markdown fill must be a tint (--fill-1, --fill-2, --fill-3, a *-tint), not a surface").toEqual([]);
