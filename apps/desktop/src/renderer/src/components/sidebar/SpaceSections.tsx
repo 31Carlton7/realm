@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import type { Space } from "@realm/contracts";
 import { useApp, useProfileSpaces } from "../../state/store";
 import { teammateOfHome } from "../../state/teammates-slice";
-import { newestRows, pinnedItems, SECTION_ROWS, type SessionRow, type SidebarState } from "./model";
+import { needsYou, newestRows, pinnedItems, SECTION_ROWS, type SessionRow, type SidebarState } from "./model";
 import { ListRowView } from "./SessionRows";
 import { TeamSection } from "./TeamSection";
 import { useNewSessionIn } from "./use-sidebar-model";
@@ -22,11 +22,13 @@ export function SpaceSections({ state, rows, onChanged }: { state: SidebarState;
     const mate = i.kind === "session" ? teammateOfHome(teammates, i.refId, i.spaceId) : null;
     return mate ? [mate.id] : [];
   })), [state, spaces, teammates]);
+  // A session that needs you is listed once, under Needs you, not again here.
+  const asking = useMemo(() => new Set(needsYou(state).map((r) => r.session.id)), [state]);
   if (!space) return null;
   return (
     <section className="sb-section" key={space.id} aria-label={space.name}>
       <TeamSection spaceId={space.id} pinned={pinned} />
-      <SpaceSessions space={space} rows={rows.filter((r) => r.spaceId === space.id)} onChanged={onChanged} />
+      <SpaceSessions space={space} rows={rows.filter((r) => r.spaceId === space.id)} asking={asking} onChanged={onChanged} />
     </section>
   );
 }
@@ -36,10 +38,11 @@ export function SpaceSections({ state, rows, onChanged }: { state: SidebarState;
  * moved last, then "Show all N", which lists the rest of this space's in place. Activity, which spans
  * every space, stays on its own toggle: a count that names this space opens this space.
  */
-function SpaceSessions({ space, rows, onChanged }: { space: Space; rows: SessionRow[]; onChanged: () => void }) {
+function SpaceSessions({ space, rows, asking, onChanged }: { space: Space; rows: SessionRow[]; asking: ReadonlySet<string>; onChanged: () => void }) {
   const newSessionIn = useNewSessionIn();
   const [expanded, setExpanded] = useState(false);
-  const all = useMemo(() => newestRows(rows, Infinity), [rows]);
+  // A fan-out stays whole, its waiting count on its own row; a lone session in Needs you is not repeated.
+  const all = useMemo(() => newestRows(rows, Infinity).filter((r) => r.kind === "fan-out" || !asking.has(r.id)), [rows, asking]);
   const shown = expanded ? all : all.slice(0, SECTION_ROWS);
   return (
     <div className="sb-sessions" role="group" aria-label="Sessions">
