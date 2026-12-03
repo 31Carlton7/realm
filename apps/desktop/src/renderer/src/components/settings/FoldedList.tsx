@@ -35,16 +35,22 @@ function useColumns(list: RefObject<HTMLElement | null>): number {
  * (an "Add…" tile) takes the first place in the rows shown, so it is never folded away, and is not
  * counted in "Show all".
  */
-export function FoldedList<T>({ items, keyOf, chosen, render, listClass, label, lead }: {
+export function FoldedList<T>({ items, keyOf, chosen, render, listClass, label, lead, rows = FOLDED_ROWS, head, moreClass }: {
   items: readonly T[]; keyOf: (item: T) => string; chosen: string | null; render: (item: T) => ReactNode;
   listClass: string; label?: string; lead?: ReactNode;
+  /** How many rows show before "Show all"; three unless a page's design says otherwise. */
+  rows?: number;
+  /** Draws the Show all button where the page wants it (a section head) instead of under the list. */
+  head?: (more: ReactNode) => ReactNode;
+  /** The Show all button's class, where a page draws it as its own kind of button. */
+  moreClass?: string;
 }) {
   const shownList = useRef<HTMLDivElement>(null);
   const columns = useColumns(shownList);
   const [open, setOpen] = useState(false);
   const [openedOn, setOpenedOn] = useState(chosen);
   const pinned = open ? openedOn : chosen;
-  const shownCount = columns * FOLDED_ROWS - (lead ? 1 : 0);
+  const shownCount = columns * rows - (lead ? 1 : 0);
   const at = items.findIndex((item) => keyOf(item) === pinned);
   const ordered = at < shownCount ? items
     : [...items.slice(0, shownCount - 1), items[at]!, ...items.slice(shownCount - 1, at), ...items.slice(at + 1)];
@@ -52,8 +58,15 @@ export function FoldedList<T>({ items, keyOf, chosen, render, listClass, label, 
   const folded = ordered.slice(shownCount);
   const drawn = (list: readonly T[]) => list.map((item) => <Fragment key={keyOf(item)}>{render(item)}</Fragment>);
   const Group = label ? "fieldset" : "div";
+  const more = folded.length > 0 && (
+    <button type="button" className={`${moreClass ?? "btn-quiet"} fold-more`} aria-expanded={open}
+      onClick={() => { if (!open) setOpenedOn(chosen); setOpen(!open); }}>
+      {open ? "Show fewer" : `Show all ${items.length}`}
+    </button>
+  );
   return (
     <div className="fold">
+      {head?.(more)}
       <Group className="fold-group" aria-label={label}>
         <div ref={shownList} className={listClass}>{lead}{drawn(shown)}</div>
         {folded.length > 0 && (
@@ -62,12 +75,7 @@ export function FoldedList<T>({ items, keyOf, chosen, render, listClass, label, 
           </div>
         )}
       </Group>
-      {folded.length > 0 && (
-        <button type="button" className="btn-quiet fold-more" aria-expanded={open}
-          onClick={() => { if (!open) setOpenedOn(chosen); setOpen(!open); }}>
-          {open ? "Show fewer" : `Show all ${items.length}`}
-        </button>
-      )}
+      {!head && more}
     </div>
   );
 }

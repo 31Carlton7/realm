@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Rail } from "./sidebar/Rail";
 import { WhatsNewBridge, WhatsNewSheet } from "./WhatsNewSheet";
 import { StoreContext, createAppStore, useApp } from "../state/store";
@@ -89,6 +89,99 @@ describe("What's new", () => {
     const sheet = await dialog();
     expect(within(sheet).getByRole("link", { name: /Watch the tour/ })).toHaveAttribute("href", "https://realm.computer/tour.mp4");
     expect((sheet.querySelector(".wn-hero") as HTMLElement).style.getPropertyValue("--wn-art")).toBe('url("https://realm.computer/art.png")');
+  });
+
+  it("pages through a release's stages with dots, arrows and the keyboard, and keeps the list for a release without them", async () => {
+    setBridge(false, { ...NEWS, version: "3.0.0", notes: { ...NEWS.notes!, version: "3.0.0", tour: "https://realm.computer/tour.mp4", duration: "0:42" } });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "What's new" }));
+    const sheet = await dialog();
+    expect(within(sheet).getByRole("button", { name: /Watch the tour/ })).toHaveTextContent("0:42");
+    expect(within(sheet).queryAllByRole("listitem")).toHaveLength(0);
+    const dots = within(sheet).getAllByRole("button", { name: /^(New results|Tool calls|Sub-agents|Claude Ultra|Attachment chips|Document filters)$/ });
+    expect(dots).toHaveLength(6);
+    expect(dots[0]).toHaveAttribute("aria-current", "step");
+    expect(within(sheet).getByRole("heading", { name: "Results come to you" })).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "Previous feature" })).toBeDisabled();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Next feature" }));
+    expect(within(sheet).getByRole("heading", { name: "Open any tool call" })).toBeInTheDocument();
+    fireEvent.keyDown(sheet.querySelector(".wn-deck")!, { key: "ArrowRight" });
+    expect(dots[2]).toHaveAttribute("aria-current", "step");
+    fireEvent.click(dots[5]!);
+    expect(within(sheet).getByRole("heading", { name: "Find the right file" })).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "Next feature" })).toBeDisabled();
+    expect(sheet.querySelector(".wn-stage-library")).not.toBeNull();
+  });
+
+  async function openStages(layout?: string) {
+    setBridge(false, { ...NEWS, version: "3.0.0", notes: { ...NEWS.notes!, version: "3.0.0", tour: "https://realm.computer/tour.mp4", duration: "0:42", layout } });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "What's new" }));
+    return dialog();
+  }
+
+  it("lays the stages out as a gallery when the release says so: tiles, one opened, and back to all of them", async () => {
+    const sheet = await openStages("gallery");
+    expect(sheet).toHaveAttribute("data-layout", "gallery");
+    expect(sheet.querySelectorAll(".wn-tile")).toHaveLength(6);
+    expect(sheet.querySelector(".wn-pager")).toBeNull();
+    fireEvent.click(within(sheet).getByRole("button", { name: /See each sub-agent’s work/ }));
+    expect(within(sheet).getByRole("heading", { name: "See each sub-agent’s work" })).toBeInTheDocument();
+    expect(sheet.querySelector(".wn-expanded .wn-stage-agents")).not.toBeNull();
+    expect(sheet.querySelectorAll(".wn-tile")).toHaveLength(0);
+    fireEvent.click(within(sheet).getByRole("button", { name: /All highlights/ }));
+    expect(sheet.querySelectorAll(".wn-tile")).toHaveLength(6);
+  });
+
+  describe("the tour", () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] }));
+    afterEach(() => vi.useRealTimers());
+    const tick = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+
+    it("plays the stages as chapters on a clock, pauses, resumes, and goes back to the highlights", async () => {
+      const sheet = await openStages();
+      fireEvent.click(within(sheet).getByRole("button", { name: /Watch the tour/ }));
+      expect(sheet).toHaveAttribute("data-layout", "film");
+      expect(sheet).toHaveAttribute("data-playing");
+      expect(within(sheet).getAllByRole("button", { name: /^\d:\d\d/ })).toHaveLength(6);
+      expect(within(sheet).getByRole("button", { name: "Pause the tour" })).toBeInTheDocument();
+      expect(within(sheet).getByRole("heading", { name: "Results come to you" })).toBeInTheDocument();
+      tick(7100);
+      expect(within(sheet).getByRole("heading", { name: "Open any tool call" })).toBeInTheDocument();
+      expect(sheet.querySelector(".wn-transport time")!.textContent).toBe("0:07 / 0:42");
+      expect(sheet.querySelector('[data-segment="0"] b')).toHaveStyle("--progress: 1");
+      fireEvent.click(within(sheet).getByRole("button", { name: "Pause the tour" }));
+      expect(sheet).not.toHaveAttribute("data-playing");
+      tick(3000);
+      expect(sheet.querySelector(".wn-transport time")!.textContent).toBe("0:07 / 0:42");
+      expect(within(sheet).getByRole("button", { name: "Resume the tour" })).toBeInTheDocument();
+      fireEvent.click(within(sheet).getByRole("button", { name: /Claude Ultra/ }));
+      expect(sheet.querySelector(".wn-transport time")!.textContent).toBe("0:21 / 0:42");
+      expect(within(sheet).getByRole("heading", { name: "Ultra effort for Claude" })).toBeInTheDocument();
+      fireEvent.click(within(sheet).getByRole("button", { name: "Back to highlights" }));
+      expect(sheet).toHaveAttribute("data-layout", "deck");
+      expect(within(sheet).getByRole("heading", { name: "Results come to you" })).toBeInTheDocument();
+    });
+
+    it("ends on the last chapter and offers to replay it", async () => {
+      const sheet = await openStages();
+      fireEvent.click(within(sheet).getByRole("button", { name: /Watch the tour/ }));
+      tick(42500);
+      expect(sheet).not.toHaveAttribute("data-playing");
+      expect(sheet.querySelector(".wn-transport time")!.textContent).toBe("0:42 / 0:42");
+      expect(within(sheet).getByRole("heading", { name: "Find the right file" })).toBeInTheDocument();
+      fireEvent.click(within(sheet).getByRole("button", { name: "Replay the tour" }));
+      expect(within(sheet).getByRole("heading", { name: "Results come to you" })).toBeInTheDocument();
+      expect(sheet).toHaveAttribute("data-playing");
+    });
+
+    it("opens straight on the tour, unstarted and with no way back, when the release says film", async () => {
+      const sheet = await openStages("film");
+      expect(sheet).toHaveAttribute("data-layout", "film");
+      expect(sheet).not.toHaveAttribute("data-playing");
+      expect(within(sheet).getByRole("button", { name: "Watch the tour" })).toBeInTheDocument();
+      expect(within(sheet).queryByRole("button", { name: "Back to highlights" })).toBeNull();
+    });
   });
 
   it("marks the version seen when it is closed", async () => {

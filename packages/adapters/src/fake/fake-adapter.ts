@@ -18,9 +18,8 @@ export type FakeStep =
    *  A failed edit (the text to replace is not there) settles the call as an error, as a real one would.
    *  `asksInFullAccess` makes a `needsPermission` call ask in every mode, as Claude Code does about a
    *  Bash command its parser cannot vouch for. `holdMs` keeps the call running that long before its
-   *  result, the way a test suite or a `gh pr checks --watch` does; a stop ends it as interrupted.
-   *  `isError` settles the call as a failure with `result` as its text, as a command that exits non-zero does. */
-  | { kind: "tool"; name: string; input: Record<string, unknown>; needsPermission?: boolean; asksInFullAccess?: boolean; result: string; apply?: boolean; holdMs?: number; isError?: boolean }
+   *  result, the way a test suite or a `gh pr checks --watch` does; a stop ends it as interrupted. */
+  | { kind: "tool"; name: string; input: Record<string, unknown>; needsPermission?: boolean; asksInFullAccess?: boolean; result: string; apply?: boolean; holdMs?: number }
   /** A plan, in either shape the `plan` event carries. Re-using a `planId` revises that plan in
    *  place, which is what the real agents do and the one plan behaviour a script must be able to
    *  reproduce. */
@@ -228,7 +227,7 @@ export class FakeAdapter implements AgentAdapter {
             if (interrupted) { q.push(sessionEvent("tool_result", { toolUseId, content: "Interrupted by user", isError: true })); break; }
           }
           const failed = st.apply ? applyEdit(opts.cwd, st.name, st.input) : null;
-          q.push(sessionEvent("tool_result", { toolUseId, content: failed ?? st.result, isError: failed !== null || st.isError === true }));
+          q.push(sessionEvent("tool_result", { toolUseId, content: failed ?? st.result, isError: failed !== null }));
         }
       }
       if (!reported) q.push(sessionEvent("usage", { costUsd: 0.001, inputTokens: 10, outputTokens: 10, numTurns: 1 }));

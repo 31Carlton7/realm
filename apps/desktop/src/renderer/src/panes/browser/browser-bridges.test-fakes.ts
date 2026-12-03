@@ -26,6 +26,7 @@ export function fakeBrowserBridges(over: {
     onState: () => () => {},
     pickElement: async () => null,
     cancelPick: async () => {},
+    setDesignPending: async () => {},
     annotate: async () => ({ outcome: "closed" }),
     cancelAnnotate: async () => {},
     setAccent: () => {},
