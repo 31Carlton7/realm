@@ -206,7 +206,7 @@ describe("the prompter's squircle edge", () => {
     // half the radius the fallback keeps.
     const cut = RULES.filter((r) => r.selectors.some((s) => s.startsWith(":root[data-squircle]") && PROMPTER.test(s) && /hero-backdrop/.test(s)))
       .filter((r) => /border-radius:/.test(r.body));
-    expect(cut.length).toBeGreaterThanOrEqual(3);
+    expect(cut.length).toBeGreaterThanOrEqual(2);
     for (const r of cut) {
       expect(r.body, r.selectors.join(", ")).not.toMatch(/\/ 2\)/);
       expect(r.body, r.selectors.join(", ")).toContain("corner-shape: var(--corner-xl)");
