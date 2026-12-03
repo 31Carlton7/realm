@@ -16,6 +16,7 @@ import { useFadedScroller } from "../../components/ScrollFades";
 import { sortForDevice } from "./device-files";
 import { SimulatorToolbar } from "./SimulatorBar";
 import { LayaRecordRow } from "./LayaRecord";
+import { useWindowUnseen } from "../../window-seen";
 import { describeDeviceElement, deviceKind, devicePictureName, sessionForDevice } from "./device-pick";
 
 /**
@@ -425,7 +426,13 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
     for (const f of frames) input.current?.send(f);
   };
 
-  const pictureEl = visible && state.streamUrl
+  /* Covered by another window, on a sleeping display or behind a locked screen, the stream goes the
+     way it goes for a pane off screen. Chromium never says so here: main keeps covered windows
+     compositing for the browser agent (main/index.ts), and this picture would decode at up to 60 fps
+     under whatever is over Realm. The heartbeat above keeps going, so the device is not shut down as
+     unused while someone has a window over it. */
+  const unseen = useWindowUnseen(visible && !!state.streamUrl);
+  const pictureEl = visible && !unseen && state.streamUrl
     ? <img ref={picture} className="sim-picture" src={state.streamUrl} alt="" draggable={false} />
     : <div className="sim-picture" aria-hidden />;
   /* Elements off again. A pick is one pick, as the web picker's is — the button goes out with it — and

@@ -307,6 +307,27 @@ describe("the live device", () => {
     expect(container.querySelector("img.sim-picture")).not.toBeNull();
   });
 
+  for (const attr of ["data-window-covered", "data-display-asleep", "data-screen-locked"]) {
+    it(`stops decoding frames while macOS says nobody can see the window (${attr}), and keeps saying it is in use`, async () => {
+      /* Chromium thinks a covered Realm is visible (main keeps it compositing for the browser agent),
+         so this is the only thing between a window under Xcode and a stream decoding unseen. THE
+         mutant: drop the check, and the <img> stays up the whole time it is covered. */
+      const watch = vi.fn();
+      vi.stubGlobal("realm", { watchBackdrop: watch });
+      const { container } = await mount(RUNNING);
+      expect(watch.mock.calls).toEqual([[true]]);
+      const root = document.documentElement;
+      act(() => root.setAttribute(attr, ""));
+      await waitFor(() => expect(container.querySelector("img.sim-picture")).toBeNull());
+      const seen = calls.filter((c) => c.method === "simulators.seen").length;
+      expect(seen).toBeGreaterThan(0);
+      act(() => root.removeAttribute(attr));
+      await waitFor(() => expect(container.querySelector("img.sim-picture")).not.toBeNull());
+      cleanup();
+      expect(watch.mock.calls).toEqual([[true], [false]]);
+    });
+  }
+
   it("tells the server it is showing its device while it is on screen, and not while it is not", async () => {
     // What keeps a simulator Realm booted from being shut down as idle under the person looking at it.
     getState = RUNNING;
