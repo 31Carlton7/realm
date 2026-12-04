@@ -18,9 +18,9 @@ struct TranscriptRowView: View {
             if let teammateId = row.fromTeammate { TeammateSaid(teammateId: teammateId, text: text) }
         case .user(let text):
             VStack(alignment: .trailing, spacing: 6) {
-                if !text.isEmpty { UserBubble(text: text, turn: PromptTurn(sessionId: sessionId, seq: row.seq)) }
                 if let files = row.sentFiles, !files.isEmpty { SentFiles(files: files, sessionId: sessionId) }
                 if let tabs = row.sentTabs, !tabs.isEmpty { SentTabs(tabs: tabs) }
+                if !text.isEmpty { UserBubble(text: text, turn: PromptTurn(sessionId: sessionId, seq: row.seq)) }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         case .assistant(let text, let streaming):
@@ -126,13 +126,16 @@ struct UserBubble: View {
 }
 
 /// A message on its way: Sending… until the Mac has it, and what is in the way when it cannot go. The
-/// files it takes show under it from this phone's own copies.
+/// files it takes show above it from this phone's own copies.
 struct OutgoingMessageView: View {
     let item: OutgoingItem
     @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
+            if !item.attachments.isEmpty {
+                OutgoingFiles(attachments: item.attachments, files: model.store.files)
+            }
             if case .message(let text) = item.payload {
                 HStack(alignment: .center, spacing: 8) {
                     if item.isFailed {
@@ -142,9 +145,6 @@ struct OutgoingMessageView: View {
                     }
                     if !text.isEmpty { UserBubble(text: text) }
                 }
-            }
-            if !item.attachments.isEmpty {
-                OutgoingFiles(attachments: item.attachments, files: model.store.files)
             }
             OutgoingStatusView(item: item)
         }
