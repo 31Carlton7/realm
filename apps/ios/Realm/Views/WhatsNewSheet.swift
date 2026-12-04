@@ -108,9 +108,7 @@ struct WhatsNewSheet: View {
                 openURL(WhatsNew.changelog)
             } label: {
                 HStack(spacing: Spacing.eight) {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 14))
-                        .frame(width: 16, height: 16)
+                    Hugeicon("playFilled", size: 14)
                     Text("Watch the tour")
                         .font(.subheadline.weight(.medium))
                 }
@@ -147,8 +145,7 @@ struct WhatsNewSheet: View {
         }
         .overlay(alignment: .topTrailing) {
             Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 16, weight: .medium))
+                Hugeicon("close", size: 16)
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
                     .background(WhatsNewInk.overMedia, in: RoundedRectangle(cornerRadius: Squircle.md, style: .continuous))
@@ -164,8 +161,7 @@ struct WhatsNewSheet: View {
             Link(destination: WhatsNew.changelog) {
                 HStack(spacing: Spacing.eight) {
                     Text("See the full changelog")
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 11, weight: .medium))
+                    Hugeicon("external", size: 11)
                 }
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(WhatsNewInk.accentInk)

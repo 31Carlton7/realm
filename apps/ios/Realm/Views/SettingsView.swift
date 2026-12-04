@@ -177,7 +177,7 @@ struct SettingsView: View {
                 Button {
                     whatsNewShown = true
                 } label: {
-                    Label("What’s new", systemImage: "sparkles")
+                    Label("What’s new", hugeicon: "sparkles")
                 }
                 .settingsRow()
                 NavigationLink(value: SettingsRoute.licences) {
