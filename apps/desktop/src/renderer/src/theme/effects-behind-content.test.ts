@@ -102,18 +102,24 @@ describe("effects stand behind the content", () => {
 
 /* ── Surfaces over a wall ──────────────────────────────────────────────── */
 
-/** Each wall, by the component that mounts it: the box its content stands in, and the card, tile
- *  and field classes drawn there. */
-const WALLS = [
+/** Each wall, by the component that mounts it: the box its content stands in, the boxes inside it
+ *  that rename the fills (the Library's tokens), and the card, tile and field classes drawn there.
+ *  A surface named with a rule takes its fill over the wall from that rule alone. */
+type Surface = string | { cls: string; rule: string };
+const LIBRARY = ":is(.library-sidebar, .library-items, .library-search-menu)";
+const WALLS: { mountedBy: string; host: string; scopes: string[]; surfaces: Surface[] }[] = [
   {
     mountedBy: "panes/PageWall.tsx",
     host: ".page-wall-host:has(> .hero-backdrop)",
+    scopes: [LIBRARY, `:root .page-wall-host:has(> .hero-backdrop) ${LIBRARY}`],
     surfaces: [".settings-row", ".sp-card", ".sf-card", ".library-tile", ".library-offer", ".search-field",
-      ".filter-chip", ".sched-card", ".cx-card", ".dcard", ".tilec", ".cx-field"],
+      ".filter-chip", ".sched-card", ".cx-card", ".dcard", ".tilec", ".cx-field", ".gi", ".th",
+      { cls: ".search-glass", rule: ":root .page-wall-host:has(> .hero-backdrop) :is(.libpage, .docs-lib) :is(.search-glass, .search-action)" }],
   },
   {
     mountedBy: "panes/session/HeroBackdrop.tsx",
     host: '.session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript',
+    scopes: [],
     surfaces: [".question-card", ".permission-card", ".plan-card", ".edit-summary", ".md-code"],
   },
 ];
@@ -168,9 +174,10 @@ describe("a card over a wall stands on a solid ground", () => {
   for (const mode of ["dark", "light"] as const) {
     describe(mode, () => {
       for (const wall of WALLS) {
-        const scope = declared(RULES, wall.host);
-        it.each(wall.surfaces)(`%s over ${wall.host}`, (cls) => {
-          const fills = fillsOf(cls);
+        const scope = new Map([wall.host, ...wall.scopes].flatMap((sel) => [...declared(RULES, sel)]));
+        it.each(wall.surfaces.map((s) => [typeof s === "string" ? s : s.cls, s] as const))(`%s over ${wall.host}`, (cls, surface) => {
+          const fills = typeof surface === "string" ? fillsOf(cls)
+            : [{ selector: surface.rule, property: "background", value: declared(RULES, surface.rule).get("background")! }];
           expect(fills.length, `${cls} draws a fill`).toBeGreaterThan(0);
           for (const { selector, property, value } of fills) {
             const colour = resolve(value, scope, TOKENS[mode]);
