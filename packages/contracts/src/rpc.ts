@@ -2633,7 +2633,9 @@ export const Events = {
    *  `notification` is the row an event just created or re-surfaced, so the renderer can react to it
    *  (auto-reading a `session_done` for the pane the user is looking at) without a refetch race; null
    *  when the change was a markRead or a resolution, where a held list refetches instead. */
-  "notifications.changed": z.object({ notification: NotificationSchema.nullable(), unread: z.number().int() }),
+  /** `answerable`: a surfaced permission the OS notification can answer with Allow and Deny — not a
+   *  question or a plan, which are read in the app. */
+  "notifications.changed": z.object({ notification: NotificationSchema.nullable(), unread: z.number().int(), answerable: z.boolean().optional() }),
   /** Realm Mobile's status changed: the link's state, a phone added, removed or seen, a window opened
    *  or closed. Carries the whole status, so Settings applies it without a refetch. */
   "remote.changed": RemoteStatusSchema,

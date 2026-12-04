@@ -6,8 +6,9 @@ function harness(o: { supported?: boolean; focused?: boolean; hasWindow?: boolea
   /** Ordered, because ORDER is the bug: a click handler wired after show() misses a toast the user
    *  hit the instant it appeared. */
   const log: string[] = [];
-  const created: { title: string; body: string }[] = [];
+  const created: { title: string; body: string; actions?: { type: "button"; text: string }[] }[] = [];
   let click: (() => void) | null = null;
+  let action: ((details: { actionIndex: number }) => void) | null = null;
   let badge: number | null = null;
   const notifier = new DesktopNotifier({
     supported: () => state.supported,
@@ -18,15 +19,20 @@ function harness(o: { supported?: boolean; focused?: boolean; hasWindow?: boolea
       log.push("create");
       const n: NativeNotification = {
         show: () => { log.push("show"); },
-        on: (_event, cb) => { log.push("on:click"); click = cb; return n; },
+        on: (event: "click" | "action", cb: never) => {
+          log.push(`on:${event}`);
+          if (event === "click") click = cb; else action = cb;
+          return n;
+        },
       };
       return n;
     },
     focusWindow: (spaceId) => { log.push(`focusWindow:${spaceId}`); },
     activate: (id, spaceId) => { log.push(`activate:${id}:${spaceId}`); },
     setBadge: (n) => { badge = n; log.push(`badge:${n}`); },
+    respond: (sessionId, requestId, decision) => { log.push(`respond:${sessionId}:${requestId}:${decision}`); },
   });
-  return { notifier, state, log, created, click: () => click?.(), badge: () => badge };
+  return { notifier, state, log, created, click: () => click?.(), action: (actionIndex: number) => action?.({ actionIndex }), badge: () => badge };
 }
 
 const row = { id: "n1", title: "a session", body: "Finished a turn" };
@@ -90,6 +96,27 @@ describe("DesktopNotifier — the OS hop", () => {
     h.click();
     expect(h.log).toContain("focusWindow:sPersona");
     expect(h.log).toContain("activate:n3:sPersona");
+  });
+
+  it("a permission it can answer gets Allow and Deny, and each answers that request without raising Realm", () => {
+    // THE MUTANTS: the buttons swapped against the decisions, or a button that answers the request
+    // shown before.
+    const h = harness();
+    h.notifier.show({ id: "n4", title: "Build", body: "Run pnpm test", answer: { sessionId: "s1", requestId: "r1" } });
+    expect(h.created[0]!.actions).toEqual([{ type: "button", text: "Allow" }, { type: "button", text: "Deny" }]);
+    h.action(1);
+    expect(h.log).toContain("respond:s1:r1:deny");
+    h.notifier.show({ id: "n5", title: "Build", body: "Run pnpm build", answer: { sessionId: "s1", requestId: "r2" } });
+    h.action(0);
+    expect(h.log).toContain("respond:s1:r2:allow");
+    expect(h.log.filter((l) => l.startsWith("focusWindow"))).toEqual([]);
+  });
+
+  it("anything else gets no buttons — a click opens it", () => {
+    const h = harness();
+    h.notifier.show(row);
+    expect(h.created[0]!.actions).toBeUndefined();
+    expect(h.log).not.toContain("on:action");
   });
 
   it("the badge clamps what arrives over IPC: negatives, fractions and NaN all become a number a dock can draw", () => {
