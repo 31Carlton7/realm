@@ -111,10 +111,10 @@ function DeferredPromptPill({ prompt, onEdit, onRelease, onDrop }: {
  * asked yet, and a bubble for a message no agent has seen would make the log claim otherwise.
  *
  * Each message shows two lines of itself (a click shows the rest), the files going with it as the
- * prompter's own chips, and under them a line with its state and its
- * three actions, which stay on screen: Edit, Remove, Send now. Order is the queue's order, so two or
- * more can be dragged by the handle, or moved with ⌥↑ / ⌥↓ from anywhere in the row; from three the
- * card folds to one line until it is opened.
+ * prompter's own chips, and under them a line with its state and its three actions, which stay on
+ * screen: Edit, Remove, Send now. Order is the queue's order, so two or more can be dragged by the
+ * handle, or moved with ⌥↑ / ⌥↓ from anywhere in the row; from three the card folds to one line
+ * until it is opened.
  *
  * The send-now sits on the row rather than in the button corner, which is Stop's while a turn runs.
  * What it costs is `steerNote`'s answer and differs by agent.
