@@ -109,7 +109,7 @@ describe("renderer elevation and focus", () => {
     const withinEffects = ({ selectors }: { selectors: string[] }) => selectors.every((sel) => /\.model-picker \.track|\.model-chip|\.model-picker \.list-row\.fastrow/.test(sel));
     expect(layered.filter((rule) => !withinEffects(rule) && Number.isNaN(zIndexOf(rule.body, tokensCss)))).toEqual([]);
     const layer = (selector: string) => zIndexOf(bodiesFor(selector).join(" "), tokensCss);
-    for (const picker of [".model-picker", ".mention-picker", ".skill-picker", ".icon-picker", ".app-picker", ".documents-picker"]) {
+    for (const picker of [".popover", ".icon-picker", ".app-picker", ".documents-picker"]) {
       expect(layer(picker), picker).toBeGreaterThan(layer(".toasts"));
       expect(layer(picker), picker).toBeGreaterThan(layer(".page-overlay"));
     }
@@ -393,6 +393,9 @@ describe("§6 motion table", () => {
     // the fade, a long one parks a finished surface on screen — so they are pinned to each other here.
     const hook = readFileSync(repoFile("apps/desktop/src/renderer/src/components/use-anchored-popover.ts"), "utf8");
     expect(Number(hook.match(/const EXIT_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-press"]);
+    // The Popover's own hold is `.popover.leave`'s fade.
+    const popover = readFileSync(repoFile("apps/desktop/src/renderer/src/components/Popover.tsx"), "utf8");
+    expect(Number(popover.match(/export const POPOVER_EXIT_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-menu-exit"]);
   });
 
   /* A toast rises on the spring a surface arrives on and leaves on a shorter fade, and the component
@@ -416,7 +419,7 @@ describe("§6 motion table", () => {
     const tip = bodiesFor(".tooltip").join(" ");
     expect(tip).toContain("pointer-events: none");
     const z = (sel: string) => zIndexOf(bodiesFor(sel).join(" "), tokensCss);
-    expect(z(".tooltip")).toBeGreaterThan(z(".menu"));
+    expect(z(".tooltip")).toBeGreaterThan(z(".popover"));
     expect(z(".tooltip")).toBeGreaterThan(z(".toasts"));
     expect(tip).toContain("background: var(--tooltip-bg)");
     expect(tip).toContain("color: var(--tooltip-fg)");
@@ -1169,11 +1172,12 @@ describe("Ara refresh §3/§4 geometry", () => {
     }
     // The slash list has no width of its own (it is a `.mention-picker`), checked above.
     const rowHeight = (sel: string) => bodiesFor(sel).join(" ").match(/(?:^|[;\s])(min-height|height): ([^;]+)/)?.[2]?.trim();
-    expect(rowHeight(".mention-row")).toBe("var(--picker-row-h)");
+    expect(rowHeight(".list-row")).toBe("var(--h-md)");
+    expect(rowHeight(".mention-row")).toBeUndefined(); // a ListRow, so the row's own height
     expect(rowHeight(".mp-row")).toBe("var(--picker-row-h)");
     expect(rowHeight('.plus-menu [role^="menuitem"]')).toBe("var(--picker-row-h)");
     // A row with vertical padding on top of the token would be taller than it, so none has any.
-    expect(bodiesFor(".mention-row").join(" ")).toMatch(/padding: 0 8px/);
+    expect(bodiesFor(".list-row").join(" ")).toMatch(/padding: 0 10px/);
     expect(bodiesFor('.plus-menu [role^="menuitem"]').join(" ")).toMatch(/padding-block: 0/);
     // The skill row is two lines tall, so its corner is worked out from a one-line row's height; at its
     // own 53px it came out a pill beside the model row (#528).
@@ -1211,7 +1215,7 @@ describe("Ara refresh §3/§4 geometry", () => {
     const rung = (sel: string) => zIndexOf(bodiesFor(sel).join(" "), tokensCss);
     const page = rung(".page-overlay");
     expect(page).toBeGreaterThan(rung(".session-usage-panel")); // …and over the tallest thing in a pane
-    for (const above of [".sheet-backdrop", ".palette-backdrop", ".spaces-backdrop", ".media-viewer", ".quick-chat", ".menu"]) {
+    for (const above of [".sheet-backdrop", ".palette-backdrop", ".spaces-backdrop", ".media-viewer", ".quick-chat", ".popover"]) {
       expect(rung(above), `${above} must float over a page`).toBeGreaterThan(page);
     }
   });
@@ -2206,10 +2210,8 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     /* Both are portalled to the body, so they are siblings and the higher z-index simply wins. The
        window has to clear the scrims (40–60) and nothing above them. */
     const win = zIndexOf(bodiesFor(".quick-chat").join(" "), tokensCss);
-    const popovers = [".menu", ".model-picker", ".mention-picker", ".skill-picker"]
-      .map((sel) => zIndexOf(bodiesFor(sel).join(" "), tokensCss));
     expect(win).toBeGreaterThan(60);
-    for (const z of popovers) expect(z).toBeGreaterThan(win);
+    expect(zIndexOf(bodiesFor(".popover").join(" "), tokensCss)).toBeGreaterThan(win);
   });
 
   it("the media viewer covers the quick chat, and stays under the popovers its prompter raises", () => {
@@ -2219,7 +2221,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
        material smudges (design.md). The workspace's own frames go while it is up instead. */
     const z = (sel: string) => zIndexOf(bodiesFor(sel).join(" "), tokensCss);
     expect(z(".media-viewer")).toBeGreaterThan(z(".quick-chat"));
-    for (const over of [".menu", ".model-picker", ".mention-picker", ".toasts", ".tooltip"]) expect(z(over), over).toBeGreaterThan(z(".media-viewer"));
+    for (const over of [".popover", ".toasts", ".tooltip"]) expect(z(over), over).toBeGreaterThan(z(".media-viewer"));
     expect(bodiesFor(".media-viewer").join(" ")).not.toMatch(/backdrop-filter/);
     expect(css).toContain("body[data-media-viewer] .app .media-el { visibility: hidden; }");
   });
@@ -5589,10 +5591,13 @@ describe("segmented controls", () => {
   });
 
   it("keeps the pickers' rows on the control curve", () => {
-    for (const sel of [".mention-row", ".skill-picker-row"])
-      expect(bodiesFor(sel).join(" "), sel).toContain("border-radius: var(--r-md); corner-shape: var(--corner-md);");
-    // The model menu's rows are the mockup's list row: the squircle rung, not the control curve.
-    expect(bodiesFor(".model-picker .list-row").join(" ")).toContain("border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));");
+    expect(bodiesFor(".skill-picker-row").join(" ")).toContain("border-radius: var(--r-md); corner-shape: var(--corner-md);");
+    // Every other picker's row is the mockup's list row (ListRow): the squircle rung inside the
+    // popover's, concentric with it across the popover's one gap of padding.
+    expect(bodiesFor(".list-row").join(" ")).toContain("border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));");
+    expect(bodiesFor(".popover").join(" ")).toContain("padding: var(--sp-1-5)");
+    expect(bodiesFor(".popover").join(" ")).toContain("border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));");
+    for (const sel of [".mention-row", ".menu [role=\"menuitem\"]"]) expect(bodiesFor(sel).join(" "), sel).not.toMatch(/border-radius|padding/);
   });
 
   it("draws a lit switch's knob solid white in both faces", () => {

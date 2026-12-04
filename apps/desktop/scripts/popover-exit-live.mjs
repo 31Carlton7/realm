@@ -2,7 +2,7 @@
  * Live check for §6's popover exit (run with: node apps/desktop/scripts/popover-exit-live.mjs)
  *
  * Boots the REAL app on a scratch REALM_HOME and proves the things an exit animation can only be
- * wrong about at runtime. jsdom can see that `data-closing` is set and that the node eventually
+ * wrong about at runtime. jsdom can see that the `leave` class is set and that the node eventually
  * goes; it cannot see any of these:
  *
  *   1. The exit actually RUNS. `rl-fade-out` (NSMenu's fade, no travel) is a compositor animation on a portalled node — jsdom
@@ -122,7 +122,7 @@ const SNAPSHOT = `(() => {
   const hit = document.elementFromPoint(Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2));
   return {
     count: document.querySelectorAll('.menu').length,
-    closing: m.hasAttribute('data-closing'),
+    closing: m.classList.contains('leave'),
     inert: m.hasAttribute('inert'),
     pointerEvents: getComputedStyle(m).pointerEvents,
     animations: m.getAnimations().map((a) => a.animationName),

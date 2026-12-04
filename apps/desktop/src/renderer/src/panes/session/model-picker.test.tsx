@@ -114,7 +114,7 @@ describe("picking", () => {
     expect(picked).toEqual([["claude", "claude-sonnet-5"]]);
     await exited();
     expect(dialog()).toBeInTheDocument();
-    expect(dialog()).not.toHaveAttribute("data-closing");
+    expect(dialog()).not.toHaveClass("leave");
   });
 
   it("is Enter on the highlighted row, after walking to it, and stays open", async () => {
@@ -123,7 +123,7 @@ describe("picking", () => {
     fireEvent.keyDown(search(), { key: "Enter" });
     expect(picked).toEqual([["claude", "claude-sonnet-5-5"]]); // the row after Opus 5
     await exited();
-    expect(dialog()).not.toHaveAttribute("data-closing");
+    expect(dialog()).not.toHaveClass("leave");
   });
 
   it("is a favourite's ⌘-digit, and stays open", async () => {
@@ -131,7 +131,7 @@ describe("picking", () => {
     fireEvent.keyDown(search(), { key: "1", metaKey: true });
     expect(picked).toEqual([["claude", "claude-haiku-4-5"]]);
     await exited();
-    expect(dialog()).not.toHaveAttribute("data-closing");
+    expect(dialog()).not.toHaveClass("leave");
   });
 
   it("is put away by a click outside it, by its chip, and by Escape", async () => {
@@ -753,7 +753,7 @@ describe("how it runs", () => {
     // Past the exit window, not just the key: a closing popover is still in the DOM for its fade.
     await exited();
     expect(dialog()).toBeInTheDocument();
-    expect(dialog()).not.toHaveAttribute("data-closing");
+    expect(dialog()).not.toHaveClass("leave");
   });
 
   it("lands a press on the nearest dot", () => {
@@ -819,7 +819,7 @@ describe("how it runs", () => {
     fireEvent.click(within(screen.getByRole("group", { name: "Permissions" })).getByRole("button", { name: "Accept edits" }));
     expect(chosen).toEqual(["acceptEdits"]);
     await exited();
-    expect(dialog()).not.toHaveAttribute("data-closing");
+    expect(dialog()).not.toHaveClass("leave");
   });
 
   it("steps the level of a model just picked with ←/→ in the search, until the highlight moves on", () => {
@@ -859,7 +859,7 @@ describe("how it runs", () => {
     expect(flips).toEqual([true]);
     await exited();
     expect(dialog()).toBeInTheDocument();
-    expect(dialog()).not.toHaveAttribute("data-closing");
+    expect(dialog()).not.toHaveClass("leave");
   });
 
   it("does not press a bolt on a model that cannot run it", () => {
