@@ -1097,7 +1097,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     home: opts.home, userHome: opts.userHome, codexHome: opts.codexHome, settings, scopes: scopeSeam,
     // The space's own folder, for its project-level skill directories. A space whose folder is gone
     // reads as project-less rather than failing the scan — the rest of the roots are still valid.
-    spaces: { folderPathOf: (spaceId: string): string | null => spaces.get(spaceId)?.folderPath ?? null },
+    spaces: {
+      folderPathOf: (spaceId: string): string | null => spaces.get(spaceId)?.folderPath ?? null,
+      projectRootsOf: (spaceId: string): string[] => projects.list(spaceId).map((p) => p.rootPath),
+    },
   });
   // User-defined slash commands: `<space folder>/commands`, `<REALM_HOME>/commands`, and (read-only)
   // `~/.claude/commands`. Same `spaces` seam and same `claudeDir` override the skills and memory
