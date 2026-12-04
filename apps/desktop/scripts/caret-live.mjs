@@ -296,7 +296,7 @@ async function findCaret(c, tag, clip, tries = 6) {
 
 const openSettings = async (c, tab) => {
   await evalIn(c, `(() => { __live.st().openSettingsPage(${JSON.stringify(tab)}); return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.settings-search')`), 10_000, `settings ${tab}`);
+  await until(() => evalIn(c, `!!document.querySelector('.settings-search input')`), 10_000, `settings ${tab}`);
 };
 const setCaret = (c, prefs) => evalIn(c, `(async () => { await __live.st().setCaret(${JSON.stringify(prefs)}); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return true; })()`);
 const press = async (c, key, code, keyCode, modifiers = 0) => {
@@ -440,12 +440,12 @@ async function main() {
 
   /* ── 2. A settings field, and a password field ─────────────────────────────────────────────────── */
   await openSettings(c, "general");
-  const searchClip = `(() => { const r = document.querySelector('.settings-search').getBoundingClientRect(); return { x: Math.floor(r.x), y: Math.floor(r.y), width: Math.ceil(r.width), height: Math.ceil(r.height) }; })()`;
-  await evalIn(c, `(() => { const f = document.querySelector('.settings-search'); f.focus(); return true; })()`);
+  const searchClip = `(() => { const r = document.querySelector('.settings-search input').getBoundingClientRect(); return { x: Math.floor(r.x), y: Math.floor(r.y), width: Math.ceil(r.width), height: Math.ceil(r.height) }; })()`;
+  await evalIn(c, `(() => { const f = document.querySelector('.settings-search input'); f.focus(); return true; })()`);
   await c.send("Input.insertText", { text: "cursor" });
   await sleep(250);
   const fieldResults = [];
-  const inSearch = (n) => `(() => { const f = document.querySelector('.settings-search'); f.focus(); f.setSelectionRange(${n}, ${n}); return true; })()`;
+  const inSearch = (n) => `(() => { const f = document.querySelector('.settings-search input'); f.focus(); f.setSelectionRange(${n}, ${n}); return true; })()`;
   await compareAt(c, "settings search: the start", inSearch(0), searchClip, fieldResults);
   await compareAt(c, "settings search: inside the word", inSearch(3), searchClip, fieldResults);
   await compareAt(c, "settings search: the end", inSearch(6), searchClip, fieldResults);
@@ -468,19 +468,19 @@ async function main() {
   await setCaret(c, { shape: "pill", animation: "solid", glide: false });
   await evalIn(c, inSearch(6));
   await sleep(150);
-  const beforeIme = await evalIn(c, `({ marked: !!document.querySelector('.settings-search[data-rl-caret]'), shown: __live.drawn().shown })`);
+  const beforeIme = await evalIn(c, `({ marked: !!document.querySelector('.settings-search input[data-rl-caret]'), shown: __live.drawn().shown })`);
   await c.send("Input.imeSetComposition", { text: "かな", selectionStart: 2, selectionEnd: 2 });
   await sleep(150);
-  const duringIme = await evalIn(c, `({ marked: !!document.querySelector('.settings-search[data-rl-caret]'), shown: __live.drawn().shown, value: document.querySelector('.settings-search').value })`);
+  const duringIme = await evalIn(c, `({ marked: !!document.querySelector('.settings-search input[data-rl-caret]'), shown: __live.drawn().shown, value: document.querySelector('.settings-search input').value })`);
   await c.send("Input.insertText", { text: "かな" });
   await sleep(200);
-  const afterIme = await evalIn(c, `({ marked: !!document.querySelector('.settings-search[data-rl-caret]'), shown: __live.drawn().shown, value: document.querySelector('.settings-search').value })`);
+  const afterIme = await evalIn(c, `({ marked: !!document.querySelector('.settings-search input[data-rl-caret]'), shown: __live.drawn().shown, value: document.querySelector('.settings-search input').value })`);
   check("an input method composing gets the platform's caret back, and the drawn one after", beforeIme.marked && beforeIme.shown && !duringIme.marked && !duringIme.shown && afterIme.marked && afterIme.shown,
     { beforeIme, duringIme, afterIme });
 
   /* ── 4. Settings ▸ Appearance ▸ Cursor, as it looks ────────────────────────────────────────────── */
   await magenta(c, false);
-  await evalIn(c, `(() => { const f = document.querySelector('.settings-search'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, ''); f.dispatchEvent(new Event('input', { bubbles: true })); f.blur(); return true; })()`);
+  await evalIn(c, `(() => { const f = document.querySelector('.settings-search input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, ''); f.dispatchEvent(new Event('input', { bubbles: true })); f.blur(); return true; })()`);
   await openSettings(c, "appearance");
   await until(() => evalIn(c, `!!document.querySelector('[data-setting=caret-preview]')`), 5000, "the Cursor section");
   await setCaret(c, { shape: "line", animation: "solid", glide: false, colour: "accent" });
@@ -580,7 +580,7 @@ async function main() {
 
   /* ── 7. A settings field's animations ──────────────────────────────────────────────────────────── */
   await openSettings(c, "general");
-  await evalIn(c, `(() => { const f = document.querySelector('.settings-search'); f.focus(); return true; })()`);
+  await evalIn(c, `(() => { const f = document.querySelector('.settings-search input'); f.focus(); return true; })()`);
   await c.send("Input.insertText", { text: "caret" });
   await sleep(250);
   await setCaret(c, { shape: "line", animation: "solid", glide: false });
@@ -590,7 +590,7 @@ async function main() {
   const fieldClip = `(${JSON.stringify({ x: Math.floor(fieldLine.x) - 18, y: Math.floor(fieldLine.y) - 6, width: 40, height: Math.ceil(fieldLine.height) + 12 })})`;
   const fieldTraces = await animationSheet("settings-field", "dark", inSearch(5), fieldClip, overlayState, overlayCaption);
   check("the settings field's caret animates as the prompter's does", varies(fieldTraces.smooth) && !varies(fieldTraces.solid), { smooth: fieldTraces.smooth.slice(0, 6).map((s) => s.opacity) });
-  await evalIn(c, `(() => { const f = document.querySelector('.settings-search'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, ''); f.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await evalIn(c, `(() => { const f = document.querySelector('.settings-search input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, ''); f.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
 
   /* ── 8. The code editor: the drawn caret on CodeMirror's own ───────────────────────────────────── */
   await backToSession();

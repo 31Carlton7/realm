@@ -1,3 +1,4 @@
+import { SearchField } from "../../components/SearchField";
 import { useDissolve } from "../../components/ScrollFades";
 import { AppIconPicker, canChooseAppIcon } from "../../components/settings/AppIconPicker";
 import { BackgroundMotionRow, PictureCredits, PicturePicker, YourImages } from "../../components/settings/BackgroundPicker";
@@ -286,7 +287,7 @@ function FontLibrary() {
       </button>
       {open && (
         <div className="font-browser">
-          <input className="search-field" type="search" aria-label="Search Google Fonts"
+          <SearchField aria-label="Search Google Fonts"
             placeholder={catalog ? `Search ${catalog.length} families…` : "Loading the catalogue…"}
             value={query} onChange={(e) => setQuery(e.target.value)} />
           {catalog === null ? <p className="env-empty">Fetching the list from Google…</p> : shown.length === 0 ? (

@@ -647,17 +647,6 @@
 .settings-rail-lists { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain;
   --fade-h: 24px; --fade-top-h: 24px; }
 .settings-search { flex: none; }
-/* `--field` is the canvas itself on the light face (both 0.961), so a field laid on this page's
-   ground had no edge at all there. The raised surface is the step the light cards already take off
-   the same ground, and a little more: measured, the field reads 1.12:1 against it where the rows
-   read 1.07. Dark keeps `--field`, a step up off its darker canvas. Under the painter `background`
-   is spent on `paint()`, so the fill goes through `--sq-fill` there and through `background` only
-   where nothing is painting it. */
-:root[data-mode="light"] .settings-page-pane .search-field { --sq-fill: var(--fill-1); }
-:root[data-mode="light"]:not([data-squircle]) .settings-page-pane .search-field { background: var(--fill-1); }
-/* The Library's search stands on the same ground, so it takes the same step. */
-:root[data-mode="light"] .library-search > .search-field { --sq-fill: var(--fill-1); }
-:root[data-mode="light"]:not([data-squircle]) .library-search > .search-field { background: var(--fill-1); }
 @container (max-width: 640px) {
   .page-rail.settings-rail { flex-direction: column; gap: 8px; overflow: visible; max-height: none; }
   .settings-rail-lists { flex-direction: row; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
