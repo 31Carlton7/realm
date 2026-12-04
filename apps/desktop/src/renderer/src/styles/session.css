@@ -1044,13 +1044,12 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 :is(.subagent-view, .transcript-col) .tool-body > .tool-section + .tool-section,
 :is(.subagent-view, .transcript-col) .tool-body > * + .tool-panel,
 :is(.subagent-view, .transcript-col) .tool-body .tool-raw > .tool-section { box-shadow: var(--tx-top-rule); }
-:is(.subagent-view, .transcript-col) .tool-body .tool-label { height: 36px; margin: 0; padding: 0 6px 0 14px; gap: 8px; }
+:is(.subagent-view, .transcript-col) .tool-body .tool-label { height: 36px; margin: 0; padding: 0 6px 0 14px; }
 :is(.subagent-view, .transcript-col) .tool-body .tool-label .tool-copy { width: var(--h-sm); height: var(--h-sm); border-radius: var(--sq-sm); color: var(--ink-3); }
 :is(.subagent-view, .transcript-col) .tool-body .tool-well { padding: 0 14px 12px; border-radius: 0; background: none; color: var(--ink); }
 :is(.subagent-view, .transcript-col) .tool-body .tool-section > .tool-expand { margin: -4px 0 12px 8px; }
 :is(.subagent-view, .transcript-col) .tool-body :is(.tool-panel, .fd-file),
 :root[data-squircle] :is(.subagent-view, .transcript-col) .tool-body :is(.tool-panel, .fd-file) { border-radius: 0; background: none; }
-:is(.subagent-view, .transcript-col) .tool-body .tool-panel { padding-bottom: 6px; }
 :is(.subagent-view, .transcript-col) .tool-body .tool-panel > .tool-panel-head { min-height: 36px; padding: 0 6px 0 14px; }
 :is(.subagent-view, .transcript-col) .tool-body .tool-panel-subhead { box-shadow: var(--tx-top-rule); margin-top: 6px; }
 :is(.subagent-view, .transcript-col) .tool-body .tool-panel-copy { justify-content: center; min-width: var(--h-sm); height: var(--h-sm); border-radius: var(--sq-sm); color: var(--ink-3); }
