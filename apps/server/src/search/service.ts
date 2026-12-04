@@ -1,5 +1,5 @@
 import type { ItemKind, ItemSearchHit, MemorySearchHit, SearchResults, SearchSnippet, SessionSearchHit, SkillSearchHit } from "@realm/contracts";
-import { SEARCH_GROUP_LIMIT } from "@realm/contracts";
+import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX } from "@realm/contracts";
 import type { Db } from "../db/database";
 import type { SettingsStore } from "../store/settings";
 import type { ProfilesStore } from "../store/profiles";
@@ -140,25 +140,33 @@ export class SearchService {
     const tokens = queryTokens(raw);
     if (!expr) return { sessions: [], items: [], skills: [], memory: [] };
     return {
-      sessions: this.sessions(profileId, expr, limit),
+      sessions: this.sessions({ profileId }, expr, limit),
       items: this.items(profileId, expr, limit),
       skills: this.skills(profileId, tokens, limit),
       memory: this.memory(profileId, tokens, limit),
     };
   }
 
+  /** One space's transcript hits, for a session's find bar widened to All sessions. */
+  querySessionsInSpace(spaceId: string, raw: string, limit = SEARCH_GROUP_LIMIT_MAX): SessionSearchHit[] {
+    if (!this.d.spaces.get(spaceId)) throw new NotFoundError("space", spaceId);
+    const expr = ftsExpression(raw);
+    return expr ? this.sessions({ spaceId }, expr, limit) : [];
+  }
+
   /** Transcript hits, best (bm25) first, at most one per session — a session that said the word ten
    *  times is one place to jump to, not ten rows. */
-  private sessions(profileId: string, expr: string, limit: number): SessionSearchHit[] {
+  private sessions(scope: { profileId: string } | { spaceId: string }, expr: string, limit: number): SessionSearchHit[] {
+    const [where, id] = "spaceId" in scope ? ["s.space_id = ?", scope.spaceId] : ["sp.profile_id = ?", scope.profileId];
     const rows = this.d.db.prepare(`
       SELECT search_index.ref AS session_id, search_index.seq AS seq, s.space_id, s.title,
              snippet(search_index, 0, ?, ?, '…', 12) AS snip
       FROM search_index
       JOIN sessions s ON s.id = search_index.ref
       JOIN spaces sp ON sp.id = s.space_id
-      WHERE search_index MATCH ? AND search_index.kind = 'session' AND sp.profile_id = ?
+      WHERE search_index MATCH ? AND search_index.kind = 'session' AND ${where}
       ORDER BY bm25(search_index) LIMIT ?`)
-      .all(MARK_START, MARK_END, expr, profileId, limit * 4) as SessionRow[];
+      .all(MARK_START, MARK_END, expr, id, limit * 4) as SessionRow[];
     const seen = new Set<string>();
     const out: SessionSearchHit[] = [];
     for (const r of rows) {

@@ -328,3 +328,20 @@ describe("map-sdk-message", () => {
     });
   });
 });
+
+describe("an edit's patch", () => {
+  const result = (tool_use_result: unknown, is_error = false) => createSdkMapper().map({
+    type: "user", uuid: "u1", parent_tool_use_id: null, tool_use_result,
+    message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "updated", is_error }] },
+  } as never).find((e) => e.type === "tool_result")!.payload;
+  const edit = { filePath: "/w/a.ts", structuredPatch: [{ oldStart: 24, oldLines: 2, newStart: 24, newLines: 2, lines: [" keep", "-old", "+new"] }] };
+
+  it("carries the file's own line numbers as a unified diff", () => {
+    expect(result(edit)).toMatchObject({ patch: "--- /w/a.ts\n+++ /w/a.ts\n@@ -24,2 +24,2 @@\n keep\n-old\n+new" });
+  });
+
+  it("carries none for a failed call, a new file or any other tool's result", () => {
+    for (const payload of [result(edit, true), result({ filePath: "/w/a.ts", structuredPatch: [] }), result({ stdout: "x" }), result(undefined)])
+      expect(payload).not.toHaveProperty("patch");
+  });
+});

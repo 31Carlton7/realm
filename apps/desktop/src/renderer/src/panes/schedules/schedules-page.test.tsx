@@ -163,7 +163,7 @@ describe("the Schedule a task modal", () => {
     expect(create).toBeDisabled();
     fireEvent.change(within(dialog).getByLabelText("Instructions"), { target: { value: "Sweep the inbox." } });
     expect(create).toBeEnabled();
-    expect(within(dialog).getByText("First run tomorrow at 9:00 am.")).toBeInTheDocument();
+    expect(within(dialog).getByText("First run tomorrow at 9:00 AM.")).toBeInTheDocument();
     // A hand-written expression that never fires says so and turns the button back off.
     fireEvent.change(within(dialog).getByLabelText("Repeat"), { target: { value: "custom" } });
     fireEvent.change(within(dialog).getByLabelText("Cron expression"), { target: { value: "0 9 30 2 *" } });

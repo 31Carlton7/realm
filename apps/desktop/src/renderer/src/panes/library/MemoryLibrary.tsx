@@ -261,11 +261,8 @@ function MemoryList({ title, vantage, source, byId, entries, query, onQuery, sho
           <Icon name="add" size={16} />
         </button>
       </header>
-      <label className="library-search memory-lib-search">
-        <Icon name="search" size={14} />
-        <SearchField aria-label="Search memory" placeholder="Search memory"
-          value={query} onChange={(e) => onQuery(e.target.value)} />
-      </label>
+      <SearchField className="memory-lib-search" aria-label="Search memory" placeholder="Search memory"
+        value={query} onChange={(e) => onQuery(e.target.value)} />
       {source && (
         <div className="memory-source-note">
           <p>{source.by}</p>
@@ -387,7 +384,7 @@ function MemoryReader({ file, source, onOpen, onEdit, onDeleted }: {
               : "It is removed from the memory repo with a commit, and its line leaves MEMORY.md."}
           </p>
           <button type="button" className="btn" onClick={() => setConfirming(false)}>Cancel</button>
-          <button type="button" className="btn destructive" onClick={doDelete}>{file.external ? "Move to Trash" : "Delete"}</button>
+          <button type="button" className="btn danger" onClick={doDelete}>{file.external ? "Move to Trash" : "Delete"}</button>
         </div>
       )}
       <div className="memory-reader-scroll" ref={scroller}>
@@ -521,7 +518,7 @@ function NewMemory({ sources, spaceId, preferred, onCancel, onMade }: {
   };
   if (places.length === 0) {
     return (
-      <EmptyState icon="context" title="No memory repo to write in" actions={<button type="button" className="btn" onClick={onCancel}>Back</button>}>
+      <EmptyState icon="context" title="No memory repo yet" actions={<button type="button" className="btn" onClick={onCancel}>Back</button>}>
         New memories go in a Realm memory repo. Make one in Profile settings ▸ Memory.
       </EmptyState>
     );

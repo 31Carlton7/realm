@@ -32,7 +32,7 @@ describe("McpSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     await waitFor(() => expect(screen.getByText("Everything")).toBeInTheDocument());
     const row = screen.getByText("Everything").closest(".mcp-row") as HTMLElement;
-    expect(within(row).getByRole("switch", { name: "Enabled" })).toBeChecked();
+    expect(within(row).getByRole("switch", { name: "Everything in this space" })).toBeChecked();
     expect(store.getState().mcpServers.some((s) => s.name === "Everything" && s.enabled)).toBe(true);
   });
 
@@ -40,7 +40,7 @@ describe("McpSection", () => {
     const srv = mcpServer("m1", { name: "srv1", enabled: true, tools: [] });
     const { api } = await mount({ mcpServers: [srv] });
     const row = (await screen.findByText("srv1")).closest(".mcp-row") as HTMLElement;
-    fireEvent.click(within(row).getByRole("switch", { name: "Enabled" }));
+    fireEvent.click(within(row).getByRole("switch", { name: "srv1 in this space" }));
     // The named mutant (Plan 12 W3): the panel, re-mounted inside the space page, sending the
     // toggle for some other space than the one whose page this is.
     await waitFor(() => expect(api.calls).toContain("setMcpEnabled:s1:m1=false"));
@@ -361,7 +361,7 @@ describe("scoped server groups (W4)", () => {
   it("the inherited row's Enabled toggle rides the per-space wire with the vantage space id (named mutant: writing the defining scope)", async () => {
     const { api } = await mount({ mcpServers: scopedServers() });
     const row = (await screen.findByText("shared")).closest(".mcp-row") as HTMLElement;
-    fireEvent.click(within(row).getByRole("switch", { name: "Enabled" }));
+    fireEvent.click(within(row).getByRole("switch", { name: "shared in this space" }));
     await waitFor(() => expect(api.calls).toContain("setMcpEnabled:s1:m-shared=false"));
     expect(api.calls.some((c) => c.startsWith("promoteMcpServer") || c.startsWith("demoteMcpServer"))).toBe(false);
   });

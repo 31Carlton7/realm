@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  bucketLabel, columnGeometry, labelTickPx, lineRuns, nearestSlot, niceRange, niceScale, slotCenter, sparklinePoints,
+  axisGutter, bucketLabel, columnGeometry, labelTickPx, lineRuns, nearestSlot, niceRange, niceScale, slotCenter, sparklinePoints,
   spreadLabels, stackSegments, tickIndices, plotHeight, plotWidth,
 } from "./chart-model";
 
@@ -27,6 +27,14 @@ describe("niceScale", () => {
   it("keeps ticks exact rather than accumulating float drift", () => {
     // `t += 0.1` five times is 0.5000000000000001 and prints as such on an axis.
     expect(niceScale(0.5).ticks.every((t) => Number.isFinite(t) && Math.abs(t * 10 - Math.round(t * 10)) < 1e-9)).toBe(true);
+  });
+});
+
+describe("axisGutter", () => {
+  it("keeps the drawn gutter for short labels and widens it for the longest one", () => {
+    // THE MUTANT: a fixed gutter, which cuts "$0.0005" off at the card's left edge.
+    expect(axisGutter(["$0", "$1.5", "$2"], 34)).toBe(34);
+    expect(axisGutter(["$0", "$0.0005", "$0.001"], 34)).toBe(53);
   });
 });
 

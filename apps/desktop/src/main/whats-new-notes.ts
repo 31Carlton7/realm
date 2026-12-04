@@ -13,7 +13,7 @@
  *
  * A release can also name its tour video and its header picture, each on a line of its own that no
  * reader of the changelog sees: `<!-- tour: https://… -->` and `<!-- image: https://… -->`. Both are
- * optional; an entry without them reads as it always did. `<!-- duration: 0:42 -->` and
+ * optional; an entry without them reads as it always did. `<!-- duration: 0:35 -->` and
  * `<!-- layout: gallery -->` work the same way.
  */
 
@@ -28,7 +28,7 @@ export type ReleaseNotes = {
   tour?: string;
   /** The release's own header picture, when it ships one. */
   image?: string;
-  /** How long the tour runs, as the "Watch the tour" button prints it ("0:42"). */
+  /** How long the tour runs, as the "Watch the tour" button prints it ("0:35"). */
   duration?: string;
   /** How the sheet lays the release's stages out: `deck` (the default), `gallery`, or `film`. */
   layout?: string;

@@ -30,7 +30,7 @@ import {
   type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
-import { SHEET_MIN_WIDTH, complementOf, snapBrowserLeaves, type Rect } from "./no-overlay";
+import { SHEET_MIN_WIDTH, boundsOf, complementOf, snapBrowserLeaves, type Rect } from "./no-overlay";
 import { pushToast, type Toast, type ToastInput } from "./toasts";
 import { libraryAddNotices } from "./library-add";
 import { libraryRemoveNotice, libraryRestoreNotice } from "./library-remove";
@@ -628,7 +628,7 @@ export type Api = TeammatesApi & {
   onUpdateStatus?(cb: (status: UpdateStatus) => void): () => void;
   /** Ask main to post an OS toast for a surfaced feed row. Answers whether one was actually shown —
    *  main suppresses it while the Realm window is focused, and that call is main's to make. */
-  showDesktopNotification(input: { id: string; title: string; body: string | null; spaceId: string | null }): Promise<boolean>;
+  showDesktopNotification(input: { id: string; title: string; body: string | null; spaceId: string | null; answer?: { sessionId: string; requestId: string } | null }): Promise<boolean>;
   /** Play one cue at `volume` (0…1). Synchronous and never throws — the synthesiser is a no-op wherever
    *  Web Audio is missing or still locked, and a silent renderer must not take the feed handler with
    *  it. Unlike the toast the sound is made in the window, but it still answers to main's decision
@@ -1369,8 +1369,9 @@ export type AppState = TeammatesSlice & {
   /** What the foot of the window is saying — newest last, at most `TOAST_LIMIT` (toasts.ts). A failed
    *  `run` lands here, and so does every receipt that used to draw a notice of its own. */
   toasts: Toast[];
-  /** The strip a browser view gives up at the window's foot while the toasts have nowhere else to
-   *  stand (`placeToastStack` found no clear spot), in window px. Null almost always. */
+  /** The strip a browser view gives up at the window's foot while the toasts or the approval popups
+   *  have nowhere else to stand (`placeToastStack` found no clear spot), in window px — the two
+   *  together when both ask. Null almost always. */
   toastReserve: Rect | null;
   /** The element picker over Realm's own window, while it is up (app-pick/): the session whose prompter
    *  a pick goes to. Null almost always. */
@@ -1724,6 +1725,8 @@ export type AppState = TeammatesSlice & {
   /** The turn a diff pane is showing instead of the working tree (an edit card's Review), by
    *  environment id. Absent = the pane shows the checkout as it is. */
   diffTurns: Record<string, TurnDiffScope>;
+  /** The file a diff pane was opened on and has yet to bring up, by environment id. */
+  diffAsked: Record<string, string>;
   /** One file's patch across one turn, by `turnPatchKey`. Fetched on expansion, like `patches`. */
   turnPatches: Record<string, FileDiff>;
   /** `ships.list` first page by space id (Plan 14 W1) — the History tab's other half. Absent = never
@@ -2877,6 +2880,10 @@ export type AppState = TeammatesSlice & {
    *  a pane of its own. The one way Changes opens, whoever asks. The item has the ENVIRONMENT's id as
    *  its refId, so it survives the session that opened it and cannot show another checkout's tree. */
   openDiff(environmentId: string, targetLeafId?: string | null): Promise<void>;
+  /** Open Changes on one file: its row opened and scrolled to. */
+  openDiffAt(environmentId: string, path: string): Promise<void>;
+  /** The pane has brought the asked-for file up. */
+  diffAnswered(environmentId: string): void;
   /** An edit card's Review: put the checkout's diff pane on one turn's changes, opened the way every
    *  diff pane is opened (`openDiff`), so it lands wherever that puts the pane. */
   reviewTurn(environmentId: string, scope: TurnDiffScope): Promise<void>;
@@ -3182,7 +3189,7 @@ export type AppState = TeammatesSlice & {
   /** The `notifications.changed` handler: applies the server's unread count, folds a surfaced row into
    *  the held feed, and auto-reads a `session_done` for the session pane the user is looking at (the
    *  renderer is the one honest holder of focus — see the server service's doc comment). */
-  applyNotificationsChanged(payload: { notification: Notification | null; unread: number }): void;
+  applyNotificationsChanged(payload: { notification: Notification | null; unread: number; answerable?: boolean }): void;
   /** Land on the thing the notification is ABOUT, and mark the row read — it has, by definition, been
    *  seen. A row naming a session lands on that session's pane (a `permission` through
    *  jumpToPermission, whose focus move is what pops the card); a row about something with a page of
@@ -3464,7 +3471,9 @@ export type AppState = TeammatesSlice & {
   /** Put the element picker up for `sessionId`'s prompter, or with null take it down. What starts one is
    *  `startAppPick` (app-pick/), which refuses where a pick could not be the person's own. */
   setAppPick(sessionId: string | null): void;
-  setToastReserve(rect: Rect | null): void;
+  /** `owner` keeps the toasts' and the approval stack's asks apart, so one letting go of the corner
+   *  doesn't take it from the other. */
+  setToastReserve(rect: Rect | null, owner?: "toasts" | "approvals"): void;
 };
 
 /**
@@ -5224,6 +5233,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     /** Toast ids, per window: the id is what a toast's timer and its exit are keyed to. */
     let toastSeq = 0;
+    const toastReserves = new Map<string, Rect>();
     let groundAlphaTimer: ReturnType<typeof setTimeout> | null = null;
     let paneAlphaTimer: ReturnType<typeof setTimeout> | null = null;
     let sidebarWidthTimer: ReturnType<typeof setTimeout> | null = null;
@@ -5246,7 +5256,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
-      checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, turnPatches: {},
+      checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
       sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voicePrefs: DEFAULT_VOICE_PREFS,
       machineName: "", userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
@@ -9188,7 +9198,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           // implementation in notify.ts, and nothing sounds while Realm is the app you are in.
           if (get().desktopNotifications) {
             const cue = CUE_BY_CATEGORY[n.category];
-            void api.showDesktopNotification({ id: n.id, title: n.title, body: n.body, spaceId: n.spaceId })
+            const answer = payload.answerable && n.sessionId && n.refId ? { sessionId: n.sessionId, requestId: n.refId } : null;
+            void api.showDesktopNotification({ id: n.id, title: n.title, body: n.body, spaceId: n.spaceId, ...(answer ? { answer } : {}) })
               .then((posted) => { if (posted && cue && get().soundCues) api.playCue(cue, get().soundVolume); })
               .catch(() => {});
           }
@@ -9461,6 +9472,15 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async refreshEnvCheckpoints(environmentId) {
         const list = await api.listCheckpoints(environmentId, null);
         set({ envCheckpoints: { ...get().envCheckpoints, [environmentId]: list } });
+      },
+      async openDiffAt(environmentId, path) {
+        get().closeTurnDiff(environmentId);
+        set({ diffAsked: { ...get().diffAsked, [environmentId]: path } });
+        await get().openDiff(environmentId);
+      },
+      diffAnswered(environmentId) {
+        const { [environmentId]: _answered, ...rest } = get().diffAsked;
+        set({ diffAsked: rest });
       },
       async reviewTurn(environmentId, scope) {
         set({ diffTurns: { ...get().diffTurns, [environmentId]: scope } });
@@ -9794,7 +9814,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (cur.some((t) => t.id === id)) set({ toasts: cur.filter((t) => t.id !== id) });
       },
       setAppPick(sessionId) { set({ appPick: sessionId === null ? null : { sessionId } }); },
-      setToastReserve(rect) {
+      setToastReserve(ask, owner = "toasts") {
+        if (ask) toastReserves.set(owner, ask); else toastReserves.delete(owner);
+        const rect = boundsOf([...toastReserves.values()]);
         const cur = get().toastReserve;
         // Reference-stable like `setBrowserRect`: every browser pane re-syncs its view on a change.
         if (cur === rect || (cur && rect && cur.x === rect.x && cur.y === rect.y && cur.width === rect.width && cur.height === rect.height)) return;

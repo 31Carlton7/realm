@@ -63,19 +63,14 @@
 .video-player[data-playing]:not([data-active]) .media-el { cursor: none; }
 .video-bar { display: flex; align-items: center; gap: 2px; margin-top: 2px; min-width: 0; }
 .video-bar-gap { flex: 1 1 auto; min-width: 0; }
-.video-btn {
-  display: grid; place-items: center; min-width: 28px; height: 28px; flex: none; padding: 0 4px;
-  border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: none; color: inherit;
-  font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-medium); font-variant-numeric: tabular-nums;
-  transition: background-color var(--dur-hover) var(--ease-out);
-}
-.video-btn:hover { background: oklch(from var(--on-media) l c h / .18); transition: none; }
-.video-btn[aria-pressed="true"] { background: oklch(from var(--on-media) l c h / .18); box-shadow: var(--shadow-control); }
+/* The bar's buttons are the approved ghost buttons in the media's own ink (32-video-pane). */
+.video-controls .btn.ghost { color: var(--on-media); }
+.video-controls .btn.ghost:hover:not(:disabled) { --fill: rgb(255 255 255 / 0.16); }
+.video-controls .btn.ghost[aria-pressed="true"] { --fill: rgb(255 255 255 / 0.18); }
 /* Play and pause are filled, never stroked: the free Hugeicons set has no solid variants, so the glyph
    fills its own outline with its colour, which keeps the rounded joins (32-video-pane). */
 .video-pp svg path, .media-play svg path { fill: currentColor; }
-.video-btn:focus-visible { outline: var(--outline-focus); outline-offset: 0; }
-.video-rate { padding: 0 8px; }
+.video-rate { font-size: var(--t-small); line-height: var(--t-small-line); font-variant-numeric: tabular-nums; }
 .video-time { flex: none; margin-left: 6px; font-size: var(--t-small); line-height: var(--t-small-line); font-variant-numeric: tabular-nums; color: var(--on-media); white-space: nowrap; }
 .video-time-total { color: oklch(from var(--on-media) l c h / .62); }
 .video-copy-note { flex: none; margin-left: 6px; font-size: var(--t-micro); opacity: .8; white-space: nowrap; }

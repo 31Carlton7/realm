@@ -1,10 +1,10 @@
 import { type Skill } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import type { RefObject } from "react";
 import { useDissolve } from "../../components/ScrollFades";
-import { useAnchoredPopover } from "../../components/use-anchored-popover";
+import { ListRow } from "../../components/ListRow";
+import { Popover, usePopover } from "../../components/Popover";
 import { useAutoHideScrollbar } from "../../components/use-auto-hide-scrollbar";
 import { pickerMaxHeight } from "./MentionPicker";
 
@@ -89,12 +89,12 @@ export function SkillPicker({ skills, anchorRef, onToggle, onMention, onClose, o
   onManage: () => void;
   onPlace?: (above: boolean) => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const { pos, room } = useAnchoredPopover({ ref, anchorRef, placement: "up", onClose, onPlace, withinPane: true });
+  const popover = usePopover({ anchorRef, placement: "up", onClose, onPlace, withinPane: true });
+  const { pos, room } = popover;
   useAutoHideScrollbar(list);
   /* The list runs out into the search field above it and the footer below it, rather than stopping
      at either edge: a row sliced in half by "Manage skills & folders…" read as the list being
@@ -140,11 +140,9 @@ export function SkillPicker({ skills, anchorRef, onToggle, onMention, onClose, o
   // at each header.
   let flat = -1;
 
-  return createPortal(
-    <div ref={ref} className="skill-picker" role="dialog" aria-label="Skills"
-      style={{ position: "fixed", left: pos?.left ?? -9999, top: pos?.top ?? -9999, maxHeight: pickerMaxHeight(room),
-        visibility: pos ? "visible" : "hidden", transformOrigin: pos?.origin ?? "bottom left" }}
-      onKeyDown={onKeyDown}>
+  return (
+    <Popover state={popover} enter={false} className="skill-picker" role="dialog" aria-label="Skills"
+      style={{ maxHeight: pickerMaxHeight(room) }} onKeyDown={onKeyDown}>
       <div className="skill-picker-search">
         <Icon name="search" size={14} className="skill-picker-search-glyph" />
         <input ref={input} type="text" className="skill-picker-input" placeholder="Search skills…"
@@ -164,7 +162,7 @@ export function SkillPicker({ skills, anchorRef, onToggle, onMention, onClose, o
               flat += 1;
               const i = flat;
               return (
-                <div key={s.id} role="option" aria-selected={i === active} data-active={i === active || undefined}
+                <ListRow key={s.id} role="option" aria-selected={i === active} active={i === active} multiline
                   className="skill-picker-row" onMouseEnter={() => setActive(i)} onClick={() => pick(s)}>
                   <div className="skill-picker-row-main">
                     <span className="skill-picker-row-id">{s.id}</span>
@@ -175,7 +173,7 @@ export function SkillPicker({ skills, anchorRef, onToggle, onMention, onClose, o
                     aria-label={`Skill ${s.name} in this space`}
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => onToggle(s, e.target.checked)} />
-                </div>
+                </ListRow>
               );
             })}
           </div>
@@ -184,7 +182,6 @@ export function SkillPicker({ skills, anchorRef, onToggle, onMention, onClose, o
       <button type="button" className="skill-picker-manage" onClick={() => { onClose(); onManage(); }}>
         Manage skills &amp; folders…
       </button>
-    </div>,
-    document.body,
+    </Popover>
   );
 }

@@ -106,7 +106,7 @@ describe("SessionPane", () => {
     fireEvent.click(tool);
     // Plan 24 W1: a Bash card's input is DRAWN as the command it will run, not dumped as its JSON.
     const card = tool.closest(".tool-card") as HTMLElement;
-    expect(card.querySelector(".cmd-line code")).toHaveTextContent("ls -la");
+    expect(card.querySelector(".tool-command-input code")).toHaveTextContent("ls -la");
     expect(screen.getAllByText(/"command": "ls -la"/).length).toBeGreaterThanOrEqual(1); // the permission card still shows the raw details
     // No result yet, and the agent is blocked on THIS call's permission: the row says so rather than
     // spinning like work in progress, and the decision stays in the card at the foot.
@@ -1473,7 +1473,7 @@ describe("prompter model picker", () => {
     // Hermes' row is the one with no `data-brand`: Nous Research publishes no vector mark, so it
     // wears Realm's own caduceus from the Hugeicons set instead of a vendored brand path.
     expect(marks).toEqual(["openai", "claude", "claude", "claude", "claude", "claude", "claude", "claude", "claude", "claude", "deepseek", "deepseek",
-      "cursor", "gemini", "gemini", "opencode", "githubCopilot", "goose", "qwen", "grok", "fx", "openhands", undefined]);
+      "cursor", "antigravity", "gemini", "opencode", "githubCopilot", "goose", "qwen", "grok", "fx", "openhands", undefined]);
     expect(document.querySelector("[data-brand='qwen']")).toHaveAttribute("viewBox", "0 0 141.38 140");
     expect(document.querySelector("[data-brand='githubCopilot']")?.querySelectorAll("path")).toHaveLength(3);
   });

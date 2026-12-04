@@ -130,7 +130,7 @@ describe("setting up", () => {
   it("offers the install and the sign-in as one command where gh is missing", async () => {
     status = { state: "missing", login: null, reason: null };
     await mount();
-    expect(await screen.findByText(/which is not on this Mac yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/which isn't on this Mac yet/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Set up GitHub" }));
     await waitFor(() => expect(called("terminals.prefill")[0]?.params.command).toBe("brew install gh && gh auth login"));
   });

@@ -1,3 +1,4 @@
+import { SearchField } from "../../components/SearchField";
 import { useDissolve } from "../../components/ScrollFades";
 import { AppIconPicker, canChooseAppIcon } from "../../components/settings/AppIconPicker";
 import { BackgroundMotionRow, PictureCredits, PicturePicker, YourImages } from "../../components/settings/BackgroundPicker";
@@ -8,6 +9,7 @@ import { CONTRAST_RANGE, DEFAULT_GROUND_ALPHA, FONT_FACES, FONT_WEIGHTS, GROUND_
 import { type EditorTheme, type ThemeSeed } from "@realm/contracts";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Menu, type MenuItem } from "../../components/Menu";
+import { RadioMark } from "../../components/Radio";
 import { useYourBackgrounds } from "../../state/your-backgrounds";
 import { useApp } from "../../state/store";
 import { hasWindowMaterial, useResolvedMode, type ThemePref } from "../../theme/useTheme";
@@ -91,7 +93,7 @@ function MiniWindow({ face }: { face: Mode }) {
       <span className="pn"><i className="a" style={{ width: "38%" }} /><i /><i style={{ width: "72%" }} /><span className="pr" /></span>
     </>
   );
-  return <span className={`w ${face === "light" ? "l" : "d"}`} aria-hidden><span className="wn">{lines}</span></span>;
+  return <span className={`w ${face === "light" ? "l" : "d"}`} aria-hidden><span className="sp-win">{lines}</span></span>;
 }
 
 /** A diff in the palette on the row above it. The spans carry highlight.js's own class names, which
@@ -285,7 +287,7 @@ function FontLibrary() {
       </button>
       {open && (
         <div className="font-browser">
-          <input className="search-field" type="search" aria-label="Search Google Fonts"
+          <SearchField aria-label="Search Google Fonts"
             placeholder={catalog ? `Search ${catalog.length} families…` : "Loading the catalogue…"}
             value={query} onChange={(e) => setQuery(e.target.value)} />
           {catalog === null ? <p className="env-empty">Fetching the list from Google…</p> : shown.length === 0 ? (
@@ -553,7 +555,7 @@ export function AppearanceTab() {
               <span className="mini" data-split={t.pref === "system" || undefined}>
                 {(t.pref === "system" ? (["light", "dark"] as const) : [t.pref as Mode]).map((f) => <MiniWindow key={f} face={f} />)}
               </span>
-              <span className="lab">{t.label}<span className="sp-radio" data-on={themePref === t.pref || undefined} aria-hidden /></span>
+              <span className="lab">{t.label}<RadioMark on={themePref === t.pref} /></span>
             </label>
           ))}
         </fieldset>

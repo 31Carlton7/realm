@@ -98,7 +98,7 @@ export function EditSummary({ edits, undo, onOpen, onReview, onUndo, enter = fal
           )}
           {undo.kind === "design" && <span className="edit-summary-quiet" tabIndex={0}>Undo in Design mode</span>}
           {undo.kind === "none" && <span className="edit-summary-quiet" tabIndex={0} title={undo.why}>No checkpoint</span>}
-          {onReview && <button type="button" className="edit-summary-review" onClick={onReview}>Review</button>}
+          {onReview && <button type="button" className="btn sm" onClick={onReview}>Review</button>}
         </span>
       </div>
       <ul className="edit-summary-files">

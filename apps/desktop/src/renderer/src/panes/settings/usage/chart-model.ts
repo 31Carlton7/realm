@@ -105,6 +105,11 @@ export function spreadLabels(wanted: readonly { key: string; y: number }[], gap:
 export const labelTickPx = (labels: readonly string[]): number =>
   Math.max(56, Math.ceil(Math.max(0, ...labels.map((l) => l.length)) * 6) + 12);
 
+/** The room a y axis needs left of the plot for its longest label: right-aligned 6px short of the
+ *  plot, in 11px tabular figures. `min` is the gutter a short label keeps. */
+export const axisGutter = (labels: readonly string[], min: number): number =>
+  Math.max(min, Math.ceil(Math.max(0, ...labels.map((l) => l.length)) * 6.6) + 6);
+
 /**
  * Column geometry for `n` slots across the plot.
  *

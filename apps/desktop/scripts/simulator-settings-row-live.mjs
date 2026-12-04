@@ -147,7 +147,7 @@ async function main() {
   check("…and wears no switch that would read Enabled", sim.switch === false && !/Enabled/.test(sim.actions ?? ""), sim);
   check("…and says in its title that the space's choice is kept", /switch is kept/.test(sim.title ?? ""), sim.title);
   const browser = await evalIn(c, read("realm-browser"));
-  check("a provider that acts inside Realm keeps its switch beside it", browser?.switch === true && browser.actions === "Enabled", browser);
+  check("a provider that acts inside Realm keeps its switch beside it", browser?.switch === true && browser.actions === "", browser);
 
   // The list sits below the fold on this page, and a clip outside the viewport captures nothing — so
   // it is scrolled into view first and measured again, then taken whole: the row among its neighbours.

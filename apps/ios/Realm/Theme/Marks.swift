@@ -5,7 +5,7 @@
 enum Marks {
     /// Each agent kind's mark (AGENT_META's `icon`), drawn from `Agents/<icon>`.
     static let agents: [String: String] = [
-        "acp:antigravity": "gemini",
+        "acp:antigravity": "antigravity",
         "acp:copilot": "githubCopilot",
         "acp:cursor": "cursor",
         "acp:deepseek": "deepseek",
@@ -24,6 +24,7 @@ enum Marks {
 
     /// Every agent mark the catalog holds, by the name the Mac sends as a session's `agentMark`.
     static let agentIcons: Set<String> = [
+        "antigravity",
         "bot",
         "caduceus",
         "claude",
@@ -42,9 +43,15 @@ enum Marks {
 
     /// The one colour a vendor draws its mark in, where the agent's identity is the point.
     static let agentColors: [String: String] = [
+        "antigravity": "#3186FF",
         "claude": "#D97757",
         "deepseek": "#5786FE",
         "gemini": "#4796E3",
+    ]
+
+    /// Agent marks drawn in more than one colour: where colour is the point, drawn as they are, untinted.
+    static let agentArt: Set<String> = [
+        "antigravity",
     ]
 
     /// Every glyph a space's icon picker offers (SPACE_ICONS), drawn from `Spaces/<name>`.

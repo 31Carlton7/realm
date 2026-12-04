@@ -111,13 +111,15 @@ struct AgentMark: View {
 
     var body: some View {
         if let icon {
+            // A multicolour mark is its own colours where colour is the point; elsewhere its silhouette.
+            let art = colored && Marks.agentArt.contains(icon)
             let image = Image("Agents/\(icon)")
-                .renderingMode(.template)
+                .renderingMode(art ? .original : .template)
                 .resizable()
                 .scaledToFit()
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
-            if colored, let vendor = Self.color(icon: icon) {
+            if !art, colored, let vendor = Self.color(icon: icon) {
                 image.foregroundStyle(vendor)
             } else {
                 image

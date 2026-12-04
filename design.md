@@ -520,7 +520,8 @@ Rules:
   hue and chroma solved for its label (`packages/ui/src/accent-fill.ts`, target 5:1 for the bevel's
   headroom). White is the label while the fill stays within 0.16 L of the accent — Realm's own fill
   is 0.136 deeper, white at 5.0:1 — and past that the label goes to the theme's dark pole and the fill
-  brightens (Dracula, Nord). Codex keeps its own pairing, black on its exact #3a83f7 (5.8:1). Hover
+  brightens (Dracula, Nord). Codex is no exception: Codex itself writes black on #3a83f7, but the
+  approved buttons are white in both faces, so its fill deepens to #216adc for white at 5.0:1. Hover
   and press step the fill AWAY from its label, deeper under white and brighter under a dark label, so
   no state reads worse than rest. `--accent` stays the bright one, for rings, links on dark,
   progress, dots and highlights — the marks that carry no word.
@@ -936,6 +937,10 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   the state's tone washed over its ground, held over a picture, and nothing drawn round it. A ring in
   the mode's colour round the prompter and its tabs was the loudest edge in the window, and the owner found it ugly
   (11-18); a word plus a wash already say the mode twice.
+- There is one switch, the pill, and one radio, Realm's own ring and centred dot (`Radio.tsx`); a
+  native radio dot is never shown. A switch closes the row it sets and carries no words of its own:
+  the row's label names it, and an "Enabled" or "On in this space" beside it said the state a
+  second time (the owner, 12-01).
 - A toggle names its state or carries `aria-pressed`, never both — "Unfocus Two, pressed" is a
   sentence at war with itself. Which one it takes is a fact about the accessible NAME, so it may not
   become a difference in the fill: "this control is on" gets ONE appearance across a bar, or the
@@ -1018,6 +1023,11 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   and the narrowest cut five of the `/` list's nine hints. The model menu keeps the row height and
   takes a width of its own: it is a panel with a search, an effort track and a switch in it, not a
   list.
+- Every picker and menu drawn in the app is one surface and one row: `Popover` (the menus' rung, one
+  gap of padding, the floating lift; it grows out of its anchor in 90 ms and leaves on a 70 ms fade)
+  and `ListRow` (32 tall on the menu row's rung, concentric with the popover, a key at its end in the
+  menus' chip). A menu, and a list that opens between keystrokes, take the surface without its
+  entrance. A picker that needs another look says so in its own class, never a second surface.
 - A list typed into takes its highlight from the keyboard. The pointer only takes it once it MOVES,
   because a list that opens under a resting pointer is otherwise lit wherever the pointer happened
   to be.

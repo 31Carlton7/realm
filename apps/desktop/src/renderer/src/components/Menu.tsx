@@ -1,8 +1,9 @@
 import { Icon, type IconName } from "@realm/ui";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useDissolve } from "./ScrollFades";
-import { useAnchoredPopover } from "./use-anchored-popover";
+import { ListRow } from "./ListRow";
+import { Popover, usePopover } from "./Popover";
 import { acceleratorFor, menuLabelText, rasteriseIcon } from "./native-menu";
 
 export type MenuItem =
@@ -159,10 +160,10 @@ function NativeMenu({ items, onClose, at, anchorRef, returnFocusRef }: MenuProps
 }
 
 function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left", placement = "down", label, className }: MenuProps) {
-  const ref = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
-  const { pos, closing, close, room } = useAnchoredPopover({ ref, anchorRef, at, align, placement, onClose, returnFocusRef, exit: true });
+  const popover = usePopover({ anchorRef, at, align, placement, onClose, returnFocusRef, exit: true });
+  const { ref, pos, close, room } = popover;
   /* As tall as the roomier side of its control, as the model picker is, not the stylesheet's 60vh,
      which scrolled Appearance's Import menu, "Describe a theme…" under the dissolve, in a window with
      room for every row. The rows give way only where neither side holds the menu. */
@@ -203,12 +204,6 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
     else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); bs[cur]?.click(); }
   };
 
-  const style: CSSProperties = { position: "fixed", left: pos?.left ?? -9999, top: pos?.top ?? -9999, maxHeight: cap,
-    visibility: pos ? "visible" : "hidden", transformOrigin: pos?.origin ?? "top left" };
-  // `inert` is the whole safety story for the exit: for the beat the menu spends fading it is out of
-  // the tab order, out of the accessibility tree, and un-hit-testable, so the app behind it behaves
-  // as though the menu had already gone. The stylesheet takes its pointer events away as well, for
-  // the browsers that paint the fade before they honour the attribute.
   /** Whether ANY item carries a glyph. One reserved slot for the whole menu, or none — see `icon`. */
   const anyIcon = items.some((it) => isRow(it) && it.icon !== undefined);
   const row = (it: MenuItem, i: number) => !isRow(it)
@@ -216,7 +211,7 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
     : (
       /* The pointer moves the one highlight the keyboard moves, as an OS menu's does: two lit rows —
          one under the pointer, one where the arrows left off — would be two answers to "which one". */
-      <button key={i} role={it.checked !== undefined ? "menuitemcheckbox" : "menuitem"}
+      <ListRow as="button" key={i} role={it.checked !== undefined ? "menuitemcheckbox" : "menuitem"}
         disabled={it.disabled} title={it.title} aria-checked={it.checked !== undefined ? it.checked : undefined}
         aria-describedby={it.detail ? `${id}-d${i}` : undefined}
         className={(it.checked ? "checked" : "") + (it.danger ? " danger" : "")} data-no-agent={it.noAgent}
@@ -228,7 +223,7 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
         {it.detail && <span id={`${id}-d${i}`} className="menu-detail" aria-hidden="true">{it.detail}</span>}
         {it.kbd && <kbd className="menu-kbd">{it.kbd}</kbd>}
         {it.checked && <Icon name={it.checkIcon ?? "check"} size={it.checkIcon ? 16 : 14} className="menu-check" />}
-      </button>
+      </ListRow>
     );
   /* A head opens a section, and its rows are a group named for it. Rows before the first head (every
      menu that has none) are drawn as they always were. */
@@ -237,21 +232,22 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
     if (it.kind === "header") sections.push({ head: it.label, rows: [] });
     else sections[sections.length - 1]!.rows.push([it, i]);
   });
-  return createPortal(
-    <div ref={ref} role="menu" aria-label={label} className={`menu${className ? ` ${className}` : ""}`} style={style} onKeyDown={onKeyDown}
-      data-resting={resting || undefined} onPointerMove={resting ? () => setResting(false) : undefined}
-      data-closing={closing || undefined} inert={closing}>
+  /* A menu has no entrance: it opens whole, as NSMenu does, and leaves on the popover's fade. Leaving,
+     it is `inert`, so the app behind it behaves as though the menu had already gone. */
+  return (
+    <Popover state={popover} enter={false} role="menu" aria-label={label} className={`menu${className ? ` ${className}` : ""}`}
+      style={{ maxHeight: cap }} onKeyDown={onKeyDown}
+      data-resting={resting || undefined} onPointerMove={resting ? () => setResting(false) : undefined}>
       <div ref={list} className="menu-list" role="presentation">
         {sections.map((sec, si) => sec.head === null
           ? sec.rows.map(([it, i]) => row(it, i))
           : (
             <div key={`s${si}`} role="group" aria-label={sec.head} className="menu-section">
-              <div className="menu-head" aria-hidden="true">{sec.head}</div>
+              <div className="list-head menu-head" aria-hidden="true">{sec.head}</div>
               {sec.rows.map(([it, i]) => row(it, i))}
             </div>
           ))}
       </div>
-    </div>,
-    document.body,
+    </Popover>
   );
 }
