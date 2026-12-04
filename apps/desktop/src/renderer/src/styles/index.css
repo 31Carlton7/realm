@@ -24,6 +24,7 @@
 @import "./diff.css";
 @import "./settings.css";
 @import "./space-page.css";
+@import "./space-profile-pages.css";
 @import "./schedules.css";
 @import "./code-review.css";
 @import "./library.css";
@@ -33,3 +34,5 @@
 @import "./you.css";
 @import "./session-files.css";
 @import "./teammates.css";
+@import "./settings-pages.css";
+@import "./whats-new.css";

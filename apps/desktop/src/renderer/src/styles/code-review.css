@@ -231,7 +231,7 @@ button.cr-finding-where:hover { text-decoration: underline; }
   background: var(--fill-1); color: var(--ink); font: inherit; font-size: var(--t-body); line-height: var(--t-body-line); resize: vertical; outline: none;
   transition: box-shadow var(--dur-hover) var(--ease-out); }
 .cr-field::placeholder { color: var(--ink-3); }
-.cr-field:focus { box-shadow: var(--ring-focus); }
+.cr-field:focus { box-shadow: var(--ring-focus-field); }
 
 .cr-tree { flex: 0 0 var(--cr-tree-w); min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 4px 12px 0 4px; }
 .cr-tree-filter { position: relative; flex: none; }

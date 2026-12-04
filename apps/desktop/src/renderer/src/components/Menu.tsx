@@ -1,4 +1,4 @@
-import { Icon } from "@realm/ui";
+import { Icon, type IconName } from "@realm/ui";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useDissolve } from "./ScrollFades";
@@ -6,7 +6,7 @@ import { useAnchoredPopover } from "./use-anchored-popover";
 import { acceleratorFor, menuLabelText, rasteriseIcon } from "./native-menu";
 
 export type MenuItem =
-  | { kind?: "item"; label: ReactNode; onSelect: () => void; disabled?: boolean; title?: string; checked?: boolean; danger?: boolean;
+  | { kind?: "item"; label: ReactNode; onSelect: () => void; disabled?: boolean; title?: string; checked?: boolean; checkIcon?: IconName; danger?: boolean;
       /** A glyph before the label. Drawn in a fixed slot that EVERY item in the menu reserves as soon
        *  as one item asks for it, so labels stay on one left edge — a menu where three rows start at
        *  x and one starts at x+20 reads as a mistake rather than as emphasis. */
@@ -227,7 +227,7 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
         {/* The description, not part of the name: a row is still found by what it is called. */}
         {it.detail && <span id={`${id}-d${i}`} className="menu-detail" aria-hidden="true">{it.detail}</span>}
         {it.kbd && <kbd className="menu-kbd">{it.kbd}</kbd>}
-        {it.checked && <Icon name="check" size={14} className="menu-check" />}
+        {it.checked && <Icon name={it.checkIcon ?? "check"} size={it.checkIcon ? 16 : 14} className="menu-check" />}
       </button>
     );
   /* A head opens a section, and its rows are a group named for it. Rows before the first head (every

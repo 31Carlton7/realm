@@ -71,7 +71,8 @@ describe("the Settings page (Plan 12 W6)", () => {
     expect(api.calls.some((c) => c.startsWith("usageSummary:"))).toBe(false);
     fireEvent.click(screen.getByRole("radio", { name: "Usage" }));
     await waitFor(() => expect(api.calls.some((c) => c.startsWith("usageSummary:"))).toBe(true));
-    expect(await screen.findByText("Spend in range")).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Usage filters" })).toBeInTheDocument();
+    expect(await screen.findByText("Sessions")).toBeInTheDocument();
   });
 
   it("opens on the tab an opener asked for — a browser pane's Browser settings lands on Sign-ins", async () => {
@@ -335,21 +336,17 @@ describe("General, Appearance and Notifications (what the App tab held)", () => 
     // claiming to be a choice between three things.
     await openPage("Appearance");
     const frames = (name: string) =>
-      [...within(screen.getByRole("group", { name: "Theme" })).getByRole("radio", { name }).closest(".mode-card")!.querySelectorAll(".mini-window")];
-    expect(frames("Light")).toHaveLength(1);
-    expect(frames("Dark")).toHaveLength(1);
+      [...within(screen.getByRole("group", { name: "Theme" })).getByRole("radio", { name }).closest(".sp-mode")!.querySelectorAll(".w")];
+    expect(frames("Light").map((w) => w.className)).toEqual(["w l"]);
+    expect(frames("Dark").map((w) => w.className)).toEqual(["w d"]);
     // "System" cannot promise which face you will get, so its card does not pretend to either.
-    expect(frames("System")).toHaveLength(2);
-    const page = (el: Element) => (el as HTMLElement).style.getPropertyValue("--page");
-    expect(page(frames("Light")[0]!)).not.toBe(page(frames("Dark")[0]!));
-    expect([page(frames("System")[0]!), page(frames("System")[1]!)])
-      .toEqual([page(frames("Light")[0]!), page(frames("Dark")[0]!)]);
+    expect(frames("System").map((w) => w.className)).toEqual(["w l", "w d"]);
   });
 
   it("the code preview is the palette on the row, as edited, in the app's own syntax roles", async () => {
     const { store } = await openPage("Appearance");
     const preview = (face: "Light" | "Dark") =>
-      screen.getByRole("group", { name: `${face} theme` }).closest(".settings-row")!.querySelector(".code-preview") as HTMLElement;
+      screen.getByRole("group", { name: `${face} theme` }).closest(".sp-face")!.querySelector(".code-preview") as HTMLElement;
     // THE private-table mutant: give the preview its own colours instead of the --syn-* roles the
     // stylesheet maps highlight.js onto. It would look plausible and would stop being a preview of
     // anything the transcript does.
@@ -469,7 +466,7 @@ describe("General, Appearance and Notifications (what the App tab held)", () => 
     const slider = screen.getByRole("slider", { name: "Sidebar transparency" });
     expect(slider).not.toBeDisabled();
     // The stored value is an OPACITY and the label reads as transparency, so they are complements.
-    expect(within(slider.closest(".settings-row") as HTMLElement).getByText(`${100 - DEFAULT_GROUND_ALPHA}%`)).toBeInTheDocument();
+    expect(within(slider.closest(".sp-row") as HTMLElement).getByText(`${100 - DEFAULT_GROUND_ALPHA}%`)).toBeInTheDocument();
     /* Dragged to the slider's LOW end, which the flip makes the opaque end of the stored range.
        Away from the default rather than toward it: the default is the transparent end now, so
        dragging that way would leave the value where it started and assert nothing.
@@ -479,7 +476,7 @@ describe("General, Appearance and Notifications (what the App tab held)", () => 
        beside it counted down toward 0%. */
     fireEvent.change(slider, { target: { value: String(GROUND_ALPHA_RANGE.min) } });
     await waitFor(() => expect(store.getState().groundAlpha).toBe(GROUND_ALPHA_RANGE.max));
-    expect(within(slider.closest(".settings-row") as HTMLElement).getByText(`${100 - GROUND_ALPHA_RANGE.max}%`)).toBeInTheDocument();
+    expect(within(slider.closest(".sp-row") as HTMLElement).getByText(`${100 - GROUND_ALPHA_RANGE.max}%`)).toBeInTheDocument();
     await waitFor(() => expect(api.calls).toContain(`setSetting:ui.groundAlpha=${GROUND_ALPHA_RANGE.max}`));
   });
 

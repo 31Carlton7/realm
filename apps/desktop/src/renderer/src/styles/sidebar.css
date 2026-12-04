@@ -92,7 +92,10 @@
 }
 .workspace-frame { position: relative; display: flex; flex: 1; min-width: 0; padding-inline: var(--frame-border); }
 
-/* Back the rim and its corner cutouts without adding alpha under either sheet. */
+/* Back the rim and its corner cutouts. The sheets start at the rim's outer edge, under it, rather than
+   at its inner edge: two translucent edges that merely meet on one curve each cover a pixel's fraction
+   of the curve, and where they abut the two fractions leave less than a whole pixel's alpha, a dotted
+   dark seam of whatever is behind the window along the corner. */
 .workspace-frame::before {
   content: ""; position: absolute; inset: var(--frame-top) 0 0;
   border: var(--frame-border) solid var(--sidebar-ground); border-bottom: 0;
@@ -106,7 +109,7 @@
   box-shadow: var(--shadow-frame);
 }
 .sidebar::before, .main::before {
-  content: ""; position: absolute; inset: calc(var(--frame-top) + var(--frame-border)) 0 0;
+  content: ""; position: absolute; inset: var(--frame-top) 0 0;
   pointer-events: none;
 }
 .sidebar::before {
@@ -281,7 +284,9 @@ input.sb-space-name { flex: 1; }
    side panes are out. The bar under it — whichever pane is at the window's top right — leaves it room
    (`data-top-right`, PaneHost), and the bar's action budget follows, since it measures the bar's
    content box. Above the panes' bars in the document, so its button wins their drag regions. */
-.window-trail { position: absolute; z-index: var(--z-window-chrome); top: 0; right: 14px; height: var(--frame-top); display: flex; align-items: center; }
+.window-trail { position: absolute; z-index: var(--z-window-chrome); top: 0; right: 14px; height: var(--frame-top); display: flex; align-items: center; gap: 2px; }
+/* The session toggle reads as lit in both of its states, flat, as the design draws it. */
+:root .window-trail .icon-btn.session-toggle[data-on] { background: var(--fill-2); box-shadow: none; }
 .window-trail button { -webkit-app-region: no-drag; }
 .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px - var(--frame-border)); }
 .app:has(> .window-trail) .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 28px + 2px - var(--frame-border)); }

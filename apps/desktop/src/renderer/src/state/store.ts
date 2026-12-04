@@ -1,6 +1,6 @@
 import { CONNECTORS, connectorServerName, describeLink, expandLinkChips, keepLiveLinks, linkChipLabel, type LinkChip , type StoredTheme, type InstalledFont, type CatalogFont, MAX_SESSION_REFS, type SessionRef, type DelegationOutcome, type DelegatedProgress, type DelegatedChild, type ChildrenCursor, type DelegableModel, type AddTeammate } from "@realm/contracts";
 import { CARET_DEFAULT, CARET_KEY, parseCaretPrefs, type CaretPrefs, type CaretShape, type UnlockPolicy, type UnlockPolicyStatus } from "@realm/contracts";
-import { SETTING_THEME_NAME, newId, type EditorTheme } from "@realm/contracts";
+import { SETTING_THEME_NAME, newId, mediaKindFor, type EditorTheme } from "@realm/contracts";
 import { destinationTarget } from "./page-item";
 import { MAC_SKILL_ID, MAX_TAB_REFS, keepLiveRefs, mentionRefLabel, type AppViewRef, type InstalledApp, type MentionRef, type TabCard, type TabEntry, type TabRef, type UnlabelledRef } from "@realm/contracts";
 import type { SavedTurn } from "@realm/contracts";
@@ -105,7 +105,7 @@ export function folderName(path: string): string {
 export type SessionOptions = { model?: string; effort?: string | null; permissionMode?: string; fastMode?: boolean };
 /** A pending attachment as the prompter holds it. `path`/`mime` are the wire fields; `name` labels the
  *  chip and `size` is what the MAX_ATTACHMENT_BYTES check reads — neither is transmitted. */
-export type PickedAttachment = Attachment & { name: string; size: number; /** 0 to 1 while the file is still arriving. */ progress?: number };
+export type PickedAttachment = Attachment & { name: string; size: number };
 /** A pane's card in a draft: the pane as the `@` list offered it, and its preview once read (null
  *  while the read is on its way). */
 export type DraftTab = TabEntry & { card: TabCard | null };
@@ -971,6 +971,8 @@ export const SETTING_LAST_MODELS = "ui.lastModels";
 const SETTING_LOW_POWER = "ui.lowPower";
 /** Whether the prompter over a picture shows the picture as it is rather than blurred. See `clearOverPicture`. */
 const SETTING_CLEAR_OVER_PICTURE = "ui.clearOverPicture";
+/** Whether a background keeps its own colours in a session rather than the 3.0 wallpaper treatment. See `backgroundOriginal`. */
+const SETTING_BACKGROUND_ORIGINAL = "ui.backgroundOriginal";
 /** Whether your own messages keep the theme's solid bubble. See `themeBubble`. */
 const SETTING_THEME_BUBBLE = "ui.themeBubble";
 const SETTING_PROMPTER_FOLLOWS_PANE = "ui.prompterFollowsPane";
@@ -1058,6 +1060,8 @@ export type SessionDock = { kind: "summary" } | { kind: "files" } | { kind: "ter
  *  openers that used `tab: "mcp"` (the plus-menu's "Manage connections…") map to it. */
 export type SpacePageTab = "general" | "team" | "memory" | "skills" | "connections" | "scripts" | "sandbox" | "sessions" | "worktrees" | "tasks" | "history";
 /** The profile page's rail (Plan 14 W2). */
+/** The profile Skills tab's filter (where a skill is defined) and name sort. */
+export type ProfileSkillsView = { scope: "all" | "profile" | "everywhere"; sort: "asc" | "desc" };
 export type ProfilePageTab = "general" | "skills" | "connections" | "memory";
 /** The Library page's sections. */
 export type LibraryTab = "files" | "saved" | "skills" | "memory";
@@ -1183,6 +1187,9 @@ export type AppState = TeammatesSlice & {
   /** Over a picture, whether the prompter's ground is the picture as it is (`ui.clearOverPicture`)
    *  rather than the picture blurred and dimmed. Off by default: blurred. */
   clearOverPicture: boolean;
+  /** Whether a background keeps its own colours once a chat has begun (`ui.backgroundOriginal`),
+   *  rather than turning black and white in the theme's hue. Off by default: Theme tint. */
+  backgroundOriginal: boolean;
   prompterFollowsPane: boolean;
   /** Whether your own messages keep the theme's solid bubble (`ui.themeBubble`) rather than the
    *  see-through one on the prompter's ground. Off by default: see-through. */
@@ -1216,6 +1223,10 @@ export type AppState = TeammatesSlice & {
    *  mounted, a browser's page and an agent's hold on it included — and the panel is not drawn, so
    *  the main panes take its width. Persisted, as the window's other arrangements are. */
   sidePanesHidden: boolean;
+  /** The session put away by the toggle left of that one: the side panel takes the window's width and
+   *  the session rides along as a pill at its foot. Only means anything while the panel is beside
+   *  the panes; not persisted, so a window always opens with its session in view. */
+  sessionHidden: boolean;
   /** The pane host's box, as it last measured itself: the room the main panes and the panel share,
    *  which is what decides whether a split is offered and where the panel stands (`view-room.ts`).
    *  Null until measured — and in jsdom, where everything fits. */
@@ -1923,6 +1934,9 @@ export type AppState = TeammatesSlice & {
    *  openers land on a section ("Edit in profile" on an MCP row lands on Connections; the memory
    *  row's on Memory) whether or not the page is already open. */
   profilePageTab: Record<string, ProfilePageTab>;
+  /** The profile Skills tab's location filter and sort, per profile — in the store so they survive
+   *  leaving the tab, as `profilePageTab` does. */
+  profileSkillsView: Record<string, ProfileSkillsView>;
   /** The Settings page's tab. In the store rather than the page for `profilePageTab`'s reason: an
    *  opener lands on a section whether or not the page is already up. One value, not keyed — Settings
    *  are the app's, not a space's. */
@@ -1935,6 +1949,8 @@ export type AppState = TeammatesSlice & {
   /** Moves whenever memory changes anywhere — an agent's save, an edit in another window, a file the
    *  library wrote outside Realm — so the Library's Memory page reads its list again. */
   memoryLibraryRev: number;
+  /** The memory `openMemoryLibrary(id)` asked for, until the Memory section takes it. */
+  memoryLibraryFocus: string | null;
   /**
    * The skill the Library page is READING, per space — null (or absent) means it is showing its tabs.
    *
@@ -2057,6 +2073,7 @@ export type AppState = TeammatesSlice & {
   setBackground(v: string): Promise<void>;
   setBackgroundMotion(v: boolean): Promise<void>;
   setClearOverPicture(v: boolean): Promise<void>;
+  setBackgroundOriginal(v: boolean): Promise<void>;
   setPrompterFollowsPane(v: boolean): Promise<void>;
   setThemeBubble(v: boolean): Promise<void>;
   setSidebarActivityOrder(v: boolean): Promise<void>;
@@ -2212,6 +2229,9 @@ export type AppState = TeammatesSlice & {
    *  in the main panes' place when there is no room for it beside them. With nothing open in it, it
    *  opens a new tab for the session in focus. */
   toggleSidePanes(): Promise<void>;
+  /** Hide the session so the side panel takes the width, or bring it back. Hiding it brings the side
+   *  panel back first if it was put away, since a window with neither is empty. */
+  toggleSessionPane(): Promise<void>;
   /** The pane host measured itself (`viewRoom`). */
   setViewRoom(room: Room | null): void;
   /** The panel's edge dragged: its share of the main area, remembered for this window. Persisted on
@@ -2813,6 +2833,8 @@ export type AppState = TeammatesSlice & {
   setViewerMarks(marking: Marking | null): void;
   /** The person took the viewed file off the next message (its chip's ×). */
   detachViewerFile(path: string): void;
+  /** Aim the viewer's prompter at a session, or at "new": a session its next send makes. */
+  setViewerTarget(target: string | null): void;
   /** The agent and model the viewer's prompter will make a session with, while it has none. */
   pickViewerAgent(agentKind: AgentKind, model: string | null): void;
   /** The level, fast mode or permission set on the viewer's prompter while it has no session: held
@@ -3010,6 +3032,8 @@ export type AppState = TeammatesSlice & {
   openProfilePage(tab?: ProfilePageTab): void;
   /** The profile page's tab, per profile — see `profilePageTab`. */
   setProfilePageTab(profileId: string, tab: ProfilePageTab): void;
+  /** The profile Skills tab's filter and sort, per profile — see `profileSkillsView`. */
+  setProfileSkillsView(profileId: string, view: ProfileSkillsView): void;
   /** Open Settings over the workspace, on `tab` when one is given — `openProfilePage`'s two steps. */
   openSettingsPage(tab?: SettingsPageTab): void;
   setSettingsPageTab(tab: SettingsPageTab): void;
@@ -3020,7 +3044,9 @@ export type AppState = TeammatesSlice & {
   setConnectionsTab(tab: ConnectionsTab): void;
   /** Open the Library on its Memory section, from a page that is not the Library — `openSkillPage`'s
    *  two steps. */
-  openMemoryLibrary(): Promise<void>;
+  openMemoryLibrary(memoryId?: string): Promise<void>;
+  /** A memory the Library's Memory section should select and scroll to; it takes it and clears it. */
+  takeMemoryLibraryFocus(): string | null;
   /** Memory changed somewhere: see `memoryLibraryRev`. */
   memoryLibraryChanged(): void;
   /** The Library's Memory page's reads and writes — `Api`'s, returned rather than stored. */
@@ -5197,7 +5223,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     return {
       booted: false, onboardingPending: false, onboardingSessionId: null,
-      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, clearOverPicture: false, prompterFollowsPane: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, viewRoom: null, toasts: [], toastReserve: null,
+      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, clearOverPicture: false, backgroundOriginal: false, prompterFollowsPane: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
       connectionState: "connected",
@@ -5207,7 +5233,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       failover: null,
       laya: null,
       savedTurns: {}, savedTurnsRev: 0, promptFor: null,
-      spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, librarySkill: {}, mcpPanelSpaceId: null,
+      spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, profileSkillsView: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, memoryLibraryFocus: null, librarySkill: {}, mcpPanelSpaceId: null,
       sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
@@ -5224,7 +5250,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       activeIndex() { const id = get().activeSpaceId; return id ? get().spaces.findIndex((s) => s.id === id) : -1; },
 
       async boot() {
-        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, clearOverPicture, themeBubble, onboardingPending, prompterFollowsPane] = await Promise.all([
+        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, clearOverPicture, themeBubble, onboardingPending, prompterFollowsPane, backgroundOriginal] = await Promise.all([
           api.listProfiles(), api.listSpaces(), api.getSetting(SETTING_ACTIVE_SPACE), api.getSetting(SETTING_ACTIVE_PROFILE), api.getSetting(SETTING_THEME),
           api.getSetting(SETTING_THEME_NAME.light), api.getSetting(SETTING_THEME_NAME.dark), api.getSetting(SETTING_THEME_NAME_LEGACY), api.getSetting(SETTING_THEME_OVERRIDES), api.getSetting(SETTING_CONTRAST), api.getSetting(SETTING_FONTS), api.getSetting(SETTING_GROUND_ALPHA), api.getSetting(SETTING_PANE_ALPHA), api.getSetting(REDUCED_MOTION_KEY), api.getSetting(SETTING_LOW_POWER), api.getSetting(SETTING_SUBMIT_KEY), api.getSetting(SETTING_SIDEBAR_COLLAPSED), api.getSetting(SETTING_SIDEBAR_WIDTH), api.getSetting(SETTING_SIDEBAR_ACTIVITY_ORDER), api.getSetting(SETTING_CONFIRM_DELETE), api.getSetting(SETTING_LAST_AGENT),
           api.getSetting(SETTING_EASTER_EGGS), api.getSetting(SETTING_KONAMI_UNLOCKED),
@@ -5245,6 +5271,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           api.getSetting(SETTING_THEME_BUBBLE),
           api.getSetting(SETTING_ONBOARDING_PENDING),
           api.getSetting(SETTING_PROMPTER_FOLLOWS_PANE),
+          api.getSetting(SETTING_BACKGROUND_ORIGINAL),
         ]);
         /* Phase 1 kept the background in this window's localStorage. Carried into the setting once, if the
            setting is unset, and then forgotten; a window that never chose one writes nothing. */
@@ -5273,7 +5300,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           themeOverrides: parseThemeOverrides(overrides), contrast: typeof contrast === "number" ? clampContrast(contrast) : CONTRAST_RANGE.default, fonts: parseFontPref(fonts),
           groundAlpha: typeof groundAlpha === "number" ? clampGroundAlpha(groundAlpha) : DEFAULT_GROUND_ALPHA, lowPower: lowPower === true,
           background: backgroundPref(carriedBackground ?? background), backgroundMotion: backgroundMotion !== false,
-          clearOverPicture: clearOverPicture === true, themeBubble: themeBubble === true,
+          clearOverPicture: clearOverPicture === true, backgroundOriginal: backgroundOriginal === true, themeBubble: themeBubble === true,
           prompterFollowsPane: prompterFollowsPane === true,
           paneAlpha: carriedPane, reduceMotion: isReducedMotionPref(motion) ? motion : REDUCED_MOTION_DEFAULT,
           submitKey: isSubmitKey(submitKey) ? submitKey : "enter", sidebarCollapsed: sidebarCollapsed === true,
@@ -5870,6 +5897,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ clearOverPicture: v });
         await api.setSetting(SETTING_CLEAR_OVER_PICTURE, v);
       },
+      async setBackgroundOriginal(v) {
+        set({ backgroundOriginal: v });
+        await api.setSetting(SETTING_BACKGROUND_ORIGINAL, v);
+      },
       async setPrompterFollowsPane(v) {
         set({ prompterFollowsPane: v });
         await api.setSetting(SETTING_PROMPTER_FOLLOWS_PANE, v);
@@ -6117,11 +6148,19 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const focused = get().focusedLeafId ? findLeaf(layout, get().focusedLeafId!) : null;
         const back = hidden && focused?.tabs ? columnOf(layout, focused.id)?.id ?? firstPaneLeaf(layout).id : null;
         if (place === "full") set(writeView({ ...viewNow(), zoomedLeafId: null }, back ? { focusedLeafId: back } : {}));
-        set({ sidePanesHidden: hidden, ...(back ? { focusedLeafId: back } : {}) });
+        // The panel put away takes the session's place with it: a window shows one or the other.
+        set({ sidePanesHidden: hidden, ...(hidden ? { sessionHidden: false } : {}), ...(back ? { focusedLeafId: back } : {}) });
         // Brought back where there is no room beside the panes, it takes their place.
         if (!hidden) showPanelIfAside();
         await api.setSetting(SETTING_SIDE_PANES_HIDDEN, hidden);
         if (place === "full" || !hidden) await persist();
+      },
+      async toggleSessionPane() {
+        if (get().sessionHidden) { set({ sessionHidden: false }); return; }
+        const layout = get().layout;
+        if (!layout || !findPanel(layout)) return;
+        if (get().sidePanesHidden) await get().toggleSidePanes();
+        if (panelPlace(get()).kind === "beside") set({ sessionHidden: true });
       },
       setViewRoom(room) {
         const cur = get().viewRoom;
@@ -8240,10 +8279,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const fresh = [...new Set(paths)].filter((p) => !known.has(p)).map((path) => ({ path }));
         if (fresh.length === 0) return;
         const files = [...v.files.slice(0, v.index + 1), ...fresh, ...v.files.slice(v.index + 1)];
-        set({ viewer: { ...v, files, ...(show ? { index: v.index + 1, detached: null, marking: null } : {}) } });
+        const isImage = (path: string) => mediaKindFor(mimeForPath(path)) === "image";
+        const version = show && !v.version && isImage(fresh[0]!.path) && isImage(v.files[v.index]!.path)
+          ? { version: { original: v.files[v.index]!.path, made: fresh[0]!.path } } : {};
+        set({ viewer: { ...v, files, ...version, ...(show ? { index: v.index + 1, detached: null, marking: null } : {}) } });
       },
       setViewerMarks(marking) { const v = get().viewer; if (v) set({ viewer: { ...v, marking } }); },
       detachViewerFile(path) { const v = get().viewer; if (v) set({ viewer: { ...v, detached: path } }); },
+      setViewerTarget(target) { const v = get().viewer; if (v) set({ viewer: { ...v, target } }); },
       pickViewerAgent(agentKind, model) {
         const v = get().viewer;
         if (v) set({ viewer: { ...v, pick: { ...(v.pick ?? draftRun(agentKind)), agentKind, model } } });
@@ -8276,7 +8319,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           // The viewer's own from here — of this file and of every other with nobody to ask — and held
           // at once, so a second send while the first is in flight asks the same session.
           const now = get().viewer;
-          if (now) set({ viewer: { ...now, started: sessionId, spaceId: sid } });
+          if (now) set({ viewer: { ...now, started: sessionId, spaceId: sid, target: now.target === "new" ? sessionId : now.target } });
           await loadSpaceItems(sid);
         }
         if (!get().transcripts[sessionId]) await get().openSession(sessionId);
@@ -8864,13 +8907,20 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const on = get().simulatorElements[simulatorId] === true;
         set({ simulatorElements: { ...get().simulatorElements, [simulatorId]: !on } });
       },
+      setProfileSkillsView(profileId, view) { set({ profileSkillsView: { ...get().profileSkillsView, [profileId]: view } }); },
       setProfilePageTab(profileId, tab) { set({ profilePageTab: { ...get().profilePageTab, [profileId]: tab } }); },
       setLibrarySkill(spaceId, id) { set({ librarySkill: { ...get().librarySkill, [spaceId]: id } }); },
       setLibraryTab(spaceId, tab) { set({ libraryTab: { ...get().libraryTab, [spaceId]: tab } }); },
       setConnectionsTab(tab) { set({ connectionsTab: tab }); },
-      async openMemoryLibrary() {
+      takeMemoryLibraryFocus() {
+        const id = get().memoryLibraryFocus;
+        if (id !== null) set({ memoryLibraryFocus: null });
+        return id;
+      },
+      async openMemoryLibrary(memoryId) {
         const spaceId = get().activeSpaceId;
         if (!spaceId) return;
+        set({ memoryLibraryFocus: memoryId ?? null });
         get().setLibrarySkill(spaceId, null);
         get().setLibraryTab(spaceId, "memory");
         await get().openDestinationPage("library-page");

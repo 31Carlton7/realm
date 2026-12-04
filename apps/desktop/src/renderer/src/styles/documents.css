@@ -222,12 +222,14 @@ span.documents-name:hover { background: none; }
 .docs-lib .lib-empty .empty .title { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); }
 .docs-lib .lib-empty .empty .cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-2); max-width: 320px; }
 .docs-lib .lib-empty .empty .acts { display: flex; gap: 8px; margin-top: 4px; }
-.docs-lib .lib-empty .drop {
+/* The drop area rests as a quiet fill; the dashed outline appears only while a file is dragged over it. */
+.docs-lib .drop {
   margin-top: 20px; width: 360px; max-width: 100%; height: 96px; display: flex; align-items: center; justify-content: center; gap: 8px;
-  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-3); border: 1px dashed var(--library-line-strong);
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-3); background: var(--library-fill-1);
+  outline: 1px dashed transparent; outline-offset: -1px;
   border-radius: var(--library-sq-lg); corner-shape: var(--library-corner);
 }
-.docs-lib .lib-empty .drop.over { color: var(--library-ink); border-color: var(--library-accent); background: var(--library-fill-1); }
+.docs-lib .drop[data-dragover] { color: var(--library-ink); outline-color: var(--library-accent); }
 .docs-home-note { margin: 0; padding: 2px 14px 6px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--library-ink-2); text-wrap: pretty; }
 .docs-home-more { margin: 2px 0 0 14px; }
 /* A side pane is about 320px: the maker's column gives way first, as the Library page's do. */
@@ -480,7 +482,7 @@ span.documents-name:hover { background: none; }
   height: 24px; padding: 0 6px; border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--fill-2);
   box-shadow: var(--shadow-hairline); color: var(--ink); font: inherit; font-size: var(--t-meta); outline: none; }
 .pdf-page-field { width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
-.pdf-page-field:focus, .pdf-find-field:focus { box-shadow: var(--ring-focus); }
+.pdf-page-field:focus, .pdf-find-field:focus { box-shadow: var(--ring-focus-field); }
 .pdf-find-glyph { flex: none; margin-right: 4px; color: var(--ink-3); }
 .pdf-find-field { width: 160px; }
 .pdf-find-count { padding: 0 6px; font-size: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
@@ -543,21 +545,6 @@ span.documents-name:hover { background: none; }
 .move-pending { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .share-sheet-status { flex: 1; min-width: 0; align-self: center; margin: 0 8px 0 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2);
   font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* What's new (WhatsNewSheet): the app's icon and the version over the notes, then the notes as a
-   list, read at the body size in the secondary ink with each bold lead in the primary. */
-.whats-new-hero { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0 6px; text-align: center; }
-.whats-new-icon { width: 64px; height: 64px; margin-bottom: 8px; }
-.whats-new-version { margin: 0; font-size: var(--t-title); letter-spacing: var(--t-tracking-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
-.whats-new-date { margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.whats-new-group { margin-top: 16px; }
-.whats-new-group h4 { margin: 0 0 6px; font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
-.whats-new-group ul { margin: 0; padding-left: 18px; list-style: disc; }
-.whats-new-group li { font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); text-wrap: pretty; }
-.whats-new-group li + li { margin-top: 6px; }
-.whats-new-group li::marker { color: var(--ink-3); }
-.whats-new-group strong { font-weight: var(--t-weight-semibold); color: var(--ink); }
-.whats-new-group code { font-family: var(--font-mono); font-size: var(--t-small); }
-.whats-new-none { margin: 16px 0 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); text-align: center; text-wrap: balance; }
 .lecture-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow: auto; --fade-h: 24px; --fade-top-h: 24px; }
 .lecture-row {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);

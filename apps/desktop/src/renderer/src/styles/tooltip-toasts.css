@@ -23,6 +23,9 @@
   transition: opacity var(--dur-fast) var(--ease-out-strong), translate var(--dur-fast) var(--ease-out-strong); }
 .tooltip[data-instant] { transition: none; }
 .tooltip-label { min-width: 0; }
+/* The tip the design draws for the session toggle: the canvas, set in the UI size on its own line. */
+.tooltip[data-skin="float"] { height: 28px; padding: 0 10px; white-space: nowrap; background: var(--canvas); color: var(--ink);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
 /* Concentric with the tip's corner: four pixels in from its edge, so four off its radius. */
 .tooltip-key { flex: none; padding: 0 4px; border-radius: var(--r-xs);
   background: var(--tooltip-border); color: var(--tooltip-muted); font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); letter-spacing: var(--t-tracking-micro); }

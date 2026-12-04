@@ -81,13 +81,13 @@ describe("ProfilePage · Skills", () => {
   it("lists the profile's OWN skills and the pre-scoping rows — never another profile's, never a space's", async () => {
     await mount({ skills: { s1: [...rows] } });
     fireEvent.click(screen.getByRole("radio", { name: "Skills" }));
-    const own = within(await screen.findByText("Work's skills").then((el) => el.closest(".field") as HTMLElement));
+    const own = within((await screen.findByText("Work’s skills")).parentElement!.parentElement as HTMLElement);
     expect(own.getByText("mine")).toBeInTheDocument();
     // The named W2 mutant: another profile's item surfacing (editable or at all) on this page.
     expect(screen.queryByText("foreign")).toBeNull();
     // A space's own row belongs to that space's page, not here.
     expect(screen.queryByText("space-only")).toBeNull();
-    const everywhere = within(screen.getByText("Everywhere").closest(".field") as HTMLElement);
+    const everywhere = within(screen.getByText("Everywhere").parentElement!.parentElement as HTMLElement);
     expect(everywhere.getByText("legacy")).toBeInTheDocument();
     /* Read-only: nothing here CHANGES the row — no move, no switch, just the note pointing at its
        space of use. The name is a button, and deliberately: it opens the skill's page, which is
@@ -95,7 +95,52 @@ describe("ProfilePage · Skills", () => {
     expect(everywhere.getByRole("button", { name: "legacy" })).toBeInTheDocument();
     expect(everywhere.queryAllByRole("button").map((b) => b.textContent)).toEqual(["legacy"]);
     expect(everywhere.queryByRole("switch")).toBeNull();
-    expect(everywhere.getByText(/manage it from a space page/)).toBeInTheDocument();
+    expect(screen.getByTitle(/manage it from a space page/)).toBeInTheDocument();
+  });
+
+  describe("search, filter and sort", () => {
+    const more = [
+      skillRow("beta", { scope: { kind: "space", spaceId: null } }),
+      skillRow("alpha", { scope: { kind: "space", spaceId: null } }),
+      skillRow("mine", { scope: { kind: "profile", profileId: "p1" } }),
+    ];
+    const names = () => screen.getAllByRole("button", { name: /^(alpha|beta|mine)$/ }).map((b) => b.textContent);
+
+    it("sorts by name, A to Z by default, and reverses", async () => {
+      await mount({ skills: { s1: more } });
+      fireEvent.click(screen.getByRole("radio", { name: "Skills" }));
+      await screen.findByRole("button", { name: "alpha" });
+      expect(names()).toEqual(["mine", "alpha", "beta"]);
+      fireEvent.click(screen.getByRole("button", { name: "Sort" }));
+      fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Z to A" }));
+      expect(names()).toEqual(["mine", "beta", "alpha"]);
+    });
+
+    it("filters by where the skill is defined, and keeps the choice when the tab is left and come back to", async () => {
+      await mount({ skills: { s1: more } });
+      fireEvent.click(screen.getByRole("radio", { name: "Skills" }));
+      await screen.findByRole("button", { name: "alpha" });
+      fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+      fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Everywhere" }));
+      expect(names()).toEqual(["alpha", "beta"]);
+      fireEvent.click(screen.getByRole("radio", { name: "General" }));
+      fireEvent.click(screen.getByRole("radio", { name: "Skills" }));
+      await screen.findByRole("button", { name: "alpha" });
+      expect(names()).toEqual(["alpha", "beta"]);
+      fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+      fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "This profile" }));
+      expect(names()).toEqual(["mine"]);
+    });
+
+    it("searches names, and says so when nothing matches", async () => {
+      await mount({ skills: { s1: more } });
+      fireEvent.click(screen.getByRole("radio", { name: "Skills" }));
+      await screen.findByRole("button", { name: "alpha" });
+      fireEvent.change(screen.getByRole("searchbox", { name: "Search skills" }), { target: { value: "ALP" } });
+      expect(names()).toEqual(["alpha"]);
+      fireEvent.change(screen.getByRole("searchbox", { name: "Search skills" }), { target: { value: "zzz" } });
+      expect(screen.getAllByText("Nothing matches")).toHaveLength(2);
+    });
   });
 
   it("demote ('Keep in one space…') confirms, names the vantage space, and fires DEMOTE — never promote", async () => {
@@ -168,7 +213,7 @@ describe("ProfilePage · Memory", () => {
     const doc = await screen.findByRole("textbox", { name: "Work memory document" });
     expect(doc).toHaveValue("old");
     // The reach is page copy, not a banner: this page IS the defining scope.
-    expect(screen.getByText(/every new session in every space of Work/)).toBeInTheDocument();
+    expect(screen.getByText(/Goes into every new session in Work\./)).toBeInTheDocument();
     fireEvent.change(doc, { target: { value: "new profile-wide rule" } });
     fireEvent.blur(doc);
     await waitFor(() => expect(api.data.profileMemoryDocs.p1).toBe("new profile-wide rule"));
@@ -478,8 +523,10 @@ describe("ProfilePage · General", () => {
 
   it("the last profile cannot be deleted, and the page says why rather than hiding the button", async () => {
     await mount({ profiles: [profile("p1", "Work")], spaces: [space("s1", "p1", "Versed")] });
-    expect(screen.getByRole("button", { name: "Delete profile…" })).toBeDisabled();
-    expect(screen.getByText("This is the only profile, so it can't be deleted. Make another profile first.")).toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "Delete profile…" });
+    expect(button).toBeDisabled();
+    // The reason sits on the row's info mark, as mockup 21 draws it.
+    expect(button.closest(".sf-row")!.querySelector(".sf-info")).toHaveAttribute("title", "This is the only profile, so it can't be deleted. Make another profile first.");
   });
 });
 
