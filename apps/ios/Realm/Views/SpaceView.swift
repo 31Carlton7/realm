@@ -37,7 +37,7 @@ struct SpaceView: View {
                 } header: {
                     // The button over the head rather than beside it, so the head's ground runs edge to edge.
                     SectionHead(title: "Team") {
-                        Image(systemName: "person.2").foregroundStyle(Palette.ink2)
+                        Hugeicon("team").foregroundStyle(Palette.ink2)
                     }
                     .overlay(alignment: .trailing) {
                         NewTeammateButton(spaceId: spaceId)
@@ -54,7 +54,7 @@ struct SpaceView: View {
             } header: {
                 if words.isEmpty, !team.isEmpty {
                     SectionHead(title: "Sessions") {
-                        Image(systemName: "text.bubble").foregroundStyle(Palette.ink2)
+                        Hugeicon("chat").foregroundStyle(Palette.ink2)
                     }
                 }
             }
@@ -86,7 +86,7 @@ struct SpaceView: View {
                           ? "This searches the sessions shown so far. Clear the search and scroll down for older ones."
                           : "This searches the sessions shown here.")
             } else if pages.loaded, rows.isEmpty {
-                EmptyState("No sessions here", systemImage: "text.bubble", description: "Start one in this space in Realm on your Mac, and it shows here.")
+                EmptyState("No sessions here", icon: "chat", description: "Start one in this space in Realm on your Mac, and it shows here.")
             }
         }
         .navigationTitle(space?.name ?? "Space")

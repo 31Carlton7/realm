@@ -60,10 +60,10 @@ enum SubagentState: Equatable {
     var symbol: String {
         switch self {
         case .working: "progress.indicator"
-        case .waiting: "hand.raised.fill"
-        case .done: "checkmark.circle.fill"
-        case .failed, .timedOut: "exclamationmark.circle.fill"
-        case .stopped, .cancelled: "stop.circle.fill"
+        case .waiting: "alertCircle"
+        case .done: "checkCircle"
+        case .failed, .timedOut: "alertCircle"
+        case .stopped, .cancelled: "stop"
         case .other: "circle.fill"
         }
     }
@@ -237,11 +237,11 @@ struct SubagentsChip: View {
             } label: {
                 HStack(spacing: 6) {
                     if label.working {
-                        Image(systemName: "progress.indicator")
+                        Hugeicon("progress.indicator")
                             .foregroundStyle(Tone.working.agentColor)
                             .restingPulse(when: true)
                     } else {
-                        Image(systemName: "person.2")
+                        Hugeicon("team")
                     }
                     Text(label.words)
                 }
@@ -336,8 +336,7 @@ struct SubagentRow: View {
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Image(systemName: state.symbol)
-                            .symbolRenderingMode(.hierarchical)
+                        Hugeicon(state.symbol)
                             .foregroundStyle(state.tone.agentColor)
                             .restingPulse(when: state == .working)
                             .frame(width: glyph)
@@ -399,8 +398,7 @@ struct SubagentRow: View {
         Button {
             withAnimation(.snappy) { expanded.toggle() }
         } label: {
-            Image(systemName: "chevron.down")
-                .font(.footnote.weight(.semibold))
+            Hugeicon("chevronDown", .footnote)
                 .foregroundStyle(Palette.ink3)
                 .rotationEffect(.degrees(expanded ? 180 : 0))
                 .frame(width: 24)

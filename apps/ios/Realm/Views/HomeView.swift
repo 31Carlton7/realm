@@ -87,7 +87,7 @@ struct HomeView: View {
                         ElsewhereRow(waiting: waiting)
                     }
                     if sections.isEmpty, unsent.isEmpty {
-                        EmptyState(choice.emptyWords(in: home), systemImage: "text.bubble",
+                        EmptyState(choice.emptyWords(in: home), icon: "chat",
                                    description: "Sessions from your Mac appear here.").homeRow()
                     }
                 } else {
@@ -219,7 +219,7 @@ struct HomeView: View {
             }
         }
         if rows.isEmpty, current && workPage.loaded || !model.isConnected {
-            EmptyState("No sessions here", systemImage: "text.bubble", description: "Choose another space or section.").homeRow()
+            EmptyState("No sessions here", icon: "chat", description: "Choose another space or section.").homeRow()
         } else if rows.isEmpty, workProblem == nil {
             ProgressView().frame(maxWidth: .infinity).homeRow()
         }
@@ -292,7 +292,7 @@ struct HomeView: View {
                 }
             } header: {
                 SectionHead(title: "Pinned") {
-                    Image(systemName: "pin.fill").foregroundStyle(Palette.ink2)
+                    Hugeicon("pin").foregroundStyle(Palette.ink2)
                 }
             }
         }
@@ -303,7 +303,7 @@ struct HomeView: View {
                 }
             } header: {
                 SectionHead(title: "Unsent") {
-                    Image(systemName: "arrow.up.circle.fill").foregroundStyle(Palette.ink2)
+                    Hugeicon("arrowUp").foregroundStyle(Palette.ink2)
                 }
             }
         }
@@ -355,7 +355,7 @@ enum MacLine {
             let updated = "Updated \(LinkStatus.moment(savedAt, now: Date(), calendar: .current, locale: .current))"
             words = compact ? updated : "\(status.words) · \(updated)"
         }
-        return Text("\(Text(Image(systemName: status.kind.glyph)).foregroundStyle(status.kind.tone.agentColor)) \(words)")
+        return Text("\(Hugeicon.inline(status.kind.glyph, .footnote).foregroundStyle(status.kind.tone.agentColor)) \(words)")
     }
 }
 
@@ -409,10 +409,10 @@ enum RowState: Equatable {
 
     var symbol: String {
         switch self {
-        case .waiting, .subagentsWaiting: "hand.raised.fill"
+        case .waiting, .subagentsWaiting: "alertCircle"
         case .working: "progress.indicator"
-        case .failed: "exclamationmark.circle.fill"
-        case .done: "checkmark.circle.fill"
+        case .failed: "alertCircle"
+        case .done: "checkCircle"
         }
     }
 
@@ -443,8 +443,7 @@ struct SectionHead<Glyph: View>: View {
                 .lineLimit(2)
                 .accessibilityAddTraits(.isHeader)
             if opens {
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
+                Hugeicon("chevronRight", .footnote)
                     .foregroundStyle(Palette.ink3)
                     .accessibilityHidden(true)
             }
@@ -487,11 +486,11 @@ struct ListSectionHead: View {
         case .day(let day):
             // A glyph like every other head's, so the heads' words start together.
             SectionHead(title: day.title) {
-                Image(systemName: "calendar").foregroundStyle(Palette.ink2)
+                Hugeicon("calendar").foregroundStyle(Palette.ink2)
             }
         case .recent:
             SectionHead(title: "Recent") {
-                Image(systemName: "clock").foregroundStyle(Palette.ink2)
+                Hugeicon("clock").foregroundStyle(Palette.ink2)
             }
         }
     }
@@ -550,7 +549,7 @@ struct ElsewhereRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HeadLine(symbol: "hand.raised.fill", tone: Tone.waiting.agentColor, words: waiting.words) {
+        HeadLine(symbol: "alertCircle", tone: Tone.waiting.agentColor, words: waiting.words) {
             model.choose(.profile(waiting.profile.id))
         }
         .accessibilityHint("Shows \(waiting.profile.name)")
@@ -586,7 +585,7 @@ struct ProfileMenu: View {
                 Label {
                     MenuRowWords("All profiles", line: home.needsYou.isEmpty ? nil : ProfileWaiting.needYou(home.needsYou.count))
                 } icon: {
-                    Image(systemName: "square.stack")
+                    Hugeicon.image("layout")
                 }
             }
         }
@@ -602,9 +601,9 @@ enum ProfileMark: Equatable {
     case symbol(String)
     case emoji(String)
 
-    static let person = "person.crop.circle"
+    static let person = "user"
     /// The profile picker's glyphs (`PROFILE_ICONS` on the Mac) that no space has.
-    static let symbols = ["user": person, "code": "chevron.left.forwardslash.chevron.right"]
+    static let symbols = ["user": person, "code": "code"]
 
     init(_ profile: Profile) {
         if profile.iconKind == .emoji, let emoji = profile.emoji, !emoji.isEmpty {
@@ -624,13 +623,13 @@ enum ProfileMark: Equatable {
         let color = SpaceTint.color(profile.color).map(UIColor.init)
         switch ProfileMark(profile) {
         case .glyph(let name): return tinted(UIImage(named: "Spaces/\(name)"), color)
-        case .symbol(let name): return tinted(UIImage(systemName: name), color)
+        case .symbol(let name): return tinted(UIImage(named: "Icons/\(name)"), color)
         case .emoji(let emoji): return Image(uiImage: drawn(emoji)).renderingMode(.original)
         }
     }
 
     static func tinted(_ image: UIImage?, _ color: UIColor?) -> Image {
-        guard let image else { return Image(systemName: person) }
+        guard let image else { return Image("Icons/\(person)") }
         guard let color else { return Image(uiImage: image) }
         return Image(uiImage: image.withTintColor(color, renderingMode: .alwaysOriginal))
     }
@@ -655,7 +654,7 @@ struct ViewOptionsMenu: View {
             Section(head: "List") {
                 ForEach(ListStyle.allCases) { option in
                     Toggle(isOn: $style.isChosen(option)) {
-                        Label(option.title, systemImage: option.symbol)
+                        Label(option.title, hugeicon: option.symbol)
                     }
                 }
             }
@@ -663,7 +662,7 @@ struct ViewOptionsMenu: View {
                 Section(head: "Order spaces") {
                     ForEach(SpaceOrder.allCases) { order in
                         Toggle(isOn: $spaceOrder.isChosen(order)) {
-                            Label(order.title, systemImage: order.symbol)
+                            Label(order.title, hugeicon: order.symbol)
                         }
                     }
                 }
@@ -671,12 +670,11 @@ struct ViewOptionsMenu: View {
             // Every item wears a glyph, so the menu's words start at one edge.
             Section {
                 Toggle(isOn: $needsYouFirst) {
-                    Label("Needs you first", systemImage: "hand.raised")
+                    Label("Needs you first", hugeicon: "alertCircle")
                 }
             }
         } label: {
-            Image(systemName: "line.3.horizontal.decrease")
-                .font(.subheadline.weight(.semibold))
+            Hugeicon("filter", .subheadline)
                 .foregroundStyle(Palette.ink2)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -709,7 +707,7 @@ struct SearchBar: View {
     var body: some View {
         HStack(spacing: Spacing.eight) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
+                Hugeicon("search")
                     .foregroundStyle(Palette.ink2)
                     .accessibilityHidden(true)
                 TextField(prompt, text: $query, prompt: Text(prompt).foregroundStyle(Palette.ink3))
@@ -719,7 +717,7 @@ struct SearchBar: View {
                     .textInputAutocapitalization(.never)
                     .accessibilityAddTraits(.isSearchField)
                 if !query.isEmpty {
-                    Button("Clear text", systemImage: "xmark.circle.fill") { query = "" }
+                    Button("Clear text", hugeicon: "errorCircle") { query = "" }
                         .labelStyle(.iconOnly)
                         .foregroundStyle(Palette.ink2)
                 }
@@ -729,7 +727,7 @@ struct SearchBar: View {
             .background(Fill.floating, in: Capsule())
             .floatingLift()
             if focused || !query.isEmpty {
-                Button("Close", systemImage: "xmark") {
+                Button("Close", hugeicon: "close") {
                     focused = false
                     close()
                 }
@@ -817,8 +815,7 @@ struct SessionRowView: View {
                         .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? nil : .infinity, alignment: .leading)
                     HStack(spacing: 4) {
                         if row.pinned == true {
-                            Image(systemName: "pin.fill")
-                                .font(.caption)
+                            Hugeicon("pin", .caption)
                                 .foregroundStyle(Palette.ink3)
                         }
                         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -948,8 +945,7 @@ private struct ScheduledRunMark: View {
         HStack(spacing: 6) {
             if dotted { Text("·") }
             HStack(spacing: Spacing.four) {
-                Image(systemName: "clock")
-                    .font(.caption)
+                Hugeicon("clock", .caption)
                 Text("Scheduled run")
             }
         }
@@ -972,8 +968,7 @@ private struct SubagentCount: View {
         HStack(spacing: 6) {
             if dotted { Text("·") }
             HStack(spacing: Spacing.four) {
-                Image(systemName: "person.2")
-                    .font(.caption)
+                Hugeicon("team", .caption)
                 Text(words)
             }
         }
@@ -991,8 +986,7 @@ struct StateWord: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: state.symbol)
-                .symbolRenderingMode(.hierarchical)
+            Hugeicon(state.symbol)
                 .restingPulse(when: state == .working)
             Text(state.word)
         }
@@ -1048,7 +1042,7 @@ private struct UnsentRow: View {
         let refused = session.items.first { $0.isFailed }
         NavigationLink(value: Route.session(session.id)) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: refused == nil ? "clock.arrow.circlepath" : "exclamationmark.circle.fill")
+                Hugeicon(refused == nil ? "timer" : "alertCircle")
                     .foregroundStyle(refused == nil ? Palette.ink2 : Tone.failed.agentColor)
                     .frame(width: 9)
                 VStack(alignment: .leading, spacing: 4) {
@@ -1111,24 +1105,24 @@ private struct FirstLoad: View {
         case .connected, .connecting:
             EmptyView()
         case .asleep:
-            EmptyState(mac, systemImage: "laptopcomputer", description: "\(status.words). While your Mac sleeps, this iPhone cannot reach it.") {
+            EmptyState(mac, icon: "laptop", description: "\(status.words). While your Mac sleeps, this iPhone cannot reach it.") {
                 RetryButton()
             }
         case .relayUnreachable:
-            EmptyState("Can't reach the relay", systemImage: "wifi.exclamationmark", description: "Check this iPhone's connection. Realm keeps trying.") {
+            EmptyState("Can't reach the relay", icon: "alert", description: "Check this iPhone's connection. Realm keeps trying.") {
                 RetryButton()
             }
         case .notAnswering:
-            EmptyState("\(mac) is not answering", systemImage: "laptopcomputer.trianglebadge.exclamationmark", description: "Check that Realm is open on your Mac. This iPhone keeps trying.") {
+            EmptyState("\(mac) is not answering", icon: "laptop", description: "Check that Realm is open on your Mac. This iPhone keeps trying.") {
                 RetryButton()
             }
         case .refused(let reason):
-            EmptyState(reason, systemImage: "xmark.octagon", description: "To see its sessions again, make a pairing code in Settings ▸ Devices on your Mac and scan it here.") {
+            EmptyState(reason, icon: "errorCircle", description: "To see its sessions again, make a pairing code in Settings ▸ Devices on your Mac and scan it here.") {
                 Button("Pair again") { model.pairingRequested = true }
                     .buttonStyle(InkButtonStyle())
             }
         case .notConnected:
-            EmptyState("Not connected", systemImage: "pause.circle", description: "This iPhone connects to \(mac) while Realm is open.") {
+            EmptyState("Not connected", icon: "pause", description: "This iPhone connects to \(mac) while Realm is open.") {
                 RetryButton()
             }
         }
@@ -1164,7 +1158,7 @@ struct NoResults: View {
     let why: String
 
     var body: some View {
-        EmptyState("No results for “\(query)”", systemImage: "magnifyingglass", description: why)
+        EmptyState("No results for “\(query)”", icon: "search", description: why)
     }
 
     /// The Mac's search found nothing.

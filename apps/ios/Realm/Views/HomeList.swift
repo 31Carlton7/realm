@@ -56,8 +56,8 @@ enum SpaceOrder: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .asOnMac: "laptopcomputer"
-        case .recentlyActive: "clock.arrow.circlepath"
+        case .asOnMac: "laptop"
+        case .recentlyActive: "timer"
         }
     }
 }
