@@ -98,6 +98,12 @@ export type BrowserHostBridge = {
   onFound(cb: (m: BrowserFindResult) => void): () => void;
   /** ⌘F pressed inside the page, where this window cannot hear it. */
   onFindRequest(cb: (m: { browserId: string }) => void): () => void;
+  /** The page's docked DevTools: open, close or toggle them, or (`state`) only ask. Resolves whether they are open. */
+  devtools(id: string, action: "open" | "close" | "toggle" | "state"): Promise<boolean>;
+  /** Where DevTools stand beside the page, per frame like `setBounds`. */
+  setDevToolsBounds(id: string, rect: { x: number; y: number; width: number; height: number }, dpr: number, visible: boolean): void;
+  /** DevTools opened or closed for a page, from anywhere: the bar, ⌥⌘I in the page, Inspect Element, the page going. */
+  onDevTools(cb: (m: { browserId: string; open: boolean }) => void): () => void;
   /** Step the zoom (null reads it); resolves the level the page is at afterwards. */
   zoom(id: string, step: "in" | "out" | "reset" | null): Promise<number>;
   print(id: string): Promise<void>;

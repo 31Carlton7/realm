@@ -34,8 +34,8 @@ extension OpenableFile {
     var symbol: String {
         switch kind {
         case "folder": "folder"
-        case "code", "html", "latex": "chevron.left.forwardslash.chevron.right"
-        case "sheet": "tablecells"
+        case "code", "html", "latex": "code"
+        case "sheet": "table"
         default: FileKind.symbol(name)
         }
     }
@@ -133,9 +133,7 @@ struct FileLine: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.body)
-                .symbolRenderingMode(.hierarchical)
+            Hugeicon(symbol, .body)
                 .foregroundStyle(Palette.ink2)
                 .glyphColumn(26, relativeTo: .body)
                 .accessibilityHidden(true)
@@ -162,8 +160,7 @@ struct FileLine: View {
                     .fixedSize()
             }
             if goesIn {
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
+                Hugeicon("chevronRight", .footnote)
                     .foregroundStyle(Palette.ink3)
                     .accessibilityHidden(true)
             }
@@ -256,7 +253,7 @@ struct FolderView: View {
                         }
                     } header: {
                         SectionHead(title: "Recent") {
-                            Image(systemName: "clock").foregroundStyle(Palette.ink2)
+                            Hugeicon("clock").foregroundStyle(Palette.ink2)
                         }
                     }
                 }
@@ -274,7 +271,7 @@ struct FolderView: View {
                 } header: {
                     if !recent.isEmpty, let folder = pages.folder {
                         SectionHead(title: folder) {
-                            Image(systemName: "folder").foregroundStyle(Palette.ink2)
+                            Hugeicon("folder").foregroundStyle(Palette.ink2)
                         }
                     }
                 }
@@ -287,7 +284,7 @@ struct FolderView: View {
                     Button {
                         model.path.append(.document(DocumentRef(source: .space(spaceId), file: withheld)))
                     } label: {
-                        FileLine(symbol: "lock", name: withheld.name, about: "Holds a secret, so it stays on your Mac")
+                        FileLine(symbol: "padlock", name: withheld.name, about: "Holds a secret, so it stays on your Mac")
                     }
                     .fileRow()
                     .accessibilityIdentifier("withheld-file")
@@ -302,7 +299,7 @@ struct FolderView: View {
         .scrollEdgeEffectStyle(.soft, for: .all)
         .overlay {
             if let problem, !pages.loaded {
-                EmptyState("Documents", systemImage: "folder", description: problem)
+                EmptyState("Documents", icon: "folder", description: problem)
             } else if !words.isEmpty {
                 if let found, matches.isEmpty, found.withheld.map({ filter == .all || $0.kind == filter.rawValue }) != true {
                     NoResults(query: words, why: "This searches the files in \(pages.folder ?? "this folder").")
@@ -310,7 +307,7 @@ struct FolderView: View {
             } else if !pages.loaded {
                 Unreached(what: "This folder", working: model.isConnected)
             } else if pages.rows.isEmpty, recent.isEmpty {
-                EmptyState("Nothing here", systemImage: "folder", description: "Files you and your agents make in this folder show here.")
+                EmptyState("Nothing here", icon: "folder", description: "Files you and your agents make in this folder show here.")
             }
         }
         .navigationTitle(dir.isEmpty ? "Documents" : (dir as NSString).lastPathComponent)
@@ -319,8 +316,10 @@ struct FolderView: View {
         .safeAreaBar(edge: .top, spacing: 0) {
             GlassSearchBar(prompt: "Search \(pages.folder ?? "this folder")", query: $query) {
                 SearchFilterButton(active: filter != .all) {
-                    ForEach(DocumentFilter.allCases) { option in
-                        SearchFilterRow(title: option.title, selected: filter == option) { filter = option }
+                    SearchFilterSection(title: "Kind", first: true) {
+                        ForEach(DocumentFilter.allCases) { option in
+                            SearchFilterRow(title: option.title, selected: filter == option) { filter = option }
+                        }
                     }
                 }
                 SearchSortButton(selection: $sort)

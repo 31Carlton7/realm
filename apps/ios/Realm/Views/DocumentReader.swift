@@ -39,9 +39,9 @@ struct DocumentReader: View {
     var body: some View {
         Group {
             if let problem {
-                EmptyState(document.name, systemImage: refused ? "lock" : document.symbol, description: problem)
+                EmptyState(document.name, icon: refused ? "padlock" : document.symbol, description: problem)
             } else if case .none(let reason)? = preview?.preview {
-                EmptyState(document.name, systemImage: document.symbol, description: reason) {
+                EmptyState(document.name, icon: document.symbol, description: reason) {
                     Button("Open in Quick Look") { Task { await getWhole(thenPreview: true) } }
                         .buttonStyle(.bordered)
                         .disabled(fetching)
@@ -61,7 +61,7 @@ struct DocumentReader: View {
         .toolbar {
             if let whole {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(item: whole) { Label("Share", systemImage: "square.and.arrow.up") }
+                    ShareLink(item: whole) { Label("Share", hugeicon: "square.and.arrow.up") }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }

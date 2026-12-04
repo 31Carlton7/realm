@@ -237,6 +237,18 @@ export function defaultAdapters(): AdapterRegistry {
       // Cursor's session/new reports availableModels (verified live).
       modelCatalog: true,
     }),
+    // Measured 2026-12-03 (agy 1.5.23): `session/new` answers a `model` option and a `thought_level`
+    // one (low, medium, high, xhigh), so the picker gets its model and the effort control its levels.
+    "acp:antigravity": new AcpAdapter({
+      kind: "acp:antigravity",
+      bin: agentBin("acp:antigravity"),
+      args: ["acp"],
+      label: "Antigravity",
+      loginHint: AGENT_LOGIN_HINTS["acp:antigravity"],
+      modelCatalog: true,
+      catalogNamesDefault: true,
+      promptSignInError: /Eligibility check failed/i,
+    }),
     "acp:gemini": new AcpAdapter({
       kind: "acp:gemini",
       bin: agentBin("acp:gemini"),
@@ -1097,7 +1109,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     home: opts.home, userHome: opts.userHome, codexHome: opts.codexHome, settings, scopes: scopeSeam,
     // The space's own folder, for its project-level skill directories. A space whose folder is gone
     // reads as project-less rather than failing the scan — the rest of the roots are still valid.
-    spaces: { folderPathOf: (spaceId: string): string | null => spaces.get(spaceId)?.folderPath ?? null },
+    spaces: {
+      folderPathOf: (spaceId: string): string | null => spaces.get(spaceId)?.folderPath ?? null,
+      projectRootsOf: (spaceId: string): string[] => projects.list(spaceId).map((p) => p.rootPath),
+    },
   });
   // User-defined slash commands: `<space folder>/commands`, `<REALM_HOME>/commands`, and (read-only)
   // `~/.claude/commands`. Same `spaces` seam and same `claudeDir` override the skills and memory

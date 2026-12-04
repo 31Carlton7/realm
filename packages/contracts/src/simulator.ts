@@ -278,6 +278,10 @@ export const SimulatorEventSchema = z.object({
 });
 export type SimulatorEvent = z.infer<typeof SimulatorEventSchema>;
 
+/** Environment variables for a launched app, by the names the app reads them under. */
+export const LaunchEnvSchema = z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "an environment variable name is letters, digits and underscores"), z.string());
+export type LaunchEnv = z.infer<typeof LaunchEnvSchema>;
+
 /**
  * Everything a device can be told to do that is one command and one answer.
  *
@@ -289,8 +293,15 @@ export const SimulatorActSchema = z.union([
   z.object({ kind: z.literal("open-url"), url: z.string().min(1).max(4096) }),
   z.object({ kind: z.literal("install"), path: z.string().min(1) }),
   /** `fresh` closes a running copy first, so the app opens on its first screen rather than wherever
-   *  it was left — what a walk that starts from the top of an app needs. */
-  z.object({ kind: z.literal("launch"), bundleId: z.string().min(1).max(256), fresh: z.boolean().optional() }),
+   *  it was left — what a walk that starts from the top of an app needs. `env` is set in the app's
+   *  own environment and `args` are its launch arguments, for this launch only. */
+  z.object({
+    kind: z.literal("launch"),
+    bundleId: z.string().min(1).max(256),
+    fresh: z.boolean().optional(),
+    env: LaunchEnvSchema.optional(),
+    args: z.array(z.string()).optional(),
+  }),
   z.object({ kind: z.literal("add-media"), paths: z.array(z.string().min(1)).min(1).max(64) }),
   z.object({ kind: z.literal("paste"), text: z.string().max(100_000) }),
   z.object({ kind: z.literal("copy") }),

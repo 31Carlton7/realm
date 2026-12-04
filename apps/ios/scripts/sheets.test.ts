@@ -18,14 +18,14 @@ function toolbarItems(text: string) {
 describe("a sheet's bar", () => {
   it("leaves by the X", () => {
     const words = sources.flatMap(({ path, text }) => toolbarItems(text)
-      .filter(({ body }) => /Button\("(Cancel|Close|Not now|Done)"/.test(body) && !/systemImage: "xmark"/.test(body))
+      .filter(({ body }) => /Button\("(Cancel|Close|Not now|Done)"/.test(body) && !/hugeicon: "close"/.test(body))
       .map(({ body }) => `${path}: ${body.trim().split("\n")[0]}`));
     expect(words).toEqual([]);
   });
 
   it("commits with a word, never a check alone", () => {
     const checks = sources.flatMap(({ path, text }) => toolbarItems(text)
-      .filter(({ body }) => /Button\([^)]*systemImage: "checkmark"\)/.test(body))
+      .filter(({ body }) => /Button\([^)]*hugeicon: "check"\)/.test(body))
       .map(({ body }) => `${path}: ${body.trim().split("\n")[0]}`));
     expect(checks).toEqual([]);
   });

@@ -243,8 +243,8 @@ describe("Realm's own PDF viewer", () => {
     expect(readout().textContent).toBe(`${Math.round(FIT * 100)}%`);
     fireEvent.click(readout());
     expect(readout().textContent).toBe("100%");
-    // The fit menu, named for the fit in force: Fit page fits the whole Letter page in the 600px box.
-    fireEvent.click(screen.getByRole("button", { name: "Actual size" }));
+    // The fit menu, opened by a right-click on the readout: Fit page fits the whole Letter page in the 600px box.
+    fireEvent.contextMenu(readout());
     fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Fit page" }));
     expect(readout().textContent).toBe(`${Math.round(((600 - 2 * PAD_Y) / 1056) * 100)}%`);
   });

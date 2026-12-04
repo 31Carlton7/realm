@@ -144,7 +144,10 @@ export class PhysicalDevices {
   async act(udid: string, act: SimulatorAct): Promise<{ ok: boolean; detail: string; text?: string }> {
     const sim = this.rehearses(udid) ? this.d.simctl! : null;
     switch (act.kind) {
-      case "launch": return sim ? sim.launch(udid, act.bundleId, act.fresh === true) : this.dc.launch(udid, act.bundleId, act.fresh === true);
+      case "launch": {
+        const extra = { env: act.env, args: act.args };
+        return sim ? sim.launch(udid, act.bundleId, act.fresh === true, extra) : this.dc.launch(udid, act.bundleId, act.fresh === true, extra);
+      }
       case "install": return sim ? sim.install(udid, act.path) : this.dc.install(udid, act.path);
       case "open-url": return this.of(udid).client.openUrl(act.url);
       // Everything else is a simulator's, and a phone is refused by name rather than with a silent no.
