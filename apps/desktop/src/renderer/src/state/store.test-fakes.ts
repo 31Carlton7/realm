@@ -365,7 +365,7 @@ export type FakeData = {
    *  that kept one would be a fake that could pass a test main fails. p1's unless named. */
   passkeys?: (Passkey & { profileId?: string })[];
   /** Toasts main actually posted, in order — an OUTPUT, read as `api.data.shownNotifications`. */
-  shownNotifications?: { id: string; title: string; body: string | null }[];
+  shownNotifications?: { id: string; title: string; body: string | null; answer?: { sessionId: string; requestId: string } | null }[];
   /** The dock badge's last pushed value — also an output. Starts at 0, like a fresh dock. */
   badgeCount?: number;
   /** Whether main would say the Realm window is focused, i.e. whether a requested toast is actually
