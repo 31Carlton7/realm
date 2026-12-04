@@ -783,7 +783,7 @@ export const AGENT_META = {
   // The one agent NOT named by a vendored brand mark: Nous Research publishes no vector for Hermes
   // (its favicon is the Unicode ⚕ as text), so this points at Realm's own caduceus — see Icon.tsx.
   "acp:hermes": { label: "Hermes", icon: "caduceus" },
-  // Gemini's mark: the models it runs are Gemini's, and the mark names the provider (see above).
+  // Antigravity draws its own mark: it is its own harness, whatever Google models it runs.
   "acp:antigravity": { label: "Antigravity", icon: "antigravity" },
   fake: { label: "Fake agent", icon: "bot" },
 } as const satisfies Record<import("./entities").AgentKind, { label: string; icon: string }>;

@@ -189,7 +189,7 @@ describe("SELECTABLE_AGENT_KINDS", () => {
     expect(order.indexOf("acp:antigravity")).toBeLessThan(order.indexOf("acp:gemini"));
     expect(AGENT_CLI_COMMANDS["acp:antigravity"].login).toBe("agy");
     expect(AGENT_LOGIN_HINTS["acp:antigravity"]).toMatch(/personal Google account/);
-    expect(AGENT_META["acp:antigravity"]).toEqual({ label: "Antigravity", icon: "gemini" });
+    expect(AGENT_META["acp:antigravity"]).toEqual({ label: "Antigravity", icon: "antigravity" });
   });
 
   it("offers every ACP agent whose handshake was verified, and each is on the generic ACP adapter", () => {
