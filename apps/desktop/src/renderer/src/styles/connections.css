@@ -491,8 +491,6 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cx-addto { display: flex; align-items: center; gap: 12px; min-height: 52px; margin-top: 8px; padding: 8px 4px 0 6px; }
 .cx-addto .seg { display: inline-flex; gap: 4px; padding: 2px; height: 32px; background: var(--fill-2); border-radius: var(--cx-sq-md); corner-shape: var(--cx-k); }
 .cx-addto .seg-opt { display: inline-flex; align-items: center; padding: 0 12px; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); }
-.cx-addto .seg-opt[data-selected] { background: var(--canvas); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
-:root[data-mode="dark"] .cx-addto .seg-opt[data-selected] { background: var(--fill-3); }
 .cx-addto .t { flex: 1; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
 
 /* Detail: the list narrows to a column, the connection opens beside it. */

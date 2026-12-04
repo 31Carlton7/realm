@@ -670,10 +670,12 @@ Lift has one order. From low to high: a card, which has none; the selected tab i
   takes the same shape one step deeper.
 - A button with a fill carries the tab's feel one step quieter (`--shadow-control`): a faint rim and
   a lit top edge. Primary and destructive buttons take the highlight alone, and send keeps its plain
-  fill.
+  fill. Where the painter draws it, the rim is one stroke on the button's own
+  curve and the lit top fades as the corner turns (`--control-*`): as half-pixel box-shadows either
+  side of a fitted corner, the two edges parted round the curve and read as choppy (the owner, 12-04).
 - An icon button is flat at rest, ghost or secondary: in the title bar, among a turn's actions, in
-  the prompter, in a pane's toolbar. It lifts only when hovered, pressed or chosen, or when it is
-  the primary. A row of raised icon boxes reads as clutter (the owner, 12-01).
+  the prompter, in a pane's toolbar. A secondary one lifts when hovered, pressed or chosen, a ghost
+  one only when chosen, and the primary always. A row of raised icon boxes reads as clutter (the owner, 12-01).
 - Moved to another ground, a shade keeps its depth in levels, not its alpha: the dark rail is
   lighter than the panes, so the same depth takes less black there. Measure it on solid grounds,
   where a capture is what the screen shows.
@@ -708,7 +710,11 @@ holds fields on `--r-md`, and a card on `--r-lg` holds a well on `--r-md` or, wi
 row on `--r-sm`.
 
 A segmented control stands on that ladder twice: its track on `--r-md` and its chosen segment on
-`--r-sm`, the track's corner less the gap between them. A glass segment's corner is a blur, which
+`--r-sm`, the track's corner less the gap between them. There is one segmented control, whatever
+family of markup draws it: a fill track and a RAISED chosen segment, the plain button's edge and lit
+top on a step of its own (the owner, 12-04, on two looks for one control: "I like the 3D design").
+One rule in `controls.css` draws the chosen segment for every family, and a family states only its
+size. A glass segment's corner is a blur, which
 only its own border box can cut, so there Chromium draws the curve (a `corner-shape` fitted to the
 painter's), and the rim takes the curve along with the radius. With the radius alone the rim traced
 a circle round the squircle, lit unevenly and doubled at each corner, inside a track whose corner
@@ -964,7 +970,9 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   Check the painted size because a CSS override can change the stroke on an SVG even when the glyph
   data matches.
 - A disabled control is still a control. Greying the label is the state; losing the shape is a
-  different claim. A primary whose fill matches the sheet under it keeps the plain button's ring.
+  different claim. A disabled button stays opaque: a fill a step quieter, flat, a hairline round it
+  and a quiet label, never an opacity, because whatever is behind a see-through button reads as lying
+  on it (12-04: the dither through "Scanning…"). A primary gives up its accent there too.
 - An action with its options is ONE control with a second target on it, as Codex draws Review with
   Codex: the body is the button — its fill, ring and curve — and a chevron sits in its far end past a
   hairline seam, a small control whose own disc is all that lights under the pointer. Two halves each
@@ -985,6 +993,12 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
 - A press TRACKS the pointer: drag off a held button and it lets go at once, drag back and it lights
   again, which is how a person sees that releasing out there will not click. Chromium drops `:active`
   for good when a held pointer leaves, so the press is marked up (`press-tracking.ts`), not inferred.
+- Hover is one rule, everywhere: what is under the pointer lightens by one translucent step up the
+  fill ladder (a bare control takes `--fill-2`), and nothing else changes. It rides the one hover
+  timing in `styles/motion.css`. Hover never adds a bevel, an edge or a lift: a text button that
+  turned raised under the pointer read as a different control (the owner, 12-04: "the background
+  should just get lighter instead of turning 3D"). The raised edge belongs to a filled button and to
+  what is chosen or pressed. A segment's hover is its ink alone, because its fill is the choice.
 - Hover and press ARRIVE instantly and only a hover's release fades. A highlight that eases in is the
   window making the pointer wait, which no Mac control does; the fade on the way out is what keeps a
   sweep across a row of buttons from strobing.
