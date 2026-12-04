@@ -154,13 +154,13 @@ struct SettingWordsTests {
 
     /// In Build the chip is the rung the agent is on, in Plan and Ask the mode, each with a glyph that says it.
     @Test func inBuildTheRungInPlanOrAskTheMode() {
-        #expect(SettingWords.chip(Self.options("default")) == ("Ask each time", "hand.raised"))
-        #expect(SettingWords.chip(Self.options("acceptEdits")) == ("Accept edits", "pencil"))
-        #expect(SettingWords.chip(Self.options("bypassPermissions")) == ("Full access", "exclamationmark.shield"))
-        #expect(SettingWords.chip(Self.options("plan")) == ("Plan", "list.bullet.clipboard"))
-        #expect(SettingWords.chip(Self.options("ask")) == ("Ask", "questionmark.bubble"))
+        #expect(SettingWords.chip(Self.options("default")) == ("Ask each time", "shieldQuestion"))
+        #expect(SettingWords.chip(Self.options("acceptEdits")) == ("Accept edits", "shieldCheck"))
+        #expect(SettingWords.chip(Self.options("bypassPermissions")) == ("Full access", "shieldAlert"))
+        #expect(SettingWords.chip(Self.options("plan")) == ("Plan", "plan"))
+        #expect(SettingWords.chip(Self.options("ask")) == ("Ask", "chat"))
         // Build on a rung the Mac has not said yet is Build, not a guess.
-        #expect(SettingWords.chip(Self.options(nil)) == ("Build", "hammer"))
+        #expect(SettingWords.chip(Self.options(nil)) == ("Build", "tool"))
     }
 
     @Test func eachSaysInOneLineWhatItLetsTheAgentDo() {

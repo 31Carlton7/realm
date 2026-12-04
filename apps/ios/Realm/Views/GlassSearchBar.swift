@@ -13,7 +13,7 @@ struct GlassSearchBar<Actions: View>: View {
         GlassEffectContainer(spacing: Spacing.four) {
             HStack(spacing: Spacing.eight) {
                 HStack(spacing: Spacing.eight) {
-                    Image(systemName: "magnifyingglass")
+                    Hugeicon("search")
                         .foregroundStyle(Palette.ink2)
                         .accessibilityHidden(true)
                     TextField(prompt, text: $query, prompt: Text(prompt).foregroundStyle(Palette.ink3))
@@ -25,7 +25,7 @@ struct GlassSearchBar<Actions: View>: View {
                         .accessibilityIdentifier("search-field")
                         .onSubmit { focused = false }
                     if !query.isEmpty || close != nil {
-                        Button(query.isEmpty ? "Close search" : "Clear text", systemImage: "xmark") {
+                        Button(query.isEmpty ? "Close search" : "Clear text", hugeicon: "close") {
                             if query.isEmpty {
                                 focused = false
                                 close?()
@@ -59,7 +59,7 @@ struct SearchFilterButton<Options: View>: View {
 
     var body: some View {
         Button { shown = true } label: {
-            SearchControlIcon(symbol: "line.3.horizontal.decrease", active: active)
+            SearchControlIcon(symbol: "filter", active: active)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Filter")
@@ -92,7 +92,7 @@ struct SearchFilterRow: View {
                 Text(title)
                 Spacer()
                 if selected {
-                    Image(systemName: "checkmark").foregroundStyle(Palette.accentInk).accessibilityHidden(true)
+                    Hugeicon("check").foregroundStyle(Palette.accentInk).accessibilityHidden(true)
                 }
             }
             .frame(minHeight: 44)
@@ -109,8 +109,7 @@ private struct SearchControlIcon: View {
     var active = false
 
     var body: some View {
-        Image(systemName: symbol)
-            .font(.body.weight(.medium))
+        Hugeicon(symbol, .body)
             .foregroundStyle(active ? Palette.accentInk : Palette.ink)
             .frame(width: Spacing.fortyEight, height: Spacing.fortyEight)
             .glassEffect(.regular.interactive())
@@ -130,7 +129,7 @@ struct SearchSortButton<Sort: SearchSortOption>: View where Sort.AllCases: Rando
                 Toggle(option.title, isOn: $selection.isChosen(option))
             }
         } label: {
-            SearchControlIcon(symbol: "arrow.up.arrow.down")
+            SearchControlIcon(symbol: "arrowUpDown")
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Sort")

@@ -132,13 +132,13 @@ struct ProfileChoiceTests {
     }
 
     @Test func aProfilesMarkIsItsGlyphItsEmojiOrAPerson() {
-        let person = ProfileMark.symbol("person.crop.circle")
+        let person = ProfileMark.symbol("user")
         #expect(ProfileMark(Staged.profiles[0]) == .emoji("🛠️"))
         #expect(ProfileMark(Staged.profiles[1]) == .glyph("book"))
         #expect(ProfileMark(Staged.profiles[2]) == person)
         // The profile picker's own glyphs that no space has: a new profile's person, and code.
         #expect(ProfileMark(Profile(id: "p", name: "P", iconKind: .glyph, glyph: "user")) == person)
-        #expect(ProfileMark(Profile(id: "p", name: "P", iconKind: .glyph, glyph: "code")) == .symbol("chevron.left.forwardslash.chevron.right"))
+        #expect(ProfileMark(Profile(id: "p", name: "P", iconKind: .glyph, glyph: "code")) == .symbol("code"))
         #expect(ProfileMark(Profile(id: "p", name: "P", iconKind: .glyph, glyph: "briefcase-01")) == person)
         #expect(ProfileMark(Profile(id: "p", name: "P", iconKind: .picture)) == person)
         #expect(ProfileMark(Profile(id: "p", name: "P", iconKind: .emoji)) == person)
@@ -607,5 +607,34 @@ struct HomeDrawingTests {
         let realm = ListSection(head: .space(Staged.spaces[0]), rows: [Staged.toggle], more: 4)
         #expect(try Drawing.words(ListSectionHead(section: realm, opensSpace: true).environment(AppModel()), size: .accessibility5)
                 .contains("Realm"))
+    }
+}
+
+@Suite("A result arriving on Home")
+struct ArrivalTests {
+    @Test func onlyARowThatCameWhileHomeWasOpenArrives() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        var arrivals = Arrivals()
+        arrivals.note(["a", "b"], in: .all, now: now)
+        #expect(arrivals.births.isEmpty)
+        arrivals.note(["c", "a", "b"], in: .all, now: now)
+        #expect(arrivals.births == ["c": now])
+    }
+
+    @Test func anotherProfilesResultsWereAlreadyThere() {
+        var arrivals = Arrivals()
+        arrivals.note(["a"], in: .all)
+        arrivals.note(["x", "y"], in: .profile("work"))
+        #expect(arrivals.births.isEmpty)
+    }
+
+    @Test func aRowThatLeftAndCameBackArrivesAgain() {
+        let first = Date(timeIntervalSince1970: 1_000)
+        let later = Date(timeIntervalSince1970: 2_000)
+        var arrivals = Arrivals()
+        arrivals.note(["a"], in: .all, now: first)
+        arrivals.note([], in: .all, now: first)
+        arrivals.note(["a"], in: .all, now: later)
+        #expect(arrivals.births == ["a": later])
     }
 }

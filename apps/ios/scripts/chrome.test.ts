@@ -10,7 +10,7 @@ const sources = readdirSync(views, { recursive: true, encoding: "utf8" })
 describe("the iPhone's chrome", () => {
   it("keeps native glass on navigation and search controls", () => {
     const glass = /glassEffect|GlassEffectContainer|\.buttonStyle\(\.glass|Material\b|\.toolbarBackground\(|\.searchable\(/;
-    const close = /Button\("Close", systemImage: "xmark"\) \{ dismiss\(\) \}\s*\.labelStyle\(\.iconOnly\)\s*\.touchTarget\(\)\s*\.buttonStyle\(\.glass\)/;
+    const close = /Button\("Close", hugeicon: "close"\) \{ dismiss\(\) \}\s*\.labelStyle\(\.iconOnly\)\s*\.touchTarget\(\)\s*\.buttonStyle\(\.glass\)/;
     expect(sources.filter(({ path, text }) => glass.test(path === "Views/PairView.swift" ? text.replace(close, "") : text))
       .map(({ path }) => path).sort()).toEqual([
       "Views/GlassSearchBar.swift",

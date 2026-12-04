@@ -111,7 +111,7 @@ describe("Realm's menu", () => {
 
   it("draws the chosen row's check in the row's own ink, not the accent", () => {
     const choice = menu.slice(menu.indexOf("private struct MenuToggleRow"), menu.indexOf("private struct MenuRowLook"));
-    expect(choice).toContain('Image(systemName: "checkmark")');
+    expect(choice).toContain('Hugeicon("check"');
     expect(choice).not.toMatch(/foregroundStyle|\.tint\(|Palette\./);
   });
 
