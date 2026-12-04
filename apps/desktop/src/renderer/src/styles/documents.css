@@ -638,3 +638,7 @@ span.documents-name:hover { background: none; }
 :root[data-mode="light"] .panel:not([data-tabbed]) .panel-strip-slot { --tab-on: var(--canvas); }
 .panel-strip-slot > .documents-tabs { flex: 1 1 auto; min-width: 0; height: auto; padding: 0; background: none; border-bottom: 0; }
 .panel-bar[data-files] { gap: 4px; }
+
+/* The formatting bar's Link field: the code-review popover's surface, one input wide. */
+.documents-link-pop { width: 280px; gap: 8px; padding: 8px; }
+.documents-link-pop input { width: 100%; }
