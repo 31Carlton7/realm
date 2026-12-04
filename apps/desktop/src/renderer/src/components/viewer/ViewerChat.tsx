@@ -6,11 +6,10 @@ import { draftRun, draftSession as draftAsSession } from "../../panes/session/dr
 import { Transcript } from "../../panes/session/Transcript";
 import { useMediaFiles } from "../../panes/session/media/use-media";
 import { FALLBACK_AGENT, useApp, type PickedAttachment } from "../../state/store";
-import { VIEWER_SLOT, bandOf, exchangeResults, exchangeStart, ownerOf, type ViewerFile, type ViewerState } from "../../state/viewer";
-import { formatDuration } from "../../panes/session/tool-group";
+import { VIEWER_SLOT, exchangeResults, exchangeStart, ownerOf, type ViewerFile, type ViewerState } from "../../state/viewer";
 import { ListRow } from "../ListRow";
 import { PopoverSurface } from "../Popover";
-import { Spinner } from "../Spinner";
+import { AnswerInPlace } from "../AnswerInPlace";
 import { composeMarks, markedName } from "./markup";
 import { ViewerShowContext } from "./open";
 
@@ -75,6 +74,7 @@ export function ViewerChat({ viewer, file, size, onSettled }: {
   const respondPermission = useApp((s) => s.respondPermission);
   const toggleModelFavorite = useApp((s) => s.toggleModelFavorite);
   const closeViewer = useApp((s) => s.closeViewer);
+  const saveViewerSession = useApp((s) => s.saveViewerSession);
   const revealSession = useApp((s) => s.revealSession);
   const setViewerMarks = useApp((s) => s.setViewerMarks);
   const toast = useApp((s) => s.toast);
@@ -147,8 +147,11 @@ export function ViewerChat({ viewer, file, size, onSettled }: {
   }, [viewer.detached, file.path, file.mime, file.name, size, extras]);
 
   const name = file.name ?? basenameOf(file.path);
+  // A session the first question made is the viewer's until it is saved; any other was already kept.
+  const home = ownerId && ownerId === viewer.started ? (viewer.saved ? "saved" : "unsaved") : "kept";
   const openOwner = () => {
     if (!ownerId) return;
+    if (home !== "kept") { run(() => saveViewerSession(true)); return; }
     closeViewer();
     run(() => revealSession(ownerId, sessionSpace[ownerId] ?? null));
   };
@@ -158,7 +161,7 @@ export function ViewerChat({ viewer, file, size, onSettled }: {
       <section className="media-viewer-chat" aria-label={`Ask about ${name}`}>
         {exchange ? (
           <>
-            <ExchangeBand blocks={exchange.blocks} busy={busy} onOpen={openOwner} />
+            <AnswerInPlace blocks={exchange.blocks} busy={busy} home={home} onSave={() => run(() => saveViewerSession(false))} onOpen={openOwner} />
             {/* A request waiting on the person, or a failure, is the transcript's to draw: the card has
                 no answer to give for either. */}
             {(status === "waiting_permission" || exchange.blocks.some((x) => x.kind === "error")) && (
@@ -231,35 +234,6 @@ function useWrittenFiles(paths: readonly string[]): string[] {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` IS the path list, stably
   }, [key]);
   return found;
-}
-
-/** The turn card above the prompter: the question, one line of how the turn is going, the answer. */
-function ExchangeBand({ blocks, busy, onOpen }: { blocks: readonly import("../../panes/session/transcript-model").Block[]; busy: boolean; onOpen: () => void }) {
-  const band = useMemo(() => bandOf(blocks, busy), [blocks, busy]);
-  const initial = useApp((s) => s.userName.trim().charAt(0).toUpperCase() || "Y");
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!busy) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [busy]);
-  if (!band) return null;
-  const elapsed = formatDuration(Math.max(0, (band.endedAt ?? now) - band.startedAt));
-  return (
-    <div className="media-viewer-band" data-state={busy ? "working" : "done"}>
-      <div className="media-viewer-ask"><span className="media-viewer-you" aria-hidden="true">{initial}</span><span className="media-viewer-ask-text">{band.ask}</span></div>
-      <div className="media-viewer-run">
-        {busy ? <Spinner size={12} /> : <Icon name="checkCircle" size={16} className="media-viewer-run-ok" />}
-        <span>{busy ? "Working" : "Done"}</span>
-        <span className="media-viewer-run-meta">· {elapsed}</span>
-        {band.step && <span className="media-viewer-run-step">· {band.step}</span>}
-        <button type="button" className="media-viewer-run-open" title="Opens the session; the viewer closes" onClick={onOpen}>
-          Open session<Icon name="external" size={14} />
-        </button>
-      </div>
-      {!busy && band.answer && <div className="media-viewer-answer">{band.answer}</div>}
-    </div>
-  );
 }
 
 /** "Sending to <session>" in the prompter's foot, and the list that changes it: the session the viewer

@@ -81,6 +81,9 @@ export type ViewerState = {
   /** The session a first send made, with nobody to ask: the owner from then on of every file whose
    *  own session is gone. */
   started: string | null;
+  /** Whether `started` has been kept in its space's list. It is made unlisted, and false until the
+   *  person saves it from the answer; a look that ends unsaved deletes it. */
+  saved?: boolean;
   spaceId: string | null;
   /**
    * Where this viewer's own exchange begins in its session's transcript, or null before its first

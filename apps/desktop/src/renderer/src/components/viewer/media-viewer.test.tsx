@@ -285,7 +285,7 @@ describe("files that are not media", () => {
     bridge([], { "/work/gone.png": null });
     const { store } = await mount([]);
     act(() => store.getState().openViewer({ files: [{ path: "/work/gone.png" }] }));
-    expect(await screen.findByText("This file is no longer on disk.")).toBeInTheDocument();
+    expect(await screen.findByText("No longer on disk")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reveal in Finder" })).toBeNull();
     expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
   });
@@ -361,9 +361,44 @@ describe("the prompter docked under it", () => {
       { seq: 2, sessionId: "lead", event: sessionEvent("assistant_text", { messageId: "m0", text: "An earlier answer" }) },
     ] } });
     answer(store, "Warmer it is.", 3);
-    const thread = await waitFor(() => { const t = viewerEl()!.querySelector(".media-viewer-band"); expect(t).not.toBeNull(); return t!; });
+    const thread = await waitFor(() => { const t = viewerEl()!.querySelector(".answer-band"); expect(t).not.toBeNull(); return t!; });
     await waitFor(() => expect(thread.textContent).toContain("Warmer it is."));
     expect(thread.textContent).not.toContain("An earlier answer");
+  });
+
+  it("answers on the file and leaves going to the session to a button", async () => {
+    // THE MUTANT: reveal the session on send. The owner, 12-04: stay where we are.
+    const { store } = await openAndAsk();
+    answer(store, "Warmer it is.", 3);
+    const band = await waitFor(() => { const t = viewerEl()!.querySelector<HTMLElement>(".answer-band"); expect(t).not.toBeNull(); return t!; });
+    expect(viewerEl()).not.toBeNull();
+    // A session the person already has: nothing to save, one way to it.
+    expect(within(band).queryByRole("button", { name: /Save as a session/ })).toBeNull();
+    fireEvent.click(within(band).getByRole("button", { name: /Open session/ }));
+    expect(viewerEl()).toBeNull();
+  });
+
+  it("offers to save a session its question made, and stays on the file when it is saved", async () => {
+    // THE MUTANT: show the kept session's one button for an unlisted one, which leaves no way to keep it.
+    bridge([media("/x/orphan.png")]);
+    const { store, api } = await mount([]);
+    act(() => store.getState().openViewer({ files: [{ path: "/x/orphan.png" }], spaceId: "s1" }));
+    await screen.findByRole("dialog", { name: "orphan.png" });
+    fireEvent.change(prompter(), { target: { value: "What is this?" } });
+    fireEvent.keyDown(prompter(), { key: "Enter" });
+    await waitFor(() => expect(api.sent).toHaveLength(1));
+    const sid = store.getState().viewer!.started!;
+    act(() => {
+      store.getState().applySessionEvent({ seq: 1, sessionId: sid, ephemeral: false, event: sessionEvent("user_message", { text: "What is this?", attachments: [] }) });
+      store.getState().applySessionEvent({ seq: 2, sessionId: sid, ephemeral: false, event: sessionEvent("assistant_text", { messageId: "m1", text: "A test card." }) });
+    });
+    const band = await waitFor(() => { const t = viewerEl()!.querySelector<HTMLElement>(".answer-band"); expect(t?.textContent).toContain("A test card."); return t!; });
+    expect(band.textContent).toContain("Not saved");
+    expect(within(band).getByRole("button", { name: /Open in new session/ })).toBeInTheDocument();
+    fireEvent.click(within(band).getByRole("button", { name: /Save as a session/ }));
+    await waitFor(() => expect(api.calls).toContain(`keepSession:${sid}=s1`));
+    await waitFor(() => expect(within(viewerEl()!).getByText("Saved")).toBeInTheDocument());
+    expect(within(viewerEl()!).getByRole("button", { name: /Open session/ })).toBeInTheDocument();
   });
 
   it("puts a new version the answer names on the stage, with the original one step back", async () => {
