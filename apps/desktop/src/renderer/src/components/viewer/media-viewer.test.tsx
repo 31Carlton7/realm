@@ -334,6 +334,22 @@ describe("the prompter docked under it", () => {
     expect(within(dialog).getByRole("button", { name: /Sending to New session in/ })).toBeInTheDocument();
   });
 
+  it("asks main nothing about the prompter's stand-in session before a new one exists (#951)", async () => {
+    // THE MUTANT: the prompter's agents row reads sub-agents and delegated runs for the session it is
+    // handed — with no session yet, the viewer's slot key, which main refuses as no ULID.
+    bridge([media("/work/hero.png")]);
+    const { api, store } = await mount([]);
+    act(() => store.getState().openViewer({ sessionId: "lead", files: [{ path: "/work/hero.png" }] }));
+    const dialog = await screen.findByRole("dialog", { name: "hero.png" });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Sending to Logo rework/ }));
+    fireEvent.click(within(dialog).getByRole("menuitemradio", { name: /New session in/ }));
+    fireEvent.change(prompter(), { target: { value: "What is this?" } });
+    fireEvent.keyDown(prompter(), { key: "Enter" });
+    await waitFor(() => expect(api.sent).toHaveLength(1));
+    expect(api.sent[0]!.id).not.toBe(VIEWER_SLOT);
+    expect(api.calls.filter((c) => c.split(":").includes(VIEWER_SLOT))).toEqual([]);
+  });
+
   it("names the session that opened it over the one that made the file, and sends there", async () => {
     // A session's Documents tab opening a Library picture another session made. THE MUTANT: name
     // and ask the maker — the label reads like the session the person is in, and the turn runs

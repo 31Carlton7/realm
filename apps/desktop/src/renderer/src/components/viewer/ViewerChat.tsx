@@ -174,7 +174,7 @@ export function ViewerChat({ viewer, file, size, onSettled }: {
           // until it goes out there is nothing of this exchange's to draw.
           <p className="media-viewer-waiting">{owner ? `Your question goes to ${owner.title} when the turn it is on ends.` : "Your question goes out when the current turn ends."}</p>
         )}
-        <Composer compact session={session} status={status} gitInfo={null} hero={false} spaceName=""
+        <Composer compact unsaved={!owner} session={session} status={status} gitInfo={null} hero={false} spaceName=""
           placeholder={`Ask about ${name}, or ask for a change`}
           onOpenDiff={NOOP} draft={draft} onDraftChange={(t) => setDraft(VIEWER_SLOT, t)}
           attachments={attachments}
