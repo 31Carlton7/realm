@@ -28,12 +28,12 @@ extension LinkStatus.Kind {
     var glyph: String {
         switch self {
         case .connected: "circle.fill"
-        case .connecting: "circle.dotted"
-        case .asleep: "moon.fill"
-        case .notAnswering: "laptopcomputer.trianglebadge.exclamationmark"
-        case .relayUnreachable: "wifi.exclamationmark"
-        case .refused: "xmark.octagon.fill"
-        case .notConnected: "pause.circle.fill"
+        case .connecting: "pending"
+        case .asleep: "moon"
+        case .notAnswering: "laptop"
+        case .relayUnreachable: "alert"
+        case .refused: "errorCircle"
+        case .notConnected: "pause"
         }
     }
 
@@ -43,6 +43,31 @@ extension LinkStatus.Kind {
         case .notAnswering, .relayUnreachable, .refused: .failed
         case .connecting, .asleep, .notConnected: .quiet
         }
+    }
+}
+
+/// The link's live dot, before the Mac's name under Home's title: green in a soft halo while the Mac is
+/// there, the halo breathing a few times as it connects, and grey with no halo while it is not.
+struct LinkDot: View {
+    let connected: Bool
+    @ScaledMetric(relativeTo: .footnote) private var side: CGFloat = 7
+    /// A footnote line's height, so the dot sits on the first line when the words wrap.
+    @ScaledMetric(relativeTo: .footnote) private var line: CGFloat = 18
+
+    var body: some View {
+        Circle()
+            .fill(connected ? LinkInk.live : LinkInk.away)
+            .frame(width: side, height: side)
+            .background {
+                if connected {
+                    Circle()
+                        .fill(LinkInk.halo)
+                        .frame(width: side + 6, height: side + 6)
+                        .breathing(when: true)
+                }
+            }
+            .frame(width: side + 6, height: line)
+            .accessibilityHidden(true)
     }
 }
 

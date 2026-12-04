@@ -185,7 +185,7 @@ struct WorkDock: View {
             if let goal {
                 Button { goalShown = true } label: {
                     HStack(alignment: .firstTextBaseline, spacing: Spacing.four) {
-                        Image(systemName: goal.status.symbol)
+                        Hugeicon(goal.status.symbol)
                             .foregroundStyle(goal.status.tone.agentColor)
                         // Pursuing goes without saying while the turn's spinner says it.
                         if goal.status != .active || alone {
@@ -220,14 +220,13 @@ struct WorkDock: View {
                 Button { planOpen.toggle() } label: {
                     HStack(spacing: 6) {
                         if goal == nil {
-                            Image(systemName: plan.allDone ? "checkmark.circle" : "checklist")
+                            Hugeicon(plan.allDone ? "checkCircle" : "plan")
                         }
                         Text(plan.count)
                             .monospacedDigit()
                         ProgressTrack(done: plan.done, total: plan.total)
                             .frame(width: 36)
-                        Image(systemName: "chevron.down")
-                            .font(.caption.weight(.semibold))
+                        Hugeicon("chevronDown", .caption)
                             .foregroundStyle(Palette.ink3)
                             .rotationEffect(.degrees(planOpen ? 180 : 0))
                     }
@@ -260,8 +259,7 @@ struct WorkDock: View {
                 .transition(.opacity)
                 .accessibilityHidden(true)
         } else {
-            Image(systemName: step != nil ? "progress.indicator" : ScreenWords.glyph(screens))
-                .font(.subheadline.weight(.semibold))
+            Hugeicon(step != nil ? "progress.indicator" : ScreenWords.glyph(screens), .subheadline)
                 .foregroundStyle(step != nil ? Tone.working.agentColor : Palette.ink2)
                 .restingPulse(when: step != nil)
                 .frame(width: 20)

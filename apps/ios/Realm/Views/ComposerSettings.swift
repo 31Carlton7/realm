@@ -30,9 +30,9 @@ enum SettingWords {
 
     static func symbol(_ mode: SessionMode) -> String {
         switch mode {
-        case .build: "hammer"
-        case .plan: "list.bullet.clipboard"
-        case .ask: "questionmark.bubble"
+        case .build: "tool"
+        case .plan: "plan"
+        case .ask: "chat"
         }
     }
 
@@ -48,9 +48,9 @@ enum SettingWords {
 
     static func symbol(permission id: String) -> String {
         switch id {
-        case "acceptEdits": "pencil"
-        case "bypassPermissions": "exclamationmark.shield"
-        default: "hand.raised"
+        case "acceptEdits": "shieldCheck"
+        case "bypassPermissions": "shieldAlert"
+        default: "shieldQuestion"
         }
     }
 
@@ -104,11 +104,11 @@ struct ComposerChips: View {
     /// Where it runs, or that it moves once the turn ends.
     private func placeChip(_ options: MoveOptions) -> PlaceChip {
         if model.store.transcript(sessionId).move?.isQueued == true {
-            return PlaceChip(label: MoveWords.queued, symbol: "clock.arrow.circlepath", open: openMove)
+            return PlaceChip(label: MoveWords.queued, symbol: "timer", open: openMove)
         }
         let primary = options.from.kind == .primary
         return PlaceChip(label: MoveWords.chip(options), short: primary ? "Mac" : nil,
-                         symbol: primary ? "laptopcomputer" : "arrow.triangle.branch", open: openMove)
+                         symbol: primary ? "laptop" : "branch", open: openMove)
     }
 }
 
@@ -173,8 +173,7 @@ struct SettingChips: View {
         if let place {
             Button(action: place.open) {
                 ChipLabel(text: place.shown(at: dynamicTypeSize), emphasised: false, wordless: fit != .words) {
-                    Image(systemName: place.symbol)
-                        .font(.footnote.weight(.semibold))
+                    Hugeicon(place.symbol, .footnote)
                         .foregroundStyle(Palette.ink2)
                 }
             }
@@ -236,8 +235,7 @@ struct ChipLabel<Icon: View>: View {
                     .font(.subheadline)
                     .lineLimit(1)
             }
-            Image(systemName: "chevron.down")
-                .font(.caption.weight(.bold))
+            Hugeicon("chevronDown", .caption)
                 .foregroundStyle(Palette.ink3)
         }
         .padding(.horizontal, detail?.level == .ultra ? 10 : 8)
@@ -265,8 +263,7 @@ private struct ModeMenu: View {
         } label: {
             let warns = SettingWords.warns(options)
             ChipLabel(text: chip.label, emphasised: false, tone: warns ? Tone.waiting.agentColor : nil, wordless: wordless) {
-                Image(systemName: chip.symbol)
-                    .font(.footnote.weight(.semibold))
+                Hugeicon(chip.symbol, .footnote)
                     .foregroundStyle(warns ? Tone.waiting.agentColor : Palette.ink2)
             }
         }
@@ -287,7 +284,7 @@ struct ModeMenuRows: View {
                 ForEach(options.agent.modes) { choice in
                     if let mode = SessionMode(rawValue: choice.id) {
                         Toggle(isOn: self.mode.isChosen(mode)) {
-                            Label(choice.label, systemImage: SettingWords.symbol(mode))
+                            Label(choice.label, hugeicon: SettingWords.symbol(mode))
                         }
                     }
                 }
@@ -300,7 +297,7 @@ struct ModeMenuRows: View {
                         Label {
                             Text(choice.label)
                         } icon: {
-                            Image(systemName: SettingWords.symbol(permission: choice.id))
+                            Hugeicon.image(SettingWords.symbol(permission: choice.id))
                                 .foregroundStyle(SettingWords.removesGate(permission: choice.id) ? Tone.waiting.agentColor : Palette.ink)
                         }
                     }
@@ -338,7 +335,7 @@ struct SessionSettingsSheet: View {
                            content: {
             if away {
                 Section {
-                    Label("Connect to your Mac to change these.", systemImage: "laptopcomputer")
+                    Label("Connect to your Mac to change these.", hugeicon: "laptop")
                         .foregroundStyle(Palette.ink2)
                         .listRowBackground(Fill.card)
                 }
@@ -410,7 +407,7 @@ struct SettingsSheetFrame<Content: View, Foot: View>: View {
                         .accessibilityAddTraits(.isHeader)
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Close", systemImage: "xmark") { dismiss() }
+                        Button("Close", hugeicon: "close") { dismiss() }
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }
@@ -545,8 +542,7 @@ struct ChoiceRow: View {
                 if chosen && busy {
                     ProgressView().controlSize(.small)
                 } else {
-                    Image(systemName: "checkmark")
-                        .font(.body.weight(.semibold))
+                    Hugeicon("check", .body)
                         .foregroundStyle(Palette.accent)
                         .opacity(chosen ? 1 : 0)
                         .accessibilityHidden(true)
