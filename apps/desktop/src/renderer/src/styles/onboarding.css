@@ -204,18 +204,7 @@
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-choice { position: relative; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-choice input, :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-swatches input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-agent-choice { min-height: 66px; flex: 1; padding: 0 0 0 var(--sp-3); }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-agent-choice .radio-dot { order: -1; }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .radio-dot {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border: 1.5px solid color-mix(in srgb, var(--ink-2) 55%, transparent);
-  border-radius: var(--r-pill);
-  flex: none;
-}
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-choice input:checked ~ .radio-dot { border-color: var(--accent); background: var(--accent); }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-choice input:checked ~ .radio-dot::after { content: ""; width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--on-media); }
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-agent-choice .radio { order: -1; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .agent-mark, :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .row-glyph { width: 34px; display: grid; place-items: center; flex: none; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .claude { color: var(--claude); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .codex { color: var(--codex); }
@@ -241,7 +230,7 @@
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .more-agents { justify-self: start; margin: 0 0 0 var(--sp-1); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .other-agents { display: grid; gap: var(--sp-1); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .other-agent { min-height: 40px; padding: 0 var(--sp-3); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .other-agent .radio-dot { order: -1; }
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .other-agent .radio { order: -1; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .other-agent > small { color: var(--ink-2); }
 
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .browser-card { gap: var(--sp-3); }
@@ -285,7 +274,7 @@
   font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui);
 }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .theme-choice > span:nth-of-type(2) { padding-left: 5px; }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .theme-choice .radio-dot { margin-right: var(--sp-1); }
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .theme-choice .radio { margin-right: var(--sp-1); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .theme-preview {
   grid-column: 1/-1;
   display: grid;

@@ -552,3 +552,48 @@
   --sq-fill: var(--fill-1); --sq-ring: var(--line); --sq-ring-w: var(--hairline-w);
   box-shadow: var(--shadow-float);
 }
+
+/* The switch: one pill, 32 x 20, at the end of the row it sets (design.md, Shape). The
+   track is a fill, never an edge, so an off switch still reads on a card nearly its own colour. A
+   switch carries no words of its own: the row's label names it, and its accessible name says the rest. */
+.switch {
+  appearance: none; position: relative; flex: none; width: 32px; height: 20px; margin: 0;
+  border-radius: var(--r-pill); corner-shape: round; background: var(--fill-3);
+  /* The track's fill is hover feedback and rides the hover rung; the knob below is a state change
+     and rides the toggle. */
+  transition: background var(--dur-hover) var(--ease-out-strong);
+}
+.switch:hover:not(:disabled) { background: var(--line-strong); }
+.switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+  border-radius: var(--r-pill); corner-shape: round; background: #fff; box-shadow: var(--shadow-knob);
+  transition: translate var(--dur-press) var(--ease-out-strong);
+}
+.switch:checked { background: var(--accent); }
+/* `.switch:hover:not(:disabled)` outranks `:checked`, so a lit switch keeps the accent under the
+   pointer here, a step lighter in dark and deeper in light, never the off track's grey. */
+.switch:checked:hover:not(:disabled) { background: oklch(from var(--accent) calc(l + var(--accent-hover-step)) c h); }
+.switch:checked::after { translate: 12px 0; }
+.switch:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
+/* A checked switch keeps the accent at full strength when disabled, so without this a dependent
+   switch reads as live and on. */
+.switch:disabled { opacity: .45; cursor: default; }
+
+/* The radio: Realm's, 18 with an 8 dot (`Radio.tsx`). The dot is centred by layout, not by offsets:
+   the box is a grid that places its one pseudo-element in the middle, and both sizes are even, so
+   the 5 px each side is a whole pixel at 1x and 2x and the dot sits dead centre wherever the row
+   puts it. A native input wears it as its own skin; `RadioMark` draws it where the input is the
+   card around it. */
+.radio {
+  appearance: none; display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; margin: 0;
+  border-radius: var(--r-pill); corner-shape: round; box-shadow: var(--shadow-edge-strong);
+}
+.radio::after {
+  content: ""; width: 8px; height: 8px; border-radius: var(--r-pill); corner-shape: round;
+  background: #fff; opacity: 0; scale: .6;
+  transition: opacity var(--dur-pop) var(--ease-out), scale var(--dur-pop) var(--spring-smooth);
+}
+.radio:is(:checked, [data-on]) { background: var(--accent); box-shadow: none; }
+.radio:is(:checked, [data-on])::after { opacity: 1; scale: 1; }
+.radio:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
+.radio:disabled { opacity: .45; cursor: default; }

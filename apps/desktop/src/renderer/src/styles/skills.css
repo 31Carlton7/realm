@@ -119,10 +119,8 @@
    where the clamp comes off, and it is the one sentence every agent decides on. */
 .skill-head-desc { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); text-wrap: pretty; }
 .skill-head-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-/* The switch NAMES its state here rather than carrying `aria-pressed`, which is the rule a toggle
-   follows in this app: one or the other, never both. */
-.skill-head-switch { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-small);
-  color: var(--ink-2); white-space: nowrap; }
+/* The switch closes the row, before More and a step further from it than the buttons sit apart. */
+.skill-head-controls > .switch { margin-left: auto; margin-right: var(--sp-1); }
 /* Which agents in this space are actually given it — a value in the facts grid, so it wears the
    grid's own metrics and only the marks are its own. */
 .skill-fact-agents { display: flex; flex-wrap: wrap; gap: 2px 12px; }

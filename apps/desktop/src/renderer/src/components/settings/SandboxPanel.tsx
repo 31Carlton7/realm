@@ -5,6 +5,7 @@ import {
 import { Icon } from "@realm/ui";
 import { useEffect, useState } from "react";
 import { useApp } from "../../state/store";
+import { Radio } from "../Radio";
 
 /**
  * A space's execution sandbox: the macOS Seatbelt policy its agents and terminals are spawned under.
@@ -67,8 +68,8 @@ export function SandboxPanel({ spaceId }: { spaceId: string }) {
         <div className="sandbox-choice" role="radiogroup" aria-label="Sandbox posture">
           {ExecutionSandboxPostureSchema.options.map((posture: ExecutionSandboxPosture) => (
             <label key={posture} className="sandbox-posture" data-selected={prefs.posture === posture || undefined}>
-              <input
-                type="radio" name={`sandbox-${spaceId}`} value={posture}
+              <Radio
+                name={`sandbox-${spaceId}`} value={posture}
                 checked={prefs.posture === posture}
                 /* Every posture stays selectable when Seatbelt is missing — including the ones that
                    will refuse. Disabling them would hide the choice behind a state whose reason the
