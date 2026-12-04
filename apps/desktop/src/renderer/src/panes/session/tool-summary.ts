@@ -214,12 +214,21 @@ export function editTarget(b: EditCall): { path: string; more: number } | null {
   return null;
 }
 
-/** An ACP edit's counts, read off the unified diff its result carries (map-acp.ts). Null where the
- *  result is no diff — a call that has not finished, or one whose agent sent no diff content. */
-export function resultEditStat(b: EditCall & { result: { content: string; isError: boolean } | null }): EditStat | null {
-  if (!b.toolKind || !ACP_FILE_KINDS.has(b.toolKind) || !b.result || b.result.isError || !isUnifiedDiff(b.result.content)) return null;
+/** The diff a call's RESULT carries: the patch Claude Code reports for an edit, or the unified diff
+ *  that is an ACP edit's result (map-acp.ts). */
+export function resultPatch(b: { toolKind?: string; result: { content: string; isError: boolean; patch?: string } | null }): string | null {
+  if (!b.result || b.result.isError) return null;
+  if (b.result.patch) return b.result.patch;
+  return b.toolKind && ACP_FILE_KINDS.has(b.toolKind) && isUnifiedDiff(b.result.content) ? b.result.content : null;
+}
+
+/** An edit's counts, read off its result's diff. Null where it carries none — a call that has not
+ *  finished, or one whose agent sent no diff. */
+export function resultEditStat(b: EditCall & { result: { content: string; isError: boolean; patch?: string } | null }): EditStat | null {
+  const patch = resultPatch(b);
+  if (patch === null) return null;
   let add = 0, del = 0;
-  for (const f of parseUnifiedDiff(b.result.content)) { add += f.add; del += f.del; }
+  for (const f of parseUnifiedDiff(patch)) { add += f.add; del += f.del; }
   return add === 0 && del === 0 ? null : { add, del };
 }
 

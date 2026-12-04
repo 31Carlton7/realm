@@ -384,7 +384,14 @@ function ledgerOutput(text: string) {
   });
 }
 
+/** The test runner a run's output says it was, for the foot: vitest opens every run with its banner. */
+const runnerOf = (output: string | null): string | null => {
+  const version = output?.match(/\bRUN\b(?:\x1b\[[\d;]*m|\s)+v(\d+\.\d+)\.\d+/)?.[1];
+  return version ? `vitest ${version}` : null;
+};
+
 function LedgerCommand({ panel, duration }: { panel: Extract<ToolPanel, { kind: "run" }>; duration: string | null }) {
+  const runner = runnerOf(panel.output);
   return (
     <>
       <div className="tool-command-input" title={panel.cwd ?? undefined}>
@@ -393,43 +400,54 @@ function LedgerCommand({ panel, duration }: { panel: Extract<ToolPanel, { kind: 
         <span className="tool-command-actions"><PanelCopy what="command" text={panel.command} size={14} /></span>
       </div>
       {panel.diff ? <DiffView files={panel.diff} />
-        : panel.output !== null && <div className="tool-command-output"><TerminalView output={panel.output} exitCode={null} ledger /></div>}
-      {(panel.exitCode !== null || duration) && <div className="tool-command-foot">
+        : !!panel.output && <div className="tool-command-output"><TerminalView output={panel.output} exitCode={null} ledger /></div>}
+      {panel.output !== null && <div className="tool-command-foot">
         {panel.exitCode !== null && <span>Exit {panel.exitCode}</span>}
         {panel.exitCode !== null && duration && <span className="tool-command-separator">·</span>}
         {duration && <span>{duration}</span>}
+        {runner && <span className="tool-command-runner">{runner}</span>}
       </div>}
     </>
   );
 }
 
-/** Where an edit's "Open in Changes" goes: the session's Changes pane. Absent in the read-only mounts,
- *  where the action is not drawn rather than drawn dead. */
-export const ToolChanges = createContext<(() => void) | null>(null);
+/** The head every file body wears: the file's mark, its path, and what can be done with it. */
+function LedgerFileHead({ path, children }: { path: string; children?: ReactNode }) {
+  return (
+    <div className="tool-command-input">
+      <Icon name="transcriptFileCode" size={14} className="tool-diff-mark" />
+      <code title={path}>{path}</code>
+      {children && <span className="tool-command-actions">{children}</span>}
+    </div>
+  );
+}
+
+/** Where an edit's "Open in Changes" goes: the session's Changes pane, on that file. Absent in the
+ *  read-only mounts, where the action is not drawn rather than drawn dead. */
+export const ToolChanges = createContext<((path: string) => void) | null>(null);
 
 /** Rows of a diff drawn before the rest folds into one line, as the open call's body is a glance. */
-const LEDGER_DIFF_LINES = 12;
+const LEDGER_DIFF_LINES = 6;
 /** Hits drawn before "N more in …". */
-const LEDGER_HITS = 5;
+const LEDGER_HITS = 3;
 
 function LedgerDiff({ files, error }: { files: FileDiff[]; error: string | null }) {
   const openChanges = useContext(ToolChanges);
   return (
     <>
       {files.map((file, index) => {
-        const lines = file.hunks.flatMap((hunk) => hunk.lines);
-        const hidden = Math.max(0, lines.length - LEDGER_DIFF_LINES);
+        const all = file.hunks.flatMap((hunk) => hunk.lines);
+        // One line of context above the first change: the glance is for the change.
+        const lines = all.slice(Math.max(0, all.findIndex((line) => line.kind !== "ctx") - 1));
+        const rest = lines.slice(LEDGER_DIFF_LINES);
+        const added = rest.every((line) => line.kind === "add") ? "added " : "";
         return (
           <div key={`${file.path}:${index}`}>
-            <div className="tool-command-input">
-              <Icon name="transcriptFileCode" size={14} className="tool-diff-mark" />
-              <code>{file.path}</code>
+            <LedgerFileHead path={file.path}>
               {openChanges && (
-                <span className="tool-command-actions">
-                  <button type="button" className="btn-quiet tool-open-changes" onClick={openChanges}>Open in Changes<Icon name="external" size={14} /></button>
-                </span>
+                <button type="button" className="tool-open-changes" onClick={() => openChanges(file.path)}>Open in Changes<Icon name="external" size={14} /></button>
               )}
-            </div>
+            </LedgerFileHead>
             {file.note && <div className="tool-diff-note">{file.note}</div>}
             {lines.length > 0 && (
               <div className="tool-diff">
@@ -440,13 +458,27 @@ function LedgerDiff({ files, error }: { files: FileDiff[]; error: string | null 
                     <span>{line.text}</span>
                   </div>
                 ))}
-                {hidden > 0 && <div className="tool-diff-line" data-kind="fold"><span /><span /><span>{hidden} more {hidden === 1 ? "line" : "lines"}</span></div>}
+                {rest.length > 0 && <div className="tool-diff-line" data-kind="fold"><span /><span /><span>{rest.length} more {added}{rest.length === 1 ? "line" : "lines"}</span></div>}
               </div>
             )}
           </div>
         );
       })}
       {error && <ErrorPanel text={error} />}
+    </>
+  );
+}
+
+/** A read's body: the file's head over the lines it returned, in the file's own numbering. */
+function LedgerRead({ path, text, firstLine }: { path: string; text: string; firstLine: number | null }) {
+  const span = lineSpan(text, firstLine);
+  return (
+    <>
+      <LedgerFileHead path={path}>
+        {span && <span>{span}</span>}
+        <PanelCopy what="file" text={text} size={14} />
+      </LedgerFileHead>
+      <div className="tool-read"><CodeBlock text={text} lang={grammarForPath(path)} firstLine={firstLine} /></div>
     </>
   );
 }
@@ -460,15 +492,18 @@ function marked(text: string, pattern: string): ReactNode {
   return <>{text.slice(0, found.index)}<mark>{found[0]}</mark>{text.slice(found.index + found[0].length)}</>;
 }
 
-function LedgerSearch({ pattern, groups }: { pattern: string; groups: MatchGroup[] }) {
-  const hits = groups.flatMap((group) => group.matches.map((match) => ({ path: group.path, ...match })));
+function LedgerSearch({ pattern, where, groups }: { pattern: string; where: string | null; groups: MatchGroup[] }) {
+  // A search for file names answers with paths alone, so each file is its own row.
+  const hits = groups.flatMap((group) => group.matches.length
+    ? group.matches.map((match) => ({ path: group.path, line: match.line as number | null, text: match.text }))
+    : [{ path: group.path, line: null, text: "" }]);
   const files = groups.length;
-  const more = groups.filter((group) => !hits.slice(0, LEDGER_HITS).some((hit) => hit.path === group.path)).map((group) => group.path.slice(group.path.lastIndexOf("/") + 1));
+  const more = groups.map((group) => group.path).filter((path) => !hits.slice(0, LEDGER_HITS).some((hit) => hit.path === path));
   return (
     <>
       <div className="tool-command-input">
         <span className="tool-command-prompt">rg</span>
-        <code>“{pattern}”</code>
+        <code>"{pattern}"{where && ` ${where}`}</code>
         <span className="tool-command-actions">{hits.length} in {files} {files === 1 ? "file" : "files"}</span>
       </div>
       <div className="tool-hits">
@@ -521,7 +556,7 @@ export function ToolPanelBody({ panel, cwd, ledger }: {
       const files = panel.files.map((f) => ({ ...f, path: fromCwd(f.path, cwd) }));
       return ledger ? <LedgerDiff files={files} error={panel.error} /> : <>{<DiffView files={files} />}{panel.error && <ErrorPanel text={panel.error} />}</>;
     }
-    case "read": return panel.error ? <ErrorPanel text={panel.error} /> : (
+    case "read": return panel.error ? <ErrorPanel text={panel.error} /> : ledger ? <LedgerRead path={fromCwd(panel.path, cwd)} text={panel.text} firstLine={panel.firstLine} /> : (
       <Panel head={<>
         <PathLabel className="tool-panel-path" path={fromCwd(panel.path, cwd)} />
         {lineSpan(panel.text, panel.firstLine) && <span className="tool-panel-note">{lineSpan(panel.text, panel.firstLine)}</span>}
@@ -531,7 +566,7 @@ export function ToolPanelBody({ panel, cwd, ledger }: {
     );
     case "search": {
       const files = panel.groups.length;
-      if (ledger) return <LedgerSearch pattern={panel.pattern} groups={panel.groups} />;
+      if (ledger) return <LedgerSearch pattern={panel.pattern} where={panel.where && fromCwd(panel.where, cwd)} groups={panel.groups.map((g) => ({ ...g, path: fromCwd(g.path, cwd) }))} />;
       return (
         <Panel head={<>
           <span className="tool-panel-query">“{panel.pattern}”</span>

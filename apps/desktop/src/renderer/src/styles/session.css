@@ -1029,7 +1029,13 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
   backdrop-filter: var(--tx-blur); box-shadow: none; }
 .tool-command-input { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 14px;
   font: 400 12.5px/18px var(--font-mono); color: var(--ink); }
-.tool-command-input > code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-command-input > code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; }
+.tool-command-runner { margin-left: auto; }
+/* Show raw takes the foot's end while the body is pointed at, so the runner gives it the room. */
+.tool-body:is(:hover, :focus-within) .tool-command-runner { visibility: hidden; }
+.tool-read { box-shadow: var(--tx-top-rule); padding: 4px 0; }
+.tool-body .tool-read .code-block { border-radius: 0; background: none; }
+.tool-body .tool-read .code-gutter { background: none; }
 .tool-command-prompt, .tool-command-separator { color: var(--ink-3); }
 .tool-command-actions { margin-left: auto; display: flex; align-items: center; gap: 6px;
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
@@ -1055,7 +1061,9 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .tool-row-meta .tool-stat { gap: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); }
 .tool-row-meta :is(.tool-stat-add, .tool-stat-del) { font: inherit; }
 .tool-diff-mark { flex: none; color: var(--ink-3); }
-.tool-open-changes { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-3); }
+.tool-open-changes { display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-sm); padding: 0 var(--sp-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-3); white-space: nowrap; }
+.tool-open-changes:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
 .tool-diff-note { padding: 0 14px 8px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
 .tool-diff { padding: 4px 0 8px; font: 400 12px/20px var(--font-mono); box-shadow: var(--tx-top-rule); }
 .tool-diff-line { display: grid; grid-template-columns: 36px 18px 1fr; padding-right: 14px; color: var(--ink); white-space: pre; }
@@ -1355,7 +1363,6 @@ button.edit-file:hover { background: var(--fill-2); }
    ring — a column of ringed chips down a ledger reads as outlines, not as a list. */
 .tool-summary { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); color: var(--ink-2); }
 .tool-summary[data-form="code"] { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); }
-.tool-where { color: var(--ink-3); }
 .tool-status { display: grid; place-items: center; width: var(--tool-lead); height: var(--tool-lead); color: var(--ink-3); flex: none; }
 .tool-status > span:not(.spinner) { display: grid; place-items: center; }
 .tool-card[data-state="error"] > .tool-row .tool-status { color: var(--red); }

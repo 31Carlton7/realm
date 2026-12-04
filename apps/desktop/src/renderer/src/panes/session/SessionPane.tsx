@@ -467,6 +467,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const refreshCliStatus = useApp((s) => s.refreshCliStatus);
   const cliRow = session ? cliStatus.find((r) => r.kind === session.agentKind) : undefined;
   const openDiff = useApp((s) => s.openDiff);
+  const openDiffAt = useApp((s) => s.openDiffAt);
   const exportSession = useApp((s) => s.exportSession);
   const shareSession = useApp((s) => s.shareSession);
   const submitKey = useApp((s) => s.submitKey);
@@ -778,7 +779,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         mode={sessionModeOf(session.permissionMode)}
         eggs={easterEggs} packLabels={packLabels}
         onPath={(p, at) => setPathMenu({ path: p, at })} checkout={checkout} turnEditing={turnEditing}
-        onOpenChanges={() => run(() => openDiff(session.environmentId))}
+        onOpenChanges={(path) => run(() => openDiffAt(session.environmentId, path))}
         onQuote={(text) => setQuote((q) => ({ text, n: (q?.n ?? 0) + 1 }))}
         sends={sends}
         // Keyed by SESSION, not by pane: a space switch tears this pane down and rebuilds it, and

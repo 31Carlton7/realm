@@ -4,9 +4,9 @@ import type { SessionStatus } from "@realm/contracts";
 import { Spinner } from "../../components/Spinner";
 import { useDissolve } from "../../components/ScrollFades";
 import { clip, pastVerb, editStat, editTarget, failureReason, mcpParts, prettyJson, readTarget, resultEditStat, statedExit, toolGlyph, toolSummary, toolVerb } from "./tool-summary";
-import { flattenRun, formatDuration, formatToolRun, isHarnessLaunch, isTeammateCall, summarizeToolRun, type ToolBlock, type ToolStep } from "./tool-group";
+import { flattenRun, formatCallDuration, formatDuration, formatToolRun, isHarnessLaunch, isTeammateCall, summarizeToolRun, type ToolBlock, type ToolStep } from "./tool-group";
 import { ErrorPanel, ToolInputBody, ToolPanelBody, ToolResultBody } from "./rich/ToolViews";
-import { DRAW_LIMIT, mediaWorkFor, toolInputView, toolPanel, toolResultView } from "./rich/tool-view";
+import { DRAW_LIMIT, mediaWorkFor, resultCount, toolInputView, toolPanel, toolResultView } from "./rich/tool-view";
 import { GeneratingCanvas, ToolMedia } from "./media/MediaView";
 import { ChildSessions, delegatedChildIds } from "./DelegatedRuns";
 import { AgentLaunchLine, DelegationLine, DelegationWait, isDelegationLine, isDelegationWait } from "./DelegationLine";
@@ -202,9 +202,8 @@ function ToolObject({ block, summary, title }: { block: ToolBlock; summary: stri
   if (read) return <ToolFile path={read} more={0} />;
   const verb = toolVerb(block.name, block.toolKind);
   const mcp = mcpParts(block.name);
-  const where = typeof block.input["path"] === "string" ? (block.input["path"] as string) : null;
-  const code = verb === "Run" || verb === "Find files";
-  const quoted = verb === "Search" || verb === "Search web";
+  const code = verb === "Run" || verb === "Search" || verb === "Find files";
+  const quoted = verb === "Search web";
   const text = verb === "Fetch" ? summary.replace(/^https?:\/\//, "") : summary;
   return (
     <>
@@ -212,7 +211,6 @@ function ToolObject({ block, summary, title }: { block: ToolBlock; summary: stri
       {text && (
         <span className="tool-summary" data-form={code ? "code" : "prose"} title={title}>
           {quoted ? `“${text}”` : text}
-          {verb === "Search" && where && <span className="tool-where"> in {where}</span>}
         </span>
       )}
     </>
@@ -231,11 +229,11 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
   /* An edit names its counts, from the call's own two sides where it carries them, or from the diff
      an ACP agent's result carries (map-acp.ts). */
   const glyph = editTarget(block) ? "edit" : toolGlyph(block.name, block.toolKind);
-  const duration = block.endedAt === undefined ? null : formatDuration(Math.max(0, block.endedAt - block.ts));
-  const passed = verb === "Run" && state === "ok"
+  const duration = block.endedAt === undefined ? null : formatCallDuration(block.endedAt - block.ts);
+  const outcome = verb === "Run" && state === "ok"
     ? block.result?.content.match(/(?:^|\n)(?:\x1b\[[\d;]*m)*Tests\s+(?:\x1b\[[\d;]*m)*(\d+ passed)\b/)?.[1]
-    : undefined;
-  const stat = editStat(block.name, block.input) ?? resultEditStat(block);
+    : resultCount(block);
+  const stat = resultEditStat(block) ?? editStat(block.name, block.input);
   const elapsed = useElapsed(block.ts, state === "running");
   const exit = block.result?.isError ? statedExit(block.result.content) : null;
   const reason = state === "error" ? failureReason(block.result!.content) : "";
@@ -285,7 +283,7 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
           {block.ranUnasked && state !== "error" && (
             <span className="tool-meta" data-tone="quiet" title="The agent's CLI asked about this call, and Full access allowed it without asking you.">Ran without asking</span>
           )}
-          {passed && <span className="tool-result-count">{passed}</span>}
+          {outcome && <span className="tool-result-count">{outcome}</span>}
           {state === "running" && elapsed >= ELAPSED_AFTER_MS && <span className="tool-time">{formatDuration(elapsed)}</span>}
           {state !== "running" && duration && <span className="tool-time">{duration}</span>}
           {state === "running" ? (!work && <Spinner size={12} />) : <Icon name="chevronRight" size={14} className="tool-chevron" />}

@@ -223,7 +223,7 @@ export type ToolRunSummary = {
 const STATS = new WeakMap<ToolBlock, EditStat | null>();
 const statOf = (b: ToolBlock): EditStat | null => {
   if (STATS.has(b)) return STATS.get(b)!;
-  const s = editStat(b.name, b.input) ?? resultEditStat(b);
+  const s = resultEditStat(b) ?? editStat(b.name, b.input);
   STATS.set(b, s);
   return s;
 };
@@ -292,6 +292,12 @@ export function formatDuration(ms: number): string {
   if (secs < 60) return `${secs}s`;
   if (secs < 3600) return `${Math.floor(secs / 60)}m ${secs % 60}s`;
   return `${Math.floor(secs / 3600)}h ${Math.floor(secs / 60) % 60}m`;
+}
+
+/** One call's own time on its row and under its output. Calls are mostly seconds, where the tenth is
+ *  what tells two of them apart: "0.4s", "3.2s", then "14s" and the run's own clock. */
+export function formatCallDuration(ms: number): string {
+  return ms < 9_950 ? `${(Math.max(ms, 100) / 1000).toFixed(1)}s` : formatDuration(ms);
 }
 
 /** "18 tools · 5 files · 2 commands · 6m 12s" — zero-valued parts drop out entirely. */

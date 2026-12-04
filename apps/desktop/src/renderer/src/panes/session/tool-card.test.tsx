@@ -3,7 +3,7 @@ import { render, screen, fireEvent, cleanup, within, act } from "@testing-librar
 import { ToolCard, ToolCwd, ToolGroup, RESULT_CLAMP } from "./ToolCard";
 import { editStat, failureReason, mcpParts, statedExit, toolIcon, toolVerb } from "./tool-summary";
 import * as summaryModule from "./tool-summary";
-import { GROUP_MIN, formatDuration, formatToolRun, groupTranscript, summarizeToolRun, withEnter, type ToolBlock, type ToolNode } from "./tool-group";
+import { GROUP_MIN, formatCallDuration, formatDuration, formatToolRun, groupTranscript, summarizeToolRun, withEnter, type ToolBlock, type ToolNode } from "./tool-group";
 import { stampLabel, stampTitle } from "./timestamps";
 import { Transcript } from "./Transcript";
 import { StoreContext, createAppStore } from "../../state/store";
@@ -648,15 +648,18 @@ describe("the row says what the act is, not what the tool is called", () => {
     expect(row.querySelector(".tool-status [data-glyph]")).toHaveAttribute("data-glyph", "linear");
   });
 
-  it("sets a command as code and a query as quoted prose, with where it looked", () => {
+  it("sets a command and a search pattern as code, and a web query as quoted prose", () => {
     render(<>
       <ToolCard sessionStatus="idle" block={tool("t1", "Bash", { command: "pnpm test\nexit" })} />
       <ToolCard sessionStatus="idle" block={tool("t2", "Grep", { pattern: "isDelegationLine", path: "apps/desktop" })} />
+      <ToolCard sessionStatus="idle" block={tool("t3", "WebSearch", { query: "superellipse corners" })} />
     </>);
-    const [run, search] = [...document.querySelectorAll(".tool-summary")];
+    const [run, search, web] = [...document.querySelectorAll(".tool-summary")];
     expect(run).toHaveAttribute("data-form", "code");
-    expect(search).toHaveAttribute("data-form", "prose");
-    expect(search).toHaveTextContent("“isDelegationLine” in apps/desktop");
+    expect(search).toHaveAttribute("data-form", "code");
+    expect(search).toHaveTextContent(/^isDelegationLine$/);
+    expect(web).toHaveAttribute("data-form", "prose");
+    expect(web).toHaveTextContent("“superellipse corners”");
   });
 
   it("a settled call leads with what KIND of act it was — never a column of identical ticks", () => {
@@ -972,5 +975,11 @@ describe("a simulator call's row", () => {
       expect(card.querySelector(".tool-server")!.matches(":last-child"), b.name).toBe(!b.input["bundleId"]);
       cleanup();
     }
+  });
+});
+
+describe("a call's own time", () => {
+  it("keeps the tenth while it is what tells two calls apart, then reads as the run's clock does", () => {
+    expect([20, 440, 3_200, 9_960, 14_200, 372_000].map(formatCallDuration)).toEqual(["0.1s", "0.4s", "3.2s", "10s", "14s", "6m 12s"]);
   });
 });

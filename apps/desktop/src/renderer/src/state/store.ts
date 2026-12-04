@@ -1724,6 +1724,8 @@ export type AppState = TeammatesSlice & {
   /** The turn a diff pane is showing instead of the working tree (an edit card's Review), by
    *  environment id. Absent = the pane shows the checkout as it is. */
   diffTurns: Record<string, TurnDiffScope>;
+  /** The file a diff pane was opened on and has yet to bring up, by environment id. */
+  diffAsked: Record<string, string>;
   /** One file's patch across one turn, by `turnPatchKey`. Fetched on expansion, like `patches`. */
   turnPatches: Record<string, FileDiff>;
   /** `ships.list` first page by space id (Plan 14 W1) — the History tab's other half. Absent = never
@@ -2877,6 +2879,10 @@ export type AppState = TeammatesSlice & {
    *  a pane of its own. The one way Changes opens, whoever asks. The item has the ENVIRONMENT's id as
    *  its refId, so it survives the session that opened it and cannot show another checkout's tree. */
   openDiff(environmentId: string, targetLeafId?: string | null): Promise<void>;
+  /** Open Changes on one file: its row opened and scrolled to. */
+  openDiffAt(environmentId: string, path: string): Promise<void>;
+  /** The pane has brought the asked-for file up. */
+  diffAnswered(environmentId: string): void;
   /** An edit card's Review: put the checkout's diff pane on one turn's changes, opened the way every
    *  diff pane is opened (`openDiff`), so it lands wherever that puts the pane. */
   reviewTurn(environmentId: string, scope: TurnDiffScope): Promise<void>;
@@ -5246,7 +5252,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
-      checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, turnPatches: {},
+      checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
       sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voicePrefs: DEFAULT_VOICE_PREFS,
       machineName: "", userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
@@ -9461,6 +9467,15 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async refreshEnvCheckpoints(environmentId) {
         const list = await api.listCheckpoints(environmentId, null);
         set({ envCheckpoints: { ...get().envCheckpoints, [environmentId]: list } });
+      },
+      async openDiffAt(environmentId, path) {
+        get().closeTurnDiff(environmentId);
+        set({ diffAsked: { ...get().diffAsked, [environmentId]: path } });
+        await get().openDiff(environmentId);
+      },
+      diffAnswered(environmentId) {
+        const { [environmentId]: _answered, ...rest } = get().diffAsked;
+        set({ diffAsked: rest });
       },
       async reviewTurn(environmentId, scope) {
         set({ diffTurns: { ...get().diffTurns, [environmentId]: scope } });

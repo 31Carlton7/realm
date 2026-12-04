@@ -1,7 +1,7 @@
 import { isPlayablePath } from "@realm/contracts";
 import { parseTodos, type Todo } from "@realm/view";
 import { fileDiffsFor, isUnifiedDiff, parseUnifiedDiff, type FileDiff } from "./diff";
-import { mcpParts } from "../tool-summary";
+import { mcpParts, statedExit } from "../tool-summary";
 
 /** What a tool call's input and result should be DRAWN as, rather than dumped as JSON and text.
  *
@@ -154,6 +154,16 @@ export function parseMatches(text: string): { groups: MatchGroup[]; note: string
   return groups.length ? { groups, note } : null;
 }
 
+/** How much a settled search found, for its row: lines matched, or files where only names came back. */
+export function resultCount(b: PanelCall): string | null {
+  if ((b.name !== "Grep" && b.name !== "Glob") || !b.result || b.result.isError || b.result.content.length >= DRAW_LIMIT) return null;
+  const found = parseMatches(b.result.content);
+  if (!found) return null;
+  const lines = found.groups.reduce((n, g) => n + g.matches.length, 0);
+  const [n, word] = lines ? [lines, "result"] : [found.groups.length, "file"];
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
 /** From this size on, a result stays in ToolCard's raw well and keeps its "Show all (N KB)"
  *  expander (A-M2) rather than being drawn. The drawn views all bound their own HEIGHT, but a
  *  half-megabyte result is thousands of DOM nodes whichever shape they are in, and an agent that
@@ -276,12 +286,12 @@ export type ToolPanel =
   | { kind: "diff"; files: FileDiff[]; error: string | null }
   | { kind: "read"; path: string; text: string; firstLine: number | null; error: string | null }
   | { kind: "media"; path: string; error: string | null }
-  | { kind: "search"; pattern: string; groups: MatchGroup[]; note: string | null }
+  | { kind: "search"; pattern: string; where: string | null; groups: MatchGroup[]; note: string | null }
   | { kind: "fetch"; url: string | null; query: string | null; prompt: string | null; result: string | null; error: boolean }
   | { kind: "mcp"; server: string; tool: string; args: ToolArg[]; argsText: string; result: string | null; json: boolean; error: boolean }
   | { kind: "todos"; todos: Todo[] };
 
-type PanelCall = { name: string; input: Record<string, unknown>; toolKind?: string; result: { content: string; isError: boolean } | null };
+type PanelCall = { name: string; input: Record<string, unknown>; toolKind?: string; result: { content: string; isError: boolean; patch?: string } | null };
 
 const IDENT = /^[\w.:/@#~+-]+$/;
 
@@ -307,15 +317,19 @@ export function toolPanel(b: PanelCall): ToolPanel | null {
   if (COMMAND_TOOLS.has(b.name) || b.toolKind === "execute") {
     const command = str(b.input, "command") ?? (Array.isArray(b.input["command"]) ? (b.input["command"] as unknown[]).join(" ") : null);
     if (!command) return null;
-    const split = content === null ? null : splitExitCode(content);
+    const stated = content === null ? null : statedExit(content);
+    // A command that came back without an error exited 0, unless it was only sent to the background.
+    const exitCode = stated?.code ?? (content !== null && !b.result?.isError && b.input["run_in_background"] !== true ? 0 : null);
+    const output = stated?.rest ?? content;
     // `git diff` and `git show` are how most changes reach a transcript, and they deserve the diff an
     // Edit gets rather than a column of + and − in a terminal.
-    const diff = split && !b.result?.isError && isUnifiedDiff(split.output) ? parseUnifiedDiff(split.output) : null;
-    return { kind: "run", command, cwd: str(b.input, "cwd") ?? str(b.input, "workdir"), output: split ? split.output : null, diff: diff?.length ? diff : null,
-      exitCode: split?.exitCode ?? null, error: b.result?.isError ?? false };
+    const diff = output !== null && !b.result?.isError && isUnifiedDiff(output) ? parseUnifiedDiff(output) : null;
+    return { kind: "run", command, cwd: str(b.input, "cwd") ?? str(b.input, "workdir"), output, diff: diff?.length ? diff : null,
+      exitCode, error: b.result?.isError ?? false };
   }
   if (DIFF_TOOLS.has(b.name)) {
-    const files = fileDiffsFor(b.name, b.input);
+    const patched = b.result?.patch ? parseUnifiedDiff(b.result.patch) : [];
+    const files = patched.length ? patched : fileDiffsFor(b.name, b.input);
     return files ? { kind: "diff", files, error } : null;
   }
   // An ACP agent's edit carries its diff in the result rather than in its input.
@@ -332,7 +346,7 @@ export function toolPanel(b: PanelCall): ToolPanel | null {
   if (b.name === "Grep" || b.name === "Glob") {
     const pattern = str(b.input, "pattern") ?? "";
     const matches = content && !error ? parseMatches(content) : null;
-    return matches ? { kind: "search", pattern, ...matches } : null;
+    return matches ? { kind: "search", pattern, where: str(b.input, "path"), ...matches } : null;
   }
   if (b.name === "WebFetch" || b.name === "WebSearch" || b.name === "web_search" || b.name === "webSearch") {
     const url = str(b.input, "url"), query = str(b.input, "query");

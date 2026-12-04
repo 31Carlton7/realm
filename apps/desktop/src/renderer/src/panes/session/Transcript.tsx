@@ -379,7 +379,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
    *  message forty instead. Absent in the read-only mounts the suite and the fork preview use. */
   onRetry?: () => void;
   /** Open the session's Changes pane: what an edit call's body offers as "Open in Changes". */
-  onOpenChanges?: () => void;
+  onOpenChanges?: (path: string) => void;
   /** Record what the reader made of one answer, or with null take an earlier verdict back. Absent
    *  means the thumbs are not drawn at all, rather than drawn dead. */
   onRate?: (messageId: string, rating: Rating | null) => void;

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { DiffView } from "./DiffView";
-import { CodeBlock, CommandView, MatchList, RequestView, TerminalView, TodoList, UploadView, clampGroups } from "./ToolViews";
+import { CodeBlock, CommandView, MatchList, RequestView, TerminalView, TodoList, ToolChanges, UploadView, clampGroups } from "./ToolViews";
 import { fileDiffsFor, parseUnifiedDiff } from "./diff";
 import { PermissionCard } from "../PermissionCard";
 import { ToolCard, ToolCwd } from "../ToolCard";
@@ -263,7 +263,7 @@ describe("ToolCard with a drawn payload", () => {
     expect(writeText).toHaveBeenLastCalledWith(JSON.stringify({ command: "ls -la" }, null, 2));
   });
 
-  it("says an exit code in the command's foot only where the output stated one", () => {
+  it("ends a command on its exit code: the one stated, or 0 for a command that came back without an error", () => {
     render(<ToolCard sessionStatus="idle" block={tool("exec_command", { command: "false" }, "nope\n[exit 1]")} />);
     open();
     expect(document.querySelector(".tool-command-foot")).toHaveTextContent("Exit 1");
@@ -271,7 +271,61 @@ describe("ToolCard with a drawn payload", () => {
     cleanup();
     render(<ToolCard sessionStatus="idle" block={tool("Bash", { command: "true" }, "fine")} />);
     open();
+    expect(document.querySelector(".tool-command-foot")).toHaveTextContent("Exit 0");
+    cleanup();
+    // A command only sent to the background has not exited.
+    render(<ToolCard sessionStatus="idle" block={{ ...tool("Bash", { command: "pnpm dev", run_in_background: true }, "started") }} />);
+    open();
     expect(document.querySelector(".tool-command-foot")?.textContent ?? "").not.toContain("Exit");
+  });
+
+  it("reads Claude's exit line as the foot's code rather than as output, and names the test runner", () => {
+    render(<ToolCard sessionStatus="idle" block={{ ...tool("Bash", { command: "pnpm typecheck" }, ""), result: { content: "Exit code 2\nboom", isError: true } }} />);
+    open();
+    expect(document.querySelector(".tool-command-foot")).toHaveTextContent("Exit 2");
+    expect(document.querySelector(".term-out")).toHaveTextContent(/^boom$/);
+    cleanup();
+    render(<ToolCard sessionStatus="idle" block={tool("Bash", { command: "pnpm test" }, " RUN  v3.2.4 /w\n\n Tests  48 passed (48)")} />);
+    open();
+    expect(document.querySelector(".tool-command-runner")).toHaveTextContent("vitest 3.2");
+  });
+
+  it("numbers an edit's lines from the patch its result reports, and counts them on the row", () => {
+    const block = { ...tool("Edit", { file_path: "/w/a.ts", old_string: "b", new_string: "c\nd" }, "ok"),
+      result: { content: "ok", isError: false, patch: "--- /w/a.ts\n+++ /w/a.ts\n@@ -23,3 +23,4 @@\n x\n y\n-b\n+c\n+d" } };
+    render(<ToolCard sessionStatus="idle" block={block} />);
+    expect(document.querySelector(".tool-row .tool-stat")).toHaveTextContent("+2−1");
+    open();
+    // One line of context above the change, not three.
+    expect(text(".tool-diff-no")).toEqual(["24", "25", "25", "26"]);
+  });
+
+  it("folds a long diff after six rows, saying when only additions are behind the fold", () => {
+    render(<ToolCard sessionStatus="idle" block={tool("Edit", { file_path: "/w/a.ts", old_string: "a", new_string: Array.from({ length: 12 }, (_, i) => `n${i}`).join("\n") }, "ok")} />);
+    open();
+    expect(document.querySelectorAll(".tool-diff-line:not([data-kind=fold])")).toHaveLength(6);
+    expect(document.querySelector(".tool-diff-line[data-kind=fold]")).toHaveTextContent("7 more added lines");
+  });
+
+  it("opens Changes on the edited file, and draws no such control where there is nowhere to go", () => {
+    const edit = tool("Edit", { file_path: "/w/app/src/b.ts", old_string: "a", new_string: "b" }, "ok");
+    const openChanges = vi.fn();
+    render(<ToolChanges.Provider value={openChanges}><ToolCwd.Provider value="/w/app"><ToolCard sessionStatus="idle" block={edit} /></ToolCwd.Provider></ToolChanges.Provider>);
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Open in Changes" }));
+    expect(openChanges).toHaveBeenCalledWith("src/b.ts");
+    cleanup();
+    render(<ToolCard sessionStatus="idle" block={edit} />);
+    open();
+    expect(screen.queryByRole("button", { name: "Open in Changes" })).toBeNull();
+  });
+
+  it("says how much a search found on its row: lines, or files where only names came back", () => {
+    render(<ToolCard sessionStatus="idle" block={tool("Grep", { pattern: "x" }, "a.ts:1:x\na.ts:2:x\nb.ts:3:x")} />);
+    expect(document.querySelector(".tool-result-count")).toHaveTextContent("3 results");
+    cleanup();
+    render(<ToolCard sessionStatus="idle" block={tool("Glob", { pattern: "*.ts" }, "src/a.ts")} />);
+    expect(document.querySelector(".tool-result-count")).toHaveTextContent("1 file");
   });
 
   it("an MCP call lists its arguments by key and draws a JSON result as JSON", () => {
@@ -287,7 +341,7 @@ describe("ToolCard with a drawn payload", () => {
   it("a read says which lines of the file it holds, numbered as the file numbers them", () => {
     render(<ToolCard sessionStatus="idle" block={tool("Read", { file_path: "/w/a.ts" }, "    40\tconst a = 1;\n    41\tconst b = 2;")} />);
     open();
-    expect(document.querySelector(".tool-panel-head")).toHaveTextContent("lines 40–41");
+    expect(document.querySelector(".tool-command-actions")).toHaveTextContent("lines 40–41");
     expect(document.querySelector(".code-gutter")).toHaveTextContent("40 41");
   });
 
@@ -302,7 +356,7 @@ describe("ToolCard with a drawn payload", () => {
   it("says a read's path from the session's folder, so the lines it holds keep their room", () => {
     render(<ToolCwd.Provider value="/w/app"><ToolCard sessionStatus="idle" block={tool("Read", { file_path: "/w/app/src/a.ts" }, "     1\tx")} /></ToolCwd.Provider>);
     open();
-    expect(document.querySelector(".tool-panel-path")).toHaveTextContent(/^src\/a\.ts$/);
+    expect(document.querySelector(".tool-command-input code")).toHaveTextContent(/^src\/a\.ts$/);
     cleanup();
     // An edit's diff names its file the same way.
     render(<ToolCwd.Provider value="/w/app"><ToolCard sessionStatus="idle" block={tool("Edit", { file_path: "/w/app/src/b.ts", old_string: "a", new_string: "b" }, "ok")} /></ToolCwd.Provider>);
