@@ -387,7 +387,7 @@ describe("previewing a file from the Library", () => {
     bridge({ files: { stat: vi.fn(async () => null), preview: vi.fn(async () => null), reveal: vi.fn(), saveCopy: vi.fn() } });
     await mount({ artifacts: [file({ id: "report.md", path: "/tmp/report.md" })] });
     await openCard("/tmp/report.md");
-    expect(await screen.findByText("This file is no longer on disk.")).toBeTruthy();
+    expect(await screen.findByText("No longer on disk")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Open in the documents pane" })).toBeNull();
     expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
   });

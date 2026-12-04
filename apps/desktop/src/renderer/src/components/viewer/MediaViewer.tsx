@@ -40,7 +40,6 @@ export function MediaViewer() {
 function ViewerWindow({ viewer }: { viewer: ViewerState }) {
   const file = viewer.files[viewer.index]!;
   const name = file.name ?? basenameOf(file.path);
-  const count = viewer.files.length;
   const closeViewer = useApp((s) => s.closeViewer);
   const stepViewer = useApp((s) => s.stepViewer);
   const ref = useRef<HTMLDivElement>(null);
@@ -136,18 +135,6 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
             <ViewerStage key={file.path} file={file} gone={facts === null} version={facts?.mtimeMs ?? null} onBackdrop={closeViewer}
               onNatural={(size) => setPixels({ path: file.path, ...size })} />
           )}
-          {count > 1 && (
-            <>
-              <button type="button" className="media-viewer-step" data-dir="prev" aria-label="Previous file" title="Previous (←)"
-                disabled={viewer.index === 0} onClick={() => stepViewer(-1)}>
-                <Icon name="chevronLeft" size={16} />
-              </button>
-              <button type="button" className="media-viewer-step" data-dir="next" aria-label="Next file" title="Next (→)"
-                disabled={viewer.index === count - 1} onClick={() => stepViewer(1)}>
-                <Icon name="chevronRight" size={16} />
-              </button>
-            </>
-          )}
         </div>
         <ViewerChat viewer={viewer} file={file} size={facts ? facts.size ?? 0 : null} onSettled={settled} />
       </div>
@@ -212,6 +199,7 @@ function useFacts(path: string, beat: number): Facts | undefined {
  */
 function ViewerHead({ viewer, facts, pixels, onClose }: { viewer: ViewerState; facts: Facts | undefined; pixels: { w: number; h: number } | null; onClose: () => void }) {
   const file = viewer.files[viewer.index]!;
+  const stepViewer = useApp((s) => s.stepViewer);
   const name = file.name ?? basenameOf(file.path);
   const sessions = useApp((s) => s.sessions);
   const openDocumentPath = useApp((s) => s.openDocumentPath);
@@ -248,6 +236,18 @@ function ViewerHead({ viewer, facts, pixels, onClose }: { viewer: ViewerState; f
 
   return (
     <header className="media-viewer-head">
+      {/* Back and forward through the files it was opened with, by the name they change, on the row
+          that holds the close (the owner, 12-04: "in line with the X button"). */}
+      <div className="media-viewer-nav">
+        <button type="button" className="icon-btn" aria-label="Previous file" title="Previous (←)"
+          disabled={viewer.index === 0} onClick={() => stepViewer(-1)}>
+          <Icon name="chevronLeft" size={16} />
+        </button>
+        <button type="button" className="icon-btn" aria-label="Next file" title="Next (→)"
+          disabled={viewer.index === viewer.files.length - 1} onClick={() => stepViewer(1)}>
+          <Icon name="chevronRight" size={16} />
+        </button>
+      </div>
       <div className="media-viewer-title">
         <span className="media-viewer-name" title={file.path}>{name}</span>
         <span className="media-viewer-detail">

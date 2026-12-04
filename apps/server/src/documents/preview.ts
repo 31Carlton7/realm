@@ -45,6 +45,9 @@ export type PreviewDeps = {
    *  or one opened into its tabs by name (`DocumentService.readsOutside`). Absent, nothing outside a
    *  root is served. */
   readsOutside?(documentsId: string, abs: string): boolean;
+  /** Whether the media viewer may frame this absolute path: a file a session or the Library recorded
+   *  (`DocumentService.viewerReads`). Served under the reserved `_viewer` owner, which has no root. */
+  viewerReads?(abs: string): boolean;
   /** Directory holding `katex.min.js`, `katex.min.css`, `contrib/`, `fonts/`; null disables KaTeX. */
   katexDir?: string | null;
   /** Directory holding `vis-network.min.js`; null leaves a remote bundle URL alone. */
@@ -53,6 +56,9 @@ export type PreviewDeps = {
    *  which would otherwise make the suite depend on which generators this Mac has installed. */
   quickLook?: QuickLookDeps;
 };
+
+/** The owner segment the media viewer frames a file under: no workspace, only absolute paths. */
+const VIEWER_OWNER = "_viewer";
 
 const MIME: Record<string, string> = {
   html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8",
@@ -141,6 +147,12 @@ export class DocumentPreviewServer {
     return `http://127.0.0.1:${port}/p/${token}/${documentsId}/${relPath.split("/").map(encodeURIComponent).join("/")}`;
   }
 
+  /** The media viewer's frame URL for a file outside every workspace, by its absolute path. */
+  viewerUrlFor(abs: string): string {
+    const { port, token } = this.info();
+    return `http://127.0.0.1:${port}/p/${token}/${VIEWER_OWNER}/${abs.split("/").map(encodeURIComponent).join("/")}`;
+  }
+
   async close(): Promise<void> {
     this.quickLook.clear();
     const s = this.server; this.server = null; this.port = null;
@@ -162,17 +174,20 @@ export class DocumentPreviewServer {
     const owner = parts[2]!;
     const rel = parts.slice(3).join("/");
     if (owner === "_realm") return this.serveHelper(res, rel);
-    const root = this.d.rootOf(owner);
-    if (!root) return this.fail(res, 404, "no such workspace");
+    const viewing = owner === VIEWER_OWNER;
+    const root = viewing ? null : this.d.rootOf(owner);
+    if (!viewing && !root) return this.fail(res, 404, "no such workspace");
     /* A tab outside the space is its absolute path, and the pane writes it into the URL as it does any
        tab, so it arrives as an empty segment after the owner: `/p/<token>/<owner>//tmp/render.png`.
        That one is served only if the workspace already holds it — the same file the pane may read. */
     const outside = new RegExp(`^/p/[^/]+/[^/]+//`).test(url.pathname) ? `/${rel}` : null;
     let abs: string;
     if (outside !== null) {
-      if (!this.d.readsOutside?.(owner, outside) || outside.includes("\0")) return this.fail(res, 404, "not found");
+      const reads = viewing ? this.d.viewerReads?.(outside) : this.d.readsOutside?.(owner, outside);
+      if (!reads || outside.includes("\0")) return this.fail(res, 404, "not found");
       abs = outside;
     } else {
+      if (root === null) return this.fail(res, 404, "not found");
       try { abs = resolveInRoot(root, rel); } catch { return this.fail(res, 400, "bad path"); }
     }
     let st;
