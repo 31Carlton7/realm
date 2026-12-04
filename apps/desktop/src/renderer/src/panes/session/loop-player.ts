@@ -11,6 +11,8 @@
  * (main/backdrop-state.ts, stamped on the root by App.tsx): main keeps occluded windows compositing
  * for the browser agent (index.ts), so to the page such a window is visible and goes on drawing frames.
  */
+import { watchWindowSeen } from "../../window-seen";
+
 /** What a viewer plays: a video by URL, or a GIF of the person's own by its id. */
 export type LoopSource = { kind: "video"; url: string } | { kind: "gif"; id: string };
 export const sourceKey = (s: LoopSource) => (s.kind === "video" ? s.url : `gif:${s.id}`);
@@ -170,7 +172,7 @@ const onScreen = new WeakMap<Viewer, boolean>();
 const shown = new WeakSet<Viewer>();
 let active: Decoder | null = null;
 let wired = false;
-let watching = false;
+let unwatch: (() => void) | null = null;
 let observer: IntersectionObserver | null = null;
 const reduce = () => window.matchMedia?.("(prefers-reduced-motion: reduce)") ?? null;
 
@@ -205,7 +207,8 @@ function frame(src: TexImageSource, w: number, h: number, wrap: Wrap) {
 /** Settles which loop plays, if any, after anything that could change it. */
 function update() {
   // Main looks at the screen only while this window has a loop to stop.
-  if (watching !== viewers.length > 0) { watching = viewers.length > 0; window.realm?.watchBackdrop?.(watching); }
+  if (viewers.length > 0 && !unwatch) unwatch = watchWindowSeen();
+  if (viewers.length === 0 && unwatch) { unwatch(); unwatch = null; }
   const focus = document.activeElement;
   const key = loopMayPlay(gate())
     ? pickSource(viewers.map((v) => ({ key: sourceKey(v.source), onScreen: onScreen.get(v) === true, focused: !!focus && v.pane.contains(focus) })))
@@ -266,5 +269,6 @@ export function resetLoops() {
   active?.release();
   active = null;
   viewers = [];
-  watching = false;
+  unwatch?.();
+  unwatch = null;
 }

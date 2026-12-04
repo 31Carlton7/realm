@@ -708,7 +708,9 @@ if (process.env.REALM_DEVTOOLS_PORT) app.commandLine.appendSwitch("remote-debugg
 // after which BOTH synthetic input paths (CDP Input.dispatchMouseEvent and wc.sendInputEvent) are
 // silently dropped until a fresh frame exists (a reload or a real resize revives it; nothing cheaper
 // does). With this switch, occluded windows keep compositing and agent input works no matter what is
-// stacked over Realm. Cost: some battery while occluded — a workstation-app tradeoff made knowingly.
+// stacked over Realm. Cost: some battery while occluded — a workstation-app tradeoff made knowingly,
+// and kept small: what streams or plays on its own (the simulator's picture, the moving backgrounds)
+// asks backdrop-state.ts whether the window can be seen and stops while it cannot.
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 
 // A ceiling on every session's HTTP cache, each browser profile's partition included: Chromium's
