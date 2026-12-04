@@ -191,6 +191,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "desktop-notifications", tab: "notifications", label: "Notify me outside Realm", terms: "system banner dock badge alert" },
   { id: "sound-cues", tab: "notifications", label: "Play a sound with it", terms: "chime audio cue" },
   { id: "sound-volume", tab: "notifications", label: "Volume", terms: "sound loudness audio" },
+  { id: "approval-popups", tab: "notifications", label: "Approval popups", terms: "request allow deny popup corner stack" },
   { id: "relay-imessage", tab: "notifications", label: "Text me when an agent needs me", terms: "imessage sms phone messages relay" },
   { id: "relay-slack", tab: "notifications", label: "Post to Slack", terms: "webhook relay" },
   { id: "relay-iphone", tab: "notifications", label: "Notify my iPhone", terms: "phone push mobile relay",

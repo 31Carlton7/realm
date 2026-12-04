@@ -272,7 +272,7 @@ function inkStep(ink: Oklch, ground: Oklch, exp: number, floor: number,
  *  properties the new theme happened not to state pointing at the old one's values. */
 export const THEME_VARS = [
   "--page", "--canvas", "--prompter-ground",
-  "--fill-1", "--fill-2", "--fill-3", "--line", "--line-strong",
+  "--fill-1", "--fill-2", "--fill-3", "--fill-1-mix", "--fill-2-mix", "--fill-3-mix", "--line", "--line-strong",
   "--ink", "--ink-2", "--ink-3",
   "--accent", "--accent-ink", "--accent-tint", "--on-accent",
   "--accent-fill", "--accent-hover-delta", "--accent-press-delta",
@@ -304,7 +304,7 @@ export function themeVars(name: ThemeName, mode: Mode,
   if (seed) return derivationFor(name)(seed, mode, contrast);
   if (name !== "realm" || clampContrast(contrast) === CONTRAST_RANGE.default) return {};
   const derived = deriveVars(REALM_SEED[mode], mode, contrast);
-  const keys = ["--ink-2", "--ink-3", "--fill-1", "--fill-2", "--fill-3", "--line", "--line-strong"];
+  const keys = ["--ink-2", "--ink-3", "--fill-1", "--fill-2", "--fill-3", "--fill-1-mix", "--fill-2-mix", "--fill-3-mix", "--line", "--line-strong"];
   return Object.fromEntries(keys.map((key) => [key, derived[key]!]));
 }
 

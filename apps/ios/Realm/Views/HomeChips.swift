@@ -66,12 +66,12 @@ struct HomeChips: View {
             } label: {
                 Text(chip.words(count: counts[chip]))
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(chosen ? Fill.onPrimary : Palette.ink2)
+                    .foregroundStyle(chosen ? Palette.canvas : Palette.ink2)
                     .multilineTextAlignment(.leading)
                     .padding(.horizontal, Spacing.sixteen)
                     .padding(.vertical, Spacing.eight)
                     .frame(minHeight: 34)
-                    .background(chosen ? Fill.primary : Fill.pill, in: shape)
+                    .background(chosen ? Palette.ink : Fill.pill, in: shape)
                     .contentShape(shape)
             }
             .buttonStyle(.plain)
@@ -80,18 +80,34 @@ struct HomeChips: View {
     }
 }
 
+/// New session, the cube at the dock's trailing end: the one tinted glass control on Home. While work runs
+/// on the Mac it glows in the accent, the app's heartbeat; the glow breathes a few times as work starts,
+/// then holds.
 struct NewSessionButton: View {
+    var running = false
     let action: () -> Void
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 60
 
     var body: some View {
         Button(action: action) {
-            Label("New session", systemImage: "plus")
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, Spacing.eight)
-                .frame(minHeight: 44)
+            Hugeicon("cube", size: 27)
+                .foregroundStyle(Fill.onPrimary)
+                .frame(width: side, height: side)
+                .contentShape(Circle())
         }
-        .buttonStyle(.glassProminent)
-        .tint(Palette.accentFill)
+        .buttonStyle(.plain)
+        .glassEffect(.regular.tint(Palette.accentFill).interactive(), in: Circle())
+        .background {
+            if running {
+                Circle()
+                    .fill(Palette.accent)
+                    .blur(radius: 12)
+                    .opacity(0.6)
+                    .breathing(when: true)
+            }
+        }
+        .accessibilityLabel("New session")
+        .accessibilityValue(running ? "Work is running" : "")
         .accessibilityIdentifier("new-session")
     }
 }

@@ -4,12 +4,12 @@ extension SessionStatus {
     /// The status's symbol, drawn beside its word: the word carries it, the symbol is found by shape.
     public var symbol: String {
         switch self {
-        case .idle: "pause.circle"
-        case .running: "play.circle"
-        case .waiting: "hand.raised"
-        case .error: "exclamationmark.triangle"
-        case .ended: "stop.circle"
-        case .moving: "arrow.right.circle"
+        case .idle: "pause"
+        case .running: "play"
+        case .waiting: "alertCircle"
+        case .error: "alert"
+        case .ended: "stop"
+        case .moving: "arrowRight"
         case .other: "questionmark.circle"
         }
     }

@@ -29,6 +29,9 @@ const WORLDS = [
   ["hubble", "dark"],
   ["sky", "light"],
   ["heade", "dark"],
+  ["webb", "dark"],
+  ["sky-islands", "dark"],
+  ["bierstadt", "dark"],
 ]
 
 /** The gallery ids behind a capture on the page (the hero's new session), credited but not copied. */

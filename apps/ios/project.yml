@@ -85,6 +85,7 @@ targets:
       - path: Realm/Theme/Palette.swift
       - path: Realm/Theme/Surfaces.swift
       - path: Realm/Theme/EmptyState.swift
+      - path: Realm/Theme/Hugeicon.swift
       - path: Realm/Assets.xcassets
     dependencies:
       - package: RealmKit
@@ -109,6 +110,7 @@ targets:
       - path: Realm/Theme/Palette.swift
       - path: Realm/Theme/Surfaces.swift
       - path: Realm/Theme/TeammateMark.swift
+      - path: Realm/Theme/Hugeicon.swift
       - path: Realm/Assets.xcassets
     dependencies:
       - package: RealmKit

@@ -42,5 +42,25 @@
   "prompter": {
     "w": 504,
     "h": 161
+  },
+  "library-phone": {
+    "w": 430,
+    "h": 684
+  },
+  "library": {
+    "w": 1068,
+    "h": 684
+  },
+  "simulator": {
+    "w": 350,
+    "h": 790
+  },
+  "subagents-phone": {
+    "w": 390,
+    "h": 318
+  },
+  "subagents": {
+    "w": 735,
+    "h": 318
   }
 }
