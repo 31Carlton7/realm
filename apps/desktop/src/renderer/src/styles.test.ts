@@ -1604,9 +1604,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // the stylesheet cannot see, and the outer corner in particular is the inner one PLUS the
       // rail, which is arithmetic rather than a value.
       "--sim-bezel", "--sim-outer-r",
-      // The framed device's turn toward the pointer and the light it catches (sim-tilt.ts): written
-      // per pointer move from where the pointer is, which a stylesheet cannot know.
-      "--tilt-x", "--tilt-y", "--tilt-amount", "--tilt-light",
+      // The Duo's turn under a drag and how it is lit (sim-spin.ts): written per frame from the drag
+      // and the fling, which a stylesheet cannot know.
+      "--spin-yaw", "--spin-pitch", "--spin-facing", "--spin-edge",
       // The attachment well's superellipse as a clip path (panes/session/AttachmentTile.tsx). Inline
       // for `--machine-clip`'s reason exactly: under the paint worklet the well's `border-radius` is
       // 0, so its thumbnail and badge would clip to a square over a painted curve — and a clip needs
