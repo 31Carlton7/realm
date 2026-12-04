@@ -29,7 +29,7 @@ const WORLDS = [
   ["hubble", "dark"],
   ["sky", "light"],
   ["heade", "dark"],
-  ["webb", "dark"],
+  ["golden-skyline", "dark"],
   ["sky-islands", "dark"],
   ["bierstadt", "dark"],
 ]

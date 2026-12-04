@@ -365,7 +365,7 @@ export type FakeData = {
    *  that kept one would be a fake that could pass a test main fails. p1's unless named. */
   passkeys?: (Passkey & { profileId?: string })[];
   /** Toasts main actually posted, in order — an OUTPUT, read as `api.data.shownNotifications`. */
-  shownNotifications?: { id: string; title: string; body: string | null }[];
+  shownNotifications?: { id: string; title: string; body: string | null; answer?: { sessionId: string; requestId: string } | null }[];
   /** The dock badge's last pushed value — also an output. Starts at 0, like a fresh dock. */
   badgeCount?: number;
   /** Whether main would say the Realm window is focused, i.e. whether a requested toast is actually
@@ -1639,7 +1639,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const entries = data.savedEntries.filter((e) => data.savedTurns[e.sessionId]?.includes(e.seq));
       return { entries, total: entries.length };
     },
-    respondPermission: async (id, requestId, decision) => { calls.push(`respondPermission:${id}:${requestId}:${decision}`); },
+    respondPermission: async (id, requestId, decision, _answers, scope) => { calls.push(`respondPermission:${id}:${requestId}:${decision}${scope ? `:${scope}` : ""}`); },
     setSessionOptions: async (id, o) => {
       calls.push(`setSessionOptions:${id}`);
       const i = data.sessions.findIndex((x) => x.id === id); if (i < 0) throw new Error(`no session ${id}`);

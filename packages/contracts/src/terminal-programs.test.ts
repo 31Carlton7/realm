@@ -24,6 +24,11 @@ describe("identifyProgram", () => {
     expect(run("node", "node /opt/homebrew/bin/qwen")).toMatchObject({ id: "qwen", agent: true });
   });
 
+  it("names Antigravity's agy with its own mark, not Gemini's", () => {
+    expect(run("agy", "agy")).toMatchObject({ id: "antigravity", mark: "antigravity", agent: true });
+    expect(run("node", "node /Users/me/.local/bin/agy acp")).toMatchObject({ id: "antigravity", mark: "antigravity" });
+  });
+
   it("names Cursor's agent through the name its launcher gives node, and through its install directory", () => {
     const index = "/Users/me/.local/share/cursor-agent/versions/2026.07.25-e42b078/index.js";
     expect(run("node", `/Users/me/.local/bin/cursor-agent --use-system-ca ${index}`)).toMatchObject({ id: "cursor-agent", mark: "cursor" });

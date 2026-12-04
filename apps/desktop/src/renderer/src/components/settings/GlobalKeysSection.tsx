@@ -3,6 +3,7 @@ import {
   KEYS_ASSISTANT_KEY, KEYS_ASSISTANT_TAKES_TYPING_DEFAULT, KEYS_ASSISTANT_TAKES_TYPING_KEY, KEYS_DOUBLE_TAP_DEFAULT, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, MEETING_CONSENT_KEY, isDoubleTapModifier,
   isHoldKey, meetingConsentAccepted, type DoubleTapModifier, type GlobalKeysState, type HoldKey,
 } from "@realm/contracts";
+import { Icon } from "@realm/ui";
 import { useEffect, useState, type ReactNode } from "react";
 import { rpc } from "../../rpc/client";
 import { useApp } from "../../state/store";
@@ -27,10 +28,11 @@ const DOUBLE_TAP_GLYPHS: Record<DoubleTapModifier, string> = {
  * The line about Accessibility or Input Monitoring appears only when macOS is holding something
  * back, and its button opens that pane. Realm never raises either prompt itself.
  *
- * `afterDoubleTap` is drawn under the double-tap row, so the quick chat's own rows stay together
- * ahead of the assistant's.
+ * Two cards, as the design has them: From anywhere (the quick chat) and Meeting assistant. `before` is
+ * drawn first in the first card and `afterDoubleTap` under the double-tap rows, so the quick chat's own
+ * rows stay together ahead of the assistant's.
  */
-export function GlobalKeysRows({ afterDoubleTap }: { afterDoubleTap?: ReactNode }) {
+export function GlobalKeysRows({ before, afterDoubleTap }: { before?: ReactNode; afterDoubleTap?: ReactNode }) {
   const run = useApp((s) => s.run);
   const openTccPane = useApp((s) => s.openTccPane);
   const [doubleTap, setDoubleTap] = useState(KEYS_DOUBLE_TAP_DEFAULT);
@@ -120,103 +122,112 @@ export function GlobalKeysRows({ afterDoubleTap }: { afterDoubleTap?: ReactNode 
   const blind = state === "denied" || state === "needsInputMonitoring" || state === "missing";
   return (
     <>
-      <li className="settings-row" data-setting="double-tap-command"
-        title={`Tap ${DOUBLE_TAP_WORDS[side]} twice, quickly, in any app. A tap that turns into a shortcut, a click or a scroll does not count.`}>
-        <div className="settings-row-main"><span className="settings-row-name">Double-tap opens the quick chat</span></div>
-        <input type="checkbox" role="switch" className="switch" aria-label="Double-tap opens the quick chat"
-          checked={doubleTap} onChange={(e) => changeDoubleTap(e.target.checked)} />
-      </li>
-      <li className="settings-row" data-setting="double-tap-side">
-        <div className="settings-row-main">
-          <span className="settings-row-name">Key to double-tap</span>
-          {(side === "right" || side === "either") && (
-            <span className="settings-row-desc">Siri can be set to a double-tap of Right Command too. If both answer it, pick Left Command.</span>
-          )}
+      <div className="sp-sec"><span className="t">From anywhere</span></div>
+      <div className="sp-card group">
+        {before}
+        <div className="sp-row sp-set" data-setting="double-tap-command"
+          title={`Tap ${DOUBLE_TAP_WORDS[side]} twice, quickly, in any app. A tap that turns into a shortcut, a click or a scroll does not count.`}>
+          <div className="txt"><div className="lbl">Double-tap opens the quick chat</div></div>
+          <input type="checkbox" role="switch" className="switch" aria-label="Double-tap opens the quick chat"
+            checked={doubleTap} onChange={(e) => changeDoubleTap(e.target.checked)} />
         </div>
-        <select aria-label="Key to double-tap" value={side} onChange={(e) => changeSide(e.target.value as DoubleTapModifier)}>
-          {DOUBLE_TAP_MODIFIERS.map((key) => <option key={key} value={key}>{DOUBLE_TAP_MODIFIER_LABEL[key]}</option>)}
-        </select>
-      </li>
-      {afterDoubleTap}
-      <li className="settings-row" data-setting="assistant-hold-key"
-        title="The assistant's shortcuts are this key held with one other key. Some keyboards handle Fn themselves and never send it to the Mac, so pick another if Try it does not see yours.">
-        <div className="settings-row-main"><span className="settings-row-name">Hold for assistant shortcuts</span></div>
-        <fieldset className="settings-tabs" aria-label="Hold for assistant shortcuts">
-          {HOLD_KEYS.map((key) => (
-            <label key={key} className="settings-tab" data-selected={hold === key || undefined}>
-              <input type="radio" name="settings-assistant-hold-key" value={key} checked={hold === key} onChange={() => changeHold(key)} />
-              {HOLD_KEY_LABEL[key]}
-            </label>
-          ))}
-        </fieldset>
-      </li>
-      <li className="settings-row" data-setting="assistant-chords"
-        title="While this is on, each of these keys pressed with the held key goes to the meeting assistant and not to the app in front.">
-        <div className="settings-row-main">
-          <span className="settings-row-name">Assistant shortcuts</span>
-          {chords && consented === false && (
-            <span className="settings-row-desc">They start working after your first Start in the meeting assistant.</span>
-          )}
+        <div className="sp-row sp-set" data-setting="double-tap-side">
+          <div className="txt">
+            <div className="lbl">Key to double-tap</div>
+            {(side === "right" || side === "either") && (
+              <div className="cap">Siri can be set to a double-tap of Right Command too. If both answer it, pick Left Command.</div>
+            )}
+          </div>
+          <label className="sp-btn secondary drop">
+            {DOUBLE_TAP_MODIFIER_LABEL[side]}<Icon name="chevronDown" size={14} className="sp-glyph" />
+            <select aria-label="Key to double-tap" value={side} onChange={(e) => changeSide(e.target.value as DoubleTapModifier)}>
+              {DOUBLE_TAP_MODIFIERS.map((key) => <option key={key} value={key}>{DOUBLE_TAP_MODIFIER_LABEL[key]}</option>)}
+            </select>
+          </label>
         </div>
-        <input type="checkbox" role="switch" className="switch" aria-label="Assistant shortcuts"
-          checked={chords} onChange={(e) => changeChords(e.target.checked)} />
-      </li>
-      {chords && (
-        <li className="settings-row" data-setting="assistant-takes-typing"
-          title="On, what you type while the assistant is open goes to it and never to the app in front. Off, Show, Listen and Answer leave typing with that app until you press Type.">
-          <div className="settings-row-main"><span className="settings-row-name">Typing goes to the open assistant</span></div>
-          <input type="checkbox" role="switch" className="switch" aria-label="Typing goes to the open assistant"
-            checked={takesTyping} onChange={(e) => changeTakesTyping(e.target.checked)} />
-        </li>
-      )}
-      {chords && ASSISTANT_CHORDS.map(({ key, label }) => (
-        <li key={key} className="settings-row" data-setting={`assistant-chord:${key}`}>
-          <div className="settings-row-main">
-            <span className="settings-row-name">{label}</span>
-            <kbd className="settings-chip">{holdName} {key}</kbd>
+        {afterDoubleTap}
+      </div>
+
+      <div className="sp-sec"><span className="t">Meeting assistant</span></div>
+      <div className="sp-card group">
+        <div className="sp-row sp-set" data-setting="assistant-chords"
+          title="While this is on, each of these keys pressed with the held key goes to the meeting assistant and not to the app in front.">
+          <div className="txt">
+            <div className="lbl">Assistant shortcuts</div>
+            {chords && consented === false && (
+              <div className="cap">They start working after your first Start in the meeting assistant.</div>
+            )}
           </div>
-        </li>
-      ))}
-      {(state === "denied" || state === "listening") && (
-        <li className="settings-row" data-setting="keys-access">
-          <div className="settings-row-main">
-            <span className="settings-row-name">Realm needs Accessibility</span>
-            <span className="settings-row-desc">
-              {state === "denied"
-                ? "Without it Realm cannot see a key pressed in another app, so neither of these works."
-                : "Without it an assistant shortcut also types its key into the app in front. The double-tap works as it is."}
-            </span>
-          </div>
-          <button type="button" className="btn-quiet" onClick={() => run(() => openTccPane("accessibility"))}>Open System Settings</button>
-        </li>
-      )}
-      {state === "needsInputMonitoring" && (
-        <li className="settings-row" data-setting="keys-access">
-          <div className="settings-row-main">
-            <span className="settings-row-name">Realm needs Input Monitoring</span>
-            <span className="settings-row-desc">Without it Realm cannot see a key tapped in another app, so the double-tap does nothing.</span>
-          </div>
-          <button type="button" className="btn-quiet" onClick={() => run(() => openTccPane("inputMonitoring"))}>Open System Settings</button>
-        </li>
-      )}
-      <li className="settings-row" data-setting="keys-try">
-        <div className="settings-row-main">
-          <span className="settings-row-name">Try it</span>
-          <span className="settings-row-desc">
-            {blind ? "Realm is not seeing keys right now." : `Double-tap ${DOUBLE_TAP_WORDS[side]}, or hold ${holdName}, and it shows here.`}
-          </span>
+          <input type="checkbox" role="switch" className="switch" aria-label="Assistant shortcuts"
+            checked={chords} onChange={(e) => changeChords(e.target.checked)} />
         </div>
-        {!blind && (
-          <div className="keys-try" aria-live="polite">
-            <span className="keys-try-key" data-lit={doubleTapLit || undefined}>
-              <kbd>{DOUBLE_TAP_GLYPHS[side]}</kbd>{doubleTapSeen ? "Seen" : "Not seen yet"}
-            </span>
-            <span className="keys-try-key" data-lit={holdDown || undefined}>
-              <kbd>{holdName}</kbd>{holdDown ? "Held" : holdSeen ? "Seen" : "Not seen yet"}
-            </span>
+        <div className="sp-row sp-set" data-setting="assistant-hold-key"
+          title="The assistant's shortcuts are this key held with one other key. Some keyboards handle Fn themselves and never send it to the Mac, so pick another if Try it does not see yours.">
+          <div className="txt"><div className="lbl">Hold for assistant shortcuts</div></div>
+          <fieldset className="sp-seg" aria-label="Hold for assistant shortcuts">
+            {HOLD_KEYS.map((key) => (
+              <label key={key} data-on={hold === key || undefined}>
+                <input type="radio" name="settings-assistant-hold-key" value={key} checked={hold === key} onChange={() => changeHold(key)} />
+                {HOLD_KEY_LABEL[key]}
+              </label>
+            ))}
+          </fieldset>
+        </div>
+        {chords && (
+          <div className="sp-row sp-set" data-setting="assistant-takes-typing"
+            title="On, what you type while the assistant is open goes to it and never to the app in front. Off, Show, Listen and Answer leave typing with that app until you press Type.">
+            <div className="txt"><div className="lbl">Typing goes to the open assistant</div></div>
+            <input type="checkbox" role="switch" className="switch" aria-label="Typing goes to the open assistant"
+              checked={takesTyping} onChange={(e) => changeTakesTyping(e.target.checked)} />
           </div>
         )}
-      </li>
+        {chords && ASSISTANT_CHORDS.map(({ key, label }) => (
+          <div key={key} className="sp-row sp-set" data-setting={`assistant-chord:${key}`}>
+            <div className="txt"><div className="lbl">{label}</div></div>
+            <span className="sp-kbds"><kbd className="sp-kbd">{holdName}</kbd><kbd className="sp-kbd">{key}</kbd></span>
+          </div>
+        ))}
+        {(state === "denied" || state === "listening") && (
+          <div className="sp-row sp-set" data-setting="keys-access">
+            <div className="txt">
+              <div className="lbl">Realm needs Accessibility</div>
+              <div className="cap">
+                {state === "denied"
+                  ? "Without it Realm cannot see a key pressed in another app, so neither of these works."
+                  : "Without it an assistant shortcut also types its key into the app in front. The double-tap works as it is."}
+              </div>
+            </div>
+            <button type="button" className="sp-btn secondary" onClick={() => run(() => openTccPane("accessibility"))}>Open System Settings</button>
+          </div>
+        )}
+        {state === "needsInputMonitoring" && (
+          <div className="sp-row sp-set" data-setting="keys-access">
+            <div className="txt">
+              <div className="lbl">Realm needs Input Monitoring</div>
+              <div className="cap">Without it Realm cannot see a key tapped in another app, so the double-tap does nothing.</div>
+            </div>
+            <button type="button" className="sp-btn secondary" onClick={() => run(() => openTccPane("inputMonitoring"))}>Open System Settings</button>
+          </div>
+        )}
+        <div className="sp-row sp-set" data-setting="keys-try">
+          <div className="txt">
+            <div className="lbl">Try it</div>
+            <div className="cap">
+              {blind ? "Realm is not seeing keys right now." : `Double-tap ${DOUBLE_TAP_WORDS[side]}, or hold ${holdName}, and it shows here.`}
+            </div>
+          </div>
+          {!blind && (
+            <div className="keys-try" aria-live="polite">
+              <span className="keys-try-key" data-lit={doubleTapLit || undefined}>
+                <kbd>{DOUBLE_TAP_GLYPHS[side]}</kbd>{doubleTapSeen ? "Seen" : "Not seen yet"}
+              </span>
+              <span className="keys-try-key" data-lit={holdDown || undefined}>
+                <kbd>{holdName}</kbd>{holdDown ? "Held" : holdSeen ? "Seen" : "Not seen yet"}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
     </>
   );
 }

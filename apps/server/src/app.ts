@@ -238,6 +238,18 @@ export function defaultAdapters(): AdapterRegistry {
       // Cursor's session/new reports availableModels (verified live).
       modelCatalog: true,
     }),
+    // Measured 2026-12-03 (agy 1.5.23): `session/new` answers a `model` option and a `thought_level`
+    // one (low, medium, high, xhigh), so the picker gets its model and the effort control its levels.
+    "acp:antigravity": new AcpAdapter({
+      kind: "acp:antigravity",
+      bin: agentBin("acp:antigravity"),
+      args: ["acp"],
+      label: "Antigravity",
+      loginHint: AGENT_LOGIN_HINTS["acp:antigravity"],
+      modelCatalog: true,
+      catalogNamesDefault: true,
+      promptSignInError: /Eligibility check failed/i,
+    }),
     "acp:gemini": new AcpAdapter({
       kind: "acp:gemini",
       bin: agentBin("acp:gemini"),

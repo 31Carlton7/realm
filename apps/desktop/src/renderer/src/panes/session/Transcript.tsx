@@ -2,6 +2,7 @@ import { Icon, TeammateIcon } from "@realm/ui";
 import { Fragment, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LINK_SERVICE_META, MAC_SKILL_ID, chipRuns, moveFailedSentence, movedSentence, mediaCandidatesIn, teammateWords, type MentionRef, type SessionMode, type Teammate, type SessionStatus, type AskAnswers, type Asker, type Checkpoint, type TurnChanges, type DelegationGroup } from "@realm/contracts";
 import { AccessLine } from "./AccessLine";
+import { DesignEditLines } from "./DesignEditLines";
 import { SpaceMadeLine } from "./SpaceMadeLine";
 import { AttachmentTile } from "./AttachmentTile";
 import { UserTabs } from "./TabCards";
@@ -1077,9 +1078,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             // rewrites it.
             case "access_changed": return <AccessLine key={key} block={b} enter={enter} />;
             case "space_made": return <SpaceMadeLine key={key} block={b} enter={enter} />;
-            case "design_edit": return <div key={key} className="msg-design-edit" role="note" data-enter={enter || undefined}>
-              <Icon name="edit" size={14} />Applied design edit <b>{b.label}</b>
-            </div>;
+            case "design_edit": return <DesignEditLines key={key} block={b} enter={enter} />;
             case "context_reset": return <div key={key} className="msg-handoff" role="note" data-enter={enter || undefined}>
               <span>{b.note}</span>
             </div>;

@@ -1,4 +1,4 @@
-import { brandMarks, Icon, isIconName } from "@realm/ui";
+import { brandMarks, hasBrandArt, Icon, isIconName } from "@realm/ui";
 import { useCallback, useId, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import type { Item, TerminalProgram } from "@realm/contracts";
 import { getTerminalHub } from "../panes/terminal-hub";
@@ -64,8 +64,10 @@ export function ProgramMark({ program, size, className }: { program: TerminalPro
 function ProgramTile({ mark, size, className }: { mark: string; size: number; className?: string }) {
   const rim = useId();
   const brand = Object.prototype.hasOwnProperty.call(brandMarks, mark) ? brandMarks[mark as keyof typeof brandMarks] : null;
+  // Multicolour art keeps its colours on the near-black tile rather than going white on one of them.
+  const art = hasBrandArt(mark);
   const fill = mark === "claude" ? "var(--claude)" : mark === "openai" ? "var(--codex)"
-    : brand && "color" in brand ? brand.color : undefined;
+    : !art && brand && "color" in brand ? brand.color : undefined;
   return (
     <span className={className ? `program-tile ${className}` : "program-tile"} data-ink={fill ? undefined : ""}
       style={{ width: size, height: size, ...(fill ? { "--program-tile": fill } : {}) } as CSSProperties}>
@@ -77,7 +79,7 @@ function ProgramTile({ mark, size, className }: { mark: string; size: number; cl
         <path className="program-tile-rim" d={TILE} clipPath={`url(#${rim})`} vectorEffect="non-scaling-stroke" />
       </svg>
       {/* off-ladder: the mark is sized by its tile, not by the row the tile sits in. */}
-      <Icon name={mark} size={Math.round(size * TILE_GLYPH)} className="program-tile-glyph" />
+      <Icon name={mark} size={Math.round(size * TILE_GLYPH)} className="program-tile-glyph" colored={art} />
     </span>
   );
 }

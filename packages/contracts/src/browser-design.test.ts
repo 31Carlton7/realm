@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DesignElementSchema, designContext } from "./browser-design";
+import { DesignElementSchema, designContext, designElementName } from "./browser-design";
 import { Methods } from "./rpc";
 import { newId } from "./ids";
 
@@ -47,5 +47,11 @@ describe("browser design contract", () => {
     expect(context).toContain('"selector":"#trial"');
     expect(context).toContain('"file":"src/Hero.tsx","line":42');
     expect(context).toContain("untrusted");
+  });
+
+  it("names an element by the tag of its last selector step", () => {
+    expect(designElementName("div.actions > button#trial")).toBe("Button");
+    expect(designElementName("main a.cta")).toBe("A");
+    expect(designElementName("#root")).toBe("Element");
   });
 });
