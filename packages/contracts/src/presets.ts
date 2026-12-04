@@ -111,7 +111,8 @@ export const AGENT_MODELS = {
   // with `provider:model` ids, and says model-discovery probes deliberately leave no empty session
   // rows behind — which is Realm's throwaway probe session described from the other side.
   "acp:hermes": [],
-  // Probe-filled like Gemini's: agy 1.5.23 answers `session/new` with a `model` config option.
+  // Probe-filled like Gemini's: agy answers `session/new` with a `model` config option, and which
+  // models are in it depends on how the account signed in.
   "acp:antigravity": [],
   fake: [{ id: "fake", label: "Fake" }],
 } as const satisfies Record<import("./entities").AgentKind, readonly AgentModel[]>;
@@ -152,7 +153,7 @@ export const DEFAULT_MODEL_LABEL = {
   // "Default" for the ordinary reason: the model is whichever provider the user authenticated with
   // `hermes model`, which is a local config value and not a constant Realm could name.
   "acp:hermes": "Default",
-  "acp:antigravity": "Gemini 4 Hydrogen",
+  "acp:antigravity": "Default",
   fake: "Fake",
 } as const satisfies Record<import("./entities").AgentKind, string>;
 /**

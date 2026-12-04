@@ -525,7 +525,7 @@ span.documents-name:hover { background: none; }
 .share-sheet-note[data-tone="danger"] { color: var(--red); }
 /* Move this session (MoveSheet): the two ends as a pair of labelled lines, then what goes and what
    stays as quiet lists under caption heads, then the one switch as a settings card. */
-.move-sheet { display: flex; flex-direction: column; gap: 16px; }
+.move-sheet { gap: var(--sp-4); }
 .move-ends { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; align-items: baseline; margin: 0; }
 .move-ends dt { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .move-ends dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); }

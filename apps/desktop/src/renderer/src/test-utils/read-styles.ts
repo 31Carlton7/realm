@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 // jsdom can rewrite import.meta.url away from a file URL.
-function rendererDir(): string {
+export function rendererDir(): string {
   let dir = process.cwd();
   for (let i = 0; i < 6; i++) {
     const candidate = join(dir, "apps/desktop/src/renderer/src");

@@ -189,7 +189,7 @@
    highlight IS the current choice and a choice is never half-made. The fade-out above is for a
    button the pointer happens to pass; here the highlight follows the arrow keys as much as the
    pointer, and a trail behind it reads as a lag in the selection itself. */
-.palette-opt, .menu [role^="menuitem"], .mp-row, .mp-seg-opt, .seg-opt, .mention-row, .skill-picker-row { transition-duration: var(--dur-instant); }
+.palette-opt, .menu [role^="menuitem"], .mp-row, .seg-opt, .mention-row, .skill-picker-row { transition-duration: var(--dur-instant); }
 
 .drop-zone { transition: opacity var(--dur-drag) var(--ease-linear); }
 

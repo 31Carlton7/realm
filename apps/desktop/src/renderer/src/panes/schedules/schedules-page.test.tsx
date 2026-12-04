@@ -154,6 +154,12 @@ describe("the Schedule a task modal", () => {
     return screen.findByRole("dialog", { name: "Schedule a task" });
   };
 
+  it("stacks its fields as a Sheet's shared form body", async () => {
+    await mount();
+    const dialog = await open();
+    expect(dialog.querySelector(":scope > .sheet-body > form.form.sched-modal")).not.toBeNull();
+  });
+
   it("keeps Create off until the task has a name, instructions and a first run", async () => {
     await mount();
     const dialog = await open();

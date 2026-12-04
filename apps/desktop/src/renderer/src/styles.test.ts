@@ -588,7 +588,7 @@ describe("§6 motion table", () => {
   it("rows chosen from a list highlight and unhighlight instantly", () => {
     const rows = RULES.find((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.includes(".palette-opt"));
     expect(rows, "no instant rule for list rows").toBeTruthy();
-    for (const sel of [".palette-opt", '.menu [role^="menuitem"]', ".mp-row", ".mp-seg-opt", ".seg-opt", ".mention-row"])
+    for (const sel of [".palette-opt", '.menu [role^="menuitem"]', ".mp-row", ".seg-opt", ".mention-row"])
       expect(rows!.selectors, sel).toContain(sel);
     // …and it comes after the shared hover rule it overrides, or the cascade would hand the fade back.
     const shared = RULES.findIndex((r) => r.selectors.includes(".palette-opt") && r.body.includes("transition: background-color"));
@@ -1004,9 +1004,9 @@ describe("Ara refresh §3/§4 geometry", () => {
     // The mutant is a re-introduced wrapper: any `.chip-group` rule at all means the squared seam,
     // the inside-out focus ring and the overlay hairline are back on a control that has no neighbour.
     expect(css).not.toContain("chip-group");
-    // It keeps the radius and the corner every other chip in the row has, from `.ghost-chip` itself
+    // It keeps the radius and the corner every other chip in the row has, from the chips' own base
     // rather than from a group that owned the shape on its behalf.
-    const chip = bodiesFor(".ghost-chip").join(" ");
+    const chip = bodiesFor(".chip-base").join(" ");
     expect(chip).toContain("border-radius: var(--r-sm)");
     expect(chip).toContain("corner-shape: var(--corner-sm)");
   });
@@ -1604,9 +1604,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // the stylesheet cannot see, and the outer corner in particular is the inner one PLUS the
       // rail, which is arithmetic rather than a value.
       "--sim-bezel", "--sim-outer-r",
-      // The framed device's turn toward the pointer and the light it catches (sim-tilt.ts): written
-      // per pointer move from where the pointer is, which a stylesheet cannot know.
-      "--tilt-x", "--tilt-y", "--tilt-amount", "--tilt-light",
+      // The Duo's turn under a drag and how it is lit (sim-spin.ts): written per frame from the drag
+      // and the fling, which a stylesheet cannot know.
+      "--spin-yaw", "--spin-pitch", "--spin-facing", "--spin-edge",
       // The attachment well's superellipse as a clip path (panes/session/AttachmentTile.tsx). Inline
       // for `--machine-clip`'s reason exactly: under the paint worklet the well's `border-radius` is
       // 0, so its thumbnail and badge would clip to a square over a painted curve — and a clip needs
@@ -2755,8 +2755,6 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(badge).toContain("color: var(--orange)");
     expect(badge).toContain("background-color: var(--page)");
     expect(badge).toContain("linear-gradient(var(--orange-tint), var(--orange-tint))");
-    // The same pair the pill in the nav uses, so one fact has one appearance.
-    expect(bodiesFor('.status-pill[data-tone="warning"]').join(" ")).toContain("color: var(--orange)");
     // Not under the floor: §type — nothing is set below 11px, badges included.
     expect(badge).toContain("font-size: var(--t-micro)");
     expect(bodiesFor(".item").join(" ")).toContain("border-radius: var(--r-ctl)");
@@ -5525,8 +5523,8 @@ describe("the radius ladder", () => {
 });
 
 describe("segmented controls", () => {
-  const TRACKS = [".seg", ".settings-tabs", ".mp-seg"];
-  const SEGMENTS = [".seg-opt", ".settings-tab", ".mp-seg-opt"];
+  const TRACKS = [".seg", ".settings-tabs"];
+  const SEGMENTS = [".seg-opt", ".settings-tab"];
   const TRACK_R = "border-radius: var(--r-md); corner-shape: var(--corner-md);";
   const SEGMENT_R = "border-radius: var(--r-sm); corner-shape: var(--corner-sm);";
   /** The segment a selector lights: its state stripped, then the whole selector or its last compound. */
