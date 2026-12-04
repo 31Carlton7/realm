@@ -220,9 +220,8 @@ export type Comparison = { task: string; realm: string; terminal: string }
 
 /** The same jobs, in Realm and in a terminal. */
 export const comparison: Comparison[] = [
-  { task: "Run an agent", realm: "Pick Claude Code, Codex, Cursor, Gemini or Antigravity for each session, each signed in the way it already is.", terminal: "Start the agent's CLI in a shell." },
-  { task: "Switch projects", realm: "Click the space on the rail. Its sessions and panes are where you left them.", terminal: "Change to the checkout, or find its tab." },
-  { task: "See what changed", realm: "A turn that edits files ends with a card listing each one, its diff a click away.", terminal: "Run `git status` and `git diff`." },
-  { task: "Check the app", realm: "Open a browser or a simulator in the pane beside the session.", terminal: "Open the browser or the simulator in their own windows." },
-  { task: "Step away", realm: "Answer a permission or reply from Realm for iPhone.", terminal: "Come back to the terminal." },
+  { task: "Run your agent", realm: "Pick Claude Code, Codex, Cursor, Gemini or Antigravity for each session, each signed in the way it already is.", terminal: "Launch the agent from your shell" },
+  { task: "Switch projects", realm: "Reopen a space and its saved panes", terminal: "Change directories or switch terminal tabs" },
+  { task: "Review code changes", realm: "Open a turn’s diff from its changed-files list", terminal: "Inspect with Git or an editor" },
+  { task: "Check an app", realm: "Open a browser or simulator beside the session", terminal: "Open the browser or simulator separately" },
 ]

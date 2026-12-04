@@ -11,9 +11,9 @@ export function Start({ downloads }: { downloads: Downloads }) {
       <div className={`${u.wrap} ${s.bandInner}`}>
         <div>
           <h2 className={u.h2} id="start-title">
-            Open your first project in Realm.
+            Open a project in Realm.
           </h2>
-          <p className={u.body}>Free and open source under the MIT licence.</p>
+          <p className={u.body}>Free on Apple silicon Macs.</p>
         </div>
         <DownloadButton downloads={downloads} size="lg" />
       </div>

@@ -1,4 +1,3 @@
-import { inline } from "@/components/changelog/Prose"
 import u from "@/components/site/site.module.css"
 import { comparison } from "@/content/home"
 
@@ -12,22 +11,22 @@ export function Compare() {
         <h2 className={u.h2} id="compare-title">
           Realm and the terminal.
         </h2>
-        <p className={u.lede}>The same agents, with the work around them kept in one place.</p>
+        <p className={u.lede}>The same coding agents, with two ways to work with them.</p>
       </div>
       <table aria-labelledby="compare-title">
         <thead>
           <tr>
             <th scope="col">Task</th>
-            <th scope="col">In Realm</th>
-            <th scope="col">In a terminal</th>
+            <th scope="col">Realm</th>
+            <th scope="col">Direct CLI use</th>
           </tr>
         </thead>
         <tbody>
           {comparison.map(({ task, realm, terminal }) => (
             <tr key={task}>
               <th scope="row">{task}</th>
-              <td>{inline(realm)}</td>
-              <td>{inline(terminal)}</td>
+              <td>{realm}</td>
+              <td>{terminal}</td>
             </tr>
           ))}
         </tbody>

@@ -149,37 +149,6 @@
   text-underline-offset: 0.15em;
 }
 
-/* ---- A capture in its frame ----
-   Every crop in a frame is drawn at its size in the app times one shared scale: a pixel a point, unless
-   the frame is narrower than --span points (the widest crop in it). Stacked, centred, on the canvas. */
-
-.figure {
-  min-width: 0;
-  container-type: inline-size;
-}
-
-.shot {
-  width: fit-content;
-  max-width: 100%;
-  margin-inline: auto;
-}
-
-.stack {
-  --scale: min(1px, 100cqi / var(--span));
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-}
-
-.stack .crop img {
-  width: calc(var(--w) * var(--scale));
-}
-
-.figure .caption {
-  text-align: center;
-}
-
 /* ---- The workspace panel: the first section, on a wash of the accent ---- */
 
 .workspace {
@@ -196,13 +165,11 @@
   margin-bottom: clamp(28px, 5vw, 62px);
 }
 .workspaceCopy .lede2 { max-width: 30ch; justify-self: end; }
-.workspace .shot {
-  width: 100%;
+.workspace figure {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
   aspect-ratio: 1.95;
 }
-.workspace .stack { --scale: calc(100cqi / var(--span)); }
 
 /* ---- Features: the words beside their capture, sides alternating ---- */
 
@@ -213,7 +180,58 @@
 .featureCopy { flex: 1; min-width: 0; }
 .featureCopy .body2 { margin-top: 18px; max-width: 36ch; }
 .featureCopy h2 { text-wrap: initial; }
-.feature .figure { flex: 1.7; }
+.feature > figure { flex: 1.7; min-width: 0; }
+
+/* ---- Design mode: two captures in one frame, and the radios that pick one ---- */
+
+#design-mode { scroll-margin-top: 96px; }
+.designDemo { flex: 1.7; min-width: 0; }
+.demoControls {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+}
+.demoControls label {
+  color: var(--ink-2);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.demoControls input {
+  appearance: none;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 1px solid var(--ink-3);
+  border-radius: 50%;
+  background: var(--panel);
+}
+.demoControls input:checked {
+  border-color: var(--accent-ink);
+  background: radial-gradient(circle, var(--accent-fill) 4px, transparent 5px), var(--panel);
+}
+.demoControls label:has(:checked) { color: var(--ink); }
+.demoControls input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.demoWindow { display: grid; aspect-ratio: 2880 / 1802; }
+.demoWindow img {
+  grid-area: 1 / 1;
+  width: 100%;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 380ms var(--ease-fade), visibility 380ms;
+}
+.designDemo:has([value="pick"]:checked) .demoApply,
+.designDemo:has([value="apply"]:checked) .demoPick {
+  opacity: 0;
+  visibility: hidden;
+}
 
 /* ---- The download again, midway down ---- */
 
@@ -248,7 +266,6 @@
 .comparison thead { border-bottom: 1px solid var(--line-strong); }
 .comparison tbody tr + tr { border-top: 1px solid var(--line); }
 .comparison tr > :nth-child(2) { background: var(--fill-1); }
-.comparison code { font-family: var(--font-mono); font-size: 0.88em; }
 
 /* ---- Realm on your iPhone ---- */
 
@@ -267,8 +284,8 @@
 .phoneCopy .lede2 { margin-block: 14px 24px; }
 .phoneCopy .meta2 { margin-top: 12px; }
 .phoneFrame {
-  align-self: end;
   width: min(280px, 84%);
+  height: clamp(380px, 39vw, 500px);
   margin-inline: auto;
   border: 7px solid #252830;
   border-radius: 46px 46px 0 0;
@@ -287,52 +304,6 @@
 .galleryArt a:hover img { opacity: 0.83; }
 .galleryArt a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* ---- Open source, and the questions ---- */
-
-.open { padding-bottom: clamp(58px, 8vw, 106px); }
-.open h2 { max-width: 22ch; }
-.open p { margin-top: 10px; }
-
-.faq { padding-bottom: clamp(72px, 9vw, 128px); }
-.faqList { margin-top: 26px; border-top: 1px solid var(--line-strong); }
-
-.faqItem {
-  border-bottom: 1px solid var(--line);
-  padding: 16px 0;
-}
-
-.faqItem summary {
-  cursor: pointer;
-  list-style: none;
-  display: flex;
-  justify-content: space-between;
-  gap: 24px;
-  font-weight: 560;
-}
-
-.faqItem summary::-webkit-details-marker {
-  display: none;
-}
-
-.faqItem summary::after {
-  content: "+";
-  color: var(--ink-3);
-  font-weight: 400;
-  transition: rotate 200ms var(--ease-out-strong);
-}
-
-.faqItem[open] summary::after {
-  rotate: 45deg;
-}
-
-.faqItem summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-
-.faqItem p {
-  margin-top: 8px;
-  max-width: 68ch;
-  color: var(--ink-2);
-}
-
 /* ---- Download ---- */
 
 .download { background: var(--panel); }
@@ -350,46 +321,6 @@
 .downloadActions { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
 #product, #download { scroll-margin-top: 78px; }
 
-/* Every build by name, under the download: the hero's button offers the reader's own system. */
-.builds {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0 26px;
-  padding-bottom: 48px;
-  border-top: 1px solid var(--line);
-}
-
-.build {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 10px;
-  padding-top: 18px;
-}
-
-.build:hover .buildName { text-decoration: underline; }
-.build:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-
-.buildIcon {
-  width: 16px;
-  height: 16px;
-  margin-top: 2px;
-  color: var(--ink);
-}
-
-.buildName {
-  font-size: 15px;
-  line-height: 20px;
-  font-weight: 500;
-}
-
-.buildDetail {
-  grid-column: 2;
-  margin-top: 4px;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--ink-3);
-}
-
 /* ---- Foot ---- */
 
 .credits {
@@ -404,16 +335,12 @@
   display: block;
 }
 
-@media (min-width: 721px) and (max-width: 1100px) {
-  .builds {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 740px) {
   .workspaceInner { width: calc(100% - 32px); }
   .workspaceCopy { display: block; }
   .workspaceCopy .lede2 { font-size: 17px; line-height: 25px; margin-top: 12px; }
+  .workspace figure { aspect-ratio: 1.4; }
+  .workspace figure img { max-width: none; width: 125%; }
   .feature, .reverse { flex-direction: column; align-items: stretch; gap: 22px; }
   .featureCopy .body2 { margin-top: 10px; }
   .downloadInner { flex-direction: column; align-items: start; min-height: auto; }
@@ -423,7 +350,7 @@
   .phoneInner { grid-template-columns: 1fr; }
   .phoneCopy { padding-bottom: 28px; }
   .phoneCopy .lede2 { font-size: 17px; line-height: 25px; }
-  .phoneFrame { width: min(244px, 80%); }
+  .phoneFrame { height: 370px; width: min(244px, 80%); }
   .galleryHead { flex-direction: column; align-items: start; gap: 0; }
   .galleryArt { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -463,22 +390,8 @@
     margin-top: 32px;
     padding-bottom: 56px;
   }
-
-  .stack .crop img {
-    width: calc(var(--wp) * var(--scale));
-  }
-
-  .stack, .workspace .stack {
-    --scale: min(1px, 100cqi / var(--span-phone, var(--span)));
-  }
-
-  .workspace .shot { aspect-ratio: auto; }
-
-  .builds {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .galleryArt img, .release, .faqItem summary::after { transition: none; }
+  .galleryArt img, .release, .demoWindow img { transition: none; }
 }
