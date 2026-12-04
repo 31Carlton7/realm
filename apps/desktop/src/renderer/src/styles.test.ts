@@ -1356,6 +1356,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       ".library-items .pv .play", ".library-items .pv .dur",
       ":is(.libpage, .docs-lib) .search-glass", ":is(.libpage, .docs-lib) .search-action",
       ".sf-search-field", ".sf-search-action",
+      // 31-documents-pane: the PDF's page and zoom bar floats over the pages as a glass bar.
+      ".pdf-glassbar",
       // The glass bar over a device's picture while its touch and keyboard connect (approved mockup 33).
       ".sim-hint-live",
     ]);
@@ -1433,6 +1435,10 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const sizeToken = new RegExp(`^${size}$`);
     const approvedFonts = new Map([
       [".tool-command-input", "400 12.5px/18px var(--font-mono)"],
+      // The approved documents pane (31-documents-pane .doc): inline code and a fence in the column.
+      [".documents-rich-surface code", "500 13px/1 var(--font-mono)"],
+      [".documents-rich-surface pre", "400 13px/20px var(--font-mono)"],
+      [".documents-rich-surface .md-code pre", "400 13px/20px var(--font-mono)"],
       [".library-items .who .mk", "600 9px/1 var(--font-ui)"],
       [".library-items .pv .dur", "500 11px/1 var(--font-ui)"],
       [".library-items .pv-guide .q b", "600 10px/13px var(--font-ui)"],
@@ -3773,6 +3779,8 @@ describe("light mode", () => {
     // An agent's cursor on a machine's screen: white with its colour outside, on both faces, as the
     // injected one is on a page, and white words on a palette colour that does not flip either.
     [".machine-cursor-glyph", "an agent's pointer is white on both faces"],
+    // The PDF glass bar's inner hairline is white on the dark face; the light face has its own black one.
+    [':root[data-mode="dark"]', "the dark face's glass-bar hairline"],
     [".machine-cursor[data-hue]", "ink on a palette colour that does not flip"],
     // The meeting assistant is pinned dark on purpose (ThemeBridge pinDark): black tint over the HUD
     // material, white hairlines and keycaps, one value for both modes.
@@ -5458,10 +5466,10 @@ describe("the radius ladder", () => {
       expect(own, sel).toContain("height: var(--btn-h)");
       expect(own, sel).toContain("--sq-fill var(--dur-hover)");
     }
-    expect(bodiesFor(".documents-tab").join(" ")).toContain("--btn-h: 30px");
+    expect(bodiesFor(".documents-tab").join(" ")).toContain("--btn-h: var(--h-sm)");
     for (const sel of [".documents-tab:hover", ".documents-tab[data-active]"]) {
       const body = bodiesFor(sel).join(" ");
-      expect(body, sel).toMatch(/--fill: var\(--fill-[23]\)/);
+      expect(body, sel).toMatch(/--fill: var\(--(?:fill-[23]|tab-on)\)/);
       expect(body, sel).not.toMatch(/background/);
     }
     expect(bodiesFor(":root[data-squircle] :is(.btn, .ghost-chip, .palette-opt):focus-visible").join(" "))
@@ -5471,8 +5479,8 @@ describe("the radius ladder", () => {
 });
 
 describe("segmented controls", () => {
-  const TRACKS = [".seg", ".settings-tabs", ".mp-seg", ".documents-modes"];
-  const SEGMENTS = [".seg-opt", ".settings-tab", ".mp-seg-opt", ".documents-modes button"];
+  const TRACKS = [".seg", ".settings-tabs", ".mp-seg"];
+  const SEGMENTS = [".seg-opt", ".settings-tab", ".mp-seg-opt"];
   const TRACK_R = "border-radius: var(--r-md); corner-shape: var(--corner-md);";
   const SEGMENT_R = "border-radius: var(--r-sm); corner-shape: var(--corner-sm);";
   /** The segment a selector lights: its state stripped, then the whole selector or its last compound. */
@@ -5933,8 +5941,9 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
     const inline = (margin: string) => px(margin.split(" ")[1] ?? margin.split(" ")[0]!);
     // Fenced code, in the transcript and in a document: the pre scrolls, on the head's 18px inset,
     // with the panel's own padding under it.
+    // The document's fence takes the approved documents mockup's 16px inset instead.
     for (const pre of [".md-code pre", ".documents-rich-surface .md-code pre"]) {
-      expect(inline(decl(pre, "margin")), pre).toBe(18);
+      expect(inline(decl(pre, "margin")), pre).toBe(pre.startsWith(".documents") ? 16 : 18);
       expect(px(decl(pre, "padding").split(" ")[1]!), `${pre} pads its sides instead of insetting its box`).toBe(0);
     }
     expect(px(decl(".md-code", "padding-bottom"))).toBeGreaterThan(0);

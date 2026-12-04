@@ -10,6 +10,8 @@
 //   vendor vector (Hermes' caduceus, the scripted agent's bot).
 // - Every glyph a space can wear: SPACE_ICONS, through the name map in packages/ui/src/Icon.tsx, from
 //   the Hugeicons pack the desktop draws them with.
+// - Every glyph the app's own views draw (APP_ICONS below), taken from Icon.tsx's own map, so a chevron or
+//   a clock is the one the Mac draws.
 //
 // Each is an SVG the catalog keeps as a vector, so it is sharp at every Dynamic Type size. The agent and
 // space glyphs are templates: they take the colour of the text beside them, as `currentColor` does on
@@ -33,9 +35,115 @@ export const CATALOG = join(repoRoot, "apps/ios/Realm/Assets.xcassets/Marks");
 export const SWIFT = join(repoRoot, "apps/ios/Realm/Theme/Marks.swift");
 const ICON_TSX = join(repoRoot, "packages/ui/src/Icon.tsx");
 
+/** The glyphs the app's views draw, by their names in Icon.tsx. */
+export const APP_ICONS = [
+  "add",
+  "agents",
+  "alarm",
+  "alert",
+  "alertCircle",
+  "archive",
+  "arrowDown",
+  "arrowRight",
+  "arrowUp",
+  "arrowUpDown",
+  "attach",
+  "bell",
+  "bold",
+  "branch",
+  "browser",
+  "bug",
+  "calendar",
+  "camera",
+  "chat",
+  "check",
+  "checkCircle",
+  "chevronDown",
+  "chevronLeft",
+  "chevronRight",
+  "chevronUp",
+  "clipboard",
+  "clock",
+  "close",
+  "code",
+  "context",
+  "copy",
+  "cube",
+  "diff",
+  "documents",
+  "edit",
+  "errorCircle",
+  "external",
+  "fileCode",
+  "filePdf",
+  "fileZip",
+  "filter",
+  "folder",
+  "gauge",
+  "grid",
+  "hide",
+  "image",
+  "info",
+  "key",
+  "laptop",
+  "layout",
+  "libraryBook",
+  "link",
+  "list",
+  "machine",
+  "merged",
+  "minus",
+  "moon",
+  "more",
+  "padlock",
+  "pause",
+  "pending",
+  "pin",
+  "plan",
+  "play",
+  "plug",
+  "prDraft",
+  "pullRequest",
+  "quote",
+  "reload",
+  "report",
+  "review",
+  "saved",
+  "search",
+  "settings",
+  "shieldAlert",
+  "shieldCheck",
+  "shieldQuestion",
+  "simulator",
+  "sparkles",
+  "squareRoundCorner",
+  "star",
+  "stop",
+  "table",
+  "target",
+  "team",
+  "terminal",
+  "timer",
+  "tool",
+  "toolLayers",
+  "trash",
+  "undo",
+  "unpin",
+  "user",
+  "userCircle",
+  "video",
+];
+
+/** The ones the Mac draws solid, as the transport buttons and a saved turn's ribbon: a second image of the
+ *  same glyph with its shape filled, named `<name>Filled`. */
+export const FILLED_ICONS = ["play", "pause", "stop", "saved"];
+
 /** The size a space's or an agent's glyph is shown at, in points: the 20 pt of a row's leading glyph.
  *  The desktop's `iconStroke` for that size is its 1.5 px ceiling. */
 export const GLYPH_POINTS = 20;
+/** The size the app's own glyphs are mostly drawn at, in points: a row's or a control's 14 to 18 pt, where
+ *  the desktop's `iconStroke` holds 1.167 to 1.5 px, or 2 units of the 24-unit grid. */
+export const APP_GLYPH_POINTS = 16;
 const iconStroke = (size) => Math.min(1.5, Math.max(1.125, size / 12));
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -134,8 +242,8 @@ function rasterize(svg) {
 }
 
 /** A Hugeicons glyph as a stroked SVG, at the stroke the desktop gives a glyph of this size. */
-export function strokeSvg(icon) {
-  const scale = (iconStroke(GLYPH_POINTS) * 24) / GLYPH_POINTS / 1.5;
+export function strokeSvg(icon, points = GLYPH_POINTS, filled = false) {
+  const scale = (iconStroke(points) * 24) / points / 1.5;
   const kebab = (k) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
   const parts = icon.map(([tag, attrs]) => {
     const list = Object.entries(attrs).filter(([k]) => k !== "key").map(([k, v]) => {
@@ -144,11 +252,11 @@ export function strokeSvg(icon) {
       return `${kebab(k)}="${v}"`;
     });
     // A part that names no fill is a line, not a shape: SVG would otherwise fill it black.
-    if (!("fill" in attrs)) list.push(`fill="none"`);
+    if (!("fill" in attrs)) list.push(`fill="${filled ? "#000000" : "none"}"`);
     return `<${tag} ${list.join(" ")}/>`;
   });
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${GLYPH_POINTS}" height="${GLYPH_POINTS}" viewBox="0 0 24 24" fill="none">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${points}" height="${points}" viewBox="0 0 24 24" fill="none">`,
     ...parts,
     "</svg>",
     "",
@@ -173,7 +281,8 @@ export async function sources() {
   const { brandMarks } = await import(pathToFileURL(join(repoRoot, "packages/ui/src/brand-icons.ts")).href);
   const { AGENT_META, SPACE_ICONS } = await import(pathToFileURL(join(repoRoot, "packages/contracts/src/presets.ts")).href);
   const pack = await import(pathToFileURL(packIndex()).href);
-  return { flatMarkSvg, markSvg, brandMarks, AGENT_META, SPACE_ICONS, pack, iconTsx: readFileSync(ICON_TSX, "utf8") };
+  const { icons } = await import(pathToFileURL(ICON_TSX).href);
+  return { flatMarkSvg, markSvg, brandMarks, AGENT_META, SPACE_ICONS, pack, icons, iconTsx: readFileSync(ICON_TSX, "utf8") };
 }
 
 /** The pack the desktop draws from: the Hugeicons Pro pack where it is installed, and otherwise the free
@@ -225,9 +334,26 @@ export function build(s) {
     put(`Spaces/${name}.imageset/${name}.svg`, strokeSvg(icon));
   }
 
+  // The app's own glyphs, at the weight of the 14 to 18 pt rows and controls they sit in.
+  put("Icons/Contents.json", folder(true));
+  for (const name of APP_ICONS) {
+    // From Icon.tsx's own map, so a glyph it composes from the pack's parts (the permission shields) is the same drawing.
+    const icon = s.icons[name];
+    if (!icon) throw new Error(`Icon.tsx draws no glyph called ${name}`);
+    put(`Icons/${name}.imageset/Contents.json`, imageSet(`${name}.svg`, true));
+    put(`Icons/${name}.imageset/${name}.svg`, strokeSvg(icon, APP_GLYPH_POINTS));
+    if (FILLED_ICONS.includes(name)) {
+      put(`Icons/${name}Filled.imageset/Contents.json`, imageSet(`${name}Filled.svg`, true));
+      put(`Icons/${name}Filled.imageset/${name}Filled.svg`, strokeSvg(icon, APP_GLYPH_POINTS, true));
+    }
+  }
+
   files.set(SWIFT, swift(s, agentIcons));
   return files;
 }
+
+/** Every image `Icons/` holds, by name. */
+export const appIconNames = () => [...APP_ICONS, ...FILLED_ICONS.map((name) => `${name}Filled`)].sort();
 
 function swift(s, agentIcons) {
   const quote = (v) => JSON.stringify(v);
@@ -263,6 +389,12 @@ function swift(s, agentIcons) {
     "    /// Every glyph a space's icon picker offers (SPACE_ICONS), drawn from `Spaces/<name>`.",
     "    static let spaces: Set<String> = [",
     ...s.SPACE_ICONS.map((name) => `        ${quote(name)},`),
+    "    ]",
+    "",
+    "    /// Every glyph the app's own views draw (APP_ICONS, and a `Filled` image of each FILLED_ICONS), by its",
+    "    /// name in Icon.tsx, drawn from `Icons/<name>`.",
+    "    static let icons: Set<String> = [",
+    ...appIconNames().map((name) => `        ${quote(name)},`),
     "    ]",
     "}",
     "",

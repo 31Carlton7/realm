@@ -482,9 +482,7 @@ private struct ExportTile: View {
                 .stroke(ink, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .frame(width: 24, height: 24)
-            Image(systemName: sending ? "arrow.up" : "video.fill")
-                .font(.caption.weight(sending ? .bold : .regular))
-                .imageScale(.small)
+            Hugeicon(sending ? "arrowUp" : "video", .caption)
                 .foregroundStyle(ink)
         }
         .animation(.linear(duration: 0.1), value: progress)
@@ -617,9 +615,7 @@ struct AttachmentChip: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: FileKind.symbol(name))
-                .font(.body)
-                .symbolRenderingMode(.hierarchical)
+            Hugeicon(FileKind.symbol(name), .body)
                 .foregroundStyle(Palette.ink2)
             VStack(alignment: .leading, spacing: Spacing.two) {
                 Text(name)
@@ -648,9 +644,7 @@ struct SentFileChip: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: FileKind.symbol(name))
-                .font(.body)
-                .symbolRenderingMode(.hierarchical)
+            Hugeicon(FileKind.symbol(name), .body)
                 .foregroundStyle(Palette.ink2)
                 .frame(width: 36, height: 36)
                 .background(Fill.bubble, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -771,9 +765,7 @@ struct AttachmentStrip: View {
 
     private func removeButton(_ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: "xmark.circle.fill")
-                .font(.body)
-                .symbolRenderingMode(.palette)
+            Hugeicon("errorCircle", .body)
                 .foregroundStyle(.white, .black.opacity(0.62))
                 .frame(width: 32, height: 32)
                 .contentShape(Rectangle())
@@ -914,8 +906,7 @@ struct SentPicture: View {
                     .scaledToFill()
                     .transition(.opacity)
             } else {
-                Image(systemName: "photo")
-                    .font(.title3)
+                Hugeicon("image", .title3)
                     .foregroundStyle(Palette.ink3)
             }
         }
@@ -952,8 +943,7 @@ struct SentVideo: View {
                     .clipped()
                     .videoLength(poster.duration)
             } else {
-                Image(systemName: "video")
-                    .font(.title3)
+                Hugeicon("video", .title3)
                     .foregroundStyle(Palette.ink3)
                     .frame(width: side, height: side * SentPicture.aspect)
                     .background(Fill.bubble)

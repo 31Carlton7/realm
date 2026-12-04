@@ -51,7 +51,7 @@ struct SettingsSheet: View {
                 }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Close", systemImage: "xmark") { dismiss() }
+                        Button("Close", hugeicon: "close") { dismiss() }
                     }
                     .sharedBackgroundVisibility(.visible)
                 }
@@ -80,7 +80,7 @@ struct SettingsView: View {
                     Button {
                         addingDevice = true
                     } label: {
-                        Label("Add a device", systemImage: "plus")
+                        Label("Add a device", hugeicon: "add")
                     }
                     .settingsRow()
                 } header: {
@@ -109,7 +109,7 @@ struct SettingsView: View {
                         Text(style.title).tag(style)
                     }
                 } label: {
-                    Label("List", systemImage: "list.bullet")
+                    Label("List", hugeicon: "list")
                 }
                 .modifier(ChoiceStyle())
                 .settingsRow()
@@ -119,13 +119,13 @@ struct SettingsView: View {
                             Text(order.title).tag(order)
                         }
                     } label: {
-                        Label("Order spaces", systemImage: "arrow.up.arrow.down")
+                        Label("Order spaces", hugeicon: "arrowUpDown")
                     }
                     .modifier(ChoiceStyle())
                     .settingsRow()
                 }
                 Toggle(isOn: $needsYouFirst) {
-                    Label("Needs you first", systemImage: "hand.raised")
+                    Label("Needs you first", hugeicon: "alertCircle")
                 }
                 .tint(Palette.accent)
                 .settingsRow()
@@ -140,7 +140,7 @@ struct SettingsView: View {
                     Text(notificationWords)
                         .foregroundStyle(Palette.ink2)
                 } label: {
-                    Label("Notifications", systemImage: "bell")
+                    Label("Notifications", hugeicon: "bell")
                 }
                 .settingsRow()
                 switch model.notificationStatus {
@@ -158,7 +158,7 @@ struct SettingsView: View {
                     EmptyView()
                 }
                 Toggle(isOn: $showOnLockScreen) {
-                    Label("Show on Lock Screen", systemImage: "platter.filled.bottom.iphone")
+                    Label("Show on Lock Screen", hugeicon: "bell")
                 }
                 .tint(Palette.accent)
                 .settingsRow()
@@ -174,11 +174,11 @@ struct SettingsView: View {
 
             Section {
                 NavigationLink(value: SettingsRoute.licences) {
-                    Label("Fonts", systemImage: "textformat")
+                    Label("Fonts", hugeicon: "bold")
                 }
                 .settingsRow()
                 NavigationLink(value: SettingsRoute.diagnostics) {
-                    Label("Diagnostics", systemImage: "stethoscope")
+                    Label("Diagnostics", hugeicon: "bug")
                 }
                 .settingsRow()
             } header: {
@@ -240,7 +240,7 @@ private struct PairedMacPage: View {
             }
             Section {
                 NavigationLink(value: SettingsRoute.diagnostics) {
-                    Label("Diagnostics", systemImage: "stethoscope")
+                    Label("Diagnostics", hugeicon: "bug")
                 }
                 .settingsRow()
             } header: {
@@ -250,7 +250,7 @@ private struct PairedMacPage: View {
                 Button(role: .destructive) {
                     confirmingForget = true
                 } label: {
-                    Label("Forget this Mac…", systemImage: "trash")
+                    Label("Forget this Mac…", hugeicon: "trash")
                         .foregroundStyle(DestructiveInk.color)
                 }
                 .settingsRow()
@@ -348,7 +348,7 @@ struct SettingsPageRow: View {
                     }
                 }
             } icon: {
-                Image(systemName: page.symbol)
+                Hugeicon(page.symbol)
                     .foregroundStyle(Palette.ink)
             }
             Spacer(minLength: 8)
@@ -356,8 +356,7 @@ struct SettingsPageRow: View {
                 Text(note)
                     .foregroundStyle(Palette.ink2)
             }
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
+            Hugeicon("chevronRight", .footnote)
                 .foregroundStyle(Palette.ink3)
         }
     }
@@ -390,8 +389,7 @@ private struct MacHeader: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.eight))
             : AnyLayout(HStackLayout(spacing: Spacing.twelve))
         layout {
-            Image(systemName: "laptopcomputer")
-                .font(.body)
+            Hugeicon("laptop", .body)
                 .foregroundStyle(Palette.ink)
                 .frame(width: isTitle ? 40 : 24, height: isTitle ? 40 : 24)
                 .surface(isTitle ? Fill.card : .clear, radius: Radius.small)
@@ -401,7 +399,7 @@ private struct MacHeader: View {
                     .font(isTitle ? .title.weight(.semibold) : .body.weight(.medium))
                     .foregroundStyle(Palette.ink)
                 HStack(spacing: Spacing.four) {
-                    Image(systemName: status.symbol)
+                    Hugeicon(status.symbol)
                         .foregroundStyle(status.kind.tone.agentColor)
                     Text(status.words)
                         .foregroundStyle(Palette.ink2)

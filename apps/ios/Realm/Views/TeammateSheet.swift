@@ -89,14 +89,14 @@ struct TeammateSheet: View {
                     }
                     .disabled(saving)
                 } else {
-                    EmptyState("This teammate is not on your Mac any more", systemImage: "person.crop.circle.badge.questionmark")
+                    EmptyState("This teammate is not on your Mac any more", icon: "userCircle")
                 }
             }
             .navigationTitle(teammate.map { "Edit \($0.name)" } ?? "Edit teammate")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button("Cancel", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
@@ -182,7 +182,7 @@ struct NewTeammateSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button("Cancel", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
