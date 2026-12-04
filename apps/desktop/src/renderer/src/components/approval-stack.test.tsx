@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { sessionEvent } from "@realm/contracts";
+import { COMPUTER_ACCESSIBILITY_CARD, COMPUTER_ACCESSIBILITY_TITLE, sessionEvent } from "@realm/contracts";
 import { ApprovalStack } from "./ApprovalStack";
 import { appCommands } from "../keys/commands";
 import { PendingRequest } from "../panes/session/PendingRequest";
@@ -29,8 +29,11 @@ const asks = (sessionId: string, requestId: string) =>
   ({ seq: 1, sessionId, event: sessionEvent("permission_request", { requestId, toolName: "AskUserQuestion", title: "Which database?", suggestions: [],
     input: { questions: [{ question: "Which database?", header: "DB", multiSelect: false, options: [{ label: "Postgres" }, { label: "SQLite" }] }] } }) });
 
+const grant = (sessionId: string, requestId: string) =>
+  ({ seq: 1, sessionId, event: sessionEvent("permission_request", { requestId, toolName: COMPUTER_ACCESSIBILITY_CARD, input: {}, title: COMPUTER_ACCESSIBILITY_TITLE, suggestions: [] }) });
+
 /** Versed's "Build" waits on a command (the newer wait); Homework's "Schema" on a question. */
-async function mount(over: { popups?: boolean } = {}) {
+async function mount(over: { popups?: boolean; events?: Record<string, ReturnType<typeof permit>[]> } = {}) {
   const api = fakeApi({
     profiles: [profile("p1", "Work")],
     spaces: [space("s1", "p1", "Versed"), space("s2", "p1", "Homework")],
@@ -43,7 +46,7 @@ async function mount(over: { popups?: boolean } = {}) {
       session("build", "s1", { title: "Build", status: "waiting_permission", updatedAt: 10, agentKind: "claude" }),
       session("schema", "s2", { title: "Schema", status: "waiting_permission", updatedAt: 5 }),
     ],
-    sessionEvents: { build: [permit("build", "r1", "pnpm db:migrate --env staging")], schema: [asks("schema", "q1")] },
+    sessionEvents: over.events ?? { build: [permit("build", "r1", "pnpm db:migrate --env staging")], schema: [asks("schema", "q1")] },
     settings: over.popups === false ? { "notifications.approvalPopups": false } : {},
   });
   const store = createAppStore(api);
@@ -144,6 +147,19 @@ describe("Approval popups", () => {
     expect(reserve.y + reserve.height).toBe(window.innerHeight);
     act(() => { store.getState().setToastReserve({ x: 0, y: 0, width: 10, height: 10 }); store.getState().setToastReserve(null); });
     expect(store.getState().toastReserve).toEqual(reserve);
+  });
+
+  it("gives a grant only Settings can give Not now, Open Settings and Try again", async () => {
+    // THE MUTANTS: the grant drawn as a permission, whose Allow would retry with nothing granted and
+    // no way to Settings; or Open Settings that answers the request.
+    const { api, store } = await mount({ events: { build: [grant("build", "g1")], schema: [] } });
+    const front = await within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Realm needs Accessibility/ });
+    expect(within(front).getAllByRole("button").map((b) => b.textContent)).toEqual(["Not now", "Open Settings", "Try again"]);
+    fireEvent.click(within(front).getByRole("button", { name: "Open Settings" }));
+    expect(store.getState().settingsPageTab).toBe("computer-use");
+    expect(api.calls.filter((c) => c.startsWith("respondPermission"))).toEqual([]);
+    fireEvent.click(within(front).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(api.calls).toContain("respondPermission:build:g1:allow"));
   });
 
   it("draws nothing with the setting off", async () => {

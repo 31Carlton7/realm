@@ -69,7 +69,7 @@ export default page({
     ul(
       "**Saved passwords.** An agent filling one always shows its card, and Touch ID, or however your profile unlocks, still applies. See [the browser](/docs/browser#saved-passwords).",
       "**Typing passwords.** An agent can't type into a password field in a web page, or at a password prompt in a terminal, in any mode.",
-      "**Other Mac apps.** Each app asks the first time in a space. Realm itself, System Settings, password prompts, Keychain Access and terminals can never be driven.",
+      "**Other Mac apps.** Each app asks the first time in a space. Realm itself, System Settings, password prompts, Keychain Access and terminals can never be driven. If macOS hasn't given Realm Accessibility yet, the agent waits on a card with **Open Settings**: turn it on there, then press **Try again**.",
       "**Real devices.** Driving a physical iPhone, iPad or Android device asks. Simulators don't.",
       "**Terminals the agent didn't open.** Reading or typing into one of yours asks.",
     ),

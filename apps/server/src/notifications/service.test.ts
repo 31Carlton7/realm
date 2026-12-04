@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import { sessionEvent, AGENT_SIGNINS_CARD, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_SESSION_DONE_KEY, type Goal, type Notification, type Session } from "@realm/contracts";
+import { sessionEvent, AGENT_SIGNINS_CARD, COMPUTER_ACCESSIBILITY_CARD, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_SESSION_DONE_KEY, type Goal, type Notification, type Session } from "@realm/contracts";
 import { openDatabase, type Db } from "../db/database";
 import { NotificationsStore } from "../store/notifications";
 import { SettingsStore } from "../store/settings";
@@ -88,7 +88,8 @@ describe("NotificationsService — permissions", () => {
     svc.handleSessionEvent(s, sessionEvent("permission_request", { requestId: "p-2", toolName: "AskUserQuestion", input: {}, title: "Which branch?", suggestions: [] }));
     svc.handleSessionEvent(s, sessionEvent("permission_request", { requestId: "p-3", toolName: "ExitPlanMode", input: {}, title: "Approve the plan", suggestions: [] }));
     svc.handleSessionEvent(s, sessionEvent("permission_request", { requestId: "p-4", toolName: AGENT_SIGNINS_CARD, input: {}, title: "Let agents finish sign-ins", suggestions: [] }));
-    expect([answerable("p-1"), answerable("p-2"), answerable("p-3"), answerable("p-4")]).toEqual([true, false, false, false]);
+    svc.handleSessionEvent(s, sessionEvent("permission_request", { requestId: "p-5", toolName: COMPUTER_ACCESSIBILITY_CARD, input: {}, title: "Realm needs Accessibility to use other apps", suggestions: [] }));
+    expect([answerable("p-1"), answerable("p-2"), answerable("p-3"), answerable("p-4"), answerable("p-5")]).toEqual([true, false, false, false, false]);
   });
 
   it("a response with no matching open row is a silent no-op (already resolved, or the category was off)", () => {
