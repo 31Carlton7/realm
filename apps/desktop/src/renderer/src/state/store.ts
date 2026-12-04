@@ -3082,7 +3082,6 @@ export type AppState = TeammatesSlice & {
   openDestinationPage(kind: DestinationPageKind): void;
   /** Put the page overlay away. */
   closePageOverlay(): void;
-  homeRailSpaceId: string | null;
   /** The rail's Home: back to the work. Whatever page is up is put away, landing on the space and
    *  session that were in front of it — or, with nothing in front, on a fresh prompter. */
   goHome(): Promise<void>;
@@ -8879,7 +8878,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            one not read yet is read as it becomes current. While it is up, that space is the current one. A space
            of another profile is not this window's to show. */
         if (!inProfile(spaceId)) return;
-        set({ pageOverlay: { kind: "space-page", refId: spaceId, spaceId }, homeRailSpaceId: null });
+        set({ pageOverlay: { kind: "space-page", refId: spaceId, spaceId } });
       },
       openDestinationPage(kind) {
         /* The page lives over the ACTIVE space — that space is the vantage its scope groups
@@ -8887,7 +8886,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            (mid-boot) → no-op, as it always was. */
         const spaceId = get().activeSpaceId;
         if (!spaceId) return;
-        set({ pageOverlay: destinationTarget(kind, spaceId), homeRailSpaceId: null });
+        set({ pageOverlay: destinationTarget(kind, spaceId) });
       },
       setSpacePageTab(spaceId, tab) { set({ spacePageTab: { ...get().spacePageTab, [spaceId]: tab } }); },
       setSpaceSessionsView(spaceId, view) { set({ spaceSessionsView: { ...get().spaceSessionsView, [spaceId]: view } }); },
@@ -8902,7 +8901,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const space = get().spaces.find((x) => x.id === spaceId);
         if (!space || !spaceId) return;
         if (tab) get().setProfilePageTab(space.profileId, tab);
-        set({ pageOverlay: { kind: "profile-page", refId: PAGE_REF_IDS["profile-page"], spaceId }, homeRailSpaceId: null });
+        set({ pageOverlay: { kind: "profile-page", refId: PAGE_REF_IDS["profile-page"], spaceId } });
       },
       openSettingsPage(tab) {
         if (tab) get().setSettingsPageTab(tab);
@@ -8911,14 +8910,12 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       setSettingsPageTab(tab) { set({ settingsPageTab: tab }); },
       /** Put it away. Nothing is destroyed — a page has no object under it, which is why it can be a
        *  view in the first place. */
-      closePageOverlay() { set({ pageOverlay: null, homeRailSpaceId: null }); },
-      homeRailSpaceId: null,
+      closePageOverlay() { set({ pageOverlay: null }); },
       async goHome() {
         /* A page only ever covers the workspace, so putting it away IS the landing: the session that
            was in front, in its space, with nothing moved. With nothing in front — a view emptied by a
            delete — it is a fresh prompter, as closing the last pane gives, never the placeholder. */
         get().closePageOverlay();
-        set({ homeRailSpaceId: get().activeSpaceId });
         if (allItems(get().layout ?? emptyLayout()).length === 0) await get().newSessionInstant();
       },
       pickFiles() { return api.pickFiles(); },

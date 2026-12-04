@@ -114,8 +114,14 @@ button.panel-title:hover { background: var(--fill-2); }
   min-width: 50px; max-width: 220px; height: var(--h-sm); padding: 0 6px 0 10px;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); transition: background-color var(--dur-hover) var(--ease-out-strong); }
 .pane-tab:hover { background: var(--fill-2); }
-.panel[data-tabbed] { --tabs-ground: transparent; --tab-on: var(--fill-3); }
-:root[data-mode="light"] .panel[data-tabbed] { --tabs-ground: var(--fill-1); --tab-on: var(--canvas); }
+/* The strip is chrome, on the title row's ground: in the theme's hue, and never the bare material the
+   panes show when they are see-through. */
+.panel[data-tabbed] { --tabs-ground: var(--chrome-ground); --tab-on: var(--fill-3); }
+:root[data-mode="light"] .panel[data-tabbed] { --tab-on: var(--canvas); }
+/* The row above a top side pane's bar is the window's title row, so it moves the window like the rest
+   of it; everything under the bar opts back out. */
+.panel[data-window-top][data-tabbed] { -webkit-app-region: drag; }
+.panel[data-window-top][data-tabbed] > :not(.panel-bar) { -webkit-app-region: no-drag; }
 .panel[data-window-top]:not([data-tabbed]) > .panel-bar { height: calc(var(--frame-top) + var(--frame-border)); padding-bottom: var(--frame-border); }
 .panel[data-window-top][data-tabbed] { padding-top: calc(var(--frame-top) + var(--frame-border)); }
 .panel[data-tabbed] > .panel-bar { height: 44px; background: var(--tabs-ground); padding-inline: 10px 8px; border-bottom: var(--frame-border) solid var(--line); }
