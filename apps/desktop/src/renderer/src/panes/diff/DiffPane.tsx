@@ -1,6 +1,6 @@
 import { documentKindFor, ownerOfTab, type DiffFile, type DiffSummary, type FileDiff, type ReviewResult, type ShipResult, type TurnChanges, type TurnFile } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { relativeTime } from "../../components/CheckpointsSheet";
 import { FileMark } from "../../components/file-icon";
 import { EmptyState } from "../../components/EmptyState";
@@ -87,8 +87,17 @@ function Pictures({ cwd, root, file, read }: { cwd: string; root: string; file: 
  * is what a person looks at; its lines are one click further, on the chevron. Code is its lines, so
  * its row opens the patch.
  */
-function FileRow({ cwd, root, file, read, onOpen }: { cwd: string; root: string; file: DiffFile; read: unknown; onOpen: (path: string) => void }) {
+function FileRow({ cwd, root, file, read, onOpen, asked, onAsked }: { cwd: string; root: string; file: DiffFile; read: unknown; onOpen: (path: string) => void;
+  /** This is the file the pane was opened on: it opens and scrolls into view, then says so. */
+  asked: boolean; onAsked: () => void }) {
   const [open, setOpen] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!asked) return;
+    setOpen(true);
+    row.current?.scrollIntoView?.({ block: "start" });
+    onAsked();
+  }, [asked, onAsked]);
   const staged = useApp((s) => s.patches[patchKey(cwd, file.path, true)]);
   const unstaged = useApp((s) => s.patches[patchKey(cwd, file.path, false)]);
   const loadPatch = useApp((s) => s.loadPatch);
@@ -115,7 +124,7 @@ function FileRow({ cwd, root, file, read, onOpen }: { cwd: string; root: string;
     </>
   );
   return (
-    <div className="diff-file" data-open={open || undefined} data-kind={kind}>
+    <div className="diff-file" ref={row} data-open={open || undefined} data-kind={kind}>
       <div className="diff-row">
         {opens
           ? <button type="button" className="diff-expand" aria-label={`Open ${file.path}`} title={`Open ${file.path} in Documents`}
@@ -324,6 +333,13 @@ function useOwnerSession(itemId: string): string | null {
   });
 }
 
+/** The changed file a path names. The path is as an agent said it, absolute or from its own folder,
+ *  so the longest changed path it ends in is the one. */
+function fileAt(files: readonly DiffFile[], path: string): string | null {
+  const ends = files.map((f) => f.path).filter((p) => path === p || path.endsWith(`/${p}`));
+  return ends.sort((a, b) => b.length - a.length)[0] ?? null;
+}
+
 function CheckoutDiff({ environmentId, itemId }: { environmentId: string; itemId: string }) {
   // Read live, never captured: an environment whose row changes must move this pane with it.
   const cwd = useApp((s) => s.environments[environmentId]?.path ?? null);
@@ -347,6 +363,9 @@ function CheckoutDiff({ environmentId, itemId }: { environmentId: string; itemId
   const requestReview = useApp((s) => s.requestReview);
   const refreshReview = useApp((s) => s.refreshReview);
   const run = useApp((s) => s.run);
+  const asked = useApp((s) => s.diffAsked[environmentId] ?? null);
+  const diffAnswered = useApp((s) => s.diffAnswered);
+  const onAsked = useCallback(() => diffAnswered(environmentId), [diffAnswered, environmentId]);
 
   /* The list dissolves into the commit box below it rather than being cut off at it. Up here with
      the other hooks, not beside the markup it belongs to: three early returns follow. */
@@ -370,6 +389,7 @@ function CheckoutDiff({ environmentId, itemId }: { environmentId: string; itemId
 
   const files = summary?.files ?? [];
   const root = summary?.root ?? cwd;
+  const askedFile = asked === null ? null : fileAt(files, asked);
   const openFile = (path: string) => run(() => openDocumentPath(path, environmentId, null, { beside: owner ? { sessionId: owner } : true }));
   const stageable = files.filter((f) => f.unstaged).map((f) => f.path);
   const unstageable = files.filter((f) => f.staged).map((f) => f.path);
@@ -410,7 +430,7 @@ function CheckoutDiff({ environmentId, itemId }: { environmentId: string; itemId
         <div className="diff-list" ref={fileList}>
           {files.length === 0
             ? <EmptyState icon="diff" title="No changes">Nothing has changed in this checkout since the last commit.</EmptyState>
-            : <Groups files={files} row={(f) => <FileRow key={f.path} cwd={cwd} root={root} file={f} read={summary} onOpen={openFile} />} />}
+            : <Groups files={files} row={(f) => <FileRow key={f.path} cwd={cwd} root={root} file={f} read={summary} onOpen={openFile} asked={f.path === askedFile} onAsked={onAsked} />} />}
         </div>
       </div>
 

@@ -87,6 +87,12 @@ describe("trimming a payload", () => {
     expect(trimPayload("assistant_text", { text: long(400) })).toBeNull();
     expect(trimPayload("tool_call", { toolUseId: "t", name: "ExitPlanMode", input: { plan: long(400) }, parentToolUseId: null })).toBeNull();
   });
+
+  it("drops a long patch whole rather than cutting it, and keeps a short one", () => {
+    const kept = trimPayload("tool_result", { toolUseId: "t", content: long(400), isError: false, patch: "@@ -1 +1 @@" });
+    expect(kept).toHaveProperty("patch", "@@ -1 +1 @@");
+    expect(trimPayload("tool_result", { toolUseId: "t", content: "ok", isError: false, patch: long(400) })).not.toHaveProperty("patch");
+  });
 });
 
 describe("the retention rule", () => {

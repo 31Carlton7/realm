@@ -70,7 +70,9 @@ const P = {
    *  (MCP Apps), and Realm is showing that server's views. The server writes it, never an adapter:
    *  the agent's harness reports only the text, and the gateway is what saw the call carry a view.
    *  Optional, so every result ever persisted still parses. */
-  tool_result: z.object({ toolUseId: z.string(), content: z.string(), isError: z.boolean(), view: AppViewRefSchema.optional() }),
+  /** `patch` is the unified diff of what a file edit changed, with the file's own line numbers, where
+   *  the agent reported one. */
+  tool_result: z.object({ toolUseId: z.string(), content: z.string(), isError: z.boolean(), view: AppViewRefSchema.optional(), patch: z.string().optional() }),
   /**
    * A sub-agent the HARNESS is running in its own process, started or stopped.
    *
