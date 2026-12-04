@@ -2,6 +2,13 @@
   --z-local-underlay: -2;
   --z-local-background: -1;
   --z-local-base: 0;
+  /* Effects (a wallpaper, its dither, a chip's glow and sparks) sit under the content they stand
+     behind, in a stacking context their host isolates. `styles.test.ts` holds every effect layer
+     under `--z-content`. */
+  --z-effect-halo: -3;
+  --z-effect-plate: -2;
+  --z-effect: -1;
+  --z-content: 0;
   --z-local-overlay: 1;
   --z-local-control: 2;
   --z-local-floating: 3;
