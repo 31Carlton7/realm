@@ -80,26 +80,33 @@ struct HomeChips: View {
     }
 }
 
-/// New session, the cube at the dock's trailing end: the one tinted glass control on Home. While work runs
+/// New session, labelled, at the dock's trailing end: the one tinted glass control on Home. While work runs
 /// on the Mac it glows in the accent, the app's heartbeat; the glow breathes a few times as work starts,
 /// then holds.
 struct NewSessionButton: View {
     var running = false
     let action: () -> Void
-    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 60
+    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 60
 
     var body: some View {
         Button(action: action) {
-            Hugeicon("cube", size: 27)
-                .foregroundStyle(Fill.onPrimary)
-                .frame(width: side, height: side)
-                .contentShape(Circle())
+            HStack(spacing: Spacing.four) {
+                Hugeicon("add", size: 19, relativeTo: .caption)
+                Text("New session")
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .foregroundStyle(Fill.onPrimary)
+            .padding(.horizontal, Spacing.twelve)
+            .frame(minWidth: 102, minHeight: height)
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.tint(Palette.accentFill).interactive(), in: Circle())
+        .glassEffect(.regular.tint(Palette.accentFill).interactive(), in: Capsule())
         .background {
             if running {
-                Circle()
+                Capsule()
                     .fill(Palette.accent)
                     .blur(radius: 12)
                     .opacity(0.6)

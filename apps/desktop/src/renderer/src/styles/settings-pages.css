@@ -3,7 +3,7 @@
    carry an `sp-` prefix so they cannot meet the app's own .card, .page, .seg, .btn and .chip. */
 
 .sp-lede { display: flex; align-items: center; gap: 6px; margin-top: 4px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
-.sp-info { color: var(--ink-3); display: inline-flex; }
+.sp-info { color: var(--ink-3); display: block; }
 
 .sp-glyph, .sp-info svg, .sp-tile32 svg, .sp-set .go { flex: none; display: block; }
 button.sp-set { border: 0; background: none; color: inherit; font: inherit; }
@@ -28,7 +28,7 @@ button.sp-set { border: 0; background: none; color: inherit; font: inherit; }
 button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .sp-card.group > button.sp-set:hover::before, .sp-card.group > button.sp-set:hover + .sp-set::before { opacity: 0; }
 
-.sp-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5); height: var(--h-md); padding: 0 var(--sp-3);
+.sp-btn { text-align: start; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5); height: var(--h-md); padding: 0 var(--sp-3);
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); border: 0; background: none; color: inherit; white-space: nowrap;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sp-btn.sm { height: var(--h-sm); padding: 0 var(--sp-2); }
@@ -83,6 +83,29 @@ button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: v
 .sp-stat .k { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); display: flex; align-items: center; gap: 4px; }
 .sp-stat .v { font: var(--t-weight-semibold) var(--t-title)/var(--t-title-line) var(--font-ui); letter-spacing: -0.01em; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .sp-stat .v small { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); margin-left: 2px; }
+
+/* Keys (04) and Passwords (22): keycaps, the empty row, and the drop button that is a real <select>. */
+.sp-kbd { display: inline-flex; align-items: center; justify-content: center; min-width: var(--h-xs); height: var(--h-xs); padding: 0 var(--sp-1-5);
+  font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); letter-spacing: 0.01em; text-align: start; color: var(--ink-2); background: var(--fill-2); border-radius: var(--r-xs); }
+.sp-kbds { display: inline-flex; gap: var(--sp-1); }
+button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; color: inherit; font: inherit; }
+.sp-empty { display: flex; align-items: center; gap: 12px; padding: 12px 10px; }
+.sp-empty .t { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
+.sp-empty .c { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.sp-set .cap.with-info { display: flex; align-items: center; gap: 6px; }
+.sp-btn.secondary.drop { position: relative; }
+.sp-btn.secondary.drop select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; }
+.sp-set .sp-seg { flex: none; }
+.sp-set .sp-btn { flex: none; }
+.sp-note { margin: 0 0 8px; padding: 10px 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); background: var(--fill-1); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sp-note.alert { color: var(--orange); }
+.sp-keys, .sp-passwords { gap: 0; }
+/* The page head leaves 18 px under the title; the design sets the lede 4 px under it. */
+.sp-passwords > .sp-lede[data-setting="signins-profile"]:first-child { margin-top: -14px; }
+.sp-passwords .sp-sec .sp-field.sm { width: 200px; }
+.sp-actions { flex: none; display: flex; align-items: center; gap: 8px; }
+.sp-set .state { flex: none; }
+.sp-set .state { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 
 /* Usage (25) */
 /* The app's own adaptations, not in the mockup: the panel stacks its cards by margin, as the mockup does, and
@@ -244,4 +267,16 @@ button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: v
 .sp-tile28 { width: 28px; height: 28px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sp-space-tile { position: relative; width: 28px; height: 28px; flex: none; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg,#2b2d33,#0e0f11);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+
+/* The settings sweep (S7): the pages still on `.settings-row` take the new pages' row height, hold their
+   captions to two lines and draw their fields the way the new pages do, so no page reads as a different app.
+   Scoped to the Settings pane, which is where `.settings-row` and the `.field` text box are one design. */
+.settings-page-pane .settings-row { min-height: 56px; padding-top: 8px; padding-bottom: 8px; }
+.settings-page-pane .settings-row-desc:not([role="alert"]), .settings-page-pane .settings-row-detail:not([role="alert"]) {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.settings-page-pane .field input:not(.switch):not(.checkbox):not(.search-field, [type="radio"], [type="checkbox"]) {
+  height: var(--h-lg); padding: 0 14px; border: 0; background: var(--fill-2);
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.settings-page-pane .settings-row > .settings-text { height: var(--h-md); padding: 0 10px; border: 0;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }

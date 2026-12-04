@@ -62,6 +62,8 @@ const EFFECT_LAYERS = [
 ];
 /** Not effects: a surface's own face or lift, painted on a layer under its content. */
 const SURFACE_LAYERS = [
+  ".ap-a .ap-card.b1",
+  ".ap-a .ap-card.b2",
   ":root[data-squircle] .composer::before",
   ":root[data-squircle] .install-card::before",
   ":root[data-squircle] .commit-card::before",

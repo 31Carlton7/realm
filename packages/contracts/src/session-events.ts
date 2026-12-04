@@ -426,7 +426,15 @@ const P = {
    * message steered into a running turn and a capture that failed have no "before", so they get no
    * event rather than a guess, and the transcript falls back to what the tool calls said.
    */
-  design_edit: z.object({ checkpointId: IdSchema, label: z.string() }),
+  design_edit: z.object({
+    checkpointId: IdSchema, label: z.string(),
+    /** The element the edit was scoped to: the name the transcript shows, and the selector that finds it. */
+    element: z.object({ name: z.string(), selector: z.string() }).optional(),
+    /** The source file the element came from, when the page told us. */
+    file: z.string().optional(),
+    /** One line per property the edit changed, drawn under the "Selected" line. */
+    changes: z.array(z.object({ prop: z.string(), from: z.string().optional(), to: z.string() })).optional(),
+  }),
   turn_changes: z.object({
     /** The `turn` checkpoint captured in front of the turn — the "before", and what Undo restores. */
     checkpointId: z.string(),

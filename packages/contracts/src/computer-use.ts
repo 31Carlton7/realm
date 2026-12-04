@@ -17,6 +17,13 @@ import { z } from "zod";
 export const COMPUTER_PROVIDER_NAME = "realm-computer";
 
 /**
+ * The request computer use raises when macOS has not granted Realm Accessibility: the agent waits on
+ * it while the person turns the grant on (Settings ▸ Computer use), then answers Try again or Not now.
+ */
+export const COMPUTER_ACCESSIBILITY_CARD = "computer_accessibility";
+export const COMPUTER_ACCESSIBILITY_TITLE = "Realm needs Accessibility to use other apps";
+
+/**
  * Apps no agent may drive, whatever mode it runs in and whatever grants the machine has given.
  *
  * The enforcing copy is `FORBIDDEN_BUNDLE_IDS` in `apps/desktop/native/AxHelper.swift`, because the

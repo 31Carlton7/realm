@@ -528,7 +528,7 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
               attribute on a node that never moves. */}
           <div className="sim-chassis" ref={chassis} data-frame={onArt ? "art" : drawn ? "drawn" : "none"}
             style={onArt
-              ? { width: `${onArt.frameWidth}px`, height: `${onArt.frameHeight}px`, ["--sim-lift-r" as string]: `${onArt.radius + onArt.pictureLeft}px` }
+              ? { width: `${onArt.frameWidth}px`, height: `${onArt.frameHeight}px` }
               : drawn
                 ? { ["--sim-bezel" as string]: `${laid.frame.bezel}px`, ["--sim-outer-r" as string]: `${laid.frame.outerRadius}px` }
                 : undefined}>
