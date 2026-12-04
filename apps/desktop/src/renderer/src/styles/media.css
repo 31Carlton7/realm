@@ -294,7 +294,8 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-target svg { flex: none; color: var(--ink-3); }
 .media-viewer-target b { font-weight: var(--t-weight-medium); color: var(--ink); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .media-viewer-target:is(:hover, [data-hover]) { background: var(--fill-2); box-shadow: var(--shadow-control); }
-.media-viewer-pick { position: absolute; left: 4px; bottom: 30px; width: 360px; z-index: var(--z-local-overlay); padding: 6px; background: var(--canvas);
+/* It opens up over the prompter, whose dock is a control layer (prompter.css), so it floats above that. */
+.media-viewer-pick { position: absolute; left: 4px; bottom: 30px; width: 360px; z-index: var(--z-local-floating); padding: 6px; background: var(--canvas);
   box-shadow: var(--shadow-float); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
 .media-viewer-pick-head { padding: 6px 10px 4px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
 .media-viewer-pick-row { display: flex; align-items: center; gap: 10px; width: 100%; height: var(--h-md); padding: 0 10px; border: none; background: none; text-align: left;
