@@ -1495,6 +1495,23 @@ describe("default permission mode for new sessions (Plan 12 W6)", () => {
     c.close();
   });
 
+  it("stops the drain's clock when the app closes before the drain does", async () => {
+    // MUTANT: leave the interval to the drain's own close, and its next tick reads a closed database.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const { c } = await boot();
+      expect((await c.call("daemon.drain", {})).result.draining).toBe(true);
+      c.close();
+      await app.close();
+      const counts = vi.spyOn(app.sessions, "statusCounts");
+      app = undefined as unknown as App;
+      vi.advanceTimersByTime(5_000);
+      expect(counts).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("starts no engine for a message that arrives while the app closes", async () => {
     // A teammate's agent_start hands its goal to the new task while the app is closing: the
     // teammate's engine is stopping, the task's message is still on its way. MUTANT: let that
