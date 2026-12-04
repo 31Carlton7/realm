@@ -103,11 +103,11 @@ export function KeybindingsPanel() {
               ones they are most likely to be part-way through fixing. */}
           {confirmingReset ? (
             <>
-              <button type="button" className="btn destructive" onClick={reset}>Discard my rules</button>
+              <button type="button" className="btn danger" onClick={reset}>Discard my rules</button>
               <button type="button" className="btn" onClick={() => setConfirmingReset(false)}>Cancel</button>
             </>
           ) : (
-            <button type="button" className="btn btn-quiet danger" onClick={() => setConfirmingReset(true)}>
+            <button type="button" className="btn-quiet danger" onClick={() => setConfirmingReset(true)}>
               Reset to defaults
             </button>
           )}

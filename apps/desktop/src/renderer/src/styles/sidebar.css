@@ -308,16 +308,7 @@ input.sb-space-name { flex: 1; }
 .app[data-sidebar-cut] .page-overlay-bar { transition: none; }
 .app[data-sidebar-cut] > .window-lead > .icon-btn { animation: none; }
 .rail-nav { display: flex; gap: 2px; }
-.rail-nav-btn { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
-  color: var(--ink-2); }
 :where(.app-rail, .sb-title, .panel-bar, .window-lead, .window-trail, .sb-header) svg [stroke-width], .sb-team-chevron [stroke-width] { stroke-width: 1.5; }
-.rail-nav-btn:hover:not(:disabled) { background: var(--fill-2); box-shadow: var(--shadow-control); }
-:is(.window-lead, .window-trail, .sb-header, .panel[data-window-top]:not([data-tabbed]) > .panel-bar) .icon-btn {
-  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
-}
-:is(.window-lead, .window-trail, .sb-header, .panel[data-window-top]:not([data-tabbed]) > .panel-bar) .icon-btn:hover {
-  box-shadow: var(--shadow-control);
-}
 .rail-group, .rail-foot { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 /* The foot sits at the bottom of the column however tall the window is. */
 .rail-foot { margin-top: auto; }
@@ -425,18 +416,21 @@ input.sb-space-name { flex: 1; }
 .space-body { -webkit-app-region: no-drag; }
 
 .pill { font-size: var(--t-micro); padding: 2px 8px; border-radius: var(--r-pill); corner-shape: round; background: var(--fill-1); color: var(--ink-2); } /* W3: StatusPill neutral */
-.icon-btn { display: grid; place-items: center; width: 28px; --btn-h: 28px; height: var(--btn-h); border-radius: var(--r-sm); corner-shape: var(--corner-sm); color: var(--ink-2); }
-.icon-btn:hover { background: var(--fill-2); color: var(--ink); }
+/* The approved `.btn.icon.sm.ghost` (redesigns/tokens.css), under the class most of the app's icon
+   buttons already carry: flat at rest, the fill and the control edge under the pointer. */
+.icon-btn { display: grid; place-items: center; width: var(--h-sm); --btn-h: var(--h-sm); height: var(--btn-h);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); color: var(--ink-2); }
+.icon-btn:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
 /* A toggle whose glyph does NOT change has to say so with its fill, and these had no on-state at all:
    the rich-text toolbar's Bold and the terminal drawer's ⌘J looked identical pressed and unpressed.
-   One rung past hover, so "on" always reads as more than "under the pointer" — which is also why it
-   sits after the hover rule and wins over it. It moves on the hover transition the button already
-   carries (§6), so turning a toggle on settles rather than snaps.
+   The approved ghost's `.on`: the hover's fill and edge with the label in full ink, so "on" reads as
+   more than "under the pointer". It sits after the hover rule and wins over it, and moves on the
+   hover transition the button already carries (§6), so turning a toggle on settles rather than snaps.
    Both spellings, one fill. `aria-pressed` is for a toggle whose NAME holds still (Bold is Bold
    either way); `data-on` is for one whose name flips to its next action, which may not also claim a
    pressed state — "Unfocus Two, pressed" argues with itself. That is a difference in the accessible
    name, not in what the control looks like, so it may not be a second appearance. */
-.icon-btn[aria-pressed="true"], .icon-btn[data-on] { background: var(--fill-3); color: var(--ink); }
+.icon-btn[aria-pressed="true"], .icon-btn[data-on] { background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control); }
 /* The picker is the one pressed state that is a MODE rather than a formatting toggle, so it takes
    accent where the others take a neutral fill — the same reading the browser's `driving` dot has,
    "Realm is acting here, watch". It also has to carry more weight than the rest: on Realm's side of

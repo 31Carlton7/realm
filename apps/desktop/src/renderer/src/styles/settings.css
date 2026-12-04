@@ -38,27 +38,22 @@
 .cp-report { margin: 0; font-size: var(--t-meta); color: var(--ink-2); }
 .cp-stale, .cp-blocked { margin: 0; font-size: var(--t-meta); color: var(--orange); }
 .sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-/* §3: destructive confirms are the ONE place a red-filled button is allowed. */
-.btn.destructive { --fill: var(--danger-fill); color: var(--on-danger); box-shadow: var(--shadow-control-fill); }
-.btn.destructive:hover:not(:disabled) { --fill: var(--danger-fill-hover); }
-.btn.destructive:is([data-pressed], :active:focus-visible):not(:disabled) { --fill: var(--danger-fill-press); }
 .btn:disabled { opacity: .45; }
-/* A disabled primary must not wear the accent — 45% opacity on a filled blue button still reads as
+/* A disabled primary or danger button must not wear its fill — 45% opacity on a filled blue button still reads as
    THE action (caught in the W4 visual pass: "Commit, push & PR" looked live over "Nothing staged"). */
 /* …but it must still be a BUTTON. Its fill is the raised rung, and a sheet IS the raised rung, so in
    the place a primary is most often disabled — a sheet's Create, waiting for a name — it lost its
    fill, its ring and most of its label, and read as a stray word beside Cancel. A disabled default
-   button on a Mac keeps its bezel and greys its title; here that is the plain button's ring. The faint
+   button on a Mac keeps its bezel and greys its title; here that is the plain button's fill and edge. The faint
    label IS the dimming, so the opacity every other disabled button takes is put back to 1: both at
    once drew "Create" at about 1.5:1 on its sheet, a word that was barely there. */
-.btn.primary:disabled { --fill: var(--fill-1); color: var(--ink-3); opacity: 1; box-shadow: var(--shadow-button-edge); }
-:root[data-squircle] .btn.primary:disabled:not([aria-busy="true"]) { box-shadow: none; --sq-ring: var(--line); --sq-ring-w: var(--hairline-w); }
+.btn:is(.primary, .danger):disabled { --fill: var(--fill-2); color: var(--ink-3); opacity: 1; box-shadow: var(--shadow-control); }
 /* Disabled-because-WORKING is not disabled-because-nothing-to-do. The rule above is for the latter,
    and applied to a busy control it erased the button the user had just pressed — "Generating…" came
    back as unfilled grey text at 45%, which reads as a dead surface, not as work in flight. A busy
    button keeps its fill, one step down in emphasis. */
 .btn:disabled[aria-busy="true"] { opacity: .7; }
-.btn.primary:disabled[aria-busy="true"] { --fill: var(--accent-fill); color: var(--on-accent); }
+.btn.primary:disabled[aria-busy="true"] { --fill: var(--accent-fill); color: var(--on-accent); box-shadow: var(--shadow-control-fill); }
 
 /* ── Space settings: the space's checkouts (W1/W2 made visible in W3) ───── */
 .env-empty { margin: 0; font-size: var(--t-small); color: var(--ink-2); }

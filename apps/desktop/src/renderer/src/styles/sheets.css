@@ -56,34 +56,35 @@
 .profile-add-row { display: flex; gap: 6px; } .profile-add-row input { flex: 1; min-width: 0; }
 .profile-add-link { align-self: flex-start; font-size: var(--t-meta); color: var(--ink-2); padding: 1px 0; }
 .profile-add-link:hover { color: var(--ink); }
-/* Plan 9 W3 — BUI Button's tiers. Secondary = surface with an EDGE and no lift.
-   The ring is the button's outline and stays; the 1px drop under it went. A drop says "this is
-   floating above the sheet", which a secondary button is not doing — at this size it landed as a
-   smudge along the bottom edge rather than as depth, and it fought the ring for the job of saying
-   where the button ends. One of the two had to go and the edge is the one that carries the shape.
-   (`--shadow-btn` keeps BOTH layers for the selected segment and the pressed documents-mode: those
-   really are raised above their neighbours, and there the drop is doing the work.)
-   Primary = the accent treatment: inset top highlight, accent-ink hover ladder. Press stays §6's
-   app-wide .97 (BUI's own is .96 — one press scale everywhere beats a per-atom fork). */
-/* A button is a ROW, not a block of text: the icon-plus-label buttons ("+ New session", "Generate")
-   were laying their glyph out as inline content in a `display: block` flex item — baseline-aligned
-   instead of centered, spaced only by the JSX whitespace node, and free to shrink under its own
-   label and wrap out of the fixed 30px box. inline-flex + nowrap + no shrink is the whole fix. */
-.btn { --btn-h: 30px; height: var(--btn-h); padding: 0 12px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); border: none;
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+/* Buttons: four variants, three sizes, one shape, ported from the approved redesigns/tokens.css.
+   A plain `.btn` is the secondary button, the one nearly every action is; `.secondary` names it.
+   Filled buttons carry the control edge (`--shadow-control`), primary and danger the highlight
+   alone (`--shadow-control-fill`). Every fill is `--fill`, so a state changes one property.
+   A button is a ROW, not a block of text: inline-flex + nowrap + no shrink keeps an icon-plus-label
+   button's glyph centred and its label from wrapping out of the box. */
+.btn { --btn-h: var(--h-md); height: var(--btn-h); padding: 0 var(--sp-3); border: 0;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5);
   flex-shrink: 0; white-space: nowrap;
-  --fill: var(--fill-1); background: var(--fill); box-shadow: var(--shadow-button-edge); }
+  font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+  --fill: var(--fill-2); background: var(--fill); color: var(--ink); box-shadow: var(--shadow-control); }
 .btn > svg { flex: none; }
-/* `--hover`, not `--inset`. The two move in OPPOSITE directions on a dark face: `--inset` is a rung
-   of the surface ladder and sits BELOW `--surface` (0.243 against 0.260), so a hovered button dropped
-   into a well while every row, menu and chip beside it lifted. `--hover` is the interaction rung and
-   is authored per mode to move the right way on both faces — lighter on dark, darker on light. The
-   danger variant already reached for it; now all three do. */
-.btn:hover:not(:disabled) { --fill: var(--fill-2); }
+.btn.sm { --btn-h: var(--h-sm); padding: 0 var(--sp-2); }
+.btn.lg { --btn-h: var(--h-lg); padding: 0 var(--sp-4); border-radius: var(--sq-md); }
+.btn.icon { padding: 0; width: var(--btn-h); }
 .btn.primary { --fill: var(--accent-fill); color: var(--on-accent); box-shadow: var(--shadow-control-fill); }
 .btn.primary:hover:not(:disabled) { --fill: var(--accent-fill-hover); }
-.btn.danger { --fill: transparent; color: var(--red); box-shadow: none; }
-.btn.danger:hover:not(:disabled) { --fill: var(--fill-2); }
+.btn.danger { --fill: var(--danger-fill); color: var(--on-danger); box-shadow: var(--shadow-control-fill); }
+.btn.danger:hover:not(:disabled) { --fill: var(--danger-fill-hover); }
+.btn.danger:is([data-pressed], :active:focus-visible):not(:disabled) { --fill: var(--danger-fill-press); }
+/* A ghost is bare at rest, like an unselected tab, and takes the raised edge once it has a fill. */
+.btn.ghost { --fill: transparent; color: var(--ink-2); box-shadow: none; }
+.btn.ghost:hover:not(:disabled) { --fill: var(--fill-2); box-shadow: var(--shadow-control); }
+.btn.ghost:is(.on, [aria-pressed="true"]) { --fill: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control); }
+/* Resting icon buttons stay flat, whatever their variant: only a hovered, pressed or chosen one is
+   raised, so a toolbar never reads as a row of little boxes. */
+.btn.icon:not(.primary, .danger, .ghost) { box-shadow: none; }
+.btn.icon:not(.primary, .danger, .ghost):is(:hover, .on, [aria-pressed="true"], [data-pressed]):not(:disabled) { box-shadow: var(--shadow-control); }
 .icon-grid { display: flex; flex-wrap: wrap; gap: 6px; }
 .icon-choice { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line); background: var(--canvas); color: var(--ink-2); }
 .icon-choice:hover { color: var(--ink); } .icon-choice[data-selected] { border-color: var(--accent); color: var(--accent); }
@@ -188,5 +189,3 @@
 .confirm-body { color: var(--ink-2); }
 .confirm-body b { font-weight: var(--t-weight-medium); color: var(--ink); }
 .confirm-warn { margin: 0; font-size: var(--t-meta); color: var(--orange); }
-.btn.ghost { --fill: transparent; color: var(--ink-2); box-shadow: none; }
-.btn.ghost:hover:not(:disabled) { --fill: var(--fill-2); color: var(--ink); }
