@@ -3718,8 +3718,8 @@ describe("light mode", () => {
     // Appearance's mode cards draw a light window and a dark one in fixed colours, whatever mode the page is
     // in: they are pictures of the modes. The knob, the radio's dot and the app-icon tile are white by design.
     [".sp-appearance", "the mode cards' fixed shadows"], [".sp-mode .w.d .pr", "a picture of the dark window"],
-    [".sp-mode .w.d .wn", "a picture of the dark window"], [".sp-mode .w.l .pn", "a picture of the light window"],
-    [".sp-mode .w.l .pr", "a picture of the light window"], [".sp-mode .w.l .wn", "a picture of the light window"],
+    [".sp-mode .w.d .sp-win", "a picture of the dark window"], [".sp-mode .w.l .pn", "a picture of the light window"],
+    [".sp-mode .w.l .pr", "a picture of the light window"], [".sp-mode .w.l .sp-win", "a picture of the light window"],
     [".sp-radio::after", "the dot is white on the accent"], [".sp-space-tile", "white glyph on the tile"],
     [".sp-appearance .sp-set .slider-row input[type=\"range\"]::-webkit-slider-thumb", "a white knob"],
     [".sp-appearance .sp-set .switch::after", "a white knob"],

@@ -266,7 +266,7 @@ describe("provenance", () => {
   /** The palettes drawn here rather than ported from somewhere. Everything else in THEMES arrived
    *  from a project that has a name and a licence, and owes it a line. Adding to this list is how a
    *  palette says it has no upstream — which is a claim someone has to make on purpose. */
-  const OWN: ThemeName[] = ["realm", "phosphor"];
+  const OWN: ThemeName[] = ["realm", "quiet", "phosphor"];
 
   it("every vendored palette credits its upstream and its licence", () => {
     for (const theme of THEMES) {
