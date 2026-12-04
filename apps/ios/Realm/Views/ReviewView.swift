@@ -224,7 +224,7 @@ struct ReviewsView: View {
         .softEdges(ground: Ground.transcript)
         .overlay {
             if let reviews, reviews.isEmpty {
-                EmptyState("Nothing to review", systemImage: "tray", description: ReviewWords.empty)
+                EmptyState("Nothing to review", icon: "review", description: ReviewWords.empty)
             } else if reviews == nil {
                 Unreached(what: "Review", working: model.isConnected && !model.work.unsupported)
             }
@@ -326,7 +326,7 @@ struct ReviewView: View {
         .overlay {
             if detail == nil {
                 if let problem {
-                    EmptyState("The review did not load", systemImage: "exclamationmark.triangle", description: problem)
+                    EmptyState("The review did not load", icon: "alert", description: problem)
                 } else {
                     Unreached(what: "This review", working: model.isConnected)
                 }
@@ -506,7 +506,7 @@ private struct ReviewPictures: View {
                 .scrollClipDisabled()
             }
             ForEach(files.filter { !$0.isImage }) { file in
-                Label(file.name, systemImage: FileKind.symbol(file.name))
+                Label(file.name, hugeicon: FileKind.symbol(file.name))
                     .font(.footnote)
                     .foregroundStyle(Palette.ink2)
             }
@@ -655,7 +655,7 @@ private struct DecisionNoteSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button("Cancel", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
@@ -693,7 +693,7 @@ struct Unreached: View {
         if working {
             ProgressView()
         } else {
-            EmptyState("\(what) is on your Mac", systemImage: "laptopcomputer", description: model.work.unsupported ? "Update Realm on your Mac to see it here." : "This iPhone shows it while your Mac is connected.")
+            EmptyState("\(what) is on your Mac", icon: "laptop", description: model.work.unsupported ? "Update Realm on your Mac to see it here." : "This iPhone shows it while your Mac is connected.")
         }
     }
 }

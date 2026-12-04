@@ -692,6 +692,17 @@ contextBridge.exposeInMainWorld("realm", {
     /** `start` is a new query; `next`/`previous` step through the matches it found. */
     find: (id: string, query: string, step: "start" | "next" | "previous"): Promise<void> => ipcRenderer.invoke("browser:find", id, query, step),
     stopFind: (id: string): Promise<void> => ipcRenderer.invoke("browser:stop-find", id),
+    /** Open, close or toggle the pane's docked DevTools, or (`state`) only ask; resolves whether they are open. */
+    devtools: (id: string, action: "open" | "close" | "toggle" | "state"): Promise<boolean> => ipcRenderer.invoke("browser:devtools", id, action),
+    /** Where the pane lays DevTools beside the page, per frame like `setBounds`. */
+    setDevToolsBounds: (id: string, rect: { x: number; y: number; width: number; height: number }, dpr: number, visible: boolean): void =>
+      ipcRenderer.send("browser:devtools-bounds", id, rect, dpr, visible),
+    /** DevTools opened or closed for a pane's page — from its bar, ⌥⌘I in the page, Inspect Element, or the page going. */
+    onDevTools: (cb: (m: { browserId: string; open: boolean }) => void): (() => void) => {
+      const handler = (_e: IpcRendererEvent, m: { browserId: string; open: boolean }) => cb(m);
+      ipcRenderer.on("realm:browser-devtools", handler);
+      return () => ipcRenderer.removeListener("realm:browser-devtools", handler);
+    },
     onFound: (cb: (m: BrowserFindResult) => void): (() => void) => {
       const handler = (_e: IpcRendererEvent, m: BrowserFindResult) => cb(m);
       ipcRenderer.on("realm:browser-found", handler);

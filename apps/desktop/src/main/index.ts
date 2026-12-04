@@ -709,7 +709,9 @@ if (process.env.REALM_DEVTOOLS_PORT) app.commandLine.appendSwitch("remote-debugg
 // after which BOTH synthetic input paths (CDP Input.dispatchMouseEvent and wc.sendInputEvent) are
 // silently dropped until a fresh frame exists (a reload or a real resize revives it; nothing cheaper
 // does). With this switch, occluded windows keep compositing and agent input works no matter what is
-// stacked over Realm. Cost: some battery while occluded — a workstation-app tradeoff made knowingly.
+// stacked over Realm. Cost: some battery while occluded — a workstation-app tradeoff made knowingly,
+// and kept small: what streams or plays on its own (the simulator's picture, the moving backgrounds)
+// asks backdrop-state.ts whether the window can be seen and stops while it cannot.
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 
 // A ceiling on every session's HTTP cache, each browser profile's partition included: Chromium's
@@ -1271,7 +1273,7 @@ ipcMain.on("links:claim-tab", (e, page: string, browserId: string) => { senderPa
 ipcMain.handle("browser:destroy", (_e, id: string) => { for (const { pane } of windowPanes.values()) pane.host.destroy(String(id)); });
 // The pane went away without the browser being closed — a space or pane-group switch. The view
 // keeps running, hidden, until the pane comes back or the off-screen budget evicts it.
-ipcMain.handle("browser:retain", (e, id: string) => { senderPane(e.sender)?.host.retain(String(id)); });
+ipcMain.handle("browser:retain", (e, id: string) => { const pane = senderPane(e.sender); pane?.host.retain(String(id)); pane?.devtools.hide(String(id)); });
 ipcMain.handle("browser:navigate", (e, id: string, input: string): string | null => paneFor(String(id), e.sender)?.host.navigate(String(id), input) ?? null);
 ipcMain.handle("browser:nav", (e, id: string, action: "back" | "forward" | "reload" | "stop") => { paneFor(String(id), e.sender)?.host.navAction(String(id), action); });
 /** The suggestion list's "Search the web" row (Plan 26 W7c): the typed text as a search, even when it
@@ -1365,6 +1367,16 @@ ipcMain.handle("browser:find", (e, id: string, query: unknown, step: unknown) =>
   paneFor(String(id), e.sender)?.host.find(String(id), typeof query === "string" ? query : "", step === "next" || step === "previous" ? step : "start");
 });
 ipcMain.handle("browser:stop-find", (e, id: string) => { paneFor(String(id), e.sender)?.host.stopFind(String(id)); });
+/** The pane's DevTools: open, close or toggle them, or (`state`) only ask. Answers whether they are open. */
+ipcMain.handle("browser:devtools", (e, id: string, action: unknown): boolean => {
+  const devtools = paneFor(String(id), e.sender)?.devtools;
+  if (!devtools) return false;
+  if (action === "open") devtools.open(String(id));
+  else if (action === "close") devtools.close(String(id));
+  else if (action === "toggle") devtools.toggle(String(id));
+  return devtools.isOpen(String(id));
+});
+ipcMain.on("browser:devtools-bounds", (e, id: string, rect: ViewRect, dpr: number, visible: boolean) => { senderPane(e.sender)?.devtools.setBounds(String(id), rect, dpr, visible === true); });
 ipcMain.handle("browser:zoom", (e, id: string, step: unknown): number =>
   paneFor(String(id), e.sender)?.host.zoom(String(id), step === "in" || step === "out" || step === "reset" ? step : null) ?? 1);
 ipcMain.handle("browser:print", (e, id: string) => { paneFor(String(id), e.sender)?.host.print(String(id)); });

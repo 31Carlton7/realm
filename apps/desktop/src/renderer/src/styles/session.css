@@ -8,7 +8,7 @@
    transcript. The pane isolates so the canvas can sit under its in-flow content without dropping
    under the pane's own ground. The prompter over it stays the opaque card it is. */
 .session-pane:is([data-composer="hero"], :has(> .hero-backdrop)) { isolation: isolate; }
-.hero-backdrop { position: absolute; inset: 0; z-index: var(--z-local-background); width: 100%; height: 100%; pointer-events: none; }
+.hero-backdrop { position: absolute; inset: 0; z-index: var(--z-effect); width: 100%; height: 100%; pointer-events: none; }
 /* While the pane is resized the empty session's picture keeps its last frame until the size settles,
    centred and cover-cropped, so it crops and
    grows rather than squeezing. The chat's is softened enough to simply stretch. */
@@ -27,7 +27,7 @@
 .hero-wallpaper-gradient {
   position: absolute;
   inset: 0;
-  z-index: var(--z-local-background);
+  z-index: var(--z-effect);
   pointer-events: none;
   background: linear-gradient(to bottom, transparent 38%, color-mix(in srgb, var(--canvas) 38%, transparent) 78%, var(--canvas) 100%);
   transition: opacity var(--dur-wallpaper) var(--spring-smooth);

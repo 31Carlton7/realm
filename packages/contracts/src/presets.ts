@@ -111,6 +111,8 @@ export const AGENT_MODELS = {
   // with `provider:model` ids, and says model-discovery probes deliberately leave no empty session
   // rows behind — which is Realm's throwaway probe session described from the other side.
   "acp:hermes": [],
+  // Probe-filled like Gemini's: agy 1.5.23 answers `session/new` with a `model` config option.
+  "acp:antigravity": [],
   fake: [{ id: "fake", label: "Fake" }],
 } as const satisfies Record<import("./entities").AgentKind, readonly AgentModel[]>;
 /** Every reasoning level a harness names, lowest first: where one level sits against another (a
@@ -127,7 +129,7 @@ export const CLAUDE_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as
  * prepend it when it is missing here rather than hiding the agent the session actually runs.
  */
 export const SELECTABLE_AGENT_KINDS = [
-  "claude", "codex", "acp:cursor", "acp:gemini",
+  "claude", "codex", "acp:cursor", "acp:antigravity", "acp:gemini",
   "acp:opencode", "acp:copilot", "acp:goose", "acp:qwen", "acp:grok", "acp:fx", "acp:deepseek",
   "acp:openhands", "acp:hermes",
 ] as const satisfies ReadonlyArray<import("./entities").AgentKind>;
@@ -150,6 +152,7 @@ export const DEFAULT_MODEL_LABEL = {
   // "Default" for the ordinary reason: the model is whichever provider the user authenticated with
   // `hermes model`, which is a local config value and not a constant Realm could name.
   "acp:hermes": "Default",
+  "acp:antigravity": "Gemini 4 Hydrogen",
   fake: "Fake",
 } as const satisfies Record<import("./entities").AgentKind, string>;
 /**
@@ -180,6 +183,7 @@ export const AGENT_SUPPORTS_PERMISSION_MODES = {
   // "clients may answer automatically"), so there is no mode to set even in principle.
   "acp:deepseek": false,
   "acp:openhands": false, "acp:hermes": false,
+  "acp:antigravity": false,
   fake: true,
 } as const satisfies Record<import("./entities").AgentKind, boolean>;
 
@@ -250,6 +254,7 @@ export const AGENT_CONVERSATION_REWIND = {
   // machinery than any other kind here, and still not a rewind: ACP has no verb for truncating a
   // conversation, so the answer is the same false.
   "acp:hermes": false,
+  "acp:antigravity": false,
   fake: false,
 } as const satisfies Record<import("./entities").AgentKind, boolean>;
 
@@ -297,6 +302,7 @@ export const AGENT_SESSION_RESUME = {
   /** Measured absent: dsh-acp's own "Known Limitations" heading says it supports no session load,
    *  resume, list, delete or fork at all — the same source `AGENT_CONVERSATION_REWIND` cites. */
   "acp:deepseek": { mode: "none", minVersion: null, note: "no session verbs at all" },
+  "acp:antigravity": { mode: "advertised", minVersion: null, note: "session/load when initialize says loadSession" },
   /** The scripted fake holds no conversation to continue. */
   fake: { mode: "none", minVersion: null, note: "scripted; nothing to continue" },
 } as const satisfies Record<import("./entities").AgentKind, { mode: "native" | "advertised" | "none"; minVersion: string | null; note: string }>;
@@ -462,7 +468,7 @@ export const AGENT_MIDTURN_DELIVERY = {
   "acp:cursor": "interrupt", "acp:gemini": "interrupt", "acp:opencode": "interrupt",
   "acp:copilot": "interrupt", "acp:goose": "interrupt", "acp:qwen": "interrupt",
   "acp:grok": "interrupt", "acp:fx": "interrupt", "acp:deepseek": "interrupt",
-  "acp:openhands": "interrupt", "acp:hermes": "interrupt",
+  "acp:openhands": "interrupt", "acp:hermes": "interrupt", "acp:antigravity": "interrupt",
   // The scripted adapter models the interrupt kinds (its `interrupt` breaks the step loop while the
   // turn still emits its trailing usage + idle), which is what the behaviour suite needs.
   fake: "interrupt",
@@ -488,6 +494,7 @@ export const AGENT_SUPPORTS_PLAN_MODE = {
   // third permission tier over ACP ("Allow for session"), neither of which is a MODE id — so what
   // it advertises in `modes`/`configOptions` is what decides this, per session, at handshake.
   "acp:hermes": false,
+  "acp:antigravity": false,
   fake: true,
 } as const satisfies Record<import("./entities").AgentKind, boolean>;
 
@@ -518,6 +525,7 @@ export const AGENT_SUPPORTS_ASK_MODE = {
   // with — the one ACP kind where `false` is the final answer rather than a floor.
   "acp:deepseek": false,
   "acp:openhands": false, "acp:hermes": false,
+  "acp:antigravity": false,
   fake: true,
 } as const satisfies Record<import("./entities").AgentKind, boolean>;
 
@@ -775,6 +783,8 @@ export const AGENT_META = {
   // The one agent NOT named by a vendored brand mark: Nous Research publishes no vector for Hermes
   // (its favicon is the Unicode ⚕ as text), so this points at Realm's own caduceus — see Icon.tsx.
   "acp:hermes": { label: "Hermes", icon: "caduceus" },
+  // Gemini's mark: the models it runs are Gemini's, and the mark names the provider (see above).
+  "acp:antigravity": { label: "Antigravity", icon: "gemini" },
   fake: { label: "Fake agent", icon: "bot" },
 } as const satisfies Record<import("./entities").AgentKind, { label: string; icon: string }>;
 
@@ -875,6 +885,11 @@ export const AGENT_NOTES = {
     // floor every kind here shares.
     limits: "Install its ACP add-on first, or there is no `hermes acp` for Realm to run. Realm cannot inject skills or set permission modes over ACP.",
   },
+  "acp:antigravity": {
+    good: "Google's agent for Gemini models on a personal Google AI plan, signed in with your Google account.",
+    billing: "Bills through your Google AI plan — the `agy` CLI's own sign-in.",
+    limits: "Google Workspace (school or work) accounts are not eligible. Realm cannot inject skills, MCP tools or set permission modes here.",
+  },
   fake: {
     good: "The scripted offline adapter used to develop Realm itself.",
     billing: "Free — it never calls a model.",
@@ -936,6 +951,9 @@ export const AGENT_CLI_COMMANDS = {
   // `hermes model` — the command its ACP page names for configuring provider credentials — rather
   // than `hermes auth`, which manages credential POOLS for an account that already has one.
   "acp:hermes": { install: "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash", login: "hermes model" },
+  // `login` is the bare binary, as for `acp:qwen`: agy 1.5.23 has no login subcommand, and running it
+  // signed out opens Google's sign-in page in the browser.
+  "acp:antigravity": { install: "curl -fsSL https://antigravity.google/cli/install.sh | bash", login: "agy" },
   fake: { install: null, login: null },
 } as const satisfies Record<import("./entities").AgentKind, { install: string | null; login: string | null }>;
 
@@ -969,6 +987,9 @@ export const AGENT_LOGIN_HINTS = {
   // at all) and then a provider. `hermes setup` is the wizard that covers credentials and model in
   // one pass, which is why it leads over `hermes model`.
   "acp:hermes": "Run `cd ~/.hermes/hermes-agent && uv pip install -e '.[acp]'` to add its ACP mode, then `hermes setup` (or `hermes model`) to pick a provider and sign in.",
+  // Measured 2026-12-03 on agy 1.5.23: signed out, `session/new` fails -32000 "Authentication
+  // required"; signed in with a Workspace account, every prompt fails "Eligibility check failed".
+  "acp:antigravity": "Run `agy` once and sign in with a personal Google account — school and work (Workspace) accounts can't use Antigravity.",
   fake: "Scripted offline agent used for development.",
 } as const satisfies Record<import("./entities").AgentKind, string>;
 

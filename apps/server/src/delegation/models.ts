@@ -57,7 +57,7 @@ const HARNESS_WORDS = {
   claude: ["claude"], codex: ["codex"], "acp:gemini": ["gemini"], "acp:cursor": ["cursor"],
   "acp:opencode": ["opencode"], "acp:copilot": ["copilot"], "acp:goose": ["goose"], "acp:qwen": ["qwen"],
   "acp:grok": ["grok"], "acp:fx": ["fx"], "acp:deepseek": ["deepseek"], "acp:openhands": ["openhands"],
-  "acp:hermes": ["hermes"], fake: ["fake"],
+  "acp:hermes": ["hermes"], "acp:antigravity": ["antigravity", "agy"], fake: ["fake"],
 } as const satisfies Record<AgentKind, readonly string[]>;
 
 /** Filler a request wraps a name in — "use the GPT-6 Luna model", "Fable via Cursor". Never a word a

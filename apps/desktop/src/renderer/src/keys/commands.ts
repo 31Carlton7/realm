@@ -2,6 +2,7 @@ import { itemIdOfLeaf, type Item } from "@realm/contracts";
 import type { KeyContext } from "@realm/contracts";
 import type { StoreApi } from "zustand";
 import { startAppPick } from "../app-pick/start";
+import { finderFor } from "../find/finders";
 import type { AppState } from "../state/store";
 
 /**
@@ -51,6 +52,9 @@ export function keyContext(s: AppState, target: EventTarget | null): KeyContext 
     paneFocus: item !== null,
     sessionFocus: sessionId !== null,
     sessionRunning: sessionId !== null && statusOf(s, sessionId) === "running",
+    // A page over the panes is not the pane being read; the Library and a space's sessions page take
+    // ⌘F for their own search fields.
+    noFindBar: focusedFinder(s) === undefined,
   };
 }
 
@@ -155,6 +159,14 @@ export function appCommands(store: StoreApi<AppState>): Readonly<Record<string, 
     "settings.open": () => get().openDestinationPage("settings-page"),
     "app.whatsNew": () => get().openSheet({ kind: "whats-new" }),
     "window.new": () => { const s = get(); s.run(() => s.newWindow()); },
+
+    "find.open": () => focusedFinder(get())?.open(),
+    "find.next": () => focusedFinder(get())?.step("next"),
+    "find.previous": () => focusedFinder(get())?.step("previous"),
+    "find.useSelection": () => {
+      const text = window.getSelection()?.toString().trim() ?? "";
+      if (text) focusedFinder(get())?.open({ query: text, scope: "session" });
+    },
   };
 }
 
@@ -164,6 +176,11 @@ function focusedItem(s: AppState): Item | null {
   const id = itemIdOfLeaf(s.layout, s.focusedLeafId);
   if (id && s.peek?.item.id === id) return s.peek.item;
   return id ? s.items.find((i) => i.id === id) ?? null : null;
+}
+
+/** The focused pane's find bar, unless a page covers the panes. */
+function focusedFinder(s: AppState) {
+  return s.pageOverlay === null ? finderFor(focusedItem(s)?.id) : undefined;
 }
 
 /** The live status if one has arrived, else the row's. Same precedence the palette and the pane use;

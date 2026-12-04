@@ -84,6 +84,7 @@ const PROGRAMS: readonly ProgramDef[] = [
   agent("claude", "claude", ["claude", "claude-code", "@anthropic-ai/claude-code"]),
   agent("codex", "codex", ["codex", "@openai/codex"]),
   agent("gemini", "acp:gemini", ["gemini", "@google/gemini-cli"]),
+  agent("antigravity", "acp:antigravity", ["agy"]),
   agent("cursor-agent", "acp:cursor", ["cursor-agent"]),
   agent("opencode", "acp:opencode", ["opencode", "opencode-ai"]),
   agent("copilot", "acp:copilot", ["copilot", "@github/copilot"]),

@@ -95,6 +95,7 @@ export const AGENT_FAST_MODE = {
   claude: true, codex: true,
   "acp:cursor": false, "acp:gemini": false, "acp:opencode": false, "acp:copilot": false, "acp:goose": false,
   "acp:qwen": false, "acp:grok": false, "acp:fx": false, "acp:deepseek": false, "acp:openhands": false, "acp:hermes": false,
+  "acp:antigravity": false,
   fake: false,
 } as const satisfies Record<AgentKind, boolean>;
 
@@ -111,6 +112,7 @@ export const AGENT_TAKES_EFFORT = {
   claude: true, codex: true,
   "acp:cursor": true, "acp:gemini": true, "acp:opencode": true, "acp:copilot": true, "acp:goose": true,
   "acp:qwen": true, "acp:grok": true, "acp:fx": true, "acp:deepseek": true, "acp:openhands": true, "acp:hermes": true,
+  "acp:antigravity": true,
   fake: false,
 } as const satisfies Record<AgentKind, boolean>;
 

@@ -54,7 +54,7 @@ import {
   // A view an MCP server drew (AppView.tsx), as a tab and under its tool call.
   WebDesign01Icon,
   // The media viewer's zoom out, beside `add` for zoom in (components/viewer/ViewerStage.tsx).
-  MinusSignIcon,
+  MinusSignIcon, PlusSignIcon, QuoteDownIcon,
   // Teams: the team, its records, a message draft, a run's clock, a report, the social accounts a
   // record names (TeamPages.tsx, ReviewPane.tsx).
   UserAccountIcon, Mail01Icon, Timer01Icon, AlarmClockIcon, Note01Icon, Analytics01Icon,
@@ -81,6 +81,8 @@ import {
   ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserAdd01Icon, UserGroupIcon, UserIcon, FolderAddIcon, CloudUploadIcon, Calendar03Icon,
   // Settings ▸ Memory's note and closed folder, the 4.x drawings the mockup uses.
   Note02Icon, Folder02Icon,
+  // Settings ▸ Passwords' empty passkeys row.
+  FingerPrintIcon,
 } from "@hugeicons/core-free-icons-v4";
 import { GoBackward10SecIcon, GoForward10SecIcon } from "@hugeicons/core-free-icons-v4";
 import { PencilEdit01Icon } from "@hugeicons/core-free-icons-v4";
@@ -258,7 +260,9 @@ export const icons = {
   undo: Undo02Icon, redo: Redo02Icon,
   /* A picture's zoom out, the plain bar beside the plain plus — the pair every image viewer's −/+
      is, which a magnifier holding either sign only restates at a size where the sign is a speck. */
-  minus: MinusSignIcon,
+  minus: MinusSignIcon, plus: PlusSignIcon,
+  /* The formatting bar's quote: the mockup draws the closing pair, unlike the transcript's `quote`. */
+  quoteDown: QuoteDownIcon,
   /* A pull request's other states beside `pullRequest` (open): merged, closed unmerged, and a draft —
      the marks GitHub draws for each, so the state reads by shape before its word. */
   merged: GitMergeIcon, prClosed: GitPullRequestClosedIcon, prDraft: GitPullRequestDraftIcon,
@@ -282,7 +286,7 @@ export const icons = {
   browserWindow: BrowserIcon, chat: BubbleChatIcon, fork: GitForkIcon, sourceCode: SourceCodeIcon,
   listView: ListViewIcon,
   settingsUsage: DashboardSpeed01Icon, settingsRam: RamMemoryIcon, settingsStorage: Database01Icon,
-  settingsImport: Download01Icon, settingsArchived: ArchiveIcon,
+  settingsImport: Download01Icon, fingerprint: FingerPrintIcon, settingsArchived: ArchiveIcon,
   arrowUpDown: ArrowUpDownIcon, chatGpt: ChatGptIcon, claudeStroke: ClaudeIcon, toolLayers: Layers01Icon, delegationSecurity: ShieldCheckIcon, alertCircle: AlertCircleIcon, transcriptFileCode: FileCodeIcon,
 } as const;
 /** Hugeicons names plus the vendored provider marks — one namespace, so callers (and `AGENT_META`)

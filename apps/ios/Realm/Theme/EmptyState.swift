@@ -5,21 +5,20 @@ import SwiftUI
 /// `ContentUnavailableView`: its line is the system grey, 3.3:1 on the light grouped ground.
 struct EmptyState<Actions: View>: View {
     let title: String
-    let systemImage: String
+    let icon: String
     let description: String?
     let actions: Actions
 
-    init(_ title: String, systemImage: String, description: String? = nil, @ViewBuilder actions: () -> Actions) {
+    init(_ title: String, icon: String, description: String? = nil, @ViewBuilder actions: () -> Actions) {
         self.title = title
-        self.systemImage = systemImage
+        self.icon = icon
         self.description = description
         self.actions = actions()
     }
 
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: systemImage)
-                .font(.title)
+            Hugeicon(icon, .title)
                 .foregroundStyle(Palette.ink3)
                 .padding(.bottom, 6)
                 .accessibilityHidden(true)
@@ -44,7 +43,7 @@ struct EmptyState<Actions: View>: View {
 }
 
 extension EmptyState where Actions == EmptyView {
-    init(_ title: String, systemImage: String, description: String? = nil) {
-        self.init(title, systemImage: systemImage, description: description) { EmptyView() }
+    init(_ title: String, icon: String, description: String? = nil) {
+        self.init(title, icon: icon, description: description) { EmptyView() }
     }
 }
