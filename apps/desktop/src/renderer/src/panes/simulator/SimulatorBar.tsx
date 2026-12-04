@@ -3,6 +3,7 @@ import { buttonFrame, orientationFrame, SIMULATOR_CA_DEBUG, SIMULATOR_ORIENTATIO
 import { Icon, type IconName } from "@realm/ui";
 import { useRef, useState } from "react";
 import { Menu, type MenuItem } from "../../components/Menu";
+import { Spinner } from "../../components/Spinner";
 import { useApp } from "../../state/store";
 import { rpc } from "../../rpc/client";
 import { SimulatorInput } from "./sim-input";
@@ -81,9 +82,11 @@ export function SimulatorToolbar({ simulatorId, connected, width, frame, shownAs
     <div className="sim-toolbar" role="group" aria-label="Device controls" data-status={fit.status}>
       {/* The stream's state, still: a live device is a resting state, and the picture beside it is
           what moves. The dot pings only while the touch and keyboard are still connecting. */}
-      <span className="sim-toolbar-status" role="status"
+      <span className="sim-toolbar-status" role="status" data-live={connected || undefined}
         title={connected ? ["Live", size].filter(Boolean).join(" · ") : "Connecting the keyboard and touch…"}>
-        <span className="status-dot" data-status={connected ? "connected" : "machine-booting"} aria-hidden="true" />
+        {connected
+          ? <span className="sim-status-dot" aria-hidden="true" />
+          : <Spinner size={12} className="sim-status-orbit" />}
         <span className="sim-toolbar-word">{connected ? "Live" : "Connecting"}</span>
         {size && <span className="machine-bar-size">{size}</span>}
       </span>

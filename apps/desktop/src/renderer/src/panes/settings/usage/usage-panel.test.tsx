@@ -43,7 +43,7 @@ async function mount(overrides: FakeData = {}) {
   await store.getState().boot();
   const ui = <StoreContext.Provider value={store}><UsagePanel /></StoreContext.Provider>;
   const r = render(ui);
-  await screen.findByText("Spend in range");
+  await waitFor(() => expect(r.container.querySelector("[data-usage-ready]")).not.toBeNull());
   // The figures arrive in a render outside act (the fake answers on a timer), whose effects (the rows'
   // store subscriptions, BudgetCard's draft sync) can still be pending on a loaded runner. React flushes
   // pending effects before any render, so render once more before the test acts.
@@ -80,8 +80,10 @@ describe("the Usage panel", () => {
   it("splits reported dollars from estimated ones, because they are different kinds of fact", async () => {
     await mount();
     expect(screen.getByText("$12.50")).toBeInTheDocument();
-    expect(screen.getByText(/\$10\.00 reported/)).toBeInTheDocument();
-    expect(screen.getByText(/\$2\.50 estimated/)).toBeInTheDocument();
+    // Said in the figure's info tip: the strip itself is four numbers.
+    const tip = screen.getByTitle(/reported/);
+    expect(tip.getAttribute("title")).toMatch(/\$10\.00 reported/);
+    expect(tip.getAttribute("title")).toMatch(/\$2\.50 estimated/);
   });
 
   it("says an engine that reports nothing reports NOTHING — never $0.00", async () => {
@@ -120,8 +122,8 @@ describe("the Usage panel", () => {
     const claudeCell = within(screen.getByRole("table", { name: /Engine breakdown/ })).getByRole("rowheader", { name: /Claude/ });
     expect(claudeCell.querySelector(".usage-swatch")?.getAttribute("style")).toContain("--claude");
     const chart = screen.getByRole("img", { name: /Spend by engine over time/ });
-    expect(chart.querySelector('.chart-bar[fill="var(--codex-2)"]')).toBeInTheDocument();
-    expect(chart.querySelector('.chart-bar[fill="var(--claude-2)"]')).toBeInTheDocument();
+    expect(chart.querySelector('.chart-bar[fill="var(--codex)"]')).toBeInTheDocument();
+    expect(chart.querySelector('.chart-bar[fill="var(--claude)"]')).toBeInTheDocument();
     const cursorCell = within(screen.getByRole("table", { name: /Engine breakdown/ })).getByRole("rowheader", { name: /Cursor/ });
     expect(cursorCell.querySelector(".usage-swatch")?.getAttribute("style")).toContain("--series-3");
   });
@@ -172,9 +174,9 @@ describe("the Usage panel", () => {
   });
 
   it("counts cache reads as tokens, and says how much of the input they were", async () => {
-    await mount({ usageSummary: summary({ totals: usageTotals({ costUsd: 5, reportedUsd: 5, inputTokens: 10_000, cacheReadTokens: 950_000, cacheWriteTokens: 30_000, outputTokens: 10_000, sessions: 1 }) }) });
-    expect(screen.getByText("1M")).toBeInTheDocument();
-    expect(screen.getByText(/98% served from cache/)).toBeInTheDocument();
+    const { container } = await mount({ usageSummary: summary({ totals: usageTotals({ costUsd: 5, reportedUsd: 5, inputTokens: 10_000, cacheReadTokens: 950_000, cacheWriteTokens: 30_000, outputTokens: 10_000, sessions: 1 }) }) });
+    expect(container.querySelectorAll(".sp-stat .v")[1]!.textContent).toBe("1M");
+    expect(screen.getByTitle(/98% served from cache/)).toBeInTheDocument();
   });
 
   it("says a reported dollar on a subscription is API value, not what the plan bills", async () => {
@@ -223,7 +225,8 @@ describe("the budget", () => {
   it("draws no meter until a budget exists, but still reports the month's spend", async () => {
     await mount({ usageSummary: withBudget(null) });
     expect(screen.queryByRole("meter")).toBeNull();
-    expect(screen.getByText(/September so far: \$60\.00/)).toBeInTheDocument();
+    expect(screen.getByText("September so far")).toBeInTheDocument();
+    expect(screen.getByText("$60.00")).toBeInTheDocument();
   });
 
   it("measures the meter against the budget, and says where the pace is heading", async () => {
@@ -231,7 +234,20 @@ describe("the budget", () => {
     const meter = screen.getByRole("meter", { name: /spend against budget/i });
     expect(meter).toHaveAttribute("aria-valuenow", "60");
     expect(meter).toHaveAttribute("aria-valuemax", "100");
-    expect(screen.getByText(/On this pace, \$120\.00 by month end/)).toBeInTheDocument();
+    expect(meter).toHaveAttribute("title", expect.stringMatching(/On this pace, \$120\.00 by month end/));
+  });
+
+  it("turns the meter orange near the ceiling and red past it, and marks the projection while under it", async () => {
+    const { container, unmount } = await mount({ usageSummary: withBudget(100, 60, 120) });
+    expect(screen.getByRole("meter", { name: /spend against budget/i })).toHaveAttribute("data-state", "ok");
+    expect(container.querySelector(".sp-projection")).toHaveStyle({ left: "100%" });
+    unmount();
+    const near = await mount({ usageSummary: withBudget(100, 85, 120) });
+    expect(screen.getByRole("meter", { name: /spend against budget/i })).toHaveAttribute("data-state", "warn");
+    near.unmount();
+    const over = await mount({ usageSummary: withBudget(100, 130, 200) });
+    expect(screen.getByRole("meter", { name: /spend against budget/i })).toHaveAttribute("data-state", "over");
+    expect(over.container.querySelector(".sp-projection")).toBeNull();
   });
 
   it("saves a ceiling and its thresholds, then re-reads so the page shows what actually stored", async () => {
@@ -245,7 +261,7 @@ describe("the budget", () => {
 
   it("says plainly that this is not a bill", async () => {
     await mount({ usageSummary: withBudget(100) });
-    expect(screen.getByText(/It is not a bill/)).toBeInTheDocument();
+    expect(screen.getByText(/not a bill/)).toBeInTheDocument();
   });
 });
 
@@ -267,6 +283,6 @@ describe("the empty state", () => {
     await store.getState().boot();
     render(<StoreContext.Provider value={store}><UsagePanel /></StoreContext.Provider>);
     expect(await screen.findByText("Nothing ran in this range.")).toBeInTheDocument();
-    expect(screen.getByText(/No engine in range reported or priced any spend/)).toBeInTheDocument();
+    expect(screen.getByTitle(/No engine in range reported or priced any spend/)).toBeInTheDocument();
   });
 });
