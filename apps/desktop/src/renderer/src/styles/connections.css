@@ -65,7 +65,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .perm-short { display: none; }
 /* Borderless ghost chips (§4): text-dim, hover fill, menus open upward. The agent glyph is one of
    them now (W3) — a picker until the session's first event, a plain label after. */
-.ghost-chip { display: inline-flex; align-items: center; gap: 4px; --btn-h: 28px; height: var(--btn-h); padding: 0 8px; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
+.ghost-chip { gap: var(--sp-1); --btn-h: 28px; height: var(--btn-h); padding: 0 var(--sp-2);
   color: var(--ink-2); font-size: var(--t-meta); font-weight: var(--t-weight-medium); --fill: transparent; background: var(--fill); max-width: 200px; min-width: 0; }
 .ghost-chip:hover:not([data-static]) { --fill: var(--fill-2); color: var(--ink); }
 /* Nothing to pick: rendered as a <span> (see ChipMenu) — a label, never a dimmed control. */
@@ -98,7 +98,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .model-chip .chip-effort { flex: none; color: var(--ink-3); }
 /* The bolt for fast mode asked for, in the same grey as the effort: both are "how", not "who". */
 .model-chip .chip-fast { flex: none; color: var(--ink-3); }
-.composer-chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; height: 24px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-size: var(--t-meta); color: var(--ink-2); background: var(--fill-2); max-width: 220px; min-width: 0; white-space: nowrap; }
+.composer-chip { gap: var(--sp-1); padding: 0 var(--sp-2); height: 24px; font-size: var(--t-meta); color: var(--ink-2); background: var(--fill-2); max-width: 220px; min-width: 0; white-space: nowrap; }
 /* One-time bypass confirm (U-M7): warning-toned status pill (§3 formula), clickable, gone in 5s. */
 /* The confirm STEP for the chip above, so it wears the chip's tone: "Allow everything?" leading to a
    red chip through an orange button would read as two different warnings about one decision. */

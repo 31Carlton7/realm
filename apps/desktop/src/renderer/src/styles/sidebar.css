@@ -88,7 +88,7 @@
 :root { --frame-top: 40px; --frame-border: 1px; }
 .app::before {
   content: ""; position: absolute; inset: 0 0 auto; height: var(--frame-top);
-  background: var(--sidebar-ground); -webkit-app-region: drag;
+  background: var(--chrome-ground); -webkit-app-region: drag;
 }
 .workspace-frame { position: relative; display: flex; flex: 1; min-width: 0; padding-inline: var(--frame-border); }
 
@@ -98,7 +98,7 @@
    dark seam of whatever is behind the window along the corner. */
 .workspace-frame::before {
   content: ""; position: absolute; inset: var(--frame-top) 0 0;
-  border: var(--frame-border) solid var(--sidebar-ground); border-bottom: 0;
+  border: var(--frame-border) solid var(--chrome-ground); border-bottom: 0;
   border-radius: var(--sq-frame) var(--sq-frame) 0 0; corner-shape: superellipse(var(--sq-k));
   box-shadow: var(--shadow-frame-ground); clip-path: inset(0); pointer-events: none;
 }
@@ -259,7 +259,7 @@ input.sb-space-name { flex: 1; }
   --lead-end: calc(var(--lead-x) + 2 * 28px + 2px + 4px + 28px + 8px); }
 .app-rail { position: absolute; inset: var(--frame-top) auto 0 0; z-index: var(--z-local-control); width: var(--rail-w); min-height: 0;
   display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0;
-  background: var(--sidebar-ground);
+  background: var(--chrome-ground);
   -webkit-app-region: drag; }
 .app-rail + .workspace-frame { margin-left: var(--rail-w); }
 .app-rail button { -webkit-app-region: no-drag; }
@@ -415,7 +415,6 @@ input.sb-space-name { flex: 1; }
    as a Finder sidebar does. A folded column's `initial` (below) still outranks this. */
 .space-body { -webkit-app-region: no-drag; }
 
-.pill { font-size: var(--t-micro); padding: 2px 8px; border-radius: var(--r-pill); corner-shape: round; background: var(--fill-1); color: var(--ink-2); } /* W3: StatusPill neutral */
 /* The approved `.btn.icon.sm.ghost` (redesigns/tokens.css), under the class most of the app's icon
    buttons already carry: flat at rest, the fill and the control edge under the pointer. */
 .icon-btn { display: grid; place-items: center; width: var(--h-sm); --btn-h: var(--h-sm); height: var(--btn-h);

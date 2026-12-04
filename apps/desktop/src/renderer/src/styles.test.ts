@@ -584,7 +584,7 @@ describe("§6 motion table", () => {
   it("rows chosen from a list highlight and unhighlight instantly", () => {
     const rows = RULES.find((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.includes(".palette-opt"));
     expect(rows, "no instant rule for list rows").toBeTruthy();
-    for (const sel of [".palette-opt", '.menu [role^="menuitem"]', ".mp-row", ".mp-seg-opt", ".seg-opt", ".mention-row"])
+    for (const sel of [".palette-opt", '.menu [role^="menuitem"]', ".mp-row", ".seg-opt", ".mention-row"])
       expect(rows!.selectors, sel).toContain(sel);
     // …and it comes after the shared hover rule it overrides, or the cascade would hand the fade back.
     const shared = RULES.findIndex((r) => r.selectors.includes(".palette-opt") && r.body.includes("transition: background-color"));
@@ -1000,9 +1000,9 @@ describe("Ara refresh §3/§4 geometry", () => {
     // The mutant is a re-introduced wrapper: any `.chip-group` rule at all means the squared seam,
     // the inside-out focus ring and the overlay hairline are back on a control that has no neighbour.
     expect(css).not.toContain("chip-group");
-    // It keeps the radius and the corner every other chip in the row has, from `.ghost-chip` itself
+    // It keeps the radius and the corner every other chip in the row has, from the chips' own base
     // rather than from a group that owned the shape on its behalf.
-    const chip = bodiesFor(".ghost-chip").join(" ");
+    const chip = bodiesFor(".chip-base").join(" ");
     expect(chip).toContain("border-radius: var(--r-sm)");
     expect(chip).toContain("corner-shape: var(--corner-sm)");
   });
@@ -1600,9 +1600,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // the stylesheet cannot see, and the outer corner in particular is the inner one PLUS the
       // rail, which is arithmetic rather than a value.
       "--sim-bezel", "--sim-outer-r",
-      // The framed device's turn toward the pointer and the light it catches (sim-tilt.ts): written
-      // per pointer move from where the pointer is, which a stylesheet cannot know.
-      "--tilt-x", "--tilt-y", "--tilt-amount", "--tilt-light",
+      // The Duo's turn under a drag and how it is lit (sim-spin.ts): written per frame from the drag
+      // and the fling, which a stylesheet cannot know.
+      "--spin-yaw", "--spin-pitch", "--spin-facing", "--spin-edge",
       // The attachment well's superellipse as a clip path (panes/session/AttachmentTile.tsx). Inline
       // for `--machine-clip`'s reason exactly: under the paint worklet the well's `border-radius` is
       // 0, so its thumbnail and badge would clip to a square over a painted curve — and a clip needs
@@ -1652,6 +1652,15 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        across. THE mutants: the bar's `drag` dropped, or a button put back in it left inside it. */
     expect(bodiesFor(".page-overlay-bar").join(" ")).toContain("-webkit-app-region: drag");
     expect(bodiesFor(".page-overlay-bar button").join(" ")).toContain("-webkit-app-region: no-drag");
+  });
+
+  it("the band over a side pane at the window's top moves the window, and only its bar's controls click", () => {
+    /* A tabbed side pane at the top of the window starts its bar under the title row, and the row above
+       its bar is the pane's own padding inside `.panehost`, which is `no-drag`: the window held still
+       there (reported 12-04). THE mutants: the pane's `drag` dropped, or its body left inside it, which
+       would make every click in a terminal or a document a window drag. */
+    expect(bodiesFor(".panel[data-window-top][data-tabbed]").join(" ")).toContain("-webkit-app-region: drag");
+    expect(bodiesFor(".panel[data-window-top][data-tabbed] > :not(.panel-bar)").join(" ")).toContain("-webkit-app-region: no-drag");
   });
 
   it("a folded sidebar takes no part in the window's drag regions, so the rail's buttons stay clickable", () => {
@@ -1925,8 +1934,10 @@ describe("Plan 9 W1 — the BUI bridge", () => {
   });
 
   it("gives the panes their own translucent ground below the title bar", () => {
-    for (const selector of [".app::before", ".sidebar::before", ".app-rail"]) {
-      expect(bodiesFor(selector).join(" ")).toContain("var(--sidebar-ground)");
+    expect(bodiesFor(".sidebar::before").join(" ")).toContain("var(--sidebar-ground)");
+    // The ring of chrome round the panes — the title row, the rail and the frame's rim — is one ground.
+    for (const selector of [".app::before", ".app-rail", ".workspace-frame::before"]) {
+      expect(bodiesFor(selector).join(" ")).toContain("var(--chrome-ground)");
     }
     expect(bodiesFor(".main::before").join(" ")).toContain("background: var(--pane-ground)");
     for (const selector of [".app", ".main", ".panehost", ".view-main", ".view-panel", ".panel", ".page-overlay"]) {
@@ -2057,6 +2068,42 @@ describe("Plan 9 W2 — BUI transcript primitives", () => {
     expect(bodiesFor(":root[data-squircle] .tool-body .fd-file").join(" ")).toContain("--sq-fill: var(--page)");
     expect(bodiesFor(":root[data-squircle] .tool-body .fd-file").join(" ")).toContain("background: paint(rl-squircle)");
     expect(bodiesFor(".tool-body .fd-head").join(" ")).toContain("border-bottom: none");
+  });
+
+  /* 12-04: an open Skill call drew a lighter card behind Arguments and Result inside the call's own
+     card, flush against the row above it. THE mutants: a fill or a radius back on a well, panel or diff
+     inside the ledger's body, and the body's top margin back to the flush -2px. */
+  it("an open call in the transcript is one card: its payloads lie on it, a step under the row", () => {
+    const parts = (sel: string) => RULES.filter((r) => partsOf(r).includes(sel)).map((r) => r.body).join(" ");
+    const ledger = ":is(.subagent-view, .transcript-col) .tool-body";
+    expect(parts(ledger)).toContain("margin: var(--sp-1-5) 0 8px 20px");
+    expect(parts(`${ledger} .tool-well`)).toContain("background: none");
+    expect(parts(`${ledger} .tool-well`)).toContain("border-radius: 0");
+    for (const sel of [`${ledger} :is(.tool-panel, .fd-file)`, `:root[data-squircle] ${ledger} :is(.tool-panel, .fd-file)`]) {
+      expect(parts(sel), sel).toContain("background: none");
+      expect(parts(sel), sel).toContain("border-radius: 0");
+    }
+    expect(parts(`${ledger} > .tool-section + .tool-section`)).toContain("box-shadow: var(--tx-top-rule)");
+  });
+
+  /* 12-04: over a session's picture the transcript's --fill-2 is solid, so a hovered row was an opaque
+     slab ("brighter, but still transparent"). The root's --hover is the ink's alpha. */
+  it("a tool row brightens on the shared see-through hover, and eases in on the hover rung", () => {
+    const parts = (sel: string) => RULES.filter((r) => partsOf(r).includes(sel)).map((r) => r.body).join(" ");
+    const rows = ":is(.subagent-view, .transcript-col) :is(.tool-row, .tool-group-row)";
+    expect(parts(`${rows}:is(:hover, [aria-expanded=true])`)).toContain("background: var(--hover)");
+    expect(tokensCss).toMatch(/:root \{[^}]*--hover: var\(--fill-2\);/);
+    expect(parts(`${rows}:hover:not(:active, [data-press-tracking])`)).toContain("transition-duration: var(--dur-hover)");
+  });
+
+  /* 12-04: the quiet run line was absolutely placed in a flex column, so every turn's line went to the
+     column's top on an opaque box over the first prompt. THE mutants: absolute positioning or a ground
+     back on it. */
+  it("a settled turn's quiet line keeps its own row and lays nothing over the words", () => {
+    const body = RULES.filter((r) => partsOf(r).includes(".session-pane .transcript-col .msg-run[data-quiet]")).map((r) => r.body).join(" ");
+    expect(body).toContain("padding: var(--sp-1) 0");
+    expect(body).not.toMatch(/position:\s*absolute|background/);
+    expect(body).toContain("transition: opacity var(--dur-exit) var(--ease-fade)");
   });
 
   it("an open card's rules reach its own row and body only — the cards inside it are a sub-agent's", () => {
@@ -2751,8 +2798,6 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(badge).toContain("color: var(--orange)");
     expect(badge).toContain("background-color: var(--page)");
     expect(badge).toContain("linear-gradient(var(--orange-tint), var(--orange-tint))");
-    // The same pair the pill in the nav uses, so one fact has one appearance.
-    expect(bodiesFor('.status-pill[data-tone="warning"]').join(" ")).toContain("color: var(--orange)");
     // Not under the floor: §type — nothing is set below 11px, badges included.
     expect(badge).toContain("font-size: var(--t-micro)");
     expect(bodiesFor(".item").join(" ")).toContain("border-radius: var(--r-ctl)");
@@ -3181,6 +3226,27 @@ describe("the side panel's surfaces", () => {
     expect(bodiesFor(".pane-tab[data-active] .pane-tab-label").join(" ")).toContain("color: var(--ink)");
     expect(bodiesFor(".pane-tab[data-active]").join(" ")).toContain("box-shadow: var(--shadow-tab)");
     expect(bodiesFor(".panel[data-tabbed] > .panel-bar").join(" ")).toContain("background: var(--tabs-ground)");
+  });
+
+  it("stands the tab strip on the window's chrome ground, so it wears the theme's hue in both faces", () => {
+    /* The strip's ground was `transparent` in dark: with the panes see-through it was the bare system
+       material, grey under every theme (reported 12-04, on Catppuccin with the panes at 0). THE
+       mutants: a transparent or neutral-fill strip again, in either face. */
+    const grounds = RULES.filter((r) => r.body.includes("--tabs-ground:")).map((r) => r.body);
+    expect(grounds.length).toBeGreaterThan(0);
+    for (const body of grounds) expect(body).toContain("--tabs-ground: var(--chrome-ground)");
+  });
+
+  it("rings a painted tab on the curve it is painted with, never round its square box", () => {
+    /* Under the painter a documents tab's box is square (`border-radius: 0`) and its fill is the
+       curve, so the lift's ring — a box-shadow — traced square corners round a round pill (09). The
+       lift goes on an overlay that carries the corner itself (design.md, "A ring is one stroke on one
+       curve"). THE mutant: the box-shadow back on the painted tab. */
+    expect(bodiesFor(":root[data-squircle] .documents-tab[data-active]").join(" ")).toContain("box-shadow: none");
+    const lift = bodiesFor(":root[data-squircle] .documents-tab[data-active]::after").join(" ");
+    expect(lift).toContain("box-shadow: var(--shadow-tab)");
+    expect(lift).toContain("border-radius: var(--r-sm)");
+    expect(lift).toContain("corner-shape: var(--corner-sm)");
   });
 
   it("stands every row of a teammate's computer on one edge, in a card or on the ground", () => {
@@ -5521,8 +5587,8 @@ describe("the radius ladder", () => {
 });
 
 describe("segmented controls", () => {
-  const TRACKS = [".seg", ".settings-tabs", ".mp-seg"];
-  const SEGMENTS = [".seg-opt", ".settings-tab", ".mp-seg-opt"];
+  const TRACKS = [".seg", ".settings-tabs"];
+  const SEGMENTS = [".seg-opt", ".settings-tab"];
   const TRACK_R = "border-radius: var(--r-md); corner-shape: var(--corner-md);";
   const SEGMENT_R = "border-radius: var(--r-sm); corner-shape: var(--corner-sm);";
   /** The segment a selector lights: its state stripped, then the whole selector or its last compound. */

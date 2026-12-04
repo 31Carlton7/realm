@@ -5,6 +5,7 @@ import {
   modelAbout, modelLabel, modelRows, usableModel, type FastMode, type ModelRow,
 } from "./model-catalog";
 import type { AgentProbe } from "../../state/store";
+import agyCapture from "../../../../../../../packages/adapters/src/acp/fixtures/agy-api-key-session.json";
 
 const probe = (kind: AgentProbe["kind"], models: AgentProbe["models"]): AgentProbe =>
   ({ kind, available: true, version: "1", loggedIn: true, reason: null, models });
@@ -289,6 +290,29 @@ describe("a model its agent names by provider and id (Hermes)", () => {
   it("keeps the first id when neither is the one the session runs", () => {
     const rows = modelRows({ kind: "acp:hermes", model: "anthropic:claude-haiku-5-5", canSwitchAgent: true, agentProbe: [probe("acp:hermes", hermes([OPUS, AUTO, HAIKU]))] });
     expect(rows.find((r) => r.label === "Claude Opus 4.6")).toMatchObject({ ids: { "acp:hermes": OPUS.modelId }, selected: false });
+  });
+});
+
+describe("Antigravity's catalog, as agy answers session/new", () => {
+  const { models, currentModelId } = acpSessionConfig(agyCapture.sessionNew);
+  const agy = probe("acp:antigravity", models.map((m) => (m.id === currentModelId ? { ...m, isDefault: true } : m)));
+
+  it("lists every model under Antigravity with nothing starred or switched on first", () => {
+    const rows = modelRows({ kind: "acp:antigravity", model: null, canSwitchAgent: true, agentProbe: [agy] });
+    const [first] = groupRows(rows, { query: "", kind: "acp:antigravity" });
+    expect(first!.label).toBe("Antigravity");
+    expect(first!.rows.map((r) => [r.label, r.modelId, r.blockedReason])).toEqual([
+      ["Gemini 4 Neon", "gemini-4-neon", null], ["Gemini 4 Carbon", "gemini-4-carbon", null],
+      ["Gemini 4 Hydrogen", "gemini-4-hydrogen", null], ["Gemini 4 Argon", "gemini-4-argon", null],
+      ["Gemini 3.8 Flash", "gemini-3.8-flash", null], ["Gemini 3.7 Flash", "gemini-3.7-flash", null],
+      ["Gemini 3.6 Flash", "gemini-3.6-flash", null], ["Gemini 3.1 Pro", "gemini-3.1-pro", null],
+    ]);
+    expect(first!.rows.filter((r) => r.selected).map((r) => r.modelId)).toEqual(["gemini-3.1-pro"]);
+  });
+
+  it("names no model of its own while agy has not been asked", () => {
+    const rows = modelRows({ kind: "acp:antigravity", model: null, canSwitchAgent: true, agentProbe: [probe("acp:antigravity", null)] });
+    expect(rows.filter((r) => r.harnesses.includes("acp:antigravity")).map((r) => [r.label, r.modelId])).toEqual([["Default", null]]);
   });
 });
 

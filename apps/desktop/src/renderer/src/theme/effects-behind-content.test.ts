@@ -118,7 +118,7 @@ const WALLS: { mountedBy: string; host: string; scopes: string[]; surfaces: Surf
     host: `${SOLID} .page-wall-host:has(> .hero-backdrop)`,
     scopes: [LIBRARY, `${SOLID} .page-wall-host:has(> .hero-backdrop) ${LIBRARY}`],
     surfaces: [".settings-row", ".sp-card", ".sf-card", ".library-tile", ".library-offer", ".search-field",
-      ".filter-chip", ".sched-card", ".cx-card", ".dcard", ".tilec", ".cx-field", ".gi", ".th",
+      ".sched-card", ".cx-card", ".dcard", ".tilec", ".cx-field", ".gi", ".th",
       { cls: ".search-glass", rule: `${SOLID} .page-wall-host:has(> .hero-backdrop) :is(.libpage, .docs-lib) :is(.search-glass, .search-action)` }],
   },
   {

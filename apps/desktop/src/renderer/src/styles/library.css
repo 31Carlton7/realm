@@ -210,21 +210,6 @@
 .search-field-input::-webkit-search-cancel-button { display: none; }
 .search-field ::placeholder, .search-field::placeholder { color: var(--ink-3); opacity: 1; }
 .search-field-key { flex: none; margin-left: 0; }
-.filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-/* Codex's tabs: a word until it is chosen, then a filled pill. A fill on every chip at rest made a
-   row of six equal buttons, and the one that was on had to be found by its weight. */
-.filter-chip {
-  --btn-h: 30px;
-  display: inline-flex; align-items: center; gap: 6px; height: var(--btn-h); padding: 0 12px;
-  border: none; border-radius: var(--r-pill); corner-shape: round;
-  background: none; color: var(--ink-2); font: inherit; font-size: var(--t-small);
-  transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
-}
-.filter-chip:hover { background: var(--fill-2); color: var(--ink); }
-.filter-chip[data-selected] { background: var(--fill-3); color: var(--ink); font-weight: var(--t-weight-medium); }
-/* The count is the quieter half of the chip: what it says is the label, how many is the footnote. */
-.filter-chip-count { color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.filter-chip[data-selected] .filter-chip-count { color: var(--ink-2); }
 
 
 .task-lens-list { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
@@ -763,7 +748,17 @@
 .library-search-menu .menu-check { margin-left: auto; color: var(--library-accent); }
 
 .libpage .library-offer { margin: 8px 32px 8px 40px; }
-.libpage .lib-grid { --cols: 5; }
+/* Five across at a laptop's width (and --cols below it, by the container rules at the end). Wider, as
+   many tiles of at least --tile-min as fit, up to --cols-max; past that the tiles grow instead. Eight,
+   so a 3440 px ultrawide's tiles stay under 400 px. */
+.libpage .lib-grid { --cols: 5; --cols-max: 8; --tile-min: 200px; --tile-gap: 8px; }
+.libpage.library-items .lib-grid {
+  column-gap: var(--tile-gap);
+  grid-template-columns: repeat(auto-fill, minmax(clamp(
+    (100% - (var(--cols-max) - 1) * var(--tile-gap)) / var(--cols-max),
+    var(--tile-min),
+    (100% - (var(--cols) - 1) * var(--tile-gap)) / var(--cols)), 1fr));
+}
 .library-items { --library-wide-columns: 40px minmax(0, 1fr) 168px 136px 72px; }
 .library-items .lib-h.cols, .library-items .li.wide { grid-template-columns: var(--library-wide-columns); }
 .library-items .lib-scroll { flex: 1 0 auto; min-height: 0; position: relative; padding: 0 24px 24px 26px; }

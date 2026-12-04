@@ -92,7 +92,7 @@ function markAppLinks(doc: Document): void {
     // The agent's own words for the link win when it wrote any that are not the URL itself.
     const said = (a.textContent ?? "").trim();
     const label = said && said !== href && !/^https?:\/\//.test(said) ? said : ref.label;
-    a.className = "msg-chip";
+    a.className = "chip-base msg-chip";
     a.setAttribute("data-kind", "link");
     a.setAttribute("data-service", ref.service);
     a.setAttribute("title", href);
@@ -110,7 +110,7 @@ function markSessionLinks(doc: Document): void {
     const id = sessionIdFromLink(a.getAttribute("href") ?? "");
     if (!id) continue;
     const said = (a.textContent ?? "").trim();
-    a.className = "msg-chip";
+    a.className = "chip-base msg-chip";
     a.setAttribute("data-kind", "session");
     a.setAttribute("data-session", id);
     a.setAttribute("title", "Open beside this one");

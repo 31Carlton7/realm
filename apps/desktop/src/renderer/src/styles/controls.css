@@ -119,6 +119,13 @@
   --sq-radius-top: var(--r-sm);
   --sq-radius-bottom: var(--r-sm);
 }
+/* The selected documents tab's lift is a box-shadow, and a box-shadow follows the square box the
+   painter leaves, so it traced square corners round the round pill. It moves to an overlay that
+   carries the curve's CSS fit. */
+:root[data-squircle] .documents-tab[data-active] { box-shadow: none; }
+:root[data-squircle] .documents-tab[data-active]::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm); box-shadow: var(--shadow-tab); }
 /* Keyboard focus on a PAINTED control goes to the painter, the way the simulator's screen does it
    above. These controls are `border-radius: 0` — the worklet draws their curve — so the app's
    outline traced a square around a squircle, which is the one shape a Mac focus ring never takes:
@@ -576,3 +583,37 @@
 .radio:is(:checked, [data-on])::after { opacity: 1; scale: 1; }
 .radio:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
 .radio:disabled { opacity: .45; cursor: default; }
+
+/* ── Chips, pills and segmented controls ─────────────────────────────────
+   Each family has one base, and a member's own class states only where it differs. */
+
+/* A chip: a word or a mark on the control rung's curve. `.ghost-chip` (and the model chip on it),
+   `.composer-chip`, `.msg-chip` and `.settings-chip` wear it. The settings chip is a code token in a
+   sentence, so it stays inline on a pill's corner. */
+.chip-base { display: inline-flex; align-items: center; border-radius: var(--r-sm); corner-shape: var(--corner-sm); }
+
+/* A pill: a capsule of meta-sized words, `.new-msgs-pill` and `.cr-pill`. */
+.pill { align-items: center; border-radius: var(--r-pill); corner-shape: round; font-size: var(--t-meta); }
+
+/* A segmented control: one row of radios wearing a shared track — the same track and the same lit
+   segment as Settings' `.settings-tabs`, so a control is drawn one way wherever it stands. Usage once
+   ringed its own in a hairline on the frame's fill, a third skin on the page that has two. A track's
+   height is a floor, not a size: its labels scale with the UI text size, and at 18px a fixed 26px track
+   left them hanging out of their segments. Its corner is still worked out from the floor. The segment
+   holds the floor too: a fieldset's min-height does not reach the box its segments are laid out in, so
+   an icon-only segment (Library, Documents home) would shrink to its glyph. The model picker's rows of
+   levels are this control too, laid out in equal columns (`.mp-seg`). */
+.seg { --seg-h: 26px; display: inline-flex; gap: var(--sp-0-5); margin: 0; min-height: var(--seg-h); padding: var(--seg-pad); border: none;
+  border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); }
+/* No transition: a segment is a choice, and a choice changes instantly both ways (design.md). */
+.seg-opt {
+  min-height: calc(var(--seg-h) - 2 * var(--seg-pad)); padding: 3px 9px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2);
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm); white-space: nowrap;
+}
+.seg-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.seg-opt:hover { color: var(--ink); }
+.seg-opt[data-selected] { background: var(--fill-3); color: var(--ink); }
+.seg-opt:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
+/* On a page a segment is read beside 14px labels, so it takes the page's scale. */
+.page .seg { --seg-h: 30px; }
+.page .seg-opt { padding: var(--sp-1) 10px; font-size: var(--t-small); line-height: var(--t-small-line); }

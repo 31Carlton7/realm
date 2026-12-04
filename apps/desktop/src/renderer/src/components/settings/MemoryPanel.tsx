@@ -203,7 +203,7 @@ function SourcesView({ spaceId }: { spaceId: string }) {
       {m && (
         <>
           <p className="settings-agent-note">
-            {m.note} <span className="settings-chip">{BASIS_LABEL[m.basis]}</span>
+            {m.note} <span className="chip-base settings-chip">{BASIS_LABEL[m.basis]}</span>
           </p>
           {m.channel !== "none" && (
             <p className="settings-hint">{m.realmMemoryInjected ? "This space's Realm memory travels into this session." : "This space's Realm memory is empty, so nothing extra travels into this session."}</p>
