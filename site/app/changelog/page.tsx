@@ -1,48 +1,83 @@
 import type { Metadata } from "next"
+import Link from "next/link"
 
-import { Rail } from "@/components/changelog/Rail"
-import { ReleaseList } from "@/components/changelog/ReleaseList"
+import { ArticleCard } from "@/components/blog/ArticleCard"
+import b from "@/components/blog/blog.module.css"
 import { Subpage } from "@/components/landing/Subpage"
-import { formatDate, formatShortDate, releases, unreleased } from "@/lib/changelog"
+import u from "@/components/site/site.module.css"
+import { releases, unreleased } from "@/lib/changelog"
 
 export const metadata: Metadata = {
   title: "Changelog",
   description: "Every release of Realm, newest first, with the changes that shipped in each.",
 }
 
+/** Releases shown with their covers before the rest fold under "Earlier releases". */
+const RECENT = 4
+
 /**
- * The changelog: every release, newest first, on the landing page's navy. The title sits on the band
- * of space under the header; past it, an index of the releases pinned beside the list on a wide screen.
+ * The changelog: the newest release large, the next few beside their covers, and every earlier one
+ * behind a disclosure. A release's own page lists the changes that shipped in it.
  */
 export default function ChangelogPage() {
-  const first = releases.at(-1)
+  const [latest, ...rest] = releases
+  const recent = rest.slice(0, RECENT)
+  const earlier = rest.slice(RECENT)
 
   return (
-    <Subpage
-      current="changelog"
-      head={
-        <>
-          <h1 id="changelog-title" className="text-[clamp(2.5rem,5vw,3.5rem)] leading-[1] font-[500] tracking-[-0.045em] text-ink">
+    <Subpage current="changelog" wash>
+      <main className={`${u.wrap} ${b.journal}`} aria-labelledby="changelog-title">
+        <div className={b.journalHead}>
+          <h1 className={u.display} id="changelog-title">
             Changelog
           </h1>
-          <p className="mt-5 text-[17px] leading-[1.6] text-ink-2">Every release of Realm, newest first, with the changes that shipped in each.</p>
-          {first ? (
-            <p className="mt-5 font-mono text-[13px] text-ink-2">
-              {releases.length} releases since <time dateTime={first.date}>{formatDate(first.date)}</time>
-            </p>
-          ) : null}
-        </>
-      }
-    >
-      <main aria-labelledby="changelog-title" className="mx-auto grid w-full max-w-[1240px] grid-cols-1 px-5 pb-16 sm:px-7 xl:grid-cols-[10rem_minmax(0,44rem)] xl:gap-x-20">
-        <div className="hidden xl:block">
-          <Rail
-            label="Releases"
-            className="sticky top-10"
-            items={releases.map((release) => ({ id: release.slug, label: release.version, detail: formatShortDate(release.date) }))}
-          />
+          <p className={u.lede}>Every release of Realm, newest first, with the changes that shipped in each.</p>
         </div>
-        <ReleaseList releases={releases} unreleased={unreleased} />
+
+        {latest ? (
+          <section aria-label="Latest release">
+            <ArticleCard item={latest} variant="featured" />
+          </section>
+        ) : null}
+
+        {unreleased.length > 0 ? (
+          <section className={b.recent} aria-labelledby="unreleased-title">
+            <h2 className={u.h2} id="unreleased-title">
+              Not in a release yet
+            </h2>
+            <ul className={b.changes}>
+              {unreleased.map((entry) => (
+                <li key={entry.slug}>
+                  <Link href={`/changelog/${entry.slug}`}>
+                    <span>{entry.title}</span>
+                    <span>{entry.area}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <section className={b.recent} aria-labelledby="recent-title">
+          <h2 className={u.h2} id="recent-title">
+            Recent releases
+          </h2>
+          <div className={b.releaseList}>
+            {recent.map((release) => (
+              <ArticleCard key={release.slug} item={release} variant="row" />
+            ))}
+          </div>
+          {earlier.length > 0 ? (
+            <details className={b.archive}>
+              <summary>Earlier releases</summary>
+              <div className={b.releaseList}>
+                {earlier.map((release) => (
+                  <ArticleCard key={release.slug} item={release} variant="row" lazy />
+                ))}
+              </div>
+            </details>
+          ) : null}
+        </section>
       </main>
     </Subpage>
   )

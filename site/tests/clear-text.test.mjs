@@ -3,7 +3,7 @@
 // worlds (a <World>, a dithered picture nothing masks). Text inside a sky must sit in a `data-clear`
 // block, at most as many as the shader can hold; text inside a world's box is not allowed at all. A
 // component the site defines (the shared <Header>) is read through to the JSX it returns, so a sky is
-// checked down to the words it actually draws, on the landing page and on every page under <Subpage>.
+// checked down to the words it actually draws.
 
 import assert from "node:assert/strict"
 import { readFileSync, readdirSync } from "node:fs"
@@ -18,7 +18,7 @@ import { MAX_CLEAR } from "../components/landing/star-mask.ts"
 const site = fileURLToPath(new URL("..", import.meta.url))
 
 /** Components that draw no words of their own. */
-const WORDLESS = new Set(["Sky", "World", "Crop", "Mark", "Cover", "CoverBand"])
+const WORDLESS = new Set(["Sky", "World", "Crop", "Mark", "Cover"])
 
 function sources(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -116,7 +116,7 @@ const shown = (node) => node.getText().replace(/\s+/g, " ").slice(0, 60)
 test("every word over a sky sits in a data-clear block", () => {
   const skies = fields().filter((f) => f.kind === "Sky")
   const files = new Set(skies.map((sky) => sky.file))
-  for (const file of ["components/landing/Hero.tsx", "components/landing/Subpage.tsx"]) {
+  for (const file of ["components/landing/Hero.tsx"]) {
     assert.ok(files.has(file), `found no <Sky> in ${file}: this test does not read that sky`)
   }
   for (const sky of skies) {
@@ -139,9 +139,9 @@ test("every word over a sky sits in a data-clear block", () => {
   }
 })
 
+// The 3.0 landing page sets no section in a world, so this holds for any world a page draws again.
 test("no words sit inside a world's box", () => {
   const worlds = fields().filter((f) => f.kind === "World")
-  assert.ok(worlds.length > 0, "found no <World> in the site: this test reads nothing")
   for (const world of worlds) {
     const text = textUnder(world.region, false, []).map((t) => `${where(world, t.node)} ${shown(t.node)}`)
     assert.deepEqual(text, [], "text inside a world's box, where nothing masks the picture's detail")

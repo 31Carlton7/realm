@@ -58,6 +58,13 @@ export function formatDate(date: string): string {
   return formatter.format(new Date(`${date}T00:00:00Z`))
 }
 
+const longFormatter = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })
+
+/** `2026-09-08` → `September 8, 2026`, as the 3.0 design dates its covers and articles. */
+export function formatLongDate(date: string): string {
+  return longFormatter.format(new Date(`${date}T00:00:00Z`))
+}
+
 const shortFormatter = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
 
 /** `2026-09-08` → `Sep 8`, for a rail of dates that all fall in one year. */

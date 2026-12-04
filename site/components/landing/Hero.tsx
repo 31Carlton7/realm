@@ -18,7 +18,7 @@ export function Hero({ downloads, version, changelog, session }: Props) {
   return (
     <section className={s.hero}>
       <Sky className={s.sky} />
-      <Header />
+      <Header modes={false} />
       <div className={s.heroCopy}>
         <h1 className={s.h1} data-clear>One workspace for every coding agent.</h1>
         <p className={s.lede} data-clear>

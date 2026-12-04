@@ -1,37 +1,11 @@
-import Link from "next/link"
-
+import { SiteHead, type Section } from "@/components/site/SiteHead"
 import { articles } from "@/lib/blog"
-import { site } from "@/lib/site"
+import { latestRelease } from "@/lib/changelog"
 
-import { Mark } from "./Mark"
-import s from "./landing.module.css"
+export type { Section }
 
-export type Section = "docs" | "changelog" | "blog"
-
-/** The site's header on every page: the mark and the name, then Docs, Changelog, Blog (once it has
- *  an article) and Source, with the section being read marked. Both blocks are `data-clear`, so the sky it
- *  sits on keeps its stars off them. */
-export function Header({ current }: { current?: Section }) {
-  return (
-    <header className={s.nav}>
-      <a href="/" className={s.brand} data-clear>
-        <Mark className={s.brandMark} />
-        <span>Realm</span>
-      </a>
-      <nav className={s.links} aria-label="Site" data-clear>
-        <Link href="/docs" aria-current={current === "docs" ? "page" : undefined}>
-          Docs
-        </Link>
-        <Link href="/changelog" aria-current={current === "changelog" ? "page" : undefined}>
-          Changelog
-        </Link>
-        {articles.length > 0 ? (
-          <Link href="/blog" aria-current={current === "blog" ? "page" : undefined}>
-            Blog
-          </Link>
-        ) : null}
-        <a href={site.repo}>Source</a>
-      </nav>
-    </header>
-  )
+/** The site's header on every page (components/site/SiteHead), with the blog's link once it has an
+ *  article and the newest release's version, so the header always names the current build. */
+export function Header({ current, modes = true }: { current?: Section; modes?: boolean }) {
+  return <SiteHead current={current} blog={articles.length > 0} version={latestRelease.version.replace(/^v/, "")} modes={modes} />
 }

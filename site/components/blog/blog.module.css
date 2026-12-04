@@ -1,163 +1,143 @@
-/* The blog's cards. Under the pointer the art grows a little and the title takes the accent's ink;
-   nothing else moves. */
+/* The changelog's and the blog's pages, ported from realm-3-0-design/site/blog/blog.css: the index head,
+   the cover cards and lists, the article and the story layouts, the page's contents and the reading
+   column. The colours are the tokens in app/globals.css. */
 
-.card {
-  display: block;
-}
+.journal, .articlePage { --column: 1080px; padding-top: clamp(110px, 11vw, 160px); }
+.journalHead { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 42px; }
+.journalHead > p { max-width: 25ch; }
 
-.card:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 4px;
-  border-radius: 16px;
-}
-
-.art {
-  display: block;
+.releaseCover {
+  position: relative;
+  margin: 0;
   aspect-ratio: 16 / 9;
+  background: var(--canvas);
   overflow: hidden;
-  border-radius: 12px;
-  background: var(--color-canvas);
+  transition: opacity 300ms var(--ease-fade);
 }
 
-.art img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: scale var(--hover-out) ease-out;
-}
+.releaseCover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.releaseCopy { min-width: 0; }
+.releaseCopy .meta, .articleMeta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.releaseCopy p { margin-top: 8px; }
+.releaseCopy h2, .releaseCopy h3 { margin-top: 9px; }
+.releaseLink { display: block; }
+.releaseLink:hover .releaseCover { opacity: 0.83; }
+.releaseLink:hover :is(h2, h3) { color: var(--accent-ink); }
+.releaseLink :is(h2, h3) { transition: color 180ms var(--ease-fade); }
+.releaseLink:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--r-md); }
 
-.text {
-  display: block;
-}
+/* A date, then what it is, each after a dot. */
+.dot::before { content: "·"; margin-right: 10px; }
+.mono { font-family: var(--font-mono); letter-spacing: 0; }
+.withdrawn { color: var(--color-orange); }
 
-.meta {
-  display: block;
-  margin-top: 16px;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  color: var(--ink-2);
-}
+.featured .releaseCopy { width: min(100%, 700px); margin-top: 28px; }
+.featured h2 { font-size: clamp(30px, 3.4vw, 48px); text-wrap: initial; }
+.featured .releaseCopy > p:last-child { max-width: 52ch; }
 
-.title {
-  margin-top: 8px;
-  font-size: 20px;
-  line-height: 1.3;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-  transition: color var(--hover-out) ease-out;
-}
-
-.summary {
-  margin-top: 8px;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  font-size: 16px;
-  line-height: 1.5;
-  color: var(--ink-2);
-}
-
-.featured .art,
-.row .art {
-  border-radius: 16px;
-}
-
-.featured .meta {
-  margin-top: 24px;
-}
-
-.featured .title {
-  margin-top: 12px;
-  font-size: clamp(1.875rem, 3.4vw, 3rem);
-  line-height: 1.08;
-  letter-spacing: -0.04em;
-  text-wrap: balance;
-}
-
-.featured .summary {
-  display: block;
-  margin-top: 12px;
-  max-width: 60ch;
-  font-size: 17px;
-  line-height: 1.6;
-}
-
-.row {
+.recent { margin-top: clamp(68px, 8vw, 114px); }
+.recent > h2 { font-size: clamp(28px, 2.6vw, 38px); margin-bottom: 34px; }
+.releaseList { display: grid; gap: clamp(32px, 4vw, 56px); }
+.releaseList .releaseLink {
   display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: 40px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+  gap: clamp(24px, 4vw, 56px);
   align-items: center;
 }
-
-.row .meta {
-  margin-top: 0;
+.releaseList .releaseCopy > p:last-child { max-width: 58ch; }
+.releaseList h3 { font-size: 24px; line-height: 29px; }
+.archive { margin: 46px 0 74px; }
+.archive[open] .releaseList { margin-top: 32px; }
+.archive summary {
+  display: list-item;
+  width: fit-content;
+  min-height: 44px;
+  padding: 10px 0;
+  color: var(--ink-2);
+  cursor: pointer;
 }
+.archive summary:hover { color: var(--ink); }
+.archive summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
-.row .title {
-  font-size: 30px;
-  line-height: 1.12;
-  letter-spacing: -0.035em;
-}
-
-.row .summary {
-  display: block;
-  font-size: 17px;
-  line-height: 1.6;
-}
-
-/* Three or more on the landing page. */
-.three {
+.back { display: inline-flex; gap: 5px; margin-left: -4px; margin-bottom: 20px; }
+.back svg { width: 17px; height: 17px; flex: none; }
+.articleHead { max-width: 900px; margin-bottom: 30px; }
+.articleHead h1 { text-wrap: initial; }
+.articleHead .summary { max-width: 51ch; margin-top: 18px; }
+.articleMeta { margin-top: 18px; }
+.articleLayout {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
+  grid-template-columns: 1fr 2.5fr;
+  gap: clamp(30px, 6vw, 90px);
+  align-items: start;
+  padding-block: 48px 90px;
+}
+.contents { position: sticky; top: 90px; }
+.contents h2 { font-size: 14px; line-height: 20px; font-weight: 600; }
+.contents ol { list-style: none; margin: 6px 0 0; padding: 0; }
+.contents a { min-height: 40px; }
+.nextRelease { padding: 26px 0 32px; border-top: 1px solid var(--line); }
+.nextRelease > p { margin-bottom: 4px; }
+
+/* The way on from an entry: the changes that shipped in a release, and its neighbours. */
+.changes { list-style: none; margin: 0 0 26px; padding: 0; }
+.changes a { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; min-height: 44px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.changes a:hover span:first-child { color: var(--accent-ink); }
+.changes a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.changes span:first-child { color: var(--ink); transition: color 180ms var(--ease-fade); }
+.changes span:last-child { flex: none; font-size: 14px; color: var(--ink-3); }
+.neighbours { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px 40px; }
+.neighbours > div:last-child { text-align: right; margin-left: auto; }
+
+@media (max-width: 740px) {
+  .journal, .articlePage { width: calc(100% - 40px); }
+  .journalHead { display: block; margin-bottom: 28px; }
+  .journalHead > p { margin-top: 10px; max-width: none; }
+  .releaseList .releaseLink { grid-template-columns: 1fr; gap: 14px; }
+  .featured .releaseCopy { margin-top: 18px; }
+  .releaseList .releaseCopy h3 { font-size: 22px; line-height: 27px; }
+  .articleLayout { grid-template-columns: 1fr; padding-top: 28px; gap: 24px; }
+  .contents { position: static; }
+  .contents ol { display: flex; flex-wrap: wrap; gap: 0 18px; }
+  .contents a { min-height: 44px; }
 }
 
-@media (hover: hover) {
-  .card:hover .art img {
-    scale: 1.03;
-    transition: scale 420ms var(--ease-spring);
-  }
-
-  .card:hover .title {
-    color: var(--color-accent-ink);
-    transition: color var(--hover-in) var(--ease-spring);
-  }
+.journalRelated { margin-bottom: clamp(52px, 8vw, 100px); }
+.relatedHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 25px;
 }
-
-@media (min-width: 721px) and (max-width: 1100px) {
-  .three {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.relatedGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(24px, 4vw, 52px);
 }
+.relatedGrid .releaseCopy { margin-top: 16px; }
 
-@media (max-width: 720px) {
-  .row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
+.storyHeading { max-width: 920px; padding: clamp(102px, 11vw, 154px) 0 clamp(36px, 5vw, 64px); }
+.storyHeading .back { margin-left: 0; }
+.storyHeading h1 { max-width: 18ch; text-wrap: balance; }
+.storyHeading .summary { max-width: 51ch; margin-top: 18px; }
+.storyHeading .articleMeta { margin-top: 24px; }
 
-  .row .meta {
-    margin-top: 16px;
-  }
+.storyHero {
+  margin: 0;
+  height: clamp(260px, 39vw, 640px);
+}
+.storyHero img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 60% 63%; }
+.storyLayout { grid-template-columns: minmax(125px, 0.7fr) minmax(0, 2.3fr); }
+.story .journalRelated { border-top: 1px solid var(--line); padding-top: 36px; }
 
-  .row .title {
-    font-size: 24px;
-  }
-
-  .three {
-    grid-template-columns: minmax(0, 1fr);
-  }
+@media (max-width: 740px) {
+  .storyLayout, .relatedGrid { grid-template-columns: minmax(0, 1fr); }
+  .storyHeading h1 { font-size: clamp(39px, 10.5vw, 54px); }
+  .storyHeading .summary { font-size: 17px; line-height: 25px; }
+  .relatedHead { align-items: start; flex-direction: column; gap: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .art img,
-  .title,
-  .card:hover .art img,
-  .card:hover .title {
-    scale: none;
-    transition: none;
-  }
+  .releaseCover, .releaseLink :is(h2, h3), .changes span:first-child { transition: none; }
 }

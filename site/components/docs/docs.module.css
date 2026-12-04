@@ -1,20 +1,20 @@
-/* A docs page set for reading: the changelog's reading column (components/changelog/prose.module.css)
+/* A docs page set for reading: the 3.0 design's reading column (components/changelog/prose.module.css)
    with what a manual needs beside it — second-level heads, numbered steps, tables, keys and callouts.
    Scoped to this module, so the docs own their type and nothing leaks into the rest of the site. */
 
 .prose {
   color: var(--color-ink-2);
   font-size: 17px;
-  line-height: 1.65;
+  line-height: 1.62;
 }
 
 .prose > * + * {
-  margin-top: 1.15em;
+  margin-top: 12px;
 }
 
 .prose strong {
   color: var(--color-ink);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 /* A section head: a link to itself, with the # it answers to hanging in the margin while the pointer
@@ -27,21 +27,20 @@
 }
 
 .prose h2 {
-  margin-top: 3.25rem;
-  scroll-margin-top: 6.5rem;
-  font-size: 1.375rem;
-  font-weight: 500;
-  letter-spacing: -0.022em;
-  line-height: 1.3;
+  margin-top: 48px;
+  scroll-margin-top: 88px;
+  font-size: 26px;
+  font-weight: 560;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
 }
 
 .prose h3 {
-  margin-top: 2.25rem;
-  scroll-margin-top: 6.5rem;
-  font-size: 1.125rem;
-  font-weight: 500;
-  letter-spacing: -0.014em;
-  line-height: 1.35;
+  margin-top: 32px;
+  scroll-margin-top: 88px;
+  font-size: 20px;
+  font-weight: 560;
+  line-height: 1.3;
 }
 
 .prose > :is(h2, h3):first-child {
@@ -49,7 +48,7 @@
 }
 
 .prose :is(h2, h3) + * {
-  margin-top: 0.75rem;
+  margin-top: 10px;
 }
 
 .prose :is(h2, h3) a {
@@ -87,7 +86,7 @@
 }
 
 .prose li + li {
-  margin-top: 0.55em;
+  margin-top: 12px;
 }
 
 /* Steps: a numbered list whose numbers are drawn in a ring beside each step, so a procedure reads as
@@ -133,12 +132,11 @@
 /* `word-break` matters: pages name paths like ~/Realm/worktrees/<space> that would otherwise push the
    column wider than a phone. */
 .prose :not(pre) > code {
-  border-radius: 6px;
-  background: var(--color-surface);
-  padding: 0.1em 0.36em;
-  color: var(--color-ink);
+  border-radius: 4px;
+  background: var(--fill-2);
+  padding: 2px 4px;
   font-family: var(--font-mono);
-  font-size: 0.84em;
+  font-size: 0.88em;
   word-break: break-word;
 }
 
@@ -170,9 +168,9 @@
    its label and Copy are the panel's chrome, not a section ruled off above it. */
 .code {
   position: relative;
-  border-radius: 24px;
-  corner-shape: squircle;
-  background: var(--color-surface);
+  border-radius: calc(var(--r-md) * 1.6);
+  corner-shape: superellipse(var(--sq-k));
+  background: var(--panel);
 }
 
 .codeHead {
@@ -214,7 +212,7 @@
 
 @media (hover: hover) {
   .copy:hover {
-    background-color: oklch(1 0 0 / 0.06);
+    background-color: var(--fill-2);
     color: var(--color-ink);
     transition: background-color var(--hover-in) var(--ease-spring), color var(--hover-in) var(--ease-spring);
   }
@@ -230,20 +228,19 @@
 /* A callout: a word on the page set apart on a surface, under the name it goes by. The tone is said in
    the name as well as the colour, so it never rests on colour alone. */
 .callout {
-  border-radius: 12px;
-  background: var(--color-canvas);
-  box-shadow: inset 0 0 0 1px var(--color-line);
-  padding: 0.95rem 1.2rem 1.05rem;
-  font-size: 16px;
-  line-height: 1.6;
+  border-radius: calc(var(--r-md) * 1.6);
+  corner-shape: superellipse(var(--sq-k));
+  background: var(--accent-tint);
+  padding: 20px 22px;
 }
 
 .callout > span {
   display: block;
-  margin-bottom: 0.2rem;
-  color: var(--color-accent-ink);
-  font-size: 13px;
-  font-weight: 500;
+  margin-bottom: 4px;
+  color: var(--color-ink);
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 560;
 }
 
 .callout[data-tone="careful"] > span {
@@ -266,10 +263,7 @@
   height: 1.5em;
   border-radius: 6px;
   background: var(--color-raised);
-  box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 0.08),
-    inset 0 0 0 1px var(--color-line),
-    0 1px 0 oklch(0 0 0 / 0.45);
+  box-shadow: var(--shadow-control);
   padding: 0 0.38em;
   color: var(--color-ink);
   font-family: var(--font-sans);

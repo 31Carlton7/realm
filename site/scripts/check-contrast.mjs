@@ -1,7 +1,7 @@
 // A word on the accent reads at 4.5 : 1 or this fails (run by `pnpm typecheck`).
 //
-// Two checks. The accent-fill tokens in app/globals.css, and the two stops of the download button's
-// gradient, are measured against white. And no className may put `text-white` on the bare `bg-accent`
+// Two checks. The accent-fill tokens in app/globals.css, and the 3.0 design's `--accent-fill` in light and
+// dark (the download button's face, components/site/site.module.css .primary), are measured against white. And no className may put `text-white` on the bare `bg-accent`
 // (or hover onto it): white on --color-accent is 2.9 : 1, which is the bug this exists to keep fixed.
 import fs from "node:fs"
 import path from "node:path"
@@ -38,11 +38,15 @@ for (const token of ["--color-accent-fill", "--color-accent-fill-hover", "--colo
   check(token, onWhite(+m[1], +m[2], +m[3]))
 }
 
-const buttons = read("components/Buttons.tsx")
-const stops = [...buttons.matchAll(/linear-gradient\(to_bottom,([^\]]+)\)\]/g)].flatMap((g) =>
-  [...g[1].matchAll(/oklch\(([\d.]+)_([\d.]+)_([\d.]+)\)/g)].map((s) => [+s[1], +s[2], +s[3]]))
-if (stops.length < 2) { failed++; console.log("FAIL no gradient stops found on the download button") }
-for (const [L, C, H] of stops) check(`download stop oklch(${L} ${C} ${H})`, onWhite(L, C, H))
+const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+const hexOnWhite = (hex) => 1.05 / (luminance([1, 3, 5].map((i) => srgbToLinear(parseInt(hex.slice(i, i + 2), 16) / 255))) + 0.05)
+const fills = [...css.matchAll(/--accent-fill: (#[0-9a-f]{6});/gi)].map((m) => m[1])
+if (fills.length < 2) { failed++; console.log("FAIL --accent-fill is not set for both modes in globals.css") }
+for (const hex of fills) check(`--accent-fill ${hex}`, hexOnWhite(hex))
+if (!/\.primary \{[^}]*background: var\(--accent-fill\)/.test(read("components/site/site.module.css"))) {
+  failed++
+  console.log("FAIL the primary button's face is not --accent-fill")
+}
 
 const files = []
 const walk = (dir) => {

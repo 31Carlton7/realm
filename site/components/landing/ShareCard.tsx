@@ -15,7 +15,7 @@ const SHOT_WIDTH = 880
 export function ShareCard() {
   const { w, h } = early.session
   return (
-    <main className={`${s.page} relative flex h-[100dvh] flex-col items-center overflow-hidden`}>
+    <main className={`${s.page} relative flex h-[100dvh] flex-col items-center overflow-hidden`} data-mode="dark">
       <Sky className={s.sky} />
       <p className="relative mt-[52px] inline-flex items-center gap-[12px] text-[28px] font-medium tracking-[-0.01em]" data-clear>
         <Mark className="h-[36px] w-auto" />
