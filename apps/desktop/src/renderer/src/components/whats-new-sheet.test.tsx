@@ -100,6 +100,7 @@ describe("What's new", () => {
     expect(within(sheet).queryAllByRole("listitem")).toHaveLength(0);
     const dots = within(sheet).getAllByRole("button", { name: /^(Tool calls|Sub-agents|Claude Ultra|Attachment chips|Document filters)$/ });
     expect(dots).toHaveLength(5);
+    expect(sheet.querySelector<HTMLElement>(".wn-dots")!.style.getPropertyValue("--wn-stages")).toBe("5");
     expect(dots[0]).toHaveAttribute("aria-current", "step");
     expect(within(sheet).getByRole("heading", { name: "Open any tool call" })).toBeInTheDocument();
     expect(within(sheet).getByRole("button", { name: "Previous feature" })).toBeDisabled();

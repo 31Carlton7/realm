@@ -16,7 +16,7 @@ export const STAGES: Readonly<Record<string, readonly Stage[]>> = {
   "3.0.0": [
     { id: "tools", tab: "Tool calls", title: "Open any tool call", line: "Open a compact row to read the command output." },
     { id: "agents", tab: "Sub-agents", title: "See each sub-agent’s work", line: "Follow each sub-agent and open its transcript." },
-    { id: "ultra", tab: "Claude Ultra", title: "Ultra effort for Claude", line: "Choose Ultra with Opus or Fable." },
+    { id: "ultra", tab: "Claude Ultra", title: "Ultra effort for Claude", line: "Pick Ultra on any Claude model that can run it." },
     { id: "files", tab: "Attachment chips", title: "See what you attached", line: "Check your files before sending a prompt." },
     { id: "library", tab: "Document filters", title: "Find the right file", line: "Filter and sort documents for each space." },
   ],
@@ -198,7 +198,7 @@ export function StageDeck({ stages, tour, footer }: { stages: readonly Stage[]; 
       </div>
       <nav className="wn-pager" aria-label="Features">
         <button type="button" className="wn-icon" data-action="previous" aria-label="Previous feature" disabled={active === 0} onClick={() => step(-1, "previous")}><I name="chevronLeft" size={18} /></button>
-        <div className="wn-dots">
+        <div className="wn-dots" style={{ "--wn-stages": stages.length } as CSSProperties}>
           {stages.map((s, i) => (
             <button key={s.id} type="button" className="wn-dot" data-feature={i} aria-label={s.tab} aria-current={i === active ? "step" : undefined} onClick={() => select(i)}><i /></button>
           ))}

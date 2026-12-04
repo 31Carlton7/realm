@@ -382,5 +382,5 @@
   .wn-chapters, .wn-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wn-tile .wn-stage { height: 152px; }
   .wn-pager { gap: var(--sp-1); }
-  .wn button.wn-dot { width: min(40px, calc((100vw - 168px) / 6)); }
+  .wn button.wn-dot { width: min(40px, calc((100vw - 168px) / var(--wn-stages))); }
 }
