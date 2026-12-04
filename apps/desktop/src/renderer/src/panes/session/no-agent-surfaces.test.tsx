@@ -102,7 +102,7 @@ const SURFACES = [
   {
     what: "the sign-in unlock setting",
     file: "apps/desktop/src/renderer/src/panes/settings/SignInsTab.tsx",
-    on: 'className="settings-row unlock-policy"',
+    on: 'className="sp-row sp-set unlock-policy"',
   },
   {
     what: "the Without asking confirmation",
