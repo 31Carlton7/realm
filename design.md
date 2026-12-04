@@ -249,7 +249,10 @@ The three fills and the two lines are alphas of the ink, not solid greys, so eac
 of the pane, the picture or the glass under it (the owner, 11-17, on transparency everywhere; 12-01:
 not a million greys, just enough to do the job). The order is the same in both faces: page, canvas,
 then the fills in turn, each a step toward the ink. A theme gives a surface, an ink, an accent and a
-contrast, and the contrast scales those five alphas.
+contrast, and the contrast scales those five alphas. A wallpaper's dither is the one thing an alpha
+must not carry: through a 5% card its dots read as lying on the words (the owner, 12-03). Over a
+wall each fill is the same step laid on the canvas as one solid colour, which is what the wall's own
+ground is, so a card looks the same with or without a wall behind it.
 
 Colour past the neutrals is fenced into four sets:
 
