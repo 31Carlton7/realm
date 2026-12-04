@@ -138,6 +138,9 @@ describe("an Android row", () => {
     await svc.act(simulatorId, { kind: "launch", bundleId: "com.x", fresh: true });
     await svc.act(simulatorId, { kind: "paste", text: "hi" });
     expect(calls).toEqual(expect.arrayContaining(["openUrl:https://x.test", "launch:com.x", "launch:com.x:fresh", "text:hi"]));
+    // adb's launch has nowhere to put them, so a launch that needs them says so rather than starting without.
+    const withEnv = await svc.act(simulatorId, { kind: "launch", bundleId: "com.x", env: { A: "1" } });
+    expect(withEnv).toEqual({ ok: false, detail: expect.stringMatching(/not supported on Android/) });
     // No picture to watch on Android: its frames are re-encoded here, and a tree read costs seconds.
     expect(svc.motion(simulatorId)).toBeNull();
   });

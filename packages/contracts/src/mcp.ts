@@ -228,6 +228,9 @@ export const AGENT_HAS_MCP: Record<AgentKind, boolean> = {
   // does not set the variable: skipping the user's own configured servers is their decision, not
   // Realm's, and the gateway entry goes over either way.
   "acp:hermes": true,
+  // agy 1.5.23's `initialize` advertises no `mcpCapabilities`, so `acpMcpServers` would drop the
+  // gateway's http entry anyway (measured 2026-12-03). Saying true here would promise tools it never gets.
+  "acp:antigravity": false,
   fake: false,
 };
 

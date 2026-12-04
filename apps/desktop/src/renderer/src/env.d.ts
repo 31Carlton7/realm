@@ -431,6 +431,9 @@ interface Window {
       onFound(cb: (m: import("@realm/contracts").BrowserFindResult) => void): () => void;
       /** ⌘F pressed inside a pane's page, which this window never hears directly. */
       onFindRequest(cb: (m: { browserId: string }) => void): () => void;
+      devtools(id: string, action: "open" | "close" | "toggle" | "state"): Promise<boolean>;
+      setDevToolsBounds(id: string, rect: { x: number; y: number; width: number; height: number }, dpr: number, visible: boolean): void;
+      onDevTools(cb: (m: { browserId: string; open: boolean }) => void): () => void;
       zoom(id: string, step: "in" | "out" | "reset" | null): Promise<number>;
       print(id: string): Promise<void>;
       setDevice(id: string, preset: "phone" | "tablet" | "desktop" | null): Promise<void>;

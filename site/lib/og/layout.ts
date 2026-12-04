@@ -13,6 +13,9 @@ export const CARD = { width: 1200, height: 630 } as const
  *  the realms of the sky are kept out from behind them. Inside X's 2:1 crop with room to spare. */
 export const WORDS: Box = { left: 80, top: 72, width: 560, height: 486 }
 
+/** A cover on a card that has one: the right of it, clear of the words. */
+export const COVER: Box = { left: 720, top: 0, width: 480, height: 630 }
+
 /** The realm: its middle at this box's middle, its edge half the box's height, which the changelog's
  *  sky holds to 150 px (components/changelog/stage.ts). */
 export const DOOR: Box = { left: 768, top: 139, width: 360, height: 315 }
@@ -39,8 +42,8 @@ export const skyFile = (name: SkyName) => `sky-${name}.jpg`
 
 const LIT: SkyName[] = ["a", "b", "c"]
 
-/** FNV-1a: a stable number from a slug, so an entry keeps its sky from build to build. */
-function hash(text: string): number {
+/** FNV-1a: a stable number from a slug, so an entry keeps its sky and its cover from build to build. */
+export function hash(text: string): number {
   let h = 0x811c9dc5
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i)

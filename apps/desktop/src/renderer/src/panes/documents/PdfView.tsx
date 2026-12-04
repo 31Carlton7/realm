@@ -40,12 +40,14 @@ const STRIP_MIN_PANE = 560;
  * switch (kept under `scrollKey`), and a rewrite of the file (`version` changes, the file is read
  * again, and the reader lands on the same page — the last one, if the new file is shorter).
  */
-export function PdfView({ documentsId, path, version, scrollKey, head, filePath }: {
+export function PdfView({ documentsId, path, version, scrollKey, head, filePath, onPages }: {
   documentsId: string; path: string; version: string | null; scrollKey: string;
   /** The head row's slot for the viewer's controls; null until the head has mounted. */
   head: HTMLElement | null;
   /** The file on disk, for Open in Preview; null where the pane does not know its folder. */
   filePath: string | null;
+  /** Told the page count once the document has opened, for the head's meta line. */
+  onPages?: (pages: number) => void;
 }) {
   const previewInfo = useApp((s) => s.previewInfo);
   const name = basenameOf(path);
@@ -64,6 +66,8 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath 
 
   /* The document, and the sizes of its pages at 100%. A rewrite keeps the old document on screen
      until the new one has opened, so the reader never sees the column empty out and refill. */
+  const onPagesRef = useRef(onPages);
+  onPagesRef.current = onPages;
   const [doc, setDoc] = useState<PdfDocument | null>(null);
   const [sizes, setSizes] = useState<PageSize[]>([]);
   const [error, setError] = useState<PdfOpenError | null>(null);
@@ -80,6 +84,7 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath 
       // Every page assumed the first one's size until it is measured: the column is laid out at once,
       // and the measuring below corrects any page that differs.
       setDoc((prev) => { prev?.destroy(); return d; });
+      onPagesRef.current?.(d.pages);
       setSizes(Array.from({ length: d.pages }, () => first));
       setError(null);
       const all: PageSize[] = [first];
