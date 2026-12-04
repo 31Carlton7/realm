@@ -41,6 +41,46 @@ const SCAN_ROOTS_KEY = "skills.scanRoots";
 const INSTALLED_KEY = "skills.bundledInstalled";
 
 /**
+ * Bundled ids whose default follows the space's kind (`STARTER_SKILLS`) instead of being on everywhere.
+ * Only skills `installBundled` actually copied are recorded: a skill installed by an older Realm keeps
+ * the on-unless-disabled default it always had, so an upgrade never switches anything off in a space
+ * that was using it, and a same-named folder the user put there first is theirs, not a starter.
+ */
+const STARTER_KEY = "skills.starter";
+
+/** Per-space ids switched on by hand. Only read for starter skills, where "on" is not the default. */
+const enabledKey = (spaceId: string): string => `skills.enabled:${spaceId}`;
+
+type SpaceKind = "code" | "apple" | "course";
+
+/** Which bundled skills a space starts with. `every` applies to all spaces; a space can be several
+ *  kinds at once (an iOS app is a code space too) and gets the union. */
+export const STARTER_SKILLS: Record<SpaceKind | "every", readonly string[]> = {
+  every: ["browsing", "mac"],
+  code: ["deslop", "ship-feature", "heavy-work"],
+  apple: ["swiftui", "app-store-review", "ios-simulator", "app-growth"],
+  course: ["lecture-notes", "study-guide"],
+};
+
+/**
+ * What a space is, read from its folder and its projects' checkouts each time it is asked: a space
+ * with no repo when it is made becomes a code space when one is linked, with nothing to migrate.
+ * A git checkout makes it code, an Xcode project or a Swift package makes it apple, and a `lectures/`
+ * folder (where Realm's lecture notes go) makes it a course.
+ */
+function spaceKinds(dirs: readonly string[]): Set<SpaceKind> {
+  const kinds = new Set<SpaceKind>();
+  for (const dir of dirs) {
+    let names: string[];
+    try { names = readdirSync(dir); } catch { continue; }
+    if (names.includes(".git")) kinds.add("code");
+    if (names.includes("Package.swift") || names.some((n) => n.endsWith(".xcodeproj") || n.endsWith(".xcworkspace"))) kinds.add("apple");
+    if (names.includes("lectures")) kinds.add("course");
+  }
+  return kinds;
+}
+
+/**
  * W2: one map of skill id → defining scope (`ItemScope`). An id with no entry is a pre-scoping skill
  * (`LEGACY_SPACE_SCOPE`: space-level, visible everywhere) — which is the whole migration: nothing is
  * written on upgrade, so no space's effective set can move. Entries appear only when the user promotes
@@ -94,7 +134,7 @@ export class SkillsService {
     /** The space's own folder, for project-level skill roots (`<folder>/.claude/skills` and friends).
      *  Optional on the same terms as `scopes`: unwired, no space contributes project roots and the
      *  scan is the user- and plugin-level one. Never a reason to fail a list. */
-    spaces?: { folderPathOf(spaceId: string): string | null };
+    spaces?: { folderPathOf(spaceId: string): string | null; projectRootsOf?(spaceId: string): string[] };
   }) {
     this.root = skillsRoot(d.home);
   }
@@ -224,6 +264,7 @@ export class SkillsService {
       catch (e) { console.error(`[skills] could not install bundled skill ${id}: ${e instanceof Error ? e.message : String(e)}`); }
     }
     this.d.settings.set(INSTALLED_KEY, [...already].sort());
+    if (installed.length) this.d.settings.set(STARTER_KEY, [...new Set([...this.d.settings.getIds(STARTER_KEY), ...installed])].sort());
     this.invalidate(); // a freshly copied skill must not wait out the memo before it can be listed
     return installed;
   }
@@ -241,13 +282,27 @@ export class SkillsService {
   list(spaceId: string): { root: string; skills: Skill[] } {
     const disabled = new Set(this.d.settings.getIds(disabledKey(spaceId)));
     const external = new Set(this.d.settings.getIds(externalEnabledKey(spaceId)));
+    const starter = new Set(this.d.settings.getIds(STARTER_KEY));
+    const enabled = new Set(this.d.settings.getIds(enabledKey(spaceId)));
+    const startsOn = starter.size ? this.startsOn(spaceId) : new Set<string>();
     const scopes = this.scopeMap();
+    const libraryOn = (id: string): boolean =>
+      !disabled.has(id) && (!starter.has(id) || enabled.has(id) || startsOn.has(id));
     const skills = this.discover(spaceId).entries
       .filter((e) => this.appliesTo(scopes[e.id] ?? LEGACY_SPACE_SCOPE, spaceId))
-      // The two polarities meet here and nowhere else: library skills are on unless disabled, everything
-      // discovered elsewhere is off unless enabled. See `externalEnabledKey` for why they differ.
-      .map((e) => this.read(e, e.origin.kind === "library" ? !disabled.has(e.id) : external.has(e.id), scopes[e.id] ?? LEGACY_SPACE_SCOPE));
+      // The polarities meet here and nowhere else: library skills are on unless disabled, starter skills
+      // follow the space's kind until switched, and everything discovered elsewhere is off unless
+      // enabled. See `externalEnabledKey` and `STARTER_KEY` for why they differ.
+      .map((e) => this.read(e, e.origin.kind === "library" ? libraryOn(e.id) : external.has(e.id), scopes[e.id] ?? LEGACY_SPACE_SCOPE));
     return { root: this.root, skills };
+  }
+
+  private startsOn(spaceId: string): Set<string> {
+    const folder = this.d.spaces?.folderPathOf(spaceId) ?? null;
+    const dirs = [...(folder ? [folder] : []), ...(this.d.spaces?.projectRootsOf?.(spaceId) ?? [])];
+    const ids = new Set(STARTER_SKILLS.every);
+    for (const kind of spaceKinds(dirs)) for (const id of STARTER_SKILLS[kind]) ids.add(id);
+    return ids;
   }
 
   /**
@@ -376,10 +431,12 @@ export class SkillsService {
       ? found.origin.kind === "library"
       : !this.discover(spaceId).roots.some((r) => r.kind !== "library" && id.startsWith(`${r.key}.`));
     if (isLibrary) {
-      const key = disabledKey(spaceId);
-      const disabled = new Set(this.d.settings.getIds(key));
-      if (enabled) disabled.delete(id); else disabled.add(id);
-      this.d.settings.set(key, [...disabled].sort());
+      // Both keys, so a starter skill switched on stays on whatever the space's kind becomes.
+      const disabled = new Set(this.d.settings.getIds(disabledKey(spaceId)));
+      const on = new Set(this.d.settings.getIds(enabledKey(spaceId)));
+      if (enabled) { disabled.delete(id); on.add(id); } else { disabled.add(id); on.delete(id); }
+      this.d.settings.set(disabledKey(spaceId), [...disabled].sort());
+      this.d.settings.set(enabledKey(spaceId), [...on].sort());
     } else {
       const key = externalEnabledKey(spaceId);
       const on = new Set(this.d.settings.getIds(key));

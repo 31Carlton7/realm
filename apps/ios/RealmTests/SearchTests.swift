@@ -124,3 +124,38 @@ struct SearchViewTests {
         #expect(FindMark.tint(current: false) != Palette.accentTint)
     }
 }
+
+@Suite("Filter and sort a list of sessions")
+struct SessionFilterTests {
+    static let rows = [
+        Staged.row("toggle", space: "realm", spaceName: "Realm", status: .waiting, at: 100, title: "Add the dark-mode toggle"),
+        Staged.row("relay", space: "realm", spaceName: "Realm", status: .running, at: 90, agent: "codex", title: "Explain the relay"),
+        Staged.row("survey", space: "glacier", spaceName: "Glacier", at: 80, title: "Bring in the survey"),
+    ]
+
+    @Test func narrowsByStatusSpaceAndEngineTogether() {
+        var filter = SessionSearchFilter()
+        #expect(!filter.active)
+        #expect(Self.rows.filter(filter.includes).count == 3)
+        filter.spaceId = "realm"
+        #expect(Self.rows.filter(filter.includes).map(\.id) == ["toggle", "relay"])
+        filter.engine = "codex"
+        #expect(Self.rows.filter(filter.includes).map(\.id) == ["relay"])
+        filter.status = .needsYou
+        #expect(Self.rows.filter(filter.includes).isEmpty)
+        filter = SessionSearchFilter(status: .working)
+        #expect(filter.active)
+        #expect(Self.rows.filter(filter.includes).map(\.id) == ["relay"])
+    }
+
+    @Test func listsEachEngineOnce() {
+        #expect(SessionSearchFilter.engines(Self.rows).map(\.agent) == ["claude", "codex"])
+    }
+
+    @Test func sortsByNameAndByActivity() {
+        #expect(SessionSearchSort.name.sorted(Self.rows, by: { $0 }).map(\.id) == ["toggle", "survey", "relay"])
+        #expect(SessionSearchSort.oldest.sorted(Self.rows, by: { $0 }).map(\.id) == ["survey", "relay", "toggle"])
+        #expect(SessionSearchSort.newest.sorted(Self.rows, by: { $0 }).map(\.id) == ["toggle", "relay", "survey"])
+        #expect(SessionSearchSort.relevance.sorted(Self.rows, by: { $0 }).map(\.id) == ["toggle", "relay", "survey"])
+    }
+}

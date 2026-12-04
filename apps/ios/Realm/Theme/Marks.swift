@@ -5,6 +5,7 @@
 enum Marks {
     /// Each agent kind's mark (AGENT_META's `icon`), drawn from `Agents/<icon>`.
     static let agents: [String: String] = [
+        "acp:antigravity": "gemini",
         "acp:copilot": "githubCopilot",
         "acp:cursor": "cursor",
         "acp:deepseek": "deepseek",

@@ -52,13 +52,13 @@ export type Owners = {
 };
 
 /** The command-line names of the engines Realm runs (`cli/bins.ts`, the adapters). */
-const ENGINE_BINS = new Set(["claude", "codex", "cursor-agent", "gemini", "opencode", "copilot", "goose", "qwen", "grok", "dsh-acp-demo", "openhands", "fx", "hermes"]);
+const ENGINE_BINS = new Set(["claude", "codex", "cursor-agent", "gemini", "opencode", "copilot", "goose", "qwen", "grok", "dsh-acp-demo", "openhands", "fx", "hermes", "agy"]);
 /** Interpreters an engine may be run under, whose script then names it. */
 const INTERPRETERS = new Set(["node", "bun", "deno", "python", "python3"]);
 /** Which agent kind an engine binary is. */
 const KIND_OF_BIN: Record<string, string> = {
   claude: "claude", codex: "codex", "cursor-agent": "acp:cursor", gemini: "acp:gemini", opencode: "acp:opencode", copilot: "acp:copilot",
-  goose: "acp:goose", qwen: "acp:qwen", grok: "acp:grok", "dsh-acp-demo": "acp:deepseek", openhands: "acp:openhands", fx: "acp:fx", hermes: "acp:hermes",
+  goose: "acp:goose", qwen: "acp:qwen", grok: "acp:grok", "dsh-acp-demo": "acp:deepseek", openhands: "acp:openhands", fx: "acp:fx", hermes: "acp:hermes", agy: "acp:antigravity",
 };
 
 /** The binary a command runs, past an interpreter: `node /x/bin/gemini --acp` is `gemini`. */

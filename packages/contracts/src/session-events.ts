@@ -469,7 +469,7 @@ const P = {
     /** The true count when `files` was cut short at TURN_MEDIA_MAX. */
     totalFiles: z.number().int(),
   }),
-  /** Files still present at the settle, strongest kinds first, with main outputs named in the reply. */
+  /** Files still present at the settle: those the reply names in a realm-file block first, then strongest kinds. */
   turn_deliverables: z.object({
     settledAt: z.number(),
     /** The log position before the turn's first tool, used to replace its provisional Library entries. */

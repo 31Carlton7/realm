@@ -97,6 +97,12 @@ describe("running devicectl", () => {
     ]);
   });
 
+  it("passes a launch's environment as JSON and its arguments after a --, so a dash reaches the app", async () => {
+    const { dc, calls } = record();
+    await dc.launch("UDID", "com.acme.app", false, { env: { A: "1" }, args: ["-B", "2"] });
+    expect(calls[0]).toEqual(["devicectl", "device", "process", "launch", "--json-output", "-", "--quiet", "--device", "UDID", "--environment-variables", '{"A":"1"}', "com.acme.app", "--", "-B", "2"]);
+  });
+
   it("looks up one app by bundle id among ALL apps, and lists only the developer's otherwise", async () => {
     const { dc, calls } = record({ stdout: ok({ apps: [{ bundleIdentifier: "com.apple.Preferences", name: "Settings" }] }) });
     expect(await dc.app("UDID", "com.apple.Preferences")).toEqual({ bundleId: "com.apple.Preferences", name: "Settings" });

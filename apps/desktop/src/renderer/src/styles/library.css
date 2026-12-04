@@ -600,6 +600,10 @@
   --library-shadow-float: 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 10px 30px -12px rgb(0 0 0 / 0.3);
   --library-shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.09), inset 0 0 0 0.5px rgb(255 255 255 / 0.035), 0 0 0 0.5px rgb(0 0 0 / 0.32), 0 1px 1.5px rgb(0 0 0 / 0.22);
 }
+/* Over a page's wall the Library's fills are the solid ones (main.css, "Over a wall"): the mockup's
+   own values above are alphas, and the wall's dither showed through a preview. */
+:root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop) :is(.library-sidebar, .library-items, .library-search-menu) {
+  --library-fill-1: var(--fill-1-solid); --library-fill-2: var(--fill-2-solid); --library-fill-3: var(--fill-3-solid); }
 
 .library-sidebar .sb-row {
   display: flex; align-items: center; gap: 10px; height: 28px; padding: 0 10px; flex: none;
@@ -666,6 +670,10 @@
   backdrop-filter: blur(24px) saturate(1.35);
   box-shadow: var(--shadow-library-search);
 }
+/* The glass's blur cannot reach a page's wall (the page's scroller is its backdrop root), so over a
+   wall the canvas under the sheen is whole, or the dither shows through its words. */
+:root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop) :is(.libpage, .docs-lib) :is(.search-glass, .search-action) {
+  background-color: var(--library-canvas); }
 :is(.libpage, .docs-lib) .search-glass {
   flex: 1;
   gap: 8px;
