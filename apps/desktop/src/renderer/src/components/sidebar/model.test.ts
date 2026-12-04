@@ -399,6 +399,11 @@ describe("a sub-agent's request rolls up onto its lead", () => {
     expect(needsYou(s()).map((r) => r.session.id)).toContain("orphan");
   });
 
+  it("lists every waiting sub-agent as its own row with foldAgents off, as the approval stack reads it", () => {
+    // THE MUTANT: an option the fold ignores — the stack would again have no card for k1 or g1.
+    expect(needsYou(s(), { foldAgents: false }).map((r) => r.session.id).sort()).toEqual(["g1", "k1", "orphan", "own"]);
+  });
+
   it("counts per ROOT lead, across an older build's grandchild, and names the one that has waited longest", () => {
     // THE MUTANT: count under the immediate parent — g1 would land on k2, which has no row.
     expect(agentsWaiting(s()).get("lead")).toMatchObject({ count: 2, first: "g1" });

@@ -2376,6 +2376,10 @@ export type AppState = TeammatesSlice & {
    *  window to that profile first. False when its space holds no item for that session, so a caller
    *  with a fallback can take it. */
   revealSession(sessionId: string, spaceId: string | null): Promise<boolean>;
+  /** Bring a session's request into view: a sub-agent's on its card in its lead's Agents tab, where
+   *  the count on the lead's row also goes; anything else, or a sub-agent whose lead this window does
+   *  not hold, in its own pane. False when neither landed. */
+  revealRequest(sessionId: string, spaceId: string | null): Promise<boolean>;
   /** Load (or catch up) a session's transcript. A first open reads from the end (`transcript-paging.ts`):
    *  the last screenful first, drawn as soon as it lands, then the rest of the tail in front of it,
    *  which is when the promise settles. After that, events after the last known seq are fetched and
@@ -5229,6 +5233,16 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     const holdTrail = async <T,>(fn: () => Promise<T>): Promise<T> => {
       trailHeld++;
       try { return await fn(); } finally { if (--trailHeld === 0) { noteStop(); queueScreenNote(); } }
+    };
+    /** A sub-agent's request, opened on its card in its lead's Agents tab. False for a session that is
+     *  nobody's sub-agent, or whose lead this window does not hold. */
+    const revealLead = async (sessionId: string): Promise<boolean> => {
+      const child = get().sessions[sessionId] ?? get().allSessions[sessionId];
+      const leadId = child?.dispatchedBy && CHILD_ORIGINS.has(child.dispatchedBy.kind) ? child.dispatchedBy.sessionId : null;
+      const lead = leadId ? get().sessions[leadId] ?? get().allSessions[leadId] : undefined;
+      if (!lead || !await get().revealSession(lead.id, lead.spaceId)) return false;
+      await get().openAgentsTab(lead.id, { childId: sessionId });
+      return true;
     };
 
     /** Toast ids, per window: the id is what a toast's timer and its exit are keyed to. */
@@ -9229,18 +9243,17 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ keyboardFor: { sessionId, n: (get().keyboardFor?.n ?? 0) + 1 } });
         return true;
       }); },
+      async revealRequest(sessionId, spaceId) {
+        return await revealLead(sessionId) || await get().revealSession(sessionId, spaceId);
+      },
       async openNotificationTarget(n) {
         // Read first, before anything moves: the row is read because the user clicked it, not because
         // a landing turned out to be reachable.
         if (n.readAt === null) await get().markNotificationsRead([n.id]);
         // A row that names a session is about that session's pane; `permission` goes through
         // jumpToPermission because putting the pane in the focused leaf is what pops its card open.
-        // A sub-agent's request is answered on its card in its lead's Agents tab, where the sidebar's
-        // count on the lead's row also goes. A lead this window does not hold leaves the child's own pane.
-        const child = n.category === "permission" && n.sessionId !== null ? get().sessions[n.sessionId] ?? get().allSessions[n.sessionId] : undefined;
-        const leadId = child?.dispatchedBy && CHILD_ORIGINS.has(child.dispatchedBy.kind) ? child.dispatchedBy.sessionId : null;
-        const lead = leadId ? get().sessions[leadId] ?? get().allSessions[leadId] : undefined;
-        if (lead && await get().revealSession(lead.id, lead.spaceId)) { await get().openAgentsTab(lead.id, { childId: child!.id }); return; }
+        // A sub-agent's request goes to its lead's Agents tab (`revealRequest`).
+        if (n.category === "permission" && n.sessionId !== null && await revealLead(n.sessionId)) return;
         const landed = n.sessionId !== null && (n.category === "permission"
           ? await get().jumpToPermission(n.sessionId)
           : await get().revealSession(n.sessionId, n.spaceId));
