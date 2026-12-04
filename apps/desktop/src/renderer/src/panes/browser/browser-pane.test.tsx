@@ -70,6 +70,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     onState: (cb) => { cbs.add(cb); return () => cbs.delete(cb); },
     pickElement: (id) => { calls.push(`pick:${id}`); return new Promise((resolve) => { pickResolve = resolve; }); },
     cancelPick: async (id) => { calls.push(`cancel-pick:${id}`); pickResolve?.(null); pickResolve = null; },
+    setDesignPending: async () => {},
     annotate: (id, accent, dir) => { calls.push(`annotate:${id}:${dir}`); return new Promise((resolve) => { annotateResolve = resolve; }); },
     cancelAnnotate: async (id) => { calls.push(`cancel-annotate:${id}`); annotateResolve?.({ outcome: "closed" }); annotateResolve = null; },
     setAccent: (accent) => { calls.push(`set-accent:${accent}`); },
@@ -472,6 +473,26 @@ describe("BrowserPane", () => {
       await settle();
       await act(async () => { store.setState({ pageOverlay: { kind: "settings-page", refId: "settings", spaceId: "s1" } }); await settle(); });
       expect(sent.at(-1)).toEqual({ show: false, shown: true });
+    });
+
+    it("an empty space's Overview over another space's pane reports the pane hidden, and coming back shows it again", async () => {
+      // The window switches to a space with no sessions: its Overview fills the window over this pane,
+      // which belongs to s1. Nothing swaps the layout, so only the shown flag can tell main's idle clock.
+      const sent: { show: boolean; shown: boolean | undefined }[] = [];
+      const f = fakeBridges({ url: "https://example.com" });
+      f.bridges.host.setBounds = (_id, _rect, _dpr, show, shown) => { sent.push({ show, shown }); };
+      const { store } = mountWithStore(f);
+      await settle();
+      expect(sent.at(-1)).toEqual({ show: true, shown: true });
+      await act(async () => { store.setState({ pageOverlay: { kind: "space-page", refId: "s2", spaceId: "s2" } }); await settle(); });
+      expect(sent.at(-1)).toEqual({ show: false, shown: false });
+      await act(async () => { store.setState({ pageOverlay: { kind: "space-page", refId: "s1", spaceId: "s1" } }); await settle(); });
+      // Its own space's Overview is a page over the pane, like Settings: still the pane showing.
+      expect(sent.at(-1)).toEqual({ show: false, shown: true });
+      await act(async () => { store.setState({ pageOverlay: { kind: "space-page", refId: "s2", spaceId: "s2" } }); await settle(); });
+      expect(sent.at(-1)).toEqual({ show: false, shown: false });
+      await act(async () => { store.setState({ pageOverlay: null }); await settle(); });
+      expect(sent.at(-1)).toEqual({ show: true, shown: true });
     });
 
     it("shows it again when the page closes", async () => {
@@ -1020,7 +1041,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
     // THE mutant: render the strip in the view host, floating. The view paints over it there.
     expect(host.contains(strip)).toBe(false);
     expect(host.querySelector(".browser-find, [role=search], input")).toBeNull();
-    expect(strip.parentElement).toBe(host.parentElement);
+    expect(strip.parentElement).toBe(host.closest(".browser-body")!.parentElement);
     expect(strip.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Find in page" })).toHaveFocus();
   });
@@ -1293,7 +1314,7 @@ describe("BrowserPane — address suggestions (Plan 26 W7c)", () => {
     const host = container.querySelector(".browser-view-host")!;
     // THE mutant: draw it floating in the view host. The native view paints over everything there.
     expect(host.contains(list)).toBe(false);
-    expect(list.parentElement).toBe(host.parentElement);
+    expect(list.parentElement).toBe(host.closest(".browser-body")!.parentElement);
     expect(list.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(container.querySelector(".browser-chrome [aria-haspopup]")).toBeNull();
   });

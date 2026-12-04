@@ -72,14 +72,17 @@ import {
   CursorInWindowIcon,
 } from "#hugeicons";
 import {
-  Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowExpand01Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
+  Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowUpDownIcon, ArrowExpand01Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
   Cancel01Icon, ChatGptIcon, ClaudeIcon, ComputerTerminal01Icon, Copy01Icon, CursorMagicSelection02Icon, DashboardSpeed01Icon, Database01Icon,
-  Delete02Icon, Download01Icon, FileCodeIcon, Folder01Icon, GitForkIcon, Home09Icon,
+  Delete02Icon, Download01Icon, FileCodeIcon, SquareRoundCornerIcon, Folder01Icon, GitForkIcon, Home09Icon,
   InformationCircleIcon, Layers01Icon, LayoutTwoColumnIcon, LayoutTwoRowIcon, ListViewIcon, Mic01Icon,
   MoreHorizontalIcon, RamMemoryIcon, Settings01Icon, ShieldCheckIcon, SmartPhone01Icon,
   SourceCodeIcon, StarIcon, Target02Icon, Task01Icon, TestTube01Icon,
-  ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserGroupIcon, UserIcon, FolderAddIcon, CloudUploadIcon, Calendar03Icon,
+  ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserAdd01Icon, UserGroupIcon, UserIcon, FolderAddIcon, CloudUploadIcon, Calendar03Icon,
+  // Settings ▸ Memory's note and closed folder, the 4.x drawings the mockup uses.
+  Note02Icon, Folder02Icon,
 } from "@hugeicons/core-free-icons-v4";
+import { GoBackward10SecIcon, GoForward10SecIcon } from "@hugeicons/core-free-icons-v4";
 import { PencilEdit01Icon } from "@hugeicons/core-free-icons-v4";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";
@@ -135,6 +138,7 @@ export const icons = {
   // The same glyph under the name a document is looking for. A plan card opening its full text is
   // not focusing a pane, and a call site should not have to borrow the pane system's word for it.
   expand: ArrowExpand01Icon,
+  back10: GoBackward10SecIcon, forward10: GoForward10SecIcon,
   play: PlayIcon, pause: PauseIcon, volumeOn: VolumeHighIcon, volumeOff: VolumeOffIcon,
   // The video player's loop, picture in picture and full screen; leaving full screen is the pane
   // focus's own inward mark, the gesture every window control draws for it.
@@ -273,15 +277,15 @@ export const icons = {
   /* Teams. Review is the tray work arrives in for a yes — the import tray, since that is what it is;
      a team is its people, and its records are each a person's card. A role itself never wears a glyph:
      it is its Realmite. */
-  review: InboxDownloadIcon, team: UserGroupIcon, records: UserAccountIcon, mail: Mail01Icon, timer: Timer01Icon,
-  alarm: AlarmClockIcon, note: Note01Icon, report: Analytics01Icon,
+  review: InboxDownloadIcon, team: UserGroupIcon, userAdd: UserAdd01Icon, records: UserAccountIcon, mail: Mail01Icon, timer: Timer01Icon,
+  alarm: AlarmClockIcon, note: Note01Icon, note02: Note02Icon, folder02: Folder02Icon, report: Analytics01Icon,
   tiktok: TiktokIcon, instagram: InstagramIcon, youtube: YoutubeIcon,
-  targetOutline: Target02Icon, designPick: CursorMagicSelection02Icon,
+  targetOutline: Target02Icon, designPick: CursorMagicSelection02Icon, squareRoundCorner: SquareRoundCornerIcon,
   browserWindow: BrowserIcon, chat: BubbleChatIcon, fork: GitForkIcon, sourceCode: SourceCodeIcon,
   listView: ListViewIcon,
   settingsUsage: DashboardSpeed01Icon, settingsRam: RamMemoryIcon, settingsStorage: Database01Icon,
   settingsImport: Download01Icon, settingsArchived: ArchiveIcon,
-  chatGpt: ChatGptIcon, claudeStroke: ClaudeIcon, toolLayers: Layers01Icon, delegationSecurity: ShieldCheckIcon, alertCircle: AlertCircleIcon, transcriptFileCode: FileCodeIcon,
+  arrowUpDown: ArrowUpDownIcon, chatGpt: ChatGptIcon, claudeStroke: ClaudeIcon, toolLayers: Layers01Icon, delegationSecurity: ShieldCheckIcon, alertCircle: AlertCircleIcon, transcriptFileCode: FileCodeIcon,
 } as const;
 /** Hugeicons names plus the vendored provider marks — one namespace, so callers (and `AGENT_META`)
  *  never have to know which pack a glyph came from. */

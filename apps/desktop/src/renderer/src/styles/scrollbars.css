@@ -61,7 +61,7 @@
   .viewer-body,
   /* Scheduled tasks: the page's column and a task's card — and a sheet that scrolls its body between
      a head and a foot that stay put, which the Schedule a task modal does */
-  .sched-col-body, .sched-card, .sheet-body,
+  .sched-col-body, .sched-card, .sheet-body, .wn-list,
   /* Code review: the page's column, a request's summary, its diffs and its tree, and the line
      comments waiting in Submit review */
   .cr-col-body, .cr-summary, .cr-diffs, .cr-tree-rows, .cr-pending,

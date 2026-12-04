@@ -109,7 +109,7 @@ describe("Sidebar and pane translucency", () => {
       expect([slider.min, slider.max]).toEqual([String(PANE_ALPHA_RANGE.min), String(PANE_ALPHA_RANGE.max)]);
       // At the default the pane is wholly see-through (11-17): a number about the pane, not the sidebar's 45.
       expect(DEFAULT_PANE_ALPHA).toBe(0);
-      expect(within(slider.closest(".settings-row") as HTMLElement).getByText(`${100 - DEFAULT_PANE_ALPHA}%`)).toBeInTheDocument();
+      expect(within(slider.closest(".sp-row") as HTMLElement).getByText(`${100 - DEFAULT_PANE_ALPHA}%`)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("switch", { name: "Pane translucency" }));
       await waitFor(() => expect(store.getState().paneAlpha).toBe(100));
       expect(screen.getByRole("slider", { name: "Pane transparency" })).toBeDisabled();
@@ -230,7 +230,8 @@ describe("Background", () => {
   it("shows the default painting chosen, saves a pick, and offers Motion only for a look that moves", async () => {
     const { api, store } = await appearance();
     expect(grid().getByRole("radio", { name: "Sky and Cliffs" })).toBeChecked();
-    expect(grid().getAllByRole("radio").map((r) => (r as HTMLInputElement).value).slice(0, 2)).toEqual(["off", "shuffle"]);
+    // One row shows before Show all; the chosen look is in it, and the rest follow in order.
+    expect(grid().getAllByRole("radio").map((r) => (r as HTMLInputElement).value).slice(0, 3)).toEqual(["sky-and-cliffs", "off", "shuffle"]);
     expect(screen.getByRole("switch", { name: "Background motion" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: `Show all ${GALLERY.length + 2}` }));
     fireEvent.click(grid().getByRole("radio", { name: "Haze, moves" }));
@@ -258,10 +259,10 @@ describe("Background", () => {
     expect(document.querySelectorAll(".backdrop-moves")).toHaveLength(GALLERY.filter((g) => g.motion).length);
   });
 
-  it("folds the looks after three rows and keeps the chosen one among them", async () => {
+  it("folds the looks after one row and keeps the chosen one in it", async () => {
     await appearance({ settings: { "ui.background": "synth-coast" } });
-    const shown = document.querySelector('[aria-label="Background"] > .backdrop-grid')!;
-    expect([...shown.querySelectorAll("input")].map((r) => r.value)).toEqual(["off", "shuffle", "synth-coast"]);
+    const shown = document.querySelector('[aria-label="Background"] > .sp-pics')!;
+    expect([...shown.querySelectorAll("input")].map((r) => r.value)).toEqual(["synth-coast"]);
     expect(grid().getByRole("radio", { name: "Synth Coast, moves" })).toBeChecked();
   });
 });
@@ -310,8 +311,9 @@ describe("Import a theme", () => {
     { label: "Nord", path: "/Users/me/.vscode/extensions/nord/nord.json", mode: "dark" as const, editor: "VS Code" },
   ];
   const openMenu = async () => {
-    const dark = screen.getByRole("group", { name: "Dark theme" }).closest(".settings-row") as HTMLElement;
-    fireEvent.click(within(dark).getByRole("button", { name: "Import a theme" }));
+    // The button imports for the face being shown, and jsdom's is the light one.
+    fireEvent.click(screen.getByRole("radio", { name: "Dark theme" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import a theme…" }));
     return within(await screen.findByRole("menu", { name: "Import a theme" }));
   };
 

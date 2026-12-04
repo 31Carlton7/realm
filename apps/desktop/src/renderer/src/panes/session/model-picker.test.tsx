@@ -660,25 +660,49 @@ describe("how it runs", () => {
   const fastMode = (over: Partial<FastMode> = {}): FastMode => ({ on: false, state: null, reason: null, requested: null, onChange: () => {},
     availability: { state: "unknown" }, tip: "Fast mode: faster responses, at a higher cost.", ...over });
 
-  it("carries Realm's light at a heavy level the session chose, and nothing at any other", () => {
-    /* The light is four small layers, mounted only where it means something. THE MUTANTS: mount them
-       at every level (a treatment every level wore says nothing about the one picked), or at a heavy
-       level the harness only defaulted to (nobody chose it). */
-    const HEAVY = [{ id: "high", label: "High" }, { id: "xhigh", label: "XHigh" }, { id: "max", label: "Max" }];
-    const lit = () => ["mp-track-facets", "mp-track-flow", "mp-track-core", "mp-track-shine"].filter((c) => document.querySelector(`.${c}`));
-    mount({ effort: { levels: HEAVY, value: "max", defaultId: "high", onChange: () => {} } });
-    expect(lit()).toEqual(["mp-track-facets", "mp-track-flow", "mp-track-core", "mp-track-shine"]);
-    expect(track()).toHaveAttribute("data-effort", "max");
-    cleanup();
-    mount({ effort: { levels: [...HEAVY, { id: "ultra", label: "Ultra" }], value: "ultra", defaultId: "high", onChange: () => {} } });
-    expect(lit()).toEqual(["mp-track-facets", "mp-track-flow", "mp-track-core", "mp-track-shine"]);
-    expect(track()).toHaveAttribute("data-effort", "ultra");
-    cleanup();
-    mount({ effort: { levels: HEAVY, value: "high", defaultId: "high", onChange: () => {} } });
-    expect(lit()).toEqual([]);
-    cleanup();
-    mount({ effort: { levels: HEAVY, value: null, defaultId: "max", onChange: () => {} } });
-    expect(lit()).toEqual([]);
+  it("scales every effect by one energy level: still to Medium, High glows, Extra high sparks, Max, Ultra", () => {
+    /* THE MUTANTS: a level that does not set its class (the CSS half never answers it), or one whose
+       energy is off by a step (the canvas sparks at the wrong level). Energy is what effort-charge.ts
+       eases toward, so it is read here off the track. */
+    const ALL = ["low", "medium", "high", "xhigh", "max", "ultra"].map((id) => ({ id, label: id }));
+    const expected: Record<string, [string, string]> = {
+      low: ["lv-calm", "0"], medium: ["lv-calm", "0"], high: ["lv-high", "1"], xhigh: ["lv-xhigh", "1.4"], max: ["lv-max", "2"], ultra: ["lv-ultra", "3"],
+    };
+    for (const [id, [cls, energy]] of Object.entries(expected)) {
+      mount({ effort: { levels: ALL, value: id, defaultId: "medium", onChange: () => {} } });
+      expect(track()).toHaveClass(cls);
+      expect(track()).toHaveAttribute("data-energy", energy);
+      expect(track()).toHaveAttribute("data-effort", id);
+      // The spectrum and the energy canvas are the track's only canvases, mounted at every level.
+      expect(track().querySelectorAll("canvas")).toHaveLength(2);
+      cleanup();
+    }
+  });
+
+  it("draws the chip's own effects at Extra high, Max and Ultra, and the streaks while fast mode is on", () => {
+    const LV = ["high", "xhigh", "max", "ultra"].map((id) => ({ id, label: id === "xhigh" ? "Extra high" : id[0]!.toUpperCase() + id.slice(1) }));
+    const chipAt = (value: string, on = false) => (
+      <ModelPicker kind="claude" model="claude-opus-5" agentProbe={[]} effort={{ levels: LV, value, defaultId: "high", onChange: () => {} }} rows={rowsFor()} info={{}}
+        onToggleFavorite={() => {}} onPick={() => {}} fast={fastMode({ on })} />
+    );
+    const chip = () => screen.getByRole("button", { name: "Model" });
+    const { rerender } = render(chipAt("high"));
+    expect(chip().querySelector("canvas")).toBeNull();
+    rerender(chipAt("xhigh"));
+    expect(chip()).toHaveClass("xhigh");
+    expect(chip().querySelector('canvas[data-n="4"]')).not.toBeNull();
+    rerender(chipAt("max"));
+    expect(chip()).toHaveClass("max");
+    expect(chip().querySelector('canvas[data-n="12"]')).not.toBeNull();
+    expect(chip().querySelector(".chip-effort")).toHaveClass("shimmer");
+    rerender(chipAt("ultra", true));
+    expect(chip()).toHaveClass("ultra", "fast");
+    expect(chip().querySelector(".chip-effort")).toHaveClass("rainbow-text");
+    for (const part of [".rim", ".rglow", "canvas.burst", "canvas.streaks", ".scan"]) expect(chip().querySelector(part), part).not.toBeNull();
+    // A level below Extra high, with fast mode off, draws nothing on the chip.
+    rerender(chipAt("high"));
+    expect(chip().querySelector("canvas, .rim, .rglow, .scan")).toBeNull();
+    expect(chip()).not.toHaveClass("fast");
   });
 
   it("charges the bolt and runs a glint along the track when fast mode goes on, and is quiet when it goes off", () => {

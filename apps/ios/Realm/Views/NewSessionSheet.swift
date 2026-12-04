@@ -242,11 +242,13 @@ struct NewSessionSheet: View {
         }
         .sheet(isPresented: $settingsShown) {
             if let agent, let options {
-                SettingsSheetFrame(title: agent.name, kind: agent.kind, mark: agent.mark) {
+                SettingsSheetFrame(title: agent.name, kind: agent.kind, mark: agent.mark, content: {
                     SettingsForm(options: options, busy: nil, footer: "Applies to the session you start.") { changes, _ in
                         chosen = options.applying(changes)
                     }
-                }
+                }, foot: {
+                    EffortFoot(options: options) { changes, _ in chosen = options.applying(changes) }
+                })
             }
         }
         .task { await model.loadAgents() }

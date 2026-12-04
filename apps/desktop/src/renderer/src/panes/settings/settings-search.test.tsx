@@ -161,7 +161,7 @@ describe("a result jumps to its row", () => {
     // THE scroll-only mutant: land without moving focus, and the keyboard is left on a button that
     // no longer exists.
     await waitFor(() => expect(slider).toHaveFocus());
-    expect(slider.closest(".settings-row")).toHaveAttribute("data-found");
+    expect(slider.closest(".sp-row")).toHaveAttribute("data-found");
     expect((search() as HTMLInputElement).value).toBe("");
   });
 
@@ -169,7 +169,7 @@ describe("a result jumps to its row", () => {
     await mount();
     type("contrast");
     fireEvent.click(results().getByRole("button", { name: "Contrast, in Appearance" }));
-    const row = () => screen.getByRole("slider", { name: "Contrast" }).closest(".settings-row")!;
+    const row = () => screen.getByRole("slider", { name: "Contrast" }).closest(".sp-row")!;
     await waitFor(() => expect(row()).toHaveAttribute("data-found"));
     // THE sticky-mark mutant: never take it off, and the last search leaves an accent edge on a row
     // for the rest of the visit.
@@ -196,13 +196,13 @@ describe("a result jumps to its row", () => {
   });
 
   it("opens a row folded behind a disclosure, because landing on a closed summary has found nothing", async () => {
-    // jsdom has no colour scheme, so the light face is the live one and the dark face is folded.
+    // Picture credits sit inside Appearance's More disclosure, which a jump has to open.
     await mount();
-    const fold = () => document.querySelector('[data-setting="palette-dark"] details') as HTMLDetailsElement;
+    const fold = () => document.querySelector('[data-setting="background-credits"]')!.closest("details") as HTMLDetailsElement;
     fireEvent.click(screen.getByRole("radio", { name: "Appearance" }));
     expect(fold().open).toBe(false);
-    type("dark theme");
-    fireEvent.click(results().getByRole("button", { name: "Dark theme, in Appearance" }));
+    type("picture credits");
+    fireEvent.click(results().getByRole("button", { name: "Picture credits, in Appearance ▸ Background" }));
     await waitFor(() => expect(fold().open).toBe(true));
   });
 

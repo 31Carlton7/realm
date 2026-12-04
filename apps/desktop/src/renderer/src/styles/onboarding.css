@@ -633,7 +633,7 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 .agent-code-row { display: flex; gap: 8px; width: 100%; }
 .agent-code { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   background: var(--fill-2); color: var(--ink); font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); outline: none; }
-.agent-code:focus { box-shadow: var(--ring-focus); }
+.agent-code:focus { box-shadow: var(--ring-focus-field); }
 
 .onboarding-shell .onboarding-chrome .tb-sb { -webkit-app-region: drag; }
 

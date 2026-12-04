@@ -4,6 +4,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { Icon } from "@realm/ui";
 import { documentImageSrc } from "@realm/contracts";
 import { DocumentImage, RawBlock, TABLE_EXTENSIONS, parseMarkdown, serializeMarkdown } from "./markdown-model";
+import { BareUrls } from "./bare-urls";
 import { UiCodeBlock } from "./UiBlockNode";
 import { LinkPopover } from "./LinkPopover";
 import { altFromFileName, relativePicturePath } from "./insert-markdown";
@@ -43,7 +44,7 @@ export function RichTextEditor({ text, onChange, scrollKey = null, readOnly = fa
     editable: !readOnly,
     // The same code block the schema has (`docSchema`), with a view that draws the block fences an
     // agent writes — a chart, a diagram, a comparison — rather than showing their source.
-    extensions: [StarterKit.configure({ codeBlock: false }), UiCodeBlock, DocumentImage.configure({ inline: true, resolveSrc: (src) => documentImageSrc(src, path, root) }), ...TABLE_EXTENSIONS, RawBlock],
+    extensions: [StarterKit.configure({ codeBlock: false }), UiCodeBlock, DocumentImage.configure({ inline: true, resolveSrc: (src) => documentImageSrc(src, path, root) }), ...TABLE_EXTENSIONS, RawBlock, BareUrls],
     editorProps: {
       attributes: { class: "documents-rich-surface", "aria-label": "Rich text editor" },
       handleDOMEvents: {
