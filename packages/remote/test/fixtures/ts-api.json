@@ -3618,7 +3618,7 @@
         {
           "kind": "acp:antigravity",
           "name": "Antigravity",
-          "mark": "gemini",
+          "mark": "antigravity",
           "available": true,
           "note": null,
           "models": [

@@ -1,3 +1,4 @@
+import { BrandArt } from "./BrandArt";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   CubeIcon, Briefcase01Icon, MortarboardIcon, Home01Icon, ChatIcon, GlobeIcon,
@@ -332,6 +333,7 @@ export function Icon({ name, size = 16, className, colored = false }: { name: Ic
        this row"; only the square marks let the two readings look identical. */
     const [, , vbW = 24, vbH = 24] = viewBox.split(/[\s,]+/).map(Number);
     const width = vbH > 0 ? Math.round(size * (vbW / vbH)) : size;
+    if (colored && "art" in mark) return <BrandArt name={name} mark={mark} art={mark.art} width={width} height={size} viewBox={viewBox} className={className} />;
     return (
       // Decorative like the rest of the set: every mark sits beside text that already names the
       // agent, so announcing "Anthropic" again would only add noise. `data-brand` is the test and

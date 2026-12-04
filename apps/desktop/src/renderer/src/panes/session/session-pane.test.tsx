@@ -1473,7 +1473,7 @@ describe("prompter model picker", () => {
     // Hermes' row is the one with no `data-brand`: Nous Research publishes no vector mark, so it
     // wears Realm's own caduceus from the Hugeicons set instead of a vendored brand path.
     expect(marks).toEqual(["openai", "claude", "claude", "claude", "claude", "claude", "claude", "claude", "claude", "claude", "deepseek", "deepseek",
-      "cursor", "gemini", "gemini", "opencode", "githubCopilot", "goose", "qwen", "grok", "fx", "openhands", undefined]);
+      "cursor", "antigravity", "gemini", "opencode", "githubCopilot", "goose", "qwen", "grok", "fx", "openhands", undefined]);
     expect(document.querySelector("[data-brand='qwen']")).toHaveAttribute("viewBox", "0 0 141.38 140");
     expect(document.querySelector("[data-brand='githubCopilot']")?.querySelectorAll("path")).toHaveLength(3);
   });

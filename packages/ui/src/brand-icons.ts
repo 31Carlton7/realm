@@ -7,7 +7,9 @@
  * By default a mark inherits `currentColor` (design language §7 — "a mark, not a logo moment"); a
  * mark MAY declare the one colour its vendor draws it in, for the few places where the provider's
  * identity is the point (the prompter's model chip, the picker's rows). Vendors with no single
- * brand colour for the glyph — OpenAI, Cursor — simply declare none: no colour is ever invented.
+ * brand colour for the glyph — OpenAI, Cursor — simply declare none: no colour is ever invented. A
+ * vendor whose glyph is itself multicolour (Antigravity) carries that drawing as `art`, shown in the
+ * same colored places; flattened to one colour it would not be their mark.
  *
  * Vendored rather than depended on because the set comes from several authoritative sources: the
  * ACP registry publishes the marks distributed with its agents, while Simple Icons and LobeHub fill
@@ -24,7 +26,20 @@ export type BrandMark = {
   color?: string;
   /** Marks whose source declares `fill-rule="evenodd"`; nonzero would fill their negative space. */
   evenOdd?: true;
+  /** A vendor mark whose own drawing is more than one colour: blurred shapes painted inside the
+   *  silhouette `d`, over `color`. Drawn only where the mark is `colored`; anywhere else the
+   *  silhouette stands alone in ink. */
+  art?: readonly BrandArtLayer[];
 };
+
+/** One shape of a multicolour mark, in the source's coordinates: its fill, its transform, and the
+ *  Gaussian blur and filter region (x, y, width, height in user space) the source gives it. */
+export type BrandArtLayer = {
+  fill: string;
+  blur: number;
+  region: readonly [number, number, number, number];
+  transform?: string;
+} & ({ d: string } | { cx: number; cy: number; rx: number; ry: number });
 
 export const brandMarks = {
   /** simple-icons 16.28.0 `claude.svg` (CC0-1.0); the coral Anthropic draws the spark in. */
@@ -33,6 +48,20 @@ export const brandMarks = {
   openai: { d: "M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z", evenOdd: true },
   /** simple-icons 16.28.0 `cursor.svg` (CC0-1.0) */
   cursor: { d: "M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23" },
+  /** antigravity.google's own `favicon.svg`: the arch silhouette, filled #3186FF, with the ten blurred
+   *  shapes the site masks to it as `art`, without the favicon's round background. */
+  antigravity: { color: "#3186FF", viewBox: "12.4 14 86 86", d: "M89.6992 93.695C94.3659 97.195 101.366 94.8617 94.9492 88.445C75.6992 69.7783 79.7825 18.445 55.8659 18.445C31.9492 18.445 36.0325 69.7783 16.7825 88.445C9.78251 95.445 17.3658 97.195 22.0325 93.695C40.1159 81.445 38.9492 59.8617 55.8659 59.8617C72.7825 59.8617 71.6159 81.445 89.6992 93.695Z", art: [
+    { fill: "#FFE432", blur: 3.89034, region: [2.49348, -26.5423, 69.0899, 61.2525], cx: 22.7873, cy: 26.8098, rx: 22.7873, ry: 26.8098, transform: "matrix(-0.112784 0.99362 -0.99362 -0.112781 66.2473 -15.5344)" },
+    { fill: "#FC413D", blur: 18.8078, region: [28.7524, -32.0333, 135.477, 134.313], cx: 96.491, cy: 35.1231, rx: 29.5007, ry: 30.1492, transform: "rotate(76.9243 96.491 35.1231)" },
+    { fill: "#00B95C", blur: 15.9884, region: [-62.2884, -21.9253, 142.637, 127.18], cx: 9.02988, cy: 41.6647, rx: 30.832, ry: 39.9417, transform: "rotate(74.1257 9.02988 41.6647)" },
+    { fill: "#00B95C", blur: 15.9884, region: [-52.5697, -20.8346, 127.582, 127.452], cx: 11.2212, cy: 42.8915, rx: 30.22, ry: 33.2695, transform: "rotate(45.6065 11.2212 42.8915)" },
+    { fill: "#3186FF", blur: 15.1937, region: [17.3619, 45.4646, 116.786, 118.715], cx: 75.7546, cy: 104.822, rx: 29.0177, ry: 27.943, transform: "rotate(76.9243 75.7546 104.822)" },
+    { fill: "#FBBC04", blur: 13.7698, region: [-7.44765, -60.4737, 125.303, 122.858], cx: 33.5661, cy: 35.4043, rx: 33.5661, ry: 35.4043, transform: "matrix(-0.409539 0.912293 -0.912294 -0.409537 101.25 -15.1674)" },
+    { fill: "#3186FF", blur: 12.297, region: [-27.7086, 13.3597, 157.119, 162.029], d: "M2.56802 149.695C-15.8116 142.48 15.5987 83.1163 23.4093 63.2203C31.22 43.3244 52.4514 33.0447 70.831 40.26C89.2107 47.4753 110.996 87.2162 103.185 107.112C95.3742 127.008 20.9477 156.91 2.56802 149.695Z" },
+    { fill: "#749BFF", blur: 11.0036, region: [50.4638, 16.981, 87.3973, 83.7738], d: "M113.934 75.8079C109.013 81.5509 96.1724 78.6224 85.253 69.2667C74.3335 59.911 69.4704 47.6711 74.391 41.928C79.3116 36.185 92.1525 39.1136 103.072 48.4692C113.991 57.8249 118.855 70.0648 113.934 75.8079Z" },
+    { fill: "#FC413D", blur: 9.29385, region: [34.2604, -28.457, 116.701, 104.506], cx: 92.611, cy: 23.7962, rx: 44.2411, ry: 27.5016, transform: "rotate(34.0763 92.611 23.7962)" },
+    { fill: "#FFEE48", blur: 11.5027, region: [-15.1522, -15.9493, 77.2941, 91.076], cx: 23.4949, cy: 29.5887, rx: 23.7071, ry: 13.7869, transform: "rotate(112.516 23.4949 29.5887)" },
+  ] },
   /** simple-icons 16.28.0 `googlegemini.svg` (CC0-1.0); Gemini's blue (the gradient's anchor). */
   gemini: { color: "#4796E3", d: "M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81" },
   /** Agent Client Protocol registry `opencode.svg` (the agent's distributed mark). */
@@ -171,4 +200,8 @@ export const brandMarks = {
 export type BrandName = keyof typeof brandMarks;
 export function isBrandName(x: string): x is BrandName {
   return Object.prototype.hasOwnProperty.call(brandMarks, x);
+}
+/** Whether a name is a brand mark the vendor draws in more than one colour (`art`). */
+export function hasBrandArt(x: string): boolean {
+  return isBrandName(x) && "art" in brandMarks[x];
 }

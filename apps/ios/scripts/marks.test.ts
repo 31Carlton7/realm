@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — a plain .mjs script with no type declarations
-import { GLYPH_POINTS, brandSvg, build, drift, hugeiconExports, sources, strokeSvg } from "./marks.mjs";
+import { readFileSync } from "node:fs";
+import { GLYPH_POINTS, artSvg, brandSvg, build, drift, hugeiconExports, rasterSource, sources, strokeSvg } from "./marks.mjs";
 
 const s = await sources();
 
@@ -21,7 +22,7 @@ describe("the iPhone's marks", () => {
     const swift = [...files.entries()].find(([path]) => path.endsWith("Theme/Marks.swift"))![1] as string;
     for (const [kind, meta] of Object.entries(s.AGENT_META as Record<string, { icon: string }>)) {
       expect(swift).toContain(`"${kind}": "${meta.icon}",`);
-      expect([...files.keys()].some((path) => path.endsWith(`Agents/${meta.icon}.imageset/${meta.icon}.svg`)), kind).toBe(true);
+      expect([...files.keys()].some((path) => ["svg", "png"].some((ext) => path.endsWith(`Agents/${meta.icon}.imageset/${meta.icon}.${ext}`))), kind).toBe(true);
     }
     for (const name of s.SPACE_ICONS as string[]) {
       expect(swift).toContain(`"${name}",`);
@@ -43,6 +44,17 @@ describe("the iPhone's marks", () => {
     // OpenHands' mark is drawn on a 45 × 30 box.
     expect(brandSvg(s.brandMarks.openhands)).toContain('width="30" height="20" viewBox="0 0 45 30"');
     expect(brandSvg(s.brandMarks.openai)).toContain('fill-rule="evenodd"');
+  });
+
+  it("draws a multicolour mark as a picture in its own colours, recording the SVG it came from", () => {
+    const files = build(s);
+    const set = [...files.entries()].find(([path]) => path.endsWith("Agents/antigravity.imageset/Contents.json"))![1] as string;
+    expect(JSON.parse(set).properties).toEqual({ "preserves-vector-representation": false, "template-rendering-intent": "original" });
+    const png = [...files.keys()].find((path) => path.endsWith("Agents/antigravity.imageset/antigravity.png"))!;
+    expect(rasterSource(readFileSync(png))).toBe(artSvg(s.brandMarks.antigravity));
+    expect(artSvg(s.brandMarks.antigravity)).toContain('<feGaussianBlur stdDeviation="18.8078"/>');
+    const moved = { ...s, brandMarks: { ...s.brandMarks, antigravity: { ...s.brandMarks.antigravity, color: "#000000" } } };
+    expect(drift(build(moved))).toContain("apps/ios/Realm/Assets.xcassets/Marks/Agents/antigravity.imageset/antigravity.png differs from its source");
   });
 
   it("refuses a name the desktop draws no glyph for", () => {
