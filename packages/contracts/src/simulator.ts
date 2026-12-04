@@ -157,7 +157,7 @@ export type SimulatorButton = keyof typeof SIMULATOR_BUTTONS;
 
 /** serve-sim's ws frames are one opcode byte then UTF-8 JSON. The opcodes are ITS numbers — read out
  *  of the CLI that speaks them — so nothing here may be renumbered to taste. */
-export const SIM_WS_OPCODE = { gesture: 3, button: 4, key: 6, orientation: 7 } as const;
+export const SIM_WS_OPCODE = { gesture: 3, button: 4, key: 6, orientation: 7, pose: 14 } as const;
 
 /** The orientations `serve-sim rotate` accepts, in the order the pane cycles them. */
 export const SIMULATOR_ORIENTATIONS = ["portrait", "landscape_left", "portrait_upside_down", "landscape_right"] as const;

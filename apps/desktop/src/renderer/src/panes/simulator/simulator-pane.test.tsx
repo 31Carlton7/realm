@@ -69,9 +69,18 @@ class FakeSocket {
   onopen: (() => void) | null = null;
   onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
+  onmessage: ((e: { data: ArrayBuffer }) => void) | null = null;
   constructor(readonly url: string) { sockets.push(this); if (socketsOpen) queueMicrotask(() => this.onopen?.()); }
   send(f: Uint8Array) { this.sent.push(f); }
   close() { this.readyState = 3; this.onclose?.(); }
+  /** What serve-sim sends down the socket: an opcode byte and JSON. */
+  receive(op: number, body: unknown) {
+    const json = new TextEncoder().encode(JSON.stringify(body));
+    const bytes = new Uint8Array(json.length + 1);
+    bytes[0] = op;
+    bytes.set(json, 1);
+    act(() => this.onmessage?.({ data: bytes.buffer }));
+  }
 }
 
 const paneItem = item("i1", "s1", { kind: "simulator", title: "Simulator", refId: "sim-1" });
@@ -385,6 +394,107 @@ describe("the live device", () => {
     // ⌘K is the command palette's, even while a device has focus.
     fireEvent.keyDown(surface, { key: "k", metaKey: true });
     expect(ws.sent).toHaveLength(2);
+  });
+});
+
+describe("an iPhone Duo", () => {
+  /** The pane's own socket, and serve-sim telling it the device has a hinge. */
+  async function mountDuo(hinge = 0) {
+    const r = await mount(RUNNING);
+    await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
+    const ws = sockets[0]!;
+    ws.receive(0x82, { width: 1398, height: 2034, orientation: "portrait", hingeDegrees: hinge });
+    return { ...r, ws };
+  }
+  const decoded = (f: Uint8Array) => ({ op: f[0], body: JSON.parse(new TextDecoder().decode(f.slice(1))) as Record<string, unknown> });
+  const fold = () => within(screen.getByRole("group", { name: "Fold" }));
+
+  it("shows serve-sim's 3D render once the device says it has a hinge, and the flat stream until then", async () => {
+    const { container, ws } = await mount(RUNNING).then(async (r) => {
+      await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
+      return { ...r, ws: sockets[0]! };
+    });
+    const img = () => container.querySelector("img.sim-picture") as HTMLImageElement;
+    expect(img().src).toBe(RUNNING.streamUrl);
+    expect(screen.queryByRole("group", { name: "Fold" })).toBeNull();
+    ws.receive(0x82, { width: 1206, height: 2622, orientation: "portrait" });
+    expect(img().src).toBe(RUNNING.streamUrl); // a phone's config has no hinge
+    ws.receive(0x82, { width: 1398, height: 2034, orientation: "portrait", hingeDegrees: 0 });
+    expect(img().src).toBe("http://127.0.0.1:3100/helper/UDID-1/stream.3d.mjpeg");
+    // The render is the device: no art, no frame Realm draws, no clip.
+    expect(container.querySelector(".sim-art")).toBeNull();
+    expect(container.querySelector(".sim-chassis")!.getAttribute("data-frame")).toBe("duo");
+  });
+
+  it("falls back to the flat stream when the 3D one will not start", async () => {
+    const { container } = await mountDuo();
+    const img = container.querySelector("img.sim-picture") as HTMLImageElement;
+    fireEvent.error(img);
+    expect((container.querySelector("img.sim-picture") as HTMLImageElement).src).toBe(RUNNING.streamUrl);
+    expect(screen.queryByRole("group", { name: "Fold" })).toBeNull();
+  });
+
+  it("folds from Closed, Book and Open, lighting the choice at once and the angle the device reports", async () => {
+    const { ws } = await mountDuo(0);
+    expect(fold().getByRole("button", { name: "Closed" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(fold().getByRole("button", { name: "Book" }));
+    expect(decoded(ws.sent.at(-1)!)).toEqual({ op: 0x0e, body: { pose: "book" } });
+    expect(fold().getByRole("button", { name: "Book" }).getAttribute("aria-pressed")).toBe("true");
+    ws.receive(0x0e, { ok: true });
+    ws.receive(0x82, { width: 2007, height: 2853, orientation: "portrait", hingeDegrees: 130 });
+    expect(fold().getByRole("button", { name: "Book" }).getAttribute("aria-pressed")).toBe("true");
+    expect(fold().getByRole("button", { name: "Closed" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("goes back to the reported pose, and says so, when the device refuses one", async () => {
+    const { ws, store } = await mountDuo(0);
+    fireEvent.click(fold().getByRole("button", { name: "Open" }));
+    ws.receive(0x0e, { ok: false });
+    expect(fold().getByRole("button", { name: "Closed" }).getAttribute("aria-pressed")).toBe("true");
+    expect(store.getState().toasts.at(-1)?.text).toMatch(/did not take that pose/);
+  });
+
+  it("shows a slider for any angle while Option is held, and sends the newest angle only once the last is taken", async () => {
+    const { ws } = await mountDuo(130);
+    expect(screen.queryByRole("slider", { name: "Hinge angle" })).toBeNull();
+    fireEvent.keyDown(window, { key: "Alt" });
+    const slider = screen.getByRole("slider", { name: "Hinge angle" });
+    const before = ws.sent.length;
+    fireEvent.change(slider, { target: { value: "100" } });
+    fireEvent.change(slider, { target: { value: "90" } });
+    fireEvent.change(slider, { target: { value: "80" } });
+    expect(ws.sent.slice(before).map((f) => decoded(f).body)).toEqual([{ hinge: 100 }]);
+    ws.receive(0x0e, { ok: true });
+    expect(ws.sent.slice(before).map((f) => decoded(f).body)).toEqual([{ hinge: 100 }, { hinge: 80 }]);
+    fireEvent.keyUp(window, { key: "Alt" });
+    fireEvent.pointerUp(slider);
+    expect(screen.queryByRole("slider", { name: "Hinge angle" })).toBeNull();
+  });
+
+  it("maps a press through where the screen landed in the render, and ignores one on the body", async () => {
+    const { container, ws } = await mountDuo(180);
+    // One flat half filling the middle of the picture: x 0.25..0.75, y 0.2..0.8 of PICTURE_BOX.
+    ws.receive(0x83, { width: 1500, height: 1350, panel: "inner", hingeDegrees: 180,
+      pieces: [[[0.25, 0.2], [0.75, 0.2], [0.75, 0.8], [0.25, 0.8], [0, 0, 1, 1]]] });
+    const surface = container.querySelector(".sim-screen") as HTMLElement;
+    const before = ws.sent.length;
+    // A quarter of the picture in from its left edge is the screen's left edge: on the body, not the screen.
+    pointer(surface, "pointerdown", 50 + 300 * 0.2, 100 + 600 * 0.5);
+    expect(ws.sent.length).toBe(before);
+    // Three fifths across the picture is seven tenths across the screen.
+    pointer(surface, "pointerdown", 50 + 300 * 0.6, 100 + 600 * 0.5);
+    pointer(surface, "pointerup", 50 + 300 * 0.6, 100 + 600 * 0.5);
+    const touches = ws.sent.slice(before).map((f) => decoded(f).body as { type: string; x: number; y: number });
+    expect(touches.map((t) => t.type)).toEqual(["begin", "end"]);
+    expect(touches[0]!.x).toBeCloseTo(0.7, 6);
+    expect(touches[0]!.y).toBeCloseTo(0.5, 6);
+  });
+
+  it("offers no frame and no elements overlay, which belong to a flat screen", async () => {
+    await mountDuo();
+    expect(toolbar().queryByRole("button", { name: "Show the device's elements" })).toBeNull();
+    const menu = await openMore();
+    expect(within(menu).queryByRole("menuitemcheckbox", { name: "Show device frame" })).toBeNull();
   });
 });
 
