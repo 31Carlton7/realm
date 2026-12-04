@@ -165,6 +165,7 @@ const DISPOSITIONS = {
   // link every ACP kind gets until a handshake says otherwise, at which point it inlines like
   // OpenHands does with no change here.
   "acp:hermes": { image: "link", other: "link" },
+  "acp:antigravity": { image: "link", other: "link" },
   // fake-adapter.ts never looks at `attachments`.
   fake: { image: "ignored", other: "ignored" },
 } as const satisfies Record<AgentKind, { image: AttachmentDisposition; other: AttachmentDisposition }>;

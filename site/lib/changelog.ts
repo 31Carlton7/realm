@@ -21,7 +21,7 @@ export type Block =
   | { kind: "ul"; items: string[] }
   | { kind: "code"; text: string }
   | { kind: "note"; text: string }
-  | { kind: "figure"; image: StaticImageData; alt: string; caption: string }
+  | { kind: "figure"; image: StaticImageData; phone?: StaticImageData; alt: string; caption: string }
 
 export type Entry = {
   /** URL segment. Stable once published — these are linkable. */

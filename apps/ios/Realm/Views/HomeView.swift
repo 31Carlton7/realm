@@ -20,7 +20,7 @@ struct HomeView: View {
     @State private var workRequest: WorkRequest?
     @State private var workLoad: UUID?
     @State private var workProblem: String?
-    @State private var searchFilter = SessionSearchFilter.all
+    @State private var searchFilter = SessionSearchFilter()
     @State private var searchSort = SessionSearchSort.relevance
     @AppStorage("home.order") private var order = HomeOrder.forYou
     @State private var arrivals = Arrivals()
@@ -40,14 +40,21 @@ struct HomeView: View {
         let team = home.map { TeamListing.teammates(model.work.teammates ?? [], in: $0, choice: choice) } ?? []
         let unsent = UnsentSession.list(outbox: model.store.outbox, home: home, connected: model.isConnected)
         let request = WorkRequest(choice: choice, spaceId: space?.id, section: workSection, generation: model.channelGeneration)
-        let matches = found.flatMap { result -> FoundSessions? in
-            guard result.query == SearchQuery.sent(query) else { return nil }
+        // With nothing typed, the filter narrows the sessions the phone already holds.
+        let typed = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let held = home.map { FoundSessions(query: "", hits: $0.workRows(choice: choice).map { SearchHit(session: $0, title: nil, message: nil) },
+                                            localOnly: true) }
+        let scoped = (typed ? found : held).flatMap { result -> FoundSessions? in
+            guard !typed || result.query == SearchQuery.sent(query) else { return nil }
             let hits = result.hits.filter {
                 let row = $0.session
-                return searchFilter.includes(row) && (!model.workTabShown ||
-                    ((space == nil || row.spaceId == space?.id) && (workSection == nil || WorkSection(row: row) == workSection)))
+                return !model.workTabShown ||
+                    ((space == nil || row.spaceId == space?.id) && (workSection == nil || WorkSection(row: row) == workSection))
             }
-            return FoundSessions(query: result.query, hits: searchSort.sorted(hits), localOnly: result.localOnly)
+            return FoundSessions(query: result.query, hits: hits, localOnly: result.localOnly)
+        }
+        let matches = (typed || searchFilter.active ? scoped : nil).map {
+            FoundSessions(query: $0.query, hits: searchSort.sorted($0.hits.filter { searchFilter.includes($0.session) }), localOnly: $0.localOnly)
         }
 
         List {
@@ -120,7 +127,7 @@ struct HomeView: View {
                         HomeChips(filter: $filter, needsYou: listing.needsYou.count, pinned: listing.pinned.count)
                     }
                 } else {
-                    sessionSearch
+                    sessionSearch(rows: scoped?.hits.map(\.session) ?? [], spaces: spaces)
                 }
             }
             .padding(.bottom, Spacing.four)
@@ -134,6 +141,8 @@ struct HomeView: View {
         .overlay {
             if home == nil, model.shownLinkStatus.kind != .connecting, !model.isConnected {
                 FirstLoad()
+            } else if let matches, matches.hits.isEmpty, matches.query.isEmpty {
+                EmptyState("No matching sessions", icon: "search", description: "Choose another filter.")
             } else if let matches, matches.hits.isEmpty {
                 NoResults(query: matches.query, why: matches.localOnly
                           ? NoResults.words(style: .mostRecent, pages: home?.profiles != nil) : NoResults.macWords)
@@ -196,15 +205,13 @@ struct HomeView: View {
         }
     }
 
-    private var sessionSearch: some View {
+    private func sessionSearch(rows: [SessionRow], spaces: [Space]) -> some View {
         GlassSearchBar(prompt: "Search sessions", query: $query, focusesFirst: true, close: {
             searching = false
             query = ""
         }) {
-            SearchFilterButton(active: searchFilter != .all) {
-                ForEach(SessionSearchFilter.allCases) { option in
-                    SearchFilterRow(title: option.title, selected: option == searchFilter) { searchFilter = option }
-                }
+            SearchFilterButton(active: searchFilter.active) {
+                SessionFilterOptions(filter: $searchFilter, rows: rows, spaces: spaces)
             }
             SearchSortButton(selection: $searchSort)
         }
@@ -728,60 +735,6 @@ extension Binding where Value: Equatable & Sendable {
     /// choosing it when pressed.
     func isChosen(_ option: Value) -> Binding<Bool> {
         Binding<Bool>(get: { wrappedValue == option }, set: { if $0 { wrappedValue = option } })
-    }
-}
-
-/// A search field at the foot, where iOS keeps its own, drawn on Realm's ground: the field on a card's
-/// capsule and the close beside it on a card's circle, both lifted as the composer is. The close shows
-/// while there is a search to end.
-struct SearchBar: View {
-    let prompt: String
-    @Binding var query: String
-    var focusesFirst = false
-    let close: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        HStack(spacing: Spacing.eight) {
-            HStack(spacing: 8) {
-                Hugeicon("search")
-                    .foregroundStyle(Palette.ink2)
-                    .accessibilityHidden(true)
-                TextField(prompt, text: $query, prompt: Text(prompt).foregroundStyle(Palette.ink3))
-                    .focused($focused)
-                    .submitLabel(.search)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .accessibilityAddTraits(.isSearchField)
-                if !query.isEmpty {
-                    Button("Clear text", hugeicon: "errorCircle") { query = "" }
-                        .labelStyle(.iconOnly)
-                        .foregroundStyle(Palette.ink2)
-                }
-            }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 48)
-            .background(Fill.floating, in: Capsule())
-            .floatingLift()
-            if focused || !query.isEmpty {
-                Button("Close", hugeicon: "close") {
-                    focused = false
-                    close()
-                }
-                .labelStyle(.iconOnly)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Palette.ink)
-                .frame(width: 48, height: 48)
-                .background(Fill.floating, in: Circle())
-                .floatingLift()
-                .transition(.opacity)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-        .animation(Motion.animation(reduceMotion), value: focused || !query.isEmpty)
-        .onAppear { if focusesFirst { focused = true } }
     }
 }
 

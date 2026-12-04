@@ -192,9 +192,13 @@ struct LibraryView: View {
         .safeAreaBar(edge: .top, spacing: 0) {
             GlassSearchBar(prompt: "Search files", query: $query) {
                 SearchFilterButton(active: origin != nil) {
-                    SearchFilterRow(title: "All sources", selected: origin == nil) { origin = nil }
-                    ForEach(LibraryShelf.allCases, id: \.self) { shelf in
-                        SearchFilterRow(title: shelf.title, selected: origin == shelf) { origin = shelf }
+                    SearchFilterSection(title: "Where it came from", first: true) {
+                        SearchFilterRow(title: "All sources", selected: origin == nil) { origin = nil }
+                        ForEach(LibraryShelf.allCases, id: \.self) { shelf in
+                            SearchFilterRow(title: shelf.title, selected: origin == shelf, action: { origin = shelf }) {
+                                Hugeicon(shelf.symbol)
+                            }
+                        }
                     }
                 }
                 SearchSortButton(selection: $sort)

@@ -155,6 +155,26 @@ describe("launching an app, as simctl is actually run", () => {
   });
 });
 
+describe("launching with an environment and arguments, as simctl is actually run", () => {
+  it("hands the environment over as SIMCTL_CHILD_* and the arguments after the bundle id", async () => {
+    const dir = tempDir("realm-simctl-");
+    const log = join(dir, "calls.log"), bin = join(dir, "xcrun");
+    writeFileSync(bin, `#!/bin/sh\necho "$@ | $SIMCTL_CHILD_DYLD_INSERT_LIBRARIES | $SIMCTL_CHILD_INJECTION_DIRECTORIES" >> "${log}"\nexit 0\n`);
+    chmodSync(bin, 0o755);
+    const cli = simctl({ REALM_XCRUN_BIN: bin, PATH: process.env.PATH });
+    await cli.launch("UDID-1", "com.acme.app", false, {
+      env: { DYLD_INSERT_LIBRARIES: "/x/InjectionLite.dylib", INJECTION_DIRECTORIES: "~/src/app,~/Library" },
+      args: ["-HotReloadingBuildLogsDir", "/d/Logs/Build/x"],
+    });
+    await cli.launch("UDID-1", "com.acme.app");
+    // THE MUTANT: leave childEnv off the run. simctl sees no SIMCTL_CHILD_*, and the app starts bare.
+    expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
+      "simctl launch UDID-1 com.acme.app -HotReloadingBuildLogsDir /d/Logs/Build/x | /x/InjectionLite.dylib | ~/src/app,~/Library",
+      "simctl launch UDID-1 com.acme.app |  |",
+    ]);
+  });
+});
+
 describe("booting, as simctl is actually run", () => {
   it("says it booted the device only when this call started it", async () => {
     // What tells a simulator Realm booted from one it only showed (`REALM_BOOTED_KEY`). THE MUTANT:

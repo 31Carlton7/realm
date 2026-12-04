@@ -3616,6 +3616,28 @@
           "steerNote": "Sends now. Cursor stops the running turn to take it, which aborts the tool call in flight and denies any permission prompt waiting."
         },
         {
+          "kind": "acp:antigravity",
+          "name": "Antigravity",
+          "mark": "gemini",
+          "available": true,
+          "note": null,
+          "models": [
+            {
+              "id": null,
+              "label": "Gemini 4 Hydrogen"
+            }
+          ],
+          "efforts": [],
+          "modes": [
+            {
+              "id": "build",
+              "label": "Build"
+            }
+          ],
+          "permissions": [],
+          "steerNote": "Sends now. Antigravity stops the running turn to take it, which aborts the tool call in flight and denies any permission prompt waiting."
+        },
+        {
           "kind": "acp:gemini",
           "name": "Gemini",
           "mark": "gemini",
