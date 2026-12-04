@@ -141,11 +141,9 @@ button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: v
   --sp-a-shadow-4: inset 0 0 0 0.5px rgb(0 0 0 / 0.10);
   --sp-a-shadow-5: 0 0 0 0.5px rgb(255 255 255 / 0.10), 0 4px 14px rgb(0 0 0 / 0.5);
   --sp-a-shadow-6: inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
-  --sp-a-shadow-7: inset 0 0 0 1.5px var(--line-strong);
   --sp-a-shadow-8: inset 0 0 0 1px var(--line), 0 0 0 2px var(--canvas), 0 0 0 4px var(--accent);
   --sp-a-shadow-9: 0 0 0 2px var(--canvas), 0 0 0 4px var(--accent);
   --sp-a-shadow-10: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.25);
-  --sp-a-shadow-11: 0 1px 2px rgb(0 0 0 / 0.2);
   --sp-a-radius-12: 8px 0 0 0;
   --sp-a-radius-13: 50%;
   --sp-a-radius-14: 6px 0 0 0;
@@ -187,17 +185,10 @@ button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: v
 .sp-mode .w.d .pr { background: #2b2c30; box-shadow: var(--sp-a-shadow-6); } .sp-mode .w.d .tl u { background: #3a3c40; }
 .sp-mode .mini[data-split] .w.l { clip-path: inset(0 50% 0 0); } .sp-mode .mini[data-split] .w.d { clip-path: inset(0 0 0 50%); }
 .sp-mode .lab { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 4px; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
-.sp-mode .lab .sp-radio { margin-left: auto; }
+.sp-mode .lab .radio { margin-left: auto; }
 .sp-mode[data-selected] .lab { font-weight: var(--t-weight-medium); }
 .sp-mode:has(input:focus-visible), .sp-th:has(input:focus-visible), .sp-pic:has(input:focus-visible), .sp-opt:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: 2px; }
 
-/* Custom radio, 18. The dot is centred by layout, not by offsets: the radio is a grid that places its
-   one pseudo-element in the middle, and both sizes are even (18 and 8), so the 5 px gap on each side is
-   a whole pixel at 1x and 2x and the box and dot snap to the same centre wherever the row puts them. */
-.sp-radio { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; border-radius: var(--r-pill); box-shadow: var(--sp-a-shadow-7); }
-.sp-radio::after { content: ""; width: 8px; height: 8px; border-radius: var(--r-pill); background: #fff; opacity: 0; }
-.sp-radio[data-on] { background: var(--accent); box-shadow: none; }
-.sp-radio[data-on]::after { opacity: 1; }
 
 /* Theme previews */
 .sp-themes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
@@ -228,7 +219,7 @@ button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: v
 .sp-treat { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sp-opt { position: relative; display: block; padding: 8px; background: var(--fill-1); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .sp-opt[data-selected] { background: var(--accent-tint); }
-.sp-opt .sp-radio { position: absolute; top: 16px; right: 16px; z-index: var(--z-local-control); }
+.sp-opt .radio { position: absolute; top: 16px; right: 16px; z-index: var(--z-local-control); }
 .sp-opt .pv { position: relative; display: block; height: 96px; overflow: hidden; background: center / cover; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sp-opt .pv[data-tint] { filter: grayscale(1) contrast(1.15); }
 .sp-opt .pv .wash { position: absolute; inset: 0; background: var(--page); opacity: 0.55; }
@@ -237,15 +228,12 @@ button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: v
 .sp-opt .t { display: block; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); margin: 8px 4px 0; }
 .sp-opt .c { display: block; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); margin: 0 4px 2px; }
 
-/* The Window card's controls, at the mockup's size: slider 160 x 20 on a 4 track, switch 32 x 20. */
+/* The Window card's sliders, at the mockup's size: 160 x 20 on a 4 track. */
 .sp-appearance .sp-set .slider-row { gap: 12px; }
 .sp-appearance .sp-set .slider-row input[type="range"] { flex: none; width: 160px; max-width: none; }
 .sp-appearance .sp-set .slider-row input[type="range"]::-webkit-slider-runnable-track { height: 4px; box-shadow: none; background: linear-gradient(to right, var(--accent) 0 var(--fill, 0%), var(--fill-3) var(--fill, 0%) 100%); }
 .sp-appearance .sp-set .slider-row input[type="range"]::-webkit-slider-thumb { margin-top: -6px; box-shadow: var(--sp-a-shadow-10); }
 .sp-appearance .sp-set .slider-value { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); min-width: 44px; text-align: right; }
-.sp-appearance .sp-set .switch { width: 32px; box-shadow: none; }
-.sp-appearance .sp-set .switch::after { box-shadow: var(--sp-a-shadow-11); }
-.sp-appearance .sp-set .switch:checked::after { translate: 12px 0; }
 
 /* More: each row opens what it names in place. */
 .sp-more > summary { list-style: none; }

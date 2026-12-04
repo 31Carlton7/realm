@@ -107,7 +107,10 @@
 /* A server's views switch (MCP Apps), under its name like the tools list — the server's own setting,
    kept off the actions column, where Enabled is the space's. */
 .mcp-views { display: flex; align-items: center; gap: 14px; padding: 2px 0 0 15px; }
-.mcp-enable { display: flex; align-items: center; gap: 4px; font-size: var(--t-meta); color: var(--ink-2); }
+/* A switch closes its row: past the row's buttons, with the gap a switch keeps from a button. */
+.env-actions > .switch { margin-left: var(--sp-2); }
+/* A switch with its own line: the words on the left, the switch at the line's end. */
+.mcp-switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); font-size: var(--t-small); color: var(--ink-2); }
 /* What a provider cannot do on this Mac, where its switch would be. It is the one item on the row that
    runs long, so it is the one that yields: it wraps inside a measure of its own rather than taking the
    width the provider's name needs — which ellipsized to "realm-simula…" when it did. */
@@ -139,10 +142,8 @@
   corner-shape: var(--corner-lg); }
 .sandbox-posture[data-selected] { background: var(--fill-1); }
 .sandbox-posture input { grid-row: 1; }
-/* `.field input…` gives every input in a field the 30px text box, the radios here included, and a
-   30px box set on the name's baseline stood each radio half a line above the name it belongs to. A
-   radio keeps its own size and sits on the middle of the name's line. */
-.field .sandbox-choice .sandbox-posture input[type="radio"] { height: auto; align-self: center; }
+/* A radio sits on the middle of the name's line, not on its baseline. */
+.sandbox-posture .radio { align-self: center; }
 .sandbox-posture-name { grid-row: 1; font-size: var(--t-small); }
 /* The app's checkbox is the input's own skin (`.checkbox`); its words sit beside it on one line. */
 .sandbox-network { display: flex; align-items: center; gap: 8px; font-size: var(--t-small); }
@@ -504,42 +505,6 @@
 .settings-agent-note { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 .settings-agent-note code { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); }
 
-/* One switch idiom for every per-space toggle: a native checkbox drawn as a 30×17 pill. */
-/*
- * The switch.
- *
- * Bigger (34×20, from 30×17) because at seventeen pixels the knob had two pixels of clearance and
- * the whole control read as a smudge rather than as a thing with a position. The track carries an
- * inset hairline so it is legible when OFF against a card that is nearly its own colour — the state
- * that was hardest to see, and the one where "is this on?" is the actual question.
- */
-.switch {
-  appearance: none; flex: none; width: 34px; height: 20px; margin: 0; border-radius: var(--r-pill); corner-shape: round;
-  background: var(--fill-3); box-shadow: var(--shadow-hairline-inset-strong);
-  position: relative;
-  /* Two rungs, because these are two different events: the TRACK's fill is hover feedback and rides
-     the hover rung with every other fill in the app, while the knob below is a state change and
-     stays on press. Both were on press, which is what made a hover read as a flick. */
-  transition: background var(--dur-hover) var(--ease-out-strong), box-shadow var(--dur-hover) var(--ease-out);
-}
-.switch:hover:not(:disabled) { background: var(--line-strong); }
-/* The knob carries its own small lift, which is what stops it reading as a hole in the track. */
-.switch::after {
-  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: var(--r-pill); corner-shape: round;
-  background: #fff; box-shadow: var(--shadow-knob);
-  transition: translate var(--dur-press) var(--ease-out-strong);
-}
-.switch:checked { background: var(--accent); box-shadow: none; }
-/* On, the hover is the accent a step lighter in dark and deeper in light, never the off track's grey:
-   `.switch:hover:not(:disabled)` outranks `:checked`, so without this a lit switch went grey under
-   the pointer and read as switching itself off. */
-.switch:checked:hover:not(:disabled) { background: oklch(from var(--accent) calc(l + var(--accent-hover-step)) c h); }
-.switch:checked::after { translate: 14px 0; }
-.switch:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
-/* A checked switch keeps the accent at full strength when disabled, so without this a dependent
-   toggle reads as live and on. .45 is the disabled opacity every other control here uses. */
-.switch:disabled { opacity: .45; cursor: default; }
-
 /**
  * The checkbox — Realm's, not the OS's.
  *
@@ -593,7 +558,6 @@
 
 
 .memory-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.settings-inline-toggle { display: flex; align-items: flex-start; gap: 10px; }
 .settings-source-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 6px 0; }
 .settings-source-row[data-missing] .env-path { color: var(--ink-3); }
 

@@ -4,6 +4,7 @@ import { Icon } from "@realm/ui";
 import { McpSignInSheet } from "./McpSignInSheet";
 import { useApp, type McpTestResult } from "../../state/store";
 import { Sheet } from "../Sheet";
+import { Radio } from "../Radio";
 import { MoveScopeConfirm, ScopeGroups } from "../scoped/ScopeGroups";
 
 /** The hub's PUSHED state, worded honestly: `idle` means the hub has never dialed this server — it
@@ -146,13 +147,10 @@ function RealmProviders({ spaceId }: { spaceId: string }) {
             </div>
             <div className="env-actions">
               {p.offered === true ? (
-                <label className="mcp-enable">
-                  <input type="checkbox" role="switch" className="switch" aria-label={`Provider ${p.name} in this space`} checked={p.enabled}
-                    onChange={(e) => run(() => setMcpProviderEnabled(spaceId, p.name, e.target.checked))} />
-                  Enabled
-                </label>
+                <input type="checkbox" role="switch" className="switch" aria-label={`Provider ${p.name} in this space`} checked={p.enabled}
+                  onChange={(e) => run(() => setMcpProviderEnabled(spaceId, p.name, e.target.checked))} />
               ) : (
-                /* What actually happened, where the switch would be. A switch here reads "Enabled" over
+                /* What actually happened, where the switch would be. A switch here reads as on over
                    tools that do nothing on this Mac, so the row says why instead — and tells the two
                    reasons apart, because one resolves itself in a moment and the other waits on an
                    install. The space's choice is kept either way; the switch comes back as it was.
@@ -244,14 +242,6 @@ export function McpServerRow({ spaceId, server }: { spaceId: string; server: Mcp
         </span>}
       </div>
       <div className="env-actions">
-        <label className="mcp-enable">
-          {/* Always the per-space wire, whatever the scope: for an inherited server the server side
-              flips this space's override, never the defining scope's state (the named W4 mutant). */}
-          <input type="checkbox" role="switch" className="switch" checked={server.enabled}
-            title={inherited ? `Defined in ${profileName} — this switch is this space's override.` : undefined}
-            onChange={(e) => run(() => setMcpEnabled(spaceId, server.id, e.target.checked))} />
-          Enabled
-        </label>
         {waiting
           ? <button type="button" className="btn-quiet" onClick={() => run(() => cancelMcpTest(server.id))}>Cancel</button>
           : <button type="button" className="btn-quiet" onClick={runTest}>Test</button>}
@@ -278,6 +268,11 @@ export function McpServerRow({ spaceId, server }: { spaceId: string; server: Mcp
               <button type="button" className="btn-quiet danger" onClick={() => run(() => removeMcpServer(server.id))}>Remove</button>
             </>
           : <button type="button" className="btn-quiet" onClick={() => setConfirmDelete(true)}>Remove…</button>}
+        {/* Always the per-space wire, whatever the scope: for an inherited server the server side
+            flips this space's override, never the defining scope's state (the named W4 mutant). */}
+        <input type="checkbox" role="switch" className="switch" aria-label={`${server.name} in this space`} checked={server.enabled}
+          title={inherited ? `Defined in ${profileName} — this switch is this space's override.` : undefined}
+          onChange={(e) => run(() => setMcpEnabled(spaceId, server.id, e.target.checked))} />
       </div>
       {confirmMove && (
         <MoveScopeConfirm direction={inherited ? "demote" : "promote"} name={server.name} profileName={profileName}
@@ -286,21 +281,21 @@ export function McpServerRow({ spaceId, server }: { spaceId: string; server: Mcp
       )}
       {/* The server's own switches, not this space's — a view is the vendor's drawing, and whether to
           see it is a choice about the vendor; whether its process may stop is a choice about the
-          process — so they sit on a line of their own, apart from Enabled, whose scope is the space. */}
+          process — so they sit on a line of their own, apart from the row's switch, whose scope is the space. */}
       {(hasViews || server.stopWhenIdle !== undefined) && (
         <div className="mcp-views">
           {hasViews && (
-            <label className="mcp-enable" title={`Whether Realm shows ${server.name}'s views, in every space. Off, its tools answer in text only.`}>
+            <label className="mcp-switch-row" title={`Whether Realm shows ${server.name}'s views, in every space. Off, its tools answer in text only.`}>
+              Show views
               <input type="checkbox" role="switch" className="switch" aria-label={`Show ${server.name}'s views`} checked={server.showViews}
                 onChange={(e) => run(() => setMcpShowViews(server.id, e.target.checked))} />
-              Show views
             </label>
           )}
           {server.stopWhenIdle !== undefined && (
-            <label className="mcp-enable" title={`Whether Realm stops ${server.name} after Settings ▸ RAM's idle window without a call, and starts it again on the next. Off by default for a server that holds a browser or a device, which stopping would lose.`}>
+            <label className="mcp-switch-row" title={`Whether Realm stops ${server.name} after Settings ▸ RAM's idle window without a call, and starts it again on the next. Off by default for a server that holds a browser or a device, which stopping would lose.`}>
+              Stop when idle
               <input type="checkbox" role="switch" className="switch" aria-label={`Stop ${server.name} when idle`} checked={server.stopWhenIdle}
                 onChange={(e) => run(() => setMcpStopWhenIdle(server.id, e.target.checked))} />
-              Stop when idle
             </label>
           )}
         </div>
@@ -477,8 +472,8 @@ export function McpServerForm({ spaceId, server, onDone, scopeNote, initial }: {
             {!server && (
               <div className="field"><span>Authentication</span>
                 <div className="mcp-auth-choice" role="radiogroup" aria-label="Authentication">
-                  <label><input type="radio" name="mcp-auth" checked={authChoice === "key"} onChange={() => setAuthChoice("key")} /> API key headers</label>
-                  <label><input type="radio" name="mcp-auth" checked={authChoice === "oauth"} onChange={() => setAuthChoice("oauth")} /> OAuth</label>
+                  <label><Radio name="mcp-auth" checked={authChoice === "key"} onChange={() => setAuthChoice("key")} /> API key headers</label>
+                  <label><Radio name="mcp-auth" checked={authChoice === "oauth"} onChange={() => setAuthChoice("oauth")} /> OAuth</label>
                 </div>
               </div>
             )}
@@ -662,7 +657,8 @@ function SignInSwitch({ spaceId }: { spaceId: string }) {
         will also press Approve — but only on the page it opened, from a login it started itself, for
         a few minutes.
       </p>
-      <label className="mcp-enable">
+      <label className="mcp-switch-row">
+        Approve logins Realm started
         <input type="checkbox" role="switch" className="switch" aria-label="Approve agent CLI logins in this space"
           checked={enabled}
           onChange={(e) => {
@@ -673,7 +669,6 @@ function SignInSwitch({ spaceId }: { spaceId: string }) {
               catch (err) { setEnabled(!next); throw err; } // put the switch back rather than lie
             });
           }} />
-        Approve logins Realm started
       </label>
     </div>
   );

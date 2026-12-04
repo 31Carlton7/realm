@@ -553,17 +553,10 @@ describe("§6 motion table", () => {
     expect([inner[1], inner[3]], "the field's padding beside its text").toEqual([6, 6]);
   });
 
-  it("sits each sandbox posture's radio on the middle of its name's line, not on the field's text box", () => {
-    // THE MUTANTS: the rule gone, so the shared field rule's 30px box stands the radio above its
-    // name; the radio left on the row's baseline; a selector weaker than the shared rule's.
-    const radio = '.field .sandbox-choice .sandbox-posture input[type="radio"]';
-    const body = bodiesFor(radio).join(";");
-    expect(body).toContain("height: auto");
-    expect(body).toContain("align-self: center");
-    const shared = RULES.findIndex((r) => r.selectors.includes('.field input:not(.switch):not(.checkbox):not(.search-field, [type="radio"], [type="checkbox"])') && /height: 30px/.test(r.body));
-    const own = RULES.findIndex((r) => r.selectors.includes(radio));
-    expect(shared).toBeGreaterThanOrEqual(0);
-    expect(own, "declared after the shared field rule, which has the same specificity").toBeGreaterThan(shared);
+  it("sits each sandbox posture's radio on the middle of its name's line", () => {
+    // THE MUTANT: the rule gone, so the radio sits on the row's baseline, half a line above its name.
+    // The field's 30px text box cannot reach it: the shared rule excludes radios (next test).
+    expect(bodiesFor(".sandbox-posture .radio").join(";")).toContain("align-self: center");
   });
 
   it("gives a radio or a checkbox in a field neither the text field's box nor its ring", () => {
@@ -2670,9 +2663,43 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     const sw = bodiesFor(".switch").join(" ");
     expect(sw).toContain("border-radius: var(--r-pill)");
     expect(sw).toContain("height: 20px");
-    // Not a squircle: a superellipse on a 34×20 box is a lozenge, which is neither a pill nor a
+    // Not a squircle: a superellipse on a 32×20 box is a lozenge, which is neither a pill nor a
     // rounded rectangle and reads as a mistake.
     expect(sw).toContain("corner-shape: round");
+  });
+
+  it("there is one switch: a 32 x 20 pill whose knob throws 12, and nothing restyles it", () => {
+    // The Dec 1 review: one pill switch across the app. Appearance once drew its own 32-wide copy
+    // over the 34-wide base, so two switches a page apart were different sizes.
+    const sw = bodiesFor(".switch").join(" ");
+    expect(sw).toContain("width: 32px");
+    expect(sw).toContain("height: 20px");
+    expect(bodiesFor(".switch:checked::after").join(" ")).toContain("translate: 12px 0");
+    const base = new Set([".switch", ".switch::after", ".switch:hover:not(:disabled)", ".switch:checked", ".switch:checked::after",
+      ".switch:checked:hover:not(:disabled)", ".switch:focus-visible", ".switch:disabled"]);
+    const restyled = RULES.filter((r) => /\b(width|height|translate|box-shadow|background|border-radius):/.test(r.body))
+      .flatMap((r) => r.selectors).filter((sel) => /(?<!:not\()\.switch\b/.test(sel) && !base.has(sel));
+    expect(restyled).toEqual([]);
+    // The labelled variants are gone: a switch carries no words of its own.
+    for (const gone of [".skill-head-switch", ".settings-inline-toggle", ".mcp-enable"]) {
+      expect(RULES.some((r) => r.selectors.some((sel) => sel.includes(gone))), gone).toBe(false);
+    }
+  });
+
+  it("there is one radio: an 18 ring with an 8 dot centred by layout", () => {
+    const radio = bodiesFor(".radio").join(" ");
+    expect(radio).toContain("display: inline-grid");
+    expect(radio).toContain("place-items: center");
+    expect(radio).toContain("width: 18px");
+    expect(radio).toContain("height: 18px");
+    const dot = bodiesFor(".radio::after").join(" ");
+    expect(dot).toContain("width: 8px");
+    expect(dot).toContain("height: 8px");
+    // An offset on the dot is how it ended up off to one side (Dec 1, radio-dot-off-centre.png).
+    expect(dot).not.toMatch(/\b(top|left|margin|translate):/);
+    for (const gone of [".sp-radio", ".radio-dot"]) {
+      expect(RULES.some((r) => r.selectors.some((sel) => sel.includes(gone))), gone).toBe(false);
+    }
   });
 
   it("an ON switch stays the accent under the pointer: lighter on the dark face, deeper on the light", () => {
@@ -3720,9 +3747,8 @@ describe("light mode", () => {
     [".sp-appearance", "the mode cards' fixed shadows"], [".sp-mode .w.d .pr", "a picture of the dark window"],
     [".sp-mode .w.d .wn", "a picture of the dark window"], [".sp-mode .w.l .pn", "a picture of the light window"],
     [".sp-mode .w.l .pr", "a picture of the light window"], [".sp-mode .w.l .wn", "a picture of the light window"],
-    [".sp-radio::after", "the dot is white on the accent"], [".sp-space-tile", "white glyph on the tile"],
+    [".radio::after", "the dot is white on the accent"], [".sp-space-tile", "white glyph on the tile"],
     [".sp-appearance .sp-set .slider-row input[type=\"range\"]::-webkit-slider-thumb", "a white knob"],
-    [".sp-appearance .sp-set .switch::after", "a white knob"],
     // Drawn on a video frame or a photo the user supplied. The picture is the same picture in both
     // modes, so chrome over it answers to the picture.
     // On the device's own picture, which is the same picture in both modes (approved mockup 33).
