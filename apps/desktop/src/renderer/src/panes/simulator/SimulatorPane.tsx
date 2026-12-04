@@ -390,7 +390,9 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
     () => (shows3d ? { width: renderWidth, height: renderHeight, orientation: "portrait" } : screen),
     [shows3d, renderWidth, renderHeight, screen],
   );
-  const framed = frame.kind === "framed" && !shows3d;
+  /* A Duo waiting for its 3D render shows its bare screen, so no other device's frame flashes first. */
+  const awaiting3d = duo.panel !== null && duo.hinge === null && !flatDuo;
+  const framed = frame.kind === "framed" && !shows3d && !awaiting3d;
   const art = framed ? artFor(screen, platform) : null;
   const onArt = useMemo(() => (art ? fitDeviceArt(screen, art, room) : null), [art, screen, room]);
   const drawn = framed && !onArt;
