@@ -62,7 +62,6 @@ export function Rail() {
 
 function RailHome() {
   const goHome = useApp((s) => s.goHome);
-  // Lit whenever no page covers the sessions, so the rail always has one destination lit.
   const active = useApp((s) => !s.pageOverlay && s.activeSpaceId !== null);
   const run = useApp((s) => s.run);
   return (
