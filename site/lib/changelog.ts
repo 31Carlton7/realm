@@ -34,7 +34,7 @@ export type Entry = {
   area: "Release" | "Agents" | "Interface" | "Workspace" | "Documents" | "Browser" | "Platform"
   /** One or two sentences. This is what the list shows, so it has to stand on its own. */
   summary: string
-  /** A few words for the landing page's badge, set on a release whose summary is too long to fit there. */
+  /** A few words naming a release: the landing page's badge, its card and the title of its page. */
   short?: string
   body: Block[]
 }
@@ -118,6 +118,11 @@ export function releaseNeighbours(slug: string): { newer?: Release; older?: Rele
 /** A release's name on a page that is already Realm's: `Realm v0.5.1: signed and notarized` → `v0.5.1: signed and notarized`. */
 export function shortTitle(entry: Entry): string {
   return entry.version ? entry.title.replace(/^Realm\s+/, "") : entry.title
+}
+
+/** A release's name on its card and its own page: its `short` words where it has them, as the 3.0 design names it. */
+export function releaseTitle(entry: Entry): string {
+  return entry.short ?? shortTitle(entry)
 }
 
 /** A release that was pulled says so in a note that opens with the word; its realm stands dark. */

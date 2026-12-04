@@ -5,11 +5,11 @@ import { notFound } from "next/navigation"
 import b from "@/components/blog/blog.module.css"
 import { BackLink, Contents } from "@/components/changelog/Contents"
 import { Onward } from "@/components/changelog/Onward"
-import { Prose } from "@/components/changelog/Prose"
+import { inline, Prose } from "@/components/changelog/Prose"
 import { Cover } from "@/components/Cover"
 import { Subpage } from "@/components/landing/Subpage"
 import u from "@/components/site/site.module.css"
-import { changelog, entryBySlug, formatLongDate, isWithdrawn, outline, releaseOf } from "@/lib/changelog"
+import { changelog, entryBySlug, formatLongDate, isWithdrawn, outline, releaseOf, releaseTitle } from "@/lib/changelog"
 import { coverOfEntry } from "@/lib/covers"
 import { plainText } from "@/lib/docs"
 
@@ -50,6 +50,8 @@ export default async function ChangelogEntryPage({ params }: Params) {
   const sections = outline(entry.body)
   const withdrawn = isWithdrawn(entry)
   const cover = coverOfEntry(entry)
+  const first = entry.body[0]
+  const repeatsSummary = first?.kind === "p" && first.text === entry.summary
 
   return (
     <Subpage current="changelog">
@@ -58,8 +60,9 @@ export default async function ChangelogEntryPage({ params }: Params) {
         <article aria-labelledby="entry-title">
           <header className={b.articleHead}>
             <h1 className={u.display} id="entry-title">
-              {entry.title}
+              {releaseTitle(entry)}
             </h1>
+            {repeatsSummary ? null : <p className={`${u.lede} ${b.summary}`}>{inline(entry.summary)}</p>}
             <p className={`${u.meta} ${b.articleMeta}`}>
               <time dateTime={entry.date}>{formatLongDate(entry.date)}</time>
               {entry.version ? <span className={`${b.dot} ${b.mono}`}>{entry.version}</span> : <span className={b.dot}>{entry.area}</span>}

@@ -197,9 +197,12 @@
 }
 .workspaceCopy .lede2 { max-width: 30ch; justify-self: end; }
 .workspace .shot {
+  width: 100%;
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
+  aspect-ratio: 1.95;
 }
+.workspace .stack { --scale: calc(100cqi / var(--span)); }
 
 /* ---- Features: the words beside their capture, sides alternating ---- */
 
@@ -264,8 +267,8 @@
 .phoneCopy .lede2 { margin-block: 14px 24px; }
 .phoneCopy .meta2 { margin-top: 12px; }
 .phoneFrame {
+  align-self: end;
   width: min(280px, 84%);
-  height: clamp(380px, 39vw, 500px);
   margin-inline: auto;
   border: 7px solid #252830;
   border-radius: 46px 46px 0 0;
@@ -420,7 +423,7 @@
   .phoneInner { grid-template-columns: 1fr; }
   .phoneCopy { padding-bottom: 28px; }
   .phoneCopy .lede2 { font-size: 17px; line-height: 25px; }
-  .phoneFrame { height: 370px; width: min(244px, 80%); }
+  .phoneFrame { width: min(244px, 80%); }
   .galleryHead { flex-direction: column; align-items: start; gap: 0; }
   .galleryArt { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -465,9 +468,11 @@
     width: calc(var(--wp) * var(--scale));
   }
 
-  .stack {
+  .stack, .workspace .stack {
     --scale: min(1px, 100cqi / var(--span-phone, var(--span)));
   }
+
+  .workspace .shot { aspect-ratio: auto; }
 
   .builds {
     grid-template-columns: minmax(0, 1fr);

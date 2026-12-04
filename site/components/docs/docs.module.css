@@ -325,3 +325,12 @@
   margin-top: 2.5rem;
   margin-bottom: 5.5rem;
 }
+
+/* The docs home's window, in the 3.0 design's frame with its caption under it. */
+.window figcaption {
+  margin-top: 9px;
+}
+
+.window img {
+  width: 100%;
+}

@@ -4,7 +4,7 @@ import { inline } from "@/components/changelog/Prose"
 import { Cover } from "@/components/Cover"
 import u from "@/components/site/site.module.css"
 import type { Article } from "@/lib/blog"
-import { formatLongDate, isWithdrawn, shortTitle, type Release } from "@/lib/changelog"
+import { formatLongDate, isWithdrawn, releaseTitle, type Release } from "@/lib/changelog"
 import { coverFor } from "@/lib/covers"
 
 import s from "./blog.module.css"
@@ -36,7 +36,7 @@ export function ArticleCard({ item, variant, lazy = false }: { item: Article | R
           {!release && item.draft ? <span className={`${s.dot} ${s.withdrawn}`}>Draft</span> : null}
           {release && isWithdrawn(item) ? <span className={`${s.dot} ${s.withdrawn}`}>Withdrawn</span> : null}
         </p>
-        <Title className={featured ? u.h2 : u.h3}>{release ? shortTitle(item) : item.title}</Title>
+        <Title className={featured ? u.h2 : u.h3}>{release ? releaseTitle(item) : item.title}</Title>
         <p className={featured ? u.lede : u.body}>{release ? inline(item.summary) : item.summary}</p>
       </div>
     </Link>

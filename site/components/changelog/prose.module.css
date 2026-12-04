@@ -38,6 +38,13 @@
   margin-top: 48px;
 }
 
+/* An article opens on its first paragraph in ink, a size up (blog.css .story-intro). */
+.story > p:first-child {
+  color: var(--ink);
+  font-size: 1.24em;
+  line-height: 1.46;
+}
+
 .prose > h2:first-child {
   margin-top: 0;
 }
