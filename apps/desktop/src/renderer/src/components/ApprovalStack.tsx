@@ -91,6 +91,7 @@ export function ApprovalStack() {
   const openSession = useApp((s) => s.openSession);
   const respondPermission = useApp((s) => s.respondPermission);
   const revealSession = useApp((s) => s.revealSession);
+  const openSettingsPage = useApp((s) => s.openSettingsPage);
   const setApprovalFront = useApp((s) => s.setApprovalFront);
   const setReserve = useApp((s) => s.setToastReserve);
   const run = useApp((s) => s.run);
@@ -115,7 +116,8 @@ export function ApprovalStack() {
   const front = approvals.at(-1);
 
   useEffect(() => {
-    setApprovalFront(front ? { sessionId: front.session.id, spaceId: front.spaceId, requestId: front.permission.requestId, kind: front.kind } : null);
+    // ⌥⌘↵ allows a permission and opens anything else: a grant is answered once it has been given.
+    setApprovalFront(front ? { sessionId: front.session.id, spaceId: front.spaceId, requestId: front.permission.requestId, kind: front.kind === "permission" ? "permission" : "open" } : null);
   }, [front, setApprovalFront]);
   useEffect(() => () => setApprovalFront(null), [setApprovalFront]);
 
@@ -176,6 +178,7 @@ export function ApprovalStack() {
 
   const decide = (a: Approval, decision: PermissionDecision, scope?: AlwaysScope) => run(() => respondPermission(a.session.id, a.permission.requestId, decision, undefined, scope));
   const open = (a: Approval) => run(() => revealSession(a.session.id, a.spaceId));
+  const openSettings = () => openSettingsPage("computer-use");
   const spaceOf = (a: Approval) => spaces.find((sp) => sp.id === a.spaceId);
 
   const style: CSSProperties = spot ? { left: spot.left, bottom: spot.bottom, width: spot.width } : { visibility: "hidden", width: WIDTH };
@@ -205,15 +208,17 @@ export function ApprovalStack() {
                     <button type="button" className="ap-btn sm ghost" onClick={() => decide(a, "deny")}>Deny</button>
                     <button type="button" className="ap-btn sm primary" onClick={() => decide(a, "allow")}>Allow</button>
                   </>
-                ) : <button type="button" className="ap-btn sm secondary" onClick={() => open(a)}>Open</button>}
+                ) : a.kind === "grant"
+                  ? <button type="button" className="ap-btn sm secondary" onClick={openSettings}>Open Settings</button>
+                  : <button type="button" className="ap-btn sm secondary" onClick={() => open(a)}>Open</button>}
               </div>
             </div>
           ))}
-          <FrontCard key={front.permission.requestId} approval={front} space={spaceOf(front)} now={now} count={1} onDecide={(d, scope) => decide(front, d, scope)} onOpen={() => open(front)} />
+          <FrontCard key={front.permission.requestId} approval={front} space={spaceOf(front)} now={now} count={1} onDecide={(d, scope) => decide(front, d, scope)} onOpen={() => open(front)} onSettings={openSettings} />
         </div>
       ) : (
         <div className="ap-a">
-          <FrontCard key={front.permission.requestId} approval={front} space={spaceOf(front)} now={now} count={approvals.length} onDecide={(d, scope) => decide(front, d, scope)} onOpen={() => open(front)} />
+          <FrontCard key={front.permission.requestId} approval={front} space={spaceOf(front)} now={now} count={approvals.length} onDecide={(d, scope) => decide(front, d, scope)} onOpen={() => open(front)} onSettings={openSettings} />
           {approvals.length > 1 && <div className="ap-card behind b1" aria-hidden="true" />}
           {approvals.length > 2 && <div className="ap-card behind b2" aria-hidden="true" />}
         </div>
@@ -256,9 +261,9 @@ const SCOPE_LABELS: Record<AlwaysScope, string> = { command: "This command", pre
  * every command with its prefix, or any command. Elsewhere it answers at once, as the transcript's
  * card does.
  */
-function FrontCard({ approval, space, now, count, onDecide, onOpen }: {
+function FrontCard({ approval, space, now, count, onDecide, onOpen, onSettings }: {
   approval: Approval; space: SpaceLook; now: number; count: number;
-  onDecide: (d: PermissionDecision, scope?: AlwaysScope) => void; onOpen: () => void;
+  onDecide: (d: PermissionDecision, scope?: AlwaysScope) => void; onOpen: () => void; onSettings: () => void;
 }) {
   const permission = approval.kind === "permission";
   const [scope, setScope] = useState<AlwaysScope | null>(null);
@@ -299,6 +304,12 @@ function FrontCard({ approval, space, now, count, onDecide, onOpen }: {
             <button type="button" className="ap-btn md ghost" onClick={() => onDecide("deny")}>Deny</button>
             {approval.alwaysLabel && <button type="button" className="ap-btn md secondary" onClick={always}>{approval.alwaysLabel}</button>}
             <button type="button" className="ap-btn md primary" onClick={() => onDecide("allow")}>Allow</button>
+          </>
+        ) : approval.kind === "grant" ? (
+          <>
+            <button type="button" className="ap-btn md ghost" onClick={() => onDecide("deny")}>Not now</button>
+            <button type="button" className="ap-btn md secondary" onClick={onSettings}>Open Settings</button>
+            <button type="button" className="ap-btn md primary" onClick={() => onDecide("allow")}>Try again</button>
           </>
         ) : <button type="button" className="ap-btn md primary" onClick={onOpen}>Open</button>}
       </div>

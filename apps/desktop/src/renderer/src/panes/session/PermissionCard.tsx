@@ -1,4 +1,4 @@
-import { AGENT_SIGNINS_CARD, AGENT_SIGNINS_OFFER, realmToolSummary, type Asker } from "@realm/contracts";
+import { AGENT_SIGNINS_CARD, AGENT_SIGNINS_OFFER, COMPUTER_ACCESSIBILITY_CARD, realmToolSummary, type Asker } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useAppStoreMaybe, type PermissionDecision } from "../../state/store";
@@ -69,8 +69,16 @@ const INVITE_OPTIONS: Option[] = [
   { decision: "deny", label: "Not now", kbd: "⌘⌫" },
 ];
 
+/** Computer use waiting on the Accessibility grant (`COMPUTER_ACCESSIBILITY_CARD`): the person turns it
+ *  on in Settings, which the card's Open Settings reaches without answering, then says so. */
+const ACCESSIBILITY_OPTIONS: Option[] = [
+  { decision: "allow", label: "Try again", kbd: "↵" },
+  { decision: "deny", label: "Not now", kbd: "⌘⌫" },
+];
+
 export const optionsFor = (toolName: string, input?: unknown): Option[] => {
   if (toolName === AGENT_SIGNINS_CARD) return INVITE_OPTIONS;
+  if (toolName === COMPUTER_ACCESSIBILITY_CARD) return ACCESSIBILITY_OPTIONS;
   if (toolName === "browser_fill_credential" && (input as Record<string, unknown> | null)?.[AGENT_SIGNINS_OFFER] === true) return OFFER_OPTIONS;
   if (NO_ALWAYS.has(toolName)) return OPTIONS.filter((o) => o.decision !== "allow_always");
   const label = alwaysLabel(toolName, input);
@@ -204,6 +212,9 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
         <div className="permission-hints">
           <span><kbd>↑↓</kbd> Navigate</span><span><kbd>↵</kbd> Select</span>{ownsEscape && <span><kbd>esc</kbd> Deny</span>}
         </div>
+        {permission.toolName === COMPUTER_ACCESSIBILITY_CARD && (
+          <button className="btn" onClick={() => store?.getState().openSettingsPage("computer-use")}>Open Settings</button>
+        )}
         <button className="btn primary permission-submit" aria-label="Submit" onClick={() => choose(options[selected]!)}>
           Submit <kbd>↵</kbd>
         </button>
