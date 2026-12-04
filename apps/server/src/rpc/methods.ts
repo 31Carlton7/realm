@@ -1065,6 +1065,7 @@ export function registerMethods(d: Deps): void {
   // Plan 22 — school workflows. Previews are a port+token the renderer builds frame URLs from;
   // openPath is the one "put this file on screen" call both the store and the docs_open tool use.
   reg("documents.previewInfo", () => d.documents.previewInfo());
+  reg("documents.viewUrl", (p) => d.documents.viewUrl(p.path));
   reg("documents.openPath", (p) => d.documents.openPath(p));
   reg("documents.progressRead", (p) => d.documents.progressRead(p.documentsId, p.path));
   reg("documents.progressRecord", (p) => d.documents.progressRecord(p));
