@@ -630,6 +630,12 @@ Rules:
 
 The light theme is an equal mode, not an inverted dark screenshot. Use its authored token values.
 
+A theme is seen first in the window's chrome — the title row, the rail and a side pane's tab strip —
+so that ring keeps the theme's hue at any translucency (`--chrome-ground`). It carries glyphs, not
+reading, and does not need the column's see-through range; a hue mixed thin over the system's
+material reads as grey. A strip that paints `transparent` is not neutral: over see-through panes it
+is the bare material, which is grey under every theme.
+
 The window's NATIVE appearance follows Realm's theme setting, not the Mac's. The material behind the
 window, and every menu and panel macOS draws for it, take the app's appearance — and Light on a Mac set
 to Dark laid a light ground over a dark material, so the whole window came out mid-grey (the sidebar

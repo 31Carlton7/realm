@@ -206,6 +206,10 @@
 :root {
   --ground-alpha: 100%;
   --sidebar-ground: color-mix(in srgb, var(--page) var(--ground-alpha), transparent);
+  /* The ring of chrome round the panes: the title row, the rail, the frame's rim and a side pane's tab
+   * strip. Realm's own palettes keep it on the sidebar's ground; a themed one holds it nearer
+   * opaque, below. */
+  --chrome-ground: var(--sidebar-ground);
   /* The panes take the same material, over their OWN range and, since Plan 26, from their own
    * control (Settings ▸ Appearance ▸ Pane translucency): somebody who wants a see-through sidebar
    * beside opaque reading, or the reverse, was being made to take both or neither.
@@ -252,6 +256,15 @@
  * keeps the range it was drawn for. */
 :root[data-mode="dark"][data-theme]:not([data-theme="realm"]) {
   --sidebar-ground: color-mix(in srgb, var(--page) min(calc(55% + var(--ground-alpha) * 0.45), calc(var(--ground-alpha) * 1.45)), transparent);
+}
+
+/* A themed palette's CHROME keeps its hue at any slider value. Even ~80% of a hue over the material
+ * read as grey on a light or busy desktop (reported 12-04, Catppuccin with the sidebar at 55 and the
+ * panes at 0): the title row, the rail and the tab strip are where a theme is seen first, and they
+ * carry glyphs rather than reading, so they do not need the column's see-through range. The slider
+ * still moves them above the floor. Realm's and Codex's near-neutral palettes have no hue to lose. */
+:root[data-theme]:not([data-theme="realm"]):not([data-theme="codex"]) {
+  --chrome-ground: color-mix(in srgb, var(--page) max(92%, var(--ground-alpha)), transparent);
 }
 
 /* The prompter thins with the pane (the owner, 11-16: an opaque card on a see-through pane "sticks
