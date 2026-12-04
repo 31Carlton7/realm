@@ -48,6 +48,24 @@ describe("DocumentPreviewServer", () => {
     expect((await get(`${base}/ws1/missing.html`)).status).toBe(404);
   });
 
+  it("frames a recorded file under _viewer by its absolute path, and nothing else", async () => {
+    const elsewhere = tempDir("realm-viewer-");
+    const guide = join(elsewhere, "ch3 guide.html");
+    writeFileSync(guide, "<!doctype html><html><head></head><body><h1>Ch3</h1></body></html>");
+    writeFileSync(join(elsewhere, "secret.html"), "<p>no</p>");
+    const s = new DocumentPreviewServer({ rootOf: () => null, katexDir: null, visNetworkDir: null, viewerReads: (abs) => abs === guide });
+    servers.push(s);
+    await s.listen();
+    const url = s.viewerUrlFor(guide);
+    const r = await fetch(url);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-security-policy")).toBe(GUIDE_CSP);
+    expect(await r.text()).toContain("guide.js");
+    expect((await fetch(url.replace("ch3%20guide.html", "secret.html"))).status).toBe(404);
+    // A relative path under _viewer has no root to resolve against.
+    expect((await fetch(url.replace(/_viewer\/.*/, "_viewer/ch3%20guide.html"))).status).toBe(404);
+  });
+
   it("streams a PDF and other assets with their MIME type and no injection", async () => {
     const { root, get, base } = await boot(null);
     mkdirSync(join(root, "slides"));
