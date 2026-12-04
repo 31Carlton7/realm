@@ -2041,6 +2041,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // One fixed folder for every summary turn: an agent CLI remembers each folder it is started in.
     cwd: join(opts.home, "meeting-summary"),
   }) });
+  let drainTimer: ReturnType<typeof setInterval> | undefined;
   registerMethods({
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user,
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
@@ -2062,11 +2063,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       const drain = new Drain({
         counts: () => ({ working: sessions.statusCounts().working, activeRuns: runs.activeCount() }),
         now: () => Date.now(),
-        close: () => { clearInterval(timer); void closeApp(); },
+        close: () => { clearInterval(drainTimer); void closeApp(); },
         log: (line) => console.error(line),
       });
-      const timer = setInterval(() => drain.tick(), DRAIN_TICK_MS);
-      timer.unref?.();
+      drainTimer = setInterval(() => drain.tick(), DRAIN_TICK_MS);
+      drainTimer.unref?.();
       drain.tick();
     },
   });
@@ -2232,6 +2233,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     remote.close();
     await access?.close();
     await rpc.close();
+    // After the socket, so no late `daemon.drain` can start another, and before the database closes.
+    clearInterval(drainTimer);
     // Again, for a probe that was already past `stopProbing` and still resolving its CLI then, and
     // spawned while the steps above ran.
     endProbes();
