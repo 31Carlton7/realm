@@ -51,9 +51,13 @@ export function Sheet({ title, onClose, children, footer, width = 420, tone, tit
   useDissolve(body);
   const browserRects = useBrowserRects();
   const spot = centerOverComplement({ width: window.innerWidth, height: window.innerHeight }, browserRects, width);
+  /* A headed sheet scrolls in its body. These two have to scroll as a whole in a short window: a panel
+     a caller draws itself, and the bare one, which hangs 104px down and keeps 24px under it. */
+  const scroll: CSSProperties = panelClass ? { overflowY: "auto" } : bare ? { overflowY: "auto", maxHeight: "calc(100vh - 128px)" } : {};
   const style: CSSProperties = spot
-    ? { width: spot.width, position: "absolute", left: spot.left, top: "50%", transform: "translateY(-50%)" }
-    : { width };
+    ? { ...scroll, width: spot.width, position: "absolute", left: spot.left, top: "50%", transform: "translateY(-50%)" }
+    /* The inline width beats a caller's stylesheet cap, so the window's own cap goes inline too. */
+    : { ...scroll, width, maxWidth: "calc(100vw - 48px)" };
   useEffect(() => {
     const el = panel.current; if (!el) return;
     const prev = document.activeElement as HTMLElement | null;

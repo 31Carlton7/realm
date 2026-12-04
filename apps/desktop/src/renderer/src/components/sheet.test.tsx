@@ -16,11 +16,35 @@ const withRects = (rects: { x: number; y: number; width: number; height: number 
 };
 
 describe("Sheet no-overlay centering (W2)", () => {
-  it("without browser rects: plain CSS centering, only the width is inline", () => {
+  it("without browser rects: plain CSS centering, only the width and its cap are inline", () => {
     render(<Sheet title="Plain" onClose={() => {}} width={420}>x</Sheet>);
     const panel = screen.getByRole("dialog");
     expect(panel.style.width).toBe("420px");
     expect(panel.style.position).toBe(""); // the backdrop's grid centering stays in charge
+  });
+
+  it("MUTANT: a sheet wider than the window is capped to it, keeping its margin", () => {
+    render(<Sheet title="Wide" onClose={() => {}} width={1000} panelClass="wn">x</Sheet>);
+    const panel = screen.getByRole("dialog");
+    expect(panel.style.width).toBe("1000px");
+    expect(panel.style.maxWidth).toBe("calc(100vw - 48px)");
+  });
+
+  it("MUTANT: a sheet that draws its own panel scrolls when the window is shorter than it", () => {
+    render(<Sheet title="Tall" onClose={() => {}} panelClass="wn">x</Sheet>);
+    expect(screen.getByRole("dialog").style.overflowY).toBe("auto");
+  });
+
+  it("MUTANT: the bare sheet, hung from the top, stops short of the window's foot and scrolls", () => {
+    render(<Sheet title="Add a connection" onClose={() => {}} bare>x</Sheet>);
+    const panel = screen.getByRole("dialog");
+    expect(panel.style.maxHeight).toBe("calc(100vh - 128px)");
+    expect(panel.style.overflowY).toBe("auto");
+  });
+
+  it("a headed sheet leaves the scrolling to its body", () => {
+    render(<Sheet title="Plain" onClose={() => {}}>x</Sheet>);
+    expect(screen.getByRole("dialog").style.overflowY).toBe("");
   });
 
   it("MUTANT: with a browser view on the right half, the sheet must NOT center over it", () => {
