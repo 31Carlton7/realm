@@ -111,7 +111,7 @@ function DeferredPromptPill({ prompt, onEdit, onRelease, onDrop }: {
  * asked yet, and a bubble for a message no agent has seen would make the log claim otherwise.
  *
  * Each message shows two lines of itself (a click shows the rest), the files going with it as the
- * prompter's own tiles in miniature with their names, and under them a line with its state and its
+ * prompter's own chips, and under them a line with its state and its
  * three actions, which stay on screen: Edit, Remove, Send now. Order is the queue's order, so two or
  * more can be dragged by the handle, or moved with ⌥↑ / ⌥↓ from anywhere in the row; from three the
  * card folds to one line until it is opened.
@@ -172,7 +172,6 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
   const when = ordinaryCount <= 1
     ? (running ? "sends when this turn ends" : "sends when the next turn ends")
     : (running ? "in order, as each turn ends" : "in order, from the next turn's end");
-  // One message says when it goes on its own last line, where its actions are; the head is for a list.
   const lone = n === 1 && !pendingMove;
   const loneWhen = running ? "Sends when this turn ends" : "Sends when the next turn ends";
 
@@ -353,30 +352,30 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
                             : "Being edited in another window"}
                         </span>
                       ) : q.afterGroupId ? (
-                        <span className="queue-status queue-deferred"><Icon name="clock" size={12} />{deferredLabel}</span>
+                        <span className="queue-status"><Icon name="clock" size={12} />{deferredLabel}</span>
                       ) : lone ? (
                         <span className="queue-status queue-when"><Icon name="clock" size={12} />{loneWhen}</span>
                       ) : null}
                       <div className="queue-actions">
                         {reorderable && (
                           <span className="queue-steps">
-                            <button type="button" className="btn ghost icon sm queue-icon queue-up" aria-label="Move up" title="Move up (⌥↑)"
+                            <button type="button" className="btn ghost icon sm queue-up" aria-label="Move up" title="Move up (⌥↑)"
                               disabled={!movable || i === 0} onClick={() => step(i, -1)}>
                               <Icon name="chevronUp" size={14} />
                             </button>
-                            <button type="button" className="btn ghost icon sm queue-icon queue-down" aria-label="Move down" title="Move down (⌥↓)"
+                            <button type="button" className="btn ghost icon sm queue-down" aria-label="Move down" title="Move down (⌥↓)"
                               disabled={!movable || i === ordinaryCount - 1} onClick={() => step(i, 1)}>
                               <Icon name="chevronDown" size={14} />
                             </button>
                           </span>
                         )}
                         {!mine && (
-                          <button type="button" className="btn ghost icon sm queue-icon queue-edit-btn" aria-label={`Edit queued message: ${q.text}`} title="Edit"
+                          <button type="button" className="btn ghost icon sm queue-edit-btn" aria-label={`Edit queued message: ${q.text}`} title="Edit"
                             disabled={elsewhere} onClick={() => void begin(q)}>
                             <Icon name="edit" size={14} />
                           </button>
                         )}
-                        <button type="button" className="btn ghost icon sm queue-icon queue-drop" aria-label={`Remove queued message: ${q.text}`} title="Remove"
+                        <button type="button" className="btn ghost icon sm queue-drop" aria-label={`Remove queued message: ${q.text}`} title="Remove"
                           onMouseDown={(e) => { if (mine) e.preventDefault(); }}
                           onClick={() => { if (mine) setEditing(null); actions.onDrop(q.id); }}>
                           <Icon name="trash" size={14} />
