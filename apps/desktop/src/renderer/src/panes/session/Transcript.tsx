@@ -16,6 +16,7 @@ import { sourcesFor, type Source } from "./message-sources";
 import { PendingRequest } from "./PendingRequest";
 import { PlanCard } from "./PlanCard";
 import { AnsweredQuestion } from "./QuestionCard";
+import { ToolChanges } from "./rich/ToolViews";
 import { ToolCard, ToolCwd, ToolGroup, ToolWaiting, SubagentToolLedger } from "./ToolCard";
 import { isDelegationLine, LeadSessionContext } from "./DelegationLine";
 import { DelegationGroupCard, delegationGroupSize } from "./DelegationGroupCard";
@@ -299,7 +300,6 @@ function renderTranscriptItems(
   items: ReturnType<typeof groupDelegationStarts>, viewer: boolean,
   render: (item: ReturnType<typeof groupDelegationStarts>[number], index: number) => ReactNode,
 ): ReactNode[] {
-  if (!viewer) return items.map(render);
   const rendered: ReactNode[] = [];
   const isTool = (item: (typeof items)[number] | undefined) =>
     item?.kind === "group" || (item?.kind === "block" && item.block.kind === "tool");
@@ -311,7 +311,7 @@ function renderTranscriptItems(
     }
     const rows: ReactNode[] = [];
     while (isTool(items[i])) rows.push(render(items[i]!, i++));
-    rendered.push(<div className="subagent-tool-ledger" key={item.key}>{rows}</div>);
+    rendered.push(<div className={viewer ? "subagent-tool-ledger" : "tool-ledger"} key={item.key}>{rows}</div>);
   }
   return rendered;
 }
@@ -319,7 +319,7 @@ function renderTranscriptItems(
 /** Scrolling message list. Follows the bottom while the reader is near it; otherwise offers a "new messages" pill.
  *  Content lives in a centered 720px `.transcript-col` so messages share rails with the prompter (§4);
  *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
-export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, collectedReport, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false }: {
+export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, collectedReport, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false, onOpenChanges }: {
   transcript: TranscriptModel; sessionStatus: SessionStatus; onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => void; visible?: boolean;
   /** Take the turn a usage limit stopped onto another of the agent's accounts. Absent draws no offer. */
   onContinueOn?: (accountId: string) => void;
@@ -378,6 +378,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
    *  the turn that just finished, and a button on message three of forty would silently act on
    *  message forty instead. Absent in the read-only mounts the suite and the fork preview use. */
   onRetry?: () => void;
+  /** Open the session's Changes pane: what an edit call's body offers as "Open in Changes". */
+  onOpenChanges?: () => void;
   /** Record what the reader made of one answer, or with null take an earlier verdict back. Absent
    *  means the thumbs are not drawn at all, rather than drawn dead. */
   onRate?: (messageId: string, rating: Rating | null) => void;
@@ -869,6 +871,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         <LeadSessionContext.Provider value={sessionId}>
         <div className="transcript-col" ref={colRef}>
         <ToolCwd.Provider value={cwd}>
+        <ToolChanges.Provider value={onOpenChanges ?? null}>
         <ToolWaiting.Provider value={waiting}>
         <TeammateCallsContext.Provider value={teammateCalls}>
         {(start > 0 || more) && (
@@ -1133,6 +1136,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         {afterMessages}
         </TeammateCallsContext.Provider>
         </ToolWaiting.Provider>
+        </ToolChanges.Provider>
         </ToolCwd.Provider>
         </div>
         </LeadSessionContext.Provider>
