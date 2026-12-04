@@ -107,18 +107,21 @@ describe("effects stand behind the content", () => {
  *  A surface named with a rule takes its fill over the wall from that rule alone. */
 type Surface = string | { cls: string; rule: string };
 const LIBRARY = ":is(.library-sidebar, .library-items, .library-search-menu)";
+/** Prompter over a picture set to Clear (`ui.clearOverPicture`) asks to see the picture as it is, so
+ *  every solid ground over a wall is scoped to the setting being off. */
+const SOLID = ":root:not([data-clear-over-picture])";
 const WALLS: { mountedBy: string; host: string; scopes: string[]; surfaces: Surface[] }[] = [
   {
     mountedBy: "panes/PageWall.tsx",
-    host: ".page-wall-host:has(> .hero-backdrop)",
-    scopes: [LIBRARY, `:root .page-wall-host:has(> .hero-backdrop) ${LIBRARY}`],
+    host: `${SOLID} .page-wall-host:has(> .hero-backdrop)`,
+    scopes: [LIBRARY, `${SOLID} .page-wall-host:has(> .hero-backdrop) ${LIBRARY}`],
     surfaces: [".settings-row", ".sp-card", ".sf-card", ".library-tile", ".library-offer", ".search-field",
       ".filter-chip", ".sched-card", ".cx-card", ".dcard", ".tilec", ".cx-field", ".gi", ".th",
-      { cls: ".search-glass", rule: ":root .page-wall-host:has(> .hero-backdrop) :is(.libpage, .docs-lib) :is(.search-glass, .search-action)" }],
+      { cls: ".search-glass", rule: `${SOLID} .page-wall-host:has(> .hero-backdrop) :is(.libpage, .docs-lib) :is(.search-glass, .search-action)` }],
   },
   {
     mountedBy: "panes/session/HeroBackdrop.tsx",
-    host: '.session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript',
+    host: `${SOLID} .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript`,
     scopes: [],
     surfaces: [".question-card", ".permission-card", ".plan-card", ".edit-summary", ".md-code"],
   },
@@ -177,7 +180,7 @@ describe("a card over a wall stands on a solid ground", () => {
         const scope = new Map([wall.host, ...wall.scopes].flatMap((sel) => [...declared(RULES, sel)]));
         it.each(wall.surfaces.map((s) => [typeof s === "string" ? s : s.cls, s] as const))(`%s over ${wall.host}`, (cls, surface) => {
           const fills = typeof surface === "string" ? fillsOf(cls)
-            : [{ selector: surface.rule, property: "background", value: declared(RULES, surface.rule).get("background")! }];
+            : [{ selector: surface.rule, property: "background-color", value: declared(RULES, surface.rule).get("background-color")! }];
           expect(fills.length, `${cls} draws a fill`).toBeGreaterThan(0);
           for (const { selector, property, value } of fills) {
             const colour = resolve(value, scope, TOKENS[mode]);
@@ -186,7 +189,7 @@ describe("a card over a wall stands on a solid ground", () => {
         });
       }
       it("gives the documents pane the canvas over a page's wall", () => {
-        const ground = declared(RULES, ".page-wall-host:has(> .hero-backdrop) .documents-pane").get("background");
+        const ground = declared(RULES, `${SOLID} .page-wall-host:has(> .hero-backdrop) .documents-pane`).get("background");
         expect(ground).toBe("var(--canvas)");
         expect(seeThrough(resolve(ground!, new Map(), TOKENS[mode]))).toBe(false);
       });
@@ -214,5 +217,15 @@ describe("a card over a wall stands on a solid ground", () => {
         expect(parseFloat(vars[`--fill-${n}-mix`]!)).toBeCloseTo(alpha * 100, 6);
       }
     }
+  });
+
+  it("lets the picture show through when the prompter over a picture is set to Clear", () => {
+    // THE mutants: a solid ground over a wall written without the setting's scope, so Clear still
+    // covers the picture with the canvas, or the scope turned round so the default shows the dither.
+    const walls = [".page-wall-host:has(> .hero-backdrop)", '.session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript'];
+    const grounds = RULES.flatMap((r) => r.selectors.filter((sel) => walls.some((w) => sel.includes(w)) &&
+      [...r.decls].some(([k, v]) => /-solid\)/.test(v) || (k === "background" && v === "var(--canvas)") || (k === "background-color" && /canvas/.test(v)))));
+    expect(grounds.length, "the solid grounds over a wall").toBeGreaterThanOrEqual(6);
+    for (const sel of grounds) expect(sel.startsWith(`${SOLID} `), sel).toBe(true);
   });
 });

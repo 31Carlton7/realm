@@ -602,7 +602,7 @@
 }
 /* Over a page's wall the Library's fills are the solid ones (main.css, "Over a wall"): the mockup's
    own values above are alphas, and the wall's dither showed through a preview. */
-:root .page-wall-host:has(> .hero-backdrop) :is(.library-sidebar, .library-items, .library-search-menu) {
+:root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop) :is(.library-sidebar, .library-items, .library-search-menu) {
   --library-fill-1: var(--fill-1-solid); --library-fill-2: var(--fill-2-solid); --library-fill-3: var(--fill-3-solid); }
 
 .library-sidebar .sb-row {
@@ -672,8 +672,8 @@
 }
 /* The glass's blur cannot reach a page's wall (the page's scroller is its backdrop root), so over a
    wall the canvas under the sheen is whole, or the dither shows through its words. */
-:root .page-wall-host:has(> .hero-backdrop) :is(.libpage, .docs-lib) :is(.search-glass, .search-action) {
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.14), transparent 60%), var(--library-canvas); }
+:root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop) :is(.libpage, .docs-lib) :is(.search-glass, .search-action) {
+  background-color: var(--library-canvas); }
 :is(.libpage, .docs-lib) .search-glass {
   flex: 1;
   gap: 8px;
