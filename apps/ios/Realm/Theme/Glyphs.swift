@@ -93,6 +93,17 @@ struct AgentMark: View {
         return Marks.agents[kind]
     }
 
+    /// The colour a mark is drawn in where the agent's identity is the point: the two engines in their
+    /// own tokens, Claude's orange and ChatGPT's teal, as the desktop's tiles draw them; any other
+    /// vendor in its brand colour, where it has one.
+    static func color(icon: String) -> Color? {
+        switch icon {
+        case "claude": Palette.claude
+        case "openai": Palette.codex
+        default: Marks.agentColors[icon].flatMap { Color(hex: $0) }
+        }
+    }
+
     /// The asset that draws an agent's mark, if one is on file.
     static func asset(kind: String, mark: String? = nil) -> String? {
         icon(kind: kind, mark: mark).map { "Agents/\($0)" }
@@ -108,7 +119,7 @@ struct AgentMark: View {
                 .scaledToFit()
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
-            if !art, colored, let hex = Marks.agentColors[icon], let vendor = Color(hex: hex) {
+            if !art, colored, let vendor = Self.color(icon: icon) {
                 image.foregroundStyle(vendor)
             } else {
                 image

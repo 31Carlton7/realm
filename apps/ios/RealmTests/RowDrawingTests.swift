@@ -942,6 +942,13 @@ struct MarkTests {
         #expect(AgentMark.asset(kind: "acp:newcomer") == nil)
     }
 
+    /// Claude's mark is Claude orange and Codex's ChatGPT teal, from the engine tokens, as on the Mac.
+    @Test func theEnginesWearTheirOwnColours() {
+        #expect(AgentMark.color(icon: "claude") == Palette.claude)
+        #expect(AgentMark.color(icon: "openai") == Palette.codex)
+        #expect(AgentMark.color(icon: "noSuchMark") == nil)
+    }
+
     /// The desktop's own clamp, value for value: these are `spaceColor` in packages/ui/src/theme.ts.
     @Test func aSpaceColourReadsOnEachFaceAsOnTheMac() {
         let desktop: [(String, String, String)] = [
