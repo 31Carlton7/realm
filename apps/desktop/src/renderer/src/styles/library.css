@@ -210,21 +210,6 @@
 .search-field-input::-webkit-search-cancel-button { display: none; }
 .search-field ::placeholder, .search-field::placeholder { color: var(--ink-3); opacity: 1; }
 .search-field-key { flex: none; margin-left: 0; }
-.filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-/* Codex's tabs: a word until it is chosen, then a filled pill. A fill on every chip at rest made a
-   row of six equal buttons, and the one that was on had to be found by its weight. */
-.filter-chip {
-  --btn-h: 30px;
-  display: inline-flex; align-items: center; gap: 6px; height: var(--btn-h); padding: 0 12px;
-  border: none; border-radius: var(--r-pill); corner-shape: round;
-  background: none; color: var(--ink-2); font: inherit; font-size: var(--t-small);
-  transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
-}
-.filter-chip:hover { background: var(--fill-2); color: var(--ink); }
-.filter-chip[data-selected] { background: var(--fill-3); color: var(--ink); font-weight: var(--t-weight-medium); }
-/* The count is the quieter half of the chip: what it says is the label, how many is the footnote. */
-.filter-chip-count { color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.filter-chip[data-selected] .filter-chip-count { color: var(--ink-2); }
 
 
 .task-lens-list { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }

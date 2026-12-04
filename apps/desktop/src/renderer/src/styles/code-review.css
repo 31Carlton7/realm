@@ -111,8 +111,8 @@
 .cr-summary-main { flex: 1 1 auto; min-width: 0; max-width: 720px; display: flex; flex-direction: column; gap: 18px; }
 .cr-head { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .cr-head-line { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.cr-pill { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 7px; border-radius: var(--r-pill); corner-shape: round;
-  font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); background: var(--fill-1); color: var(--ink-2); }
+.cr-pill { flex: none; display: inline-flex; gap: 5px; padding: 2px 9px 2px 7px;
+  line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); background: var(--fill-1); color: var(--ink-2); }
 .cr-pill[data-state="open"] { background: var(--green-tint); color: var(--green); }
 .cr-pill[data-state="merged"] { background: var(--accent-tint); color: var(--accent); }
 .cr-pill[data-state="closed"] { background: var(--red-tint); color: var(--red); }
@@ -303,10 +303,8 @@ button.cr-finding-where:hover { text-decoration: underline; }
 /* What Submit will post, said beside it: the decision, the line comments, where, and as whom. */
 .cr-posts { flex: 1; min-width: 0; margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 
-/* The Schedule a task modal. Its body scrolls between a head and a foot that stay put, as Codex's
-   does, so Create is reachable however long the instructions grow. */
-.sched-modal { display: flex; flex-direction: column; gap: 12px; }
-/* The two text fields wear the card's own fill, so the form reads as one set of surfaces, and a field's
+/* The Schedule a task modal: a sheet's `.form` stack, its body scrolling between a head and a foot that
+   stay put, as Codex's does, so Create is reachable however long the instructions grow. The two text fields wear the card's own fill, so the form reads as one set of surfaces, and a field's
    edge at the line's weight, so they still read as places to type. */
 .sched-modal-name, .sched-modal-goal { width: 100%; padding: 0 14px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); border: var(--hairline-w) solid var(--line);
   background: var(--fill-1); color: var(--ink); font: inherit; font-size: var(--t-body); outline: none;

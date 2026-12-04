@@ -121,11 +121,8 @@ html[data-mode="dark"] .model-picker {
 .mp-seg-group { display: flex; align-items: center; gap: 10px; }
 .mp-seg-label { flex: none; width: 72px; font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 /* One row, always, in equal columns: the widest label sets the width and nothing wraps. */
-.mp-seg { flex: 1; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px;
-  --seg-h: 30px; min-height: var(--seg-h); padding: var(--seg-pad); border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); }
-.mp-seg-opt { padding: 3px 2px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); border: 0; background: none; font: inherit;
-  font-size: var(--t-micro); color: var(--ink-2); white-space: nowrap; transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
-.mp-seg-opt:hover { color: var(--ink); }
+.seg.mp-seg { --seg-h: 30px; flex: 1; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.seg-opt.mp-seg-opt { padding: 3px 2px; border: 0; background: none; font: inherit; font-size: var(--t-micro); }
 .mp-seg-opt[aria-pressed="true"] { background: var(--fill-1); color: var(--ink); box-shadow: var(--shadow-hairline); }
 /* Effort: the label and the level in force, then the track. */
 .eff { padding: 6px 10px 16px; }

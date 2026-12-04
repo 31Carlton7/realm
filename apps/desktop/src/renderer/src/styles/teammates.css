@@ -106,7 +106,7 @@
 
 /* New teammate: the icon maker as Grok draws it — the big preview, the eight shapes in the chosen
    colour, the twelve colours — beside the name, then what it does, then one card of the rest. */
-.tm-sheet { gap: 16px; }
+.tm-sheet { gap: var(--sp-4); }
 .tm-identity { display: flex; align-items: flex-start; gap: 16px; }
 .tm-preview { margin-top: 22px; }
 .tm-identity-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
