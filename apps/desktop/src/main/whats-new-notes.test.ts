@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { releaseNotes, spans } from "./whats-new-notes";
+import { allReleaseNotes, releaseNotes, spans } from "./whats-new-notes";
 
 const CHANGELOG = `# Changelog
 
@@ -67,6 +67,12 @@ describe("release notes from CHANGELOG.md", () => {
     expect(releaseNotes(CHANGELOG, "2.1")).toBeNull();
   });
 
+  it("reads every release, newest first, each as its own section reads", () => {
+    const all = allReleaseNotes(CHANGELOG);
+    expect(all.map((r) => [r.version, r.date])).toEqual([["2.1.1", "2026-10-12"], ["2.1.0", "2026-10-12"], ["2.0.3", "2026-10-06"]]);
+    expect(all).toEqual(["2.1.1", "2.1.0", "2.0.3"].map((v) => releaseNotes(CHANGELOG, v)));
+  });
+
   it("reads bold, code and escapes as spans", () => {
     expect(spans("Run **`pnpm release`** now, or `x` \\*not bold\\*")).toEqual([
       { text: "Run " }, { text: "pnpm release", code: true, strong: true }, { text: " now, or " },
@@ -79,6 +85,9 @@ describe("release notes from CHANGELOG.md", () => {
     const notes = releaseNotes(real, "2.1.0")!;
     expect(notes.groups.map((g) => g.title)).toContain("Teams");
     expect(notes.groups.every((g) => g.items.length > 0)).toBe(true);
+    const all = allReleaseNotes(real);
+    expect(all.length).toBe(real.match(/^## /gm)!.length);
+    expect(all.at(-1)!.version).toBe("0.1.0");
   });
 });
 

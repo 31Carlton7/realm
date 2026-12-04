@@ -1,5 +1,5 @@
 /**
- * The running version's part of CHANGELOG.md, as the What's new sheet lists it.
+ * CHANGELOG.md as the What's new sheet lists it: the running version's part, then every release before it.
  *
  * Read at BUILD time (electron.vite.config.ts bakes the result into main), so the sheet needs no
  * network and always describes the build it is in. Kept free of Node and Electron imports for that
@@ -42,8 +42,18 @@ export function releaseNotes(markdown: string, version: string): ReleaseNotes | 
   const want = version.replace(/^v/, "");
   const lines = markdown.split(/\r?\n/);
   const start = lines.findIndex((l) => HEAD.exec(l)?.[1] === want);
-  if (start < 0) return null;
-  const date = HEAD.exec(lines[start]!)?.[2] ?? null;
+  return start < 0 ? null : notesAt(lines, start);
+}
+
+/** Every release in the changelog, newest first, as the changelog orders them. */
+export function allReleaseNotes(markdown: string): ReleaseNotes[] {
+  const lines = markdown.split(/\r?\n/);
+  return lines.flatMap((l, i) => (HEAD.test(l) ? [notesAt(lines, i)] : []));
+}
+
+/** The section whose `## ` heading is `lines[start]`. */
+function notesAt(lines: string[], start: number): ReleaseNotes {
+  const [, version, date = null] = HEAD.exec(lines[start]!)!;
   const end = lines.findIndex((l, i) => i > start && /^##\s/.test(l));
   const body = lines.slice(start + 1, end < 0 ? undefined : end);
 
@@ -68,7 +78,7 @@ export function releaseNotes(markdown: string, version: string): ReleaseNotes | 
   }
   flush();
   if (group.items.length > 0) groups.push(group);
-  return { version: want, date, groups, ...meta };
+  return { version: version!, date, groups, ...meta };
 }
 
 /** One block of lines — a paragraph, or a run of list items — as the items it lists. */

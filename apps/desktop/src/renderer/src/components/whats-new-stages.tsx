@@ -1,17 +1,17 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
 
 /**
  * The product stages of a release's What's new (redesigns/56-whats-new.html): static scenes of the
- * product, each with a caption. Three ways to look at them, the mockup's directions: a deck paged by
- * dots (A), a gallery of tiles that open one by one (B), and the chaptered tour (C) that plays them
- * in turn. A release opts in by having an entry in STAGES; the scenes are drawn, not live, so a
- * release's stages are plain data keyed by its version, and its layout a `<!-- layout: -->` line.
+ * product, each with a caption. The sheet's list shows them as cards at the head of the release, and
+ * the chaptered tour (the mockup's direction C) plays them in turn. A release opts in by having an
+ * entry in STAGES; the scenes are drawn, not live, so a release's stages are plain data keyed by its
+ * version. `<!-- layout: film -->` opens the sheet on the tour.
  */
 export type Stage = { id: StageId; tab: string; title: string; line: string };
 type StageId = "tools" | "agents" | "ultra" | "files" | "library";
 
-/** Releases that ship stages, by version. Every other release shows its changelog list. */
+/** Releases that ship stages, by version. Every other release is its changelog list alone. */
 export const STAGES: Readonly<Record<string, readonly Stage[]>> = {
   "3.0.0": [
     { id: "tools", tab: "Tool calls", title: "Open any tool call", line: "Open a compact row to read the command output." },
@@ -89,8 +89,8 @@ function Scene({ id }: { id: StageId }): ReactNode {
   }
 }
 
-export type StageLayout = "deck" | "gallery" | "film";
-export const stageLayout = (named: string | undefined): StageLayout => (named === "gallery" || named === "film" ? named : "deck");
+export type StageLayout = "list" | "film";
+export const stageLayout = (named: string | undefined): StageLayout => (named === "film" ? "film" : "list");
 
 /** The tour gives every stage the same time, as the mockup does. */
 export const CHAPTER_SECONDS = 7;
@@ -98,15 +98,14 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.fl
 export const tourLength = (stages: readonly Stage[]) => clock(stages.length * CHAPTER_SECONDS);
 
 /**
- * Where the sheet is in its stages: the stage shown, the gallery's open tile, and the tour with its
- * clock. The mockup redraws the sheet on every change and puts the keyboard back where it was; here the
- * focus is asked for by selector and given after the change has drawn.
+ * Where the tour is: the stage shown and the clock. The mockup redraws the sheet on every change and
+ * puts the keyboard back where it was; here the focus is asked for by selector and given after the
+ * change has drawn.
  */
 export function useStageTour(stages: readonly Stage[], start: StageLayout) {
   const direction = start;
   const total = stages.length * CHAPTER_SECONDS;
   const [active, setActive] = useState(0);
-  const [expanded, setExpanded] = useState(false);
   const [inTour, setInTour] = useState(direction === "film");
   const [started, setStarted] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -139,7 +138,6 @@ export function useStageTour(stages: readonly Stage[], start: StageLayout) {
     if (index < 0 || index >= stages.length) return;
     setActive(index);
     if (inTour) setElapsed(index * CHAPTER_SECONDS);
-    if (!inTour && direction === "gallery") { setExpanded(true); selector = '[data-action="grid"]'; }
     if (selector) setFocus({ selector });
   };
   const play = () => {
@@ -163,9 +161,8 @@ export function useStageTour(stages: readonly Stage[], start: StageLayout) {
     setFocus({ selector: '[data-action="watch"]' });
   };
   const toggle = () => { if (playing) setPlaying(false); else play(); };
-  const grid = () => { setExpanded(false); setFocus({ selector: `[data-feature="${active}"]` }); };
-  const layout: StageLayout = inTour ? "film" : direction === "gallery" ? "gallery" : "deck";
-  return { layout, direction, active, expanded, started, playing, elapsed, total, select, watch, back, toggle, grid };
+  const layout: StageLayout = inTour ? "film" : "list";
+  return { layout, direction, active, started, playing, elapsed, total, select, watch, back, toggle };
 }
 export type StageTour = ReturnType<typeof useStageTour>;
 
@@ -175,65 +172,18 @@ const stageOf = (stage: Stage, again = "") => (
 );
 const Caption = ({ stage }: { stage: Stage }) => <div className="wn-caption"><h2>{stage.title}</h2><p>{stage.line}</p></div>;
 
-/** The deck's right column: the active stage and its caption, the pager, and whatever the sheet puts below. */
-export function StageDeck({ stages, tour, footer }: { stages: readonly Stage[]; tour: StageTour; footer: ReactNode }) {
-  const { active, select } = tour;
-  const stage = stages[active]!;
-  const key = (e: KeyboardEvent) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    e.preventDefault();
-    const next = active + (e.key === "ArrowLeft" ? -1 : 1);
-    select(next, `.wn-dot[data-feature="${next}"]`);
-  };
-  /* A step that lands on an end disables its own button, so the keyboard moves to that end's dot. */
-  const step = (by: number, action: string) => {
-    const next = active + by;
-    select(next, next === 0 || next === stages.length - 1 ? `.wn-dot[data-feature="${next}"]` : `[data-action="${action}"]`);
-  };
+/** The list's head for a release with stages: each stage a card, its scene over its caption. */
+export function StageCards({ stages }: { stages: readonly Stage[] }) {
   return (
-    <section className="wn-deck" onKeyDown={key}>
-      <div className="wn-slide" aria-live="polite">
-        {stageOf(stage)}
-        <Caption stage={stage} />
-      </div>
-      <nav className="wn-pager" aria-label="Features">
-        <button type="button" className="wn-icon" data-action="previous" aria-label="Previous feature" disabled={active === 0} onClick={() => step(-1, "previous")}><I name="chevronLeft" size={18} /></button>
-        <div className="wn-dots" style={{ "--wn-stages": stages.length } as CSSProperties}>
-          {stages.map((s, i) => (
-            <button key={s.id} type="button" className="wn-dot" data-feature={i} aria-label={s.tab} aria-current={i === active ? "step" : undefined} onClick={() => select(i)}><i /></button>
-          ))}
-        </div>
-        <button type="button" className="wn-icon" data-action="next" aria-label="Next feature" disabled={active === stages.length - 1} onClick={() => step(1, "next")}><I name="chevronRight" size={18} /></button>
-      </nav>
-      {footer}
-    </section>
-  );
-}
-
-/** Direction B: every stage a tile, and one tile opened to the stage and its caption. */
-export function StageGallery({ stages, tour, footer }: { stages: readonly Stage[]; tour: StageTour; footer: ReactNode }) {
-  const { active, expanded, select, grid } = tour;
-  const stage = stages[active]!;
-  return (
-    <section className="wn-gallery-body">
-      {expanded ? (
-        <div className="wn-expanded">
-          <button type="button" className="wn-back" data-action="grid" onClick={grid}><I name="chevronLeft" />All highlights</button>
-          {stageOf(stage)}
-          <Caption stage={stage} />
-        </div>
-      ) : (
-        <div className="wn-gallery">
-          {stages.map((s, i) => (
-            <article key={s.id} className="wn-tile">
-              {stageOf(s)}
-              <button type="button" className="wn-tile-label" data-feature={i} onClick={() => select(i)}><b>{s.title}</b><I name="expand" size={14} /></button>
-            </article>
-          ))}
-        </div>
-      )}
-      {footer}
-    </section>
+    <div className="wn-cards">
+      {stages.map((s) => (
+        <article key={s.id} className="wn-card">
+          {stageOf(s)}
+          <h3>{s.title}</h3>
+          <p>{s.line}</p>
+        </article>
+      ))}
+    </div>
   );
 }
 
@@ -269,7 +219,7 @@ export function StageFilm({ stages, tour, title, mark, footer }: { stages: reado
           ))}
         </nav>
       </div>
-      {direction !== "film" && <button type="button" className="wn-back wn-tour-back" data-action="back" onClick={back}><I name="chevronLeft" />Back to highlights</button>}
+      {direction !== "film" && <button type="button" className="wn-back wn-tour-back" data-action="back" onClick={back}><I name="chevronLeft" />Back to the list</button>}
       {footer}
     </>
   );
