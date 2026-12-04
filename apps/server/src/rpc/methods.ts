@@ -834,6 +834,7 @@ export function registerMethods(d: Deps): void {
   // Deep search (Plan 16 W1). Profile-scoped server-side — the service's joins are the enforcement,
   // and the service itself checks the profile exists (a typo'd id should say so, not answer empty).
   reg("search.query", (p) => d.search.query(p.profileId, p.query, p.limit));
+  reg("search.sessions", (p) => d.search.querySessionsInSpace(p.spaceId, p.query, p.limit));
 
   // The Library's file browser. One indexed range scan and a count; no transcript is read, which is
   // the whole point of the `artifacts` index existing (see migration v25).
@@ -1330,7 +1331,7 @@ export function registerMethods(d: Deps): void {
   // made in process is Realm's own code, which may not answer Allow on a card kept for a person.
   reg("sessions.respondPermission", (p, ctx) => {
     const by = ctx.client !== null || ctx.principal.startsWith("phone:") ? "person" : "process";
-    d.sessions.respondPermission(p.id, p.requestId, p.decision, p.answers, by);
+    d.sessions.respondPermission(p.id, p.requestId, p.decision, p.answers, by, p.scope);
     return { ok: true as const };
   });
   // A model, level or mode picked on a teammate's chat is the teammate's from then on, and a mode

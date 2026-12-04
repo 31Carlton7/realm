@@ -1,7 +1,7 @@
 import type { BlockedDownload, BrowserAnnotateResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, PasskeyNotice, PasswordSaveAnswer, PasswordSaveOffer } from "@realm/contracts";
 import { Icon, type IconName } from "@realm/ui";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { MouseEvent as ReactMouseEvent } from "react";
+import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 import type { StoreApi } from "zustand";
 import type { PaneProps } from "../registry";
 import { useAppStoreMaybe, type AppState, type BrowserActionTick } from "../../state/store";
@@ -16,6 +16,8 @@ import { useDesignMode } from "./design/use-design-mode";
 import { useDesignRuns } from "./design/use-design-runs";
 import { sessionForPick } from "./pick-target";
 import { SETTLE_MS, isRealmItemDrag, shouldShowView } from "./view-sync";
+import { useDevTools } from "./devtools-dock";
+import { DevToolsSplit } from "./DevToolsSplit";
 import { yieldViewTo } from "../../state/no-overlay";
 import { ListRow } from "../../components/ListRow";
 
@@ -199,8 +201,8 @@ function useElementPicker(browserId: string, store: StoreApi<AppState> | null, s
     }
     setMode("pick");
     setNote(null);
-    // `finally`, because main throws rather than answering when the debugger will not attach (DevTools
-    // already has it). Without this the rejection crosses the IPC, nothing catches it, and the button
+    // `finally`, because main throws rather than answering when the debugger will not attach. Without
+    // this the rejection crosses the IPC, nothing catches it, and the button
     // stays lit over a view that is not picking — the one failure this whole path exists to avoid.
     let picked: BrowserPickedElement | null = null;
     try {
@@ -210,7 +212,7 @@ function useElementPicker(browserId: string, store: StoreApi<AppState> | null, s
       const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
       picked = await getBrowserBridges().host.pickElement(browserId, accent || undefined);
     } catch {
-      setNote("Realm could not take control of this page — is DevTools open on it?", "alert");
+      setNote("Realm could not take control of this page.", "alert");
     } finally {
       setMode(null);
     }
@@ -262,7 +264,7 @@ function useAnnotate(browserId: string, spaceId: string, store: StoreApi<AppStat
       const dir = await server.screenshotDir(spaceId).catch(() => null);
       result = await host.annotate(browserId, accent || undefined, dir);
     } catch {
-      say("Realm could not take control of this page — is DevTools open on it?", "alert");
+      say("Realm could not take control of this page.", "alert");
     } finally {
       setArmed(false);
     }
@@ -443,6 +445,9 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   const [addressFocused, setAddressFocused] = useState(false);
   const [initialUrl, setInitialUrl] = useState<string | null>(null); // null until the row loads
   const hostRef = useRef<HTMLDivElement>(null);
+  /** Where the pane docks the page's DevTools: a second native view, bounds-synced like the page's. */
+  const devtoolsRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const visibleRef = useRef(visible);
@@ -525,6 +530,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   }, [browserId, designSelector, designApplying]);
   const annotate = useAnnotate(browserId, item.spaceId, store, toast.say);
   const find = useFindInPage(browserId, url);
+  const devtools = useDevTools(browserId);
   const suggest = useSuggestions(item.spaceId, draft, addressFocused);
   const suggestId = `browser-suggest-${browserId}`;
   /* The list belongs to the field, so its rows hang from the field's own edges rather than the pane's.
@@ -551,6 +557,15 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     const sync = () => {
       if (!created || disposed) return;
       const r = el.getBoundingClientRect();
+      // DevTools, when docked: a second view beside the page, shown and hidden by the page's own
+      // verdicts but for the page's load — DevTools have something to show while a page is on its way.
+      const dt = devtoolsRef.current?.getBoundingClientRect() ?? null;
+      if (dt) {
+        const dtBounds = yieldViewTo({ x: dt.x, y: dt.y, width: dt.width, height: dt.height }, reserveRef.current);
+        devtoolsRef.current!.toggleAttribute("data-yielded", dtBounds.height < dt.height);
+        host.setDevToolsBounds(browserId, dtBounds, window.devicePixelRatio,
+          visibleRef.current && !overlayRef.current && !flags.dragging && flags.settled);
+      }
       const bounds = yieldViewTo({ x: r.x, y: r.y, width: r.width, height: r.height }, reserveRef.current);
       // The strip given up shows the pane's ground rather than the placeholder's page white (styles.css).
       el.toggleAttribute("data-yielded", bounds.height < r.height);
@@ -567,8 +582,11 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
          rect (the view returns to it), but a page overlay does NOT: nothing is floating over the
          host while a full-host page is up, and leaving a rect registered would have sheets opened
          from that page dodging a view that is hidden. */
-      store?.getState().setBrowserRect(item.id,
-        visibleRef.current && !overlayRef.current && flags.hasUrl ? { x: r.x, y: r.y, width: r.width, height: r.height } : null);
+      // With DevTools docked the native area is both views, and the gutter between them.
+      const painted = dt
+        ? { x: Math.min(r.x, dt.x), y: Math.min(r.y, dt.y), width: Math.max(r.right, dt.right) - Math.min(r.x, dt.x), height: Math.max(r.bottom, dt.bottom) - Math.min(r.y, dt.y) }
+        : { x: r.x, y: r.y, width: r.width, height: r.height };
+      store?.getState().setBrowserRect(item.id, visibleRef.current && !overlayRef.current && flags.hasUrl ? painted : null);
     };
     let raf = 0;
     const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; sync(); }); };
@@ -673,6 +691,16 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
    * brought back — the pane settles before its view does, as it does when it mounts.
    */
   useEffect(() => { syncRef.current?.(); }, [pageOverlay, otherSpace, toastReserve]);
+  /* DevTools' host comes and goes with them, and moves with the split: watched on its own, and synced
+     through the same frame as the page's view so the two never stand a frame apart. */
+  useEffect(() => {
+    const el = devtoolsRef.current;
+    syncRef.current?.();
+    if (!el) return;
+    const ro = new ResizeObserver(() => syncRef.current?.());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [devtools.open, devtools.layout.side]);
   useEffect(() => { if (visible) resettleRef.current?.(); else syncRef.current?.(); }, [visible]);
 
   // An empty pane's natural target is the address bar (like a fresh browser tab).
@@ -688,6 +716,9 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
    */
   const findRef = useRef(find);
   findRef.current = find;
+  const dockLabel = devtools.layout.side === "bottom" ? "Dock DevTools to the right" : "Dock DevTools to the bottom";
+  const devtoolsCtl = useRef(devtools);
+  devtoolsCtl.current = devtools;
   const hasPageRef = useRef(hasUrl);
   hasPageRef.current = hasUrl;
   useEffect(() => getBrowserBridges().host.onFindRequest((m) => {
@@ -696,12 +727,17 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   useEffect(() => {
     if (!focused) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.key.toLowerCase() !== "f" || !e.metaKey || e.shiftKey || e.altKey || e.ctrlKey) return;
+      if (e.defaultPrevented || !e.metaKey || e.shiftKey || e.ctrlKey) return;
+      const find = e.key.toLowerCase() === "f" && !e.altKey;
+      // ⌥⌘I, DevTools' own chord, read by the physical key: Option turns the I into "ˆ".
+      const inspect = e.code === "KeyI" && e.altKey;
+      if (!find && !inspect) return;
       const t = e.target;
       const inside = t === document.body || (t instanceof Node && !!paneRef.current?.contains(t));
       if (!inside || !hasPageRef.current) return;
       e.preventDefault();
-      findRef.current.show();
+      if (find) findRef.current.show();
+      else devtoolsCtl.current.toggle();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -895,6 +931,15 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
             )}
           </div>
         )}
+        {devtools.open && (
+          <button className="icon-btn" type="button" onClick={devtools.flip} aria-label={dockLabel} title={dockLabel}>
+            <Icon name={devtools.layout.side === "bottom" ? "splitRight" : "splitDown"} size={16} />
+          </button>
+        )}
+        <button className="icon-btn browser-devtools" type="button" aria-label="DevTools" aria-pressed={devtools.open}
+          title="DevTools (⌥⌘I)" disabled={!showsPage && !devtools.open} onClick={devtools.toggle}>
+          <Icon name="code" size={16} />
+        </button>
         {/* Last in the row, where a browser keeps its menu. The menu is the OS's (see `openMenu`), so
             nothing in this pane's DOM ever opens over the view; the button is lit while it is up. */}
         <button className="icon-btn browser-more" aria-label="More" data-on={menuOpen || undefined}
@@ -1016,6 +1061,8 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       {/* At a device size main narrows the view to the device's box, centred here; the ground beside it
           is the pane's, so the box reads as a device rather than as a page with white margins. */}
       <div className="browser-body">
+      <div className="browser-stage" ref={stageRef} data-devtools={devtools.open ? devtools.layout.side : undefined}
+        style={devtools.open ? { "--devtools-size": `${devtools.layout[devtools.layout.side]}px` } as CSSProperties : undefined}>
       <div className="browser-view-host" ref={hostRef} data-device={state?.device ?? undefined} data-page={showsPage || undefined}>
         {/* A blank tab is a new tab: the tools beside the address field, in place of an empty page.
             Only while there is no page — the native view is hidden until one loads, so this and the
@@ -1023,6 +1070,13 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         {blank && <NewTabPage itemId={item.id} recent={recent} onVisit={visit} />}
         {loadError && <BrowserErrorPage error={loadError} busy={state?.loading === true} onReload={() => nav("reload")} />}
         {hasUrl && !loadError && !ready && state?.loading === true && <BrowserConnecting />}
+      </div>
+      {devtools.open && (
+        <>
+          <DevToolsSplit side={devtools.layout.side} size={devtools.layout[devtools.layout.side]} stage={stageRef} onResize={devtools.resize} />
+          <div className="browser-devtools-host" ref={devtoolsRef} />
+        </>
+      )}
       </div>
       {designMode.on && <Inspector element={design && design.element.url === url ? design.element : null} runs={designRuns.runs} sessionId={design?.sessionId ?? null} />}
       </div>

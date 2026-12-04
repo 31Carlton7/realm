@@ -14,18 +14,35 @@ import { LAST_PROBE_KEY } from "./notifications/service";
 
 const FAKE_ACP = fileURLToPath(new URL("../../../packages/adapters/src/acp/fixtures/fake-acp-agent.mjs", import.meta.url));
 
-/** Runs `fn` with REALM_GEMINI_BIN pointing at a `gemini` that answers `--version` and is otherwise the fake ACP agent. */
-async function withGeminiStub<T>(fn: () => Promise<T>): Promise<T> {
-  const bin = join(tempDir("realm-gemini-"), "gemini");
-  writeFileSync(bin, `#!/bin/sh\n[ "$1" = --version ] && echo 0.68.0 && exit 0\nexec "${process.execPath}" "${FAKE_ACP}"\n`, { mode: 0o755 });
-  const before = process.env.REALM_GEMINI_BIN;
-  process.env.REALM_GEMINI_BIN = bin;
+/** Runs `fn` with `envVar` pointing at a `name` that answers `--version` and is otherwise the fake ACP agent. */
+async function withAcpStub<T>(envVar: string, name: string, version: string, fn: () => Promise<T>): Promise<T> {
+  const bin = join(tempDir(`realm-${name}-`), name);
+  writeFileSync(bin, `#!/bin/sh\n[ "$1" = --version ] && echo ${version} && exit 0\nexec "${process.execPath}" "${FAKE_ACP}"\n`, { mode: 0o755 });
+  const before = process.env[envVar];
+  process.env[envVar] = bin;
   try {
     return await fn();
   } finally {
-    if (before === undefined) delete process.env.REALM_GEMINI_BIN;
-    else process.env.REALM_GEMINI_BIN = before;
+    if (before === undefined) delete process.env[envVar];
+    else process.env[envVar] = before;
   }
+}
+const withGeminiStub = <T>(fn: () => Promise<T>) => withAcpStub("REALM_GEMINI_BIN", "gemini", "0.68.0", fn);
+const withAgyStub = <T>(fn: () => Promise<T>) => withAcpStub("REALM_ANTIGRAVITY_BIN", "agy", "1.5.23", fn);
+
+/** The error messages of one Antigravity session that sends `text` once it has started. */
+async function antigravityErrors(env: Record<string, string>, text: string | null): Promise<string[]> {
+  return withAgyStub(async () => {
+    const handle = defaultAdapters()["acp:antigravity"]!.start({ cwd: process.cwd(), mcpServers: [], env });
+    const out: string[] = [];
+    for await (const e of handle.events) {
+      if (e.type === "error") out.push(e.payload.message);
+      if (e.type === "init" && text) void handle.send({ text, attachments: [] });
+      if (out.length > 0 || (e.type === "status" && e.payload.status === "error")) break;
+    }
+    await handle.dispose();
+    return out;
+  });
 }
 
 describe("defaultAdapters", () => {
@@ -67,6 +84,35 @@ describe("defaultAdapters", () => {
       return out;
     });
     expect(errors[0]).toContain(AGENT_LOGIN_HINTS["acp:gemini"]);
+  });
+
+  it("probes Antigravity's model and thinking levels off session/new, its current model the default", async () => {
+    process.env.FAKE_ACP_CONFIGOPTIONS = "1";
+    try {
+      const probe = await withAgyStub(() => defaultAdapters()["acp:antigravity"]!.probe());
+      expect(probe).toMatchObject({ kind: "acp:antigravity", available: true, version: "1.5.23" });
+      expect(probe.models).toEqual([{ id: "fake-model-1", label: "Fake 1", isDefault: true }, { id: "fake-model-2", label: "Fake 2" }]);
+      expect(probe.efforts?.map((e) => e.id)).toEqual(["low", "medium", "high"]);
+    } finally {
+      delete process.env.FAKE_ACP_CONFIGOPTIONS;
+    }
+  });
+
+  it("tells a signed-out Antigravity to run agy and sign in with a personal Google account", async () => {
+    const errors = await antigravityErrors({ FAKE_ACP_AUTHFAIL: "1" }, null);
+    expect(errors[0]).toContain("Antigravity needs you to sign in");
+    expect(errors[0]).toContain(AGENT_LOGIN_HINTS["acp:antigravity"]);
+  });
+
+  it("adds the same hint when Antigravity refuses a Workspace account's prompt", async () => {
+    const refusal = "Eligibility check failed: This Google Workspace account can't use Antigravity for individuals.";
+    const errors = await antigravityErrors({ FAKE_ACP_PROMPT_ERROR: refusal }, "hi");
+    expect(errors).toEqual([`${refusal} ${AGENT_LOGIN_HINTS["acp:antigravity"]}`]);
+  });
+
+  it("leaves any other refused prompt in the agent's own words", async () => {
+    const errors = await antigravityErrors({ FAKE_ACP_PROMPT_ERROR: "quota exhausted" }, "hi");
+    expect(errors).toEqual(["quota exhausted"]);
   });
 });
 

@@ -147,8 +147,8 @@ function Setup({ status, vantage, checking, onCheck }: { status: GhStatus; vanta
       {status.state === "unreachable"
         ? <>GitHub did not answer{status.reason ? `: ${status.reason}` : "."}</>
         : missing
-          ? "Read pull requests from GitHub, review them with any agent, and post your review — through GitHub's own command-line tool, gh, which is not on this Mac yet."
-          : "Read pull requests from GitHub, review them with any agent, and post your review — through gh, signed in as you."}
+          ? "Read, review and post pull requests through GitHub's gh, which isn't on this Mac yet."
+          : "Read, review and post pull requests through gh, signed in as you."}
     </EmptyState>
   );
 }

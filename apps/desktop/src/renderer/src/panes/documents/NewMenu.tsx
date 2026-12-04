@@ -85,7 +85,7 @@ export function NewMenu({ variant, folder, onNewKind, onNewFile, onOpenExisting,
         aria-label={variant === "more" ? "More" : "Add a document"}
         title={variant === "more" ? "More" : "Add a document"}
         onClick={() => setOpen((v) => !v)}>
-        <Icon name={variant === "more" ? "more" : "add"} size={variant === "more" ? 16 : 13} />
+        <Icon name={variant === "more" ? "more" : "add"} size={16} />
       </button>
       {open && <Menu items={items} anchorRef={ref} onClose={() => setOpen(false)} label="New" inApp className="new-doc-menu"
         align={variant === "more" ? "right" : "left"} />}

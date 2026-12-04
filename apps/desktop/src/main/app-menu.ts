@@ -49,6 +49,12 @@ export const MENU_LAYOUT = {
     row("pane.toggleFocus", "Focus Pane"), row("terminal.toggle", "Show Terminal"), row("diff.open", "Show Changes"),
     row("documents.open", "Documents"), row("activity.open", "MCP Activity"),
   ],
+  // Edit ▸ Find, as every Mac app files it. The rest of Edit is the system's own commands.
+  find: [
+    row("find.open", "Find…"), row("find.next", "Find Next"), row("find.previous", "Find Previous"),
+    null,
+    row("find.useSelection", "Use Selection for Find"),
+  ],
   go: [
     // Where the WINDOW has been, rooms included (Plan 26 W4) — then the focused pane's own trail.
     row("window.back", "Go Back"), row("window.forward", "Go Forward"),
@@ -147,7 +153,18 @@ export function appMenuTemplate({ appName, version, rules, send, openExternal, s
       ],
     } satisfies MenuItemConstructorOptions] : []),
     { label: "File", submenu: [...items(MENU_LAYOUT.file), ...(darwin ? [] : [sep, { role: "quit" } satisfies MenuItemConstructorOptions])] },
-    { role: "editMenu" },
+    {
+      // The rows `role: "editMenu"` gives a Mac app, with Find added where AppKit puts it.
+      label: "Edit",
+      submenu: [
+        { role: "undo" }, { role: "redo" }, sep,
+        { role: "cut" }, { role: "copy" }, { role: "paste" },
+        ...(darwin ? [{ role: "pasteAndMatchStyle" } satisfies MenuItemConstructorOptions] : []), { role: "delete" },
+        { role: "selectAll" }, sep,
+        { label: "Find", submenu: items(MENU_LAYOUT.find) },
+        ...(darwin ? [sep, { label: "Speech", submenu: [{ role: "startSpeaking" }, { role: "stopSpeaking" }] }] satisfies MenuItemConstructorOptions[] : []),
+      ],
+    },
     {
       label: "View",
       submenu: [

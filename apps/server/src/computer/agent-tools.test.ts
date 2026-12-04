@@ -169,8 +169,19 @@ describe("the Accessibility grant", () => {
   });
 
   it("is checked before the app list is believed", async () => {
-    const { provider } = setup({ ops: { computerListApps: { apps: [{ pid: 1, bundleId: "x", name: "X", frontmost: true, hidden: false }], accessibility: false, screenRecording: false } } });
+    const { provider } = setup({ gate: { allowed: false, reason: "the user denied this action" }, ops: { computerListApps: { apps: [{ pid: 1, bundleId: "x", name: "X", frontmost: true, hidden: false }], accessibility: false, screenRecording: false } } });
     expect(text(await provider.call(ctx, "computer_list_apps", {}))).toMatch(/has not granted Realm the Accessibility/);
+  });
+
+  it("asks the person to turn Accessibility on, in every mode, and lists the apps once they have", async () => {
+    // THE MUTANTS: the flat refusal with no request, a request Full access would skip, or Try again
+    // that does not look a second time.
+    let looks = 0;
+    const s = setup({ ops: { computerListApps: () => ({ apps: [{ pid: 1, bundleId: "com.apple.TextEdit", name: "TextEdit", frontmost: true, hidden: false }], accessibility: ++looks > 1, screenRecording: true }) } });
+    const r = await s.provider.call(ctx, "computer_list_apps", {});
+    expect(s.gates).toEqual([{ toolKey: "computer_accessibility", title: "Realm needs Accessibility to use other apps", opts: { alwaysPrompt: true } }]);
+    expect(r.isError).toBe(false);
+    expect(text(r)).toMatch(/com\.apple\.TextEdit/);
   });
 
   it("says Screen Recording is missing without failing the list", async () => {

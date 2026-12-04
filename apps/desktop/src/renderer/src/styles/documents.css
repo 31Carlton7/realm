@@ -29,8 +29,9 @@
   border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   --fill: transparent; background: var(--fill);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
+.documents-tab { color: var(--ink-2); }
 .documents-tab:hover { --fill: var(--fill-2); }
-.documents-tab[data-active] { --fill: var(--tab-on); box-shadow: var(--shadow-tab); }
+.documents-tab[data-active] { --fill: var(--tab-on); box-shadow: var(--shadow-tab); color: var(--ink); }
 .documents-tab-label {
   display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2);
@@ -148,6 +149,9 @@ span.documents-name:hover { background: none; }
 .documents-picker-list button:disabled { opacity: .4; cursor: default; }
 /* The home's tab: a glyph alone, so its label is padded evenly rather than for a word and a close. */
 .documents-home-tab:not([data-active]) { width: var(--h-sm); padding: 0; justify-content: center; }
+/* Resting, the Library is the approved ghost icon button (tokens.css .btn.icon.sm.ghost): 16px glyph, ink-2. */
+.documents-home-tab:not([data-active]), .documents-home-tab:not([data-active]) .documents-tab-label { gap: 6px; font-weight: var(--t-weight-medium); color: var(--ink-2); }
+.documents-home-tab:not([data-active]) .documents-tab-label > svg { color: var(--ink-2); }
 
 /* ── The documents pane's library (DocumentsHome.tsx) ───────────────────────
    The Library's own item, in the pane: the bar (name, count, view, New), then the Library's search
@@ -218,14 +222,13 @@ span.documents-name:hover { background: none; }
 .docs-lib .lib-empty .empty .title { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); }
 .docs-lib .lib-empty .empty .cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-2); max-width: 320px; }
 .docs-lib .lib-empty .empty .acts { display: flex; gap: 8px; margin-top: 4px; }
-/* The drop area rests as a quiet fill; the dashed outline appears only while a file is dragged over it. */
 .docs-lib .drop {
   margin-top: 20px; width: 360px; max-width: 100%; height: 96px; display: flex; align-items: center; justify-content: center; gap: 8px;
-  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-3); background: var(--library-fill-1);
-  outline: 1px dashed transparent; outline-offset: -1px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-3);
+  border: 1px dashed var(--line-strong);
   border-radius: var(--library-sq-lg); corner-shape: var(--library-corner);
 }
-.docs-lib .drop[data-dragover] { color: var(--library-ink); outline-color: var(--library-accent); }
+.docs-lib .drop[data-dragover] { color: var(--library-ink); border-color: var(--library-accent); }
 .docs-home-note { margin: 0; padding: 2px 14px 6px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--library-ink-2); text-wrap: pretty; }
 .docs-home-more { margin: 2px 0 0 14px; }
 /* A side pane is about 320px: the maker's column gives way first, as the Library page's do. */
@@ -615,7 +618,7 @@ span.documents-name:hover { background: none; }
 .documents-rich-surface .md-code pre { color: var(--ink); }
 
 /* The approved buttons (tokens.css .btn.icon.sm.ghost) in the document's bar, formatting bar and PDF bar. */
-:is(.documents-head, .documents-rich-toolbar, .pdf-glassbar) .icon-btn {
+:is(.documents-head, .documents-rich-toolbar, .pdf-glassbar) .icon-btn, .documents-new.icon-btn {
   display: flex; align-items: center; justify-content: center; gap: 6px; width: 28px; height: 28px;
   font-weight: var(--t-weight-medium); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .documents-rich-toolbar .documents-h { display: inline-flex; width: auto; padding: 0 7px; }
@@ -625,3 +628,16 @@ span.documents-name:hover { background: none; }
 :root[data-mode="light"] :is(.pdf-body, .pdf-view) { background: var(--fill-1); }
 :root[data-mode="light"] .pdf-view { background: transparent; }
 .pdf-glassbar .pdf-tools-page { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
+
+/* The open files in the pane bar's own strip (strip-slot.ts): one row of tabs, as 31-documents-pane
+   draws it — the Library book, the files, the + — with the bar's own controls after it. The strip
+   gives up its own row (height, ground, hairline) and takes the bar's slack. */
+.panel-strip-slot { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; }
+.panel:not([data-tabbed]) .panel-strip-slot { --tab-on: var(--fill-3); }
+:root[data-mode="light"] .panel:not([data-tabbed]) .panel-strip-slot { --tab-on: var(--canvas); }
+.panel-strip-slot > .documents-tabs { flex: 1 1 auto; min-width: 0; height: auto; padding: 0; background: none; border-bottom: 0; }
+.panel-bar[data-files] { gap: 4px; }
+
+/* The formatting bar's Link field: the code-review popover's surface, one input wide. */
+.documents-link-pop { width: 280px; gap: 8px; padding: 8px; }
+.documents-link-pop input { width: 100%; }

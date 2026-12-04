@@ -232,7 +232,7 @@ async function look(theme, seeded) {
     [...card.querySelectorAll('button')].find((b) => b.textContent === 'Remove…').click(); return true; })()`);
   const sheet = await until(() => evalIn(c, `(() => { const s = document.querySelector('.wt-hazard'); if (!s) return null;
     return { hazard: s.textContent, branchKept: !document.querySelector('.wt-choice .checkbox').checked, sessions: [...document.querySelectorAll('.wt-session-title')].map((x) => x.textContent),
-      remove: document.querySelector('.sheet-actions .btn.destructive').disabled }; })()`), 8000, "remove sheet");
+      remove: document.querySelector('.sheet-actions .btn.danger').disabled }; })()`), 8000, "remove sheet");
   check(`${theme}: removal keeps the branch with the unpushed commit by default and says what goes`,
     sheet.branchKept && sheet.hazard === "This will destroy 1 uncommitted file. There is no undo.", sheet);
   check(`${theme}: it names the session still in the worktree and waits to be told it goes too`, sheet.sessions.includes("Login flow") && sheet.remove, sheet);

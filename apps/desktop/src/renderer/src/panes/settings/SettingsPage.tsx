@@ -1,5 +1,6 @@
 import { PageScroll, useDissolve } from "../../components/ScrollFades";
 import { Icon } from "@realm/ui";
+import { SearchField } from "../../components/SearchField";
 import { useEffect, useId, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { useApp } from "../../state/store";
 import type { PaneProps } from "../registry";
@@ -74,7 +75,7 @@ export function SettingsPage(_props: PaneProps) {
         <div className="page-rail settings-rail">
           {/* Above the pages it searches, because it answers the question the rail cannot: which page
               is that switch on. Enter takes the first result; Escape gives the page back. */}
-          <input className="search-field settings-search" type="search" aria-label="Search settings" placeholder="Search"
+          <SearchField className="settings-search" aria-label="Search settings" placeholder="Search settings"
             value={query} spellCheck={false}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {

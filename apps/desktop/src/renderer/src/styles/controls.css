@@ -72,13 +72,6 @@
 :root[data-squircle] .sim-screen:focus-visible .sim-chassis[data-frame="drawn"] {
   box-shadow: none; --sq-ring: var(--accent); --sq-ring-w: var(--focus-width);
 }
-/* The buttons inside the device's pills (Stop, Show live). Painted like every other `.btn`, but PILLS:
-   the list above hands each button the control rung derived from `--btn-h`, and half the height is
-   what keeps them the shape of the pill they sit in. */
-:root[data-squircle] :is(.sim-recording-stop, .sim-live-btn) {
-  --sq-radius-top: calc(var(--btn-h) / 2);
-  --sq-radius-bottom: calc(var(--btn-h) / 2);
-}
 /* The route cards and the simulator's devices are cards ("One card", below). Each state here mirrors
    one `background` declaration above, so the cascade that picks a fill up there picks it down here
    too. A chosen one's edge goes to the painter's ring, on the curve, as a chosen agent card's does. */
@@ -96,7 +89,7 @@
 :root[data-squircle] .machine-primary:is([data-pressed], :active:focus-visible):not(:disabled) { --sq-fill: var(--accent-fill-press); }
 /* ── Painted CONTROLS ──────────────────────────────────────────────────────
    The surfaces above are one-per-pane and wear a larger corner, where a smooth curve and a circular
-   arc are plainly different shapes. These are the buttons and the rows you pick from, at a 12–14px
+   arc are plainly different shapes. These are the chips and the rows you pick from, at a 12–14px
    corner where the two curves diverge by about a pixel — and they are still painted, because they
    sit INSIDE those surfaces. A palette row on a circular corner inside a palette on a squircle
    is the one place the difference reads, and it reads as sloppiness rather than as geometry.
@@ -107,9 +100,9 @@
    rule below mirrors one `background` declaration above, in the same order, so the cascade that
    decided which fill wins up there decides it down here too.
 
-   Everything else button-shaped keeps `corner-shape: squircle` over its border-radius, which this
-   Chromium draws as the curve itself. */
-:root[data-squircle] .btn,
+   Everything else button-shaped keeps `corner-shape` over its border-radius, which this Chromium
+   draws as the curve itself. `.btn` is one of those: its edge and top highlight are box-shadows,
+   which follow a `corner-shape` curve and would trace a square round a painted fill. */
 :root[data-squircle] .ghost-chip,
 :root[data-squircle] .palette-opt,
 :root[data-squircle] .documents-tab {
@@ -121,30 +114,11 @@
   /* No ring unless the control asks for one. Custom properties INHERIT, and `.palette` and the
      composer both set `--sq-ring` on themselves — so a chip in the composer or a row in ⌘K would
      otherwise trace its container's edge colour around its own corner, which is exactly the border
-     the ⌘K row is supposed not to have. `.btn` re-declares its own below. */
+     the ⌘K row is supposed not to have. */
   --sq-ring-w: 0;
   --sq-radius-top: var(--r-sm);
   --sq-radius-bottom: var(--r-sm);
 }
-/* The button's shadow, split the way .palette's was: its two layers were a hairline ring and a 1px
-   drop, and both were drawn on the border box — which is a square here. The ring goes to the
-   painter, the drop becomes a filter that follows the painted alpha.
-
-   The variants with a filled bevel (primary, destructive) lose it. A bevel is an INSET
-   shadow, clipped to the padding box, so its 1px top line runs the full width including the corner
-   the fill does not reach — a bright nub hanging outside the button. There is no painter input for
-   a one-edge highlight, and a nub is worse than no bevel.
-
-   The RING is the same story as the fill: only the plain button wears one, and the filled variants
-   turn it off by width rather than by colour — `--sq-ring: none` would hand the canvas an invalid
-   strokeStyle, which it IGNORES, leaving the default black. */
-/* Painted, the edge is the painter's ring — a box-shadow one would trace the SQUARE border box
-   `border-radius: 0` leaves behind. No `filter`: that was carrying the drop, and the drop is gone. */
-:root[data-squircle] .btn { box-shadow: none; --sq-ring: var(--line); --sq-ring-w: var(--hairline-w); }
-:root[data-squircle] .btn.primary,
-:root[data-squircle] .btn.destructive,
-:root[data-squircle] .btn.danger,
-:root[data-squircle] .btn.primary:disabled { box-shadow: none; filter: none; --sq-ring-w: 0; }
 /* Keyboard focus on a PAINTED control goes to the painter, the way the simulator's screen does it
    above. These controls are `border-radius: 0` — the worklet draws their curve — so the app's
    outline traced a square around a squircle, which is the one shape a Mac focus ring never takes:
@@ -152,10 +126,9 @@
    IN, from a wide clear band down to its width, on the same timing as every other ring. A filled
    control takes the ring in its label's colour, because an accent ring inside an accent fill is no
    ring at all. */
-:root[data-squircle] :is(.btn, .ghost-chip, .palette-opt):focus-visible {
+:root[data-squircle] :is(.ghost-chip, .palette-opt):focus-visible {
   outline: none; --sq-ring: var(--accent); --sq-ring-w: var(--focus-width);
   animation: rl-focus-ring-painted var(--dur-slow) var(--spring-smooth); }
-:root[data-squircle] .btn.primary:focus-visible { --sq-ring: color-mix(in srgb, var(--on-accent) 75%, transparent); }
 @keyframes rl-focus-ring-painted { from { --sq-ring: transparent; --sq-ring-w: 6px; } }
 /* The selected row in ⌘K gets no ring either. What marks it is the fill; a border on a painted
    corner would be a second, competing outline of the same shape. */
@@ -343,12 +316,20 @@
   --sq-radius-bottom: var(--r-sm);
   box-shadow: none;
 }
-:root[data-squircle] .search-field:focus {
+:root[data-squircle] .search-field[data-size="tall"] { --sq-radius-top: var(--r-md); --sq-radius-bottom: var(--r-md); }
+:root[data-squircle] .search-field:focus-within {
   --sq-ring: var(--accent); --sq-ring-w: var(--focus-width);
   box-shadow: none;
 }
+/* sheets.css skins every input inside a form's `.field` (0,4,1, then 0,5,1 focused). The search
+   field's own input is bare inside its box, so these match that weight and win by coming later. */
+.field .search-field > input.search-field-input:not(.switch),
+.field .search-field > input.search-field-input:not(.switch):focus {
+  height: 100%; padding: 0; border: none; border-radius: 0; background: none; box-shadow: none;
+}
 /* Cards paint their fill on the shared curve. The box uses the CSS fit for
    overflow clipping and the layers that draw on its edge. */
+:root[data-squircle] .card,
 :root[data-squircle] .subagent-view-result,
 :root[data-squircle] .subagent-view-brief,
 :root[data-squircle] .edit-summary,
@@ -359,13 +340,11 @@
 :root[data-squircle] .plan-decision,
 :root[data-squircle] .app-view-request,
 :root[data-squircle] .settings-row,
-:root[data-squircle] .sched-card,
 :root[data-squircle] .cr-note,
 :root[data-squircle] .library-offer,
 :root[data-squircle] .saved-turn-open,
 :root[data-squircle] .library-tile,
 :root[data-squircle] .memory-reader,
-:root[data-squircle] .tm-card,
 :root[data-squircle] .stat-tile,
 :root[data-squircle] .usage-card,
 :root[data-squircle] .machine-route,
@@ -552,3 +531,48 @@
   --sq-fill: var(--fill-1); --sq-ring: var(--line); --sq-ring-w: var(--hairline-w);
   box-shadow: var(--shadow-float);
 }
+
+/* The switch: one pill, 32 x 20, at the end of the row it sets (design.md, Shape). The
+   track is a fill, never an edge, so an off switch still reads on a card nearly its own colour. A
+   switch carries no words of its own: the row's label names it, and its accessible name says the rest. */
+.switch {
+  appearance: none; position: relative; flex: none; width: 32px; height: 20px; margin: 0;
+  border-radius: var(--r-pill); corner-shape: round; background: var(--fill-3);
+  /* The track's fill is hover feedback and rides the hover rung; the knob below is a state change
+     and rides the toggle. */
+  transition: background var(--dur-hover) var(--ease-out-strong);
+}
+.switch:hover:not(:disabled) { background: var(--line-strong); }
+.switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+  border-radius: var(--r-pill); corner-shape: round; background: #fff; box-shadow: var(--shadow-knob);
+  transition: translate var(--dur-press) var(--ease-out-strong);
+}
+.switch:checked { background: var(--accent); }
+/* `.switch:hover:not(:disabled)` outranks `:checked`, so a lit switch keeps the accent under the
+   pointer here, a step lighter in dark and deeper in light, never the off track's grey. */
+.switch:checked:hover:not(:disabled) { background: oklch(from var(--accent) calc(l + var(--accent-hover-step)) c h); }
+.switch:checked::after { translate: 12px 0; }
+.switch:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
+/* A checked switch keeps the accent at full strength when disabled, so without this a dependent
+   switch reads as live and on. */
+.switch:disabled { opacity: .45; cursor: default; }
+
+/* The radio: Realm's, 18 with an 8 dot (`Radio.tsx`). The dot is centred by layout, not by offsets:
+   the box is a grid that places its one pseudo-element in the middle, and both sizes are even, so
+   the 5 px each side is a whole pixel at 1x and 2x and the dot sits dead centre wherever the row
+   puts it. A native input wears it as its own skin; `RadioMark` draws it where the input is the
+   card around it. */
+.radio {
+  appearance: none; display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; margin: 0;
+  border-radius: var(--r-pill); corner-shape: round; box-shadow: var(--shadow-edge-strong);
+}
+.radio::after {
+  content: ""; width: 8px; height: 8px; border-radius: var(--r-pill); corner-shape: round;
+  background: #fff; opacity: 0; scale: .6;
+  transition: opacity var(--dur-pop) var(--ease-out), scale var(--dur-pop) var(--spring-smooth);
+}
+.radio:is(:checked, [data-on]) { background: var(--accent); box-shadow: none; }
+.radio:is(:checked, [data-on])::after { opacity: 1; scale: 1; }
+.radio:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
+.radio:disabled { opacity: .45; cursor: default; }

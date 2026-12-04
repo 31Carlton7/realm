@@ -38,6 +38,13 @@ export const buttonFrame = (button: SimulatorButton): Uint8Array => {
 export const orientationFrame = (orientation: SimulatorOrientation): Uint8Array =>
   frame(SIM_WS_OPCODE.orientation, { orientation });
 
+/** A foldable's hinge, by one of serve-sim's named poses or by an angle in degrees, 0 (closed) to 180
+ *  (flat open). serve-sim answers this one, on the same opcode, with `{ ok }` once the guest has it. */
+export const poseFrame = (pose: "closed" | "book" | "open"): Uint8Array => frame(SIM_WS_OPCODE.pose, { pose });
+
+export const hingeFrame = (degrees: number): Uint8Array =>
+  frame(SIM_WS_OPCODE.pose, { hinge: Math.min(180, Math.max(0, Math.round(degrees))) });
+
 export const keyFrame = (type: "down" | "up", usage: number): Uint8Array =>
   frame(SIM_WS_OPCODE.key, { type, usage });
 

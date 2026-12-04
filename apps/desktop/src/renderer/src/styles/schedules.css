@@ -65,8 +65,7 @@
    rim the rung lighter than both — and docked rather than floating, so it casts nothing. As tall as
    what it holds, capped at the view it stands in. */
 .sched-card { flex: none; align-self: flex-start; width: 300px; max-height: calc(100% - 24px); overflow-y: auto; margin: 12px 12px 12px 0;
-  padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 10px;
-  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--fill-1); box-shadow: var(--card-lift); }
+  padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 10px; }
 .sched-card-head { display: flex; align-items: flex-start; gap: 2px; margin: -4px -8px -6px 0; }
 .sched-card-name { flex: 1; min-width: 0; margin: 4px 0 0; font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium);
   color: var(--ink); overflow-wrap: anywhere; }
