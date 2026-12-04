@@ -3700,6 +3700,13 @@ describe("the browser pane's mark", () => {
     expect(reduced).toContain(".reach-mark-glint, .browser-connecting { display: none; }");
   });
 
+  it("first run's focus ring stays off the prompter's own textarea", () => {
+    // The card clips the ring on three sides, so what survives reads as a blue rule inside the composer.
+    const textareas = RULES.flatMap(partsOf).filter((p) => /onboarding.*\btextarea\b.*:focus-visible/.test(p));
+    expect(textareas.length).toBeGreaterThan(0);
+    for (const sel of textareas) expect(sel).toContain("textarea:not(.composer-input)");
+  });
+
   it("the onboarding mark is the three-plane mark as drawn, with no filter for the light face", () => {
     for (const body of RULES.filter((r) => partsOf(r).some((p) => p.includes(".onboarding-mark"))).map((r) => r.body)) {
       expect(body).not.toMatch(/filter/);
