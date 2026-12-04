@@ -7,10 +7,13 @@ import worlds from "@/content/worlds.json"
 import type { Downloads } from "@/lib/release"
 import { site } from "@/lib/site"
 
+import { Compare } from "./Compare"
 import { Crop, type Picture, type Shot } from "./Crop"
 import { Download } from "./Download"
 import { Footer } from "./Footer"
+import { FromBlog } from "./FromBlog"
 import { Hero } from "./Hero"
+import { Start } from "./Start"
 import { World } from "./World"
 import s from "./landing.module.css"
 
@@ -129,6 +132,74 @@ export function Landing({ downloads, version, changelog }: { downloads: Download
       />
 
       <Realm
+        id="subagents"
+        world={world("golden-skyline")}
+        focus={[0.85, 0.3]}
+        stage="pair"
+        spans={{ row: 735, column: 735, phone: 390 }}
+        quiet="Sub-agents."
+        claim="Keep talking to a session while its sub-agents work."
+        body={
+          <>
+            When a session splits work across sub-agents, a tray above the prompter shows each one, what it is doing and
+            how long it has run. You can keep asking the session things meanwhile. A request that needs their results
+            waits for them, and says so.
+          </>
+        }
+        main={shot(
+          "subagents",
+          "The prompter with a tray above it: Waiting on 3 sub-agents, 1 of 3 done. Security review is reading src/auth/reset.ts, Test coverage reports 48 tests pass and 1 gap, and Docs check is editing README.md. Above it, a held request: Make it 12 hours once the review is done, which runs when results land.",
+          "subagents-phone",
+        )}
+        caption="Three sub-agents reviewing a pull request, and a request held until they finish."
+      />
+
+      <Realm
+        id="simulator"
+        world={world("sky-islands")}
+        focus={[0.3, 0.5]}
+        stage="phone"
+        spans={{ row: 350, column: 350, phone: 350 }}
+        quiet="The simulator, beside the session."
+        claim="Watch your iPhone app while the agent works on it."
+        body={
+          <>
+            Open a simulator in the pane next to a session. It runs live, you can tap and type in it, and the agent looks
+            at the same screen you do. It needs Xcode on your Mac.
+          </>
+        }
+        main={shot(
+          "simulator",
+          "The simulator pane, live at 1206 by 2622: an iPhone 17 Pro showing an app's Dashboard with 48.2k requests, a 0.4% error rate, a bar chart and an API keys row.",
+        )}
+        caption="An iPhone 17 Pro simulator, live in the pane, showing the app's dashboard."
+      />
+
+      <Realm
+        id="library"
+        world={world("bierstadt")}
+        focus={[0.5, 0.2]}
+        stage="pair"
+        spans={{ row: 1068, column: 1068, phone: 430 }}
+        quiet="The Library."
+        claim="Find anything a session made, in every space."
+        body={
+          <>
+            Screenshots, documents, PDFs and videos land in the Library as sessions make them, newest first. Filter by
+            kind or by space, see which agent made each one, and star the ones you come back to.
+          </>
+        }
+        main={shot(
+          "library",
+          "The Library's Recents across four spaces: a grid of files under Today and Yesterday, each a preview over its name, its kind and size, and the agent or person who made it.",
+          "library-phone",
+        )}
+        caption="Recents in the Library: what was made or added in four spaces, newest first."
+      />
+
+      <Start downloads={downloads} />
+
+      <Realm
         id="phone"
         world={world("heade")}
         focus={[0.55, 0.25]}
@@ -154,6 +225,10 @@ export function Landing({ downloads, version, changelog }: { downloads: Download
         )}
         caption="Realm for iPhone's Home: what needs you, from every space."
       />
+
+      <Compare />
+
+      <FromBlog />
 
       <section className={s.open} aria-labelledby="open-title">
         <div className={s.column}>

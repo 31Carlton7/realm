@@ -215,3 +215,14 @@ export const faq: Question[] = [
     a: "No. It's in active development, and the changelog is the honest record of what has landed. Things move fast, and some parts of the app are newer than others.",
   },
 ]
+
+export type Comparison = { task: string; realm: string; terminal: string }
+
+/** The same jobs, in Realm and in a terminal. */
+export const comparison: Comparison[] = [
+  { task: "Run an agent", realm: "Pick Claude Code, Codex, Cursor or Gemini for each session, each signed in the way it already is.", terminal: "Start the agent's CLI in a shell." },
+  { task: "Switch projects", realm: "Click the space on the rail. Its sessions and panes are where you left them.", terminal: "Change to the checkout, or find its tab." },
+  { task: "See what changed", realm: "A turn that edits files ends with a card listing each one, its diff a click away.", terminal: "Run `git status` and `git diff`." },
+  { task: "Check the app", realm: "Open a browser or a simulator in the pane beside the session.", terminal: "Open the browser or the simulator in their own windows." },
+  { task: "Step away", realm: "Answer a permission or reply from Realm for iPhone.", terminal: "Come back to the terminal." },
+]

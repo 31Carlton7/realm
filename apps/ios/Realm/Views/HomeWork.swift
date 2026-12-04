@@ -383,7 +383,6 @@ struct WorkRow: View {
     var born: Date? = nil
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 36
 
     var body: some View {
         let teammate = row.teammateId.flatMap { model.work.teammate($0) } ?? model.work.teammate(chat: row.id)
@@ -398,14 +397,7 @@ struct WorkRow: View {
         let kind = row.teammateHome == true ? "Chat" : (row.teammateId == nil && row.scheduled != true ? "Session" : "Task")
 
         HStack(spacing: Spacing.twelve) {
-            if let teammate {
-                TeammateSpaceMark(teammate: teammate, size: side, space: space)
-            } else {
-                AgentMark(kind: row.agent, mark: row.agentMark, colored: true, size: 20, relativeTo: .body)
-                    .foregroundStyle(row.agent == "codex" ? Palette.codex : Palette.ink2)
-                    .frame(width: side, height: side)
-                    .background(Fill.pill, in: Circle())
-            }
+            WorkTile(row: row, teammate: teammate, space: space)
             VStack(alignment: .leading, spacing: Spacing.four) {
                 HStack(spacing: Spacing.six) {
                     Text(title)
@@ -461,6 +453,25 @@ struct WorkRow: View {
                              section == .newResults ? "Unread" : nil, Ago.text(row.lastActivity, now: .now)]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint("Opens the session")
+    }
+}
+
+/// A work card's leading tile: the teammate's mark with its space in the corner, or the engine's mark.
+struct WorkTile: View {
+    let row: SessionRow
+    let teammate: Teammate?
+    let space: Space?
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 36
+
+    var body: some View {
+        if let teammate {
+            TeammateSpaceMark(teammate: teammate, size: side, space: space)
+        } else {
+            AgentMark(kind: row.agent, mark: row.agentMark, colored: true, size: 20, relativeTo: .body)
+                .foregroundStyle(row.agent == "codex" ? Palette.codex : Palette.ink2)
+                .frame(width: side, height: side)
+                .background(Fill.pill, in: Circle())
+        }
     }
 }
 

@@ -44,7 +44,7 @@ export function useDesignMode(browserId: string, store: StoreApi<AppState> | nul
     while (run.current === id) {
       let picked = null;
       try { picked = await getBrowserBridges().host.pickElement(browserId, undefined, readTheme()); }
-      catch { say("Realm could not take control of this page — is DevTools open on it?", "alert"); break; }
+      catch { say("Realm could not take control of this page.", "alert"); break; }
       if (run.current !== id || !picked) break;
       const state = store?.getState();
       const target = state ? sessionForPick(state.items, state.layout, state.focusedLeafId) : null;

@@ -49,7 +49,10 @@ function bring(over: { simctl?: Partial<Simctl>; serveSim?: Partial<ServeSim>; i
     screenshot: async (udid, path) => { calls.push(`screenshot:${udid}:${path}`); return { ok: true, detail: "" }; },
     openUrl: async (udid, url) => { calls.push(`openUrl:${udid}:${url}`); return { ok: true, detail: "" }; },
     install: async (udid, path) => { calls.push(`install:${udid}:${path}`); return { ok: true, detail: "" }; },
-    launch: async (udid, bundleId, fresh) => { calls.push(`launch:${udid}:${bundleId}${fresh ? ":fresh" : ""}`); return { ok: true, detail: "" }; },
+    launch: async (udid, bundleId, fresh, extra) => {
+      calls.push(`launch:${udid}:${bundleId}${fresh ? ":fresh" : ""}${extra?.env ? `:env=${JSON.stringify(extra.env)}` : ""}${extra?.args ? `:args=${extra.args.join(" ")}` : ""}`);
+      return { ok: true, detail: "" };
+    },
     addMedia: async (udid, paths) => { calls.push(`addMedia:${udid}:${paths.join(",")}`); return { ok: true, detail: "" }; },
     pasteTo: async (udid, text) => { calls.push(`pasteTo:${udid}:${text}`); return { ok: true, detail: "" }; },
     copyFrom: async (udid) => { calls.push(`copyFrom:${udid}`); return { ok: true, text: "from the device", detail: "" }; },
@@ -380,12 +383,14 @@ describe("everything else a device can be told to do", () => {
     await service.act(simulatorId, { kind: "open-url", url: "https://example.test" });
     await service.act(simulatorId, { kind: "launch", bundleId: "com.acme.app" });
     await service.act(simulatorId, { kind: "launch", bundleId: "com.acme.app", fresh: true });
+    await service.act(simulatorId, { kind: "launch", bundleId: "com.acme.app", env: { A: "1" }, args: ["-B", "2"] });
     await service.act(simulatorId, { kind: "install", path: "/tmp/Acme.app" });
     await service.act(simulatorId, { kind: "add-media", paths: ["/tmp/a.png", "/tmp/b.mov"] });
     await service.act(simulatorId, { kind: "permission", action: "grant", permission: "camera", bundleId: "com.acme.app" });
     expect(calls).toContain("openUrl:UDID-1:https://example.test");
     expect(calls).toContain("launch:UDID-1:com.acme.app");
     expect(calls).toContain("launch:UDID-1:com.acme.app:fresh");
+    expect(calls).toContain('launch:UDID-1:com.acme.app:env={"A":"1"}:args=-B 2');
     expect(calls).toContain("install:UDID-1:/tmp/Acme.app");
     expect(calls).toContain("addMedia:UDID-1:/tmp/a.png,/tmp/b.mov");
     expect(calls).toContain("permission:UDID-1:grant:camera:com.acme.app");

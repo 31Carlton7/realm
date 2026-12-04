@@ -36,7 +36,7 @@ async function mount(over: Partial<KeybindingsFile> = {}) {
   return { store };
 }
 
-const rowFor = (label: string) => screen.getByText(label).closest(".settings-row") as HTMLElement;
+const rowFor = (label: string) => screen.getByText(label).closest(".sp-row") as HTMLElement;
 
 afterEach(() => { delete (window as any).realm; });
 
@@ -47,19 +47,24 @@ describe("the keybindings panel", () => {
     expect(document.querySelector('[data-setting="quick-chat-hide"]')).not.toBeNull();
   });
 
-  it("keeps the keys that work from another app in one group: how the quick chat opens, then who can see it, then the assistant's keys", async () => {
+  it("keeps the keys that work from another app in two cards: how the quick chat opens and who can see it, then the assistant's keys", async () => {
     await mount();
-    const group = document.querySelector('[data-setting="quick-chat-shortcut"]')!.closest(".field")!;
-    expect(group.querySelector(":scope > span")).toHaveTextContent("From anywhere");
-    expect([...group.querySelectorAll("[data-setting]")].map((r) => r.getAttribute("data-setting")))
-      .toEqual([
-        "quick-chat-shortcut", "double-tap-command", "double-tap-side", "quick-chat-hide",
-        "assistant-hold-key", "assistant-chords", "assistant-takes-typing",
-        "assistant-chord:R", "assistant-chord:L", "assistant-chord:G", "assistant-chord:T",
-        "assistant-chord:J", "assistant-chord:K", "assistant-chord:,", "assistant-chord:.",
-        "keys-try",
-      ]);
-    expect([...document.querySelectorAll(".settings-panel > .field > span")].map((s) => s.textContent)).not.toContain("Quick chat");
+    const settings = (id: string) => {
+      const card = document.querySelector(`[data-setting="${id}"]`)!.closest(".sp-card")!;
+      return { heading: card.previousElementSibling, ids: [...card.querySelectorAll("[data-setting]")].map((r) => r.getAttribute("data-setting")) };
+    };
+    const anywhere = settings("quick-chat-shortcut");
+    expect(anywhere.heading).toHaveTextContent("From anywhere");
+    expect(anywhere.ids).toEqual(["quick-chat-shortcut", "double-tap-command", "double-tap-side", "quick-chat-hide"]);
+    const meeting = settings("assistant-hold-key");
+    expect(meeting.heading).toHaveTextContent("Meeting assistant");
+    expect(meeting.ids).toEqual([
+      "assistant-chords", "assistant-hold-key", "assistant-takes-typing",
+      "assistant-chord:R", "assistant-chord:L", "assistant-chord:G", "assistant-chord:T",
+      "assistant-chord:J", "assistant-chord:K", "assistant-chord:,", "assistant-chord:.",
+      "keys-try",
+    ]);
+    expect([...document.querySelectorAll(".settings-panel .sp-sec .t")].map((s) => s.textContent)).not.toContain("Quick chat");
   });
 
   it.each(["linux", "win32"])("draws neither of them on %s, where there is no panel", async (platform) => {
@@ -67,7 +72,7 @@ describe("the keybindings panel", () => {
     await mount();
     expect(document.querySelector('[data-setting="quick-chat-shortcut"]')).toBeNull();
     expect(document.querySelector('[data-setting="quick-chat-hide"]')).toBeNull();
-    expect([...document.querySelectorAll(".settings-panel > .field > span")].map((s) => s.textContent)).not.toContain("From anywhere");
+    expect([...document.querySelectorAll(".settings-panel .sp-sec .t")].map((s) => s.textContent)).not.toContain("From anywhere");
   });
 
   it("lists every catalogued command with the chord that currently runs it", async () => {
