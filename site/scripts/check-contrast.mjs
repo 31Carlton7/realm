@@ -1,7 +1,8 @@
 // A word on the accent reads at 4.5 : 1 or this fails (run by `pnpm typecheck`).
 //
-// Two checks. The accent-fill tokens in app/globals.css, and the 3.0 design's `--accent-fill` in light and
-// dark (the download button's face, components/site/site.module.css .primary), are measured against white. And no className may put `text-white` on the bare `bg-accent`
+// Two checks. The accent-fill tokens in app/globals.css, and the 3.0 design's `--accent-fill` in light
+// and dark (the download button's face, components/site/site.module.css .primary), are measured against
+// white. And no className may put `text-white` on the bare `bg-accent`
 // (or hover onto it): white on --color-accent is 2.9 : 1, which is the bug this exists to keep fixed.
 import fs from "node:fs"
 import path from "node:path"
