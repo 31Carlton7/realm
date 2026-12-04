@@ -553,7 +553,7 @@
   box-shadow: var(--shadow-float);
 }
 
-/* The switch: one pill, 32 x 20, at the end of the row it sets (approved mockup, tokens.css). The
+/* The switch: one pill, 32 x 20, at the end of the row it sets (design.md, Shape). The
    track is a fill, never an edge, so an off switch still reads on a card nearly its own colour. A
    switch carries no words of its own: the row's label names it, and its accessible name says the rest. */
 .switch {

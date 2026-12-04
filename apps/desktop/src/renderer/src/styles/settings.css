@@ -109,7 +109,6 @@
 .mcp-views { display: flex; align-items: center; gap: 14px; padding: 2px 0 0 15px; }
 /* A switch closes its row: past the row's buttons, with the gap a switch keeps from a button. */
 .env-actions > .switch { margin-left: var(--sp-2); }
-/* A switch with its own line: the words on the left, the switch at the line's end. */
 .mcp-switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); font-size: var(--t-small); color: var(--ink-2); }
 /* What a provider cannot do on this Mac, where its switch would be. It is the one item on the row that
    runs long, so it is the one that yields: it wraps inside a measure of its own rather than taking the

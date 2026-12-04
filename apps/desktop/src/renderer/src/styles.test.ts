@@ -2695,7 +2695,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     const dot = bodiesFor(".radio::after").join(" ");
     expect(dot).toContain("width: 8px");
     expect(dot).toContain("height: 8px");
-    // An offset on the dot is how it ended up off to one side (Dec 1, radio-dot-off-centre.png).
+    // An offset on the dot is how it ended up off to one side (the owner, 12-01).
     expect(dot).not.toMatch(/\b(top|left|margin|translate):/);
     for (const gone of [".sp-radio", ".radio-dot"]) {
       expect(RULES.some((r) => r.selectors.some((sel) => sel.includes(gone))), gone).toBe(false);

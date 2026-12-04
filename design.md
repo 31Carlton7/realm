@@ -900,6 +900,10 @@ button's.
   the state's tone washed over its ground, held over a picture, and nothing drawn round it. A ring in
   the mode's colour round the prompter and its tabs was the loudest edge in the window, and the owner found it ugly
   (11-18); a word plus a wash already say the mode twice.
+- There is one switch, the pill, and one radio, Realm's own ring and centred dot (`Radio.tsx`); a
+  native radio dot is never shown. A switch closes the row it sets and carries no words of its own:
+  the row's label names it, and an "Enabled" or "On in this space" beside it said the state a
+  second time (the owner, 12-01).
 - A toggle names its state or carries `aria-pressed`, never both — "Unfocus Two, pressed" is a
   sentence at war with itself. Which one it takes is a fact about the accessible NAME, so it may not
   become a difference in the fill: "this control is on" gets ONE appearance across a bar, or the
