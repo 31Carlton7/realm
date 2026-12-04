@@ -40,6 +40,12 @@ export type AcpAgentSpec = {
    * whose catalog was never checked for this.
    */
   catalogNamesDefault?: boolean;
+  /**
+   * A sign-in problem the agent only reports when a turn is sent. Antigravity starts sessions for any
+   * signed-in Google account and then refuses each prompt from a Workspace one ("Eligibility check
+   * failed"), so the turn's error is where the login hint has to go.
+   */
+  promptSignInError?: RegExp;
 };
 
 /** Copies ClaudeAdapter: app quit awaits every dispose(), so no dispose may depend on a healthy child. */
@@ -233,6 +239,13 @@ export function acpBootFailureMessage(e: unknown, spec: Pick<AcpAgentSpec, "labe
     ? `${spec.label} needs you to sign in: ${e.message}`
     : `${spec.label} could not start a session: ${e.message}`;
   return [head, detail, names.length ? `Sign-in methods it offers: ${names.join(", ")}.` : "", spec.loginHint].filter(Boolean).join(" ");
+}
+
+/** Copy for a rejected `session/prompt`: the agent's words, plus the login hint when they match `promptSignInError`. */
+export function acpPromptFailureMessage(e: unknown, spec: Pick<AcpAgentSpec, "loginHint" | "promptSignInError">): string {
+  const text = message(e);
+  const detail = e instanceof JsonRpcCallError ? str(obj(e.data).message) : "";
+  return spec.promptSignInError?.test(`${text} ${detail}`) ? `${text} ${spec.loginHint}` : text;
 }
 
 /**
@@ -683,7 +696,7 @@ export class AcpAdapter implements AgentAdapter {
             if (carried !== null) contextOwed = true;
             for (const e of mapper.flush()) events.push(e);
             for (const c of mapper.closeOpenCalls(message(e))) events.push(c);
-            events.push(sessionEvent("error", { message: message(e) }));
+            events.push(sessionEvent("error", { message: acpPromptFailureMessage(e, spec) }));
             events.push(sessionEvent("status", { status: "idle" }));
           },
         );

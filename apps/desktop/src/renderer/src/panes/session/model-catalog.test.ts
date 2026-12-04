@@ -329,7 +329,7 @@ describe("groupRows", () => {
     expect(groups.map((g) => g.label)).toEqual(["Claude", "DeepSeek", "Other agents"]);
     const others = group(groups, "Other agents")!;
     expect(others.byHarness).toBe(true);
-    expect(others.rows.map((r) => r.kind)).toEqual(["codex", "acp:cursor", "acp:gemini", "acp:opencode", "acp:copilot", "acp:goose", "acp:qwen", "acp:grok", "acp:fx", "acp:openhands", "acp:hermes"]);
+    expect(others.rows.map((r) => r.kind)).toEqual(["codex", "acp:cursor", "acp:antigravity", "acp:gemini", "acp:opencode", "acp:copilot", "acp:goose", "acp:qwen", "acp:grok", "acp:fx", "acp:openhands", "acp:hermes"]);
     // One row per agent: the missing Codex contributes its default, not every model it has.
     expect(others.rows.filter((r) => r.kind === "codex")).toHaveLength(1);
   });

@@ -75,6 +75,7 @@ export const AGENT_INSTALL_ROUTES = {
   // pinned Python, Node, ripgrep and ffmpeg beside the package, and `uv tool install hermes` would
   // be a different and unsupported install of a subset. Realm's rule is the vendor's route.
   "acp:hermes": { method: "script", host: "hermes-agent.nousresearch.com", command: "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash" },
+  "acp:antigravity": { method: "script", host: "antigravity.google", command: "curl -fsSL https://antigravity.google/cli/install.sh | bash" },
   fake: null,
 } as const satisfies Record<AgentKind, InstallRoute | null>;
 
@@ -261,6 +262,8 @@ const SELF_UPDATE: Partial<Record<AgentKind, string>> = {
   // others: its install route is a script, so with no self-updater the row would offer nothing at
   // all, and a `curl | bash` re-run is exactly what `updateCommand` refuses to call an update.
   "acp:hermes": "hermes update",
+  // Read off agy 1.5.23's own `--help` (2026-12-03): `update  Update CLI`.
+  "acp:antigravity": "agy update",
 };
 
 /** Does this kind's CLI update itself? The one question the "is there anything newer" machinery does
