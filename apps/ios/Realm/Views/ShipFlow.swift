@@ -294,9 +294,9 @@ enum PullRequestWords {
     /// A request's state as its pill says it.
     static func state(_ pr: PullRequest) -> (word: String, symbol: String) {
         switch pr.state {
-        case "merged": ("Merged", "arrow.triangle.merge")
-        case "closed": ("Closed", "xmark.circle")
-        default: pr.draft ? ("Draft", "circle.dashed") : ("Open", "arrow.triangle.pull")
+        case "merged": ("Merged", "merged")
+        case "closed": ("Closed", "errorCircle")
+        default: pr.draft ? ("Draft", "prDraft") : ("Open", "pullRequest")
         }
     }
 

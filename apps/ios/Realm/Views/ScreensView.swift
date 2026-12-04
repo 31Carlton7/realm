@@ -6,13 +6,13 @@ import UIKit
 enum ScreenWords {
     /// A screen's glyph: a phone for a simulator, a display for a machine.
     static func glyph(_ kind: SessionScreen.Kind) -> String {
-        kind == .simulator ? "iphone" : "display"
+        kind == .simulator ? "simulator" : "machine"
     }
 
     /// The bar button's glyph: the one kind the space has open, or both.
     static func glyph(_ screens: [SessionScreen]) -> String {
         let kinds = Set(screens.map(\.kind))
-        return kinds.count == 1 ? glyph(kinds.first!) : "rectangle.on.rectangle"
+        return kinds.count == 1 ? glyph(kinds.first!) : "layout"
     }
 
     /// What VoiceOver hears the bar button opens: "Shows iPhone 17 Pro", "Shows 2 screens".
@@ -103,7 +103,7 @@ struct ScreensSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Close", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
                 let panes = model.sessionPanes[sessionId]
@@ -114,7 +114,7 @@ struct ScreensSheet: View {
                             Section {
                                 ForEach(screens) { option in
                                     Toggle(isOn: Binding(get: { option.id == screen.id }, set: { if $0 { selected = option.id } })) {
-                                        Label(option.name, systemImage: ScreenWords.glyph(option.kind))
+                                        Label(option.name, hugeicon: ScreenWords.glyph(option.kind))
                                     }
                                 }
                             }
@@ -122,19 +122,19 @@ struct ScreensSheet: View {
                             if let others, !others.browsers.isEmpty {
                                 Section(head: "Browsers") {
                                     ForEach(others.browsers) { pane in
-                                        Button(pane.name, systemImage: PaneWords.browserGlyph) { browser = pane }
+                                        Button(pane.name, hugeicon: PaneWords.browserGlyph) { browser = pane }
                                     }
                                 }
                             }
                             if let others, !others.terminals.isEmpty {
                                 Section(head: "Terminals") {
                                     ForEach(others.terminals) { pane in
-                                        Button(pane.name, systemImage: PaneWords.terminalGlyph) { terminal = pane }
+                                        Button(pane.name, hugeicon: PaneWords.terminalGlyph) { terminal = pane }
                                     }
                                 }
                             }
                         } label: {
-                            BarMenuLabel(screen.name, systemImage: ScreenWords.glyph(screen.kind))
+                            BarMenuLabel(screen.name, icon: ScreenWords.glyph(screen.kind))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Screen, \(screen.name)")
@@ -212,7 +212,7 @@ struct ScreenControls: View {
             Button {
                 paused.toggle()
             } label: {
-                Label(paused ? "Jump to live" : "Pause", systemImage: paused ? "play.fill" : "pause.fill")
+                Label(paused ? "Jump to live" : "Pause", hugeicon: paused ? "playFilled" : "pauseFilled")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .padding(.horizontal, 20)
@@ -223,8 +223,7 @@ struct ScreenControls: View {
             .accessibilityHint(paused ? "Asks your Mac for the picture again" : "Holds the picture still")
             if let picture {
                 ShareLink(item: Image(uiImage: picture), preview: SharePreview(screen.name, image: Image(uiImage: picture))) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.subheadline.weight(.semibold))
+                    Hugeicon("square.and.arrow.up", .subheadline)
                         .foregroundStyle(Palette.ink)
                         .frame(width: 44, height: 44)
                         .background(Fill.card, in: Circle())
@@ -250,7 +249,7 @@ private struct ScreenStage: View {
             // The card's head names what is on it, as Manus heads its computer with the file it shows.
             if let screen {
                 HStack(spacing: 6) {
-                    Image(systemName: ScreenWords.glyph(screen.kind))
+                    Hugeicon(ScreenWords.glyph(screen.kind))
                     Text([screen.name, screen.detail].compactMap { $0 }.joined(separator: " · "))
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -286,11 +285,11 @@ private struct ScreenStage: View {
                     .accessibilityLabel(screen.map { "\($0.name), as it is on your Mac" } ?? "Screen")
                     .transition(.opacity)
             } else if let screen, !screen.live || resting {
-                EmptyState("\(screen.name) isn't running", systemImage: ScreenWords.glyph(screen.kind), description: "Open it on your Mac to see it here.")
+                EmptyState("\(screen.name) isn't running", icon: ScreenWords.glyph(screen.kind), description: "Open it on your Mac to see it here.")
             } else if screen == nil {
-                EmptyState("Nothing to show", systemImage: "rectangle.on.rectangle", description: "This session's space has no simulator or machine open.")
+                EmptyState("Nothing to show", icon: "layout", description: "This session's space has no simulator or machine open.")
             } else if let trouble {
-                EmptyState(trouble, systemImage: "exclamationmark.triangle")
+                EmptyState(trouble, icon: "alert")
             } else {
                 ProgressView()
             }

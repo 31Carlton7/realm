@@ -206,12 +206,12 @@ struct NewSessionSheet: View {
                             .disabled(state != .ready)
                             .accessibilityLabel("Start")
                             .accessibilityHint("Starts the session on your Mac with this message, and opens it")
-                            .accessibilityShowsLargeContentViewer { Label("Start", systemImage: "arrow.up") }
+                            .accessibilityShowsLargeContentViewer { Label("Start", hugeicon: "arrowUp") }
                             .layoutValue(key: ComposerPart.self, value: .primary)
                         }
                         .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
                         if let note = state.note {
-                            Label(note, systemImage: state == .away ? "laptopcomputer" : "info.circle")
+                            Label(note, hugeicon: state == .away ? "laptop" : "info")
                                 .font(.footnote)
                                 .foregroundStyle(Palette.ink2)
                                 .padding(.horizontal, 4)
@@ -264,14 +264,14 @@ struct NewSessionSheet: View {
 
     private var cancelButton: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel", systemImage: "xmark") { dismiss() }
+            Button("Cancel", hugeicon: "close") { dismiss() }
         }
         .sharedBackgroundVisibility(.hidden)
     }
 
     private func spacePicker(_ spaces: [Space], space: Space?) -> some View {
         List {
-            Label(model.macLine, systemImage: "laptopcomputer")
+            Label(model.macLine, hugeicon: "laptop")
                 .foregroundStyle(Palette.ink2)
             Section(head: "Space") {
                 ForEach(spaces) { option in
@@ -281,7 +281,7 @@ struct NewSessionSheet: View {
                             Text(option.name)
                             Spacer()
                             if option.id == space?.id {
-                                Image(systemName: "checkmark").foregroundStyle(Palette.accentInk).accessibilityHidden(true)
+                                Hugeicon("check").foregroundStyle(Palette.accentInk).accessibilityHidden(true)
                             }
                         }
                         .frame(minHeight: 44)

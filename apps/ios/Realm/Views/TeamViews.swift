@@ -95,7 +95,7 @@ struct TeamSection: View {
         } header: {
             // The button over the head rather than beside it, so the head's ground runs edge to edge.
             SectionHead(title: "Team") {
-                Image(systemName: "person.2").foregroundStyle(Palette.ink2)
+                Hugeicon("team").foregroundStyle(Palette.ink2)
             }
             .overlay(alignment: .trailing) {
                 NewTeammateButton(spaceId: spaceId)
@@ -178,7 +178,7 @@ struct NewTeammateButton: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Button("New teammate", systemImage: "plus") { model.newTeammateSpace = spaceId }
+        Button("New teammate", hugeicon: "add") { model.newTeammateSpace = spaceId }
             .labelStyle(.iconOnly)
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Palette.ink2)
@@ -209,8 +209,7 @@ struct ArchivedTeam: View {
                     .monospacedDigit()
                     .foregroundStyle(Palette.ink3)
                 Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
+                Hugeicon("chevronRight", .footnote)
                     .foregroundStyle(Palette.ink3)
                     .rotationEffect(.degrees(open ? 90 : 0))
             }
@@ -227,11 +226,11 @@ struct ArchivedTeam: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .contextMenu {
-                        Button("Unarchive", systemImage: "arrow.uturn.backward") { Task { await model.archive(teammate, false) } }
+                        Button("Unarchive", hugeicon: "undo") { Task { await model.archive(teammate, false) } }
                             .disabled(!model.isConnected)
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button("Unarchive", systemImage: "arrow.uturn.backward") { Task { await model.archive(teammate, false) } }
+                        Button("Unarchive", hugeicon: "undo") { Task { await model.archive(teammate, false) } }
                             .tint(Palette.accentFill)
                             .disabled(!model.isConnected)
                     }
@@ -259,15 +258,15 @@ struct TeammateLink: View {
         .listRowSeparator(.hidden)
         .contextMenu { TeammateMenu(teammate: teammate, archiving: $archiving) }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button("Archive", systemImage: "archivebox") { archiving = true }
+            Button("Archive", hugeicon: "archive") { archiving = true }
                 .tint(Palette.accentFill)
                 .disabled(!model.isConnected)
-            Button("Edit", systemImage: "pencil") { model.teammateEditing = teammate.id }
+            Button("Edit", hugeicon: "edit") { model.teammateEditing = teammate.id }
                 .tint(Palette.ink2)
                 .disabled(!model.isConnected)
         }
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            Button(teammate.lead ? "Not the Lead" : "Make Lead", systemImage: teammate.lead ? "star.slash" : "star") {
+            Button(teammate.lead ? "Not the Lead" : "Make Lead", hugeicon: teammate.lead ? "star" : "star") {
                 Task { await model.toggleLead(teammate) }
             }
             .tint(Palette.accentFill)
@@ -294,18 +293,18 @@ private struct TeammateMenu: View {
             Section { actions }
         }
         Section {
-            Button("Archive", systemImage: "archivebox", role: .destructive) { archiving = true }
+            Button("Archive", hugeicon: "archive", role: .destructive) { archiving = true }
                 .disabled(!model.isConnected)
         }
     }
 
     @ViewBuilder private var actions: some View {
-        Button("Open chat", systemImage: "bubble.left.and.text.bubble.right") {
+        Button("Open chat", hugeicon: "chat") {
             Task { await model.openTeammate(teammate) }
         }
-        Button("Edit…", systemImage: "pencil") { model.teammateEditing = teammate.id }
+        Button("Edit…", hugeicon: "edit") { model.teammateEditing = teammate.id }
             .disabled(!model.isConnected)
-        Button(teammate.lead ? "Not the Lead" : "Make Lead", systemImage: teammate.lead ? "star.slash" : "star") {
+        Button(teammate.lead ? "Not the Lead" : "Make Lead", hugeicon: teammate.lead ? "star" : "star") {
             Task { await model.toggleLead(teammate) }
         }
         .disabled(!model.isConnected)
@@ -545,7 +544,7 @@ private struct CallStanding: View {
             case .needsYou:
                 Circle().fill(standing.tone.agentColor).frame(width: 7, height: 7)
             case .done:
-                Image(systemName: "checkmark").font(.caption.weight(.bold))
+                Hugeicon("check", .caption)
             }
             Text(standing.word)
         }

@@ -66,12 +66,12 @@ struct HomeChips: View {
             } label: {
                 Text(chip.words(count: counts[chip]))
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(chosen ? Fill.onPrimary : Palette.ink2)
+                    .foregroundStyle(chosen ? Palette.canvas : Palette.ink2)
                     .multilineTextAlignment(.leading)
                     .padding(.horizontal, Spacing.sixteen)
                     .padding(.vertical, Spacing.eight)
                     .frame(minHeight: 34)
-                    .background(chosen ? Fill.primary : Fill.pill, in: shape)
+                    .background(chosen ? Palette.ink : Fill.pill, in: shape)
                     .contentShape(shape)
             }
             .buttonStyle(.plain)
@@ -85,7 +85,7 @@ struct NewSessionButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label("New session", systemImage: "plus")
+            Label("New session", hugeicon: "add")
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, Spacing.eight)
                 .frame(minHeight: 44)
