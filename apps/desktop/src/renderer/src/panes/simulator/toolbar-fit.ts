@@ -14,10 +14,10 @@
 
 export type StatusFit = "full" | "word" | "dot";
 
-/** The pill's own 2px each side, the 1px rule between the state and the buttons with its 4px either
+/** The pill's own 2px on one side and 4px on the other (the state's end), the 1px rule between the state and the buttons with its 4px either
  *  side, the overflow's 28px button, and the 2px gaps on both sides of the rule and before the
  *  overflow. */
-export const TOOLBAR_CHROME = 45;
+export const TOOLBAR_CHROME = 47;
 /** One of the toolbar's buttons: 28px and the 2px gap before it. */
 export const TOOLBAR_BUTTON = 30;
 /** The state at each rung, by the word it shows: the dot alone, the dot and its word, and the word
