@@ -4683,6 +4683,18 @@ describe("custom themes", () => {
     expect(valueIn("--on-media", "light")).toBe("#ffffff");
   });
 
+  it("that white reads at AA on the accent fill in both modes, at rest, hover and press", () => {
+    // THE mockup-blue mutant: light's fill back to the bare #3a83f7, where white is 3.6 : 1.
+    for (const mode of ["dark", "light"] as const) {
+      const label = colourIn("--on-media", mode);
+      const base = colourIn("--accent-fill", mode);
+      for (const name of ["", "--accent-hover-delta", "--accent-press-delta"]) {
+        const delta = name ? Number(valueIn(name, mode)) : 0;
+        expect(contrast(label, { ...base, l: base.l + delta }), `${mode} ${name || "rest"}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   it("a word on Realm's destructive fill reads at AA in both modes, at rest, hover and press", () => {
     for (const mode of ["dark", "light"] as const) {
       expect(valueIn("--on-danger", mode)).toBe("var(--on-media)");

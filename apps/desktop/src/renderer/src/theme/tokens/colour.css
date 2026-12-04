@@ -61,11 +61,9 @@
   --accent: #3a83f7;
   --accent-ink: #2c67c5;
   --accent-tint: #e8f3fe;
-  --accent-fill: #3a83f7;
-  /* The mockup's .btn.primary writes #fff on the blue in light mode as well. */
-  --on-accent: var(--on-media);
-  --accent-hover-delta: 0.04;
-  --accent-press-delta: 0.09;
+  /* White on the accent, as the mockup's .btn.primary draws it; white on #3a83f7 is 3.6:1, so the
+     fill is the accent deepened until white clears 5:1 (`accentFill`). Hover and press deepen further. */
+  --accent-fill: #216adc;
   --accent-hover-step: -0.06;
   --danger-fill: #d82322;
   --green: #00a240;

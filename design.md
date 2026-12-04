@@ -511,7 +511,8 @@ Rules:
   hue and chroma solved for its label (`packages/ui/src/accent-fill.ts`, target 5:1 for the bevel's
   headroom). White is the label while the fill stays within 0.16 L of the accent — Realm's own fill
   is 0.136 deeper, white at 5.0:1 — and past that the label goes to the theme's dark pole and the fill
-  brightens (Dracula, Nord). Codex keeps its own pairing, black on its exact #3a83f7 (5.8:1). Hover
+  brightens (Dracula, Nord). Codex is no exception: Codex itself writes black on #3a83f7, but the
+  approved buttons are white in both faces, so its fill deepens to #216adc for white at 5.0:1. Hover
   and press step the fill AWAY from its label, deeper under white and brighter under a dark label, so
   no state reads worse than rest. `--accent` stays the bright one, for rings, links on dark,
   progress, dots and highlights — the marks that carry no word.
