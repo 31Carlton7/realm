@@ -625,3 +625,7 @@ span.documents-name:hover { background: none; }
 :root[data-mode="light"] :is(.pdf-body, .pdf-view) { background: var(--fill-1); }
 :root[data-mode="light"] .pdf-view { background: transparent; }
 .pdf-glassbar .pdf-tools-page { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
+
+/* The formatting bar's Link field: the code-review popover's surface, one input wide. */
+.documents-link-pop { width: 280px; gap: 8px; padding: 8px; }
+.documents-link-pop input { width: 100%; }

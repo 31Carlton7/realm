@@ -59,8 +59,7 @@ struct SessionView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Text("Earlier messages")
-                            Image(systemName: "chevron.up")
-                                .font(.caption.weight(.semibold))
+                            Hugeicon("chevronUp", .caption)
                         }
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(Palette.ink2)
@@ -69,7 +68,7 @@ struct SessionView: View {
                     }
                     .buttonStyle(.plain)
                 } else if transcript.hasMore {
-                    Label("Earlier messages are on your Mac", systemImage: "laptopcomputer")
+                    Label("Earlier messages are on your Mac", hugeicon: "laptop")
                         .font(.footnote)
                         .foregroundStyle(Palette.ink2)
                         .frame(maxWidth: .infinity)
@@ -421,7 +420,7 @@ private struct SessionPill: View {
                         if trying || away == .connecting {
                             ProgressView().controlSize(.small)
                         } else {
-                            Image(systemName: away.glyph)
+                            Hugeicon(away.glyph)
                                 .foregroundStyle(away.tone.agentColor)
                         }
                         // The dot keeps to the words before it, so a second line starts on Retry.
@@ -447,8 +446,7 @@ private struct SessionPill: View {
             }
             if showsLatest {
                 Button(action: toLatest) {
-                    Image(systemName: "arrow.down")
-                        .font(.body.weight(.semibold))
+                    Hugeicon("arrowDown", .body)
                         .foregroundStyle(Palette.ink)
                         .frame(width: 40, height: 40)
                 }
@@ -562,15 +560,14 @@ struct FoldedRequest: View {
         let session = model.store.transcript(sessionId).session
         Button(action: unfold) {
             HStack(spacing: 8) {
-                Image(systemName: "hand.raised.fill")
+                Hugeicon("alertCircle")
                     .foregroundStyle(Tone.waiting.agentColor)
                 Text("\(Asker.name(pending.request, agent: session?.agent ?? "")) is waiting on you")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 Spacer(minLength: 4)
-                Image(systemName: "chevron.up")
-                    .font(.footnote.weight(.semibold))
+                Hugeicon("chevronUp", .footnote)
                     .foregroundStyle(Palette.ink3)
             }
             .padding(.horizontal, 16)
@@ -617,7 +614,7 @@ struct FootChips: View {
                 reviewing = true
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "plusminus")
+                    Hugeicon("diff")
                     Text("Review changes")
                     if let changes = model.turnChanges[checkpointId], changes.countsLines {
                         LineCounts(additions: changes.additions, deletions: changes.deletions)
@@ -635,7 +632,7 @@ struct FootChips: View {
             Button {
                 useHint(hint)
             } label: {
-                Label(hint, systemImage: "arrow.turn.down.right")
+                Label(hint, hugeicon: "arrowRight")
                     .font(.subheadline)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? nil : 260, alignment: .leading)
@@ -656,7 +653,7 @@ private struct EmptyTranscript: View {
         let status = model.linkStatus
         Group {
             if isLoaded {
-                EmptyState("Nothing here yet", systemImage: "text.bubble", description: "Send the first message.")
+                EmptyState("Nothing here yet", icon: "chat", description: "Send the first message.")
             } else if status.kind == .connecting || status.kind == .connected {
                 VStack(spacing: 12) {
                     ProgressView()
@@ -667,7 +664,7 @@ private struct EmptyTranscript: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 40)
             } else {
-                EmptyState(status.words, systemImage: status.symbol, description: "It shows here once your Mac is connected.")
+                EmptyState(status.words, icon: status.symbol, description: "It shows here once your Mac is connected.")
             }
         }
     }

@@ -81,8 +81,7 @@ struct UserBubble: View {
         HStack(alignment: .center, spacing: 8) {
             Spacer(minLength: 56)
             if saved {
-                Image(systemName: "bookmark.fill")
-                    .font(.footnote)
+                Hugeicon("savedFilled", .footnote)
                     .foregroundStyle(Palette.ink3)
                     .accessibilityLabel("Saved")
             }
@@ -94,12 +93,12 @@ struct UserBubble: View {
                 .background(Fill.bubble, in: RoundedRectangle(cornerRadius: Radius.bubble, style: .continuous))
                 .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: Radius.bubble, style: .continuous))
                 .contextMenu {
-                    Button("Copy", systemImage: "doc.on.doc") {
+                    Button("Copy", hugeicon: "copy") {
                         UIPasteboard.general.string = text
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     }
                     if let turn {
-                        Button(saved ? "Unsave turn" : "Save turn", systemImage: saved ? "bookmark.slash" : "bookmark") {
+                        Button(saved ? "Unsave turn" : "Save turn", hugeicon: saved ? "savedFilled" : "saved") {
                             model.toggleSaved(turn.seq, in: turn.sessionId)
                         }
                         .disabled(!model.isConnected)
@@ -137,8 +136,7 @@ struct OutgoingMessageView: View {
             if case .message(let text) = item.payload {
                 HStack(alignment: .center, spacing: 8) {
                     if item.isFailed {
-                        Image(systemName: "exclamationmark.circle.fill")
-                            .font(.title3)
+                        Hugeicon("alertCircle", .title3)
                             .foregroundStyle(Tone.failed.agentColor)
                             .accessibilityHidden(true)
                     }
@@ -171,12 +169,12 @@ struct OutgoingStatusView: View {
                   symbol: status.kind == .connected ? nil : status.symbol, tone: .quiet)
         case .delivered where item.delivery == .queue:
             // The Mac holds it for the turn's end; a turn that is stopped leaves it there, for the next.
-            label("Queued on your Mac", symbol: "list.number", tone: .quiet)
+            label("Queued on your Mac", symbol: "list", tone: .quiet)
         case .delivered:
-            label(item.isMessage ? "Sent" : "Sent to your Mac", symbol: "checkmark", tone: .quiet)
+            label(item.isMessage ? "Sent" : "Sent to your Mac", symbol: "check", tone: .quiet)
         case .failed(let reason):
             VStack(alignment: alignment, spacing: 8) {
-                label(reason, symbol: "exclamationmark.triangle.fill", tone: .failed)
+                label(reason, symbol: "alert", tone: .failed)
                 HStack(spacing: Spacing.eight) {
                     Button("Delete", role: .destructive) { model.discard(item) }
                     Button("Try again") { model.retry(item) }
@@ -192,7 +190,7 @@ struct OutgoingStatusView: View {
     private func label(_ text: String, symbol: String?, tone: Tone) -> some View {
         HStack(spacing: Spacing.four) {
             if let symbol {
-                Image(systemName: symbol)
+                Hugeicon(symbol)
             } else {
                 ProgressView()
                     .controlSize(.mini)
@@ -344,8 +342,7 @@ struct FoldedWork: View {
                 withAnimation(Motion.animation(reduceMotion)) { open.toggle() }
             } label: {
                 LedgerRow(open: open, fillsWhenOpen: false) {
-                    Image(systemName: "square.3.layers.3d")
-                        .font(.callout)
+                    Hugeicon("toolLayers", .callout)
                         .foregroundStyle(Palette.ink3)
                 } label: {
                     Text(Self.summary(rows))
@@ -471,18 +468,18 @@ enum ToolWords {
         var glyph: String {
             switch self {
             case .run: "terminal"
-            case .read: "doc.text"
-            case .edit, .write: "pencil"
-            case .search: "magnifyingglass"
+            case .read: "documents"
+            case .edit, .write: "edit"
+            case .search: "search"
             case .list: "folder"
             case .fetch, .web: "globe"
-            case .delegate: "person.2"
-            case .plan: "checklist"
-            case .browser: "safari"
-            case .simulator: "iphone"
+            case .delegate: "team"
+            case .plan: "plan"
+            case .browser: "browser"
+            case .simulator: "simulator"
             case .computer: "macbook"
-            case .connector: "puzzlepiece.extension"
-            case .other: "wrench.and.screwdriver"
+            case .connector: "plug"
+            case .other: "tool"
             }
         }
 
@@ -653,8 +650,7 @@ struct LedgerRow<Glyph: View, Label: View, End: View>: View {
             HStack(spacing: 4) {
                 end
                 if let open {
-                    Image(systemName: open ? "chevron.down" : "chevron.right")
-                        .font(.caption.weight(.semibold))
+                    Hugeicon(open ? "chevronDown" : "chevronRight", .caption)
                 }
             }
             .font(.footnote.monospacedDigit())
@@ -671,8 +667,7 @@ struct LedgerRow<Glyph: View, Label: View, End: View>: View {
 private struct FailedPill: View {
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: "exclamationmark.circle")
-                .font(.system(size: 13))
+            Hugeicon("alertCircle", size: 13, relativeTo: .caption)
             Text("Failed")
                 .font(.caption.weight(.medium))
         }
@@ -831,17 +826,14 @@ private struct ToolStateGlyph: View {
 
     var body: some View {
         let (symbol, color): (String, Color) = switch state {
-        case .running where waiting: ("hand.raised", Palette.ink2)
+        case .running where waiting: ("alertCircle", Palette.ink2)
         case .running: ("progress.indicator", Tone.working.agentColor)
         case .done: (kind.glyph, Palette.ink3)
-        case .error: ("xmark.circle.fill", Tone.failed.agentColor)
+        case .error: ("errorCircle", Tone.failed.agentColor)
         }
-        Image(systemName: symbol)
-            .font(.callout)
-            .symbolRenderingMode(.hierarchical)
+        Hugeicon(symbol, .callout)
             .foregroundStyle(color)
             .restingPulse(when: state == .running && !waiting)
-            .contentTransition(.symbolEffect(.replace))
             .accessibilityHidden(true)
     }
 }
@@ -870,7 +862,7 @@ private struct OutputSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Close", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -892,8 +884,7 @@ private struct ThinkingLine: View {
                 withAnimation(Motion.animation(reduceMotion)) { open.toggle() }
             } label: {
                 LedgerRow(open: open) {
-                    Image(systemName: "brain")
-                        .font(.callout)
+                    Hugeicon("context", .callout)
                         .foregroundStyle(Palette.ink3)
                 } label: {
                     Text("Thinking")
@@ -929,7 +920,7 @@ struct PlanCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Label("Plan", systemImage: "checklist")
+                Label("Plan", hugeicon: "plan")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: 8)
@@ -962,8 +953,7 @@ struct PlanSteps: View {
         VStack(alignment: .leading, spacing: Spacing.eight) {
             ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.eight) {
-                    Image(systemName: Self.symbol(step.status))
-                        .symbolRenderingMode(.hierarchical)
+                    Hugeicon(Self.symbol(step.status))
                         .foregroundStyle(Self.tone(step.status).agentColor)
                         .glyphColumn(22, relativeTo: .body)
                     Text(step.text)
@@ -985,8 +975,8 @@ struct PlanSteps: View {
 
     static func symbol(_ status: String) -> String {
         switch status {
-        case "completed": "checkmark.circle.fill"
-        case "in_progress": "circle.dotted.circle"
+        case "completed": "checkCircle"
+        case "in_progress": "pending"
         default: "circle"
         }
     }
@@ -1039,8 +1029,7 @@ struct ChangesCard: View {
         } label: {
             VStack(alignment: .leading, spacing: Spacing.eight) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: "plusminus")
-                        .font(.footnote.weight(.semibold))
+                    Hugeicon("diff", .footnote)
                         .foregroundStyle(Palette.ink2)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(changes.map(ChangesWords.files) ?? summary)
@@ -1055,8 +1044,7 @@ struct ChangesCard: View {
                     if !ax, let changes, changes.countsLines {
                         LineCounts(additions: changes.additions, deletions: changes.deletions)
                     }
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                    Hugeicon("chevronRight", .caption)
                         .foregroundStyle(Palette.ink3)
                 }
                 if let changes {
@@ -1228,9 +1216,7 @@ private struct FileTile: View {
                         }
                         .transition(.opacity)
                 } else {
-                    Image(systemName: FileKind.symbol(file.path))
-                        .font(.title3)
-                        .symbolRenderingMode(.hierarchical)
+                    Hugeicon(FileKind.symbol(file.path), .title3)
                         .foregroundStyle(Palette.ink2)
                 }
             }
@@ -1263,12 +1249,12 @@ enum FileKind {
 
     static func symbol(_ path: String) -> String {
         switch (path as NSString).pathExtension.lowercased() {
-        case "png", "jpg", "jpeg", "gif", "heic", "webp", "svg", "tiff": "photo"
-        case "mov", "mp4", "m4v", "webm": "film"
-        case "pdf": "doc.richtext"
-        case "md", "txt", "rtf": "doc.text"
-        case "zip", "gz", "tar": "doc.zipper"
-        default: "doc"
+        case "png", "jpg", "jpeg", "gif", "heic", "webp", "svg", "tiff": "image"
+        case "mov", "mp4", "m4v", "webm": "video"
+        case "pdf": "filePdf"
+        case "md", "txt", "rtf": "documents"
+        case "zip", "gz", "tar": "fileZip"
+        default: "documents"
         }
     }
 }
@@ -1279,7 +1265,7 @@ private struct NoticeLine: View {
     let text: String
 
     var body: some View {
-        Label(text, systemImage: "info.circle")
+        Label(text, hugeicon: "info")
             .font(.footnote)
             .foregroundStyle(Palette.ink2)
             .multilineTextAlignment(.center)
@@ -1311,8 +1297,8 @@ private struct MoveLine: View {
             case .moved, .failed:
                 // The mark is part of the sentence, so a line that wraps stays centred as one.
                 let mark = move == .moved
-                    ? Text(Image(systemName: "arrow.right.circle")).foregroundStyle(Palette.ink2)
-                    : Text(Image(systemName: "exclamationmark.triangle.fill")).foregroundStyle(Tone.failed.agentColor)
+                    ? Hugeicon.inline("arrowRight", .footnote).foregroundStyle(Palette.ink2)
+                    : Hugeicon.inline("alert", .footnote).foregroundStyle(Tone.failed.agentColor)
                 Text("\(mark) \(text)")
                     .foregroundStyle(move == .failed ? Palette.ink : Palette.ink2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1348,7 +1334,7 @@ private struct ErrorCard: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.eight) {
-            Image(systemName: "exclamationmark.triangle.fill")
+            Hugeicon("alert")
                 .foregroundStyle(Tone.failed.agentColor)
             VStack(alignment: .leading, spacing: 4) {
                 Text(text)
@@ -1376,7 +1362,7 @@ struct OpenOnMacView: View {
     let kind: String
 
     var body: some View {
-        Label(Self.words, systemImage: "laptopcomputer")
+        Label(Self.words, hugeicon: "laptop")
             .font(.footnote)
             .foregroundStyle(Palette.ink2)
             .frame(maxWidth: .infinity)

@@ -30,7 +30,7 @@ struct ChangesSheet: View {
                         }
                         Section {
                             NavigationLink(value: CheckoutRoute(sessionId: sessionId)) {
-                                Label("Show all changes", systemImage: "plusminus")
+                                Label("Show all changes", hugeicon: "diff")
                             }
                             .listRowBackground(Fill.card)
                         } footer: {
@@ -46,7 +46,7 @@ struct ChangesSheet: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .task { await model.loadChanges(checkpointId, in: sessionId) }
                 } else {
-                    EmptyState("The changes are on your Mac", systemImage: "laptopcomputer", description: "This iPhone shows them while your Mac is connected.")
+                    EmptyState("The changes are on your Mac", icon: "laptop", description: "This iPhone shows them while your Mac is connected.")
                 }
             }
             .background(Ground.grouped)
@@ -63,7 +63,7 @@ struct ChangesSheet: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Close", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -95,9 +95,7 @@ struct ChangedFileRow: View {
         // it they left a name of three letters.
         let ax = dynamicTypeSize.isAccessibilitySize
         HStack(spacing: 12) {
-            Image(systemName: Self.symbol(file.status))
-                .font(.body)
-                .symbolRenderingMode(.hierarchical)
+            Hugeicon(Self.symbol(file.status), .body)
                 .foregroundStyle(Self.ink(file.status))
                 .frame(width: 24)
                 .accessibilityHidden(true)
@@ -135,11 +133,11 @@ struct ChangedFileRow: View {
 
     static func symbol(_ status: String) -> String {
         switch status {
-        case "added", "untracked": "plus.square.fill"
-        case "deleted": "minus.square.fill"
-        case "conflicted": "exclamationmark.square.fill"
-        case "renamed": "arrow.right.square.fill"
-        default: "dot.square.fill"
+        case "added", "untracked": "add"
+        case "deleted": "minus"
+        case "conflicted": "alert"
+        case "renamed": "arrowRight"
+        default: "edit"
         }
     }
 
@@ -253,14 +251,14 @@ struct DiffView: View {
     var body: some View {
         Group {
             if let page, page.binary {
-                EmptyState("A binary file", systemImage: "doc.badge.gearshape", description: "It can only be compared on your Mac.")
+                EmptyState("A binary file", icon: "fileCode", description: "It can only be compared on your Mac.")
             } else if let page, page.truncated, !showingStart {
                 // Past the desktop's ceiling the Mac sends only the start: said first, and shown on asking.
-                EmptyState("Too big to show", systemImage: "doc.text.magnifyingglass", description: DiffWords.tooBig(page)) {
+                EmptyState("Too big to show", icon: "search", description: DiffWords.tooBig(page)) {
                     Button("Show the start") { showingStart = true }
                 }
             } else if let problem, lines.isEmpty {
-                EmptyState("The diff did not load", systemImage: "exclamationmark.triangle", description: problem)
+                EmptyState("The diff did not load", icon: "alert", description: problem)
             } else if lines.isEmpty {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -275,7 +273,7 @@ struct DiffView: View {
                                 .padding(16)
                                 .onAppear { Task { await loadMore() } }
                         } else if page?.truncated == true {
-                            Label(page?.truncatedReason ?? "The rest of this diff is on your Mac.", systemImage: "scissors")
+                            Label(page?.truncatedReason ?? "The rest of this diff is on your Mac.", hugeicon: "info")
                                 .font(.footnote)
                                 .foregroundStyle(Palette.ink2)
                                 .padding(16)
@@ -479,7 +477,7 @@ struct InlineDiff: View {
                     DiffView(file: file, checkpointId: checkpointId, sessionId: sessionId)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
-                                Button("Close", systemImage: "xmark") { opening = false }
+                                Button("Close", hugeicon: "close") { opening = false }
                             }
                             .sharedBackgroundVisibility(.hidden)
                         }
@@ -564,7 +562,7 @@ struct FilePreviewSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Close", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -579,6 +577,6 @@ struct FilePreviewSheet: View {
     }
 
     private func unavailable(_ reason: String) -> some View {
-        EmptyState(name, systemImage: FileKind.symbol(path), description: reason)
+        EmptyState(name, icon: FileKind.symbol(path), description: reason)
     }
 }

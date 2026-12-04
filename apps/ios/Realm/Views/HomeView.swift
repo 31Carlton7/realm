@@ -23,6 +23,7 @@ struct HomeView: View {
     @State private var searchFilter = SessionSearchFilter.all
     @State private var searchSort = SessionSearchSort.relevance
     @AppStorage("home.order") private var order = HomeOrder.forYou
+    @State private var arrivals = Arrivals()
     /// The moment By day reckons its days from, moved on at midnight and on coming back to the app.
     @State private var now = Date()
 
@@ -80,14 +81,15 @@ struct HomeView: View {
                             model.workTabShown = true
                         } : nil)
                         ForEach(preview.sessions) { row in
-                            SessionLink(row: row, space: home.space(of: row), workCard: true)
+                            SessionLink(row: row, space: home.space(of: row), workCard: true,
+                                        born: preview.section == .newResults ? arrivals.births[row.id] : nil)
                         }
                     }
                     ForEach(HomeListing.otherProfiles(home, choice: choice)) { waiting in
                         ElsewhereRow(waiting: waiting)
                     }
                     if sections.isEmpty, unsent.isEmpty {
-                        EmptyState(choice.emptyWords(in: home), systemImage: "text.bubble",
+                        EmptyState(choice.emptyWords(in: home), icon: "chat",
                                    description: "Sessions from your Mac appear here.").homeRow()
                     }
                 } else {
@@ -125,7 +127,8 @@ struct HomeView: View {
         }
         .safeAreaBar(edge: .bottom, spacing: 0) {
             if !searching {
-                HomeDock(canCompose: model.agentList != nil) { newSessionShown = true }
+                let running = model.isConnected && home?.workPreviews(choice: choice).contains { $0.section == .working } == true
+                HomeDock(canCompose: model.agentList != nil, running: running) { newSessionShown = true }
             }
         }
         .overlay {
@@ -153,6 +156,9 @@ struct HomeView: View {
             workPage = SpacePages()
             workProblem = nil
             await loadWork(request)
+        }
+        .onChange(of: home.map { Arrivals.results(in: $0, choice: choice) }, initial: true) { _, results in
+            if let results { arrivals.note(results, in: choice) }
         }
         .onChange(of: home?.forYou) {
             if model.workTabShown, workPage.loaded {
@@ -219,7 +225,7 @@ struct HomeView: View {
             }
         }
         if rows.isEmpty, current && workPage.loaded || !model.isConnected {
-            EmptyState("No sessions here", systemImage: "text.bubble", description: "Choose another space or section.").homeRow()
+            EmptyState("No sessions here", icon: "chat", description: "Choose another space or section.").homeRow()
         } else if rows.isEmpty, workProblem == nil {
             ProgressView().frame(maxWidth: .infinity).homeRow()
         }
@@ -292,7 +298,7 @@ struct HomeView: View {
                 }
             } header: {
                 SectionHead(title: "Pinned") {
-                    Image(systemName: "pin.fill").foregroundStyle(Palette.ink2)
+                    Hugeicon("pin").foregroundStyle(Palette.ink2)
                 }
             }
         }
@@ -303,7 +309,7 @@ struct HomeView: View {
                 }
             } header: {
                 SectionHead(title: "Unsent") {
-                    Image(systemName: "arrow.up.circle.fill").foregroundStyle(Palette.ink2)
+                    Hugeicon("arrowUp").foregroundStyle(Palette.ink2)
                 }
             }
         }
@@ -328,6 +334,27 @@ struct HomeView: View {
     }
 }
 
+/// The rows that came into New results while Home was open, and when, so each lands on a spring with
+/// one soft tap. What was there when Home first had its list, or when another profile was chosen, was
+/// already there and does not arrive.
+struct Arrivals {
+    private(set) var births: [String: Date] = [:]
+    private var seen: Set<String>?
+    private var scope: ProfileChoice?
+
+    static func results(in home: Home, choice: ProfileChoice) -> [String] {
+        home.workPreviews(choice: choice).first { $0.section == .newResults }?.sessions.map(\.id) ?? []
+    }
+
+    mutating func note(_ results: [String], in choice: ProfileChoice, now: Date = Date()) {
+        if let seen, scope == choice {
+            for id in results where !seen.contains(id) { births[id] = now }
+        }
+        seen = Set(results)
+        scope = choice
+    }
+}
+
 private struct HomeListIdentity: Hashable {
     let choice: ProfileChoice
     let work: Bool
@@ -343,19 +370,30 @@ private struct WorkRequest: Equatable {
     let generation: Int
 }
 
-/// The line under Home's title: the link's glyph in its tone, then the Mac and its state in words —
+/// The line under Home's title: the link's live dot, then the Mac and its state in words —
 /// "MacBook Pro · Asleep since 10:42", and when what is listed is this iPhone's copy, how old it is.
 /// At the accessibility sizes it is the state alone, the part that changes what the list means.
-enum MacLine {
+struct MacLine: View {
+    let compact: Bool
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let status = model.shownLinkStatus
+        HStack(alignment: .top, spacing: Spacing.four) {
+            LinkDot(connected: status.isConnected)
+            Text(Self.words(model: model, compact: compact))
+        }
+    }
+
     @MainActor
-    static func text(model: AppModel, compact: Bool) -> Text {
+    static func words(model: AppModel, compact: Bool) -> String {
         let status = model.shownLinkStatus
         var words = compact ? status.words : model.macLine
         if !status.isConnected, let savedAt = model.store.homeSavedAt {
             let updated = "Updated \(LinkStatus.moment(savedAt, now: Date(), calendar: .current, locale: .current))"
             words = compact ? updated : "\(status.words) · \(updated)"
         }
-        return Text("\(Text(Image(systemName: status.kind.glyph)).foregroundStyle(status.kind.tone.agentColor)) \(words)")
+        return words
     }
 }
 
@@ -409,10 +447,10 @@ enum RowState: Equatable {
 
     var symbol: String {
         switch self {
-        case .waiting, .subagentsWaiting: "hand.raised.fill"
+        case .waiting, .subagentsWaiting: "alertCircle"
         case .working: "progress.indicator"
-        case .failed: "exclamationmark.circle.fill"
-        case .done: "checkmark.circle.fill"
+        case .failed: "alertCircle"
+        case .done: "checkCircle"
         }
     }
 
@@ -443,8 +481,7 @@ struct SectionHead<Glyph: View>: View {
                 .lineLimit(2)
                 .accessibilityAddTraits(.isHeader)
             if opens {
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
+                Hugeicon("chevronRight", .footnote)
                     .foregroundStyle(Palette.ink3)
                     .accessibilityHidden(true)
             }
@@ -474,7 +511,7 @@ struct ListSectionHead: View {
                 NavigationLink(value: Route.space(space.id)) {
                     // The whole head is pressed, not only its words: it is a row's width to a finger,
                     // as it is to VoiceOver.
-                    SectionHead(title: space.name, opens: true) { SpaceGlyph(space: space) }
+                    SectionHead(title: space.name, opens: true) { SpaceGlyph(space: space, tiled: true) }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -482,16 +519,16 @@ struct ListSectionHead: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityHint("Shows all of its sessions")
             } else {
-                SectionHead(title: space.name) { SpaceGlyph(space: space) }
+                SectionHead(title: space.name) { SpaceGlyph(space: space, tiled: true) }
             }
         case .day(let day):
             // A glyph like every other head's, so the heads' words start together.
             SectionHead(title: day.title) {
-                Image(systemName: "calendar").foregroundStyle(Palette.ink2)
+                Hugeicon("calendar").foregroundStyle(Palette.ink2)
             }
         case .recent:
             SectionHead(title: "Recent") {
-                Image(systemName: "clock").foregroundStyle(Palette.ink2)
+                Hugeicon("clock").foregroundStyle(Palette.ink2)
             }
         }
     }
@@ -550,7 +587,7 @@ struct ElsewhereRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HeadLine(symbol: "hand.raised.fill", tone: Tone.waiting.agentColor, words: waiting.words) {
+        HeadLine(symbol: "alertCircle", tone: Tone.waiting.agentColor, words: waiting.words) {
             model.choose(.profile(waiting.profile.id))
         }
         .accessibilityHint("Shows \(waiting.profile.name)")
@@ -586,7 +623,7 @@ struct ProfileMenu: View {
                 Label {
                     MenuRowWords("All profiles", line: home.needsYou.isEmpty ? nil : ProfileWaiting.needYou(home.needsYou.count))
                 } icon: {
-                    Image(systemName: "square.stack")
+                    Hugeicon.image("layout")
                 }
             }
         }
@@ -602,9 +639,9 @@ enum ProfileMark: Equatable {
     case symbol(String)
     case emoji(String)
 
-    static let person = "person.crop.circle"
+    static let person = "user"
     /// The profile picker's glyphs (`PROFILE_ICONS` on the Mac) that no space has.
-    static let symbols = ["user": person, "code": "chevron.left.forwardslash.chevron.right"]
+    static let symbols = ["user": person, "code": "code"]
 
     init(_ profile: Profile) {
         if profile.iconKind == .emoji, let emoji = profile.emoji, !emoji.isEmpty {
@@ -624,13 +661,13 @@ enum ProfileMark: Equatable {
         let color = SpaceTint.color(profile.color).map(UIColor.init)
         switch ProfileMark(profile) {
         case .glyph(let name): return tinted(UIImage(named: "Spaces/\(name)"), color)
-        case .symbol(let name): return tinted(UIImage(systemName: name), color)
+        case .symbol(let name): return tinted(UIImage(named: "Icons/\(name)"), color)
         case .emoji(let emoji): return Image(uiImage: drawn(emoji)).renderingMode(.original)
         }
     }
 
     static func tinted(_ image: UIImage?, _ color: UIColor?) -> Image {
-        guard let image else { return Image(systemName: person) }
+        guard let image else { return Image("Icons/\(person)") }
         guard let color else { return Image(uiImage: image) }
         return Image(uiImage: image.withTintColor(color, renderingMode: .alwaysOriginal))
     }
@@ -655,7 +692,7 @@ struct ViewOptionsMenu: View {
             Section(head: "List") {
                 ForEach(ListStyle.allCases) { option in
                     Toggle(isOn: $style.isChosen(option)) {
-                        Label(option.title, systemImage: option.symbol)
+                        Label(option.title, hugeicon: option.symbol)
                     }
                 }
             }
@@ -663,7 +700,7 @@ struct ViewOptionsMenu: View {
                 Section(head: "Order spaces") {
                     ForEach(SpaceOrder.allCases) { order in
                         Toggle(isOn: $spaceOrder.isChosen(order)) {
-                            Label(order.title, systemImage: order.symbol)
+                            Label(order.title, hugeicon: order.symbol)
                         }
                     }
                 }
@@ -671,12 +708,11 @@ struct ViewOptionsMenu: View {
             // Every item wears a glyph, so the menu's words start at one edge.
             Section {
                 Toggle(isOn: $needsYouFirst) {
-                    Label("Needs you first", systemImage: "hand.raised")
+                    Label("Needs you first", hugeicon: "alertCircle")
                 }
             }
         } label: {
-            Image(systemName: "line.3.horizontal.decrease")
-                .font(.subheadline.weight(.semibold))
+            Hugeicon("filter", .subheadline)
                 .foregroundStyle(Palette.ink2)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -709,7 +745,7 @@ struct SearchBar: View {
     var body: some View {
         HStack(spacing: Spacing.eight) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
+                Hugeicon("search")
                     .foregroundStyle(Palette.ink2)
                     .accessibilityHidden(true)
                 TextField(prompt, text: $query, prompt: Text(prompt).foregroundStyle(Palette.ink3))
@@ -719,7 +755,7 @@ struct SearchBar: View {
                     .textInputAutocapitalization(.never)
                     .accessibilityAddTraits(.isSearchField)
                 if !query.isEmpty {
-                    Button("Clear text", systemImage: "xmark.circle.fill") { query = "" }
+                    Button("Clear text", hugeicon: "errorCircle") { query = "" }
                         .labelStyle(.iconOnly)
                         .foregroundStyle(Palette.ink2)
                 }
@@ -729,7 +765,7 @@ struct SearchBar: View {
             .background(Fill.floating, in: Capsule())
             .floatingLift()
             if focused || !query.isEmpty {
-                Button("Close", systemImage: "xmark") {
+                Button("Close", hugeicon: "close") {
                     focused = false
                     close()
                 }
@@ -757,6 +793,8 @@ struct SessionLink: View {
     /// The row's space, where no section names it.
     let space: Space?
     var workCard = false
+    /// When the row came into its section while Home was open; it lands rather than simply being there.
+    var born: Date? = nil
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -766,7 +804,8 @@ struct SessionLink: View {
         } label: {
             Group {
                 if workCard {
-                    WorkRow(row: row, space: space)
+                    WorkRow(row: row, space: space, born: born)
+                        .freshEntrance(born: born, haptic: true)
                 } else {
                     SessionRowView(row: row, space: space)
                 }
@@ -817,8 +856,7 @@ struct SessionRowView: View {
                         .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? nil : .infinity, alignment: .leading)
                     HStack(spacing: 4) {
                         if row.pinned == true {
-                            Image(systemName: "pin.fill")
-                                .font(.caption)
+                            Hugeicon("pin", .caption)
                                 .foregroundStyle(Palette.ink3)
                         }
                         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -915,7 +953,7 @@ private struct RowAbout: View {
         HStack(spacing: 6) {
             if let space {
                 HStack(spacing: 4) {
-                    SpaceGlyph(space: space, size: 13, relativeTo: .footnote)
+                    SpaceGlyph(space: space, size: 14, relativeTo: .footnote, tiled: true)
                     Text(space.name)
                         .lineLimit(1)
                 }
@@ -948,8 +986,7 @@ private struct ScheduledRunMark: View {
         HStack(spacing: 6) {
             if dotted { Text("·") }
             HStack(spacing: Spacing.four) {
-                Image(systemName: "clock")
-                    .font(.caption)
+                Hugeicon("clock", .caption)
                 Text("Scheduled run")
             }
         }
@@ -972,8 +1009,7 @@ private struct SubagentCount: View {
         HStack(spacing: 6) {
             if dotted { Text("·") }
             HStack(spacing: Spacing.four) {
-                Image(systemName: "person.2")
-                    .font(.caption)
+                Hugeicon("team", .caption)
                 Text(words)
             }
         }
@@ -991,8 +1027,7 @@ struct StateWord: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: state.symbol)
-                .symbolRenderingMode(.hierarchical)
+            Hugeicon(state.symbol)
                 .restingPulse(when: state == .working)
             Text(state.word)
         }
@@ -1048,7 +1083,7 @@ private struct UnsentRow: View {
         let refused = session.items.first { $0.isFailed }
         NavigationLink(value: Route.session(session.id)) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: refused == nil ? "clock.arrow.circlepath" : "exclamationmark.circle.fill")
+                Hugeicon(refused == nil ? "timer" : "alertCircle")
                     .foregroundStyle(refused == nil ? Palette.ink2 : Tone.failed.agentColor)
                     .frame(width: 9)
                 VStack(alignment: .leading, spacing: 4) {
@@ -1111,24 +1146,24 @@ private struct FirstLoad: View {
         case .connected, .connecting:
             EmptyView()
         case .asleep:
-            EmptyState(mac, systemImage: "laptopcomputer", description: "\(status.words). While your Mac sleeps, this iPhone cannot reach it.") {
+            EmptyState(mac, icon: "laptop", description: "\(status.words). While your Mac sleeps, this iPhone cannot reach it.") {
                 RetryButton()
             }
         case .relayUnreachable:
-            EmptyState("Can't reach the relay", systemImage: "wifi.exclamationmark", description: "Check this iPhone's connection. Realm keeps trying.") {
+            EmptyState("Can't reach the relay", icon: "alert", description: "Check this iPhone's connection. Realm keeps trying.") {
                 RetryButton()
             }
         case .notAnswering:
-            EmptyState("\(mac) is not answering", systemImage: "laptopcomputer.trianglebadge.exclamationmark", description: "Check that Realm is open on your Mac. This iPhone keeps trying.") {
+            EmptyState("\(mac) is not answering", icon: "laptop", description: "Check that Realm is open on your Mac. This iPhone keeps trying.") {
                 RetryButton()
             }
         case .refused(let reason):
-            EmptyState(reason, systemImage: "xmark.octagon", description: "To see its sessions again, make a pairing code in Settings ▸ Devices on your Mac and scan it here.") {
+            EmptyState(reason, icon: "errorCircle", description: "To see its sessions again, make a pairing code in Settings ▸ Devices on your Mac and scan it here.") {
                 Button("Pair again") { model.pairingRequested = true }
                     .buttonStyle(InkButtonStyle())
             }
         case .notConnected:
-            EmptyState("Not connected", systemImage: "pause.circle", description: "This iPhone connects to \(mac) while Realm is open.") {
+            EmptyState("Not connected", icon: "pause", description: "This iPhone connects to \(mac) while Realm is open.") {
                 RetryButton()
             }
         }
@@ -1164,7 +1199,7 @@ struct NoResults: View {
     let why: String
 
     var body: some View {
-        EmptyState("No results for “\(query)”", systemImage: "magnifyingglass", description: why)
+        EmptyState("No results for “\(query)”", icon: "search", description: why)
     }
 
     /// The Mac's search found nothing.

@@ -496,6 +496,7 @@ export const KEY_COMMANDS: readonly KeyCommand[] = [
   { id: "session.selectInRealm", label: "Select in Realm", group: "Sessions" },
   { id: "session.dispatchDraft", label: "Dispatch the draft", group: "Sessions" },
   { id: "session.interrupt", label: "Interrupt the running session", group: "Sessions" },
+  { id: "approvals.allowFront", label: "Allow the front approval", group: "Sessions" },
   /* Shows the terminal and, in its default place as a tab of the side pane, goes to it rather than
      putting it away — `diff.open`'s shape, so the label says Show. The id keeps `toggle` because
      people's own keybindings are stored against it, and the bottom dock does still toggle. */
@@ -616,6 +617,9 @@ export const DEFAULT_KEYBINDINGS: readonly Keybinding[] = [
   { key: "mod+j", command: "terminal.toggle", when: "!overlayOpen && sessionFocus" },
   { key: "mod+shift+enter", command: "session.dispatchDraft", when: "!overlayOpen && sessionFocus" },
   { key: "escape", command: "session.interrupt", when: "!overlayOpen && sessionRunning" },
+  /* The approval popups' front card, answered from wherever the hand is — the prompter included, where
+     ⌥⌘↩ types nothing. A question or a plan in front is opened instead, since neither has an Allow. */
+  { key: "mod+alt+enter", command: "approvals.allowFront", when: "!overlayOpen" },
   /* ⌃- / ⌃⇧-, the Go back / Go forward of VS Code and Cursor on a Mac. NOT ⌘[ / ⌘], the browser
      convention Codex uses for this: those are `pane.navBack` / `pane.navForward` above, the focused
      pane's own trail, and taking them would rebind a shortcut people already use. Typing is allowed

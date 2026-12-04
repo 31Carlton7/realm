@@ -126,6 +126,13 @@ export function appCommands(store: StoreApi<AppState>): Readonly<Record<string, 
        because a user may bind the command with no clause at all — and "interrupt" on an idle agent
        would be a gesture that looks like it did something. */
     "session.interrupt": withSession((s, id) => { if (statusOf(s, id) === "running") s.run(() => s.interruptSession(id)); }),
+    "approvals.allowFront": () => {
+      const s = get();
+      const front = s.approvalFront;
+      if (!front) return;
+      if (front.kind === "permission") s.run(() => s.respondPermission(front.sessionId, front.requestId, "allow"));
+      else s.run(() => s.revealSession(front.sessionId, front.spaceId));
+    },
     "terminal.toggle": withSession((s, id) => s.run(() => s.showSessionTerminal(id))),
 
     "terminal.new": () => { const s = get(); s.run(() => s.newTerminal()); },

@@ -28,6 +28,15 @@
   --fill-1: rgb(var(--ink-rgb) / 0.05);
   --fill-2: rgb(var(--ink-rgb) / 0.08);
   --fill-3: rgb(var(--ink-rgb) / 0.12);
+  /* Each fill's alpha as a share of the ink, and the fill laid over the canvas as one solid colour.
+     A wallpaper's dither shows through an alpha, so a surface over a wall takes the solid (main.css,
+     "Over a wall"). A theme that writes the fills writes their shares (palette-colours.ts). */
+  --fill-1-mix: 5%;
+  --fill-2-mix: 8%;
+  --fill-3-mix: 12%;
+  --fill-1-solid: color-mix(in srgb, var(--ink) var(--fill-1-mix), var(--canvas));
+  --fill-2-solid: color-mix(in srgb, var(--ink) var(--fill-2-mix), var(--canvas));
+  --fill-3-solid: color-mix(in srgb, var(--ink) var(--fill-3-mix), var(--canvas));
   --line: rgb(var(--ink-rgb) / 0.08);
   --line-strong: rgb(var(--ink-rgb) / 0.16);
   --accent-hover-delta: -0.04;
@@ -79,6 +88,9 @@
   --fill-1: rgb(var(--ink-rgb) / 0.04);
   --fill-2: rgb(var(--ink-rgb) / 0.065);
   --fill-3: rgb(var(--ink-rgb) / 0.10);
+  --fill-1-mix: 4%;
+  --fill-2-mix: 6.5%;
+  --fill-3-mix: 10%;
   --line-strong: rgb(var(--ink-rgb) / 0.14);
   --scrim: rgb(0 0 0 / 0.32);
   --claude: #d97757;

@@ -122,6 +122,7 @@ describe("chordFromEvent", () => {
       chordFromEvent(press({ code: "KeyC", key: "C", metaKey: true, shiftKey: true })),
       chordFromEvent(press({ code: "KeyJ", key: "j", metaKey: true })),
       chordFromEvent(press({ code: "Enter", key: "Enter", metaKey: true, shiftKey: true })),
+      chordFromEvent(press({ code: "Enter", key: "Enter", metaKey: true, altKey: true })),
       chordFromEvent(press({ code: "Escape", key: "Escape" })),
       // Go back / Go forward. Shifted, a US layout reports `_`, which is why the key is read off `code`.
       chordFromEvent(press({ code: "Minus", key: "-", ctrlKey: true })),

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { basename, isAbsolute } from "node:path";
 import { z } from "zod";
-import { fenceUntrusted, type Simulator, type SimulatorAxElement, type SimulatorAxTree, type SimulatorDevice, type SimulatorState } from "@realm/contracts";
+import { fenceUntrusted, LaunchEnvSchema, type Simulator, type SimulatorAxElement, type SimulatorAxTree, type SimulatorDevice, type SimulatorState } from "@realm/contracts";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { ProviderCallContext, RealmToolProvider } from "../mcp/gateway";
 import { clip, err, ok, parseArgs } from "../mcp/tool-result";
@@ -328,12 +328,18 @@ const TOOLS: Tool[] = [
   },
   {
     name: "simulator_launch",
-    description: "Launch an installed app on a simulator by its bundle id (iOS) or package name (Android), bringing it to the front. Asks the user for permission.",
+    description: "Launch an installed app on a simulator by its bundle id (iOS) or package name (Android), bringing it to the front. On iOS it can set the app's environment variables and launch arguments for this launch. Asks the user for permission.",
     inputSchema: {
       type: "object",
       properties: {
         simulatorId: { type: "string", description: "from simulator_open or simulator_list" },
         bundleId: { type: "string", description: "from simulator_apps, e.g. com.example.MyApp" },
+        env: {
+          type: "object",
+          additionalProperties: { type: "string" },
+          description: "environment variables by the name the app reads, e.g. {\"DYLD_INSERT_LIBRARIES\": \"/path/to/lib.dylib\"}. iOS only",
+        },
+        args: { type: "array", items: { type: "string" }, description: "launch arguments, as the app's argv after its own path, e.g. [\"-AppleLanguages\", \"(fr)\"]. iOS only" },
       },
       required: ["simulatorId", "bundleId"],
       additionalProperties: false,
@@ -451,7 +457,7 @@ const ElementsArgs = SimulatorIdArgs.extend({ offset: z.number().int().min(0).de
 const OpenArgs = z.object({ udid: z.string().min(1).max(128) });
 const ScreenshotArgs = SimulatorIdArgs.extend({ save: z.boolean().optional() });
 const InstallArgs = SimulatorIdArgs.extend({ path: z.string().min(1) });
-const LaunchArgs = SimulatorIdArgs.extend({ bundleId: z.string().min(1).max(256) });
+const LaunchArgs = SimulatorIdArgs.extend({ bundleId: z.string().min(1).max(256), env: LaunchEnvSchema.optional(), args: z.array(z.string()).optional() });
 const OpenUrlArgs = SimulatorIdArgs.extend({ url: z.string().min(1).max(4096) });
 
 const INTENT_MISSING = 'intent says in a few words what this step is for, such as "open the Wi-Fi settings"';
@@ -712,12 +718,18 @@ const HANDLERS: Record<string, Handler> = {
   simulator_launch: async ({ d, ctx }, raw) => {
     const args = parseArgs(LaunchArgs, raw); if ("error" in args) return args.error;
     const row = requireRunning(d, ctx, args.value.simulatorId); if ("error" in row) return row.error;
-    const { bundleId } = args.value;
+    const { bundleId, env, args: launchArgs } = args.value;
     const name = clip(row.value.name, 60);
-    const gate = await d.broker.gate(ctx.sessionId, "simulator_launch", `Launch ${clip(bundleId, 80)} on ${name}${onPhone(d, row.value)}`, { simulatorId: row.value.id, bundleId },
+    // The card names what the app is given: DYLD_INSERT_LIBRARIES loads code into it.
+    const given = [
+      ...(env && Object.keys(env).length > 0 ? [`with ${clip(Object.keys(env).join(", "), 120)}`] : []),
+      ...(launchArgs && launchArgs.length > 0 ? [`passing ${clip(launchArgs.join(" "), 120)}`] : []),
+    ].join(", ");
+    const gate = await d.broker.gate(ctx.sessionId, "simulator_launch", `Launch ${clip(bundleId, 80)} on ${name}${given ? ` ${given}` : ""}${onPhone(d, row.value)}`,
+      { simulatorId: row.value.id, bundleId, env, args: launchArgs },
       "simulator_launch", { promptUnderBypass: isPhysical(d, row.value) });
     if (!gate.allowed) return err(gate.reason);
-    const r = await d.simulators.act(row.value.id, { kind: "launch", bundleId });
+    const r = await d.simulators.act(row.value.id, { kind: "launch", bundleId, env, args: launchArgs });
     return r.ok
       ? ok(`Launched ${bundleId} on ${name}. simulator_elements shows what it has on screen.`)
       : err(`${clip(bundleId, 80)} did not launch on ${name}: ${clip(r.detail || "no reason given", 600)}`);

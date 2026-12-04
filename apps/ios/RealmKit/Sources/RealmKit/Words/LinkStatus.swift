@@ -26,25 +26,25 @@ public struct LinkStatus: Sendable, Equatable {
         switch kind {
         case .connected:
             words = "Connected"
-            symbol = "checkmark.circle"
+            symbol = "checkCircle"
         case .connecting:
             words = "Connecting…"
-            symbol = "arrow.triangle.2.circlepath"
+            symbol = "reload"
         case .asleep(let since):
             words = since.map { "Asleep since \(Self.moment($0, now: now, calendar: calendar, locale: locale))" } ?? "Offline"
-            symbol = "moon.zzz"
+            symbol = "moon"
         case .notAnswering:
             words = "Not answering"
-            symbol = "exclamationmark.triangle"
+            symbol = "alert"
         case .relayUnreachable:
             words = "Can't reach the relay"
-            symbol = "wifi.exclamationmark"
+            symbol = "alert"
         case .refused:
             words = "Not allowed"
-            symbol = "xmark.octagon"
+            symbol = "errorCircle"
         case .notConnected:
             words = "Not connected"
-            symbol = "pause.circle"
+            symbol = "pause"
         }
     }
 
