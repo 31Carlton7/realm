@@ -127,3 +127,23 @@
   font-size: 13px;
   font-weight: 500;
 }
+
+/* A release line's pull request links, drawn as the docs draw theirs (docs.module.css, .link). */
+.link {
+  color: var(--color-accent-ink);
+  text-decoration: none;
+  border-radius: 4px;
+  background: linear-gradient(currentColor, currentColor) no-repeat left 100% / 0 1px;
+  transition: background-size var(--hover-out) ease-out;
+}
+
+@media (hover: hover) {
+  .link:hover {
+    background-size: 100% 1px;
+    transition: background-size 300ms var(--ease-spring);
+  }
+}
+
+.link:focus-visible {
+  background-size: 100% 1px;
+}
