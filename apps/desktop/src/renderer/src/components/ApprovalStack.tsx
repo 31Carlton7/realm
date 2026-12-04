@@ -76,7 +76,8 @@ function useMinute(active: boolean): number {
  * in their transcripts and under Needs you.
  *
  * Placed by `placeToastStack`, as the toasts are: moved along the foot off any browser view and
- * lifted above the prompters and the toasts.
+ * lifted above the prompters and the toasts. Where browser views cover the whole foot, the one under
+ * the corner gives it up while a request waits (`toastReserve`).
  */
 export function ApprovalStack() {
   const enabled = useApp((s) => s.approvalPopups);
@@ -91,6 +92,7 @@ export function ApprovalStack() {
   const respondPermission = useApp((s) => s.respondPermission);
   const revealSession = useApp((s) => s.revealSession);
   const setApprovalFront = useApp((s) => s.setApprovalFront);
+  const setReserve = useApp((s) => s.setToastReserve);
   const run = useApp((s) => s.run);
   const browserRects = useBrowserRects();
   const pageOverlay = useApp((s) => s.pageOverlay != null);
@@ -127,7 +129,7 @@ export function ApprovalStack() {
   const [spot, setSpot] = useState<ToastPlacement | null>(null);
   useLayoutEffect(() => {
     const el = layer.current;
-    if (!el || approvals.length === 0) return;
+    if (!el || approvals.length === 0) { setReserve(null, "approvals"); return; }
     let lifts: Element[] = [];
     const place = () => {
       const win = { width: window.innerWidth, height: window.innerHeight };
@@ -137,9 +139,16 @@ export function ApprovalStack() {
         const extra = l.matches(".composer-dock") ? PROMPTER_GAP - MARGIN : 0;
         return { ...r, y: r.y - extra, height: r.height + extra };
       });
-      const placed = placeToastStack({ win, width, minWidth: Math.min(MIN_WIDTH, width), height: el.offsetHeight, margin: MARGIN, avoid: browserRects, lift });
+      const height = el.offsetHeight;
+      const placed = placeToastStack({ win, width, minWidth: Math.min(MIN_WIDTH, width), height, margin: MARGIN, avoid: browserRects, lift });
       const next = placed ?? { left: win.width - MARGIN - width, bottom: MARGIN, width };
       setSpot((cur) => (cur && cur.left === next.left && cur.bottom === next.bottom && cur.width === next.width ? cur : next));
+      // No clear spot: the browser view under the corner gives it up while a request waits, as it
+      // does for the toasts, rather than painting over the cards.
+      setReserve(placed ? null : {
+        x: next.left - MARGIN, y: win.height - next.bottom - height - MARGIN,
+        width: next.width + 2 * MARGIN, height: height + next.bottom + MARGIN,
+      }, "approvals");
     };
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     const track = () => {
@@ -160,7 +169,8 @@ export function ApprovalStack() {
     });
     mo.observe(document.body, { childList: true, subtree: true });
     return () => { window.removeEventListener("resize", place); ro?.disconnect(); mo.disconnect(); };
-  }, [approvals.length, fanned, browserRects, pageOverlay]);
+  }, [approvals.length, fanned, browserRects, pageOverlay, setReserve]);
+  useEffect(() => () => setReserve(null, "approvals"), [setReserve]);
 
   if (!front) return null;
 

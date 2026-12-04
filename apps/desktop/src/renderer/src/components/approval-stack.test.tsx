@@ -132,6 +132,20 @@ describe("Approval popups", () => {
     await waitFor(() => expect(api.calls).toContain("respondPermission:build:r1:allow_always:prefix"));
   });
 
+  it("where browser views cover the whole foot, has the one under the corner give it up while a request waits", async () => {
+    // THE MUTANTS: the stack never asking for the corner, so the view paints over it; or the toasts
+    // letting go of the corner taking it from the stack too.
+    const { store } = await mount();
+    act(() => { store.setState({ browserRects: [{ itemId: "b", x: 76, y: 40, width: window.innerWidth - 76, height: window.innerHeight - 40 }] }); });
+    await within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Run a command/ });
+    const reserve = store.getState().toastReserve!;
+    expect(reserve).not.toBeNull();
+    expect(reserve.x + reserve.width).toBe(window.innerWidth);
+    expect(reserve.y + reserve.height).toBe(window.innerHeight);
+    act(() => { store.getState().setToastReserve({ x: 0, y: 0, width: 10, height: 10 }); store.getState().setToastReserve(null); });
+    expect(store.getState().toastReserve).toEqual(reserve);
+  });
+
   it("draws nothing with the setting off", async () => {
     // THE MUTANT: a setting that is read and then ignored.
     const { store } = await mount({ popups: false });
