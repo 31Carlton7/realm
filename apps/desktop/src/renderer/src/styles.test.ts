@@ -2074,6 +2074,42 @@ describe("Plan 9 W2 — BUI transcript primitives", () => {
     expect(bodiesFor(".tool-body .fd-head").join(" ")).toContain("border-bottom: none");
   });
 
+  /* 12-04: an open Skill call drew a lighter card behind Arguments and Result inside the call's own
+     card, flush against the row above it. THE mutants: a fill or a radius back on a well, panel or diff
+     inside the ledger's body, and the body's top margin back to the flush -2px. */
+  it("an open call in the transcript is one card: its payloads lie on it, a step under the row", () => {
+    const parts = (sel: string) => RULES.filter((r) => partsOf(r).includes(sel)).map((r) => r.body).join(" ");
+    const ledger = ":is(.subagent-view, .transcript-col) .tool-body";
+    expect(parts(ledger)).toContain("margin: var(--sp-1-5) 0 8px 20px");
+    expect(parts(`${ledger} .tool-well`)).toContain("background: none");
+    expect(parts(`${ledger} .tool-well`)).toContain("border-radius: 0");
+    for (const sel of [`${ledger} :is(.tool-panel, .fd-file)`, `:root[data-squircle] ${ledger} :is(.tool-panel, .fd-file)`]) {
+      expect(parts(sel), sel).toContain("background: none");
+      expect(parts(sel), sel).toContain("border-radius: 0");
+    }
+    expect(parts(`${ledger} > .tool-section + .tool-section`)).toContain("box-shadow: var(--tx-top-rule)");
+  });
+
+  /* 12-04: over a session's picture the transcript's --fill-2 is solid, so a hovered row was an opaque
+     slab ("brighter, but still transparent"). The root's --hover is the ink's alpha. */
+  it("a tool row brightens on the shared see-through hover, and eases in on the hover rung", () => {
+    const parts = (sel: string) => RULES.filter((r) => partsOf(r).includes(sel)).map((r) => r.body).join(" ");
+    const rows = ":is(.subagent-view, .transcript-col) :is(.tool-row, .tool-group-row)";
+    expect(parts(`${rows}:is(:hover, [aria-expanded=true])`)).toContain("background: var(--hover)");
+    expect(tokensCss).toMatch(/:root \{[^}]*--hover: var\(--fill-2\);/);
+    expect(parts(`${rows}:hover:not(:active, [data-press-tracking])`)).toContain("transition-duration: var(--dur-hover)");
+  });
+
+  /* 12-04: the quiet run line was absolutely placed in a flex column, so every turn's line went to the
+     column's top on an opaque box over the first prompt. THE mutants: absolute positioning or a ground
+     back on it. */
+  it("a settled turn's quiet line keeps its own row and lays nothing over the words", () => {
+    const body = RULES.filter((r) => partsOf(r).includes(".session-pane .transcript-col .msg-run[data-quiet]")).map((r) => r.body).join(" ");
+    expect(body).toContain("padding: var(--sp-1) 0");
+    expect(body).not.toMatch(/position:\s*absolute|background/);
+    expect(body).toContain("transition: opacity var(--dur-exit) var(--ease-fade)");
+  });
+
   it("an open card's rules reach its own row and body only — the cards inside it are a sub-agent's", () => {
     for (const sel of [".tool-card[data-open] > .tool-row", ".tool-card[data-open] > .tool-body-wrap",
       ".tool-card[data-open] > .tool-row > .tool-chevron", ".tool-group[data-open] > .tool-group-row > .tool-chevron"]) bodiesFor(sel);
