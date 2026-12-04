@@ -321,7 +321,7 @@ async function daemonCounts(): Promise<{ working: number; needsYou: number } | n
  * turned toasts off did not mean "except when the window is closed".
  */
 async function residentToast(payload: unknown) {
-  const p = payload as { notification?: { id?: unknown; title?: unknown; body?: unknown; spaceId?: unknown } | null; unread?: unknown } | undefined;
+  const p = payload as { notification?: { id?: unknown; title?: unknown; body?: unknown; spaceId?: unknown; sessionId?: unknown; refId?: unknown } | null; unread?: unknown; answerable?: unknown } | undefined;
   if (typeof p?.unread === "number") desktopNotifier.badge(p.unread);
   const n = p?.notification;
   if (!n || typeof n.id !== "string" || typeof n.title !== "string") return;
@@ -329,8 +329,9 @@ async function residentToast(payload: unknown) {
     const enabled = await bridgeClient?.call("settings.get", { key: NOTIFICATIONS_DESKTOP_KEY });
     if ((enabled as { value?: unknown } | null)?.value === false) return;
   } catch { return; }
+  const answer = p.answerable === true && typeof n.sessionId === "string" && typeof n.refId === "string" ? { sessionId: n.sessionId, requestId: n.refId } : null;
   desktopNotifier.show({ id: n.id, title: n.title, body: typeof n.body === "string" ? n.body : null,
-    spaceId: typeof n.spaceId === "string" ? n.spaceId : null }, "main");
+    spaceId: typeof n.spaceId === "string" ? n.spaceId : null, answer }, "main");
 }
 
 /** Refresh the tray from the daemon. Called on every `session.status` and on each reconnect, both of
@@ -2376,6 +2377,13 @@ const desktopNotifier = new DesktopNotifier({
     if (win) void sendOnceUp(windowIdle, win, () => win.webContents.send("realm:notification-activate", id));
   }),
   setBadge: (count) => { app.setBadgeCount(count); },
+  // Allow or Deny on a permission's notification: the respond call every card makes, so the answer
+  // clears the request everywhere.
+  respond: (id, requestId, decision) => {
+    void bridgeClient?.call("sessions.respondPermission", { id, requestId, decision }).catch((e: unknown) => {
+      console.error("[notify] answering from the notification failed:", e);
+    });
+  },
 });
 ipcMain.handle("daemon:quit-and-stop", () => quitAndStopAll());
 ipcMain.handle("daemon:endpoint", () => {

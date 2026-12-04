@@ -96,7 +96,11 @@ export class NotificationsService {
         ? this.d.store.reopen(unread.id, { title: input.title, body: input.body, acted: input.acted })
         : this.d.store.create(input);
     }
-    this.d.rpc.broadcast("notifications.changed", { notification: surfaced, unread: this.d.store.unreadCount() });
+    // A plain permission can be answered from the Mac's own notification; a question or a plan is read
+    // in the app, as on the phone (`pushCategory`).
+    const answerable = surfaced !== null && input.category === "permission" && input.hint === undefined
+      && input.tool !== undefined && input.tool.name !== "ExitPlanMode" && input.sessionId !== null && input.refId !== null;
+    this.d.rpc.broadcast("notifications.changed", { notification: surfaced, unread: this.d.store.unreadCount(), ...(answerable ? { answerable } : {}) });
     // Beyond the machine, and only for what SURFACED: an absorbed repeat of a still-open condition
     // is one story, and a phone that buzzed for every re-ask of one permission would be muted by
     // lunchtime. The category gate lives in the relay, beside the destinations it reads.

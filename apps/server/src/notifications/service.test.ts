@@ -10,7 +10,7 @@ import type { RpcServer } from "../rpc/server";
 import type { NotificationRelay, RelayedNotification } from "./relay";
 
 let db: Db; let store: NotificationsStore; let settings: SettingsStore; let svc: NotificationsService;
-let broadcasts: { event: string; payload: { notification: Notification | null; unread: number } }[];
+let broadcasts: { event: string; payload: { notification: Notification | null; unread: number; answerable?: boolean } }[];
 
 const session = (extra: Partial<Session> = {}): Session => ({
   id: "01ARZ3NDEKTSV4RRFFQ69G5FAV", spaceId: "01BX5ZZKBKACTAV9WEVGEMMVRZ", projectId: null, agentKind: "fake",
@@ -77,6 +77,17 @@ describe("NotificationsService — permissions", () => {
     svc.handleSessionEvent(s, sessionEvent("permission_request", { requestId: "q-3", toolName: "elicitation", input: {}, title: "Paste your key", suggestions: [],
       ask: { ...ask, mode: "form" as const, refused: "It asked for a password or a key in a form." } }));
     expect(feed().some((x) => x.refId === "q-3")).toBe(false);
+  });
+
+  it("says a plain permission can be answered from the Mac's notification, and a question or a plan cannot", () => {
+    // THE MUTANT: every permission row answerable — Allow on a notification would answer a question
+    // without its answers, or approve a plan nobody read.
+    const s = session();
+    const answerable = (requestId: string) => broadcasts.find((b) => b.payload.notification?.refId === requestId)?.payload.answerable === true;
+    svc.handleSessionEvent(s, sessionEvent("permission_request", { requestId: "p-1", toolName: "Bash", input: { command: "ls" }, title: "Run ls", suggestions: [] }));
+    svc.handleSessionEvent(s, sessionEvent("permission_request", { requestId: "p-2", toolName: "AskUserQuestion", input: {}, title: "Which branch?", suggestions: [] }));
+    svc.handleSessionEvent(s, sessionEvent("permission_request", { requestId: "p-3", toolName: "ExitPlanMode", input: {}, title: "Approve the plan", suggestions: [] }));
+    expect([answerable("p-1"), answerable("p-2"), answerable("p-3")]).toEqual([true, false, false]);
   });
 
   it("a response with no matching open row is a silent no-op (already resolved, or the category was off)", () => {
