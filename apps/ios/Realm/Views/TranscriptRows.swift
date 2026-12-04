@@ -325,8 +325,8 @@ private struct ToolGroupLine: View {
     }
 }
 
-/// A finished turn's work, folded under one quiet line — "Worked · 6 steps" — so a long session reads
-/// prompt, answer, prompt, answer. It opens to the work as it happened.
+/// A finished turn's work, folded under one quiet line, "Read 6 files, ran 2 commands", so a long session
+/// reads prompt, answer, prompt, answer. It opens to the work as it happened.
 struct FoldedWork: View {
     let rows: [TranscriptRow]
     let sessionId: String
@@ -367,15 +367,43 @@ struct FoldedWork: View {
         }
     }
 
-    /// "Worked · 6 steps": the tool calls and the thinking the turn did before its answer.
+    /// What the turn did, by kind in the order it first did each, as the mockups write it: "Read 6
+    /// files, ran 2 commands", "Read 2 files, edited 1", "Read 1 file, searched". A noun already said is
+    /// not said again, and one search is "searched". Calls of a kind with no count of its own are "N
+    /// more steps"; a turn of only those, or only thinking, is "Worked · 6 steps".
     static func summary(_ rows: [TranscriptRow]) -> String {
-        let steps = rows.filter {
-            switch $0.content {
-            case .tool, .thinking: true
-            default: false
+        var kinds: [ToolWords.Kind] = [], counts: [ToolWords.Kind: Int] = [:], other = 0, steps = 0
+        for row in rows {
+            switch row.content {
+            case .tool(let name, _, _, _):
+                steps += 1
+                let kind = ToolWords.kind(name)
+                guard ToolWords.counted(kind) != nil else { other += 1; continue }
+                if counts[kind] == nil { kinds.append(kind) }
+                counts[kind, default: 0] += 1
+            case .thinking:
+                steps += 1
+            default:
+                break
             }
-        }.count
-        return "Worked · \(steps) \(steps == 1 ? "step" : "steps")"
+        }
+        guard !kinds.isEmpty else { return "Worked · \(steps) \(steps == 1 ? "step" : "steps")" }
+        var said: Set<String> = []
+        var clauses: [String] = []
+        for kind in kinds {
+            guard let w = ToolWords.counted(kind), let count = counts[kind] else { continue }
+            let verb = clauses.isEmpty ? w.past : w.past.lowercased()
+            if kind == .search && count == 1 {
+                clauses.append(verb)
+            } else if said.contains(w.one) {
+                clauses.append("\(verb) \(count)")
+            } else {
+                clauses.append("\(verb) \(count) \(count == 1 ? w.one : w.many)")
+            }
+            said.insert(w.one)
+        }
+        if other > 0 { clauses.append("\(other) more \(other == 1 ? "step" : "steps")") }
+        return clauses.joined(separator: ", ")
     }
 }
 
@@ -521,18 +549,22 @@ enum ToolWords {
     /// A run of calls of one kind, said once: "Read 4 files", "Running 3 commands". Nil for a kind
     /// whose calls each say something of their own — a sub-agent, a connector, a step in the Simulator.
     static func group(_ kind: Kind, count: Int, running: Bool) -> String? {
-        let (present, past, one, many): (String, String, String, String)
+        guard let w = counted(kind) else { return nil }
+        return "\(running ? w.present : w.past) \(count) \(count == 1 ? w.one : w.many)"
+    }
+
+    /// How a kind whose calls are said together is counted: its verbs, and the noun it counts.
+    static func counted(_ kind: Kind) -> (present: String, past: String, one: String, many: String)? {
         switch kind {
-        case .run: (present, past, one, many) = ("Running", "Ran", "command", "commands")
-        case .read: (present, past, one, many) = ("Reading", "Read", "file", "files")
-        case .edit: (present, past, one, many) = ("Editing", "Edited", "file", "files")
-        case .write: (present, past, one, many) = ("Writing", "Wrote", "file", "files")
-        case .search: (present, past, one, many) = ("Searching", "Searched", "time", "times")
-        case .list: (present, past, one, many) = ("Listing", "Listed", "folder", "folders")
-        case .fetch: (present, past, one, many) = ("Fetching", "Fetched", "page", "pages")
-        default: return nil
+        case .run: ("Running", "Ran", "command", "commands")
+        case .read: ("Reading", "Read", "file", "files")
+        case .edit: ("Editing", "Edited", "file", "files")
+        case .write: ("Writing", "Wrote", "file", "files")
+        case .search: ("Searching", "Searched", "time", "times")
+        case .list: ("Listing", "Listed", "folder", "folders")
+        case .fetch: ("Fetching", "Fetched", "page", "pages")
+        default: nil
         }
-        return "\(running ? present : past) \(count) \(count == 1 ? one : many)"
     }
 
     private static let kinds: [String: Kind] = {
