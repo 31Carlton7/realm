@@ -426,6 +426,14 @@ describe("an iPhone Duo", () => {
     expect(container.querySelector(".sim-chassis")!.getAttribute("data-frame")).toBe("duo");
   });
 
+  it.each([["cover", 1398, 2034], ["inner", 2007, 2853]])("wears no device chrome on its %s screen until the 3D render is up, never an iPad's", async (_panel, width, height) => {
+    socketsOpen = false;
+    const { container } = await mount({ ...RUNNING, screen: { width, height, orientation: "portrait" } });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); }); // the row, and with it the platform, is in
+    expect(container.querySelector(".sim-chassis")!.getAttribute("data-frame")).toBe("none");
+    expect(container.querySelector(".sim-art")).toBeNull();
+  });
+
   it("falls back to the flat stream when the 3D one will not start, and keeps the poses", async () => {
     const { container } = await mountDuo();
     const img = container.querySelector("img.sim-picture") as HTMLImageElement;
@@ -448,6 +456,8 @@ describe("an iPhone Duo", () => {
     ws.receive(0x0e, { ok: true });
     expect((container.querySelector("img.sim-picture") as HTMLImageElement).src).toBe("http://127.0.0.1:3100/helper/UDID-1/stream.3d.mjpeg");
     expect(ws.sent).toHaveLength(1); // set once, not again on every message
+    fireEvent.error(container.querySelector("img.sim-picture")!);
+    expect(container.querySelector(".sim-chassis")!.getAttribute("data-frame")).toBe("drawn"); // flat for good: Realm's own frame
   });
 
   it("sets no pose on a phone", async () => {

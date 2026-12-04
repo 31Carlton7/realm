@@ -32,6 +32,11 @@ describe("artFor", () => {
     expect(art(WATCH)).toBeNull();
   });
 
+  it("never frames an iPhone Duo as an iPad, though both its screens are an iPad's shape", () => {
+    expect(art({ width: 1398, height: 2034, orientation: "portrait" })).toBeNull();
+    expect(art({ width: 2853, height: 2007, orientation: "landscape_left" })).toBeNull();
+  });
+
   it("ships no picture of an Android tablet, and says so rather than reaching for the iPad", () => {
     expect(art(IPAD_11, "android")).toBeNull();
   });
