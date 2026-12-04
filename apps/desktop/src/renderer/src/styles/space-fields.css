@@ -77,8 +77,6 @@
 /* Create, with what it will do beside it — first run's foot, at the sheet's size — or, when it
    failed, what went wrong, in the same place. */
 .new-space-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.new-space-cancel { --fill: transparent; color: var(--ink-2); box-shadow: none; }
-.new-space-cancel:hover:not(:disabled) { --fill: var(--fill-2); color: var(--ink); }
 /* More options: closed until asked; the chevron turns down as it opens. */
 .new-space-more { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; margin-left: -4px; border-radius: var(--r-sm); font-size: var(--t-small); color: var(--ink-2); }
 .new-space-more:hover { color: var(--ink); }

@@ -162,7 +162,7 @@ export function NewSpaceSheet() {
         </fieldset>
         <div className="new-space-foot">
           {failure && <p className="new-space-summary" role="alert" data-tone="danger">{failure}</p>}
-          <button type="button" className="btn new-space-cancel" onClick={closeSheet}>Cancel</button>
+          <button type="button" className="btn ghost" onClick={closeSheet}>Cancel</button>
           <button type="submit" className="btn primary" disabled={!ready || busy} aria-busy={busy || undefined}>
             {busy ? <><Spinner size={16} /> Creating…</> : "Create"}
           </button>
