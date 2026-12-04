@@ -85,17 +85,6 @@ export const entries: Entry[] = [
         "A run keeps the label it started with.",
         "The prompter under the full-window viewer asks the session that opened the viewer. Before, it asked the session that made the file, so the answer turned up somewhere else.",
       ] },
-      { kind: "h", text: "Realm Mobile" },
-      { kind: "ul", items: [
-        "The iPhone app moves onto the new design. Its icons are the same Hugeicons the Mac draws, and primary buttons are the accent with white on top.",
-        "Realm Mobile opens to For you, with requests and failures, unread results and work in progress. Work is the full list for the profile, and it can narrow to a space or a section.",
-        "Tool calls are one-line rows that open, as on the Mac, and pictures and files you send are drawn as chips.",
-        "The model sheet has an effort track with a stop for each level the Mac offers, Ultra included, and the composer's model chip says the level.",
-        "New session is a cube button at the end of the dock, a space is its coloured tile on every Home row, a new result springs in with one soft haptic, and a dot beside the title is green while the Mac is connected.",
-        "Settings groups the paired Mac and Add a device under This Mac, and pairing with a different Mac asks first. Review and Usage open inside the Settings sheet.",
-        "Failed sessions, scheduled runs, moves and requests are red. Waiting on you stays orange.",
-        "In a session, ⋯ ▸ Fork lists the agents again. It opened onto an empty space.",
-      ] },
     ],
   },
   {
