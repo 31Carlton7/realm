@@ -29,7 +29,6 @@
    ends inside the blur is a filename you scrolled down to read and then cannot. */
 .diff-list-wrap { position: relative; flex: 1; min-height: 0; display: flex; --fade-h: 44px; }
 .diff-list { flex: 1; overflow: auto; min-height: 0; padding-bottom: var(--fade-h); }
-.diff-empty { padding: 32px 16px; text-align: center; font-size: var(--t-small); color: var(--ink-3); }
 .diff-note { padding: 8px 12px; font-size: var(--t-meta); color: var(--ink-3); }
 .diff-loading { padding: 8px 12px; font-size: var(--t-meta); color: var(--ink-3); }
 /* Table-style rows (§5): no vertical rules, no card chrome, and no rule between two COLLAPSED files

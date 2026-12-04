@@ -148,6 +148,7 @@ export const AGENT_SKILL_SUPPORT = {
   // its own, from `~/.hermes/skills/`, and the ACP toolset keeps them) and there is still nothing on
   // `session/new` for Realm to hand a skills root to.
   "acp:hermes": "unsupported",
+  "acp:antigravity": "unsupported",
   // fake-adapter.ts never looks at `skills`.
   fake: "unsupported",
 } as const satisfies Record<AgentKind, SkillSupport>;

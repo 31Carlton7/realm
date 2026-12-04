@@ -185,7 +185,7 @@ const HEAD_INK = `(async () => {
       return null; })(),
     font: h.kind === 'title' ? (() => { const cs = getComputedStyle(h.el); return cs.fontSize + '/' + cs.lineHeight + ' ' + cs.fontWeight; })() : null,
     // The first thing under the head: New task, Code review's search, a first section, Settings' search.
-    next: __heads.box(col.querySelector('.sb-page-nav :is(.sched-new, .cr-col:not([aria-hidden]) .cr-col-search .search-field, .page-rail .settings-tab, input.settings-search)')
+    next: __heads.box(col.querySelector('.sb-page-nav :is(.sched-new, .cr-col:not([aria-hidden]) .cr-col-search .search-field, .page-rail .settings-tab, .settings-search)')
       ?? col.querySelector('.sb-list:not([hidden]) .space-body > *')) };
 })()`;
 

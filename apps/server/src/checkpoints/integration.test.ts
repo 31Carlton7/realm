@@ -60,7 +60,7 @@ const script = [
     { kind: "tool" as const, name: "Edit", apply: true, input: { file_path: "a.txt", old_string: "one", new_string: "two" }, result: "ok" },
     { kind: "tool" as const, name: "Write", apply: true, input: { file_path: "notes.pdf", content: "pdf" }, result: "created" },
     { kind: "tool" as const, name: "Bash", input: { command: "render clip.mov" }, needsPermission: true, result: "rendered" },
-    { kind: "text" as const, text: "Here is the clip.\n\n```realm-file\nclip.mov\nold.png\n```" },
+    { kind: "text" as const, text: "Here are the notes.\n\n```realm-file\n- `a.txt`\nold.png\n```" },
   ] },
   { on: "write a build stamp", emit: [
     { kind: "tool" as const, name: "Write", apply: true, input: { file_path: ".build-stamp", content: "done" }, result: "created" },
@@ -200,9 +200,9 @@ describe("checkpoints over rpc", () => {
       startedAfterSeq: expect.any(Number),
       totalFiles: 3,
       files: [
-        { path: join(root, "clip.mov"), kind: "video", size: 1, change: "made", named: true },
+        { path: join(root, "a.txt"), kind: "document", size: 4, change: "changed", named: true },
+        { path: join(root, "clip.mov"), kind: "video", size: 1, change: "made" },
         { path: join(root, "notes.pdf"), kind: "pdf", size: 3, change: "made" },
-        { path: join(root, "a.txt"), kind: "document", size: 4, change: "changed" },
       ],
     });
     const library = (await c.call("library.artifacts", { sessionId: session.id, kind: "output" })).result.entries;
@@ -400,8 +400,8 @@ describe("browser design edits", () => {
       expect(readFileSync(file, "utf8")).toBe("my unsaved edit\n");
       const events = (await c.call("sessions.events", { id: session.id })).result.map((e: Any) => e.event);
       expect(events.filter((event: Any) => event.type === "design_edit")).toEqual([
-        expect.objectContaining({ payload: { checkpointId: checkpoint[0].id, label: "Make the button round" } }),
-        expect.objectContaining({ payload: { checkpointId: expect.any(String), label: "Darken the button" } }),
+        expect.objectContaining({ payload: { checkpointId: checkpoint[0].id, label: "Make the button round", element: { name: "Element", selector: "#trial" }, file: "src/Hero.tsx" } }),
+        expect.objectContaining({ payload: { checkpointId: expect.any(String), label: "Darken the button", element: { name: "Element", selector: "#trial" }, file: "src/Hero.tsx" } }),
       ]);
       expect(events.find((event: Any) => event.type === "user_message").payload.text).toBe("Make the button round");
     } finally { c.close(); }

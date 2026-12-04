@@ -191,15 +191,25 @@
    search sits first and full width because it is the coarser instrument — a user with forty
    schedules types before they click — and the chips read as a segmented set below it. */
 .page-filters { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+/* The search field. Compact on `--r-sm` for sidebars, toolbars and list heads; tall on `--r-md`
+   for forms, sheets and popover heads. Fill at rest, the accent ring on focus, no edge. */
 .search-field {
   --search-h: var(--field-height-compact);
-  width: 100%; min-width: 0; height: var(--search-h); padding: 0 12px;
+  display: flex; align-items: center; gap: var(--sp-1-5); box-sizing: border-box;
+  width: 100%; min-width: 0; height: var(--search-h); padding: 0 10px;
   border: none; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
-  background: var(--fill-2); color: var(--ink); font: inherit; font-size: var(--t-small); outline: none;
+  background: var(--fill-2); color: var(--ink); outline: none; cursor: text;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui);
 }
-.search-field[data-size="tall"] { --search-h: var(--field-height-tall); }
-.search-field::placeholder { color: var(--ink-3); }
-.search-field:focus { box-shadow: var(--ring-focus-field); }
+.search-field[data-size="tall"] { --search-h: var(--field-height-tall); gap: var(--sp-2); padding: 0 14px;
+  border-radius: var(--r-md); corner-shape: var(--corner-md); }
+.search-field:focus-within { box-shadow: var(--ring-focus-field); }
+.search-field-glyph { flex: none; color: var(--ink-3); }
+.search-field-input { flex: 1; min-width: 0; height: 100%; padding: 0; border: none; background: none;
+  color: inherit; font: inherit; outline: none; }
+.search-field-input::-webkit-search-cancel-button { display: none; }
+.search-field ::placeholder, .search-field::placeholder { color: var(--ink-3); opacity: 1; }
+.search-field-key { flex: none; margin-left: 0; }
 .filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 /* Codex's tabs: a word until it is chosen, then a filled pill. A fill on every chip at rest made a
    row of six equal buttons, and the one that was on had to be found by its weight. */
@@ -600,6 +610,10 @@
   --library-shadow-float: 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 10px 30px -12px rgb(0 0 0 / 0.3);
   --library-shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.09), inset 0 0 0 0.5px rgb(255 255 255 / 0.035), 0 0 0 0.5px rgb(0 0 0 / 0.32), 0 1px 1.5px rgb(0 0 0 / 0.22);
 }
+/* Over a page's wall the Library's fills are the solid ones (main.css, "Over a wall"): the mockup's
+   own values above are alphas, and the wall's dither showed through a preview. */
+:root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop) :is(.library-sidebar, .library-items, .library-search-menu) {
+  --library-fill-1: var(--fill-1-solid); --library-fill-2: var(--fill-2-solid); --library-fill-3: var(--fill-3-solid); }
 
 .library-sidebar .sb-row {
   display: flex; align-items: center; gap: 10px; height: 28px; padding: 0 10px; flex: none;
@@ -666,6 +680,10 @@
   backdrop-filter: blur(24px) saturate(1.35);
   box-shadow: var(--shadow-library-search);
 }
+/* The glass's blur cannot reach a page's wall (the page's scroller is its backdrop root), so over a
+   wall the canvas under the sheen is whole, or the dither shows through its words. */
+:root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop) :is(.libpage, .docs-lib) :is(.search-glass, .search-action) {
+  background-color: var(--library-canvas); }
 :is(.libpage, .docs-lib) .search-glass {
   flex: 1;
   gap: 8px;

@@ -78,14 +78,20 @@
      pane's ground is dark in both faces (`--rl-terminal-bg`, kept dark on the light face too).
      `--rl-raised` there is white, and a white slab of frame around a phone was the loudest thing on
      the light screen — louder than the device. A translucent white is the same quiet step above the
-     ground in both modes. No border: the step IS the edge, and the lift below is the one shadow tabs and
-     buttons wear. */
-  --sim-chassis-fill: oklch(from var(--on-media) l c h / 0.08); background: var(--sim-chassis-fill); --sim-lift-r: var(--sim-outer-r); }
-/* The framed device takes the same slight lift outside its rim as tabs and buttons (F8): one elevation
-   for the viewers and the controls. On a layer behind the picture rather than on the chassis, because
-   the painter leaves the chassis no radius and a box-shadow on it would be a rectangle. */
-.sim-chassis:is([data-frame="drawn"], [data-frame="art"])::before { content: ""; position: absolute; inset: 0; border-radius: var(--sim-lift-r);
-  corner-shape: superellipse(var(--sq-k)); box-shadow: var(--shadow-raised); }
+     ground in both modes. No border and no shadow: the step IS the edge. */
+  --sim-chassis-fill: oklch(from var(--on-media) l c h / 0.08); background: var(--sim-chassis-fill); }
+/* Turned toward the pointer beside it (sim-tilt.ts). The transform exists only while `data-tilt` is
+   set, so a device lying still has no 3D layer to composite; `follow` tracks the pointer closely and
+   `settle` is the slower ease back to flat, after which the attribute goes. */
+.sim-chassis[data-tilt] { transform: perspective(1600px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)); }
+.sim-chassis[data-tilt="follow"] { transition: transform var(--dur-hover) var(--ease-out); }
+.sim-chassis[data-tilt="settle"] { transition: transform var(--dur-move) var(--ease-out-strong); }
+/* The light it catches: one gradient from the side it turned toward, as strong as the turn, on the
+   screen alone and cut to its corner. Over the whole chassis it lit the art's clear margin too, a pale
+   slab wider than the phone. Never in the way of a press. */
+.sim-chassis[data-tilt] .sim-glass::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  clip-path: var(--sim-clip, none);
+  background: linear-gradient(var(--tilt-light, 0deg), oklch(from var(--on-media) l c h / calc(var(--tilt-amount, 0) * 0.16)), transparent 60%); }
 /* The device art, over its own screen. Positioned and turned from the pane, which is the only side
    that knows how the device is being held; `transform-origin` is the corner the rotation is composed
    about (`device-art.ts` does the arithmetic in the same frame of reference). */
@@ -156,16 +162,19 @@
 .sim-toolbar, .sim-record-start, .sim-recording, .sim-live {
   height: 32px; border-radius: var(--r-pill); corner-shape: round; background: var(--fill-1); box-shadow: var(--rl-object-shadow); }
 /* The state, a rule, the four presses and the overflow. A narrow pane takes it apart in the order
-   `toolbar-fit.ts` states, and its numbers are this rule's: 2px of padding, 2px gaps, 28px buttons. */
-.sim-toolbar { display: flex; align-items: center; gap: 2px; max-width: 100%; padding: 2px; }
+   `toolbar-fit.ts` states, and its numbers are this rule's: 2px of padding but at the state's end, 2px
+   gaps, 28px buttons. The state's pill is 24px in a 32px toolbar, so its end sits in by the 4px it has
+   above and below it, which is what makes it concentric with the toolbar's rounded end. The overflow
+   at the other end is a 28px circle with 2px all round, concentric already. */
+.sim-toolbar { display: flex; align-items: center; gap: 2px; max-width: 100%; padding: 2px 2px 2px 4px; }
 .sim-toolbar .icon-btn { flex: none; border-radius: var(--r-pill); corner-shape: round; }
 /* What the stream is doing: a still dot, its word, and the device's resolution in mono. What a
    narrow toolbar stops showing it still says to a screen reader, and on the tooltip. */
-.sim-toolbar-status { display: flex; align-items: center; gap: 6px; min-width: 0; height: 24px; padding: 0 10px 0 8px;
+.sim-toolbar-status { display: flex; align-items: center; gap: 6px; min-width: 0; height: 24px; padding: 0 10px;
   font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); color: var(--ink-2); white-space: nowrap;
   background: var(--fill-2); border-radius: var(--r-pill); }
 .sim-toolbar-status[data-live] { color: var(--green); background: var(--green-tint); }
-.sim-status-dot { width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--green); outline: 3px solid var(--green-tint); }
+.sim-status-dot { width: 6px; height: 6px; margin-left: 3px; border-radius: var(--r-pill); background: var(--green); outline: 3px solid var(--green-tint); }
 .sim-toolbar-status .spinner { --orbit-size: 10px; }
 .sim-toolbar-status .machine-bar-size { font: inherit; font-weight: var(--t-weight-regular); color: var(--ink-3); }
 .sim-toolbar[data-status="word"] .machine-bar-size,
@@ -173,9 +182,10 @@
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sim-toolbar-rule { flex: none; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--line); }
 /* A real iPhone's picture that is screenshots for a reason the person can change — and only then. */
-.sim-live { display: flex; align-items: center; gap: 8px; max-width: 100%; margin: 0; padding: 4px 4px 4px 12px;
+.sim-live { display: flex; align-items: center; gap: 8px; max-width: 100%; margin: 0; padding: 2px 2px 2px 12px;
   color: var(--ink-2); font-size: var(--t-meta); line-height: var(--t-meta-line); }
-.sim-live-btn { --btn-h: 24px; height: var(--btn-h); flex: none; padding: 0 10px; border-radius: var(--r-pill); corner-shape: round; font-size: var(--t-meta); }
+/* A `btn sm` in the pill takes the pill's curve, so the two corners stay concentric. */
+:is(.sim-live, .sim-recording) > .btn { flex: none; border-radius: var(--r-pill); corner-shape: round; }
 /* ── Recording the device for Laya ──
    Under the device, the toolbar's counterpart (LayaRecord.tsx). What it records is the person's use of
    the app on the device, so it sits with the device, where it has the room to say so in words — the
@@ -196,11 +206,10 @@
 /* The recording itself, in the same pill: the live mark, what is being kept and how much, and Stop —
    the state and the control that ends it as one object. What is kept takes the slack and gives it
    back first; the count and Stop keep their width. */
-.sim-recording { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 4px 4px 4px 12px;
+.sim-recording { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 2px 2px 2px 12px;
   font-size: var(--t-meta); line-height: var(--t-meta-line); }
 .sim-recording-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .sim-recording-count { flex: none; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sim-recording-stop { --btn-h: 24px; height: var(--btn-h); flex: none; padding: 0 12px; border-radius: var(--r-pill); corner-shape: round; font-size: var(--t-meta); }
 .sim-record-note { margin: 0; max-width: 62ch; text-align: center; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 /* What a recording keeps, said before it starts. A glyph beside each fact's name, the grammar
    Settings' sections use, so five short paragraphs are found by shape before they are read — and no

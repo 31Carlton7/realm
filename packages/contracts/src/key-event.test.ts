@@ -97,6 +97,9 @@ describe("chordFromEvent", () => {
       chordFromEvent(press({ code: "Backslash", key: "|", metaKey: true, shiftKey: true })),
       chordFromEvent(press({ code: "KeyW", key: "w", metaKey: true })),
       chordFromEvent(press({ code: "KeyF", key: "F", metaKey: true, shiftKey: true })),
+      chordFromEvent(press({ code: "KeyF", key: "f", metaKey: true })),
+      chordFromEvent(press({ code: "KeyG", key: "g", metaKey: true })),
+      chordFromEvent(press({ code: "KeyE", key: "e", metaKey: true })),
       chordFromEvent(press({ code: "ArrowLeft", key: "ArrowLeft", metaKey: true, altKey: true })),
       chordFromEvent(press({ code: "ArrowRight", key: "ArrowRight", metaKey: true, altKey: true })),
       chordFromEvent(press({ code: "ArrowUp", key: "ArrowUp", metaKey: true, altKey: true })),
@@ -119,6 +122,7 @@ describe("chordFromEvent", () => {
       chordFromEvent(press({ code: "KeyC", key: "C", metaKey: true, shiftKey: true })),
       chordFromEvent(press({ code: "KeyJ", key: "j", metaKey: true })),
       chordFromEvent(press({ code: "Enter", key: "Enter", metaKey: true, shiftKey: true })),
+      chordFromEvent(press({ code: "Enter", key: "Enter", metaKey: true, altKey: true })),
       chordFromEvent(press({ code: "Escape", key: "Escape" })),
       // Go back / Go forward. Shifted, a US layout reports `_`, which is why the key is read off `code`.
       chordFromEvent(press({ code: "Minus", key: "-", ctrlKey: true })),

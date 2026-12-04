@@ -166,6 +166,7 @@ import { openProject } from "./workspace/open-project";
 import { SchedulesStore } from "./store/schedules";
 import { ClaudeAdapter, CodexAdapter, AcpAdapter, FakeAdapter, endProbes, fakeStandIn, type AdapterRegistry } from "@realm/adapters";
 import { FAKE_BLOCK_SCRIPT } from "./ui/fake-blocks";
+import { FAKE_FILE_SCRIPT } from "./ui/fake-files";
 import { GitInfoService } from "./workspace/git-info";
 import { GitDiffService } from "./workspace/git-diff";
 import { ProjectSearchService } from "./workspace/grep";
@@ -236,6 +237,18 @@ export function defaultAdapters(): AdapterRegistry {
       loginHint: "Run `cursor-agent login`.",
       // Cursor's session/new reports availableModels (verified live).
       modelCatalog: true,
+    }),
+    // Measured 2026-12-03 (agy 1.5.23): `session/new` answers a `model` option and a `thought_level`
+    // one (low, medium, high, xhigh), so the picker gets its model and the effort control its levels.
+    "acp:antigravity": new AcpAdapter({
+      kind: "acp:antigravity",
+      bin: agentBin("acp:antigravity"),
+      args: ["acp"],
+      label: "Antigravity",
+      loginHint: AGENT_LOGIN_HINTS["acp:antigravity"],
+      modelCatalog: true,
+      catalogNamesDefault: true,
+      promptSignInError: /Eligibility check failed/i,
     }),
     "acp:gemini": new AcpAdapter({
       kind: "acp:gemini",
@@ -684,7 +697,7 @@ export function defaultAdapters(): AdapterRegistry {
       + "Nothing else moves, and the transcript you already have reads exactly as it did." }],
   },
   // The chart, diagram and comparison blocks an agent writes, which nothing else here can draw.
-  ...FAKE_BLOCK_SCRIPT, {
+  ...FAKE_BLOCK_SCRIPT, ...FAKE_FILE_SCRIPT, {
     // A turn held mid-flight for well over a minute, a word every two seconds. Everything above
     // settles in a burst or a few seconds, and the surfaces that show a session WORKING — its row's
     // mark, here or in another room — have nothing else to pose for long enough to be measured.
@@ -1097,7 +1110,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     home: opts.home, userHome: opts.userHome, codexHome: opts.codexHome, settings, scopes: scopeSeam,
     // The space's own folder, for its project-level skill directories. A space whose folder is gone
     // reads as project-less rather than failing the scan — the rest of the roots are still valid.
-    spaces: { folderPathOf: (spaceId: string): string | null => spaces.get(spaceId)?.folderPath ?? null },
+    spaces: {
+      folderPathOf: (spaceId: string): string | null => spaces.get(spaceId)?.folderPath ?? null,
+      projectRootsOf: (spaceId: string): string[] => projects.list(spaceId).map((p) => p.rootPath),
+    },
   });
   // User-defined slash commands: `<space folder>/commands`, `<REALM_HOME>/commands`, and (read-only)
   // `~/.claude/commands`. Same `spaces` seam and same `claudeDir` override the skills and memory

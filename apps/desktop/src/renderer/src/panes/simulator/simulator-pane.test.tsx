@@ -69,9 +69,18 @@ class FakeSocket {
   onopen: (() => void) | null = null;
   onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
+  onmessage: ((e: { data: ArrayBuffer }) => void) | null = null;
   constructor(readonly url: string) { sockets.push(this); if (socketsOpen) queueMicrotask(() => this.onopen?.()); }
   send(f: Uint8Array) { this.sent.push(f); }
   close() { this.readyState = 3; this.onclose?.(); }
+  /** What serve-sim sends down the socket: an opcode byte and JSON. */
+  receive(op: number, body: unknown) {
+    const json = new TextEncoder().encode(JSON.stringify(body));
+    const bytes = new Uint8Array(json.length + 1);
+    bytes[0] = op;
+    bytes.set(json, 1);
+    act(() => this.onmessage?.({ data: bytes.buffer }));
+  }
 }
 
 const paneItem = item("i1", "s1", { kind: "simulator", title: "Simulator", refId: "sim-1" });
@@ -137,7 +146,7 @@ beforeEach(() => {
      the pane and the picture the same box, and the press that lands on the rail would land on the
      device instead, which is the one case the letterbox test exists to catch. */
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    const box = this.classList?.contains("sim-picture") ? PICTURE_BOX : { left: 0, top: 0, width: 400, height: 800 };
+    const box = this.classList?.contains("sim-picture") || this.classList?.contains("sim-glass") ? PICTURE_BOX : { left: 0, top: 0, width: 400, height: 800 };
     return { ...box, x: box.left, y: box.top, right: box.left + box.width, bottom: box.top + box.height, toJSON: () => ({}) } as DOMRect;
   });
   vi.stubGlobal("ResizeObserver", class {
@@ -307,6 +316,27 @@ describe("the live device", () => {
     expect(container.querySelector("img.sim-picture")).not.toBeNull();
   });
 
+  for (const attr of ["data-window-covered", "data-display-asleep", "data-screen-locked"]) {
+    it(`stops decoding frames while macOS says nobody can see the window (${attr}), and keeps saying it is in use`, async () => {
+      /* Chromium thinks a covered Realm is visible (main keeps it compositing for the browser agent),
+         so this is the only thing between a window under Xcode and a stream decoding unseen. THE
+         mutant: drop the check, and the <img> stays up the whole time it is covered. */
+      const watch = vi.fn();
+      vi.stubGlobal("realm", { watchBackdrop: watch });
+      const { container } = await mount(RUNNING);
+      expect(watch.mock.calls).toEqual([[true]]);
+      const root = document.documentElement;
+      act(() => root.setAttribute(attr, ""));
+      await waitFor(() => expect(container.querySelector("img.sim-picture")).toBeNull());
+      const seen = calls.filter((c) => c.method === "simulators.seen").length;
+      expect(seen).toBeGreaterThan(0);
+      act(() => root.removeAttribute(attr));
+      await waitFor(() => expect(container.querySelector("img.sim-picture")).not.toBeNull());
+      cleanup();
+      expect(watch.mock.calls).toEqual([[true], [false]]);
+    });
+  }
+
   it("tells the server it is showing its device while it is on screen, and not while it is not", async () => {
     // What keeps a simulator Realm booted from being shut down as idle under the person looking at it.
     getState = RUNNING;
@@ -364,6 +394,131 @@ describe("the live device", () => {
     // ⌘K is the command palette's, even while a device has focus.
     fireEvent.keyDown(surface, { key: "k", metaKey: true });
     expect(ws.sent).toHaveLength(2);
+  });
+});
+
+describe("an iPhone Duo", () => {
+  /** The pane's own socket, and serve-sim telling it the device has a hinge. */
+  async function mountDuo(hinge = 0) {
+    const r = await mount(RUNNING);
+    await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
+    const ws = sockets[0]!;
+    ws.receive(0x82, { width: 1398, height: 2034, orientation: "portrait", hingeDegrees: hinge });
+    return { ...r, ws };
+  }
+  const decoded = (f: Uint8Array) => ({ op: f[0], body: JSON.parse(new TextDecoder().decode(f.slice(1))) as Record<string, unknown> });
+  const fold = () => within(screen.getByRole("group", { name: "Fold" }));
+
+  it("shows serve-sim's 3D render once the device says it has a hinge, and the flat stream until then", async () => {
+    const { container, ws } = await mount(RUNNING).then(async (r) => {
+      await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
+      return { ...r, ws: sockets[0]! };
+    });
+    const img = () => container.querySelector("img.sim-picture") as HTMLImageElement;
+    expect(img().src).toBe(RUNNING.streamUrl);
+    expect(screen.queryByRole("group", { name: "Fold" })).toBeNull();
+    ws.receive(0x82, { width: 1206, height: 2622, orientation: "portrait" });
+    expect(img().src).toBe(RUNNING.streamUrl); // a phone's config has no hinge
+    ws.receive(0x82, { width: 1398, height: 2034, orientation: "portrait", hingeDegrees: 0 });
+    expect(img().src).toBe("http://127.0.0.1:3100/helper/UDID-1/stream.3d.mjpeg");
+    // The render is the device: no art, no frame Realm draws, no clip.
+    expect(container.querySelector(".sim-art")).toBeNull();
+    expect(container.querySelector(".sim-chassis")!.getAttribute("data-frame")).toBe("duo");
+  });
+
+  it("falls back to the flat stream when the 3D one will not start, and keeps the poses", async () => {
+    const { container } = await mountDuo();
+    const img = container.querySelector("img.sim-picture") as HTMLImageElement;
+    fireEvent.error(img);
+    expect((container.querySelector("img.sim-picture") as HTMLImageElement).src).toBe(RUNNING.streamUrl);
+    expect(fold().getByRole("button", { name: "Closed" })).toBeTruthy();
+  });
+
+  it("knows a Duo by its screen before any hinge, and sets the pose that screen is in so serve-sim renders it", async () => {
+    // serve-sim on Xcode 27.1 cannot read the hinge back, and renders nothing until a pose sets it.
+    const DUO = { ...RUNNING, screen: { width: 2007, height: 2853, orientation: "portrait" } };
+    const { container } = await mount(DUO);
+    await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
+    const ws = sockets[0]!;
+    await waitFor(() => expect(ws.sent.length).toBe(1));
+    expect(decoded(ws.sent[0]!)).toEqual({ op: 0x0e, body: { pose: "open" } });
+    expect((container.querySelector("img.sim-picture") as HTMLImageElement).src).toBe(RUNNING.streamUrl);
+    expect(fold().getByRole("button", { name: "Open" }).getAttribute("aria-pressed")).toBe("true");
+    ws.receive(0x82, { width: 2007, height: 2853, orientation: "portrait", hingeDegrees: 180 });
+    ws.receive(0x0e, { ok: true });
+    expect((container.querySelector("img.sim-picture") as HTMLImageElement).src).toBe("http://127.0.0.1:3100/helper/UDID-1/stream.3d.mjpeg");
+    expect(ws.sent).toHaveLength(1); // set once, not again on every message
+  });
+
+  it("sets no pose on a phone", async () => {
+    await mount(RUNNING);
+    await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(sockets[0]!.sent).toHaveLength(0);
+    expect(screen.queryByRole("group", { name: "Fold" })).toBeNull();
+  });
+
+  it("folds from Closed, Book and Open, lighting the choice at once and the angle the device reports", async () => {
+    const { ws } = await mountDuo(0);
+    expect(fold().getByRole("button", { name: "Closed" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(fold().getByRole("button", { name: "Book" }));
+    expect(decoded(ws.sent.at(-1)!)).toEqual({ op: 0x0e, body: { pose: "book" } });
+    expect(fold().getByRole("button", { name: "Book" }).getAttribute("aria-pressed")).toBe("true");
+    ws.receive(0x0e, { ok: true });
+    ws.receive(0x82, { width: 2007, height: 2853, orientation: "portrait", hingeDegrees: 130 });
+    expect(fold().getByRole("button", { name: "Book" }).getAttribute("aria-pressed")).toBe("true");
+    expect(fold().getByRole("button", { name: "Closed" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("goes back to the reported pose, and says so, when the device refuses one", async () => {
+    const { ws, store } = await mountDuo(0);
+    fireEvent.click(fold().getByRole("button", { name: "Open" }));
+    ws.receive(0x0e, { ok: false });
+    expect(fold().getByRole("button", { name: "Closed" }).getAttribute("aria-pressed")).toBe("true");
+    expect(store.getState().toasts.at(-1)?.text).toMatch(/did not take that pose/);
+  });
+
+  it("shows a slider for any angle while Option is held, and sends the newest angle only once the last is taken", async () => {
+    const { ws } = await mountDuo(130);
+    expect(screen.queryByRole("slider", { name: "Hinge angle" })).toBeNull();
+    fireEvent.keyDown(window, { key: "Alt" });
+    const slider = screen.getByRole("slider", { name: "Hinge angle" });
+    const before = ws.sent.length;
+    fireEvent.change(slider, { target: { value: "100" } });
+    fireEvent.change(slider, { target: { value: "90" } });
+    fireEvent.change(slider, { target: { value: "80" } });
+    expect(ws.sent.slice(before).map((f) => decoded(f).body)).toEqual([{ hinge: 100 }]);
+    ws.receive(0x0e, { ok: true });
+    expect(ws.sent.slice(before).map((f) => decoded(f).body)).toEqual([{ hinge: 100 }, { hinge: 80 }]);
+    fireEvent.keyUp(window, { key: "Alt" });
+    fireEvent.pointerUp(slider);
+    expect(screen.queryByRole("slider", { name: "Hinge angle" })).toBeNull();
+  });
+
+  it("maps a press through where the screen landed in the render, and ignores one on the body", async () => {
+    const { container, ws } = await mountDuo(180);
+    // One flat half filling the middle of the picture: x 0.25..0.75, y 0.2..0.8 of PICTURE_BOX.
+    ws.receive(0x83, { width: 1500, height: 1350, panel: "inner", hingeDegrees: 180,
+      pieces: [[[0.25, 0.2], [0.75, 0.2], [0.75, 0.8], [0.25, 0.8], [0, 0, 1, 1]]] });
+    const surface = container.querySelector(".sim-screen") as HTMLElement;
+    const before = ws.sent.length;
+    // A quarter of the picture in from its left edge is the screen's left edge: on the body, not the screen.
+    pointer(surface, "pointerdown", 50 + 300 * 0.2, 100 + 600 * 0.5);
+    expect(ws.sent.length).toBe(before);
+    // Three fifths across the picture is seven tenths across the screen.
+    pointer(surface, "pointerdown", 50 + 300 * 0.6, 100 + 600 * 0.5);
+    pointer(surface, "pointerup", 50 + 300 * 0.6, 100 + 600 * 0.5);
+    const touches = ws.sent.slice(before).map((f) => decoded(f).body as { type: string; x: number; y: number });
+    expect(touches.map((t) => t.type)).toEqual(["begin", "end"]);
+    expect(touches[0]!.x).toBeCloseTo(0.7, 6);
+    expect(touches[0]!.y).toBeCloseTo(0.5, 6);
+  });
+
+  it("offers no frame and no elements overlay, which belong to a flat screen", async () => {
+    await mountDuo();
+    expect(toolbar().queryByRole("button", { name: "Show the device's elements" })).toBeNull();
+    const menu = await openMore();
+    expect(within(menu).queryByRole("menuitemcheckbox", { name: "Show device frame" })).toBeNull();
   });
 });
 
@@ -493,6 +648,71 @@ describe("the device frame", () => {
     expect(rowNames(menu).filter((n) => /mockup|frame image/i.test(n ?? ""))).toEqual([]);
   });
 
+  describe("turning toward the pointer", () => {
+    beforeEach(() => { vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => { cb(0); return 1; }); });
+    afterEach(() => { document.documentElement.removeAttribute("data-quiet"); });
+
+    it("turns toward a pointer beside the device, lies flat over its glass, and is flat before a press reaches the device", async () => {
+      /* THE mutant: flatten on the screen's own pointerdown, or after it. The press then maps against
+         a tilted picture's box, which is the box of a skewed quad, and the tap lands beside its aim. */
+      const { container } = await mount(RUNNING);
+      const chassis = await chassisOf(container);
+      await waitFor(() => expect(chassis.getAttribute("data-frame")).toBe("art"));
+      const stage = container.querySelector(".sim-stage") as HTMLElement;
+      const glass = chassis.querySelector(".sim-glass") as HTMLElement;
+      const surface = container.querySelector(".sim-screen") as HTMLElement;
+      await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
+
+      pointer(stage, "pointermove", 395, 400); // the stage's right edge, level with the device
+      expect(chassis.getAttribute("data-tilt")).toBe("follow");
+      expect(parseFloat(chassis.style.getPropertyValue("--tilt-y"))).toBeGreaterThan(7);
+      expect(parseFloat(chassis.style.getPropertyValue("--tilt-x"))).toBeCloseTo(0, 5);
+      /* The turned glass's edge swinging under a pointer resting beside it is not the pointer on the
+         glass: asked of the turned element, the phone flickered at its rim in the real app. */
+      pointer(glass, "pointermove", 395, 400);
+      expect(chassis.getAttribute("data-tilt")).toBe("follow");
+
+      pointer(glass, "pointermove", 200, 400);
+      expect(chassis.getAttribute("data-tilt")).toBe("settle");
+      expect(chassis.style.getPropertyValue("--tilt-y")).toBe("0deg");
+
+      pointer(stage, "pointermove", 395, 400);
+      expect(chassis.getAttribute("data-tilt")).toBe("follow");
+      const atSend: (string | null)[] = [];
+      const ws = sockets[0]!;
+      const send = ws.send.bind(ws);
+      ws.send = (f: Uint8Array) => { atSend.push(chassis.getAttribute("data-tilt")); send(f); };
+      pointer(surface, "pointerdown", 200, 400);
+      expect(atSend).toEqual([null]);
+      // Held flat while the press is down, wherever the pointer goes.
+      pointer(stage, "pointermove", 395, 400);
+      expect(chassis.hasAttribute("data-tilt")).toBe(false);
+    });
+
+    it("holds still in Realm's Low power", async () => {
+      document.documentElement.setAttribute("data-quiet", "always");
+      const { container } = await mount(RUNNING);
+      const chassis = await chassisOf(container);
+      await waitFor(() => expect(chassis.getAttribute("data-frame")).toBe("art"));
+      pointer(container.querySelector(".sim-stage")!, "pointermove", 395, 400);
+      expect(chassis.hasAttribute("data-tilt")).toBe(false);
+    });
+
+    it("can be turned off, and stays off", async () => {
+      const { container, unmount } = await mount(RUNNING);
+      await waitFor(() => expect(container.querySelector(".sim-chassis")?.getAttribute("data-frame")).toBe("art"));
+      fireEvent.click(within(await openMore()).getByRole("menuitemcheckbox", { name: "Turn toward the pointer" }));
+      await waitFor(() => expect(settings["simulator.frame:sim-1"]).toEqual({ kind: "framed", tilt: false }));
+      unmount();
+      const again = await mount(RUNNING);
+      const chassis = await chassisOf(again.container);
+      await waitFor(() => expect(chassis.getAttribute("data-frame")).toBe("art"));
+      await waitFor(async () => expect(within(await openMore()).getByRole("menuitemcheckbox", { name: "Turn toward the pointer" }).getAttribute("aria-checked")).toBe("false"));
+      pointer(again.container.querySelector(".sim-stage")!, "pointermove", 395, 400);
+      expect(chassis.hasAttribute("data-tilt")).toBe(false);
+    });
+  });
+
   it("taking the frame off leaves the picture", async () => {
     const { container } = await mount(RUNNING);
     const chassis = await chassisOf(container);
@@ -576,7 +796,7 @@ describe("the device's toolbar", () => {
   it("keeps the hardware, the apps, the device's settings, the frame and the stream's off switch one click away", async () => {
     await mount(RUNNING);
     expect(rowNames(await openMore())).toEqual([
-      "Volume up", "Volume down", "Side button (lock)", "—", "Apps…", "Device settings…", "—", "Show device frame", "—", "Stop streaming",
+      "Volume up", "Volume down", "Side button (lock)", "—", "Apps…", "Device settings…", "—", "Show device frame", "Turn toward the pointer", "—", "Stop streaming",
     ]);
   });
 
@@ -626,16 +846,16 @@ describe("the device's toolbar", () => {
   it("gives a phone what Realm can do to one: no rotation, no side button, none of the simulator's settings", async () => {
     await mount(PHONE);
     await waitFor(() => expect(pressNames()).toEqual(["Home button", "Take a screenshot", "Show the device's elements", "More device controls"]));
-    expect(rowNames(await openMore())).toEqual(["Volume up", "Volume down", "—", "Apps…", "—", "Show device frame", "—", "Stop streaming this phone"]);
+    expect(rowNames(await openMore())).toEqual(["Volume up", "Volume down", "—", "Apps…", "—", "Show device frame", "Turn toward the pointer", "—", "Stop streaming this phone"]);
   });
 
   it("hands a narrow pane's presses to the overflow in a stated order, first and by name", async () => {
     /* THE MUTANT: hide the buttons the toolbar has no room for and say nothing — a press nobody can
        reach. One number decides both halves: what leaves the toolbar arrives at the head of the
-       overflow, Rotate first and Home last. 130px holds the state's dot and two presses. */
+       overflow, Rotate first and Home last. 132px holds the state's dot and two presses. */
     vi.stubGlobal("ResizeObserver", class {
       constructor(private cb: ResizeObserverCallback) {}
-      observe() { this.cb([{ contentRect: { width: 130, height: 800 } } as ResizeObserverEntry], this as never); }
+      observe() { this.cb([{ contentRect: { width: 132, height: 800 } } as ResizeObserverEntry], this as never); }
       disconnect() {}
     });
     await mount(RUNNING);

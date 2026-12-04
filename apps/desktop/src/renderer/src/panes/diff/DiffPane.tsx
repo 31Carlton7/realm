@@ -409,7 +409,7 @@ function CheckoutDiff({ environmentId, itemId }: { environmentId: string; itemId
       <div className="diff-list-wrap">
         <div className="diff-list" ref={fileList}>
           {files.length === 0
-            ? <div className="diff-empty">Nothing has changed in this checkout since the last commit.</div>
+            ? <EmptyState icon="diff" title="No changes">Nothing has changed in this checkout since the last commit.</EmptyState>
             : <Groups files={files} row={(f) => <FileRow key={f.path} cwd={cwd} root={root} file={f} read={summary} onOpen={openFile} />} />}
         </div>
       </div>

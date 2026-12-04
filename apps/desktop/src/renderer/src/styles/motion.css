@@ -150,7 +150,7 @@
    control's fill has ONE timing however the fill is drawn; on the rows that never paint it names a
    property that never changes, which costs nothing. */
 .item-row, .item-close, .item-shelf, .item-disclose, .item-act, .icon-btn, .btn, .ghost-chip, .tool-row, .tool-group-row, .tool-copy, .msg-action,
-.delegation-row, .delegation-item, .rail-btn, .rail-nav-btn, .panel-crumb,
+.delegation-row, .delegation-item, .rail-btn, .panel-crumb,
 .space-card, .palette-opt, .permission-option, .menu [role^="menuitem"],
 .question-option, .question-skip {
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
@@ -169,7 +169,7 @@
 .btn, .icon-btn, .ghost-chip, .composer-send, .permission-option, .tool-copy, .msg-action {
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
 }
-.btn:is([data-pressed], :active:focus-visible):not(:disabled), .btn.danger:is([data-pressed], :active:focus-visible):not(:disabled), .ghost-chip:is([data-pressed], :active:focus-visible):not([data-static]) { --fill: var(--fill-3); }
+.btn:is([data-pressed], :active:focus-visible):not(:disabled), .ghost-chip:is([data-pressed], :active:focus-visible):not([data-static]) { --fill: var(--fill-3); }
 .btn.primary:is([data-pressed], :active:focus-visible):not(:disabled) { --fill: var(--accent-fill-press); }
 .icon-btn:is([data-pressed], :active:focus-visible):not(:disabled), .permission-option:is([data-pressed], :active:focus-visible):not(:disabled), .tool-copy:is([data-pressed], :active:focus-visible):not(:disabled),
 .msg-action:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--fill-3); color: var(--ink); }

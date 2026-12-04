@@ -60,6 +60,14 @@ describe("a program's mark", () => {
     expect(ink!.querySelector("[data-brand='fx']")).not.toBeNull();
   });
 
+  it("keeps a multicolour mark in its own colours on the near-black tile", () => {
+    const agy: TerminalProgram = { id: "antigravity", label: "agy", mark: "antigravity", agent: true };
+    const { container } = render(<ProgramMark program={agy} size={14} />);
+    const tile = container.querySelector<HTMLElement>(".program-tile")!;
+    expect(tile).toHaveAttribute("data-ink");
+    expect(tile.querySelector("[data-brand='antigravity'] mask")).not.toBeNull();
+  });
+
   it("gives a tool its bare glyph and the shell the terminal glyph, with no tile for either", () => {
     const { container } = render(<><ProgramMark program={python} size={14} /><ProgramMark program={null} size={14} /></>);
     expect(container.querySelector(".program-tile")).toBeNull();

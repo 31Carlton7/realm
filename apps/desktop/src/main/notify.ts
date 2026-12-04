@@ -27,7 +27,10 @@
 /** What the caller hands over: the row's id (to route a click back), plus the words to show. */
 export type DesktopNotificationInput = { id: string; title: string; body: string | null;
   /** The space the row is about, so a click opens it in the window showing that space. */
-  spaceId?: string | null };
+  spaceId?: string | null;
+  /** A plain permission the notification answers itself, with Allow and Deny (`answerable` on the
+   *  feed's broadcast). Absent for everything else, which a click opens. */
+  answer?: { sessionId: string; requestId: string } | null };
 
 /** Who asked. `renderer` is a window that is open and unfocused; `main` is the resident with no
  *  window at all. */
@@ -35,7 +38,14 @@ export type NotificationSource = "renderer" | "main";
 
 /** The slice of Electron's `Notification` this module drives, injected like updater.ts's
  *  `UpdaterLike` so the gate can be proven without Electron in the room. */
-export type NativeNotification = { show(): void; on(event: "click", cb: () => void): unknown };
+export type NativeNotification = {
+  show(): void;
+  on(event: "click", cb: () => void): unknown;
+  on(event: "action", cb: (details: { actionIndex: number }) => void): unknown;
+};
+
+/** A permission's answers on its notification, in order: the index `action` reports is into this. */
+export const NOTIFICATION_ANSWERS = [{ text: "Allow", decision: "allow" }, { text: "Deny", decision: "deny" }] as const;
 
 /** How many row ids the duplicate check remembers. Large enough to cover any plausible overlap
  *  between the renderer's request and main's, small enough to be free. */
@@ -50,7 +60,9 @@ export class DesktopNotifier {
     /** Whether a window exists at all. Separate from focus, because they mean different things here:
      *  an unfocused window still has a renderer asking for toasts, and no window has nobody. */
     hasWindow?: () => boolean;
-    create: (o: { title: string; body: string }) => NativeNotification;
+    create: (o: { title: string; body: string; actions?: { type: "button"; text: string }[] }) => NativeNotification;
+    /** Answer a permission from its notification's buttons: the same respond call the cards make. */
+    respond?: (sessionId: string, requestId: string, decision: "allow" | "deny") => void;
     /** Bring Realm forward — a click on a toast is a request to be here — in the window showing the
      *  row's space, when one does. */
     focusWindow: (spaceId: string | null) => void;
@@ -72,9 +84,16 @@ export class DesktopNotifier {
     // closes it without either side having to reason about the other's timing.
     if (this.shown.has(input.id)) return false;
     this.remember(input.id);
-    const n = this.d.create({ title: input.title, body: input.body ?? "" });
+    const answer = this.d.respond ? input.answer ?? null : null;
+    const n = this.d.create({ title: input.title, body: input.body ?? "",
+      ...(answer ? { actions: NOTIFICATION_ANSWERS.map((a) => ({ type: "button" as const, text: a.text })) } : {}) });
     const spaceId = input.spaceId ?? null;
     n.on("click", () => { this.d.focusWindow(spaceId); this.d.activate(input.id, spaceId); });
+    // A button answers where the person is, without bringing Realm forward.
+    if (answer) n.on("action", ({ actionIndex }) => {
+      const picked = NOTIFICATION_ANSWERS[actionIndex];
+      if (picked) this.d.respond?.(answer.sessionId, answer.requestId, picked.decision);
+    });
     n.show();
     return true;
   }

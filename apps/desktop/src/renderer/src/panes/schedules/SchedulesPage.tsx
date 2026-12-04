@@ -1,4 +1,6 @@
 import { Icon } from "@realm/ui";
+import { SearchField } from "../../components/SearchField";
+import { Card } from "../../components/Card";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isOnce, type Item, type Run, type Schedule } from "@realm/contracts";
 import { FALLBACK_AGENT, useApp, useProfileSpaces } from "../../state/store";
@@ -127,7 +129,7 @@ export function SchedulesPage({ item, visible, focused = false }: PaneProps) {
           </div>
           {searching && (
             <div className="sched-col-search">
-              <input className="search-field" type="search" aria-label="Search tasks" placeholder="Search tasks" autoFocus value={query}
+              <SearchField aria-label="Search tasks" placeholder="Search tasks" autoFocus value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setSearching(false); setQuery(""); } }} />
             </div>
@@ -239,7 +241,7 @@ function ScheduleEmpty({ onNew }: { onNew: () => void }) {
   return (
     <EmptyState icon="clock" title="Schedule a task"
       actions={<button type="button" className="btn primary" onClick={onNew}>New task</button>}>
-      Realm starts an agent in one of your spaces on the clock you set, and keeps each run here to read and carry on.
+      Realm runs an agent in a space on the clock you set.
     </EmptyState>
   );
 }
@@ -342,7 +344,7 @@ function TaskCard({ schedule, run, onEdit, onRunNow, onGone }: {
   ];
 
   return (
-    <aside className="sched-card" aria-label={`${schedule.title} details`}>
+    <Card as="aside" className="sched-card" aria-label={`${schedule.title} details`}>
       <div className="sched-card-head">
         <h2 className="sched-card-name">{schedule.title}</h2>
         <button type="button" className="icon-btn" aria-label={`Edit ${schedule.title}`} title="Edit" onClick={onEdit}><Icon name="edit" size={14} /></button>
@@ -382,6 +384,6 @@ function TaskCard({ schedule, run, onEdit, onRunNow, onGone }: {
             <Icon name="plug" size={14} />{enabled.length > 3 ? `View all ${enabled.length}` : "View all"}</button></li>
         </ul>
       </div>
-    </aside>
+    </Card>
   );
 }

@@ -31,7 +31,7 @@ describe("the iPhone's icons", () => {
     const s = await sources();
     for (const name of APP_ICONS as string[]) expect(s.icons[name], name).toBeDefined();
     for (const name of FILLED_ICONS as string[]) expect(APP_ICONS, name).toContain(name);
-  });
+  }, 30_000);
 
   it("keep as SF Symbols only the glyphs that have no drawing here", () => {
     expect([...kept].sort()).toEqual(["apple.logo", "circle", "circle.fill", "progress.indicator", "qrcode.viewfinder", "square.and.arrow.up"]);

@@ -1,4 +1,4 @@
-import { designContext, type Checkpoint, type DesignElement, type DesignRun } from "@realm/contracts";
+import { designContext, designElementName, type Checkpoint, type DesignElement, type DesignRun } from "@realm/contracts";
 import { realpathSync, statSync } from "node:fs";
 import { realpath, rm } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -34,7 +34,7 @@ import type { MemoryService } from "../memory/service";
 import { indexQuery } from "../memory/context-budget";
 import type { ExecutionSandboxService } from "../sandbox/service";
 import { sandboxWrapFor, type SpawnWrap } from "../sandbox/spawn-wrap";
-import type { AppViewRef, MemorySources } from "@realm/contracts";
+import type { AlwaysScope, AppViewRef, MemorySources } from "@realm/contracts";
 import { SecretAnswers } from "./secret-answers";
 import { MTIME_SLACK_MS, sweepTurnMedia, turnSearchRoots, type MadeFile } from "./turn-media";
 import { turnDeliverables } from "./turn-deliverables";
@@ -200,6 +200,7 @@ export class SessionService {
   private designWakes = new Map<string, boolean>();
   private designEdits = new Map<string, {
     checkpoint: Checkpoint; startedAt: number; targetFile: string | null; model: string | null; finishing: boolean;
+    element: { name: string; selector: string };
   }>();
 
   /** Sessions a message has been written into since their last settle. Recorded as the message goes
@@ -642,7 +643,7 @@ export class SessionService {
       const checkpoint = await checkpoints.startDesign(session, prompt);
       const init = this.d.events.lastOfType(id, "init");
       this.designEdits.set(id, {
-        checkpoint, targetFile: element.source?.file ?? null, startedAt: Date.now(),
+        checkpoint, targetFile: element.source?.file ?? null, element: { name: designElementName(element.selector), selector: element.selector }, startedAt: Date.now(),
         model: session.model ?? (init?.type === "init" ? init.payload.model : null), finishing: false,
       });
       await this.send(id, { text: prompt, attachments: [], byPerson: true, designEdit: true, note: designContext(element) }, "queue");
@@ -711,7 +712,10 @@ export class SessionService {
     edit.finishing = true;
     try {
       if (await this.designCheckpoints().finishDesign(edit.checkpoint.id)) {
-        this.onEvent(id, sessionEvent("design_edit", { checkpointId: edit.checkpoint.id, label: edit.checkpoint.label }));
+        this.onEvent(id, sessionEvent("design_edit", {
+          checkpointId: edit.checkpoint.id, label: edit.checkpoint.label, element: edit.element,
+          ...(edit.targetFile ? { file: edit.targetFile } : {}),
+        }));
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -1493,7 +1497,7 @@ export class SessionService {
     this.d.failover?.cancel(id);
     await this.live.get(id)?.handle.interrupt();
   }
-  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process"): void {
+  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process", scope?: AlwaysScope): void {
     this.get(id);
     // A masked answer is remembered BEFORE it goes anywhere, so the first event to quote it back — the
     // agent's tool result, often the very next thing on the wire — already finds it scrubbed.
@@ -1510,7 +1514,7 @@ export class SessionService {
     }
     const l = this.live.get(id);
     if (!l) throw new RpcError("SESSION_NOT_LIVE", "the agent is not running; the request is stale (send a message to resume)");
-    l.handle.respondPermission(requestId, decision, answers);
+    l.handle.respondPermission(requestId, decision, answers, scope);
   }
 
   /**

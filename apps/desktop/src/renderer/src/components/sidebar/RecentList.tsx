@@ -1,4 +1,4 @@
-import { Icon } from "@realm/ui";
+import { EmptyState } from "../EmptyState";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { AgentKind } from "@realm/contracts";
 import { useApp } from "../../state/store";
@@ -46,11 +46,9 @@ export function RecentList({ rows, onChanged }: { rows: SessionRow[]; onChanged:
   });
   if (rows.length === 0) {
     return (
-      <div className="sb-empty">
-        <Icon name="session" size={20} />
-        <p className="sb-empty-line">No sessions yet</p>
-        <p className="sb-empty-sub">Every session you start, in every space of this profile, shows up here by the day you worked on it.</p>
-      </div>
+      <EmptyState icon="session" title="No sessions yet">
+        Sessions you start in any space show up here by day.
+      </EmptyState>
     );
   }
   return (

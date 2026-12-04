@@ -15,6 +15,7 @@ import { OnboardingAgentMark, OnboardingGlyph as Glyph } from "./OnboardingGlyph
 import { SpaceIcon } from "./SpaceIcon";
 import { OnboardingArt } from "./OnboardingArt";
 import { OnboardingExtras } from "./OnboardingExtras";
+import { RadioMark } from "./Radio";
 import type { ThemePref } from "../theme/useTheme";
 import welcomeArt from "../assets/onboarding/welcome.jpg";
 import agentArt from "../assets/onboarding/agent.jpg";
@@ -271,7 +272,7 @@ export function Onboarding() {
                             <OnboardingAgentMark kind={kind} size={19} />
                             <span className="row-copy"><strong>{AGENT_META[kind].label}</strong></span>
                             <small>{shortState(availability(kind), agentProbe.find((p) => p.kind === kind)?.loggedIn)}</small>
-                            <span className="radio-dot" aria-hidden="true" />
+                            <RadioMark on={agent === kind} />
                           </label>
                         ))}
                       </div>
@@ -290,7 +291,7 @@ export function Onboarding() {
                           <span className="mini-side"><i /><i /><i /></span>
                           <span className="mini-main"><i /><i /><b /></span>
                         </span>
-                        <span>{THEME_CHOICES[pref]}</span><span className="radio-dot" aria-hidden="true" />
+                        <span>{THEME_CHOICES[pref]}</span><RadioMark on={theme === pref} />
                       </label>
                     ))}
                   </fieldset>
@@ -435,7 +436,7 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
         <input type="radio" name="default-agent" value={kind} checked={selected} onChange={onPick} />
         <span className="agent-mark"><OnboardingAgentMark kind={kind} size={23} /></span>
         <span className="row-copy"><strong>{copy.name}</strong><small>{copy.by}</small></span>
-        <span className="radio-dot" aria-hidden="true" />
+        <RadioMark on={selected} />
       </label>
       {foot}
     </div>

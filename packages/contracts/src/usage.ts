@@ -99,6 +99,7 @@ export const USAGE_REPORTING: Record<AgentKind, UsageReporting> = {
   "acp:deepseek": { series: "none", tokens: false, cost: "none" },
   "acp:openhands": { series: "none", tokens: false, cost: "none" },
   "acp:hermes": { series: "none", tokens: false, cost: "none" },
+  "acp:antigravity": { series: "none", tokens: false, cost: "none" },
   fake: { series: "per-turn", tokens: true, cost: "reported" },
 };
 

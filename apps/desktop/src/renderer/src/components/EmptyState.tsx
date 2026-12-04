@@ -2,10 +2,9 @@ import { Icon, type IconName } from "@realm/ui";
 import type { ReactNode } from "react";
 
 /**
- * What a page or a pane shows when it has nothing to show: a glyph, a title, one line, and at most
- * one primary action. Every empty view draws through this, because the same moment drawn four ways
- * (a bare sentence, a centred glyph with an action, one without, a dashed tile) read as four kinds of
- * thing, and a dashed frame at rest says "drop something here" where nothing can be dropped.
+ * What a page or a pane shows when it has nothing to show: a glyph on its tile, a title of five words
+ * or fewer, a caption of two lines at most, and at most one primary action. Every empty view draws
+ * through this, so the same moment reads as one kind of thing wherever it happens.
  *
  * `path` is a folder or file the state is about, in mono under the title. `note` is a quieter line
  * under the actions, for a step the action leaves to the person (what to do in the terminal it opens).
@@ -24,9 +23,8 @@ export function EmptyState({ icon, title, path, children, actions, note, heading
   const Heading = heading;
   return (
     <div className={className ? `empty-state ${className}` : "empty-state"} role={role}>
-      {/* off-ladder: the one picture of an empty view, a rung above the 20 a control's glyph stops at,
-          drawn alone with no tile round it. */}
-      {icon && <Icon name={icon} size={24} className="empty-state-mark" />}
+      {/* off-ladder: the mockup draws the empty state's glyph at 22 to fill its 44 tile. */}
+      {icon && <span className="empty-state-tile"><Icon name={icon} size={22} /></span>}
       {title && <Heading className="empty-state-title">{title}</Heading>}
       {path && <p className="empty-state-path">{path}</p>}
       {children && <p className="empty-state-line">{children}</p>}

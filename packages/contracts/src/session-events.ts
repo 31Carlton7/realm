@@ -426,7 +426,15 @@ const P = {
    * message steered into a running turn and a capture that failed have no "before", so they get no
    * event rather than a guess, and the transcript falls back to what the tool calls said.
    */
-  design_edit: z.object({ checkpointId: IdSchema, label: z.string() }),
+  design_edit: z.object({
+    checkpointId: IdSchema, label: z.string(),
+    /** The element the edit was scoped to: the name the transcript shows, and the selector that finds it. */
+    element: z.object({ name: z.string(), selector: z.string() }).optional(),
+    /** The source file the element came from, when the page told us. */
+    file: z.string().optional(),
+    /** One line per property the edit changed, drawn under the "Selected" line. */
+    changes: z.array(z.object({ prop: z.string(), from: z.string().optional(), to: z.string() })).optional(),
+  }),
   turn_changes: z.object({
     /** The `turn` checkpoint captured in front of the turn — the "before", and what Undo restores. */
     checkpointId: z.string(),
@@ -469,7 +477,7 @@ const P = {
     /** The true count when `files` was cut short at TURN_MEDIA_MAX. */
     totalFiles: z.number().int(),
   }),
-  /** Files still present at the settle, strongest kinds first, with main outputs named in the reply. */
+  /** Files still present at the settle: those the reply names in a realm-file block first, then strongest kinds. */
   turn_deliverables: z.object({
     settledAt: z.number(),
     /** The log position before the turn's first tool, used to replace its provisional Library entries. */
@@ -592,6 +600,7 @@ export const TURN_CHANGES_MAX_FILES = 200;
 
 /** One turn's media (`files_made`). */
 export type FilesMade = z.infer<(typeof P)["files_made"]>;
+export type TurnDeliverables = z.infer<(typeof P)["turn_deliverables"]>;
 
 /** The most files one `files_made` event lists, for the same reason as TURN_CHANGES_MAX_FILES. */
 export const TURN_MEDIA_MAX = 200;

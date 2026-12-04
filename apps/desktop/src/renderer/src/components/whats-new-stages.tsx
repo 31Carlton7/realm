@@ -9,15 +9,14 @@ import { Icon } from "@realm/ui";
  * release's stages are plain data keyed by its version, and its layout a `<!-- layout: -->` line.
  */
 export type Stage = { id: StageId; tab: string; title: string; line: string };
-type StageId = "results" | "tools" | "agents" | "ultra" | "files" | "library";
+type StageId = "tools" | "agents" | "ultra" | "files" | "library";
 
 /** Releases that ship stages, by version. Every other release shows its changelog list. */
 export const STAGES: Readonly<Record<string, readonly Stage[]>> = {
   "3.0.0": [
-    { id: "results", tab: "New results", title: "Results come to you", line: "Finished work waits on Home until you open it." },
     { id: "tools", tab: "Tool calls", title: "Open any tool call", line: "Open a compact row to read the command output." },
     { id: "agents", tab: "Sub-agents", title: "See each sub-agent’s work", line: "Follow each sub-agent and open its transcript." },
-    { id: "ultra", tab: "Claude Ultra", title: "Ultra effort for Claude", line: "Choose Ultra with Opus or Fable." },
+    { id: "ultra", tab: "Claude Ultra", title: "Ultra effort for Claude", line: "Pick Ultra on any Claude model that can run it." },
     { id: "files", tab: "Attachment chips", title: "See what you attached", line: "Check your files before sending a prompt." },
     { id: "library", tab: "Document filters", title: "Find the right file", line: "Filter and sort documents for each space." },
   ],
@@ -28,17 +27,6 @@ const I = ({ name, size = 16, className }: { name: string; size?: number; classN
 
 function Scene({ id }: { id: StageId }): ReactNode {
   switch (id) {
-    case "results":
-      return (
-        <div className="wn-window wn-result-window">
-          <div className="wn-product-bar"><I name="home-09" /><b>Home</b><span className="wn-end"><I name="more" /></span></div>
-          <div className="wn-product-body">
-            <div className="wn-section-label"><b>New results</b><span className="wn-count">2</span></div>
-            <div className="wn-result wn-highlight"><span className="wn-space purple"><I name="cube" size={17} /></span><span><b>Review the auth PR</b><small>Acme API · Finished 2m ago</small></span><i className="wn-unread" /><I name="chevronRight" size={15} /></div>
-            <div className="wn-result"><span className="wn-space teal"><I name="cube" size={17} /></span><span><b>Compare settings layouts</b><small>Mobile app · Finished 8m ago</small></span><i className="wn-unread" /><I name="chevronRight" size={15} /></div>
-          </div>
-        </div>
-      );
     case "tools":
       return (
         <div className="wn-window">
@@ -210,7 +198,7 @@ export function StageDeck({ stages, tour, footer }: { stages: readonly Stage[]; 
       </div>
       <nav className="wn-pager" aria-label="Features">
         <button type="button" className="wn-icon" data-action="previous" aria-label="Previous feature" disabled={active === 0} onClick={() => step(-1, "previous")}><I name="chevronLeft" size={18} /></button>
-        <div className="wn-dots">
+        <div className="wn-dots" style={{ "--wn-stages": stages.length } as CSSProperties}>
           {stages.map((s, i) => (
             <button key={s.id} type="button" className="wn-dot" data-feature={i} aria-label={s.tab} aria-current={i === active ? "step" : undefined} onClick={() => select(i)}><i /></button>
           ))}
@@ -261,7 +249,7 @@ export function StageFilm({ stages, tour, title, mark, footer }: { stages: reado
         <section className="wn-movie" aria-label="Feature tour">
           <div className="wn-screen">{stageOf(stage, String(playing))}<img className="wn-mark" src={mark} alt="" draggable={false} /></div>
           <div className="wn-playbar">
-            <div className="wn-progress" aria-hidden="true">
+            <div className="wn-progress" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(0, 1fr))` }}>
               {stages.map((s, i) => (
                 <i key={s.id} data-segment={i}><b style={{ "--progress": Math.max(0, Math.min(1, (elapsed - i * CHAPTER_SECONDS) / CHAPTER_SECONDS)) } as CSSProperties} /></i>
               ))}

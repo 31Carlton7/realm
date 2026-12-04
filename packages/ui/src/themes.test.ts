@@ -446,7 +446,12 @@ describe("the contrast control moves the ink tiers and overlays", () => {
       const alpha = (css: string) => Number(/\/ ([\d.]+)\)/.exec(css)?.[1]);
       expect(alpha(hi[token]!)).toBeGreaterThan(alpha(lo[token]!));
     }
-    for (const token of THEME_VARS.filter((t) => !["--ink-2", "--ink-3", "--syn-fg", "--tooltip-muted", ...overlays].includes(t))) {
+    // A fill's share is its alpha, so the solid fill over a wallpaper moves with it.
+    const shares = ["--fill-1-mix", "--fill-2-mix", "--fill-3-mix"];
+    for (const [i, token] of shares.entries()) {
+      for (const v of [lo, hi]) expect(parseFloat(v[token]!)).toBeCloseTo(Number(/\/ ([\d.]+)\)/.exec(v[overlays[i]!]!)?.[1]) * 100, 6);
+    }
+    for (const token of THEME_VARS.filter((t) => !["--ink-2", "--ink-3", "--syn-fg", "--tooltip-muted", ...overlays, ...shares].includes(t))) {
       expect(hi[token], token).toBe(lo[token]);
     }
   });

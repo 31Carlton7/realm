@@ -6,14 +6,14 @@ import { readStyles } from "./test-utils/read-styles";
 
 const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
 const RULES = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
-  selectors: m[1]!.split(",").map((s) => s.replace(/\s+/g, " ").trim()),
+  selectors: m[1]!.split(/,(?![^()]*\))/).map((s) => s.replace(/\s+/g, " ").trim()),
   body: m[2]!,
 }));
 
 /** The value a disabled primary ends up with for `prop`: the rules that reach it, most specific
  *  last, the way the cascade settles it. */
 function settled(prop: string): string | null {
-  const chain = ["button:disabled", ".btn:disabled", ".btn.primary:disabled"];
+  const chain = ["button:disabled", ".btn:disabled", ".btn:is(.primary, .danger):disabled"];
   let value: string | null = null;
   for (const sel of chain) {
     for (const r of RULES.filter((x) => x.selectors.includes(sel))) {
@@ -35,7 +35,7 @@ function drawnContrast(ink: string, ground: string, alpha: number): number {
 describe("a disabled primary keeps its label", () => {
   it("is dimmed once, not twice", () => {
     /* MN-03: the faint label AND the 45% every disabled button takes, so "Create" on an empty New
-       space sheet measured about 1.5:1. THE MUTANT: the `opacity: 1` taken off `.btn.primary:disabled`. */
+       space sheet measured about 1.5:1. THE MUTANT: the `opacity: 1` taken off `.btn:is(.primary, .danger):disabled`. */
     expect(settled("color")).toBe("var(--ink-3)");
     expect(Number(settled("opacity") ?? 1)).toBe(1);
   });
