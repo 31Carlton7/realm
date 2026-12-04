@@ -294,8 +294,8 @@ describe("Settings ▸ Keys ▸ the assistant's shortcuts", () => {
     await mount();
     expect(screen.getByRole("switch", { name: "Assistant shortcuts" })).toBeChecked();
     expect(chordRows().map((r) => r.textContent)).toEqual([
-      "Show or hide the assistantFn R", "Start or stop listeningFn L", "Answer what was just askedFn G", "Type a questionFn T",
-      "Scroll downFn J", "Scroll upFn K", "Move the panel leftFn ,", "Move the panel rightFn .",
+      "Show or hide the assistantFnR", "Start or stop listeningFnL", "Answer what was just askedFnG", "Type a questionFnT",
+      "Scroll downFnJ", "Scroll upFnK", "Move the panel leftFn,", "Move the panel rightFn.",
     ]);
   });
 
@@ -303,9 +303,9 @@ describe("Settings ▸ Keys ▸ the assistant's shortcuts", () => {
     stored[KEYS_HOLD_KEY] = "rightCommand";
     bridge("active");
     await mount();
-    await waitFor(() => expect(row("assistant-chord:R").textContent).toBe("Show or hide the assistantRight Command R"));
+    await waitFor(() => expect(row("assistant-chord:R").textContent).toBe("Show or hide the assistantRight CommandR"));
     fireEvent.click(holdRadio("Right Option"));
-    expect(row("assistant-chord:G").textContent).toBe("Answer what was just askedRight Option G");
+    expect(row("assistant-chord:G").textContent).toBe("Answer what was just askedRight OptionG");
   });
 
   it("stores the switch and tells main, and lists no chord while it is off", async () => {
@@ -334,7 +334,7 @@ describe("Settings ▸ Keys ▸ the assistant's shortcuts", () => {
     bridge("active");
     await mount();
     await waitFor(() => expect(screen.getByRole("switch", { name: "Assistant shortcuts" })).not.toBeChecked());
-    expect(row("assistant-chords").querySelector(".settings-row-desc")).toBeNull();
+    expect(row("assistant-chords").querySelector(".cap")).toBeNull();
   });
 
   it("gives the open assistant the typing until somebody turns it off, then stores that and tells main", async () => {

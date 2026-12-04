@@ -5,8 +5,8 @@
  * Boots the BUILT app on a scratch REALM_HOME with the scripted agent, names the spaces as the mockup
  * does (Acme API, Mobile, Marketing), and has scripted sessions in them ask for commands while the
  * onboarding session stays in front. Then, in light and dark, it captures the window at the mockup's
- * viewport (1440 x 901, 2x): three requests stacked, the stack fanned under the pointer, and one
- * request alone. It holds the DOM to what each state must show.
+ * viewport (1440 x 901, 2x): three requests stacked, the stack fanned under the pointer, one request
+ * alone, and its Allow always scope line. It holds the DOM to what each state must show.
  *
  * Every waiting session runs the scripted agent; the onboarding session, which takes a real engine,
  * is never sent a word. No engine is billed. Ports and the output folder are env-overridable
@@ -183,10 +183,13 @@ async function main() {
     fs.writeFileSync(file, Buffer.from(data, "base64"));
     console.log(`shot ${file}`);
   };
+  // The pointer moved onto the stack, and the `pointerover` React reads `onPointerEnter` from sent to
+  // it as well: a quiet window forwards the real pointer, which can be anywhere on the Mac.
   const hover = async (on) => {
     const s = await stack();
     const x = on ? s.rect.x + s.rect.width / 2 : 600, y = on ? s.rect.y + s.rect.height - 40 : 400;
     await c.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    if (on) await evalIn(c, `document.querySelector('section.ap .ap-card').dispatchEvent(new PointerEvent('pointerover', { bubbles: true, relatedTarget: document.body }))`);
   };
 
   let migrate = null;
@@ -203,16 +206,32 @@ async function main() {
     check(`${mode}: three requests stack, the migration in front with the count`, queued.front.includes("pnpm db:migrate --env staging") && queued.front.includes("3 waiting"), queued.front);
     await shoot(`approvals-a-queued-${mode}`);
 
-    await hover(true);
-    const fanned = await until(async () => { const s = await stack(); return s?.fanned ? s : null; }, 5_000, "fanned");
-    check(`${mode}: the pointer fans the stack, the older two on one line each`, fanned.minis === 2, fanned);
-    await shoot(`approvals-a-fanned-${mode}`);
+    // The quiet window forwards the real pointer, which may be moving somewhere else on the Mac and
+    // take the hover back: hover again right before the capture, and keep only a capture that was
+    // still fanned once it was taken.
+    let fanned = null;
+    for (let tries = 0; tries < 10 && !fanned; tries++) {
+      await hover(true);
+      await until(async () => (await stack())?.fanned, 5_000, "fanned");
+      await sleep(150);
+      const { data } = await c.send("Page.captureScreenshot", { format: "png" });
+      const after = await stack();
+      if (after?.fanned) { fanned = after; fs.writeFileSync(path.join(shots, `approvals-a-fanned-${mode}.png`), Buffer.from(data, "base64")); }
+    }
+    check(`${mode}: the pointer fans the stack, the older two on one line each`, fanned?.minis === 2, fanned);
     await hover(false);
 
     await deny(shotsReq); await deny(onboarding);
     const one = await until(async () => { const s = await stack(); return s && s.behind === 0 && !s.fanned ? s : null; }, 10_000, "one left");
     check(`${mode}: one request alone shows its wait, not a count`, !one.front.includes("waiting") && one.front.includes("Deny"), one.front);
     await shoot(`approvals-a-one-${mode}`);
+
+    await evalIn(c, `[...document.querySelectorAll('section.ap button')].find((b) => b.textContent === 'Allow always').click()`);
+    const always = await until(() => evalIn(c, `(() => { const radios = [...document.querySelectorAll('section.ap [role=radio]')];
+      return radios.length ? radios.map((r) => r.textContent + (r.getAttribute('aria-checked') === 'true' ? ' (on)' : '')) : null; })()`), 5_000, "scope line");
+    check(`${mode}: Allow always opens the scope line on the narrowest scope`, always.join(" | ") === "This command (on) | pnpm db:* | Any command", always);
+    await shoot(`approvals-a-always-${mode}`);
+    await evalIn(c, `[...document.querySelectorAll('section.ap button')].find((b) => b.textContent === 'Cancel').click()`);
     fs.writeFileSync(path.join(shots, `stack-${mode}.json`), JSON.stringify({ queued, fanned, one }, null, 2));
   }
   api.close();

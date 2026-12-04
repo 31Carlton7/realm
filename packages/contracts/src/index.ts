@@ -30,6 +30,7 @@ export * from "./session-events";
 export * from "./session-facts";
 export * from "./session-outcome";
 export * from "./notifications";
+export * from "./always-scope";
 export * from "./remote";
 export * from "./review";
 export * from "./code-review";

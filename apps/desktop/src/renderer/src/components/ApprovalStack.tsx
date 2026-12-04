@@ -1,4 +1,4 @@
-import type { Asker } from "@realm/contracts";
+import { commandPrefix, type AlwaysScope, type Asker } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
@@ -164,7 +164,7 @@ export function ApprovalStack() {
 
   if (!front) return null;
 
-  const decide = (a: Approval, decision: PermissionDecision) => run(() => respondPermission(a.session.id, a.permission.requestId, decision));
+  const decide = (a: Approval, decision: PermissionDecision, scope?: AlwaysScope) => run(() => respondPermission(a.session.id, a.permission.requestId, decision, undefined, scope));
   const open = (a: Approval) => run(() => revealSession(a.session.id, a.spaceId));
   const spaceOf = (a: Approval) => spaces.find((sp) => sp.id === a.spaceId);
 
@@ -199,11 +199,11 @@ export function ApprovalStack() {
               </div>
             </div>
           ))}
-          <FrontCard approval={front} space={spaceOf(front)} now={now} count={1} onDecide={(d) => decide(front, d)} onOpen={() => open(front)} />
+          <FrontCard key={front.permission.requestId} approval={front} space={spaceOf(front)} now={now} count={1} onDecide={(d, scope) => decide(front, d, scope)} onOpen={() => open(front)} />
         </div>
       ) : (
         <div className="ap-a">
-          <FrontCard approval={front} space={spaceOf(front)} now={now} count={approvals.length} onDecide={(d) => decide(front, d)} onOpen={() => open(front)} />
+          <FrontCard key={front.permission.requestId} approval={front} space={spaceOf(front)} now={now} count={approvals.length} onDecide={(d, scope) => decide(front, d, scope)} onOpen={() => open(front)} />
           {approvals.length > 1 && <div className="ap-card behind b1" aria-hidden="true" />}
           {approvals.length > 2 && <div className="ap-card behind b2" aria-hidden="true" />}
         </div>
@@ -236,30 +236,58 @@ function Head({ approval, space, now, count = 1 }: { approval: Approval; space: 
   );
 }
 
+const SCOPE_LABELS: Record<AlwaysScope, string> = { command: "This command", prefix: "", tool: "Any command" };
+
 /**
  * The front request in full. Its keys are the transcript card's: ↵ Allow, ⇧↵ Allow always, ⌘⌫ Deny,
  * once focus is on it — the popup never takes a key from a prompter being typed in.
+ *
+ * Allow always on a shell command opens a scope line in place, the narrowest chosen: this command,
+ * every command with its prefix, or any command. Elsewhere it answers at once, as the transcript's
+ * card does.
  */
 function FrontCard({ approval, space, now, count, onDecide, onOpen }: {
   approval: Approval; space: SpaceLook; now: number; count: number;
-  onDecide: (d: PermissionDecision) => void; onOpen: () => void;
+  onDecide: (d: PermissionDecision, scope?: AlwaysScope) => void; onOpen: () => void;
 }) {
   const permission = approval.kind === "permission";
+  const [scope, setScope] = useState<AlwaysScope | null>(null);
+  const always = () => { if (approval.scopeCommand) setScope("command"); else onDecide("allow_always"); };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!permission) return;
-    if (e.key === "Enter" && e.shiftKey && approval.alwaysLabel) { e.preventDefault(); onDecide("allow_always"); }
+    if (e.key === "Enter" && e.shiftKey && approval.alwaysLabel) { e.preventDefault(); if (scope) onDecide("allow_always", scope); else always(); }
     else if (e.key === "Backspace" && e.metaKey) { e.preventDefault(); onDecide("deny"); }
   };
+  const prefix = approval.scopeCommand ? commandPrefix(approval.scopeCommand) : null;
   return (
     <div className="ap-card" role="group" aria-label={`${askerLine(approval.asker)}: ${approval.what}`} onKeyDown={onKeyDown}>
       <Head approval={approval} space={space} now={now} count={count} />
       <div className="ap-what">{approval.what}</div>
       {approval.detail && <div className="ap-well" data-selectable="">{approval.detail}</div>}
+      {scope && (
+        <div className="ap-scope">
+          {/* "in this session", where the mockup says the space: Claude keeps these rules for the
+              session, and the line says what the answer really grants. */}
+          <div className="lbl">Allow always in this session</div>
+          <div className="ap-seg" role="radiogroup" aria-label="Allow always for">
+            {(["command", "prefix", "tool"] as const).filter((s) => s !== "prefix" || prefix).map((s) => (
+              <button key={s} type="button" role="radio" aria-checked={scope === s} className={scope === s ? "on" : undefined} onClick={() => setScope(s)}>
+                {s === "prefix" ? <code>{prefix}:*</code> : SCOPE_LABELS[s]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="ap-btns">
-        {permission ? (
+        {permission && scope ? (
+          <>
+            <button type="button" className="ap-btn md ghost" onClick={() => setScope(null)}>Cancel</button>
+            <button type="button" className="ap-btn md primary" onClick={() => onDecide("allow_always", scope)}>{approval.alwaysLabel}</button>
+          </>
+        ) : permission ? (
           <>
             <button type="button" className="ap-btn md ghost" onClick={() => onDecide("deny")}>Deny</button>
-            {approval.alwaysLabel && <button type="button" className="ap-btn md secondary" onClick={() => onDecide("allow_always")}>{approval.alwaysLabel}</button>}
+            {approval.alwaysLabel && <button type="button" className="ap-btn md secondary" onClick={always}>{approval.alwaysLabel}</button>}
             <button type="button" className="ap-btn md primary" onClick={() => onDecide("allow")}>Allow</button>
           </>
         ) : <button type="button" className="ap-btn md primary" onClick={onOpen}>Open</button>}
