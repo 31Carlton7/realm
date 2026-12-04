@@ -158,10 +158,8 @@ type ToolCardProps = {
   nested?: readonly ToolStep[];
 };
 
-/** A tool call the agent made: BUI ThinkingState's coding-row shape (Plan 9 W2) — a leading status
- *  glyph whose spinner→muted-check progression is the block's REAL settled state (result present),
- *  never a clock; the tool name; the target as a mono chip (ToolChips' chip language); measured
- *  +/− counts where the edit's payload carries both sides. Click still expands input + result.
+/** A tool call the agent made, as one line of the ledger: what kind of act, the verb, what it was done
+ *  to, and at the end what it came to and how long it took. A click opens its body.
  *
  *  Memoized because a streaming answer re-renders the whole transcript around it. The reducer rebuilds
  *  the block ARRAY on each update but keeps every settled block's object, so a card whose call has
@@ -289,8 +287,8 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
           {state === "running" ? (!work && <Spinner size={12} />) : <Icon name="chevronRight" size={14} className="tool-chevron" />}
         </span>
       </button>
-      {/* Why it failed, without opening it: that is the thing a reader of a failed call came for. */}
-      {reason && <div className="tool-reason" title={block.result!.content}>{reason}</div>}
+      {/* Why it failed, without opening it; open, the body says it in full. */}
+      {reason && !open && <div className="tool-reason" title={block.result!.content}>{reason}</div>}
       {/* Outside the expander on purpose: the placeholder's whole job is to be seen while the work
           happens, and a canvas the reader has to open a card to find would be a spinner with extra
           steps. It leaves of its own accord when the result lands. */}
@@ -354,22 +352,15 @@ function groupLabel(s: ReturnType<typeof summarizeToolRun>, calls: number): stri
   return sentence[0]!.toUpperCase() + sentence.slice(1);
 }
 
-/** The collapsed row's duration (Ara refresh §4: `Worked for <duration> ›`). While the run is still
- *  working it ticks live off the group's own first timestamp; once settled it freezes on the ledger's
- *  first→last span — the same duration the counts line has always computed. */
+/** A folded run's time: ticking from its first call while it works, then the settled span. */
 function useWorkedFor(working: boolean, firstTs: number, settledMs: number): string {
   const elapsed = useElapsed(firstTs, working);
   return formatDuration(working ? elapsed : settledMs);
 }
 
-/** §2.8/§5: a run of consecutive tool calls, folded behind one ledger line with a rail under it.
- *  It opens itself while the agent is still working through the run — collapsing live activity out
- *  of sight is the one thing this treatment must not do — and a manual toggle then wins for good.
- *
- *  The head names the WORK, not only its length: "Worked for 2m 4s · 6 reads · 2 edits +31 −4 ·
- *  3 commands", and while the run is live, the call in flight instead ("· Run pnpm test"). A failure
- *  inside it is on the head too, last and reserved, so the one fact worth surfacing from a folded run
- *  can never be the part an ellipsis takes. The counts line stays the tooltip. */
+/** A run of consecutive tool calls folded behind one line saying what it did, and while it works the
+ *  call in flight. It opens itself while live, since collapsing live activity out of sight is the one
+ *  thing this must not do, and a manual toggle then wins for good. */
 export function ToolGroup({ steps, sessionStatus, subagent = false, endsTurn = false }: {
   steps: readonly ToolStep[]; sessionStatus: SessionStatus;
   /** These steps are a sub-agent's, not a run of the agent's own calls. Sitting directly under a

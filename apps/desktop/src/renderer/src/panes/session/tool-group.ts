@@ -232,7 +232,9 @@ const statOf = (b: ToolBlock): EditStat | null => {
 const stepLine = (b: ToolBlock): string => {
   const path = editTarget(b)?.path ?? readTarget(b);
   const object = path ? path.slice(path.lastIndexOf("/") + 1) : clip(toolSummary(b.name, b.input), 60);
-  return object ? `${toolVerb(b.name, b.toolKind)} ${object}` : toolVerb(b.name, b.toolKind);
+  const verb = toolVerb(b.name, b.toolKind);
+  const doing = verb === "Run" ? "Running" : verb;
+  return object ? `${doing} ${object}` : doing;
 };
 
 /** Counts behind the collapsed line. `files` is distinct paths — an agent reading the same file four

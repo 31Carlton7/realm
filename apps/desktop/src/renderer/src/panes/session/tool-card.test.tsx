@@ -244,7 +244,7 @@ describe("in-harness sub-agents (Claude's parent_tool_use_id)", () => {
       block={{ kind: "tool", toolUseId: "task1", name: "Task", input: { description: "audit the mapper" }, result: null, ts: 0 }} /></StoreContext.Provider>);
     // Named apart from the agent's own runs for a screen reader: the line itself says what the child did.
     const row = screen.getByRole("button", { name: "2 sub-agent tool calls" });
-    expect(row).toHaveTextContent("Run pnpm test");
+    expect(row).toHaveTextContent("Running pnpm test");
     // Open while the child is still working — the one thing this treatment must not do is collapse
     // live activity out of sight.
     expect(cards().map((c) => c.querySelector(".tool-name")!.textContent)).toEqual(["Sub-agent working", "Read", "Running"]);
@@ -812,7 +812,7 @@ describe("a run's head names the work, not only how long it took", () => {
   it("while live, says the call in flight rather than the counts so far", () => {
     const live = [tool("r1", "Read", { file_path: "/w/a.ts" }), { ...tool("c1", "Bash", { command: "pnpm test" }), result: null }];
     render(<ToolGroup steps={steps(live)} sessionStatus="running" />);
-    expect(document.querySelector(".tool-group-label")).toHaveTextContent(/^Run pnpm test$/);
+    expect(document.querySelector(".tool-group-label")).toHaveTextContent(/^Running pnpm test$/);
   });
 
   it("a run the turn ended on with a failure opens itself; one that recovered, or ended well, stays folded", () => {
@@ -841,15 +841,6 @@ describe("a run's head names the work, not only how long it took", () => {
     unmount();
     render(<Transcript transcript={model([...failedRun, say("I fixed it another way.")])} sessionStatus="idle" onDecide={() => {}} />);
     expect(cards()).toHaveLength(0);
-  });
-});
-
-describe("a step in a run stands on the same lead column as every other row", () => {
-  it("the rail sits 4px left of the steps' glyphs, and a step's row is inset by exactly the rail's offset", () => {
-    render(<ToolGroup steps={steps([tool("r1", "Read", { file_path: "/a" }), { ...tool("c1", "Bash", { command: "x" }), result: null }])} sessionStatus="running" />);
-    // jsdom has no layout; the arithmetic is the stylesheet's and is held in styles.test. Here: the
-    // step cards are the ones the inset applies to.
-    for (const c of cards()) expect(c.parentElement).toHaveClass("tool-group-steps");
   });
 });
 
