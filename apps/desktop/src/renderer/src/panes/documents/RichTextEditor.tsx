@@ -124,14 +124,14 @@ function RichToolbar({ editor }: { editor: Ed }) {
   const btn = (label: string, icon: Parameters<typeof Icon>[0]["name"], active: boolean, run: () => void) => (
     <button className="icon-btn" aria-label={label} aria-pressed={active} title={label}
       onClick={() => { run(); editor.commands.focus(); }}>
-      <Icon name={icon} size={14} />
+      <Icon name={icon} size={16} />
     </button>
   );
   return (
     <div className="documents-rich-toolbar">
       {btn("Bold", "bold", editor.isActive("bold"), () => editor.chain().toggleBold().run())}
       {btn("Italic", "italic", editor.isActive("italic"), () => editor.chain().toggleItalic().run())}
-      {btn("Inline code", "code", editor.isActive("code"), () => editor.chain().toggleCode().run())}
+      {btn("Inline code", "sourceCode", editor.isActive("code"), () => editor.chain().toggleCode().run())}
       <span className="documents-rich-sep" />
       {[1, 2, 3].map((level) => (
         <button key={level} className="icon-btn documents-h" aria-label={`Heading ${level}`}
@@ -142,7 +142,7 @@ function RichToolbar({ editor }: { editor: Ed }) {
       ))}
       <span className="documents-rich-sep" />
       {btn("Bulleted list", "list", editor.isActive("bulletList"), () => editor.chain().toggleBulletList().run())}
-      {btn("Quote", "quote", editor.isActive("blockquote"), () => editor.chain().toggleBlockquote().run())}
+      {btn("Quote", "quoteDown", editor.isActive("blockquote"), () => editor.chain().toggleBlockquote().run())}
       {btn("Code block", "terminal", editor.isActive("codeBlock"), () => editor.chain().toggleCodeBlock().run())}
     </div>
   );
