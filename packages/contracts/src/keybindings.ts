@@ -436,6 +436,7 @@ export const CONTEXT_KEYS: readonly ContextKey[] = [
   { key: "paneFocus", doc: "The focused pane holds an item." },
   { key: "sessionFocus", doc: "The focused pane holds an agent session." },
   { key: "sessionRunning", doc: "The focused session's agent is mid-turn." },
+  { key: "noFindBar", doc: "The focused pane has no find bar of Realm's, or a page covers the panes." },
 ];
 
 /**
@@ -474,6 +475,11 @@ export const KEY_COMMANDS: readonly KeyCommand[] = [
   { id: "pane.rename", label: "Rename the focused pane", group: "Panes" },
   { id: "pane.newTab", label: "New tab in the side pane", group: "Panes" },
   { id: "pane.newTabFullView", label: "New tab in full view", group: "Panes" },
+  /* Find in the focused pane, where that pane has a find bar of its own (find/finders.ts). */
+  { id: "find.open", label: "Find in this pane", group: "Panes" },
+  { id: "find.next", label: "Find next", group: "Panes" },
+  { id: "find.previous", label: "Find previous", group: "Panes" },
+  { id: "find.useSelection", label: "Use the selection for find", group: "Panes" },
 
   { id: "space.next", label: "Next space", group: "Spaces" },
   { id: "space.previous", label: "Previous space", group: "Spaces" },
@@ -490,6 +496,7 @@ export const KEY_COMMANDS: readonly KeyCommand[] = [
   { id: "session.selectInRealm", label: "Select in Realm", group: "Sessions" },
   { id: "session.dispatchDraft", label: "Dispatch the draft", group: "Sessions" },
   { id: "session.interrupt", label: "Interrupt the running session", group: "Sessions" },
+  { id: "approvals.allowFront", label: "Allow the front approval", group: "Sessions" },
   /* Shows the terminal and, in its default place as a tab of the side pane, goes to it rather than
      putting it away — `diff.open`'s shape, so the label says Show. The id keeps `toggle` because
      people's own keybindings are stored against it, and the bottom dock does still toggle. */
@@ -554,10 +561,19 @@ export const DEFAULT_KEYBINDINGS: readonly Keybinding[] = [
      `pane.toggleFocus` below. Two defaults on one chord is not a tie — the later rule wins — so
      shipping it there would have quietly killed one of them, and taking it from `pane.toggleFocus`
      would be a regression for everyone who already uses it. ⌘P/⌘⇧P is the pair that costs nobody
-     anything. ⌘F is left unbound for the same family of reason: inside the code editor it is that
-     editor's own find, and a global rule would take it from the pane that needs it most. */
+     anything. ⌘F is held to panes with a find bar of Realm's for the same family of reason: inside the
+     code editor it is that editor's own find, and a global rule would take it from that pane. */
   { key: "mod+p", command: "palette.files", when: "!sheetOpen" },
   { key: "mod+shift+p", command: "palette.grep", when: "!sheetOpen" },
+  /* ⌘F, ⌘G, ⇧⌘G and ⌘E are the Mac's Find, Find Next, Find Previous and Use Selection for Find.
+     `noFindBar` is a focused pane with no find bar of Realm's, or a page over the panes, so the code
+     editor, a PDF, the Library and the simulator keep the key: the first three find in themselves and
+     the simulator has nothing to find. From a text field too, since none of the four types there.
+     Spelled as the unusual state, like the rest, so the menu bar shows the chords. */
+  { key: "mod+f", command: "find.open", when: "!sheetOpen && !paletteOpen && !noFindBar" },
+  { key: "mod+g", command: "find.next", when: "!overlayOpen && !noFindBar" },
+  { key: "mod+shift+g", command: "find.previous", when: "!overlayOpen && !noFindBar" },
+  { key: "mod+e", command: "find.useSelection", when: "!overlayOpen && !noFindBar" },
   { key: "mod+shift+space", command: "spaces.toggle", when: "!sheetOpen" },
   { key: "mod+b", command: "sidebar.toggle", when: WHEN_IDLE },
   /* ⌘, is Settings in every Mac app, and works from anywhere — a text field included, since it types
@@ -601,6 +617,9 @@ export const DEFAULT_KEYBINDINGS: readonly Keybinding[] = [
   { key: "mod+j", command: "terminal.toggle", when: "!overlayOpen && sessionFocus" },
   { key: "mod+shift+enter", command: "session.dispatchDraft", when: "!overlayOpen && sessionFocus" },
   { key: "escape", command: "session.interrupt", when: "!overlayOpen && sessionRunning" },
+  /* The approval popups' front card, answered from wherever the hand is — the prompter included, where
+     ⌥⌘↩ types nothing. A question or a plan in front is opened instead, since neither has an Allow. */
+  { key: "mod+alt+enter", command: "approvals.allowFront", when: "!overlayOpen" },
   /* ⌃- / ⌃⇧-, the Go back / Go forward of VS Code and Cursor on a Mac. NOT ⌘[ / ⌘], the browser
      convention Codex uses for this: those are `pane.navBack` / `pane.navForward` above, the focused
      pane's own trail, and taking them would rebind a shortcut people already use. Typing is allowed

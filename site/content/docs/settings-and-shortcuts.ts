@@ -15,7 +15,7 @@ export default page({
       ["**General**", "How you send messages, what a message typed mid-turn does, the mode new sessions start in, where files and links open, terminals, updates, power, and Realm's easter eggs"],
       ["**Appearance**", "Theme, palettes, contrast, translucency, Reduce motion, the Dock icon, fonts and text sizes, and the cursor"],
       ["**Keys**", "Every command and its shortcut"],
-      ["**Notifications**", "System notifications, sounds, a notification on your paired iPhone, a text or a Slack post when an agent needs you, and which moments count"],
+      ["**Notifications**", "System notifications, sounds, a notification on your paired iPhone, a text or a Slack post when an agent needs you, which moments count, and the request cards in the window's corner"],
       ["**Devices**", "Pair an iPhone, and the iPhones paired with this Mac. See [Mobile](/docs/mobile#pair-an-iphone)."],
       ["**Engines**", "Every agent Realm can run, with its install, update and sign-in state; failover; and Laya"],
       ["**Usage**", "Spend, tokens and activity, your plans' limits, the heaviest sessions, and a monthly budget"],
@@ -111,6 +111,7 @@ export default page({
       ["Save a turn, on the track", "[[S]]"],
       ["Jump between saved turns", "[[⌥↑]] [[⌥↓]]"],
       ["Answer a permission card", "[[1]] [[2]] [[3]], or [[↩]] Allow, [[⇧↩]] Allow always, [[⌘⌫]] Deny"],
+      ["Allow the front request in the window's corner", "[[⌥⌘↩]]"],
     ),
 
     h2("Change a shortcut"),

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contrast, hexToOklch, parseOklch as parse, type Oklch } from "@realm/contracts";
 import { accentFill, FILL_BUDGET, ON_ACCENT_TARGET, WHITE } from "./accent-fill";
-import { CODEX_LIGHT_SEED } from "./codex-theme";
 import { CONTRAST_FLOOR, THEMES, themeVars } from "./themes";
 import type { Mode } from "./theme";
 
@@ -28,16 +27,15 @@ describe("a word on a filled accent control reads at AA", () => {
     }
   });
 
-  it("keeps Codex's own pairing: its exact blue, black on it, and a press that brightens instead of darkening", () => {
-    // Codex writes black on #3a83f7 (5.8 : 1). Darkening that for a press, as a white-label button
-    // does, takes it to 3.7. THE mutant: flip `away` in accentFill and this press goes dark.
-    const v = themeVars("codex", "light");
-    const accent = hexToOklch(CODEX_LIGHT_SEED.accent);
-    expect(parse(v["--accent"]!).l).toBeCloseTo(accent.l, 3);
-    expect(parse(v["--accent-fill"]!).l).toBeCloseTo(accent.l, 3);
-    expect(parse(v["--on-accent"]!).l).toBe(0);
-    expect(Number(v["--accent-press-delta"])).toBeGreaterThan(Number(v["--accent-hover-delta"]));
-    expect(Number(v["--accent-hover-delta"])).toBeGreaterThan(0);
+  it("under a dark label keeps the exact accent, and a press brightens instead of darkening", () => {
+    // Black on #3a83f7 is 5.8 : 1. Darkening that for a press, as a white-label button does, takes
+    // it to 3.7. THE mutant: flip `away` in accentFill and this press goes dark.
+    const accent = hexToOklch("#3a83f7");
+    const f = accentFill(accent, { dark: { l: 0, c: 0, h: 0 }, prefer: "dark" });
+    expect(f.fill.l).toBeCloseTo(accent.l, 3);
+    expect(f.label.l).toBe(0);
+    expect(f.press.l).toBeGreaterThan(f.hover.l);
+    expect(f.hover.l).toBeGreaterThan(f.fill.l);
   });
 });
 

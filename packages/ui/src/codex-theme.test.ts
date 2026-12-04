@@ -20,7 +20,6 @@ const CODEX_RESOLVED: Record<string, string> = {
   "--accent": "#3a83f7", // --app-color-border-focus / accent-blue (ChatGPT account blue-400)
   "--accent-ink": "#2c67c5", // --app-color-text-accent (blue-500)
   "--accent-tint": "#e8f3fe", // --app-color-background-accent (blue-50)
-  "--on-accent": "#000000", // --app-color-text-on-accent
   "--green": "#00a240", "--orange": "#e25507", "--red": "#e02e2a", // --color-text-success / -warning / -danger
   "--green-tint": "#edf8f1", "--orange-tint": "#ffe7d9", "--red-tint": "#ffd9d9", // --app-color-background-status-*
   "--tooltip-bg": "#1a1c1f", "--tooltip-fg": "#ffffff", // --color-background-tooltip / --color-text-tooltip
@@ -76,8 +75,18 @@ describe("Codex is a built-in light theme", () => {
     expect(contrast(parseOklch(hi["--ink-2"]!), ground)).toBeGreaterThan(contrast(parseOklch(lo["--ink-2"]!), ground));
   });
 
+  it("writes white on a deepened accent fill, as the approved buttons do, where Codex writes black", () => {
+    // Codex's --app-color-text-on-accent is #000 on #3a83f7. THE codex-pairing mutant: hand the solver
+    // Codex's black label again, and the fill stays #3a83f7 under black.
+    const v = themeVars("codex", "light");
+    expect(px(v["--on-accent"]!)).toBe("#ffffff");
+    expect(px(v["--accent-fill"]!)).toBe("#216adc");
+    expect(Number(v["--accent-hover-delta"])).toBeLessThan(0);
+    expect(contrast(parseOklch(v["--on-accent"]!), parseOklch(v["--accent-fill"]!))).toBeGreaterThanOrEqual(5);
+  });
+
   it("clears every floor Realm holds a palette to, at the default contrast", () => {
-    // Codex's own values, unmoved: the floor suite in themes.test.ts holds them to the same numbers.
+    // The floor suite in themes.test.ts holds the other palettes to the same numbers.
     expect(contrastMisses(CODEX_LIGHT_SEED, "light", CONTRAST_RANGE.default, derivationFor("codex"))).toEqual([]);
   });
 

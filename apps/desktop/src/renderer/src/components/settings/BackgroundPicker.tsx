@@ -2,6 +2,7 @@ import { useEffect, useState, type DragEvent } from "react";
 import { DEFAULT_BACKGROUND, MINE_PREFIX, type BackgroundEffect, type BackgroundImage, type BackgroundsAdded } from "@realm/contracts";
 import { Icon, type Mode } from "@realm/ui";
 import { EmptyState } from "../EmptyState";
+import { RadioMark } from "../Radio";
 import { FoldedList } from "./FoldedList";
 import { useApp } from "../../state/store";
 import { GALLERY, prefCanMove, type GalleryLook } from "../../panes/session/backdrop-gallery";
@@ -127,7 +128,7 @@ export function PicturePicker({ mode }: { mode: Mode }) {
           <label key={t.title} className="sp-opt" data-selected={original === t.original || undefined}>
             <input type="radio" name="settings-picture-treatment" checked={original === t.original}
               onChange={() => run(() => setBackgroundOriginal(t.original))} />
-            <span className="sp-radio" data-on={original === t.original || undefined} aria-hidden />
+            <RadioMark on={original === t.original} />
             <span className="pv" data-tint={!t.original || undefined} style={{ backgroundImage: `url(${preview})` }}>
               {!t.original && <><span className="wash" /><span className="dither" /></>}
               <span className="ui" />

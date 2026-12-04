@@ -88,6 +88,19 @@ describe("the menu bar", () => {
     expect(items.filter((i) => i.accelerator === "Command+W").map((i) => i.label)).toEqual(["Close Tab or Split"]);
   });
 
+  it("files Find under Edit with the Mac's chords, and keeps the system's edit commands", () => {
+    const { template, send } = build();
+    const edit = template.find((m) => m.label === "Edit")!;
+    const rows = edit.submenu as MenuItemConstructorOptions[];
+    expect(rows.map((r) => r.role).filter(Boolean)).toEqual(expect.arrayContaining(["undo", "redo", "cut", "copy", "paste", "selectAll"]));
+    const findRows = (rows.find((r) => r.label === "Find")!.submenu as MenuItemConstructorOptions[]).filter((r) => r.label);
+    expect(findRows.map((r) => [r.label, r.accelerator])).toEqual([
+      ["Find…", "Command+F"], ["Find Next", "Command+G"], ["Find Previous", "Command+Shift+G"], ["Use Selection for Find", "Command+E"],
+    ]);
+    (findRows[0]!.click as () => void)();
+    expect(send).toHaveBeenCalledWith("find.open");
+  });
+
   it("gives Help its search field and the window list its place", () => {
     const { template } = build();
     expect(template.some((m) => m.role === "help")).toBe(true);

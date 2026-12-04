@@ -17,6 +17,7 @@ import { markPaths } from "./file-paths";
 import { markFileRefs, useFileLinks, type FileLinkContext } from "./file-links";
 import { NO_ARRIVALS, arrivalLength, markArrivals, noteArrival, type Arrivals } from "./arrival-fade";
 import { blockFenceAttrs, parkUiBlock, useUiBlockPortals } from "./rich/ui-block-md";
+import { fileCardFence, useFileCardPortals } from "./rich/file-card-md";
 
 marked.setOptions({ gfm: true, breaks: false });
 /* Fenced code is tokenised here rather than left as plain text (Plan 24 W1). It happens BEFORE
@@ -28,6 +29,8 @@ marked.use({
   renderer: {
     code({ text, lang, raw }) {
       const name = (lang ?? "").trim().split(/\s+/)[0] ?? "";
+      const cards = fileCardFence(name.toLowerCase(), raw, text);
+      if (cards) return cards;
       // A chart's or a comparison's body is JSON, and reads as JSON for as long as it is code.
       const grammar = grammarFor(/^realm-(?:chart|compare)$/i.test(name) ? "json" : name);
       const cls = ["hljs", name && `language-${name.toLowerCase().replace(/[^\w+-]/g, "")}`].filter(Boolean).join(" ");
@@ -252,6 +255,7 @@ export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, ar
   const body = useRef<HTMLDivElement>(null);
   const media = useMediaPortals(body, html);
   const blocks = useUiBlockPortals(body, html);
+  const cards = useFileCardPortals(body, html, files);
   // After `useMediaPortals`, whose layout effect writes the markup this one marks: a component's
   // layout effects run in the order its hooks were called.
   useArrivalFade(body, html, arrive);
@@ -324,6 +328,7 @@ export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, ar
       }} />
       {media}
       {blocks}
+      {cards}
     </div>
   );
 }

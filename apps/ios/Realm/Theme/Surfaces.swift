@@ -465,6 +465,14 @@ enum Tone {
     }
 }
 
+/// The link's live dot under Home's title: the one green outside a diff, since a Mac that is there is
+/// the news the dot carries (screens.md ▸ Its own personality). Away, it is quiet ink with no halo.
+enum LinkInk {
+    static let live = Palette.green
+    static let halo = Palette.greenTint
+    static let away = Palette.ink3
+}
+
 /// A diff's own colours, the desktop's diff tokens: added and removed lines, their counts and a new or
 /// deleted file's mark. They say what changed in the code, never how anything is doing, so they are
 /// not a state's and keep their green and red.

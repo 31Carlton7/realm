@@ -124,6 +124,24 @@ Treat a Realm screen as a field of work, not a stack of cards.
 - Use the full useful width for work that benefits from it: diffs, terminals, documents, sheets,
   usage tables, and comparisons.
 - Keep persistent navigation narrow and stable. Do not make the sidebar the loudest surface.
+- The rail can light two things at once, and the space reads first. The current space always takes
+  the full mark, a tile behind its icon and a pill of ink at the window's edge, because it owns the
+  column beside it. A destination chosen on top of it (Home, the Library, Connections) takes the
+  lesser mark: a hairline ring and a shorter, quieter pill in the same place. The profile takes the
+  full mark on its own pages, where the column is not a space's.
+- The prompter is three things stacked, and only the middle one is a card. The card holds the
+  message and nothing else: the attached chips, the words and one row of controls, with no rule
+  inside it. What the session is doing floats over the card as a pill, and where the words will go
+  sits under it as a quiet line. Both are about the send rather than part of it, and as rows inside
+  the card they were what the owner was not sold on (12-01: the borders, and how the top and bottom
+  rows were arranged). In an empty session the greeting and the card are one block, centred a little
+  above the pane's middle, and the line under the card hangs below the block.
+- Attached files are one row of chips at the head of the card. When they do not fit, the row ends in
+  a chip that counts the rest and opens them in place on more rows, with Show less at the end. They
+  never open in a sheet, and the row never scrolls sideways.
+- An empty page or pane is one shape (`EmptyState.tsx`): a glyph, a title, one line and at most one
+  primary action, centred in whatever it fills. The glyph stands alone in the quiet ink. A dashed
+  tile at rest says "drop something here" where nothing can be dropped.
 - A page's head names what it SHOWS — "Sign-ins", "Files" — not the area it belongs to. The pane bar
   and the column already say Settings or Library, and a third copy of that word was the one heading
   on the page that said nothing about what was under it. Each section in the column wears a glyph
@@ -134,8 +152,8 @@ Treat a Realm screen as a field of work, not a stack of cards.
   recolour it named nothing the reader did not already see lit in the column. An area's page (Settings,
   the Library) keeps naming its section, because the area is already the bar's name. The space's
   General tab is the settings card at a size meant for editing: a label column of one width, then
-  fields and buttons at 36px on the search field's and the button's own painted shapes, which are a
-  proportion of their height, so a bigger control keeps the curve of the Documents search field and
+  fields and buttons a size up from a toolbar's, on the search field's and the button's own skins
+  and the same corner rung, so a bigger control keeps the curve of the Documents search field and
   its New button. The card, the fields and the buttons thin with the pane by the prompter's number,
   and nothing on them casts a shadow (the owner, 11-18, on the old page: "very minimal and small",
   "maybe bigger inputs").
@@ -168,29 +186,17 @@ refuses, and between an abstract mark and the product, the product is the one th
 presence here comes from the visible workspace, not from mood. A mark contained to lockup size is
 also not a place to run a shader: it draws a smudge, and the static vector reads.
 
-It came back below the first viewport, at the scale of a section and with a job: it is what a realm
-is made of. The mark is a cube drawn on an equilateral lattice — edges 20 units long, slanted ones at
-60° and 120°, its near corner, the centre, a node — and it has six faces: the top, the two walls, and
-the doorway's floor, jamb and lit back. The section assembles it face by face on that lattice beside
-the six things a realm holds, one sentence per face, the walls first and the agent last, as the lit
-doorway. The
-geometry is the approved vector's, not invented around it; when it is lit, it is lit as glass by the
-rule under Source of truth. Then the view pulls back and the realm is one cell in a hive of them,
-because hexagons tile — the page's way of saying "one for every project" with the mark's own shape.
+Past the hero, each section is a place rather than a colour. The hero stands on the page's sky, and
+every section after it is set in one of the worlds the app opens new sessions onto, with one
+component from the app in it (`site/components/landing/Landing.tsx`). A palette change per section
+would be the card stack this section refuses, wearing colour.
 
-The page is a journey through dimensions, one field behind all of it, and each section's dimension
-has its own geometry rather than its own colour: the hero is a perspective corridor of frames
-receding behind the product, the mark's section is its isometric lattice, and the closing call to
-action is a portal again, so the page ends where it opened. Different dimensions are different
-SPACES — a palette change per section would be the card stack this section refuses, wearing colour.
-
-After the pinned track the page is a SEQUENCE, not a grid: one claim per section, one large product
-view each, sides alternating, ending in the questions a reader actually arrives with and one concrete
-next action. Alternate with `flex-row-reverse` rather than by reordering the markup, so source order
-stays claim-then-evidence and the stacked layout reads the right way round. A claim whose capture
-does not exist takes the full measure and reads as prose — a picture of a different feature under a
-sentence is worse than no picture, which is why the copy and the capture manifest are separate lists
-that the page intersects rather than one list that assumes.
+The page is a SEQUENCE, not a grid: one claim per section with its picture under it at the column's
+full width, ending in the questions a reader actually arrives with and one concrete next action.
+Source order is claim, then evidence, so the stacked layout reads the right way round. If sides
+ever alternate, alternate in CSS rather than by reordering the markup, for the same reason. A
+capture the copy names has to exist, and a missing one fails the build: a picture of a different
+feature under a sentence is worse than no picture.
 
 A caption describes what is IN the frame, not what the feature can do. The two drift apart without
 anyone lying: the product gains a screen, the capture is retaken, and the sentence above it still
@@ -225,8 +231,8 @@ sunset). When the component at its own size cannot clear the subject, the frame 
 rather than the component shrinking.
 
 A popover or the prompter is cut on its own corners: start the crop one device pixel inside its rim,
-so no light edge comes with it, and carry its real corner (the picker's round 12, the prompter's
-squircle) as alpha, with a shadow cast from that shape rather than a box of ours. A crop that hides
+so no light edge comes with it, and carry its real corner (the picker's squircle, the prompter's)
+as alpha, with a shadow cast from that shape rather than a box of ours. A crop that hides
 rows of a real list to fit says so in its caption.
 
 A paragraph never ends on a word or two alone. Balance a short lede's lines, or narrow its measure,
@@ -249,7 +255,10 @@ The three fills and the two lines are alphas of the ink, not solid greys, so eac
 of the pane, the picture or the glass under it (the owner, 11-17, on transparency everywhere; 12-01:
 not a million greys, just enough to do the job). The order is the same in both faces: page, canvas,
 then the fills in turn, each a step toward the ink. A theme gives a surface, an ink, an accent and a
-contrast, and the contrast scales those five alphas.
+contrast, and the contrast scales those five alphas. A wallpaper's dither is the one thing an alpha
+must not carry: through a 5% card its dots read as lying on the words (the owner, 12-03). Over a
+wall each fill is the same step laid on the canvas as one solid colour, which is what the wall's own
+ground is, so a card looks the same with or without a wall behind it.
 
 Colour past the neutrals is fenced into four sets:
 
@@ -511,7 +520,8 @@ Rules:
   hue and chroma solved for its label (`packages/ui/src/accent-fill.ts`, target 5:1 for the bevel's
   headroom). White is the label while the fill stays within 0.16 L of the accent — Realm's own fill
   is 0.136 deeper, white at 5.0:1 — and past that the label goes to the theme's dark pole and the fill
-  brightens (Dracula, Nord). Codex keeps its own pairing, black on its exact #3a83f7 (5.8:1). Hover
+  brightens (Dracula, Nord). Codex is no exception: Codex itself writes black on #3a83f7, but the
+  approved buttons are white in both faces, so its fill deepens to #216adc for white at 5.0:1. Hover
   and press step the fill AWAY from its label, deeper under white and brighter under a dark label, so
   no state reads worse than rest. `--accent` stays the bright one, for rings, links on dark,
   progress, dots and highlights — the marks that carry no word.
@@ -648,7 +658,12 @@ Lift has one order. From low to high: a card, which has none; the selected tab i
   under Glass it read worst.
 - Three things are raised, a step below floating: the frame, the prompter and the selected tab (the
   owner, 12-01, asked for all three to look a little raised). The frame's lift wraps its top as well
-  as its side. The selected tab stands on a strip with a ground of its own, so the light face gives
+  as its side, and its fall stays short. Beside a hairline the eye adds the fall's darkness to the
+  line, and a blur cast from a squircle is weakest at 45°, where the curve bends tightest (12px on
+  the frame's 25.6). A long fall pulled in by a negative spread (`18px -6px`) put 40% less beside
+  the curve than beside the straight edge, and the owner saw the frame's line thin in the corner
+  (12-03). Keep a lift's blur no wider than that curve; `frame-lift.test.ts` holds the frame to it.
+  The selected tab stands on a strip with a ground of its own, so the light face gives
   it something to stand on. What sits in a pane the way the prompter does shares its lift: its
   status pill, the image viewer's turn card, the machine view's screen and the simulator's device.
 - What floats shares one lift: popovers, menus drawn in the app, toasts and the tooltip. A sheet
@@ -865,13 +880,35 @@ button's.
 
 ## Controls and interaction
 
+The controls are a closed set. A screen picks from it, and a control that needs one more variant of
+its own is the inconsistency the owner asked to have cleaned up (12-01: a few consistent variants
+and no others). Each skin lives with its control in `apps/desktop/src/renderer/src/styles/`.
+
+- A button is one of four (`.btn`). The plain one is a quiet fill with an edge, and it is every
+  action that is simply a button. Primary is the accent fill, for the one main action of a surface.
+  Ghost has no fill until the pointer is on it: Cancel, and an action in a row or a toolbar.
+  Destructive is the red fill, and it is only ever the confirming button of a destructive action.
+  The way INTO such an action is a quiet red word or glyph with no fill (`.danger`), so the filled
+  red is seen once, at the moment it counts.
+- One switch, the pill (`.switch`): a white knob on a track that is a fill when off and the accent
+  when on. It sits at the end of its row with the row's label on the left, and it acts at once.
+- A checkbox and a radio are Realm's own drawing where Realm draws them, never the system's tinted
+  with the accent. The radio is a ring that fills with the accent round a white dot at its centre,
+  and first run's choices wear it.
+- Every confirmation is one shape (`ConfirmSheet.tsx`): a title, one line naming what it is about,
+  one line of body, at most one tucked detail, and two buttons, a ghost Cancel and the destructive
+  one. The tucked detail is an info glyph after the title whose tooltip holds what used to be a
+  third paragraph. A confirm may add what it cannot do without, a choice or a list of what goes,
+  and never more prose.
 - Desktop hit areas are at least 40 × 40 px; touch targets are at least 44 × 44 px. A control drawn
-  smaller keeps its tile and reaches the floor through an overhang (`--hit-min`): the rail's 36px
-  buttons press at 40, and the overhang stays inside the gap so two neighbours never share a press.
+  smaller keeps its tile and reaches the floor through an overhang (`--hit-min`), and the overhang
+  stays inside the gap so two neighbours never share a press.
   Glyphs on one bar are drawn at one size; the rail had 18, 16 and 14 side by side, which read as
   three kinds of thing. A disc (the avatar, an update) holds a mark sized to the disc.
 - Primary actions use the accent only when there is a clear primary action.
-- Focus is always visible and uses the accent ring.
+- Focus is always visible, and it is one ring: the accent, drawn outside the control (`--ring-focus`,
+  or `--outline-focus` where the control's shadow is already spoken for). A ring written by hand is
+  a second focus style.
 - Icon-only actions need an accessible name and a tooltip when the meaning is not universal.
 - A tooltip is the control's `title`, shown by the app's own layer (`tooltips.ts`) a fifth of a second
   after the pointer arrives and at once on the next control — the system's took a second and a half,
@@ -900,6 +937,10 @@ button's.
   the state's tone washed over its ground, held over a picture, and nothing drawn round it. A ring in
   the mode's colour round the prompter and its tabs was the loudest edge in the window, and the owner found it ugly
   (11-18); a word plus a wash already say the mode twice.
+- There is one switch, the pill, and one radio, Realm's own ring and centred dot (`Radio.tsx`); a
+  native radio dot is never shown. A switch closes the row it sets and carries no words of its own:
+  the row's label names it, and an "Enabled" or "On in this space" beside it said the state a
+  second time (the owner, 12-01).
 - A toggle names its state or carries `aria-pressed`, never both — "Unfocus Two, pressed" is a
   sentence at war with itself. Which one it takes is a fact about the accessible NAME, so it may not
   become a difference in the fill: "this control is on" gets ONE appearance across a bar, or the
@@ -977,9 +1018,11 @@ button's.
   and its footer legend are the same kind of thing as a menu's shortcut, and the permission card's
   bare 11px glyphs at 2.5–3.4:1 read as decoration beside a menu that drew them as keys. One glyph
   per key across a surface, too — that card drew Return as ⏎, ↵ and ↩.
-- The prompter's pickers — "+", the model list, `@` and `/` — are one surface opened from one row of
-  controls, so they share one width and one row height (`--picker-w`, `--picker-row-h`). They had
-  grown four widths, and the narrowest cut five of the `/` list's nine hints.
+- The prompter's lists ("+", `@` and `/`) are one surface opened from one row of controls, so they
+  share one width and one row height (`--picker-w`, `--picker-row-h`). They had grown four widths,
+  and the narrowest cut five of the `/` list's nine hints. The model menu keeps the row height and
+  takes a width of its own: it is a panel with a search, an effort track and a switch in it, not a
+  list.
 - A list typed into takes its highlight from the keyboard. The pointer only takes it once it MOVES,
   because a list that opens under a resting pointer is otherwise lit wherever the pointer happened
   to be.
@@ -988,8 +1031,9 @@ button's.
   pane's native view — and draws its own only where there is no bridge (tests, and live scripts that set
   `REALM_HTML_MENUS`). A two-step confirm reopens the menu with its rebuilt rows, because an OS menu
   cannot change under the pointer.
-- The exception is a menu whose rows have to explain themselves — section heads, and a line after
-  each name saying what the row does — which an OS menu row cannot carry: the prompter's "+". It is
+- The exception is a menu whose rows have to explain themselves, with section heads or a line after
+  each name saying what the row does, which an OS menu row cannot carry: the prompter's "+",
+  Documents' New, and the Library's Browse by kind and Sort by. Each is
   drawn in the app (`inApp`), and it owes everything the OS menu gave: the arrows across its
   sections as one list, Return, Escape, focus home to its control, the pointer moving the one
   highlight the keys move, and placement clear of a browser pane's native view (the popover hook
@@ -1058,8 +1102,9 @@ button's.
   and a control offered on a guess is one whose only outcome is a refusal. Where the owner has
   said nothing, show nothing — not a disabled control, which invites a user to work out how to
   enable something nobody has claimed. The one exception is a REQUEST Realm can make and the owner
-  will answer: fast mode before a session's first turn is a bolt whose tooltip says the first turn
-  checks it, because waiting for the answer made it unreachable for exactly the turn it was wanted
+  will answer: fast mode can be switched on before a session's first turn, and its tooltip says the
+  first turn checks it, because waiting for the answer made it unreachable for exactly the turn it
+  was wanted
   on. Where the owner said no, say which of its models say yes.
 - A setting shows the value in force, never a blank. Unset, the effort card names the model's own
   default and the chip wears it; the reset appears only once the level has moved, and it hands the
@@ -1099,9 +1144,10 @@ button's.
   the window — the model picker did both from a mid-window prompter. And anything in it that changes
   with the highlight holds a fixed height: a surface that grows upward moves every row above a
   taller line, and the row under the pointer with them. The same goes for anything a press there can
-  change — the fast-mode note holds its line open beside the bolt, empty or not, because the line
-  arriving lifted the bolt out from under the pointer, and the press meant to switch it off landed on
-  the effort track. And it is placed by its laid-out size, never one read mid-entrance: measured
+  change. A note arriving beside fast mode once lifted its control out from under the pointer, and
+  the press meant to switch it off landed on the effort track. Fast mode is now a row with a switch
+  whose ordinary lines are its info mark's tooltip, and a line is drawn under it only when the ask
+  was refused. And it is placed by its laid-out size, never one read mid-entrance: measured
   through its .97 scale-in, the picker sat 3% off its chip until its content next moved.
 - A prompter's picker keeps to its pane: the pane's top is its ceiling, never the window's, because
   the `/` list opened from a new session's centred card rose over the bar's crumb. A list typed into
@@ -1215,30 +1261,32 @@ Motion preserves continuity and confirms state. Four rules hold all of it:
   web page. Bounce only follows a gesture that carried momentum.
 
 Every moment is one of twelve named primitives, and a new moment picks one rather than writing a
-curve of its own: instant (menus, keyboard actions, a switch of session or space), press, hover, pop
-(a popover or picker out of its anchor), toggle (a switch's thumb, a radio's dot, a segment), swap
-(one glyph or label replacing another), insert (a row joining a list already on screen), toast, pane
-(a pane or sheet from the edge it lives on), land (a sent prompt carried to the top of the
-transcript), work (the loader, shown only once work has outlasted a short wait) and charge (the
-heavy effort levels and fast mode in the model picker). Their durations, curves and springs are the
-motion ladder in `apps/desktop/src/renderer/src/theme/tokens.css`, read by the rules in
-`styles.css`; none of those numbers is repeated here. Under Reduce motion every translate and scale
-collapses and the fades stay, because the fade is the state change.
+curve of its own: instant (a menu, which opens whole and leaves on a short fade without travelling,
+a keyboard action, a switch of session or space), press, hover, pop (a popover or picker, which is
+a panel and not a menu, out of its anchor, and a sheet gathering in place), toggle (a switch's knob, a radio's dot, a segment), swap (one
+glyph or label turning over into another in the same box, with no bounce), insert (a row joining a
+list already on screen), toast, pane (a column or a panel from the edge it lives on), land (a sent
+prompt carried to the top of the transcript), work (the loader, shown only once work has outlasted
+a short wait) and charge (the heavy effort levels and fast mode in the model picker).
+
+The mechanics are not in this file. Durations, curves, springs and the travel switch are tokens in
+`apps/desktop/src/renderer/src/theme/tokens/motion.css`. The rules that spend them are in
+`styles/motion.css` and beside each control in `styles/`, and a moment drawn in script reads the
+same tokens. A rule here never repeats one of those numbers. Under Reduce motion nothing travels
+or changes size: the app stops its animations and transitions as a whole, and what arrives by
+fading (a popover, a toast, a pane's content, the loader) keeps its fade, because the fade is the
+state change.
 
 - Use transitions for hover, press, selection, resize, open, and close states so they can reverse.
 - Use keyframes only for one-shot entrances or ambient states that genuinely need a loop.
-- A loop that says a state began — the working dot's ping, a working label's shimmer, the caret's
-  blink — plays a few cycles and then holds its still form: the halo, the words in quiet ink, a solid
+- A loop that says a state began (the working dot's ping, a working label's shimmer, the caret's
+  blink) plays a few cycles and then holds its still form: the halo, the words in quiet ink, a solid
   caret. The motion is what catches the eye; once seen, the still form says the same thing, and a loop
   left running keeps the window producing a frame every vsync for as long as an agent works
   (the 2026-10-12 power audit: 43% CPU focused, against 8% at rest). It plays again when the state is drawn anew.
-  Loops that cannot rest — the orb beside a tool in flight — pause with the rest of `data-quiet`,
-  which a window also takes after half a minute with no input (`idle`).
-- Interactive fills answer quickly; popovers and swaps are short; drawers and spatial moves may take
-  longer. Use the duration and easing ladder in `tokens.css`.
+  Loops that cannot rest, such as the loader beside work in flight, pause with the rest of
+  `data-quiet`, which a window also takes once nobody has touched it for a while (`idle`).
 - Stagger a composed entrance by semantic parts, not every child.
-- A menu has no entrance. It opens whole, at once, and leaves on a short fade with no travel —
-  NSMenu's behaviour. A popover is a panel, not a menu, and grows out of its anchor.
 - Scrollers give at their ends. Chromium rubber-bands only the page body and every Realm surface
   scrolls inside a pane, so the long reading surfaces stretch with rising resistance while fingers
   are on the trackpad, spring home on lift, and bounce once when a coast reaches an end
@@ -1269,7 +1317,6 @@ collapses and the fades stay, because the fade is the state change.
   to another session does not fade in: an entrance from clear showed the bare window for the first
   frames of every switch, a dark pane before the picture came back. Content entering a pane of
   another kind still settles in.
-- Contextual icon swaps use opacity, blur from 4 px to 0, and scale from 0.25 to 1 with no bounce.
 - Do not animate content merely because it scrolled into view.
 - Do not add parallax, auto-scrolling marquees, simulated typing, or decorative pulsing.
 - Respect reduced-motion and reduced-transparency preferences. Realm's own Reduce motion setting is
@@ -1290,22 +1337,24 @@ collapses and the fades stay, because the fade is the state change.
   rather than chosen — the palette's other hues already mean something. Amplitude is calibrated to the
   hero greeting's nod, not to what the effect could do.
 - One standing exception, the owner's, is charge: a session asked to run at a heavy effort level
-  draws its light in the picker's effort track and on the model chip, calmer with each level down
-  and loudest at Ultra, and switching fast mode on is one short moment: the bolt charges, a glint
+  draws its light in the picker's effort track and on the model chip, calmer at Extra high than at
+  Max and Ultra, which share one light, and switching fast mode on is one short moment: the bolt
+  charges, a glint
   runs the track and then the chip's words. Each states something (the level in force; a switch that
   just took), the moment plays only on the way ON, and both still under Reduce motion and Low power.
   The easter eggs run the same light hot rather than laying a second treatment over it.
-- The landing page is the one surface where motion carries the argument rather than confirming
-  state, and the rules above give way there only inside these fences. Motion is scroll-linked or
-  answers the pointer, so position is always the reader's: nothing scrolls the page for them, and a
-  pinned track carries a Skip past itself. Text never depends on an effect to be read. Hairlines may
-  cross behind words at an intensity the words survive; anything with area — a face, a tile, a glow —
-  may not, and is kept out by bounding it to the area it belongs to rather than fading it toward the
-  text, because a fade is something a large enough shape can always reach across. Light belongs to
-  the element it surrounds: the field draws in the DOM's own coordinates and reads every anchored
-  element's rect each frame, so a rim can never drift off its image. And every effect argues a claim
-  the copy also makes — the six faces are the six things a realm holds, the hive is spaces side by
-  side. An effect with no claim under it is decoration and does not ship.
+- The landing page is still. Its sky and its pictures are drawn once, and again only when their box
+  changes size, so the page is the same under Reduce motion. It is also the one surface where motion
+  could carry the argument rather than confirm state, and if motion comes back the rules above give
+  way there only inside these fences. Motion is scroll-linked or answers the pointer, so position is
+  always the reader's: nothing scrolls the page for them, and a pinned track carries a Skip past
+  itself. Text never depends on an effect to be read. Hairlines may cross behind words at an
+  intensity the words survive. Anything with area (a face, a tile, a glow) may not, and is kept out
+  by bounding it to the area it belongs to rather than fading it toward the text, because a fade is
+  something a large enough shape can always reach across. Light belongs to the element it surrounds:
+  a field works in the DOM's own coordinates and reads the rect of every element it is anchored to,
+  so a rim can never drift off its image. And every effect argues a claim the copy also makes. An
+  effect with no claim under it is decoration and does not ship.
 - A field's detail (stars, grain) never sits under text; mask it from text blocks. One star above a
   period read as a colon in the hero's lede, so the sky reads the rect of every block of text over it,
   plus a margin, and draws no star there at any width.
@@ -1331,7 +1380,7 @@ collapses and the fades stay, because the fade is the state change.
   picture already there. A loop that closes when rendered does not close once encoded: coded from one
   keyframe, its last frame has drifted from its first, and the step back measured 3 to 15 times an
   ordinary one, a tick on every wrap that no encoder setting within the size removed. So the player
-  closes it: the last frame drawn is held and dissolved into the new ones over a third of a second, in
+  closes it: the last frame drawn is held and dissolved into the new ones, in
   the shader and from the one decoder, never a second video. A window decodes one loop at most, the one in the pane the keyboard is in, and
   every pane showing that loop draws from it; another pane shows its still. A look that moves wears
   the play mark in its tile's corner, on the disc an attached picture's remove sits on, and its name
@@ -1339,7 +1388,7 @@ collapses and the fades stay, because the fade is the state change.
   under the Motion switch, Reduce motion, Low power, the Mac's Low Power Mode, and a window that is
   hidden, minimised or covered. Covered is asked of macOS, not of the page: main keeps an occluded
   window compositing for the browser agent, so to Chromium a covered window is visible and goes on
-  drawing frames, at full rate (measured). A helper reads the window list once a second while a loop
+  drawing frames, at full rate (measured). A helper reads the window list while a loop
   plays, and a window off screen, or under ordinary windows at every point, lets its decoder go.
 
 ## Spaces, panes, and navigation

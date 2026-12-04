@@ -45,7 +45,20 @@ export default page({
       ["**Deny**", "[[3]] or [[⌘⌫]]", "Refuse. [[Esc]] denies too."],
     ),
     p(
-      "Requests show up wherever you're looking: under **Needs you** at the top of the sidebar (with **Answer here** to answer in place), as a count on the session's row, and as a notification when Realm isn't the app in front. **Settings ▸ Notifications** can also send them to you as a text message or a Slack post.",
+      "Requests show up wherever you're looking: under **Needs you** at the top of the sidebar (with **Answer here** to answer in place), as a count on the session's row, in the window's corner (below), and as a notification when Realm isn't the app in front. **Settings ▸ Notifications** can also send them to you as a text message or a Slack post.",
+    ),
+    h3("Requests in the window's corner"),
+    p(
+      "When a session is waiting on you and its card isn't on screen, because you're in another session or another space, the request also shows as a card in the window's bottom-right corner. The newest is in front, with the rest stacked behind it and a count such as **3 waiting**. Point at the stack to spread it into a list.",
+    ),
+    ul(
+      "A permission is answered on the card itself: **Deny**, **Allow always** or **Allow**. The answer is the same one the session's card gives, so the request clears everywhere.",
+      "A question, a plan or a sign-in card has more to it than a button, so its card has **Open**, which takes you to its session.",
+      "On a Claude command, **Allow always** first asks how far it goes: **This command**, every command that starts the same way (such as `pnpm db:*`), or **Any command**. The narrowest is picked to start with, and the rule lasts for the session.",
+      "[[⌥⌘↩]] allows the front card. Once a card has focus, [[↩]] allows, [[⇧↩]] allows always and [[⌘⌫]] denies. [[Esc]] puts the stack aside without answering anything.",
+    ),
+    p(
+      "The stack never times out and never answers on its own. It stands clear of the prompter's send button, and a browser page under the corner gives up that bit of space while a request waits. When Realm isn't the app in front, a command request's notification has **Allow** and **Deny** buttons that answer it without bringing Realm forward. To turn the corner cards off, use **Settings ▸ Notifications ▸ Approval popups**.",
     ),
     p(
       "For computer use, **Allow always** reads **Always allow in this space** and adds the app to the space's list. For a saved password, it reads **Always allow on this site**.",
@@ -56,7 +69,7 @@ export default page({
     ul(
       "**Saved passwords.** An agent filling one always shows its card, and Touch ID, or however your profile unlocks, still applies. See [the browser](/docs/browser#saved-passwords).",
       "**Typing passwords.** An agent can't type into a password field in a web page, or at a password prompt in a terminal, in any mode.",
-      "**Other Mac apps.** Each app asks the first time in a space. Realm itself, System Settings, password prompts, Keychain Access and terminals can never be driven.",
+      "**Other Mac apps.** Each app asks the first time in a space. Realm itself, System Settings, password prompts, Keychain Access and terminals can never be driven. If macOS hasn't given Realm Accessibility yet, the agent waits on a card with **Open Settings**: turn it on there, then press **Try again**.",
       "**Real devices.** Driving a physical iPhone, iPad or Android device asks. Simulators don't.",
       "**Terminals the agent didn't open.** Reading or typing into one of yours asks.",
     ),

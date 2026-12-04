@@ -9,6 +9,7 @@ import { CONTRAST_RANGE, DEFAULT_GROUND_ALPHA, FONT_FACES, FONT_WEIGHTS, GROUND_
 import { type EditorTheme, type ThemeSeed } from "@realm/contracts";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Menu, type MenuItem } from "../../components/Menu";
+import { RadioMark } from "../../components/Radio";
 import { useYourBackgrounds } from "../../state/your-backgrounds";
 import { useApp } from "../../state/store";
 import { hasWindowMaterial, useResolvedMode, type ThemePref } from "../../theme/useTheme";
@@ -554,7 +555,7 @@ export function AppearanceTab() {
               <span className="mini" data-split={t.pref === "system" || undefined}>
                 {(t.pref === "system" ? (["light", "dark"] as const) : [t.pref as Mode]).map((f) => <MiniWindow key={f} face={f} />)}
               </span>
-              <span className="lab">{t.label}<span className="sp-radio" data-on={themePref === t.pref || undefined} aria-hidden /></span>
+              <span className="lab">{t.label}<RadioMark on={themePref === t.pref} /></span>
             </label>
           ))}
         </fieldset>

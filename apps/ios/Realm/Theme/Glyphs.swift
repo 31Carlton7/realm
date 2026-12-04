@@ -46,6 +46,31 @@ extension LinkStatus.Kind {
     }
 }
 
+/// The link's live dot, before the Mac's name under Home's title: green in a soft halo while the Mac is
+/// there, the halo breathing a few times as it connects, and grey with no halo while it is not.
+struct LinkDot: View {
+    let connected: Bool
+    @ScaledMetric(relativeTo: .footnote) private var side: CGFloat = 7
+    /// A footnote line's height, so the dot sits on the first line when the words wrap.
+    @ScaledMetric(relativeTo: .footnote) private var line: CGFloat = 18
+
+    var body: some View {
+        Circle()
+            .fill(connected ? LinkInk.live : LinkInk.away)
+            .frame(width: side, height: side)
+            .background {
+                if connected {
+                    Circle()
+                        .fill(LinkInk.halo)
+                        .frame(width: side + 6, height: side + 6)
+                        .breathing(when: true)
+                }
+            }
+            .frame(width: side + 6, height: line)
+            .accessibilityHidden(true)
+    }
+}
+
 /// An agent's mark, as the Mac's model chip draws it: the vendor's own glyph, in the ink of the text
 /// beside it, or in the vendor's colour where the agent's identity is the point. The mark is the one
 /// the Mac names for the session (`agentMark`), else the one this app's table has for its kind. An
@@ -75,13 +100,15 @@ struct AgentMark: View {
 
     var body: some View {
         if let icon {
+            // A multicolour mark is its own colours where colour is the point; elsewhere its silhouette.
+            let art = colored && Marks.agentArt.contains(icon)
             let image = Image("Agents/\(icon)")
-                .renderingMode(.template)
+                .renderingMode(art ? .original : .template)
                 .resizable()
                 .scaledToFit()
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
-            if colored, let hex = Marks.agentColors[icon], let vendor = Color(hex: hex) {
+            if !art, colored, let hex = Marks.agentColors[icon], let vendor = Color(hex: hex) {
                 image.foregroundStyle(vendor)
             } else {
                 image

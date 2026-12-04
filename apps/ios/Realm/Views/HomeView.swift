@@ -20,9 +20,10 @@ struct HomeView: View {
     @State private var workRequest: WorkRequest?
     @State private var workLoad: UUID?
     @State private var workProblem: String?
-    @State private var searchFilter = SessionSearchFilter.all
+    @State private var searchFilter = SessionSearchFilter()
     @State private var searchSort = SessionSearchSort.relevance
     @AppStorage("home.order") private var order = HomeOrder.forYou
+    @State private var arrivals = Arrivals()
     /// The moment By day reckons its days from, moved on at midnight and on coming back to the app.
     @State private var now = Date()
 
@@ -39,14 +40,21 @@ struct HomeView: View {
         let team = home.map { TeamListing.teammates(model.work.teammates ?? [], in: $0, choice: choice) } ?? []
         let unsent = UnsentSession.list(outbox: model.store.outbox, home: home, connected: model.isConnected)
         let request = WorkRequest(choice: choice, spaceId: space?.id, section: workSection, generation: model.channelGeneration)
-        let matches = found.flatMap { result -> FoundSessions? in
-            guard result.query == SearchQuery.sent(query) else { return nil }
+        // With nothing typed, the filter narrows the sessions the phone already holds.
+        let typed = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let held = home.map { FoundSessions(query: "", hits: $0.workRows(choice: choice).map { SearchHit(session: $0, title: nil, message: nil) },
+                                            localOnly: true) }
+        let scoped = (typed ? found : held).flatMap { result -> FoundSessions? in
+            guard !typed || result.query == SearchQuery.sent(query) else { return nil }
             let hits = result.hits.filter {
                 let row = $0.session
-                return searchFilter.includes(row) && (!model.workTabShown ||
-                    ((space == nil || row.spaceId == space?.id) && (workSection == nil || WorkSection(row: row) == workSection)))
+                return !model.workTabShown ||
+                    ((space == nil || row.spaceId == space?.id) && (workSection == nil || WorkSection(row: row) == workSection))
             }
-            return FoundSessions(query: result.query, hits: searchSort.sorted(hits), localOnly: result.localOnly)
+            return FoundSessions(query: result.query, hits: hits, localOnly: result.localOnly)
+        }
+        let matches = (typed || searchFilter.active ? scoped : nil).map {
+            FoundSessions(query: $0.query, hits: searchSort.sorted($0.hits.filter { searchFilter.includes($0.session) }), localOnly: $0.localOnly)
         }
 
         List {
@@ -80,7 +88,8 @@ struct HomeView: View {
                             model.workTabShown = true
                         } : nil)
                         ForEach(preview.sessions) { row in
-                            SessionLink(row: row, space: home.space(of: row), workCard: true)
+                            SessionLink(row: row, space: home.space(of: row), workCard: true,
+                                        born: preview.section == .newResults ? arrivals.births[row.id] : nil)
                         }
                     }
                     ForEach(HomeListing.otherProfiles(home, choice: choice)) { waiting in
@@ -118,19 +127,22 @@ struct HomeView: View {
                         HomeChips(filter: $filter, needsYou: listing.needsYou.count, pinned: listing.pinned.count)
                     }
                 } else {
-                    sessionSearch
+                    sessionSearch(rows: scoped?.hits.map(\.session) ?? [], spaces: spaces)
                 }
             }
             .padding(.bottom, Spacing.four)
         }
         .safeAreaBar(edge: .bottom, spacing: 0) {
             if !searching {
-                HomeDock(canCompose: model.agentList != nil) { newSessionShown = true }
+                let running = model.isConnected && home?.workPreviews(choice: choice).contains { $0.section == .working } == true
+                HomeDock(canCompose: model.agentList != nil, running: running) { newSessionShown = true }
             }
         }
         .overlay {
             if home == nil, model.shownLinkStatus.kind != .connecting, !model.isConnected {
                 FirstLoad()
+            } else if let matches, matches.hits.isEmpty, matches.query.isEmpty {
+                EmptyState("No matching sessions", icon: "search", description: "Choose another filter.")
             } else if let matches, matches.hits.isEmpty {
                 NoResults(query: matches.query, why: matches.localOnly
                           ? NoResults.words(style: .mostRecent, pages: home?.profiles != nil) : NoResults.macWords)
@@ -153,6 +165,9 @@ struct HomeView: View {
             workPage = SpacePages()
             workProblem = nil
             await loadWork(request)
+        }
+        .onChange(of: home.map { Arrivals.results(in: $0, choice: choice) }, initial: true) { _, results in
+            if let results { arrivals.note(results, in: choice) }
         }
         .onChange(of: home?.forYou) {
             if model.workTabShown, workPage.loaded {
@@ -190,15 +205,13 @@ struct HomeView: View {
         }
     }
 
-    private var sessionSearch: some View {
+    private func sessionSearch(rows: [SessionRow], spaces: [Space]) -> some View {
         GlassSearchBar(prompt: "Search sessions", query: $query, focusesFirst: true, close: {
             searching = false
             query = ""
         }) {
-            SearchFilterButton(active: searchFilter != .all) {
-                ForEach(SessionSearchFilter.allCases) { option in
-                    SearchFilterRow(title: option.title, selected: option == searchFilter) { searchFilter = option }
-                }
+            SearchFilterButton(active: searchFilter.active) {
+                SessionFilterOptions(filter: $searchFilter, rows: rows, spaces: spaces)
             }
             SearchSortButton(selection: $searchSort)
         }
@@ -328,6 +341,27 @@ struct HomeView: View {
     }
 }
 
+/// The rows that came into New results while Home was open, and when, so each lands on a spring with
+/// one soft tap. What was there when Home first had its list, or when another profile was chosen, was
+/// already there and does not arrive.
+struct Arrivals {
+    private(set) var births: [String: Date] = [:]
+    private var seen: Set<String>?
+    private var scope: ProfileChoice?
+
+    static func results(in home: Home, choice: ProfileChoice) -> [String] {
+        home.workPreviews(choice: choice).first { $0.section == .newResults }?.sessions.map(\.id) ?? []
+    }
+
+    mutating func note(_ results: [String], in choice: ProfileChoice, now: Date = Date()) {
+        if let seen, scope == choice {
+            for id in results where !seen.contains(id) { births[id] = now }
+        }
+        seen = Set(results)
+        scope = choice
+    }
+}
+
 private struct HomeListIdentity: Hashable {
     let choice: ProfileChoice
     let work: Bool
@@ -343,19 +377,30 @@ private struct WorkRequest: Equatable {
     let generation: Int
 }
 
-/// The line under Home's title: the link's glyph in its tone, then the Mac and its state in words —
+/// The line under Home's title: the link's live dot, then the Mac and its state in words —
 /// "MacBook Pro · Asleep since 10:42", and when what is listed is this iPhone's copy, how old it is.
 /// At the accessibility sizes it is the state alone, the part that changes what the list means.
-enum MacLine {
+struct MacLine: View {
+    let compact: Bool
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let status = model.shownLinkStatus
+        HStack(alignment: .top, spacing: Spacing.four) {
+            LinkDot(connected: status.isConnected)
+            Text(Self.words(model: model, compact: compact))
+        }
+    }
+
     @MainActor
-    static func text(model: AppModel, compact: Bool) -> Text {
+    static func words(model: AppModel, compact: Bool) -> String {
         let status = model.shownLinkStatus
         var words = compact ? status.words : model.macLine
         if !status.isConnected, let savedAt = model.store.homeSavedAt {
             let updated = "Updated \(LinkStatus.moment(savedAt, now: Date(), calendar: .current, locale: .current))"
             words = compact ? updated : "\(status.words) · \(updated)"
         }
-        return Text("\(Hugeicon.inline(status.kind.glyph, .footnote).foregroundStyle(status.kind.tone.agentColor)) \(words)")
+        return words
     }
 }
 
@@ -473,7 +518,7 @@ struct ListSectionHead: View {
                 NavigationLink(value: Route.space(space.id)) {
                     // The whole head is pressed, not only its words: it is a row's width to a finger,
                     // as it is to VoiceOver.
-                    SectionHead(title: space.name, opens: true) { SpaceGlyph(space: space) }
+                    SectionHead(title: space.name, opens: true) { SpaceGlyph(space: space, tiled: true) }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -481,7 +526,7 @@ struct ListSectionHead: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityHint("Shows all of its sessions")
             } else {
-                SectionHead(title: space.name) { SpaceGlyph(space: space) }
+                SectionHead(title: space.name) { SpaceGlyph(space: space, tiled: true) }
             }
         case .day(let day):
             // A glyph like every other head's, so the heads' words start together.
@@ -693,60 +738,6 @@ extension Binding where Value: Equatable & Sendable {
     }
 }
 
-/// A search field at the foot, where iOS keeps its own, drawn on Realm's ground: the field on a card's
-/// capsule and the close beside it on a card's circle, both lifted as the composer is. The close shows
-/// while there is a search to end.
-struct SearchBar: View {
-    let prompt: String
-    @Binding var query: String
-    var focusesFirst = false
-    let close: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        HStack(spacing: Spacing.eight) {
-            HStack(spacing: 8) {
-                Hugeicon("search")
-                    .foregroundStyle(Palette.ink2)
-                    .accessibilityHidden(true)
-                TextField(prompt, text: $query, prompt: Text(prompt).foregroundStyle(Palette.ink3))
-                    .focused($focused)
-                    .submitLabel(.search)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .accessibilityAddTraits(.isSearchField)
-                if !query.isEmpty {
-                    Button("Clear text", hugeicon: "errorCircle") { query = "" }
-                        .labelStyle(.iconOnly)
-                        .foregroundStyle(Palette.ink2)
-                }
-            }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 48)
-            .background(Fill.floating, in: Capsule())
-            .floatingLift()
-            if focused || !query.isEmpty {
-                Button("Close", hugeicon: "close") {
-                    focused = false
-                    close()
-                }
-                .labelStyle(.iconOnly)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Palette.ink)
-                .frame(width: 48, height: 48)
-                .background(Fill.floating, in: Circle())
-                .floatingLift()
-                .transition(.opacity)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-        .animation(Motion.animation(reduceMotion), value: focused || !query.isEmpty)
-        .onAppear { if focusesFirst { focused = true } }
-    }
-}
-
 /// A session on Home: opens it, and pins, renames, archives or stops it from a swipe or a
 /// press-and-hold. A plain press rather than a link, so the row ends at its time, as Manus's rows do,
 /// with no chevron after it.
@@ -755,6 +746,8 @@ struct SessionLink: View {
     /// The row's space, where no section names it.
     let space: Space?
     var workCard = false
+    /// When the row came into its section while Home was open; it lands rather than simply being there.
+    var born: Date? = nil
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -764,7 +757,8 @@ struct SessionLink: View {
         } label: {
             Group {
                 if workCard {
-                    WorkRow(row: row, space: space)
+                    WorkRow(row: row, space: space, born: born)
+                        .freshEntrance(born: born, haptic: true)
                 } else {
                     SessionRowView(row: row, space: space)
                 }
@@ -912,7 +906,7 @@ private struct RowAbout: View {
         HStack(spacing: 6) {
             if let space {
                 HStack(spacing: 4) {
-                    SpaceGlyph(space: space, size: 13, relativeTo: .footnote)
+                    SpaceGlyph(space: space, size: 14, relativeTo: .footnote, tiled: true)
                     Text(space.name)
                         .lineLimit(1)
                 }

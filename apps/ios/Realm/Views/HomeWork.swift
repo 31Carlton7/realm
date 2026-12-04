@@ -66,7 +66,7 @@ struct HomeHeader: View {
                     .accessibilityAddTraits(.isHeader)
             } else {
                 let choice = model.profileChoice
-                let subtitle = MacLine.text(model: model, compact: typeSize.isAccessibilitySize)
+                let subtitle = MacLine(compact: typeSize.isAccessibilitySize)
                 if let home, let profiles = home.profilesToSwitch {
                     RealmMenu("Profiles", hint: "Shows another profile's sessions") {
                         ProfileMenu(home: home, profiles: profiles, choice: choice)
@@ -121,9 +121,9 @@ struct HomeHeader: View {
     }
 }
 
-struct ProfileTitle: View {
+struct ProfileTitle<Subtitle: View>: View {
     let name: String
-    let subtitle: Text
+    let subtitle: Subtitle
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.two) {
@@ -176,6 +176,7 @@ struct HomeSwitch: View {
 
 struct HomeDock: View {
     let canCompose: Bool
+    var running = false
     let compose: () -> Void
     @Environment(AppModel.self) private var model
 
@@ -184,10 +185,13 @@ struct HomeDock: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Spacing.eight) {
                     destinations
-                    if canCompose { NewSessionButton(action: compose).fixedSize(horizontal: true, vertical: false) }
+                    if canCompose { NewSessionButton(running: running, action: compose) }
                 }
                 VStack(spacing: Spacing.eight) {
-                    if canCompose { NewSessionButton(action: compose) }
+                    if canCompose {
+                        NewSessionButton(running: running, action: compose)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
                     destinations
                 }
             }
@@ -213,7 +217,7 @@ struct HomeDock: View {
                 Text(title).font(.caption)
             }
             .foregroundStyle(Palette.ink2)
-            .frame(maxWidth: .infinity, minHeight: 52)
+            .frame(maxWidth: .infinity, minHeight: 60)
             .padding(.horizontal, Spacing.four)
             .contentShape(Rectangle())
         }
@@ -376,9 +380,9 @@ struct HomeDither: View {
 struct WorkRow: View {
     let row: SessionRow
     let space: Space?
+    var born: Date? = nil
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 36
 
     var body: some View {
         let teammate = row.teammateId.flatMap { model.work.teammate($0) } ?? model.work.teammate(chat: row.id)
@@ -393,14 +397,7 @@ struct WorkRow: View {
         let kind = row.teammateHome == true ? "Chat" : (row.teammateId == nil && row.scheduled != true ? "Session" : "Task")
 
         HStack(spacing: Spacing.twelve) {
-            if let teammate {
-                TeammateSpaceMark(teammate: teammate, size: side, space: space)
-            } else {
-                AgentMark(kind: row.agent, mark: row.agentMark, colored: true, size: 20, relativeTo: .body)
-                    .foregroundStyle(row.agent == "codex" ? Palette.codex : Palette.ink2)
-                    .frame(width: side, height: side)
-                    .background(Fill.pill, in: Circle())
-            }
+            WorkTile(row: row, teammate: teammate, space: space)
             VStack(alignment: .leading, spacing: Spacing.four) {
                 HStack(spacing: Spacing.six) {
                     Text(title)
@@ -413,6 +410,7 @@ struct WorkRow: View {
                             .layoutPriority(1)
                     } else if section == .newResults {
                         Circle().fill(Palette.accent).frame(width: 8, height: 8)
+                            .springsIn(born: born)
                     }
                 }
 
@@ -422,7 +420,7 @@ struct WorkRow: View {
                 layout {
                     HStack(spacing: Spacing.four) {
                         if let space {
-                            SpaceGlyph(space: space, size: 15, relativeTo: .footnote, tiled: true)
+                            SpaceGlyph(space: space, size: 14, relativeTo: .footnote, tiled: true)
                         } else {
                             Hugeicon("folder")
                         }
@@ -458,6 +456,25 @@ struct WorkRow: View {
     }
 }
 
+/// A work card's leading tile: the teammate's mark with its space in the corner, or the engine's mark.
+struct WorkTile: View {
+    let row: SessionRow
+    let teammate: Teammate?
+    let space: Space?
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 36
+
+    var body: some View {
+        if let teammate {
+            TeammateSpaceMark(teammate: teammate, size: side, space: space)
+        } else {
+            AgentMark(kind: row.agent, mark: row.agentMark, colored: true, size: 20, relativeTo: .body)
+                .foregroundStyle(row.agent == "codex" ? Palette.codex : Palette.ink2)
+                .frame(width: side, height: side)
+                .background(Fill.pill, in: Circle())
+        }
+    }
+}
+
 struct TeammateSpaceMark: View {
     let teammate: Teammate
     let size: CGFloat
@@ -468,7 +485,7 @@ struct TeammateSpaceMark: View {
         TeammateMark(icon: teammate.icon, size: size, lead: teammate.lead)
             .overlay(alignment: .bottomTrailing) {
                 if let owningSpace = space ?? model?.store.home?.spaces.first(where: { $0.id == teammate.spaceId }) {
-                    SpaceGlyph(space: owningSpace, size: 16, relativeTo: .caption, tiled: true)
+                    SpaceGlyph(space: owningSpace, size: 15, relativeTo: .caption, tiled: true)
                         .padding(2)
                         .background(Ground.transcript, in: RoundedRectangle(cornerRadius: Radius.well, style: .continuous))
                         .offset(x: 3, y: 3)

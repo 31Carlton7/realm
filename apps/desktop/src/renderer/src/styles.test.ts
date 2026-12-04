@@ -32,11 +32,11 @@ const tokensCss = readTokens();
 const stylesheetOrder = {
   "styles": [
     "base", "sidebar", "menus", "session-dock", "skills", "model-picker", "simulator",
-    "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts",
+    "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts", "approvals",
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "schedules",
-    "code-review", "library", "documents", "media", "themes-fonts", "you", "session-files",
-    "teammates", "settings-pages", "whats-new",
+    "code-review", "library", "file-cards", "documents", "media", "themes-fonts", "you", "session-files",
+    "teammates", "settings-pages", "whats-new", "find",
   ],
   "theme/tokens": [
     "colour", "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03",
@@ -553,17 +553,10 @@ describe("§6 motion table", () => {
     expect([inner[1], inner[3]], "the field's padding beside its text").toEqual([6, 6]);
   });
 
-  it("sits each sandbox posture's radio on the middle of its name's line, not on the field's text box", () => {
-    // THE MUTANTS: the rule gone, so the shared field rule's 30px box stands the radio above its
-    // name; the radio left on the row's baseline; a selector weaker than the shared rule's.
-    const radio = '.field .sandbox-choice .sandbox-posture input[type="radio"]';
-    const body = bodiesFor(radio).join(";");
-    expect(body).toContain("height: auto");
-    expect(body).toContain("align-self: center");
-    const shared = RULES.findIndex((r) => r.selectors.includes('.field input:not(.switch):not(.checkbox):not(.search-field, [type="radio"], [type="checkbox"])') && /height: 30px/.test(r.body));
-    const own = RULES.findIndex((r) => r.selectors.includes(radio));
-    expect(shared).toBeGreaterThanOrEqual(0);
-    expect(own, "declared after the shared field rule, which has the same specificity").toBeGreaterThan(shared);
+  it("sits each sandbox posture's radio on the middle of its name's line", () => {
+    // THE MUTANT: the rule gone, so the radio sits on the row's baseline, half a line above its name.
+    // The field's 30px text box cannot reach it: the shared rule excludes radios (next test).
+    expect(bodiesFor(".sandbox-posture .radio").join(";")).toContain("align-self: center");
   });
 
   it("gives a radio or a checkbox in a field neither the text field's box nor its ring", () => {
@@ -1603,6 +1596,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // the stylesheet cannot see, and the outer corner in particular is the inner one PLUS the
       // rail, which is arithmetic rather than a value.
       "--sim-bezel", "--sim-outer-r",
+      // The framed device's turn toward the pointer and the light it catches (sim-tilt.ts): written
+      // per pointer move from where the pointer is, which a stylesheet cannot know.
+      "--tilt-x", "--tilt-y", "--tilt-amount", "--tilt-light",
       // The attachment well's superellipse as a clip path (panes/session/AttachmentTile.tsx). Inline
       // for `--machine-clip`'s reason exactly: under the paint worklet the well's `border-radius` is
       // 0, so its thumbnail and badge would clip to a square over a painted curve — and a clip needs
@@ -1636,6 +1632,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The main panes' width when the session is put away (PaneHost), so its content holds the width
       // it had while the column slides out.
       "--session-w",
+      // A browser pane's DevTools size along its split (BrowserPane, DevToolsSplit), set on the stage
+      // whenever DevTools are docked, which is the only time the rule reading it applies.
+      "--devtools-size",
     ]);
     const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!));
     expect([...used].filter((n) => !defined.has(n) && !n.startsWith("--dsg-")).sort()).toEqual([]);
@@ -2291,6 +2290,20 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(chassis).toContain("background: var(--sim-chassis-fill)");
     expect(RULES.flatMap(partsOf).filter((sel) => /\.sim-(rail-key|mockup)/.test(sel))).toEqual([]);
 
+    /* The device sits straight on the pane: no card, border or shadow laid behind it. THE MUTANT is
+       a `::before` on the chassis (it was a raised squircle panel around the phone). */
+    expect(RULES.flatMap(partsOf).filter((sel) => /\.sim-chassis[^,\s]*::(before|after)/.test(sel))).toEqual([]);
+    expect(chassis).not.toContain("box-shadow");
+
+    /* The status pill's padding is the same on both sides, so the dot is not nearer an edge than the word. */
+    const status = bodiesFor(".sim-toolbar-status").join(" ");
+    expect(status).toMatch(/padding: 0 10px;/);
+    // The dot's halo paints outside its box, so the dot is set in by the halo's width to keep the visible edge even.
+    const dot = bodiesFor(".sim-status-dot").join(" ");
+    const halo = dot.match(/outline: (\d+)px solid/)?.[1];
+    expect(halo).toBeDefined();
+    expect(dot).toContain(`margin-left: ${halo}px;`);
+
     /* The device art, which lies OVER the stream. It must never take a press meant for the device,
        and focus traces the ART's own silhouette — a box-shadow there is a rectangle whose corners
        show through the frame's transparent ones, which is a blue L in each corner of a black
@@ -2331,11 +2344,12 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     for (const decl of ["height: 32px", "border-radius: var(--r-pill)", "background: var(--fill-1)", "box-shadow: var(--rl-object-shadow)"]) {
       expect(pill!.body).toContain(decl);
     }
-    // What sits inside a pill is a pill — or Stop is a squircle in a capsule. `.btn` comes later in the
-    // cascade than simulator.css, so the pill has to be said where it outranks it.
-    const inner = bodiesFor(".btn:is(.sim-recording-stop, .sim-live-btn)").join(" ");
-    expect(inner).toContain("--btn-h: 24px");
+    // Show live and Stop are the shared `btn sm`, on the pill's curve so the corners stay concentric
+    // — or Stop is a squircle in a capsule. Its own size or fill would be a skin of its own.
+    const inner = bodiesFor(":is(.sim-live, .sim-recording) > .btn").join(" ");
     expect(inner).toContain("border-radius: var(--r-pill)");
+    expect(inner).not.toMatch(/--btn-h|height|background/);
+    for (const pill of [".sim-live", ".sim-recording"]) expect(bodiesFor(pill).join(" "), pill).toContain("padding: 2px 2px 2px 12px");
     expect(bodiesFor(".sim-toolbar .icon-btn").join(" ")).toContain("border-radius: var(--r-pill)");
   });
 
@@ -2345,13 +2359,19 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
        counted as a whole pixel). Change the toolbar's box and the budget stops describing it —
        buttons clip, or fold into the overflow with room to spare. */
     const bar = bodiesFor(".sim-toolbar").join(" ");
-    const pad = Number(/padding: (\d+)px/.exec(bar)?.[1]);
+    const [padTop, padRight, padBottom, padLeft] = /padding: (\d+)px (\d+)px (\d+)px (\d+)px/.exec(bar)!.slice(1).map(Number) as [number, number, number, number];
+    expect(padTop).toBe(padRight);
+    expect(padBottom).toBe(padTop);
     const gap = Number(/gap: (\d+)px/.exec(bar)?.[1]);
     const margin = Number(/margin: 0 (\d+)px/.exec(bodiesFor(".sim-toolbar-rule").join(" "))?.[1]);
     const width = /width: var\((--h-[a-z]+)\)/.exec(bodiesFor(".icon-btn").join(" "))?.[1];
     const button = Number(new RegExp(`${width}: (\\d+)px`).exec(tokensCss)?.[1]);
     expect(TOOLBAR_BUTTON).toBe(button + gap);
-    expect(TOOLBAR_CHROME).toBe(2 * pad + 1 + 2 * margin + button + 2 * gap);
+    // The state's pill sits concentric in the toolbar's rounded end: as far in from the left as from the top and bottom.
+    const barHeight = Number(/height: (\d+)px/.exec(bar)?.[1]);
+    const pillHeight = Number(/height: (\d+)px/.exec(bodiesFor(".sim-toolbar-status").join(" "))?.[1]);
+    expect(padLeft).toBe((barHeight - pillHeight) / 2);
+    expect(TOOLBAR_CHROME).toBe(padLeft + padRight + 1 + 2 * margin + button + 2 * gap);
   });
 
   it("preserves the band’s outer edge when its goal and plan strips stack", () => {
@@ -2674,9 +2694,43 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     const sw = bodiesFor(".switch").join(" ");
     expect(sw).toContain("border-radius: var(--r-pill)");
     expect(sw).toContain("height: 20px");
-    // Not a squircle: a superellipse on a 34×20 box is a lozenge, which is neither a pill nor a
+    // Not a squircle: a superellipse on a 32×20 box is a lozenge, which is neither a pill nor a
     // rounded rectangle and reads as a mistake.
     expect(sw).toContain("corner-shape: round");
+  });
+
+  it("there is one switch: a 32 x 20 pill whose knob throws 12, and nothing restyles it", () => {
+    // The Dec 1 review: one pill switch across the app. Appearance once drew its own 32-wide copy
+    // over the 34-wide base, so two switches a page apart were different sizes.
+    const sw = bodiesFor(".switch").join(" ");
+    expect(sw).toContain("width: 32px");
+    expect(sw).toContain("height: 20px");
+    expect(bodiesFor(".switch:checked::after").join(" ")).toContain("translate: 12px 0");
+    const base = new Set([".switch", ".switch::after", ".switch:hover:not(:disabled)", ".switch:checked", ".switch:checked::after",
+      ".switch:checked:hover:not(:disabled)", ".switch:focus-visible", ".switch:disabled"]);
+    const restyled = RULES.filter((r) => /\b(width|height|translate|box-shadow|background|border-radius):/.test(r.body))
+      .flatMap((r) => r.selectors).filter((sel) => /(?<!:not\()\.switch\b/.test(sel) && !base.has(sel));
+    expect(restyled).toEqual([]);
+    // The labelled variants are gone: a switch carries no words of its own.
+    for (const gone of [".skill-head-switch", ".settings-inline-toggle", ".mcp-enable"]) {
+      expect(RULES.some((r) => r.selectors.some((sel) => sel.includes(gone))), gone).toBe(false);
+    }
+  });
+
+  it("there is one radio: an 18 ring with an 8 dot centred by layout", () => {
+    const radio = bodiesFor(".radio").join(" ");
+    expect(radio).toContain("display: inline-grid");
+    expect(radio).toContain("place-items: center");
+    expect(radio).toContain("width: 18px");
+    expect(radio).toContain("height: 18px");
+    const dot = bodiesFor(".radio::after").join(" ");
+    expect(dot).toContain("width: 8px");
+    expect(dot).toContain("height: 8px");
+    // An offset on the dot is how it ended up off to one side (the owner, 12-01).
+    expect(dot).not.toMatch(/\b(top|left|margin|translate):/);
+    for (const gone of [".sp-radio", ".radio-dot"]) {
+      expect(RULES.some((r) => r.selectors.some((sel) => sel.includes(gone))), gone).toBe(false);
+    }
   });
 
   it("an ON switch stays the accent under the pointer: lighter on the dark face, deeper on the light", () => {
@@ -3709,9 +3763,9 @@ describe("light mode", () => {
     [".sp-appearance", "the mode cards' fixed shadows"], [".sp-mode .w.d .pr", "a picture of the dark window"],
     [".sp-mode .w.d .wn", "a picture of the dark window"], [".sp-mode .w.l .pn", "a picture of the light window"],
     [".sp-mode .w.l .pr", "a picture of the light window"], [".sp-mode .w.l .wn", "a picture of the light window"],
-    [".sp-radio::after", "the dot is white on the accent"], [".sp-space-tile", "white glyph on the tile"],
+    [".radio::after", "the dot is white on the accent"], [".sp-space-tile", "white glyph on the tile"],
+    [".ap-head .space-tile", "white glyph on the space's own colour"],
     [".sp-appearance .sp-set .slider-row input[type=\"range\"]::-webkit-slider-thumb", "a white knob"],
-    [".sp-appearance .sp-set .switch::after", "a white knob"],
     // Drawn on a video frame or a photo the user supplied. The picture is the same picture in both
     // modes, so chrome over it answers to the picture.
     // On the device's own picture, which is the same picture in both modes (approved mockup 33).
@@ -3779,6 +3833,8 @@ describe("light mode", () => {
     [".wn-effort-knob", "the knob on the effort spectrum is white on its colour ramp"], [".wn-effort-stops i", "a stop on the effort spectrum is white on its colour ramp"],
     [".wn-watch time", "white on the tour chip over the header picture"], [".wn[data-playing] .wn-effort-knob::after", "the sparks off the effort knob are white on its colour ramp"],
     [":is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet)", "the onboarding modal scrim and Return key badge keep their ink in both modes"],
+    [".fc", "a file card's poster edge is the mockup's own pair: black in light, white in dark (58-file-cards.html)"],
+    [':root[data-mode="dark"] .fc', "the dark half of that pair"],
   ]);
 
   it("no rule paints a raw black or white that the mode cannot reach", () => {
@@ -4682,6 +4738,18 @@ describe("custom themes", () => {
       expect(colourIn("--on-media", mode)).toEqual(colourIn("--on-media", "dark"));
     }
     expect(valueIn("--on-media", "light")).toBe("#ffffff");
+  });
+
+  it("that white reads at AA on the accent fill in both modes, at rest, hover and press", () => {
+    // THE mockup-blue mutant: light's fill back to the bare #3a83f7, where white is 3.6 : 1.
+    for (const mode of ["dark", "light"] as const) {
+      const label = colourIn("--on-media", mode);
+      const base = colourIn("--accent-fill", mode);
+      for (const name of ["", "--accent-hover-delta", "--accent-press-delta"]) {
+        const delta = name ? Number(valueIn(name, mode)) : 0;
+        expect(contrast(label, { ...base, l: base.l + delta }), `${mode} ${name || "rest"}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 
   it("a word on Realm's destructive fill reads at AA in both modes, at rest, hover and press", () => {

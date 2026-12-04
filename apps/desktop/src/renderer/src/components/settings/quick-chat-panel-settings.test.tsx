@@ -41,7 +41,7 @@ afterEach(() => { delete (window as any).realm; });
 describe("the quick chat shortcut row", () => {
   it("shows the chord main holds", async () => {
     mount({ chord: "ctrl+alt+space", registered: true });
-    expect(await screen.findByText("⌃⌥Space")).toBeInTheDocument();
+    await waitFor(() => expect(recorder()).toHaveTextContent("⌃⌥Space"));
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -52,19 +52,19 @@ describe("the quick chat shortcut row", () => {
 
   it("records the next chord pressed, registers it with main, and keeps it", async () => {
     const main = mount({ chord: "ctrl+alt+space", registered: true });
-    await screen.findByText("⌃⌥Space");
+    await waitFor(() => expect(recorder()).toHaveTextContent("⌃⌥Space"));
     fireEvent.click(recorder());
     press({ key: "Control", code: "ControlLeft", ctrlKey: true });
     expect(main.setShortcut).not.toHaveBeenCalled();
     press({ key: "j", code: "KeyJ", metaKey: true, shiftKey: true });
     await waitFor(() => expect(writes).toEqual([{ key: QUICK_CHAT_SHORTCUT_KEY, value: "mod+shift+j" }]));
     expect(main.setShortcut).toHaveBeenCalledWith("mod+shift+j");
-    expect(await screen.findByText("⌘⇧J")).toBeInTheDocument();
+    await waitFor(() => expect(recorder()).toHaveTextContent("⌘⇧J"));
   });
 
   it("reports a recorded chord the system would not give", async () => {
     mount({ chord: "ctrl+alt+space", registered: true }, ["mod+shift+j"]);
-    await screen.findByText("⌃⌥Space");
+    await waitFor(() => expect(recorder()).toHaveTextContent("⌃⌥Space"));
     fireEvent.click(recorder());
     press({ key: "j", code: "KeyJ", metaKey: true, shiftKey: true });
     expect(await screen.findByRole("alert")).toHaveTextContent("macOS did not give Realm ⌘⇧J");
@@ -72,7 +72,7 @@ describe("the quick chat shortcut row", () => {
 
   it("does not take a key with no ⌘, ⌃ or ⌥, which every app types with", async () => {
     const main = mount({ chord: "ctrl+alt+space", registered: true });
-    await screen.findByText("⌃⌥Space");
+    await waitFor(() => expect(recorder()).toHaveTextContent("⌃⌥Space"));
     fireEvent.click(recorder());
     press({ key: "a", code: "KeyA", shiftKey: true });
     expect(screen.getByText(/⇧A needs ⌘, ⌃ or ⌥ with it/)).toBeInTheDocument();
@@ -82,16 +82,16 @@ describe("the quick chat shortcut row", () => {
 
   it("Escape leaves the chord as it was, and Delete clears it", async () => {
     const main = mount({ chord: "ctrl+alt+space", registered: true });
-    await screen.findByText("⌃⌥Space");
+    await waitFor(() => expect(recorder()).toHaveTextContent("⌃⌥Space"));
     fireEvent.click(recorder());
     press({ key: "Escape", code: "Escape" });
     expect(main.setShortcut).not.toHaveBeenCalled();
-    expect(screen.getByText("⌃⌥Space")).toBeInTheDocument();
+    expect(recorder()).toHaveTextContent("⌃⌥Space");
     fireEvent.click(recorder());
     press({ key: "Backspace", code: "Backspace" });
     await waitFor(() => expect(writes).toEqual([{ key: QUICK_CHAT_SHORTCUT_KEY, value: "" }]));
     expect(main.setShortcut).toHaveBeenCalledWith(null);
-    expect(await screen.findByText("No shortcut")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("No shortcut")).toBeInTheDocument());
   });
 });
 
@@ -100,13 +100,13 @@ describe("the hide from screen sharing row", () => {
 
   it("is on until it has been switched off", async () => {
     mount({ chord: null, registered: false });
-    await screen.findByText("No shortcut");
+    await waitFor(() => expect(screen.getByText("No shortcut")).toBeInTheDocument());
     expect(toggle().checked).toBe(true);
   });
 
   it("switches the panel's protection off in main and keeps the choice", async () => {
     const main = mount({ chord: null, registered: false });
-    await screen.findByText("No shortcut");
+    await waitFor(() => expect(screen.getByText("No shortcut")).toBeInTheDocument());
     fireEvent.click(toggle());
     await waitFor(() => expect(writes).toEqual([{ key: QUICK_CHAT_HIDE_FROM_SHARING_KEY, value: false }]));
     expect(main.setHideFromSharing).toHaveBeenCalledWith(false);
@@ -120,13 +120,13 @@ describe("the hide from screen sharing row", () => {
 
   it("promises nothing about being undetectable", async () => {
     mount({ chord: null, registered: false });
-    await screen.findByText("No shortcut");
+    await waitFor(() => expect(screen.getByText("No shortcut")).toBeInTheDocument());
     expect(document.body.textContent).not.toMatch(/undetectable|invisible/i);
   });
 
   it("claims only screenshots and screen recordings on this Mac, and names no calling app", async () => {
     mount({ chord: null, registered: false });
-    await screen.findByText("No shortcut");
+    await waitFor(() => expect(screen.getByText("No shortcut")).toBeInTheDocument());
     const row = document.querySelector('[data-setting="quick-chat-hide"]')!;
     const said = `${row.textContent} ${row.getAttribute("title")}`;
     expect(row.textContent).toContain("Left out of screenshots and screen recordings on this Mac.");

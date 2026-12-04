@@ -1,6 +1,5 @@
 import { KEY_COMMANDS, type KeybindingsFile } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { SearchField } from "../SearchField";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { capabilities } from "../../platform";
 import { rpc } from "../../rpc/client";
@@ -47,7 +46,7 @@ export function KeybindingsPanel() {
   }
 
   return (
-    <div className="form settings-panel">
+    <div className="form settings-panel sp-keys">
       {file.error !== null && (
         <>
           {/* Above the list, not beside it: everything below is Realm's defaults, so a reader who
@@ -61,38 +60,41 @@ export function KeybindingsPanel() {
         </>
       )}
 
-      {/* Ahead of the list: the keys here that work outside Realm. One group read top to bottom: how the
-          quick chat is opened from another app, then who can see it once it is open, then the assistant's keys. */}
-      {(capabilities().quickChatPanel || capabilities().accessibility) && (
-        <div className="field">
-          <span>From anywhere</span>
-          <ul className="settings-list">
-            {capabilities().quickChatPanel && <QuickChatShortcutRow />}
-            {capabilities().accessibility
-              ? <GlobalKeysRows afterDoubleTap={capabilities().quickChatPanel && <QuickChatHideRow />} />
-              : capabilities().quickChatPanel && <QuickChatHideRow />}
-          </ul>
-        </div>
-      )}
+      {/* Ahead of the list: the keys here that work outside Realm. Two cards read top to bottom: how the
+          quick chat is opened from another app, then who can see it once it is open (From anywhere), and
+          the assistant's keys (Meeting assistant). */}
+      {capabilities().accessibility
+        ? <GlobalKeysRows before={capabilities().quickChatPanel && <QuickChatShortcutRow />} afterDoubleTap={capabilities().quickChatPanel && <QuickChatHideRow />} />
+        : capabilities().quickChatPanel && (
+          <>
+            <div className="sp-sec"><span className="t">From anywhere</span></div>
+            <div className="sp-card group"><QuickChatShortcutRow /><QuickChatHideRow /></div>
+          </>
+        )}
 
-      <div className="field" data-setting="keys">
-        <span>Shortcuts</span>
-        <SearchField placeholder={`Search ${KEY_COMMANDS.length} commands…`}
-          aria-label="Search shortcuts" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <div className="sp-sec" data-setting="keys">
+        <span className="t">Shortcuts</span>
+        <span className="end">
+          <label className="sp-field sm">
+            <Icon name="search" size={16} className="sp-glyph" />
+            <input type="search" placeholder={`Search ${KEY_COMMANDS.length} commands…`}
+              aria-label="Search shortcuts" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+        </span>
       </div>
       {/* Each group is a field of its own, so its heading is the panel's own label type rather than a
           second scale invented for this page — and an empty group simply does not render. */}
       {groups.length === 0 ? <p className="env-empty">Nothing matches.</p> : groups.map((g) => (
-        <div className="field" key={g.group}>
-          <span>{g.group}</span>
-          <ul className="settings-list">
+        <div key={g.group}>
+          <div className="sp-sec"><span className="t">{g.group}</span></div>
+          <div className="sp-card group">
             {g.entries.map((e) => <CommandRow key={e.id || "unbound"} entry={e} />)}
-          </ul>
+          </div>
         </div>
       ))}
 
-      <div className="field">
-        <span>The file</span>
+      <div>
+        <div className="sp-sec"><span className="t">The file</span></div>
         <code className="env-path">{file.path}</code>
         <div className="form-actions" style={{ justifyContent: "flex-start" }}>
           <button type="button" className="btn btn-quiet" onClick={() => void window.realm?.files?.reveal?.(file.path)}>
@@ -136,41 +138,43 @@ export function KeybindingsPanel() {
  * command that took it, which is the difference between "you did nothing" and "something else won".
  */
 function CommandRow({ entry }: { entry: CommandEntry }) {
+  const live = entry.bindings.filter((b) => b.state === "live");
+  const notes = entry.bindings.filter((b) => b.state !== "live");
   return (
-    <li className="settings-row" data-setting={entry.known ? `key:${entry.id}` : undefined}>
-      <div className="settings-row-main">
-        <span className="settings-row-name">
+    <div className="sp-row sp-set" data-setting={entry.known ? `key:${entry.id}` : undefined}>
+      <div className="txt">
+        <div className="lbl">
           {entry.known ? entry.label : <code className="env-path">{entry.label}</code>}
-        </span>
-        {entry.bindings.length === 0
-          ? <span className="settings-row-desc">Not bound.</span>
-          : entry.bindings.map((b) => <BindingNote key={b.index} view={b} />)}
+        </div>
+        {entry.bindings.length === 0 && <div className="cap">Not bound.</div>}
+        {notes.map((b) => <BindingNote key={b.index} view={b} />)}
       </div>
-    </li>
+      {live.map((b) => <BindingChord key={b.index} view={b} />)}
+    </div>
   );
 }
 
-/** What one rule is doing, in a chord and at most one sentence. A rule that is simply working says
- *  nothing beyond its chord — thirty rows each explaining that they are fine is how a page of
- *  shortcuts becomes a page of prose. The clause is on the chord's `title` either way. */
+/** A rule's chord, drawn as keycaps at the row's end, each with the clause on its `title`. `<s>`, not a
+ *  line-through of this page's own: the element means "no longer accurate", which is exactly what a
+ *  defeated rule is, and it needs no stylesheet to say so. */
+function BindingChord({ view }: { view: RuleView }) {
+  const chord = view.state === "defeated" ? <s>{view.display}</s> : view.display;
+  return <kbd className="sp-kbd" title={view.rule.when ? `when ${view.rule.when}` : undefined}>{chord}</kbd>;
+}
+
+/** What one rule that is not simply working is doing, in a chord and at most one sentence. A rule that
+ *  is working says nothing beyond its chord, which sits at the row's end — thirty rows each explaining
+ *  that they are fine is how a page of shortcuts becomes a page of prose. The strike is never the whole
+ *  message: it is not announced, so the sentence beside it carries the fact. */
 function BindingNote({ view }: { view: RuleView }) {
-  /* `<s>`, not a line-through of this page's own: the element means "no longer accurate", which is
-     exactly what a defeated rule is, and it needs no stylesheet to say so. The strike is never the
-     whole message either way — it is not announced, so the sentence beside it carries the fact. */
-  const chord = (
-    <kbd className="settings-chip" title={view.rule.when ? `when ${view.rule.when}` : undefined}>
-      {view.state === "defeated" ? <s>{view.display}</s> : view.display}
-    </kbd>
-  );
-  if (view.state === "live") return chord;
   return (
-    <span className="settings-row-desc">
-      {chord}{" "}
+    <div className="cap">
+      <BindingChord view={view} />{" "}
       {view.state === "defeated" && <>Taken by {defeatedByLabel(view)} further down the file.</>}
       {view.state === "conditional" && <>Only while <code>{view.rule.when}</code>.</>}
       {view.state === "bad-key" && <>Realm cannot read this key, so nothing runs it.</>}
       {view.state === "bad-when" && <>Realm cannot read <code>{view.rule.when}</code>, so this rule never fires.</>}
-    </span>
+    </div>
   );
 }
 

@@ -1,3 +1,4 @@
+import { BrandArt } from "./BrandArt";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   CubeIcon, Briefcase01Icon, MortarboardIcon, Home01Icon, ChatIcon, GlobeIcon,
@@ -60,7 +61,7 @@ import {
   UserAccountIcon, Mail01Icon, Timer01Icon, AlarmClockIcon, Note01Icon, Analytics01Icon,
   TiktokIcon, InstagramIcon, YoutubeIcon,
   // Code review: a request's state, a fold of unchanged lines, a link to copy, a check still running.
-  GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, UnfoldMoreIcon, Link01Icon, Comment01Icon, ViewOffIcon, DashedLineCircleIcon,
+  GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, UnfoldMoreIcon, Link01Icon, Unlink01Icon, Comment01Icon, ViewOffIcon, DashedLineCircleIcon,
   // A row that leaves the app for a page in the browser (Settings ▸ General ▸ About).
   ArrowUpRight01Icon,
   // A turn saved from the scroll track's card (ScrollTrack.tsx), and the Library's list of them: the
@@ -81,6 +82,8 @@ import {
   ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserAdd01Icon, UserGroupIcon, UserIcon, FolderAddIcon, CloudUploadIcon, Calendar03Icon,
   // Settings ▸ Memory's note and closed folder, the 4.x drawings the mockup uses.
   Note02Icon, Folder02Icon,
+  // Settings ▸ Passwords' empty passkeys row.
+  FingerPrintIcon,
 } from "@hugeicons/core-free-icons-v4";
 import { GoBackward10SecIcon, GoForward10SecIcon } from "@hugeicons/core-free-icons-v4";
 import { PencilEdit01Icon } from "@hugeicons/core-free-icons-v4";
@@ -266,7 +269,7 @@ export const icons = {
   merged: GitMergeIcon, prClosed: GitPullRequestClosedIcon, prDraft: GitPullRequestDraftIcon,
   /* Lines a diff folded away, opened in place: the two chevrons pulling apart. */
   unfold: UnfoldMoreIcon,
-  link: Link01Icon, comment: Comment01Icon, hide: ViewOffIcon,
+  link: Link01Icon, unlink: Unlink01Icon, comment: Comment01Icon, hide: ViewOffIcon,
   external: ArrowUpRight01Icon, markup: PencilEdit01Icon, tick2: Tick02Icon,
   /* A check still running: the circle not yet drawn closed. */
   pending: DashedLineCircleIcon,
@@ -284,7 +287,7 @@ export const icons = {
   browserWindow: BrowserIcon, chat: BubbleChatIcon, fork: GitForkIcon, sourceCode: SourceCodeIcon,
   listView: ListViewIcon,
   settingsUsage: DashboardSpeed01Icon, settingsRam: RamMemoryIcon, settingsStorage: Database01Icon,
-  settingsImport: Download01Icon, settingsArchived: ArchiveIcon,
+  settingsImport: Download01Icon, fingerprint: FingerPrintIcon, settingsArchived: ArchiveIcon,
   arrowUpDown: ArrowUpDownIcon, chatGpt: ChatGptIcon, claudeStroke: ClaudeIcon, toolLayers: Layers01Icon, delegationSecurity: ShieldCheckIcon, alertCircle: AlertCircleIcon, transcriptFileCode: FileCodeIcon,
 } as const;
 /** Hugeicons names plus the vendored provider marks — one namespace, so callers (and `AGENT_META`)
@@ -330,6 +333,7 @@ export function Icon({ name, size = 16, className, colored = false }: { name: Ic
        this row"; only the square marks let the two readings look identical. */
     const [, , vbW = 24, vbH = 24] = viewBox.split(/[\s,]+/).map(Number);
     const width = vbH > 0 ? Math.round(size * (vbW / vbH)) : size;
+    if (colored && "art" in mark) return <BrandArt name={name} mark={mark} art={mark.art} width={width} height={size} viewBox={viewBox} className={className} />;
     return (
       // Decorative like the rest of the set: every mark sits beside text that already names the
       // agent, so announcing "Anthropic" again would only add noise. `data-brand` is the test and

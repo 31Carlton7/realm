@@ -12,6 +12,7 @@
 @import "./browser.css";
 @import "./caret.css";
 @import "./tooltip-toasts.css";
+@import "./approvals.css";
 @import "./sheets.css";
 @import "./session.css";
 @import "./prompter.css";
@@ -28,6 +29,7 @@
 @import "./schedules.css";
 @import "./code-review.css";
 @import "./library.css";
+@import "./file-cards.css";
 @import "./documents.css";
 @import "./media.css";
 @import "./themes-fonts.css";
@@ -36,3 +38,4 @@
 @import "./teammates.css";
 @import "./settings-pages.css";
 @import "./whats-new.css";
+@import "./find.css";

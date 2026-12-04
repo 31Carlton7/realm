@@ -1,4 +1,4 @@
-import { appendDelta, bareToolName, type MovePlace, type MoveStep, type AcpSessionMode, type AppViewRef, type AskAnswers, type AskCard, type MentionRef, type SessionEvent, type TabCard, type SessionEventPayload, type TurnChanges, type FilesMade, type DelegationGroup } from "@realm/contracts";
+import { appendDelta, bareToolName, type MovePlace, type MoveStep, type AcpSessionMode, type AppViewRef, type AskAnswers, type AskCard, type MentionRef, type SessionEvent, type TabCard, type SessionEventPayload, type TurnChanges, type FilesMade, type TurnDeliverables, type DelegationGroup } from "@realm/contracts";
 import { questionOf } from "@realm/view";
 
 export type PlanStep = NonNullable<SessionEventPayload<"plan">["steps"]>[number];
@@ -82,7 +82,7 @@ export type Block =
    * agent with nothing. Written when a session that held a provider session id came back without it —
    * the provider was asked to continue and declined, or the build could not be asked at all.
    */
-  | { kind: "design_edit"; label: string; ts: number }
+  | { kind: "design_edit"; label: string; element?: { name: string; selector: string }; file?: string; changes?: { prop: string; from?: string; to: string }[]; ts: number }
   | { kind: "context_reset"; note: string; reason: "declined" | "unsupported"; ts: number }
   /**
    * A teammate's access changed from inside a chat (`access_changed`): the Lead's `team_set_access`,
@@ -213,6 +213,9 @@ export type Transcript = {
   /** The media each turn left on disk (`files_made`), keyed the same way and for the same reason as
    *  `changes`. Nothing draws it yet; the documents home counts it to know the index has moved. */
   made?: Record<number, FilesMade>;
+  /** The ranked files each turn left (`turn_deliverables`), keyed like `changes`: the "Made in this
+   *  turn" row under the turn reads it. */
+  deliverables?: Record<number, TurnDeliverables>;
   /** Set while the log's start is still on the server. A long session opens on its newest turns and
    *  reads further back as the reader goes there (`prependTranscript`). Absent once — or because — it
    *  holds everything. */
@@ -492,7 +495,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
         { kind: "handoff", from: e.payload.from, to: e.payload.to, note: e.payload.note, attempt: e.payload.attempt,
           ...(e.payload.summaryPath ? { summaryPath: e.payload.summaryPath } : {}), ts: e.ts }] };
     case "design_edit":
-      return { ...t, blocks: [...blocks, { kind: "design_edit", label: e.payload.label, ts: e.ts }] };
+      return { ...t, blocks: [...blocks, { kind: "design_edit", label: e.payload.label, element: e.payload.element, file: e.payload.file, changes: e.payload.changes, ts: e.ts }] };
     case "context_reset":
       return { ...t, blocks: [...dropPending(blocks),
         { kind: "context_reset", note: e.payload.note, reason: e.payload.reason, ts: e.ts }] };
@@ -543,7 +546,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
     case "files_made":
       return { ...t, made: { ...t.made, [e.payload.settledAt]: e.payload } };
     case "turn_deliverables":
-      return t;
+      return { ...t, deliverables: { ...t.deliverables, [e.payload.settledAt]: e.payload } };
     case "feedback": {
       const { [e.payload.messageId]: _prev, ...rest } = t.feedback;
       return { ...t, feedback: e.payload.rating ? { ...rest, [e.payload.messageId]: e.payload.rating } : rest };

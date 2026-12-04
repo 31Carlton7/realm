@@ -55,6 +55,12 @@ targets:
         # Palette.swift names the colours; generated symbols would collide with SwiftUI's red and green.
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
         ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: NO
+      configs:
+        # Hot reload in the simulator (skills/ios-hot-reload): functions an injected file can replace,
+        # and a build log that says how to recompile one. The library itself is never linked.
+        Debug:
+          OTHER_LDFLAGS: ["$(inherited)", "-Xlinker", "-interposable"]
+          EMIT_FRONTEND_COMMAND_LINES: YES
   RealmNotificationService:
     type: app-extension
     platform: iOS

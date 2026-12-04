@@ -197,6 +197,20 @@
 .browser-design-toggle:disabled { opacity: .4; }
 .browser-chrome[data-design] { border-bottom: var(--hairline-w) solid var(--line); }
 .browser-body { flex: 1; display: flex; min-height: 0; }
+/* DevTools docked in the pane (DevToolsSplit; main's DevToolsDock draws them in a view of their own):
+   the page's host and DevTools' share the stage, at the foot or on the right. DevTools keep the size
+   they were left at, short of the page's least (`DOCK_MIN`), so a narrow pane still shows its page. */
+.browser-stage { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.browser-stage[data-devtools="right"] { flex-direction: row; }
+.browser-devtools-host { flex: 0 0 min(var(--devtools-size), calc(100% - 160px)); min-width: 0; min-height: 0; }
+/* The gutter between two native views is the pane's ground, the only place a press can land; the
+   pointer lights a hairline down its middle, as a pane divider lights. */
+.browser-devtools-split { position: relative; flex: 0 0 var(--sp-1); cursor: row-resize; outline-offset: -1px; }
+.browser-stage[data-devtools="right"] .browser-devtools-split { cursor: col-resize; }
+.browser-devtools-split::before { content: ""; position: absolute; inset: calc(50% - var(--hairline-w) / 2) 0 auto; height: var(--hairline-w); background: transparent;
+  transition: background-color var(--dur-hover) var(--ease-out-strong); }
+.browser-stage[data-devtools="right"] .browser-devtools-split::before { inset: 0 auto 0 calc(50% - var(--hairline-w) / 2); width: var(--hairline-w); height: auto; }
+.browser-devtools-split:hover::before { background: var(--line-strong); transition: none; }
 .dm-insp { width: 264px; flex: none; border-left: var(--hairline-w) solid var(--line); background: var(--canvas); display: flex; flex-direction: column; overflow: hidden; }
 .dm-head { padding: 14px 16px 12px; }
 .dm-name { display: flex; align-items: center; gap: 8px; font: var(--t-weight-semibold) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
@@ -271,3 +285,6 @@
 .msg-design-edit { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: 2px 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .msg-design-edit svg { color: var(--ink-3); flex: none; }
 .msg-design-edit b { font-weight: var(--t-weight-medium); color: var(--ink); }
+.msg-design-edit .was { color: var(--ink-3); text-decoration: line-through; }
+.msg-design-log { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 14px; }
+.msg-design-log .msg-design-edit { margin: 0; }
