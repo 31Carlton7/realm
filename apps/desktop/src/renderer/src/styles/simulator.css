@@ -80,18 +80,20 @@
      the light screen — louder than the device. A translucent white is the same quiet step above the
      ground in both modes. No border and no shadow: the step IS the edge. */
   --sim-chassis-fill: oklch(from var(--on-media) l c h / 0.08); background: var(--sim-chassis-fill); }
-/* Turned toward the pointer beside it (sim-tilt.ts). The transform exists only while `data-tilt` is
-   set, so a device lying still has no 3D layer to composite; `follow` tracks the pointer closely and
-   `settle` is the slower ease back to flat, after which the attribute goes. */
-.sim-chassis[data-tilt] { transform: perspective(1600px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)); }
-.sim-chassis[data-tilt="follow"] { transition: transform var(--dur-hover) var(--ease-out); }
-.sim-chassis[data-tilt="settle"] { transition: transform var(--dur-move) var(--ease-out-strong); }
-/* The light it catches: one gradient from the side it turned toward, as strong as the turn, on the
-   screen alone and cut to its corner. Over the whole chassis it lit the art's clear margin too, a pale
-   slab wider than the phone. Never in the way of a press. */
-.sim-chassis[data-tilt] .sim-glass::after { content: ""; position: absolute; inset: 0; pointer-events: none;
-  clip-path: var(--sim-clip, none);
-  background: linear-gradient(var(--tilt-light, 0deg), oklch(from var(--on-media) l c h / calc(var(--tilt-amount, 0) * 0.16)), transparent 60%); }
+/* The Duo, picked up and spun (sim-spin.ts). The transform exists only while `data-spin` is set — held
+   or still moving — so a device at rest has no 3D layer to composite. Its light follows how square on
+   it faces, and from behind it shows its back (`data-spin-side`). The edge is a solid
+   drop shadow on the receding side, as thick as the turn shows it. */
+.sim-chassis[data-spin] { transform: perspective(2400px) rotateX(var(--spin-pitch, 0deg)) rotateY(var(--spin-yaw, 0deg)); cursor: grabbing; }
+.sim-chassis[data-spin] .sim-picture { box-shadow: none;
+  filter: brightness(calc(0.62 + 0.38 * var(--spin-facing, 1)))
+    drop-shadow(var(--spin-edge, 0px) 0 0 oklch(0.24 0 0)) drop-shadow(calc(var(--spin-edge, 0px) / 2) 0 0 oklch(0.3 0 0)); }
+/* From behind: the screen's picture flattened to one even grey, so nothing of the wallpaper shows
+   through the back, and light enough to stand off the pane's dark ground. */
+.sim-chassis[data-spin-side="back"] .sim-picture {
+  filter: grayscale(1) contrast(0.2) brightness(0.5)
+    drop-shadow(var(--spin-edge, 0px) 0 0 oklch(0.24 0 0)) drop-shadow(calc(var(--spin-edge, 0px) / 2) 0 0 oklch(0.3 0 0)); }
+
 /* The device art, over its own screen. Positioned and turned from the pane, which is the only side
    that knows how the device is being held; `transform-origin` is the corner the rotation is composed
    about (`device-art.ts` does the arithmetic in the same frame of reference). */

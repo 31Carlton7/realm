@@ -89,6 +89,36 @@ describe("the rail", () => {
       expect(api.calls.some((c) => c.startsWith("createSession:"))).toBe(false);
     });
 
+    it("is lit whenever the sessions are what the window shows, however the window got there", async () => {
+      /* Home was lit only after a press of Home itself, in the space it was pressed in: the window
+         opened with nothing on the rail lit, and a page put away by its own rail button, or a change
+         of space, unlit it again (13). THE MUTANT: Home's light tied to anything but the page. */
+      const { store } = await mount({
+        items: { s2: [item("i-b", "s2", { kind: "session", refId: "b", title: "Bravo" })] },
+        sessions: [session("b", "s2", { title: "Bravo" })],
+      });
+      expect(home()).toHaveAttribute("aria-current", "page");
+      const library = () => within(rail()).getByRole("button", { name: "Library" });
+      fireEvent.click(library());
+      await waitFor(() => expect(store.getState().pageOverlay?.kind).toBe("library-page"));
+      expect(home()).not.toHaveAttribute("aria-current");
+      fireEvent.click(library());
+      await waitFor(() => expect(store.getState().pageOverlay).toBeNull());
+      expect(home()).toHaveAttribute("aria-current", "page");
+      await act(async () => { await store.getState().selectSpace("s2"); });
+      expect(store.getState().activeSpaceId).toBe("s2");
+      expect(store.getState().pageOverlay).toBeNull();
+      expect(home()).toHaveAttribute("aria-current", "page");
+    });
+
+    it("hands the light to the person at the rail's foot while Settings is up, so the rail always says where you are", async () => {
+      const { store } = await mount();
+      act(() => store.getState().openDestinationPage("settings-page"));
+      const lit = [...rail().querySelectorAll("button")].filter((b) => b.getAttribute("aria-current") === "page" || b.getAttribute("aria-pressed") === "true");
+      expect(lit.map((b) => b.className)).toContain("rail-btn rail-profile");
+      expect(home()).not.toHaveAttribute("aria-current");
+    });
+
     it("lands on a fresh prompter when nothing was in front", async () => {
       // THE MUTANT: put the page away and stop, onto a pane that says to open something.
       const { store, api } = await mount({ items: { s1: [] } });

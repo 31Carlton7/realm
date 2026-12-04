@@ -1,0 +1,281 @@
+{
+ "_captured": "agy 1.5.24 over `agy acp`, 2026-12-04, signed in with a Gemini API key (a placeholder, no prompt sent): session/new, then each model written through session/set_config_option for its thought_level.",
+ "sessionNew": {
+  "models": {
+   "availableModels": [
+    {
+     "modelId": "gemini-4-neon-high",
+     "name": "Gemini 4 Neon (High)"
+    },
+    {
+     "modelId": "gemini-4-neon-xhigh",
+     "name": "Gemini 4 Neon (XHigh)"
+    },
+    {
+     "modelId": "gemini-4-neon-medium",
+     "name": "Gemini 4 Neon (Medium)"
+    },
+    {
+     "modelId": "gemini-4-neon-low",
+     "name": "Gemini 4 Neon (Low)"
+    },
+    {
+     "modelId": "gemini-4-carbon-high",
+     "name": "Gemini 4 Carbon (High)"
+    },
+    {
+     "modelId": "gemini-4-carbon-medium",
+     "name": "Gemini 4 Carbon (Medium)"
+    },
+    {
+     "modelId": "gemini-4-carbon-low",
+     "name": "Gemini 4 Carbon (Low)"
+    },
+    {
+     "modelId": "gemini-4-hydrogen-high",
+     "name": "Gemini 4 Hydrogen (High)"
+    },
+    {
+     "modelId": "gemini-4-hydrogen-xhigh",
+     "name": "Gemini 4 Hydrogen (XHigh)"
+    },
+    {
+     "modelId": "gemini-4-hydrogen-medium",
+     "name": "Gemini 4 Hydrogen (Medium)"
+    },
+    {
+     "modelId": "gemini-4-hydrogen-low",
+     "name": "Gemini 4 Hydrogen (Low)"
+    },
+    {
+     "modelId": "gemini-4-argon-high",
+     "name": "Gemini 4 Argon (High)"
+    },
+    {
+     "modelId": "gemini-4-argon-medium",
+     "name": "Gemini 4 Argon (Medium)"
+    },
+    {
+     "modelId": "gemini-4-argon-low",
+     "name": "Gemini 4 Argon (Low)"
+    },
+    {
+     "modelId": "gemini-3.8-flash-high",
+     "name": "Gemini 3.8 Flash (High)"
+    },
+    {
+     "modelId": "gemini-3.8-flash-medium",
+     "name": "Gemini 3.8 Flash (Medium)"
+    },
+    {
+     "modelId": "gemini-3.8-flash-low",
+     "name": "Gemini 3.8 Flash (Low)"
+    },
+    {
+     "modelId": "gemini-3.7-flash-high",
+     "name": "Gemini 3.7 Flash (High)"
+    },
+    {
+     "modelId": "gemini-3.7-flash-medium",
+     "name": "Gemini 3.7 Flash (Medium)"
+    },
+    {
+     "modelId": "gemini-3.7-flash-low",
+     "name": "Gemini 3.7 Flash (Low)"
+    },
+    {
+     "modelId": "gemini-3.6-flash-high",
+     "name": "Gemini 3.6 Flash (High)"
+    },
+    {
+     "modelId": "gemini-3.6-flash-medium",
+     "name": "Gemini 3.6 Flash (Medium)"
+    },
+    {
+     "modelId": "gemini-3.6-flash-low",
+     "name": "Gemini 3.6 Flash (Low)"
+    },
+    {
+     "modelId": "gemini-3.1-pro-high",
+     "name": "Gemini 3.1 Pro (High)"
+    },
+    {
+     "modelId": "gemini-3.1-pro-low",
+     "name": "Gemini 3.1 Pro (Low)"
+    }
+   ],
+   "currentModelId": "gemini-3.1-pro-low"
+  },
+  "modes": {
+   "currentModeId": "default",
+   "availableModes": [
+    {
+     "id": "default",
+     "name": "Default",
+     "description": "Ask before edits and commands, per your permission settings."
+    },
+    {
+     "id": "accept-edits",
+     "name": "Accept edits",
+     "description": "Approve file edits in the workspace without asking."
+    },
+    {
+     "id": "plan",
+     "name": "Plan",
+     "description": "Plan carefully before executing a task."
+    }
+   ]
+  },
+  "configOptions": [
+   {
+    "id": "model",
+    "name": "Model",
+    "category": "model",
+    "type": "select",
+    "currentValue": "gemini-3.1-pro",
+    "options": [
+     {
+      "value": "gemini-4-neon",
+      "name": "Gemini 4 Neon"
+     },
+     {
+      "value": "gemini-4-carbon",
+      "name": "Gemini 4 Carbon"
+     },
+     {
+      "value": "gemini-4-hydrogen",
+      "name": "Gemini 4 Hydrogen"
+     },
+     {
+      "value": "gemini-4-argon",
+      "name": "Gemini 4 Argon"
+     },
+     {
+      "value": "gemini-3.8-flash",
+      "name": "Gemini 3.8 Flash"
+     },
+     {
+      "value": "gemini-3.7-flash",
+      "name": "Gemini 3.7 Flash"
+     },
+     {
+      "value": "gemini-3.6-flash",
+      "name": "Gemini 3.6 Flash"
+     },
+     {
+      "value": "gemini-3.1-pro",
+      "name": "Gemini 3.1 Pro"
+     }
+    ]
+   },
+   {
+    "id": "thought_level",
+    "name": "Thinking Level",
+    "category": "thought_level",
+    "type": "select",
+    "currentValue": "low",
+    "options": [
+     {
+      "value": "low",
+      "name": "Low"
+     },
+     {
+      "value": "high",
+      "name": "High"
+     }
+    ]
+   },
+   {
+    "id": "mode",
+    "name": "Mode",
+    "category": "mode",
+    "type": "select",
+    "currentValue": "default",
+    "options": [
+     {
+      "value": "default",
+      "name": "Default",
+      "description": "Ask before edits and commands, per your permission settings."
+     },
+     {
+      "value": "accept-edits",
+      "name": "Accept edits",
+      "description": "Approve file edits in the workspace without asking."
+     },
+     {
+      "value": "plan",
+      "name": "Plan",
+      "description": "Plan carefully before executing a task."
+     }
+    ]
+   }
+  ]
+ },
+ "thinkingByModel": {
+  "gemini-4-neon": {
+   "levels": [
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "current": "low"
+  },
+  "gemini-4-carbon": {
+   "levels": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "current": "low"
+  },
+  "gemini-4-hydrogen": {
+   "levels": [
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "current": "low"
+  },
+  "gemini-4-argon": {
+   "levels": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "current": "low"
+  },
+  "gemini-3.8-flash": {
+   "levels": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "current": "low"
+  },
+  "gemini-3.7-flash": {
+   "levels": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "current": "low"
+  },
+  "gemini-3.6-flash": {
+   "levels": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "current": "low"
+  },
+  "gemini-3.1-pro": {
+   "levels": [
+    "low",
+    "high"
+   ],
+   "current": "low"
+  }
+ }
+}

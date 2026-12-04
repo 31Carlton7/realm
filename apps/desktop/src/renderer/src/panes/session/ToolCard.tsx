@@ -95,8 +95,8 @@ function Well({ label, text, error = false, rich = null }: { label: string; text
             the label never changes, so the button keeps one accessible name throughout. */}
         <button className="tool-copy" aria-label={`Copy ${label.toLowerCase()}`} title="Copy"
           data-copied={copied || undefined} onClick={copy}>
-          <Icon name="copy" size={12} className="copy-icon" />
-          <Icon name="check" size={12} className="copied-icon" />
+          <Icon name="copy" size={14} className="copy-icon" />
+          <Icon name="check" size={14} className="copied-icon" />
         </button>
       </div>
       {rich ?? <pre className="tool-well" ref={well} data-error={error || undefined}>{clamped ? text.slice(0, RESULT_CLAMP) : text}</pre>}

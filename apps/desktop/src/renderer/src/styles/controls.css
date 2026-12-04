@@ -119,6 +119,13 @@
   --sq-radius-top: var(--r-sm);
   --sq-radius-bottom: var(--r-sm);
 }
+/* The selected documents tab's lift is a box-shadow, and a box-shadow follows the square box the
+   painter leaves, so it traced square corners round the round pill. It moves to an overlay that
+   carries the curve's CSS fit. */
+:root[data-squircle] .documents-tab[data-active] { box-shadow: none; }
+:root[data-squircle] .documents-tab[data-active]::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm); box-shadow: var(--shadow-tab); }
 /* Keyboard focus on a PAINTED control goes to the painter, the way the simulator's screen does it
    above. These controls are `border-radius: 0` — the worklet draws their curve — so the app's
    outline traced a square around a squircle, which is the one shape a Mac focus ring never takes:

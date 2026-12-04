@@ -18,7 +18,8 @@ const SPACE_DRAG_TYPE = "application/x-realm-space";
 /** Every bare glyph on the rail is drawn at one size; a disc (the avatar, Laya, an update) holds its own. */
 const RAIL_GLYPH = 20;
 
-const isProfilePage = (kind: string | undefined) => kind === "profile-page" || kind === "you-page";
+/** The pages reached from the person at the rail's foot, which stays lit while one is up. */
+const isProfilePage = (kind: string | undefined) => kind === "profile-page" || kind === "you-page" || kind === "settings-page";
 
 /**
  * The rail: the app's destinations as a column of icons at the window's left edge (Plan 27), then the
@@ -61,7 +62,7 @@ export function Rail() {
 
 function RailHome() {
   const goHome = useApp((s) => s.goHome);
-  const active = useApp((s) => !s.pageOverlay && s.activeSpaceId !== null && s.activeSpaceId === s.homeRailSpaceId);
+  const active = useApp((s) => !s.pageOverlay && s.activeSpaceId !== null);
   const run = useApp((s) => s.run);
   return (
     <button type="button" className="rail-btn rail-destination" aria-current={active ? "page" : undefined} aria-label="Home" title="Back to your sessions" onClick={() => run(() => goHome())}>
