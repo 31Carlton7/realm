@@ -1519,6 +1519,11 @@ state change.
   something else, and the page they leave behind is a centred column. Where there is no column to
   take — the sidebar collapsed — the rail stays in the page, where it can still be reached
   (`components/page-nav.tsx`).
+- The Library's column is the same on every section: its name, then its sections pinned under it,
+  then what the section shown narrows by (Files' filters, Memory's sources) under labels of their
+  own. A section behind a ⋯ is a section nobody finds (the owner, 12-04: "I shouldn't have to hit the
+  three dots"). A click in that column while a file is open in the viewer closes the viewer and goes
+  there, because a click that changes only what the viewer covers reads as a dead control.
 - A destination page is left the way it was reached — Home or the lit rail button, a session in the
   sidebar, the column's Back — or with Escape, which goes back to where you were. Its bar is its name
   and nothing else (the owner, 10-05): a × at the bar's far end was one more way out, away from the
@@ -1828,6 +1833,13 @@ state change.
   the whole file: a picture's thumbnail, a PDF's first page from the pieces of it that page needs,
   the top of a text file, and the mark for anything else. Rows or cards is one choice, remembered, and
   rows are the default, since the pane is most often a narrow column beside a session.
+- A Library item under the pointer lifts on a tint of the ink, not a solid step, in the grid and the
+  list alike and over a page's wall too, where its resting fills go solid (the owner, 12-04: "the
+  background should not be solid… a little transparent"). The dither showing through a hovered item
+  for as long as the pointer is there is the price he chose; at rest the wall rule holds.
+- A list a person re-sorts travels to its new order: each item moves from where it stood to where it
+  lands, on the move token and its spring, and one that was not on screen fades in (the owner, 12-04:
+  "lists of items should animate"). Under Reduce motion the new order is a cut.
 - A file's mark is its own logo, the one a developer already reads a file tree by (Material Icon
   Theme's, vendored in `assets/file-icons`): a `.ts` is the blue TS square, a `package.json` Node's
   hexagon, by the name first and then the extension, and Realm's coarse glyph only where the set has

@@ -1353,7 +1353,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       ".sp-opt .pv .ui",
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
       ".library-items .pv .play", ".library-items .pv .dur",
-      ":is(.libpage, .docs-lib) .search-glass", ":is(.libpage, .docs-lib) .search-action",
       ".sf-search-field", ".sf-search-action",
       // 31-documents-pane: the PDF's page and zoom bar floats over the pages as a glass bar.
       ".pdf-glassbar",
@@ -3838,8 +3837,6 @@ describe("light mode", () => {
     [".library-tile-caption", "on the file's own picture"],
     [":is(.library-sidebar, .library-items, .library-search-menu)", "approved paper, ink on previews, and media overlays"],
     [':root[data-mode="dark"]:is(:not([data-theme]), [data-theme="realm"]) :is(.library-sidebar, .library-items, .library-search-menu)', "Library’s approved dark control edge"],
-    [":is(.libpage, .docs-lib) .search-glass", "the search field’s glass highlight"],
-    [":is(.libpage, .docs-lib) .search-action", "the search button’s glass highlight"],
     [".sf-skillspage", "the profile Skills search’s glass highlight (mockup 03)"],
     [".sf-search-field", "the search field’s glass highlight"],
     [".sf-search-action", "the search button’s glass highlight"],

@@ -67,8 +67,9 @@ describe("a page's rail in the sidebar's place", () => {
     const side = within(sidebar());
     const title = await side.findByRole("heading", { name: "Library", level: 2 });
     const filters = side.getByRole("navigation", { name: "Library filters" });
-    expect(title.closest("header")?.nextElementSibling).toBe(filters);
-    expect(filters).toHaveAttribute("data-dissolve");
+    const list = title.closest("header")?.nextElementSibling;
+    expect(list).toContainElement(filters);
+    expect(list).toHaveAttribute("data-dissolve");
     expect(within(page() as HTMLElement).getByRole("heading", { level: 1 })).toHaveTextContent("Recents");
     expect(within(page() as HTMLElement).queryByRole("heading", { name: "Library" })).toBeNull();
   });
@@ -77,8 +78,7 @@ describe("a page's rail in the sidebar's place", () => {
     const { store } = await mount();
     await open(store, "library-page");
     const side = within(sidebar());
-    fireEvent.click(await side.findByRole("button", { name: "Library sections" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Skills" }));
+    fireEvent.click(await side.findByRole("radio", { name: "Skills" }));
     expect(await side.findByRole("radio", { name: "Skills" })).toBeChecked();
     // The Skills panel's own details block, in the page: the section the rail chose is the one drawn.
     await waitFor(() => expect(page().querySelector(".skills-details")).not.toBeNull());

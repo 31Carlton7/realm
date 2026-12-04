@@ -1,6 +1,6 @@
-import { PageScroll, useDissolve } from "../../components/ScrollFades";
+import { PageScroll } from "../../components/ScrollFades";
 import { Icon } from "@realm/ui";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useApp, type LibraryTab } from "../../state/store";
 import { SkillsPanel } from "../../components/settings/SkillsPanel";
 import { LibraryFiles, type LibraryFilesHandle } from "./LibraryFiles";
@@ -10,14 +10,7 @@ import { SkillViewer } from "./SkillViewer";
 import type { PaneProps } from "../registry";
 import { PageRail } from "../../components/page-nav";
 import { useFileDrop } from "../../components/use-file-drop";
-
-/* Files leads. Skills and memory are what you INSTALL into a space and change rarely; files are
-   what the work produced, and they are the reason someone opens a Library at all. Saved is what the
-   reader KEPT of the work, so it follows the files and comes before the installed things. */
-const LIBRARY_TABS: readonly { id: LibraryTab; label: string; icon: string }[] = [
-  { id: "files", label: "Files", icon: "artifact" }, { id: "saved", label: "Saved", icon: "saved" },
-  { id: "skills", label: "Skills", icon: "sparkles" }, { id: "memory", label: "Memory", icon: "context" },
-];
+import { LIBRARY_TABS, LibrarySidebar } from "./LibrarySidebar";
 
 /**
  * The Library page — everything a space HAS, on the W3 page pattern (`.page` / `.page-head` /
@@ -51,8 +44,6 @@ export function LibraryPage({ item, visible }: PaneProps) {
   /* The memory source the Memory section is narrowed to; null is all of them, which is what the
      section's own row in the column shows — so the row is lit only then, and a click on it clears it. */
   const [memorySource, setMemorySource] = useState<string | null>(null);
-  const railStrip = useRef<HTMLFieldSetElement>(null);
-  useDissolve(railStrip, "x");
   /* The skill being READ, if any. Store state rather than the tab's kind, because the space page's
      and the profile page's Skills lists open a skill by naming it here and then opening this page —
      one skill viewer, reached the same way from all three lists. Opening one replaces the page's
@@ -69,7 +60,11 @@ export function LibraryPage({ item, visible }: PaneProps) {
   /* A section picked from the rail — which, over the panes, is in the sidebar and still showing while
      a skill is read, Skills lit — goes to that section, out of the skill if one is open. */
   const shown: LibraryTab = openSkill !== null ? "skills" : tab;
+  /* A section picked while a file is open in the viewer goes there: the viewer covers the page, and
+     a click in the column that changed nothing on screen read as the column being dead. */
+  const closeViewer = useApp((s) => s.closeViewer);
   const pick = (next: LibraryTab) => {
+    closeViewer();
     if (openSkill !== null) setLibrarySkill(spaceId, null);
     if (next === "memory") setMemorySource(null);
     setTab(next);
@@ -80,21 +75,9 @@ export function LibraryPage({ item, visible }: PaneProps) {
   const files = useRef<LibraryFilesHandle>(null);
   const drop = useFileDrop((dropped) => files.current?.drop(dropped));
   const takesFiles = openSkill === null && tab === "files";
-  const rail = (
-    <fieldset className="page-rail" ref={railStrip}>
-      <legend className="visually-hidden">Library section</legend>
-      {LIBRARY_TABS.map((t) => (
-        <label key={t.id} className="settings-tab page-rail-tab" data-selected={(shown === t.id && !(t.id === "memory" && memorySource !== null)) || undefined}>
-          {/* onClick as well as onChange: a radio that is already checked fires no change, and Skills
-              is checked while a skill is open — clicking it is how the list comes back. Memory is
-              checked while a source narrows it, and clicking it is how every source comes back. */}
-          <input type="radio" name={`library-tab-${item.id}`} value={t.id} checked={shown === t.id}
-            onChange={() => pick(t.id)} onClick={() => { if (openSkill !== null || (t.id === "memory" && memorySource !== null)) pick(t.id); }} />
-          <Icon name={t.icon} size={16} className="page-rail-glyph" />
-          {t.label}
-        </label>
-      ))}
-    </fieldset>
+  const rail = (narrowing?: ReactNode) => (
+    <LibrarySidebar name={`library-tab-${item.id}`} shown={shown}
+      lit={shown === "memory" && memorySource !== null ? null : shown} onPick={pick}>{narrowing}</LibrarySidebar>
   );
 
   if (!space) return <div className="pane-placeholder muted">This page's space no longer exists.</div>;
@@ -127,16 +110,16 @@ export function LibraryPage({ item, visible }: PaneProps) {
         <>
           {/* Reading a skill, the Library's sections stay in the sidebar, so the column does not change
               under it; in the page there is only the skill, with its own way back beside its name. */}
-          <PageRail label="Library" title="Library" inline={false}>{rail}</PageRail>
+          <PageRail label="Library" inline={false}>{rail()}</PageRail>
           <SkillViewer spaceId={spaceId} id={openSkill} onBack={closeSkill} head={head} />
         </>
       ) : shown === "memory" ? (
         <MemoryLibrary spaceId={spaceId} rail={rail} source={memorySource} onSource={setMemorySource} />
       ) : takesFiles ? (
-        <LibraryFiles ref={files} spaceId={spaceId} visible={visible} onTab={pick} />
+        <LibraryFiles ref={files} spaceId={spaceId} visible={visible} rail={rail} onFilter={closeViewer} />
       ) : (
         <div className="page-body">
-          <PageRail label="Library" title="Library">{rail}</PageRail>
+          <PageRail label="Library">{rail()}</PageRail>
           <PageScroll>
             {head}
             {tab === "skills" && <SkillsPanel spaceId={spaceId} onOpen={(id) => setLibrarySkill(spaceId, id)} />}
