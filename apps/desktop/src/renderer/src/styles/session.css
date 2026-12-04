@@ -1005,7 +1005,6 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 }
 .subagent-view .msg-brief + .subagent-tool-ledger { margin-top: 12px; }
 .subagent-view :is(.subagent-tool-ledger, .subagent-view-steps) > .tool-card { margin-left: 0; }
-:is(.subagent-view, .transcript-col) .tool-card[data-open] > .tool-body-wrap { margin-top: 2px; }
 :is(.subagent-view, .transcript-col) .tool-group-row { width: 100%; max-width: none; margin-left: 0; }
 :is(.subagent-view, .transcript-col) .tool-group-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 :is(.subagent-view, .transcript-col) .tool-group-steps { margin-top: 2px; }
@@ -1017,7 +1016,13 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 :is(.subagent-view, .transcript-col) :is(.tool-row, .tool-group-row) { position: relative; display: flex; align-items: center; gap: 10px; height: 34px;
   padding: 0 10px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
   white-space: nowrap; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-:is(.subagent-view, .transcript-col) :is(.tool-row, .tool-group-row):is(:hover, [aria-expanded=true]) { background: var(--fill-2); }
+/* The hover is the shared `--hover` step, the ink's alpha read at the root. Over a session's picture
+   the transcript swaps `--fill-2` for its solid twin, which made a hovered row an opaque slab; the
+   root's value stays see-through, so the row brightens and the ground still shows through it. */
+:is(.subagent-view, .transcript-col) :is(.tool-row, .tool-group-row):is(:hover, [aria-expanded=true]) { background: var(--hover); }
+/* This row eases in on the hover rung rather than lighting on the frame (the owner, 12-04: "a slight
+   animation"). A press still lands at once. */
+:is(.subagent-view, .transcript-col) :is(.tool-row, .tool-group-row):hover:not(:active, [data-press-tracking]) { transition-duration: var(--dur-hover); }
 :is(.subagent-view, .transcript-col) :is(.tool-name, .tool-group-label) { font-weight: var(--t-weight-medium); color: var(--ink-2); }
 :is(.subagent-view, .transcript-col) .tool-object { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink); }
@@ -1027,9 +1032,28 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 :is(.subagent-view, .transcript-col) .tool-chevron { margin-left: 0; color: var(--ink-3); transition: rotate var(--dur-pop) var(--spring-smooth); }
 :is(.subagent-view, .transcript-col) [aria-expanded=true] > .tool-chevron,
 :is(.subagent-view, .transcript-col) [aria-expanded=true] > .tool-row-meta > .tool-chevron { transform: none; rotate: 90deg; }
-:is(.subagent-view, .transcript-col) .tool-body { position: relative; margin: -2px 0 8px 20px; padding: 0; gap: 0; overflow: hidden;
+/* The open body hangs a step under its row, inside the clip so the step opens and closes with it: flush
+   against the row it read as cut off (the owner, 12-04). */
+:is(.subagent-view, .transcript-col) .tool-body { position: relative; margin: var(--sp-1-5) 0 8px 20px; padding: 0; gap: 0; overflow: hidden;
   border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--fill-1);
   backdrop-filter: var(--tx-blur); box-shadow: none; }
+/* The body is the call's one card. What it holds (the labelled payloads, a panel, a diff) is laid on it
+   as sections on the command body's measures: a 36px head 14px in, content on the same 14px, and a
+   hairline between sections. A lighter card of its own inside it was a box in a box with no room round
+   it (the owner, 12-04: "we probably don't even need that lighter background card"). */
+:is(.subagent-view, .transcript-col) .tool-body > .tool-section + .tool-section,
+:is(.subagent-view, .transcript-col) .tool-body > * + .tool-panel,
+:is(.subagent-view, .transcript-col) .tool-body .tool-raw > .tool-section { box-shadow: var(--tx-top-rule); }
+:is(.subagent-view, .transcript-col) .tool-body .tool-label { height: 36px; margin: 0; padding: 0 6px 0 14px; gap: 8px; }
+:is(.subagent-view, .transcript-col) .tool-body .tool-label .tool-copy { width: var(--h-sm); height: var(--h-sm); border-radius: var(--sq-sm); color: var(--ink-3); }
+:is(.subagent-view, .transcript-col) .tool-body .tool-well { padding: 0 14px 12px; border-radius: 0; background: none; color: var(--ink); }
+:is(.subagent-view, .transcript-col) .tool-body .tool-section > .tool-expand { margin: -4px 0 12px 8px; }
+:is(.subagent-view, .transcript-col) .tool-body :is(.tool-panel, .fd-file),
+:root[data-squircle] :is(.subagent-view, .transcript-col) .tool-body :is(.tool-panel, .fd-file) { border-radius: 0; background: none; }
+:is(.subagent-view, .transcript-col) .tool-body .tool-panel { padding-bottom: 6px; }
+:is(.subagent-view, .transcript-col) .tool-body .tool-panel > .tool-panel-head { min-height: 36px; padding: 0 6px 0 14px; }
+:is(.subagent-view, .transcript-col) .tool-body .tool-panel-subhead { box-shadow: var(--tx-top-rule); margin-top: 6px; }
+:is(.subagent-view, .transcript-col) .tool-body .tool-panel-copy { justify-content: center; min-width: var(--h-sm); height: var(--h-sm); border-radius: var(--sq-sm); color: var(--ink-3); }
 .tool-command-input { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 14px;
   font: 400 12.5px/18px var(--font-mono); color: var(--ink); }
 .tool-command-input > code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; }
@@ -2093,13 +2117,19 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 }
 .session-pane .transcript-col .msg-user-at { position: absolute; inset-inline-end: 0; inset-block-start: 100%; }
 .session-pane .transcript-col .msg-user-files { max-width: 100%; }
+/* A settled turn's line, shown while its turn is pointed at. It keeps its own row at the column's end,
+   a fixed step above and below its words, so showing it moves nothing and it never lies over a word.
+   Laid out absolutely it went to the top of the flex column instead, every turn's line stacked there
+   on an opaque box over the first prompt's right end (the owner, 12-04: "it cuts off our text on the
+   right"). Nothing is under it now, so it has no ground of its own. It arrives on the system lines'
+   fade and leaves on the exit rung. */
 .session-pane .transcript-col .msg-run[data-quiet] {
-  position: absolute; inset-inline-end: 0; margin-top: -16px; z-index: var(--z-local-control); opacity: 0; pointer-events: none;
-  background: var(--canvas);
+  justify-content: flex-end; padding: var(--sp-1) 0; opacity: 0; pointer-events: none;
+  transition: opacity var(--dur-exit) var(--ease-fade);
 }
 .session-pane .transcript-col .msg-run[data-quiet]:is(:hover, :focus-within),
 .session-pane .transcript-col > :is(.msg-assistant-row, .edit-summary, .tool-group, .tool-card):hover + .msg-run[data-quiet] {
-  opacity: 1; pointer-events: auto;
+  opacity: 1; pointer-events: auto; transition-duration: var(--dur-slow);
 }
 
 .session-pane .msg-actions { position: relative; margin: -6px 0 16px -6px; }
