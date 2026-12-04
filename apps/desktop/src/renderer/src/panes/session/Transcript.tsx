@@ -206,7 +206,7 @@ function UserText({ text, mentionIds, refs, appIcons }: { text: string; mentionI
           // A mention shows the characters the user typed, `@` included: the sigil is part of what they
           // wrote and part of what the agent was told. An element chip shows its label alone, because
           // `@[` and `]` are delimiters rather than content — the full token stays on the title.
-          <span key={i} className="msg-chip" data-kind={r.chip.kind} data-service={r.chip.service} data-ref={ref?.kind}
+          <span key={i} className="chip-base msg-chip" data-kind={r.chip.kind} data-service={r.chip.service} data-ref={ref?.kind}
             title={r.chip.kind === "link" ? r.chip.url : ref ? refTitle(ref) : r.text}>
             {/* Every chip is an icon and a name: a skill's spark, a picked element's target, a link's
                 app mark, a file's type, an app's own icon, @mac's Apple mark — the same picture the
@@ -1154,7 +1154,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
           attached. It also leaves the track just behind the prompter in the tab order, rather than
           behind every timestamp in the log. */}
       {track && <ScrollTrack scrollRef={ref} prompts={prompts} onJump={jump} now={now} onSave={onSave} reveal={reveal} onRevealed={onRevealed} />}
-      {pill && <button className="new-msgs-pill" onClick={scrollToBottom}><Icon name="arrowDown" size={12} /> New messages</button>}
+      {pill && <button className="pill new-msgs-pill" onClick={scrollToBottom}><Icon name="arrowDown" size={12} /> New messages</button>}
     </div>
   );
 }

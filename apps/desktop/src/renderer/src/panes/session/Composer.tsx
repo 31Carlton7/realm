@@ -88,13 +88,13 @@ export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, i
     ? <span className="chip-brand chip-tint" style={{ color: tint }}>{mark}</span>
     : typeof icon === "string" ? <Icon name={icon} size={iconSize} className="chip-brand" /> : <span className="chip-brand">{mark}</span>) : null;
   if (items.length === 0) {
-    return <span className="ghost-chip" data-static data-pending={pending || undefined} title={title ?? ariaLabel} data-warning={warning || undefined}>{glyph}<span className="chip-label">{label}</span></span>;
+    return <span className="chip-base ghost-chip" data-static data-pending={pending || undefined} title={title ?? ariaLabel} data-warning={warning || undefined}>{glyph}<span className="chip-label">{label}</span></span>;
   }
   return (
     <>
       {/* Toggle, not a bare open: Menu deliberately ignores pointerdown on its own anchor, so closing
           by clicking the chip a second time is this handler's job. */}
-      <button ref={btn} type="button" className="ghost-chip" aria-label={ariaLabel} title={title ?? ariaLabel} aria-haspopup="menu" aria-expanded={open}
+      <button ref={btn} type="button" className="chip-base ghost-chip" aria-label={ariaLabel} title={title ?? ariaLabel} aria-haspopup="menu" aria-expanded={open}
         data-warning={warning || undefined} onClick={() => setOpen((v) => !v)}>
         {glyph}
         <span className="chip-label">{label}</span>
@@ -1662,7 +1662,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                  The card answers one request; this escalates the whole session to a mode where
                  nothing is asked again. An agent that could press it would not need to answer a
                  permission card, because there would not be another one. */
-              <button className="composer-chip bypass-confirm" data-no-agent="permission mode confirmation"
+              <button className="chip-base composer-chip bypass-confirm" data-no-agent="permission mode confirmation"
                 onClick={() => { setConfirmBypass(false); if (inReadOnly) onParkPermission?.("bypassPermissions"); else onOptions({ permissionMode: "bypassPermissions" }); }}>
                 Allow everything? Confirm
               </button>
@@ -1671,7 +1671,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                 nothing at all in Build. A click on Plan or Ask is the "+" menu's Build row. A goal's
                 ways out are on its strip right above, so its word is only a word. */}
             {!compact && inReadOnly && (
-              <button type="button" className="ghost-chip composer-mode-label" data-mode={mode}
+              <button type="button" className="chip-base ghost-chip composer-mode-label" data-mode={mode}
                 title={`${MODE_LABEL[mode]} mode. Click to go back to Build`}
                 onClick={() => onMode("build")}>
                 {/* "Ask mode", because the permission chip beside it says "Ask each time", and "Ask" narrow. */}
@@ -1679,7 +1679,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
               </button>
             )}
             {!compact && goalActive && (
-              <span className="ghost-chip composer-mode-label" data-static="" data-mode="goal" title="Working toward a goal across turns">Goal</span>
+              <span className="chip-base ghost-chip composer-mode-label" data-static="" data-mode="goal" title="Working toward a goal across turns">Goal</span>
             )}
           </div>
           {/* The first dictation on a Mac waits for its speech model to come from Apple. */}
@@ -1743,7 +1743,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         {machineName && (
           // Display only, deliberately: Realm runs agents on this Mac and no other. The selector
           // ships when remote execution does (roadmap: pairing) — no caret, no one-item dropdown.
-          <span className="ghost-chip strip-machine" data-static title={`Agents run on this Mac — ${machineName}`}>
+          <span className="chip-base ghost-chip strip-machine" data-static title={`Agents run on this Mac — ${machineName}`}>
             <Icon name="laptop" size={14} className="chip-brand" />
             <span className="chip-label">{machineName}</span>
           </span>
@@ -1752,7 +1752,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
           title={`Workspace: ${envLabel}${gitInfo && currentEnv?.kind !== "worktree" ? ` on ${gitInfo.branch}` : ""}${canSwitchAgent || movable ? "" : " — a session's checkout can only change before its first message"}`} />
         <div className="understrip-end">
           {!hero && (draft.trim() || attachments.length > 0) && (
-            <span className="ghost-chip composer-target" data-static title={session.title}>
+            <span className="chip-base ghost-chip composer-target" data-static title={session.title}>
               <OnboardingIcon name="BubbleChat" size={14} />
               Sending to <b>{session.title}</b>
             </span>

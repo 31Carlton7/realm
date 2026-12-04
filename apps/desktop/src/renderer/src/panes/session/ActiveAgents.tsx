@@ -156,7 +156,7 @@ function AgentChip({ leadId, d, onMessage }: { leadId: string; d: Described; onM
   const asked = agent.source === "asked";
   return (
     <>
-      <button type="button" className="ghost-chip active-agent" data-state={agent.state}
+      <button type="button" className="chip-base ghost-chip active-agent" data-state={agent.state}
         title={asked ? agentSummary(d) : `${agentSummary(d)}. Right-click for more.`}
         aria-label={asked ? `${agent.title}, asked a question. Opens the session` : `${agent.title}, ${STATE_LABEL[agent.state]}. Opens it in the Agents tab`}
         onClick={() => open(agent)}
@@ -180,7 +180,7 @@ function MoreChip({ leadId, agents }: { leadId: string; agents: Described[] }) {
   }));
   return (
     <>
-      <button ref={btn} type="button" className="ghost-chip active-agents-more" aria-haspopup="menu" aria-expanded={open}
+      <button ref={btn} type="button" className="chip-base ghost-chip active-agents-more" aria-haspopup="menu" aria-expanded={open}
         aria-label={`${agents.length} more ${agents.length === 1 ? "agent" : "agents"}`}
         title={agents.map((d) => `${d.agent.title} (${STATE_LABEL[d.agent.state].toLowerCase()})`).join(", ")}
         onClick={() => setOpen((v) => !v)}>

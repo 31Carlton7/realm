@@ -76,7 +76,7 @@ export function ScheduleModal({ open, spaces, onClose, onSaved }: {
         <button type="button" className="btn" onClick={onClose}>Cancel</button>
         <button type="button" className="btn primary" disabled={!valid || saving} onClick={submit}>{editing ? "Save" : "Create"}</button>
       </>}>
-      <form className="sched-modal" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <form className="form sched-modal" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <input className="sched-modal-name" aria-label="Task name" placeholder="Task name" maxLength={200}
           value={d.title} onChange={(e) => patch({ title: e.target.value })} />
         <textarea className="sched-modal-goal" aria-label="Instructions" placeholder="Instructions…" rows={5} maxLength={20_000}

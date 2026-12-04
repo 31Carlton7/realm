@@ -482,7 +482,7 @@
 .settings-row-link:focus-visible { outline-offset: -2px; }
 /* An invalid skill is SHOWN, reason and all — the silence W1 designed against would start here. */
 .settings-row-problem { flex-basis: 100%; display: inline-flex; align-items: center; gap: 5px; font-size: var(--t-small); color: var(--orange); }
-.settings-chip { padding: 1px 7px; border-radius: var(--r-pill); corner-shape: round; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-2); background: var(--fill-2); white-space: nowrap; }
+.settings-chip { display: inline; padding: 1px 7px; border-radius: var(--r-pill); corner-shape: round; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-2); background: var(--fill-2); white-space: nowrap; }
 /* Laya's section (Settings ▸ Engines). The facts are machine state — a device, a checkpoint — so
    they are mono, and the numbers beside them are tabular so a latency that updates does not make
    the line jitter. A failure is the process's own words, verbatim, and reads as such. */

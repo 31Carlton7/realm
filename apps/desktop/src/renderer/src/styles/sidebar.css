@@ -415,7 +415,6 @@ input.sb-space-name { flex: 1; }
    as a Finder sidebar does. A folded column's `initial` (below) still outranks this. */
 .space-body { -webkit-app-region: no-drag; }
 
-.pill { font-size: var(--t-micro); padding: 2px 8px; border-radius: var(--r-pill); corner-shape: round; background: var(--fill-1); color: var(--ink-2); } /* W3: StatusPill neutral */
 /* The approved `.btn.icon.sm.ghost` (redesigns/tokens.css), under the class most of the app's icon
    buttons already carry: flat at rest, the fill and the control edge under the pointer. */
 .icon-btn { display: grid; place-items: center; width: var(--h-sm); --btn-h: var(--h-sm); height: var(--btn-h);
