@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboa
 import { mcpServerMark } from "../../components/mcp-mark";
 import { useThumbnail } from "../../components/use-thumbnail";
 import { useAppStoreMaybe } from "../../state/store";
+import { ListRow } from "../../components/ListRow";
 import { ModelChooser, OWN } from "../agents-tab/ModelChooser";
 import { questionOf, type PendingPermission } from "./transcript-model";
 
@@ -298,7 +299,7 @@ function ChoiceBody(p: BodyProps) {
               {o.description && <span className="question-option-desc">{o.description}</span>}
             </button>
           ) : (
-            <button key={o.value} type="button" className="question-option" {...props}>
+            <ListRow as="button" key={o.value} type="button" className="question-option" multiline {...props}>
               <kbd className="question-num">{i < 9 ? i + 1 : ""}</kbd>
               <span className="question-option-body">
                 <span className="question-option-label">{o.label}</span>
@@ -306,7 +307,7 @@ function ChoiceBody(p: BodyProps) {
               </span>
               {o.current && <span className="question-option-note">Current</span>}
               {multi && on && <Icon name="check" size={14} />}
-            </button>
+            </ListRow>
           );
         })}
         {options.length === 0 && filter && <p className="question-empty">Nothing matches “{filter.trim()}”.</p>}
@@ -527,13 +528,13 @@ function FileBody(p: BodyProps) {
         {hits.map((h, i) => {
           const on = picked.includes(h.path);
           return (
-            <button key={h.path} type="button" role="option" aria-selected={on} className="question-option question-file"
+            <ListRow as="button" key={h.path} type="button" role="option" aria-selected={on} className="question-option question-file" multiline
               aria-label={h.path} data-selected={i === selected || undefined} data-picked={on || undefined}
               onPointerMove={() => setSelected(i)} onClick={() => pick(h.path)}>
               <Icon name="artifact" size={14} />
               <span className="question-file-path">{h.segments.map((s, j) => (s.match ? <mark key={j}>{s.text}</mark> : <span key={j}>{s.text}</span>))}</span>
               {on && <Icon name="check" size={14} />}
-            </button>
+            </ListRow>
           );
         })}
         {workspace && hits.length === 0 && <p className="question-empty">{query.trim() ? `No file matches “${query.trim()}”.` : "Looking in the workspace…"}</p>}

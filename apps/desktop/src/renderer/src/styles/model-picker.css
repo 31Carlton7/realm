@@ -1,8 +1,6 @@
 /* ── Model picker (prompter): search, one list, how it runs, the account ──
    10-model-picker: one Popover, 360 wide, calm. Glass in dark, plain in light. */
-.model-picker { --charge: var(--accent); z-index: var(--z-popover); width: 360px; box-sizing: border-box; display: flex; flex-direction: column; padding: var(--sp-1-5);
-  background: var(--canvas); color: var(--ink); box-shadow: var(--shadow-float);
-  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.model-picker { --charge: var(--accent); width: 360px; display: flex; flex-direction: column; }
 html[data-mode="dark"] .model-picker {
   --charge: #3d9aff;
   --mp-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.10), 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 10px 30px -12px rgb(0 0 0 / 0.3);
@@ -30,16 +28,6 @@ html[data-mode="dark"] .model-picker {
    above it moves. */
 .model-picker[data-held] .mp-list-wrap { flex: 1 1 0; min-height: var(--mp-floor, 0px); }
 .model-picker[data-held] .mp-list { max-height: none; padding-bottom: calc(20px + var(--mp-slack, 0px)); }
-/* Shared with the other pickers (tokens.css in the mockup): the list row and its heading. */
-.model-picker .list-row { display: flex; align-items: center; gap: 10px; height: var(--h-md); padding: 0 10px; box-sizing: border-box; width: 100%; border: 0; background: none;
-  font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); text-align: left; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
-.model-picker .list-row .hi { color: var(--ink-2); }
-.model-picker .list-row .end { margin-left: auto; }
-.model-picker .list-row .info { color: var(--ink-3); display: grid; place-items: center; }
-.model-picker .list-row .info[data-tone="warning"] { color: var(--orange); }
-.model-picker .list-head { padding: var(--sp-1-5) 10px var(--sp-1); font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
-.model-picker .list-row .meta { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
-.model-picker .list-row .tick { color: var(--accent); }
 .model-picker .hr { height: 1px; background: var(--line); margin: 4px -6px; }
 .mp-row { height: var(--picker-row-h); }
 .mp-row[data-active], .mp-row[aria-selected="true"] { background: var(--fill-2); }

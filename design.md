@@ -980,6 +980,11 @@ button's.
 - The prompter's pickers — "+", the model list, `@` and `/` — are one surface opened from one row of
   controls, so they share one width and one row height (`--picker-w`, `--picker-row-h`). They had
   grown four widths, and the narrowest cut five of the `/` list's nine hints.
+- Every picker and menu drawn in the app is one surface and one row: `Popover` (the menus' rung, one
+  gap of padding, the floating lift; it grows out of its anchor in 90 ms and leaves on a 70 ms fade)
+  and `ListRow` (32 tall on the menu row's rung, concentric with the popover, a key at its end in the
+  menus' chip). A menu, and a list that opens between keystrokes, take the surface without its
+  entrance. A picker that needs another look says so in its own class, never a second surface.
 - A list typed into takes its highlight from the keyboard. The pointer only takes it once it MOVES,
   because a list that opens under a resting pointer is otherwise lit wherever the pointer happened
   to be.

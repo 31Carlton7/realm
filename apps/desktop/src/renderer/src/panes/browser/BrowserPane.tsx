@@ -17,6 +17,7 @@ import { useDesignRuns } from "./design/use-design-runs";
 import { sessionForPick } from "./pick-target";
 import { SETTLE_MS, isRealmItemDrag, shouldShowView } from "./view-sync";
 import { yieldViewTo } from "../../state/no-overlay";
+import { ListRow } from "../../components/ListRow";
 
 
 const NO_ACTIONS: BrowserActionTick[] = [];
@@ -912,8 +913,8 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
             ? blank ? { left: suggestEdges.left, width: `min(560px, calc(100% - ${suggestEdges.left}px - 8px))` } : { paddingLeft: suggestEdges.left, paddingRight: suggestEdges.right }
             : undefined}>
           {suggest.rows.map((row, i) => (
-            <div key={row.kind === "page" ? row.page.url : "search"} id={`${suggestId}-${i}`} role="option"
-              aria-selected={i === suggest.highlight} className="browser-suggest-row" data-kind={row.kind}
+            <ListRow key={row.kind === "page" ? row.page.url : "search"} id={`${suggestId}-${i}`} role="option"
+              aria-selected={i === suggest.highlight} active={i === suggest.highlight} className="browser-suggest-row" data-kind={row.kind}
               onMouseDown={(e) => e.preventDefault()} onMouseMove={() => suggest.setHighlight(i)}
               onClick={() => { void openSuggestion(row); }}>
               {row.kind === "page" ? (
@@ -929,7 +930,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
                   {i === suggest.highlight && <span className="browser-suggest-end" aria-hidden="true">↵</span>}
                 </>
               )}
-            </div>
+            </ListRow>
           ))}
         </div>
       )}

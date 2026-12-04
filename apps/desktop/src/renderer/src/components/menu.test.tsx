@@ -221,7 +221,7 @@ describe("Menu dismissal by its own trigger (I6)", () => {
     expect(screen.getByRole("menu")).toBeInTheDocument();
     fireEvent.pointerDown(document.body);
     // The exit holds it for a beat, so "closed" is asserted on the mark rather than on absence…
-    expect(screen.getByRole("menu")).toHaveAttribute("data-closing");
+    expect(screen.getByRole("menu")).toHaveClass("leave");
     await exited();
     expect(screen.queryByRole("menu")).toBeNull(); // …and then it is really gone
   });
@@ -263,7 +263,7 @@ describe("popover exit (§6)", () => {
     const trigger = await open();
     select();
     const menu = screen.getByRole("menu");
-    expect(menu).toHaveAttribute("data-closing");
+    expect(menu).toHaveClass("leave");
     // `inert` is what stops a fading menu from being tabbed into, read out, or clicked. Without it
     // the exit would trade a visual nicety for a surface the app behind cannot get past.
     expect(menu).toHaveAttribute("inert");

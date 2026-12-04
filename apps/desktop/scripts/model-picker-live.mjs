@@ -843,7 +843,7 @@ async function reviewer() {
     await sleep(800);
   };
   const menuUp = () => evalIn(c, `(() => { const d = document.querySelector(${JSON.stringify(MENU)}); return !!d && !d.hasAttribute('data-closing') && getComputedStyle(d).visibility === 'visible'; })()`);
-  const pickerUp = () => evalIn(c, `(() => { const p = document.querySelector('.model-picker'); return !!p && !p.hasAttribute('data-closing'); })()`);
+  const pickerUp = () => evalIn(c, `(() => { const p = document.querySelector('.model-picker'); return !!p && !p.classList.contains('leave'); })()`);
   const openMenu = async () => {
     if (await menuUp()) return;
     const m = await box(c, ".cr-review-more");
@@ -1253,7 +1253,7 @@ async function lightPhase() {
 const held = (c) => evalIn(c, `(() => { const p = document.querySelector('.model-picker'); if (!p) return null;
   const r = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) }; };
   const field = p.querySelector('.mp-search input');
-  return { picker: r(p), held: p.hasAttribute('data-held'), closing: p.hasAttribute('data-closing'),
+  return { picker: r(p), held: p.hasAttribute('data-held'), closing: p.classList.contains('leave'),
     groups: [...p.querySelectorAll('.mp-group')].map((g) => g.getAttribute('aria-label')),
     rows: [...p.querySelectorAll('.mp-row')].map((o) => o.getAttribute('aria-label')),
     ticked: p.querySelector('.mp-row[aria-selected="true"]')?.getAttribute('aria-label') ?? null,
