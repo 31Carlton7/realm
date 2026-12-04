@@ -527,7 +527,7 @@ describe("§6 motion table", () => {
     const ring = (sel: string) => RULES.filter((r) => r.selectors.includes(sel)).map((r) => r.body.match(/box-shadow:[^;]*/)?.[0]).filter(Boolean);
     expect(tokensCss).toContain("--ring-focus: 0 0 0 var(--focus-width) var(--accent);");
     expect(tokensCss).toContain("--ring-focus-field: inset 0 0 0 var(--focus-width) var(--accent);");
-    for (const sel of [".field textarea:focus", ".search-field:focus", ".settings-row > .settings-text:focus", ".composer-queue-item .queue-edit:focus"]) {
+    for (const sel of [".field textarea:focus", ".search-field:focus-within", ".settings-row > .settings-text:focus", ".composer-queue-item .queue-edit:focus"]) {
       expect(ring(sel), sel).toEqual(["box-shadow: var(--ring-focus-field)"]);
     }
   });
@@ -2766,7 +2766,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(painted).toContain("--sq-radius-bottom: var(--r-sm)");
     // The field's focus ring goes to the PAINTER. Under the gate its border box is a square, so a
     // box-shadow ring would trace one around a curve the worklet drew correctly underneath.
-    const focus = bodiesFor(":root[data-squircle] .search-field:focus").join(" ");
+    const focus = bodiesFor(":root[data-squircle] .search-field:focus-within").join(" ");
     expect(focus).toContain("--sq-ring: var(--accent)");
     expect(focus).toContain("--sq-ring-w: var(--focus-width)");
     expect(focus).toContain("box-shadow: none");
@@ -2789,6 +2789,8 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(panel).toContain('className="skills-filter-toggle"');
     const field = RULES.find((r) => r.selectors.some((sel) => sel.startsWith(".field input")) && r.body.includes("height: 30px"));
     expect(field?.selectors.find((x) => x.startsWith(".field input"))).toMatch(/:not\(\.search-field[,)]/);
+    // The field's own input sits inside the box, so it is held bare at the form rule's own weight.
+    expect(bodiesFor(".field .search-field > input.search-field-input:not(.switch)").join(" ")).toContain("border: none");
   });
 
   it("buttons are the approved tiers: secondary = the hover rung with the control edge; primary = the accent FILL with the filled highlight and the fill's hover step", () => {
@@ -3491,8 +3493,8 @@ describe("one card", () => {
   /** The card family. A new card joins it here, or the fill check below names it. */
   const CARDS = [".subagent-view-result", ".subagent-view-brief",
     ".edit-summary", ".permission-card", ".question-card", ".question-answered", ".plan-card", ".plan-decision", ".app-view-request",
-    ".settings-row", ".sched-card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader",
-    ".stat-tile", ".usage-card", ".tm-card", ".machine-route", ".sim-device"];
+    ".settings-row", ".card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader",
+    ".stat-tile", ".usage-card", ".machine-route", ".sim-device"];
   /** Cards made of a run of boxes, one card a list long: each box takes its share of the corners. */
   const RUNS = [".settings-row", ".engine-card"];
   /** An edge drawn round a box or along one side of it: a border, a zero-blur ring, a stack with a ring
@@ -5183,12 +5185,11 @@ describe("Settings' search and grouped rail", () => {
     expect(lists).toContain("overflow-y: auto");
   });
 
-  it("on the light face a search field on this page takes the raised fill, through the painter when there is one", () => {
-    /* `--fill-2` and `--canvas` are the same lightness on the light face, so a field laid on the
-       page's ground has no edge. THE painter mutant: write `background` where the worklet paints —
-       it replaces `paint(rl-squircle)` and, at `border-radius: 0`, squares the field off. */
-    expect(bodiesFor(':root[data-mode="light"] .settings-page-pane .search-field').join(" ")).toBe("--sq-fill: var(--fill-1);");
-    expect(bodiesFor(':root[data-mode="light"]:not([data-squircle]) .settings-page-pane .search-field').join(" ")).toContain("background: var(--fill-1)");
+  it("draws the search field on the field fill in both faces, as the 3.0 mockups do", () => {
+    /* The fills are alphas of the ink now, so `--fill-2` steps off the light page as it does the dark
+       one. THE mutant: the old light-face override that dropped this page's field to `--fill-1`. */
+    expect(RULES.filter((r) => r.selectors.some((s) => s.includes('[data-mode="light"]') && s.includes(".search-field")))).toEqual([]);
+    expect(bodiesFor(":root[data-squircle] .search-field").join(" ")).toContain("--sq-fill: var(--fill-2)");
   });
 
   it("marks a landed row with an edge down its inside, never a ring", () => {

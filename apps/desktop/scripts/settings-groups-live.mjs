@@ -119,7 +119,7 @@ globalThis.__live = {
     return true;
   },
   type(q) {
-    const f = document.querySelector(".settings-search");
+    const f = document.querySelector(".settings-search input");
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(f, q);
     f.dispatchEvent(new Event("input", { bubbles: true }));
     return true;
@@ -310,7 +310,7 @@ async function main() {
     const sel = row.querySelector('select');
     return { row: __live.box(row), col: __live.box(col), focused: document.activeElement === sel, found: row.hasAttribute('data-found'),
       lit: [...document.querySelectorAll('.settings-rail .page-rail-tab[data-selected]')].map((t) => t.textContent),
-      edge: getComputedStyle(row).boxShadow, query: document.querySelector('.settings-search').value };
+      edge: getComputedStyle(row).boxShadow, query: document.querySelector('.settings-search input').value };
   })()`);
   check("the result opened Appearance and cleared the search", JSON.stringify(landed.lit) === '["Appearance"]' && landed.query === "", { lit: landed.lit, query: landed.query });
   check("the row it named is in the column's viewport", landed.row.t >= landed.col.t && landed.row.b <= landed.col.b, { row: landed.row, col: landed.col });
@@ -341,7 +341,7 @@ async function main() {
   const before = await evalIn(c, `document.querySelector('[data-setting="${foldId}"] details').open`);
   await evalIn(c, `__live.type(${JSON.stringify(folded)})`);
   await sleep(250);
-  await evalIn(c, `(() => { document.querySelector('.settings-search').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);
+  await evalIn(c, `(() => { document.querySelector('.settings-search input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);
   await sleep(450);
   const after = await evalIn(c, `document.querySelector('[data-setting="${foldId}"] details').open`);
   check(`Enter on "${folded}" opens the folded face it lands on`, before === false && after === true, { before, after });

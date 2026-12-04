@@ -112,7 +112,7 @@ export function PrView({ pr, login, profileId, vantage, places, pinned, onPin }:
         <SubmitReview pr={pr} detail={detail} login={login} draft={draft} setDraft={setDraft} />
       </div>
       {error ? (
-        <EmptyState icon="alert" title="This pull request could not be read">{error}</EmptyState>
+        <EmptyState icon="alert" title="Couldn't read this pull request">{error}</EmptyState>
       ) : !detail ? (
         <EmptyState role="status">Reading {prName(pr)}…</EmptyState>
       ) : tab === "summary" ? (

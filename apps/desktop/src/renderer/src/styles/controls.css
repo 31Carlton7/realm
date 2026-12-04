@@ -322,12 +322,20 @@
   --sq-radius-bottom: var(--r-sm);
   box-shadow: none;
 }
-:root[data-squircle] .search-field:focus {
+:root[data-squircle] .search-field[data-size="tall"] { --sq-radius-top: var(--r-md); --sq-radius-bottom: var(--r-md); }
+:root[data-squircle] .search-field:focus-within {
   --sq-ring: var(--accent); --sq-ring-w: var(--focus-width);
   box-shadow: none;
 }
+/* sheets.css skins every input inside a form's `.field` (0,4,1, then 0,5,1 focused). The search
+   field's own input is bare inside its box, so these match that weight and win by coming later. */
+.field .search-field > input.search-field-input:not(.switch),
+.field .search-field > input.search-field-input:not(.switch):focus {
+  height: 100%; padding: 0; border: none; border-radius: 0; background: none; box-shadow: none;
+}
 /* Cards paint their fill on the shared curve. The box uses the CSS fit for
    overflow clipping and the layers that draw on its edge. */
+:root[data-squircle] .card,
 :root[data-squircle] .subagent-view-result,
 :root[data-squircle] .subagent-view-brief,
 :root[data-squircle] .edit-summary,
@@ -338,13 +346,11 @@
 :root[data-squircle] .plan-decision,
 :root[data-squircle] .app-view-request,
 :root[data-squircle] .settings-row,
-:root[data-squircle] .sched-card,
 :root[data-squircle] .cr-note,
 :root[data-squircle] .library-offer,
 :root[data-squircle] .saved-turn-open,
 :root[data-squircle] .library-tile,
 :root[data-squircle] .memory-reader,
-:root[data-squircle] .tm-card,
 :root[data-squircle] .stat-tile,
 :root[data-squircle] .usage-card,
 :root[data-squircle] .machine-route,

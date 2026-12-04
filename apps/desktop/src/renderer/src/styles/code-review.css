@@ -11,9 +11,7 @@
 .cr-col { flex: none; width: 300px; min-height: 0; display: flex; flex-direction: column;
   background: var(--page); border-right: var(--hairline-w) solid var(--line); }
 .cr-col-head { flex: none; display: flex; align-items: center; gap: 4px; padding: var(--col-head-top) 12px 6px 24px; }
-.cr-col-search { position: relative; flex: none; padding: 4px 16px 6px; }
-.cr-col-search .search-field, .cr-tree-filter .search-field { width: 100%; padding-left: 30px; }
-.cr-col-search-mark { position: absolute; left: 26px; top: 50%; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
+.cr-col-search { flex: none; padding: 4px 16px 6px; }
 .cr-col-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column;
   padding: 4px 16px 24px; --fade-top-h: 12px; --fade-h: 34px; }
 .cr-section { display: flex; flex-direction: column; }
@@ -234,8 +232,7 @@ button.cr-finding-where:hover { text-decoration: underline; }
 .cr-field:focus { box-shadow: var(--ring-focus-field); }
 
 .cr-tree { flex: 0 0 var(--cr-tree-w); min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 4px 12px 0 4px; }
-.cr-tree-filter { position: relative; flex: none; }
-.cr-tree-filter .cr-col-search-mark { left: 10px; }
+.cr-tree-filter { flex: none; }
 .cr-tree-rows { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0 0 16px; --fade-top-h: 12px; --fade-h: 40px; }
 .cr-tree-row { width: 100%; display: flex; align-items: center; gap: 6px; min-height: 28px; padding-right: 8px; text-align: left;
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: var(--t-small); color: var(--ink-2); }

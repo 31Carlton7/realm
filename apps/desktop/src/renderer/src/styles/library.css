@@ -191,15 +191,25 @@
    search sits first and full width because it is the coarser instrument — a user with forty
    schedules types before they click — and the chips read as a segmented set below it. */
 .page-filters { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+/* The search field. Compact on `--r-sm` for sidebars, toolbars and list heads; tall on `--r-md`
+   for forms, sheets and popover heads. Fill at rest, the accent ring on focus, no edge. */
 .search-field {
   --search-h: var(--field-height-compact);
-  width: 100%; min-width: 0; height: var(--search-h); padding: 0 12px;
+  display: flex; align-items: center; gap: var(--sp-1-5); box-sizing: border-box;
+  width: 100%; min-width: 0; height: var(--search-h); padding: 0 10px;
   border: none; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
-  background: var(--fill-2); color: var(--ink); font: inherit; font-size: var(--t-small); outline: none;
+  background: var(--fill-2); color: var(--ink); outline: none; cursor: text;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui);
 }
-.search-field[data-size="tall"] { --search-h: var(--field-height-tall); }
-.search-field::placeholder { color: var(--ink-3); }
-.search-field:focus { box-shadow: var(--ring-focus-field); }
+.search-field[data-size="tall"] { --search-h: var(--field-height-tall); gap: var(--sp-2); padding: 0 14px;
+  border-radius: var(--r-md); corner-shape: var(--corner-md); }
+.search-field:focus-within { box-shadow: var(--ring-focus-field); }
+.search-field-glyph { flex: none; color: var(--ink-3); }
+.search-field-input { flex: 1; min-width: 0; height: 100%; padding: 0; border: none; background: none;
+  color: inherit; font: inherit; outline: none; }
+.search-field-input::-webkit-search-cancel-button { display: none; }
+.search-field ::placeholder, .search-field::placeholder { color: var(--ink-3); opacity: 1; }
+.search-field-key { flex: none; margin-left: 0; }
 .filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 /* Codex's tabs: a word until it is chosen, then a filled pill. A fill on every chip at rest made a
    row of six equal buttons, and the one that was on had to be found by its weight. */

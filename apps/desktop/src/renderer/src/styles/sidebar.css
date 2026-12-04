@@ -635,11 +635,6 @@ input.sb-space-name { flex: 1; }
 }
 @container style(--item-focus: 1) { .sb-card[data-actions="1"] .sb-card-head { padding-right: 24px; } }
 .sb-card .sb-caret { margin-right: -4px; }
-/* Nothing yet is its own composition, centred in the room the list would have used. */
-.sb-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 32px 12px; text-align: center;
-  color: var(--ink-3); }
-.sb-empty-line { margin: 6px 0 0; font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink-2); }
-.sb-empty-sub { margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); text-wrap: balance; }
 /* Danger only on the way in and while armed — a row of red trash cans at rest would read as a list
    of problems rather than a list of things. Armed is filled, because the second click is the one
    that spends, and an armed control that looked like the resting one would be a trap. */
