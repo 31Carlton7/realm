@@ -34,7 +34,7 @@ import {
   PR_PATCHES_PER_CALL, ReviewInstructionsSchema, ReviewerPickSchema, SubmitReviewSchema, SubmittedReviewSchema,
 } from "./code-review";
 import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationGroupSchema, DelegationOutcomeSchema, SubagentIdSchema } from "./delegation";
-import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX, SEARCH_QUERY_MAX, SearchResultsSchema } from "./search";
+import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX, SEARCH_QUERY_MAX, SearchResultsSchema, SessionSearchHitSchema } from "./search";
 import { ImportResultSchema, ImportScanSchema, SessionImportProgressSchema, SessionImportStatusSchema } from "./import";
 import { GuideProgressSchema, GuideStorageSchema } from "./documents";
 import { UsageBucketSchema, UsageBudgetSchema, UsageDaySchema, UsageRecordsSchema, UsageSummarySchema } from "./usage";
@@ -539,6 +539,12 @@ export const Methods = {
   "search.query": {
     params: z.object({ profileId: IdSchema, query: z.string().min(1).max(SEARCH_QUERY_MAX), limit: z.number().int().min(1).max(SEARCH_GROUP_LIMIT_MAX).default(SEARCH_GROUP_LIMIT) }),
     result: SearchResultsSchema,
+  },
+  /** The transcripts of ONE space, for a session's find bar widened to All sessions: one hit per
+   *  session, best first, from the same index `search.query` reads. */
+  "search.sessions": {
+    params: z.object({ spaceId: IdSchema, query: z.string().min(1).max(SEARCH_QUERY_MAX), limit: z.number().int().min(1).max(SEARCH_GROUP_LIMIT_MAX).default(SEARCH_GROUP_LIMIT_MAX) }),
+    result: z.array(SessionSearchHitSchema),
   },
 
   /**

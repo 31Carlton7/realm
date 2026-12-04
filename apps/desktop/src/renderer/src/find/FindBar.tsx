@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { SEARCH_GROUP_LIMIT_MAX, type SessionSearchHit } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { SearchField } from "../components/SearchField";
-import { registerFinder, type FindScope } from "./finders";
+import { useAppStore } from "../state/store";
+import { openFinderWhenReady, registerFinder, type FindScope } from "./finders";
+import { SessionHits, useSessionHits } from "./SessionHits";
 import { clearMatches, findRanges, paintMatches, unfold } from "./text-find";
 
 type Found = { count: number; current: number };
@@ -13,10 +16,20 @@ const NONE: Found = { count: 0, current: -1 };
  *
  * The transcript is drawn a window at a time, so the count says "12+" while earlier messages are left
  * to draw, and stepping back past the first match draws them and goes on from there.
+ *
+ * All sessions widens it to every session in the space, from the server's index: a row a session
+ * under the bar, and picking one opens that session with its own bar finding the same words.
  */
-export function FindBar({ itemId, paneRef }: { itemId: string; paneRef: RefObject<HTMLElement | null> }) {
+export function FindBar({ itemId, sessionId, spaceId, paneRef }: {
+  itemId: string; sessionId: string; spaceId: string; paneRef: RefObject<HTMLElement | null>;
+}) {
+  const store = useAppStore();
+  const scopeName = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [scope, setScope] = useState<FindScope>("session");
+  const [active, setActive] = useState(0);
+  const hits = useSessionHits(spaceId, query, open && scope === "all");
   const [found, setFound] = useState<Found>(NONE);
   const [more, setMore] = useState(false);
   const [focusTick, setFocusTick] = useState(0);
@@ -74,7 +87,12 @@ export function FindBar({ itemId, paneRef }: { itemId: string; paneRef: RefObjec
     show(at === -1 ? list.length - 1 : at, true);
   }, [paneRef, show]);
 
+  const hitCount = hits?.length ?? 0;
   const step = useCallback((dir: "next" | "previous") => {
+    if (scopeRef.current === "all") {
+      if (hitCount > 0) setActive((at) => (at + (dir === "next" ? 1 : hitCount - 1)) % hitCount);
+      return;
+    }
     const list = ranges.current;
     const at = current.current;
     const earlier = paneRef.current?.querySelector<HTMLButtonElement>(".transcript-earlier");
@@ -86,7 +104,7 @@ export function FindBar({ itemId, paneRef }: { itemId: string; paneRef: RefObjec
     if (list.length === 0) return;
     if (dir === "next") { show((at + 1) % list.length, true); return; }
     show(at <= 0 ? list.length - 1 : at - 1, true);
-  }, [paneRef, show]);
+  }, [paneRef, show, hitCount]);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -100,16 +118,35 @@ export function FindBar({ itemId, paneRef }: { itemId: string; paneRef: RefObjec
 
   const queryRef = useRef(query);
   queryRef.current = query;
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  const openRef = useRef(open);
+  openRef.current = open;
   useEffect(() => registerFinder(itemId, {
     open: (opts?: { query?: string; scope?: FindScope }) => {
-      const active = document.activeElement;
-      if (active instanceof HTMLElement && active !== input.current) returnTo.current = active;
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && !focused.closest(".find-bar")) returnTo.current = focused;
+      // A bar that was closed opens on this session; one already up keeps the scope it is on.
+      setScope(opts?.scope ?? (openRef.current ? scopeRef.current : "session"));
       setOpen(true);
       if (opts?.query !== undefined) setQuery(opts.query);
       setFocusTick((n) => n + 1);
     },
     step,
   }), [itemId, step]);
+
+  useEffect(() => { setActive(0); }, [hits]);
+
+  const pickHit = (hit: SessionSearchHit) => {
+    if (hit.sessionId === sessionId) { setScope("session"); setFocusTick((n) => n + 1); return; }
+    const words = query;
+    const s = store.getState();
+    s.run(async () => {
+      if (!await s.revealSession(hit.sessionId, hit.spaceId)) return;
+      const target = store.getState().items.find((it) => it.kind === "session" && it.refId === hit.sessionId);
+      if (target) openFinderWhenReady(target.id, { query: words, scope: "session" });
+    });
+  };
 
   useEffect(() => {
     if (focusTick === 0) return;
@@ -118,8 +155,10 @@ export function FindBar({ itemId, paneRef }: { itemId: string; paneRef: RefObjec
   }, [focusTick]);
 
   // Typing finds at once; the transcript drawing, streaming or unfolding finds again, keeping its place.
+  // Widened to All sessions, the transcript's own highlight goes until the bar is back on it.
   useEffect(() => {
     if (!open) return;
+    if (scope === "all") { clearMatches(highlightOwner); ranges.current = []; setFound(NONE); return; }
     search(query, true);
     const wrap = paneRef.current?.querySelector(".transcript-wrap");
     if (!wrap || query.trim() === "") return;
@@ -130,7 +169,7 @@ export function FindBar({ itemId, paneRef }: { itemId: string; paneRef: RefObjec
     });
     observer.observe(wrap, { childList: true, subtree: true, characterData: true });
     return () => { observer.disconnect(); clearTimeout(timer); };
-  }, [open, query, paneRef, search]);
+  }, [open, query, scope, paneRef, search, highlightOwner]);
 
   useEffect(() => () => clearMatches(highlightOwner), [highlightOwner]);
 
@@ -138,31 +177,50 @@ export function FindBar({ itemId, paneRef }: { itemId: string; paneRef: RefObjec
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); return; }
+    if (scope === "all") {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); step(e.key === "ArrowDown" ? "next" : "previous"); return; }
+      if (e.key === "Enter") { e.preventDefault(); const hit = hits?.[active]; if (hit) pickHit(hit); }
+      return;
+    }
     if (e.key === "Enter") { e.preventDefault(); step(e.shiftKey ? "previous" : "next"); }
   };
   const count = query.trim() === "" ? ""
+    : scope === "all" ? (hits === null ? "" : hits.length === 0 ? "No matches" : `${hits.length}${hits.length === SEARCH_GROUP_LIMIT_MAX ? "+" : ""} ${hits.length === 1 ? "session" : "sessions"}`)
     : found.count === 0 ? (more ? "No matches yet" : "No matches")
     : `${found.current + 1} of ${found.count}${more ? "+" : ""}`;
+  const label = scope === "all" ? "Find in all sessions" : "Find in session";
+  const stepCount = scope === "all" ? hitCount : found.count;
 
   return (
     <div className="find-bar" role="search">
       <div className="find-field">
         <Icon name="search" size={14} />
-        <SearchField ref={input} value={query} placeholder="Find in session" aria-label="Find in session"
+        <SearchField ref={input} value={query} placeholder={label} aria-label={label}
           onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} />
         <span className="find-count" aria-live="polite">{count}</span>
       </div>
+      <fieldset className="seg find-scope">
+        <legend className="visually-hidden">Find in</legend>
+        {(["session", "all"] as const).map((s) => (
+          <label key={s} className="seg-opt" data-selected={scope === s || undefined}>
+            <input type="radio" name={scopeName} value={s} checked={scope === s}
+              onChange={() => { setScope(s); setFocusTick((n) => n + 1); }} />
+            {s === "session" ? "This session" : "All sessions"}
+          </label>
+        ))}
+      </fieldset>
       <button type="button" className="icon-btn" aria-label="Previous match" title="Previous match (⇧↩)"
-        disabled={found.count === 0 && !more} onClick={() => step("previous")}>
+        disabled={stepCount === 0 && !(scope === "session" && more)} onClick={() => step("previous")}>
         <Icon name="chevronUp" size={14} />
       </button>
       <button type="button" className="icon-btn" aria-label="Next match" title="Next match (↩)"
-        disabled={found.count === 0} onClick={() => step("next")}>
+        disabled={stepCount === 0} onClick={() => step("next")}>
         <Icon name="chevronDown" size={14} />
       </button>
       <button type="button" className="icon-btn" aria-label="Close find" title="Close (Esc)" onClick={close}>
         <Icon name="close" size={14} />
       </button>
+      {scope === "all" && hits && <SessionHits hits={hits} active={active} currentSessionId={sessionId} onPick={pickHit} />}
     </div>
   );
 }
