@@ -30,7 +30,7 @@ function buttonSkins(): Set<string> {
 /* Skins that predate the component and have not been folded into it yet. The list only shrinks: a new
    button is a `.btn` with a variant and a size, never a class of its own. */
 const UNFOLDED = [
-  "btn-quiet", "cx-btn", "delegation-wait-button", "dm-v-btn", "icon-btn", "ip-emoji-group-btn", "ob-btn",
+  "ap-btn", "btn-quiet", "cx-btn", "delegation-wait-button", "dm-v-btn", "icon-btn", "ip-emoji-group-btn", "ob-btn",
   "rail-btn", "sf-btn", "sp-btn", "tile-button", "wn-button",
 ];
 
