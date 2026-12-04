@@ -1044,8 +1044,6 @@ const meetingListening = new MeetingListening<WebContents>({
 ipcMain.on("meeting-assistant:listening", (e, on: unknown) => {
   if (e.sender !== quickChatPanel.window()?.webContents) return;
   meetingListening.set(e.sender, on === true);
-  // The first listen follows the first-run sheet's accept: the assistant's chords may wait on it.
-  if (on === true) void readAssistantConsent();
 });
 app.on("will-quit", () => listeningMark.set(false));
 
@@ -2497,23 +2495,14 @@ ipcMain.on("meeting-assistant:shown", (e, on: unknown) => {
  *  launch with no window still answers a double-tap. */
 async function readKeysPreferences() {
   try {
-    const [doubleTap, side, hold, chords, consent, typing] = await Promise.all([KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, KEYS_ASSISTANT_KEY, MEETING_CONSENT_KEY, KEYS_ASSISTANT_TAKES_TYPING_KEY].map((key) => bridgeClient?.call("settings.get", { key }) as Promise<{ value?: unknown } | null>));
+    const [doubleTap, side, hold, chords, typing] = await Promise.all([KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, KEYS_ASSISTANT_KEY, KEYS_ASSISTANT_TAKES_TYPING_KEY].map((key) => bridgeClient?.call("settings.get", { key }) as Promise<{ value?: unknown } | null>));
     if (isHoldKey(hold?.value)) realmKeys.setHoldKey(hold.value);
     realmKeys.setDoubleTapKey(isDoubleTapModifier(side?.value) ? side.value : DOUBLE_TAP_MODIFIER_DEFAULT);
-    assistantKeys.setConsented(meetingConsentAccepted(consent?.value));
     assistantKeys.set(typeof chords?.value === "boolean" ? chords.value : KEYS_ASSISTANT_DEFAULT);
     assistantKeys.setTakesTyping(typeof typing?.value === "boolean" ? typing.value : KEYS_ASSISTANT_TAKES_TYPING_DEFAULT);
     realmKeys.setDoubleTap(typeof doubleTap?.value === "boolean" ? doubleTap.value : KEYS_DOUBLE_TAP_DEFAULT);
     preparePanel();
   } catch { /* the bridge dropped mid-ask; the next connect asks again */ }
-}
-/** The assistant's chords wait on the first-run sheet; this hears it was accepted, with no relaunch. */
-async function readAssistantConsent(): Promise<void> {
-  try {
-    const consent = (await bridgeClient?.call("settings.get", { key: MEETING_CONSENT_KEY })) as { value?: unknown } | null;
-    assistantKeys.setConsented(meetingConsentAccepted(consent?.value));
-    preparePanel();
-  } catch { /* the bridge dropped; the next connect reads it */ }
 }
 ipcMain.handle("keys:state", () => realmKeys.state);
 ipcMain.handle("keys:set-double-tap", (_e, on: unknown) => { realmKeys.setDoubleTap(on === true); preparePanel(); });

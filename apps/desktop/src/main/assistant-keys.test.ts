@@ -3,7 +3,7 @@ import { ASSISTANT_CHORDS, type AssistantPageAction } from "@realm/contracts";
 import { AssistantKeys, onPageGone, PageInbox } from "./assistant-keys";
 import { CHORD_KEY_CODES, type ChordKey } from "./realm-keys";
 
-function rig(opts: { open?: boolean; listening?: boolean; shown?: boolean; consented?: boolean; takesTyping?: boolean } = {}) {
+function rig(opts: { open?: boolean; listening?: boolean; shown?: boolean; takesTyping?: boolean } = {}) {
   const calls: string[] = [];
   const sent: AssistantPageAction[] = [];
   const registered = new Map<ChordKey, () => void>();
@@ -26,7 +26,6 @@ function rig(opts: { open?: boolean; listening?: boolean; shown?: boolean; conse
     shown: () => shown,
   });
   keys.set(true);
-  keys.setConsented(opts.consented ?? true);
   if (opts.takesTyping !== undefined) keys.setTakesTyping(opts.takesTyping);
   const press = (key: ChordKey) => registered.get(key)!();
   return { keys, calls, sent, registered, press };
@@ -59,28 +58,18 @@ describe("the assistant's chords", () => {
       panel: { isOpen: () => false, open: () => {}, openInactive: () => {}, close: () => {}, move: () => {} },
       send: () => {}, listening: () => false, shown: () => false,
     });
-    keys.setConsented(true);
     keys.set(true);
     keys.set(true);
     expect(registers).toBe(ASSISTANT_CHORDS.length);
   });
 
-  it("registers nothing before the first-run sheet was accepted, and every chord once it is", () => {
-    const r = rig({ consented: false });
-    expect(r.registered.size).toBe(0);
-    expect(r.keys.live).toBe(false);
-    r.keys.setConsented(true);
+  it("registers every chord with the switch on before the assistant has ever been started, and R opens it", () => {
+    const r = rig();
     expect(r.registered.size).toBe(ASSISTANT_CHORDS.length);
     expect(r.keys.live).toBe(true);
-  });
-
-  it("gives every key back when the switch goes off after the sheet was accepted", () => {
-    const r = rig();
-    r.keys.set(false);
-    expect(r.registered.size).toBe(0);
-    expect(r.keys.live).toBe(false);
-    r.keys.setConsented(true);
-    expect(r.registered.size).toBe(0);
+    r.press("R");
+    expect(r.calls).toEqual(["open"]);
+    expect(r.sent).toEqual(["toggle"]);
   });
 
   it("R opens the panel on the assistant, and puts an open panel away", () => {
