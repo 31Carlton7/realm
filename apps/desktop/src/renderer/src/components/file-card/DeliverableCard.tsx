@@ -51,5 +51,5 @@ export function DeliverableCard({ path, size, state = "ready", open = false, inR
 }
 
 export function SpaceLabel({ space }: { space: CardSpace }) {
-  return <span className="spc"><span className="space-tile" style={{ backgroundColor: space.color }} aria-hidden="true"><Icon name="cube" size={9} /></span>{space.name}</span>;
+  return <span className="spc"><span className="space-tile" style={{ backgroundColor: space.color }} aria-hidden="true"><Icon name="cube" size={12} /></span>{space.name}</span>;
 }
