@@ -305,6 +305,8 @@ export type FakeData = {
   memorySources?: Record<string, MemorySources>;
   /** What the next `pickFiles()` answers with; consumed by the call (queue, not a constant). */
   pickFiles?: PickedAttachment[];
+  /** When the Library was last looked at, as `openLibrary` answers it; a file newer than this is new. */
+  librarySeenSince?: number | null;
   /** What the next `pickFolders()` answers with — main's folder picker, already described. Consumed
    *  by the call, like `pickFiles`. */
   pickFolders?: PickedAttachment[];
@@ -623,6 +625,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     agentsFiles: overrides.agentsFiles ?? {},
     memorySources: overrides.memorySources ?? {},
     pickFiles: overrides.pickFiles ?? [],
+    librarySeenSince: overrides.librarySeenSince ?? null,
     pickFolders: overrides.pickFolders ?? [],
     agentProbe: overrides.agentProbe ?? [{ kind: "fake", available: true, version: "fake", loggedIn: true, reason: null }],
     failover: overrides.failover ?? DEFAULT_FAILOVER_POLICY,
@@ -897,6 +900,10 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       (data.documentFiles[documentsId] ??= {})[path] = text;
       return { path, hash: `h:${text.length}:${text}` };
     },
+    createDocumentFolder: async (documentsId, path) => {
+      calls.push(`createDocumentFolder:${documentsId}:${path}`);
+      return { path };
+    },
     renameDocumentFile: async (documentsId, from, to) => {
       calls.push(`renameDocumentFile:${documentsId}:${from}:${to}`);
       const files = (data.documentFiles[documentsId] ??= {});
@@ -992,7 +999,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     },
     openLibrary: async (profileId) => {
       calls.push(`openLibrary:${profileId}`);
-      return { seenSince: null };
+      return { seenSince: data.librarySeenSince };
     },
     browseLibrary: async (q) => {
       calls.push(`browseLibrary:${q.profileId}:${libraryFilterKey(q.filter ?? { by: "recents" })}:${q.sort ?? "modified"}:${q.query ?? ""}`);
@@ -1011,7 +1018,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
           : type === "document" || type === "image" || type === "video" ? type : "other";
         const starred = libraryStars.get(q.profileId)?.has(a.path) ?? false;
         const day = a.ts >= today.getTime() ? "today" : "older";
-        const entry: LibraryBrowseEntry = { ...a, fileKind, starred, day };
+        const entry: LibraryBrowseEntry = { ...a, fileKind, starred, day, ...(q.seenSince != null && a.ts > q.seenSince ? { isNew: true } : {}) };
         for (const key of ["recents", a.kind === "output" ? "sessions" : "you", `kind:${fileKind}`,
           ...(starred ? ["starred"] : []), ...(a.spaceId ? [`space:${a.spaceId}`] : [])]) {
           if (!facets.has(key)) facets.set(key, new Map());

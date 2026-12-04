@@ -1,4 +1,4 @@
-import type { BlockedDownload, PasskeyNotice, PasswordPaneEvent, PasswordSaveAnswer, Browser, BrowserAnnotateResult, BrowserDownloadResult, BrowserFindResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare } from "@realm/contracts";
+import type { BlockedDownload, PasskeyNotice, PasswordPaneEvent, PasswordSaveAnswer, Browser, BrowserAnnotateResult, BrowserDownloadResult, DesignTheme, BrowserFindResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
 
 /** The per-space origin allowlist's settings key — stored like MCP enablement (`mcp.enabled:<spaceId>`),
@@ -65,8 +65,10 @@ export type BrowserHostBridge = {
   /** Arms the picker; resolves when the user clicks an element, or null if the pick did not happen.
    *  Stays pending for as long as the user takes to aim. `accent` is the theme colour the page-side
    *  overlay is drawn in. */
-  pickElement(id: string, accent?: string): Promise<BrowserPickedElement | null>;
+  pickElement(id: string, accent?: string, design?: DesignTheme): Promise<BrowserPickedElement | null>;
   cancelPick(id: string): Promise<void>;
+  /** Draws the selection as pending (dashed, with a light sweep) while an edit to it is applied. */
+  setDesignPending(id: string, pending: boolean): Promise<void>;
   /** Plan 26 W7d — the picker kept armed: pending until the user presses Send in the page's own
    *  toolbar (every pin, and a screenshot of them saved into `dir`) or ends the session. */
   annotate(id: string, accent?: string, dir?: string | null): Promise<BrowserAnnotateResult>;

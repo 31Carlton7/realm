@@ -20,7 +20,7 @@ struct MemoryFileView: View {
     var body: some View {
         Group {
             if let problem {
-                EmptyState(memory.title, systemImage: refused ? "lock" : WorkPage.memory.symbol, description: problem)
+                EmptyState(memory.title, icon: refused ? "padlock" : WorkPage.memory.symbol, description: problem)
             } else if let file {
                 reading(file)
             } else {
@@ -36,14 +36,14 @@ struct MemoryFileView: View {
             if let file, problem == nil {
                 if file.deletable {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Delete…", systemImage: "trash") { confirmingDelete.toggle() }
+                        Button("Delete…", hugeicon: "trash") { confirmingDelete.toggle() }
                             .accessibilityIdentifier("memory-delete")
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }
                 if file.writable {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Edit", systemImage: "pencil") { editing = true }
+                        Button("Edit", hugeicon: "edit") { editing = true }
                             .accessibilityIdentifier("memory-edit")
                     }
                     .sharedBackgroundVisibility(.hidden)
@@ -319,7 +319,7 @@ struct MemoryEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button("Cancel", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
@@ -404,7 +404,7 @@ struct NewMemorySheet: View {
         NavigationStack {
             Group {
                 if homes.isEmpty {
-                    EmptyState("No memory repo to write in", systemImage: WorkPage.memory.symbol, description: "New memories go in a Realm memory repo. Make one in Profile settings ▸ Memory on your Mac.")
+                    EmptyState("No memory repo to write in", icon: WorkPage.memory.symbol, description: "New memories go in a Realm memory repo. Make one in Profile settings ▸ Memory on your Mac.")
                 } else {
                     form
                 }
@@ -413,7 +413,7 @@ struct NewMemorySheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button("Cancel", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {

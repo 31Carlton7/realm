@@ -46,10 +46,8 @@ struct BlockPanel<Content: View, Accessory: View>: View {
                     UIPasteboard.general.string = source
                     copied = true
                 } label: {
-                    Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                        .font(.footnote.weight(.semibold))
+                    Hugeicon(copied ? "check" : "copy", .footnote)
                         .foregroundStyle(Palette.ink2)
-                        .contentTransition(.symbolEffect(.replace))
                         .touchTarget()
                 }
                 .buttonStyle(.plain)
@@ -263,10 +261,8 @@ struct ChartBlockView: View {
             Button {
                 asTable.toggle()
             } label: {
-                Image(systemName: asTable ? "chart.bar.xaxis" : "tablecells")
-                    .font(.footnote.weight(.semibold))
+                Hugeicon(asTable ? "report" : "table", .footnote)
                     .foregroundStyle(Palette.ink2)
-                    .contentTransition(.symbolEffect(.replace))
                     .touchTarget()
             }
             .buttonStyle(.plain)

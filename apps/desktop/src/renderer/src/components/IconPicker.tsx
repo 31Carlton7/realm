@@ -48,10 +48,12 @@ const TABS: { id: Tab; label: string }[] = [
  * name of a space being made — the preview of how it will look and the control that changes it, as
  * one thing (`space-fields.tsx`).
  */
-export function IconPicker({ icon, profileId, onPick, variant = "button", tint, buttonClass, tile, footer }: {
+export function IconPicker({ icon, profileId, onPick, variant = "button", tint, buttonClass, iconOnly, tile, footer }: {
   icon: string; profileId: string; onPick: (icon: string) => void; variant?: "button" | "tile"; tint?: string;
   /** Another class for the button variant's trigger, for a page that draws it as one of its buttons. */
   buttonClass?: string;
+  /** The button variant as the icon alone, its words kept for assistive tech. */
+  iconOnly?: boolean;
   tile?: ReactNode;
   /** Drawn under whichever tab is open: the space's colours, where a form has them. */
   footer?: ReactNode;
@@ -83,8 +85,8 @@ export function IconPicker({ icon, profileId, onPick, variant = "button", tint, 
         </button>
       ) : (
         <button {...trigger} className={buttonClass ? `icon-picker-trigger ${buttonClass}` : "icon-picker-trigger"}>
-          <SpaceIcon icon={icon} size={20} />
-          <span>{drop.dropping ? "Drop to use as icon" : "Change icon…"}</span>
+          <SpaceIcon icon={icon} size={iconOnly ? 16 : 20} />
+          <span className={iconOnly ? "visually-hidden" : undefined}>{drop.dropping ? "Drop to use as icon" : "Change icon…"}</span>
         </button>
       )}
       {dropError && <p className="ip-error" role="alert">{dropError}</p>}

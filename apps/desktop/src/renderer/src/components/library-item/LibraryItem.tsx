@@ -147,7 +147,7 @@ function Preview({ entry, thumb, sheet, duration }: { entry: LibraryBrowseEntry;
   return <div className="pv pv-mark"><FileMark path={entry.path} size={32} folder={entry.fileKind === "folder"} /></div>;
 }
 
-export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen, onStar, onRemove }: {
+export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen, onStar, onAttach, onRemove }: {
   entry: LibraryBrowseEntry;
   space?: Space;
   teammate?: Teammate;
@@ -155,6 +155,8 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
   wide?: boolean;
   onOpen: () => void;
   onStar?: () => void;
+  /** The documents pane's way to put the file in the next message to its session. */
+  onAttach?: { on: boolean; toggle: () => void };
   onRemove?: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -187,7 +189,8 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
     : entry.day === "yesterday" ? at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
     : entry.day === "week" ? at.toLocaleDateString(undefined, { weekday: "short" })
     : at.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  const date = <time className="when" dateTime={at.toISOString()} title={at.toLocaleString()}>{when}</time>;
+  // A file only found by name in a checkout carries no time.
+  const date = entry.ts > 0 ? <time className="when" dateTime={at.toISOString()} title={at.toLocaleString()}>{when}</time> : <span className="when" />;
   const maker = <Maker entry={entry} teammate={teammate} />;
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (isMenuKey(event)) { event.preventDefault(); setMenu("more"); return; }
@@ -197,6 +200,15 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
     <button ref={more} type="button" className={grid ? "glass-more" : "library-row-more"} aria-label={`More for ${entry.name}`}
       title="More" aria-haspopup="menu" aria-expanded={menu !== null} onClick={() => setMenu("more")}>
       <Icon name="more" size={16} />
+    </button>
+  );
+
+  // The name holds still and the state is `aria-pressed`: added, it reads "…, pressed".
+  const attachButton = onAttach && (
+    <button type="button" className={grid ? "glass-more attach" : "library-row-more attach"} aria-pressed={onAttach.on}
+      aria-label={`Add ${entry.name} to the next message`}
+      title={onAttach.on ? "In the next message — click to take it out" : "Add to the next message"} onClick={onAttach.toggle}>
+      <Icon name={onAttach.on ? "check" : "attach"} size={16} />
     </button>
   );
 
@@ -213,7 +225,7 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
               : <Preview entry={entry} thumb={thumb} sheet={sheet} duration={duration} />}
             {unread}
             {space && <LibrarySpaceTile space={space} thumb />}
-            {moreButton}
+            {attachButton}{moreButton}
           </div>
           <div className="tx">
             <span className="nm">{entry.name}</span>
@@ -239,7 +251,7 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
           </div>
           {wide && <span className="spc">{space && <><LibrarySpaceTile space={space} /><span className="t">{space.name}</span></>}</span>}
           {maker}{date}
-          <span className="acts">{moreButton}</span>
+          <span className="acts">{attachButton}{moreButton}</span>
         </>
       )}
       {entry.starred && <span className="library-star" title="Starred"><Icon name="star" size={12} /></span>}

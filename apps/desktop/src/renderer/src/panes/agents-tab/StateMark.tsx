@@ -28,7 +28,7 @@ export function SubagentStatusPill({ state, elapsed }: { state: SubagentState; e
   );
 }
 
-export function SubagentModelMark({ kind, size = 14 }: { kind: AgentKind; size?: 12 | 14 }) {
+export function SubagentModelMark({ kind, size = 14 }: { kind: AgentKind; size?: 12 | 14 | 16 }) {
   if (kind === "claude") {
     return (
       <svg className="subagent-model-mark" data-harness="claude" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">

@@ -200,10 +200,8 @@ struct CodeBlockView: View {
                 UIPasteboard.general.string = text
                 copied = true
             } label: {
-                Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    .font(.footnote.weight(.semibold))
+                Hugeicon(copied ? "check" : "copy", .footnote)
                     .foregroundStyle(Palette.ink2)
-                    .contentTransition(.symbolEffect(.replace))
                     .touchTarget()
             }
             .buttonStyle(.plain)
@@ -241,10 +239,12 @@ private struct ListBlockView: View {
     @ViewBuilder
     private func marker(index: Int, item: MarkdownListItem) -> some View {
         if let checked = item.checked {
-            Image(systemName: checked ? "checkmark.square.fill" : "square")
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(Palette.ink2)
-                .accessibilityLabel(checked ? "Done" : "Not done")
+            ZStack {
+                Hugeicon("squareRoundCorner")
+                if checked { Hugeicon("check", .caption) }
+            }
+            .foregroundStyle(Palette.ink2)
+            .accessibilityLabel(checked ? "Done" : "Not done")
         } else if list.ordered {
             Text("\(list.start + index).")
                 .font(.body)

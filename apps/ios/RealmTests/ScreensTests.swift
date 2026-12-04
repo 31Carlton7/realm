@@ -12,9 +12,9 @@ struct ScreensTests {
 
     /// The bar's glyph says which kind the space has open, and both when it has both.
     @Test func theButtonWearsTheKindItShows() {
-        #expect(ScreenWords.glyph([Self.phone]) == "iphone")
-        #expect(ScreenWords.glyph([Self.app]) == "display")
-        #expect(ScreenWords.glyph([Self.phone, Self.app]) == "rectangle.on.rectangle")
+        #expect(ScreenWords.glyph([Self.phone]) == "simulator")
+        #expect(ScreenWords.glyph([Self.app]) == "machine")
+        #expect(ScreenWords.glyph([Self.phone, Self.app]) == "layout")
         #expect(ScreenWords.hint([Self.phone]) == "Shows iPhone 17 Pro")
         #expect(ScreenWords.hint([Self.phone, Self.app]) == "Shows 2 screens")
     }

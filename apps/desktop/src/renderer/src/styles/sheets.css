@@ -41,11 +41,17 @@
    height and the wrapping differ, so a form mixing the two reads as one form. */
 .field textarea { padding: 7px 9px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line); background: var(--fill-2);
   color: var(--ink); outline: none; font: inherit; line-height: var(--t-read-line); resize: vertical; }
-.field textarea:focus { box-shadow: var(--ring-focus); outline: none; }
+.field textarea:focus { box-shadow: var(--ring-focus-field); outline: none; }
 /* One focus ring for every text-entry surface (§3): the accent at 35%, 2px. Declared on the body, not the
    root, so it takes the accent an inactive window drains there. */
 .field input:not(.switch):not(.checkbox):not(.search-field, [type="radio"], [type="checkbox"]):focus, select:focus, .rename:focus, .hex:focus {
-  box-shadow: var(--ring-focus); outline: none; }
+  box-shadow: var(--ring-focus-field); outline: none; }
+/* A field with a hairline border hands that edge to the focus ring: the border takes the accent and the
+   inset ring fills in the rest of the ring's width, so the ring is the field's own curve and nothing sits
+   outside it. */
+:root :is(.field :is(input, textarea, select), .space-name, .new-space-row .profile-add-row input, .new-space-memory,
+.settings-pack-field input, .cr-field, .settings-row > .settings-text):focus {
+  border-color: var(--accent); box-shadow: var(--ring-focus-field-bordered); }
 .form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .profile-add-row { display: flex; gap: 6px; } .profile-add-row input { flex: 1; min-width: 0; }
 .profile-add-link { align-self: flex-start; font-size: var(--t-meta); color: var(--ink-2); padding: 1px 0; }

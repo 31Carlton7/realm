@@ -70,20 +70,3 @@ describe("the prompter's attachment card", () => {
     expect(container.querySelector(".attach-tile")!.hasAttribute("data-layout")).toBe(false);
   });
 });
-
-describe("the prompter's attachment chip", () => {
-  it("shows a ring and a percentage while the file is still arriving, and the glyph once it is here", () => {
-    const { container, rerender } = render(<AttachmentTile path="/w/spec.pdf" mime="application/pdf" layout="chip" progress={0.64} />);
-    expect(container.querySelector(".attachment-chip-percent")!.textContent).toBe("64%");
-    expect(container.querySelector(".attachment-chip-ring")).not.toBeNull();
-    expect(container.querySelector(".attachment-chip-glyph")).toBeNull();
-    rerender(<AttachmentTile path="/w/spec.pdf" mime="application/pdf" layout="chip" progress={1} />);
-    expect(container.querySelector(".attachment-chip-ring")).toBeNull();
-    expect(container.querySelector(".attachment-chip-glyph")!.getAttribute("data-kind")).toBe("pdf");
-  });
-
-  it("draws a table in the data colour", () => {
-    const { container } = render(<AttachmentTile path="/w/requests.csv" mime="text/csv" layout="chip" />);
-    expect(container.querySelector(".attachment-chip-glyph")!.getAttribute("data-kind")).toBe("data");
-  });
-});

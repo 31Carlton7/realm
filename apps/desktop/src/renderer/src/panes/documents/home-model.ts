@@ -1,8 +1,9 @@
 import {
-  artifactTypeOf, basenameOf, documentExtension, documentKindFor, extOf,
-  type ArtifactType, type DocumentKind, type LibraryEntry,
+  artifactTypeOf, basenameOf, documentExtension, documentKindFor, extOf, extsOfType,
+  type ArtifactType, type DocumentKind, type LibraryBrowseEntry, type LibraryEntry, type LibraryFileKind,
 } from "@realm/contracts";
 import type { FileProvenance } from "../../state/viewer";
+import type { HomeBrowse } from "./view-memory";
 
 /**
  * The documents pane's home, as data: the files it lists, where each one sits relative to the pane,
@@ -32,7 +33,11 @@ export type HomeFile = {
   ts: number | null;
   /** Where it came from, for a row out of the Library index — what the preview's provenance line says. */
   from: FileProvenance | null;
+  /** What only the Library's browse knows: new since the last visit, starred, first recorded, and size. */
+  facts?: FileFacts;
 };
+
+export type FileFacts = Pick<LibraryBrowseEntry, "isNew" | "starred" | "created" | "details">;
 
 const trimSlashes = (p: string): string => p.replace(/\/+$/, "");
 
@@ -229,4 +234,69 @@ export function withExtension(name: string, ext: string): string {
   const current = documentExtension(name);
   const stem = current ? name.slice(0, name.length - current.length - 1) : name.trim();
   return `${stem || "untitled"}.${ext}`;
+}
+
+/** The Library's own kinds, read off a path the way the index reads them (`FILE_KIND` in the server's
+ *  artifacts store), so a file here is the same kind it is on the Library's page. */
+export function fileKindOf(path: string): LibraryFileKind {
+  const ext = extOf(path);
+  if (path.endsWith("/")) return "folder";
+  if (ext === "pdf") return "pdf";
+  if (ext === "html" || ext === "htm") return path.includes("/guides/") || path.endsWith(".guide.html") ? "guide" : "web";
+  if (extsOfType("image").includes(ext)) return "image";
+  if (extsOfType("video").includes(ext)) return "video";
+  if (extsOfType("document").includes(ext)) return "document";
+  return "other";
+}
+
+/** The Library's day buckets, as its index names them. */
+function dayOf(ts: number, now: number): string {
+  const startOf = (t: number) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+  const days = Math.round((startOf(now) - startOf(ts)) / 86_400_000);
+  return days <= 0 ? "today" : days === 1 ? "yesterday" : days < 7 ? "week" : "older";
+}
+
+/** A home file as the Library's item draws one. A file with no record of a session (a meeting's notes,
+ *  a name found in the checkout) reads as the person's own; one with no time has none to show. */
+export function browseEntryOf(f: HomeFile, now = Date.now()): LibraryBrowseEntry {
+  const ts = f.ts ?? 0;
+  return {
+    id: f.key, sessionId: f.from?.sessionId ?? null, spaceId: f.from?.spaceId ?? null, kind: f.from?.kind ?? "added",
+    path: f.abs ?? f.path, name: f.name, ext: extOf(f.name), ts, sessionTitle: f.from?.sessionTitle ?? null, agentKind: null,
+    fileKind: fileKindOf(f.name), starred: f.facts?.starred ?? false, day: dayOf(ts, now),
+    ...(f.facts?.details !== undefined ? { details: f.facts.details } : {}), ...(f.facts?.isNew ? { isNew: true } : {}),
+  };
+}
+
+const DAY_MS = 86_400_000;
+/** How far back each date choice reaches: from the start of today, so "Last 7 days" is a week of
+ *  whole days and "Today" is since midnight. */
+const DATE_DAYS = { today: 0, week: 6, month: 29 } as const;
+
+/** `files` as the home's Filter and Sort choose them: the ones that pass every filter, in the order
+ *  asked. A sort's own first order is newest, A to Z, or largest; `reversed` turns it over. */
+export function shapeFiles(files: readonly HomeFile[], browse: HomeBrowse, now = Date.now()): HomeFile[] {
+  const start = new Date(now).setHours(0, 0, 0, 0);
+  const kept = files.filter((f) => {
+    if (browse.kind !== "all" && fileKindOf(f.name) !== browse.kind) return false;
+    if (browse.origin !== "all" && ((f.from?.kind ?? "added") === "output" ? "session" : "you") !== browse.origin) return false;
+    if (browse.starred && !f.facts?.starred) return false;
+    if (browse.date !== "any" && (f.ts === null || f.ts < start - DATE_DAYS[browse.date] * DAY_MS)) return false;
+    return true;
+  });
+  const key = (f: HomeFile): string | number => {
+    switch (browse.sort) {
+      case "name": return f.name.toLowerCase();
+      case "kind": return fileKindOf(f.name);
+      case "created": return f.facts?.created ?? f.ts ?? 0;
+      case "size": return f.facts?.details?.size ?? -1;
+      case "modified": return f.ts ?? 0;
+    }
+  };
+  const ascending = browse.sort === "name" || browse.sort === "kind";
+  const sign = (ascending ? 1 : -1) * (browse.reversed ? -1 : 1);
+  return [...kept].sort((a, b) => {
+    const x = key(a), y = key(b);
+    return sign * (typeof x === "string" ? x.localeCompare(y as string) : x - (y as number));
+  });
 }

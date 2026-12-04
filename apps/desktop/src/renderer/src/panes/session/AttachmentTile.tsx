@@ -25,21 +25,6 @@ function kindOf(path: string, directory: boolean, size: number | undefined): str
   return [ext || "File", size === undefined ? null : formatAttachmentSize(size)].filter(Boolean).join(" · ");
 }
 
-/** Tabular files, which the chip's glyph draws in green. */
-const DATA_EXT = /\.(csv|tsv|xlsx?|numbers|parquet)$/i;
-
-/** The 16 ring that stands where a chip's glyph will be: accent on a fill-3 track, starting at twelve. */
-function ProgressRing({ progress }: { progress: number }) {
-  const r = 8;
-  const c = 2 * Math.PI * r;
-  return (
-    <svg className="attachment-chip-ring" viewBox="0 0 20 20" aria-hidden="true">
-      <circle className="track" cx="10" cy="10" r={r} />
-      <circle className="bar" cx="10" cy="10" r={r} style={{ strokeDasharray: c.toFixed(2), strokeDashoffset: (c * (1 - progress)).toFixed(2) }} />
-    </svg>
-  );
-}
-
 /**
  * The well's superellipse, as a clip path.
  *
@@ -73,10 +58,8 @@ function useSquircleWell(): { ref: React.RefObject<HTMLSpanElement | null>; clip
  * The pending chip, compact card and sent tile open the same file viewer. A thumbnail that never
  * arrives leaves the file glyph in place, and viewer navigation uses the same attachment row.
  */
-export function AttachmentTile({ path, mime, name, detail, disposition, onRemove, siblings, layout = "square", size, progress }: {
+export function AttachmentTile({ path, mime, name, detail, disposition, onRemove, siblings, layout = "square", size }: {
   path: string; mime: string;
-  /** 0 to 1 while the file is still arriving: the chip wears a ring and a percentage in place of its glyph. */
-  progress?: number;
   /** Pending desktop attachments use chips. The compact composer keeps cards for non-media files. */
   layout?: "square" | "card" | "chip";
   /** The file's size in bytes, for the card's second line. */
@@ -107,7 +90,6 @@ export function AttachmentTile({ path, mime, name, detail, disposition, onRemove
   const picture = isImageMime(mime) || isVideoMime(mime);
   const card = layout === "card" && !picture;
   const chip = layout === "chip";
-  const uploading = chip && progress !== undefined && progress < 1;
   /* Nor does a square for a text file: QuickLook's render of a page of source at this size is a dark
      smudge, where the file's own mark says what it is. */
   const source = directory ? null : textViewFor(path);
@@ -143,16 +125,13 @@ export function AttachmentTile({ path, mime, name, detail, disposition, onRemove
 
   const face = chip ? (
     <>
-      {uploading ? <ProgressRing progress={progress} /> : thumb
+      {thumb
         ? <span className="attachment-chip-thumb"><img src={thumb} alt="" draggable={false} /></span>
-        : <span className="attachment-chip-glyph" data-kind={DATA_EXT.test(path) ? "data" : source && source !== "markdown" ? "code" : mime === "application/pdf" ? "pdf" : undefined}>
-          {DATA_EXT.test(path) ? <Icon name="artifact" size={16} />
-            : source && source !== "markdown" ? <ChangedFilesGlyph size={16} />
-            : source === "markdown" ? <Icon name="note" size={16} />
+        : <span className="attachment-chip-glyph" data-kind={source ? "code" : mime === "application/pdf" ? "pdf" : undefined}>
+          {source ? <ChangedFilesGlyph size={16} />
             : <Icon name={directory ? "folder" : picture ? "image" : mime === "application/pdf" ? "filePdf" : "file"} size={16} />}
         </span>}
       <span className="attachment-chip-name">{label}</span>
-      {uploading && <span className="attachment-chip-percent">{Math.round(progress * 100)}%</span>}
     </>
   ) : card ? (
     <>
@@ -190,7 +169,7 @@ export function AttachmentTile({ path, mime, name, detail, disposition, onRemove
   if (chip) {
     const title = detail ? `${label} — ${detail}` : label;
     return (
-      <span className="attachment-chip" data-uploading={uploading || undefined} data-image={thumb ? "" : undefined} data-media={file ? "" : undefined} data-disposition={disposition}>
+      <span className="attachment-chip" data-image={thumb ? "" : undefined} data-media={file ? "" : undefined} data-disposition={disposition}>
         {canOpen
           ? <button ref={opener} type="button" className="attachment-chip-file" aria-label={`Open ${label}`} title={title} onClick={open}>{face}</button>
           : <span className="attachment-chip-file" title={title}>{face}</span>}
