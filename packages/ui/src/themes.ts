@@ -724,7 +724,7 @@ export const THEMES: readonly ThemeDef[] = [
      * grounds, Snow Storm ink), so the light face is the same sixteen the other way up: Snow Storm
      * for paper, Polar Night for ink. On paper nord14, nord8 and nord7 sit past LIFT_BUDGET, so the
      * green and the two Frost syntax hues are the ones the "Nord Light" terminal port states.
-     * The one seed in this file that is not the value its spec publishes: comments are #616e88, the
+     * The dark face states one seed that is not the value its spec publishes: comments are #616e88, the
      * brightened tone Nord's own editor ports adopted, because nord3 (#4c566a) measures 1.39:1 on
      * the surface derived from nord0 and needs 0.160 of lightness to clear the syntax floor — past
      * LIFT_BUDGET, which is the mechanism refusing to pretend and saying so. #616e88 needs 0.074 and
