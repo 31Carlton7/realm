@@ -1604,9 +1604,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // the stylesheet cannot see, and the outer corner in particular is the inner one PLUS the
       // rail, which is arithmetic rather than a value.
       "--sim-bezel", "--sim-outer-r",
-      // The framed device's turn toward the pointer and the light it catches (sim-tilt.ts): written
-      // per pointer move from where the pointer is, which a stylesheet cannot know.
-      "--tilt-x", "--tilt-y", "--tilt-amount", "--tilt-light",
+      // The Duo's turn under a drag and how it is lit (sim-spin.ts): written per frame from the drag
+      // and the fling, which a stylesheet cannot know.
+      "--spin-yaw", "--spin-pitch", "--spin-facing", "--spin-edge",
       // The attachment well's superellipse as a clip path (panes/session/AttachmentTile.tsx). Inline
       // for `--machine-clip`'s reason exactly: under the paint worklet the well's `border-radius` is
       // 0, so its thumbnail and badge would clip to a square over a painted curve — and a clip needs
@@ -1656,6 +1656,15 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        across. THE mutants: the bar's `drag` dropped, or a button put back in it left inside it. */
     expect(bodiesFor(".page-overlay-bar").join(" ")).toContain("-webkit-app-region: drag");
     expect(bodiesFor(".page-overlay-bar button").join(" ")).toContain("-webkit-app-region: no-drag");
+  });
+
+  it("the band over a side pane at the window's top moves the window, and only its bar's controls click", () => {
+    /* A tabbed side pane at the top of the window starts its bar under the title row, and the row above
+       its bar is the pane's own padding inside `.panehost`, which is `no-drag`: the window held still
+       there (reported 12-04). THE mutants: the pane's `drag` dropped, or its body left inside it, which
+       would make every click in a terminal or a document a window drag. */
+    expect(bodiesFor(".panel[data-window-top][data-tabbed]").join(" ")).toContain("-webkit-app-region: drag");
+    expect(bodiesFor(".panel[data-window-top][data-tabbed] > :not(.panel-bar)").join(" ")).toContain("-webkit-app-region: no-drag");
   });
 
   it("a folded sidebar takes no part in the window's drag regions, so the rail's buttons stay clickable", () => {
@@ -1929,8 +1938,10 @@ describe("Plan 9 W1 — the BUI bridge", () => {
   });
 
   it("gives the panes their own translucent ground below the title bar", () => {
-    for (const selector of [".app::before", ".sidebar::before", ".app-rail"]) {
-      expect(bodiesFor(selector).join(" ")).toContain("var(--sidebar-ground)");
+    expect(bodiesFor(".sidebar::before").join(" ")).toContain("var(--sidebar-ground)");
+    // The ring of chrome round the panes — the title row, the rail and the frame's rim — is one ground.
+    for (const selector of [".app::before", ".app-rail", ".workspace-frame::before"]) {
+      expect(bodiesFor(selector).join(" ")).toContain("var(--chrome-ground)");
     }
     expect(bodiesFor(".main::before").join(" ")).toContain("background: var(--pane-ground)");
     for (const selector of [".app", ".main", ".panehost", ".view-main", ".view-panel", ".panel", ".page-overlay"]) {
@@ -3219,6 +3230,27 @@ describe("the side panel's surfaces", () => {
     expect(bodiesFor(".pane-tab[data-active] .pane-tab-label").join(" ")).toContain("color: var(--ink)");
     expect(bodiesFor(".pane-tab[data-active]").join(" ")).toContain("box-shadow: var(--shadow-tab)");
     expect(bodiesFor(".panel[data-tabbed] > .panel-bar").join(" ")).toContain("background: var(--tabs-ground)");
+  });
+
+  it("stands the tab strip on the window's chrome ground, so it wears the theme's hue in both faces", () => {
+    /* The strip's ground was `transparent` in dark: with the panes see-through it was the bare system
+       material, grey under every theme (reported 12-04, on Catppuccin with the panes at 0). THE
+       mutants: a transparent or neutral-fill strip again, in either face. */
+    const grounds = RULES.filter((r) => r.body.includes("--tabs-ground:")).map((r) => r.body);
+    expect(grounds.length).toBeGreaterThan(0);
+    for (const body of grounds) expect(body).toContain("--tabs-ground: var(--chrome-ground)");
+  });
+
+  it("rings a painted tab on the curve it is painted with, never round its square box", () => {
+    /* Under the painter a documents tab's box is square (`border-radius: 0`) and its fill is the
+       curve, so the lift's ring — a box-shadow — traced square corners round a round pill (09). The
+       lift goes on an overlay that carries the corner itself (design.md, "A ring is one stroke on one
+       curve"). THE mutant: the box-shadow back on the painted tab. */
+    expect(bodiesFor(":root[data-squircle] .documents-tab[data-active]").join(" ")).toContain("box-shadow: none");
+    const lift = bodiesFor(":root[data-squircle] .documents-tab[data-active]::after").join(" ");
+    expect(lift).toContain("box-shadow: var(--shadow-tab)");
+    expect(lift).toContain("border-radius: var(--r-sm)");
+    expect(lift).toContain("corner-shape: var(--corner-sm)");
   });
 
   it("stands every row of a teammate's computer on one edge, in a card or on the ground", () => {
