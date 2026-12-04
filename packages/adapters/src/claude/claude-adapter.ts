@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { spawn as nodeSpawn } from "node:child_process";
 import { query as sdkQuery, type EffortLevel, type Options, type PermissionResult, type PermissionUpdate, type SDKUserMessage, type Settings, type SpawnOptions, type SpawnedProcess, type Query } from "@anthropic-ai/claude-agent-sdk";
-import { type AgentModel, CLAUDE_EFFORT_LEVELS, claudeModelName, ASK_PERMISSION_MODE, REALM_READ_ONLY_TOOLS, MAX_ATTACHMENT_BYTES, askCardFromAskUserQuestion, claudeAnswers, fullAccessAllows, fullAccessLogLine, loggableAnswers, mergeWindows, newId, normalizeAnswers, planWindowLabel, sessionEvent, type AskAnswers, type AskCard, type PlanAlert, type PlanWindow, type SessionEvent, type SessionEventPayload } from "@realm/contracts";
+import { type AgentModel, CLAUDE_EFFORT_LEVELS, claudeModelName, ASK_PERMISSION_MODE, REALM_READ_ONLY_TOOLS, MAX_ATTACHMENT_BYTES, askCardFromAskUserQuestion, claudeAnswers, fullAccessAllows, fullAccessLogLine, loggableAnswers, mergeWindows, newId, normalizeAnswers, planWindowLabel, sessionEvent, type AskAnswers, type AlwaysScope, bashRuleContent, type AskCard, type PlanAlert, type PlanWindow, type SessionEvent, type SessionEventPayload } from "@realm/contracts";
 import { AsyncQueue } from "../event-queue";
 import { createSdkMapper, type ChainCursor } from "./map-sdk-message";
 import { probeClaudeBinary } from "./probe";
@@ -263,6 +263,19 @@ function sessionOnly(suggestions: readonly PermissionUpdate[]): PermissionUpdate
   });
 }
 
+/**
+ * The rule an "Allow always" with a chosen scope writes, in place of the CLI's own suggestion: the
+ * exact command, every command with its prefix, or all of Bash (`bashRuleContent`), held to the
+ * session like every other update here. The whole tool is allowed only when the person picked
+ * "Any command" by name — the one-click path above never remembers it. Null for anything but a Bash
+ * command with a scope.
+ */
+function scopedRule(toolName: string, input: Record<string, unknown>, scope: AlwaysScope | undefined): PermissionUpdate[] | null {
+  if (!scope || toolName !== "Bash" || typeof input.command !== "string" || !input.command.trim()) return null;
+  const ruleContent = bashRuleContent(scope, input.command);
+  return [{ type: "addRules", rules: [ruleContent === undefined ? { toolName } : { toolName, ruleContent }], behavior: "allow", destination: "session" }];
+}
+
 /** `fullAccessAllows` for a card raised before its session was in Full access: whether Claude would
  *  still have asked it there. */
 export function runsInFullAccess(toolName: string, input: Record<string, unknown>): boolean {
@@ -384,7 +397,7 @@ export class ClaudeAdapter implements AgentAdapter {
   start(opts: StartOptions & ClaudeResumeFork): ClaudeHandle {
     const events = new AsyncQueue<SessionEvent>();
     const input = new AsyncQueue<SDKUserMessage>();
-    const pending = new Map<string, { resolve: (r: PermissionResult) => void; suggestions: PermissionUpdate[]; input: Record<string, unknown>; ask: AskCard | null }>();
+    const pending = new Map<string, { resolve: (r: PermissionResult) => void; toolName: string; suggestions: PermissionUpdate[]; input: Record<string, unknown>; ask: AskCard | null }>();
     const abort = new AbortController();
     const mapper = createSdkMapper({ resumed: Boolean(opts.resume) });
     const stderrTail: string[] = [];
@@ -433,13 +446,13 @@ export class ClaudeAdapter implements AgentAdapter {
     // tool's own arguments, so answering a question IS allowing the call with the answers filled in.
     // They are held to the card first, and the log keeps a mark where a masked one was: the answer goes
     // to Claude, who asked for it, but `permission_response` is persisted and broadcast to every window.
-    const resolvePermission = (requestId: string, d: PermissionDecision, answers?: AskAnswers) => {
+    const resolvePermission = (requestId: string, d: PermissionDecision, answers?: AskAnswers, scope?: AlwaysScope) => {
       const p = pending.get(requestId); if (!p) return;
       pending.delete(requestId);
       const given = p.ask && answers ? normalizeAnswers(p.ask, answers) : undefined;
       events.push(sessionEvent("permission_response", { requestId, decision: d, ...(p.ask && given ? { answers: loggableAnswers(p.ask, given) } : {}) }));
       if (d === "deny") p.resolve({ behavior: "deny", message: "User denied" });
-      else if (d === "allow_always") p.resolve({ behavior: "allow", updatedPermissions: p.suggestions });
+      else if (d === "allow_always") p.resolve({ behavior: "allow", updatedPermissions: scopedRule(p.toolName, p.input, scope) ?? p.suggestions });
       else p.resolve({ behavior: "allow", ...(given ? { updatedInput: { ...p.input, answers: claudeAnswers(given) } } : {}) });
     };
     const denyAllPending = () => { for (const id of [...pending.keys()]) resolvePermission(id, "deny"); };
@@ -469,7 +482,7 @@ export class ClaudeAdapter implements AgentAdapter {
       if (pending.size === 0) events.push(sessionEvent("status", { status: "waiting_permission" }));
       events.push(sessionEvent("permission_request", { requestId, toolName, input: toolInput, title: o.title ?? `Allow ${toolName}?`, suggestions: suggestions as unknown[], ...(ask ? { ask } : {}) }));
       const result = await new Promise<PermissionResult>((resolve) => {
-        pending.set(requestId, { resolve, suggestions, input: toolInput as Record<string, unknown>, ask });
+        pending.set(requestId, { resolve, toolName, suggestions, input: toolInput as Record<string, unknown>, ask });
         o.signal.addEventListener("abort", () => {
           if (!pending.delete(requestId)) return;
           events.push(sessionEvent("permission_response", { requestId, decision: "deny" }));

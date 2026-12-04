@@ -1330,7 +1330,7 @@ export function registerMethods(d: Deps): void {
   // made in process is Realm's own code, which may not answer Allow on a card kept for a person.
   reg("sessions.respondPermission", (p, ctx) => {
     const by = ctx.client !== null || ctx.principal.startsWith("phone:") ? "person" : "process";
-    d.sessions.respondPermission(p.id, p.requestId, p.decision, p.answers, by);
+    d.sessions.respondPermission(p.id, p.requestId, p.decision, p.answers, by, p.scope);
     return { ok: true as const };
   });
   // A model, level or mode picked on a teammate's chat is the teammate's from then on, and a mode

@@ -903,7 +903,7 @@ export class CodexAdapter implements AgentAdapter {
     return {
       events,
       send: (m: UserMessage) => { starting = sendNow(m); return starting; },
-      respondPermission: respond,
+      respondPermission: (requestId: string, decision: PermissionDecision, answers?: AskAnswers) => respond(requestId, decision, answers),
       interrupt: async () => {
         denyAllPending();
         if (!activeTurnId) await starting;
