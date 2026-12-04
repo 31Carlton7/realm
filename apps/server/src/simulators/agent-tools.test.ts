@@ -587,6 +587,27 @@ describe("install, launch and open_url", () => {
     expect(calls.gates).toEqual([]);
   });
 
+  it("launches with the environment and arguments it was given, and names them on the card", async () => {
+    let given: unknown;
+    const { call, calls, running } = setup({ simctl: { launch: async (_udid, _bundleId, _fresh, extra) => { given = extra; return { ok: true, detail: "" }; } } });
+    const simulatorId = await running();
+    const env = { DYLD_INSERT_LIBRARIES: "/Users/me/Library/Caches/hot-reload/InjectionLite.dylib" };
+    const r = await call("simulator_launch", { simulatorId, bundleId: "com.acme.app", env, args: ["-HotReloadingBuildLogsDir", "/d/Logs/Build/x"] });
+    expect(r.isError).toBe(false);
+    // THE MUTANT: drop env between the tool and the device. The app launches, and nothing is loaded into it.
+    expect(given).toEqual({ env, args: ["-HotReloadingBuildLogsDir", "/d/Logs/Build/x"] });
+    // Code loaded into an app is the user's call, so the card says so rather than only "Launch".
+    expect(calls.gates.at(-1)?.title).toBe("Launch com.acme.app on iPhone Air with DYLD_INSERT_LIBRARIES, passing -HotReloadingBuildLogsDir /d/Logs/Build/x");
+  });
+
+  it("refuses an environment variable name a shell could not set, before raising a card", async () => {
+    const { call, calls, running } = setup();
+    const simulatorId = await running();
+    const r = await call("simulator_launch", { simulatorId, bundleId: "com.acme.app", env: { "BAD NAME": "x" } });
+    expect(r.isError).toBe(true);
+    expect(calls.gates).toEqual([]);
+  });
+
   it("reports what the command said when it fails", async () => {
     const { call, running } = setup({ simctl: { launch: async () => ({ ok: false, detail: "FBSOpenApplicationServiceErrorDomain: not installed" }) } });
     const simulatorId = await running();
