@@ -1,11 +1,11 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
-import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { openDatabase } from "../db/database";
 import { SettingsStore } from "../store/settings";
 import { RpcError } from "../store/rows";
-import { SkillsService, bundledSkillsDir, skillsRoot } from "./service";
+import { STARTER_SKILLS, SkillsService, bundledSkillsDir, skillsRoot } from "./service";
 
 let home: string;
 let bundled: string;
@@ -206,7 +206,75 @@ describe("SkillsService.installBundled", () => {
   });
 });
 
+describe("starter skills by space kind", () => {
+  let folder: string;
+  let projectRoots: string[];
+  beforeEach(() => {
+    folder = tempDir("realm-skills-space-");
+    projectRoots = [];
+    service = new SkillsService({ home, settings, bundledDir: bundled, spaces: { folderPathOf: () => folder, projectRootsOf: () => projectRoots } });
+    for (const id of ["mac", "deslop", "swiftui", "lecture-notes"]) skill(bundled, id);
+  });
+  afterEach(() => rmSync(folder, { recursive: true, force: true }));
+  const on = () => service.list(SPACE).skills.filter((s) => s.enabled).map((s) => s.id);
+
+  it("turns on only the every-space starters in a space of no kind", () => {
+    service.installBundled();
+    expect(on()).toEqual(["mac"]);
+  });
+
+  it("reads the kind from the space folder and its projects, each time it is asked", () => {
+    service.installBundled();
+    mkdirSync(join(folder, "lectures"));
+    expect(on()).toEqual(["lecture-notes", "mac"]);
+    const app = tempDir("realm-skills-app-");
+    mkdirSync(join(app, ".git"));
+    writeFileSync(join(app, "Package.swift"), "");
+    projectRoots = [app];
+    expect(on()).toEqual(["deslop", "lecture-notes", "mac", "swiftui"]);
+    rmSync(app, { recursive: true, force: true });
+  });
+
+  it("keeps a hand-made switch whatever the kind says", () => {
+    service.installBundled();
+    service.setEnabled(SPACE, "swiftui", true);
+    mkdirSync(join(folder, ".git"));
+    service.setEnabled(SPACE, "deslop", false);
+    expect(on()).toEqual(["mac", "swiftui"]);
+  });
+
+  it("leaves skills an older Realm installed on everywhere, so an upgrade switches nothing off", () => {
+    settings.set("skills.bundledInstalled", ["lecture-notes", "mac"]);
+    skill(service.root, "lecture-notes");
+    skill(service.root, "mac");
+    expect(service.installBundled()).toEqual(["deslop", "swiftui"]);
+    expect(on()).toEqual(["lecture-notes", "mac"]);
+  });
+
+  it("does not treat the user's own folder of the same name as a starter", () => {
+    skill(service.root, "deslop", "---\nname: deslop\ndescription: mine.\n---\n");
+    service.installBundled();
+    expect(on()).toContain("deslop");
+  });
+});
+
 describe("bundledSkillsDir", () => {
+  it("ships every skill a starter set names", () => {
+    for (const id of Object.values(STARTER_SKILLS).flat()) expect(existsSync(join(bundledSkillsDir()!, id, "SKILL.md")), id).toBe(true);
+  });
+
+  it("ships no one's name or home path", () => {
+    const hits: string[] = [];
+    const walk = (dir: string): void => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, e.name);
+        if (e.isDirectory()) walk(path);
+        else if (/carlton|caikins|\/Users\//i.test(readFileSync(path, "latin1"))) hits.push(path);
+      }
+    };
+    walk(bundledSkillsDir()!);
+    expect(hits).toEqual([]);
+  });
 
   it("every skill this repo ships parses, and says what it is for", () => {
     /* A skill whose frontmatter is broken is not a skill that works badly — `parseMeta` marks it
