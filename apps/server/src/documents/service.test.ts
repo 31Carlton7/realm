@@ -153,6 +153,26 @@ describe("documents RPC — files", () => {
     c.close();
   });
 
+  it("reads and writes a file in the space's folder by its absolute path, and nothing outside it", async () => {
+    const { c, space, root } = await setup();
+    await writeFile(join(root, "a.md"), "# One\n");
+    const read = (await c.call("documents.readInSpace", { spaceId: space.id, path: join(root, "a.md") })).result;
+    expect(read).toEqual({ text: "# One\n", hash: hashText("# One\n") });
+    const w = (await c.call("documents.writeInSpace", { spaceId: space.id, path: join(root, "a.md"), text: "# Two\n", baseHash: read.hash })).result;
+    expect(w).toEqual({ ok: true, hash: hashText("# Two\n") });
+    expect(await readFile(join(root, "a.md"), "utf8")).toBe("# Two\n");
+    const stale = (await c.call("documents.writeInSpace", { spaceId: space.id, path: join(root, "a.md"), text: "# Three\n", baseHash: read.hash })).result;
+    expect(stale).toEqual({ ok: false, currentText: "# Two\n", currentHash: hashText("# Two\n") });
+
+    const outside = join(tempDir("realm-outside-"), "b.md");
+    await writeFile(outside, "kept");
+    expect((await c.call("documents.readInSpace", { spaceId: space.id, path: outside })).error?.code).toBe("BAD_PATH");
+    expect((await c.call("documents.writeInSpace", { spaceId: space.id, path: outside, text: "x", baseHash: null })).error?.code).toBe("BAD_PATH");
+    expect((await c.call("documents.writeInSpace", { spaceId: space.id, path: "a.md", text: "x", baseHash: null })).error?.code).toBe("BAD_PATH");
+    expect(await readFile(outside, "utf8")).toBe("kept");
+    c.close();
+  });
+
   it("creates a new document from its kind's template", async () => {
     const { c, documentsId, root } = await setup();
     await c.call("documents.createFile", { documentsId, path: "paper.tex", kind: "latex", title: "My Paper" });
