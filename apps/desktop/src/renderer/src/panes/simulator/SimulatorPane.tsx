@@ -577,9 +577,9 @@ function LiveOffer({ stills }: { stills: "camera" | "camera-denied" }) {
     <p className="sim-live">
       <span>Screenshots, not live video.</span>
       {stills === "camera"
-        ? <button type="button" className="btn sim-live-btn" disabled={asking} onClick={show}
+        ? <button type="button" className="btn sm" disabled={asking} onClick={show}
             title="macOS asks whether Realm may use the camera: it reaches a connected iPhone's screen as one. Realm never turns on this Mac's camera.">Show live</button>
-        : <button type="button" className="btn sim-live-btn" onClick={() => void window.realm?.permissions.openSettings("camera")}
+        : <button type="button" className="btn sm" onClick={() => void window.realm?.permissions.openSettings("camera")}
             title="Realm isn't allowed the camera, which is how macOS reaches a connected iPhone's screen. Turn Realm on under Camera and the picture goes live.">Open Camera settings</button>}
     </p>
   );

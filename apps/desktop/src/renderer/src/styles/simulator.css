@@ -173,9 +173,10 @@
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sim-toolbar-rule { flex: none; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--line); }
 /* A real iPhone's picture that is screenshots for a reason the person can change — and only then. */
-.sim-live { display: flex; align-items: center; gap: 8px; max-width: 100%; margin: 0; padding: 4px 4px 4px 12px;
+.sim-live { display: flex; align-items: center; gap: 8px; max-width: 100%; margin: 0; padding: 2px 2px 2px 12px;
   color: var(--ink-2); font-size: var(--t-meta); line-height: var(--t-meta-line); }
-.sim-live-btn { --btn-h: 24px; height: var(--btn-h); flex: none; padding: 0 10px; border-radius: var(--r-pill); corner-shape: round; font-size: var(--t-meta); }
+/* A `btn sm` in the pill takes the pill's curve, so the two corners stay concentric. */
+:is(.sim-live, .sim-recording) > .btn { flex: none; border-radius: var(--r-pill); corner-shape: round; }
 /* ── Recording the device for Laya ──
    Under the device, the toolbar's counterpart (LayaRecord.tsx). What it records is the person's use of
    the app on the device, so it sits with the device, where it has the room to say so in words — the
@@ -196,11 +197,10 @@
 /* The recording itself, in the same pill: the live mark, what is being kept and how much, and Stop —
    the state and the control that ends it as one object. What is kept takes the slack and gives it
    back first; the count and Stop keep their width. */
-.sim-recording { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 4px 4px 4px 12px;
+.sim-recording { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 2px 2px 2px 12px;
   font-size: var(--t-meta); line-height: var(--t-meta-line); }
 .sim-recording-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .sim-recording-count { flex: none; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sim-recording-stop { --btn-h: 24px; height: var(--btn-h); flex: none; padding: 0 12px; border-radius: var(--r-pill); corner-shape: round; font-size: var(--t-meta); }
 .sim-record-note { margin: 0; max-width: 62ch; text-align: center; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 /* What a recording keeps, said before it starts. A glyph beside each fact's name, the grammar
    Settings' sections use, so five short paragraphs are found by shape before they are read — and no

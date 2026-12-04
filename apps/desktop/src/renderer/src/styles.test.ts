@@ -2331,11 +2331,12 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     for (const decl of ["height: 32px", "border-radius: var(--r-pill)", "background: var(--fill-1)", "box-shadow: var(--rl-object-shadow)"]) {
       expect(pill!.body).toContain(decl);
     }
-    // What sits inside a pill is a pill — or Stop is a squircle in a capsule. `.btn` comes later in the
-    // cascade than simulator.css, so the pill has to be said where it outranks it.
-    const inner = bodiesFor(".btn:is(.sim-recording-stop, .sim-live-btn)").join(" ");
-    expect(inner).toContain("--btn-h: 24px");
+    // Show live and Stop are the shared `btn sm`, on the pill's curve so the corners stay concentric
+    // — or Stop is a squircle in a capsule. Its own size or fill would be a skin of its own.
+    const inner = bodiesFor(":is(.sim-live, .sim-recording) > .btn").join(" ");
     expect(inner).toContain("border-radius: var(--r-pill)");
+    expect(inner).not.toMatch(/--btn-h|height|background/);
+    for (const pill of [".sim-live", ".sim-recording"]) expect(bodiesFor(pill).join(" "), pill).toContain("padding: 2px 2px 2px 12px");
     expect(bodiesFor(".sim-toolbar .icon-btn").join(" ")).toContain("border-radius: var(--r-pill)");
   });
 

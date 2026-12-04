@@ -72,12 +72,6 @@
 :root[data-squircle] .sim-screen:focus-visible .sim-chassis[data-frame="drawn"] {
   box-shadow: none; --sq-ring: var(--accent); --sq-ring-w: var(--focus-width);
 }
-/* The buttons inside the device's pills (Stop, Show live) are `.btn`s, and `.btn` comes later in the
-   cascade than simulator.css, so its size and corner would win. What sits inside a pill is a pill. */
-.btn:is(.sim-recording-stop, .sim-live-btn) {
-  --btn-h: 24px; font-size: var(--t-meta); line-height: var(--t-meta-line);
-  border-radius: var(--r-pill); corner-shape: round;
-}
 /* The route cards and the simulator's devices are cards ("One card", below). Each state here mirrors
    one `background` declaration above, so the cascade that picks a fill up there picks it down here
    too. A chosen one's edge goes to the painter's ring, on the curve, as a chosen agent card's does. */
