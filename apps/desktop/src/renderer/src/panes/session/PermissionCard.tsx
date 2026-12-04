@@ -69,7 +69,7 @@ const INVITE_OPTIONS: Option[] = [
   { decision: "deny", label: "Not now", kbd: "⌘⌫" },
 ];
 
-const optionsFor = (toolName: string, input?: unknown): Option[] => {
+export const optionsFor = (toolName: string, input?: unknown): Option[] => {
   if (toolName === AGENT_SIGNINS_CARD) return INVITE_OPTIONS;
   if (toolName === "browser_fill_credential" && (input as Record<string, unknown> | null)?.[AGENT_SIGNINS_OFFER] === true) return OFFER_OPTIONS;
   if (NO_ALWAYS.has(toolName)) return OPTIONS.filter((o) => o.decision !== "allow_always");

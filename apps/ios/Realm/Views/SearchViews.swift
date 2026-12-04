@@ -63,8 +63,7 @@ private struct SearchHitLink: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+        .homeRow()
         .accessibilityIdentifier("search-hit-\(hit.session.id)")
     }
 }
@@ -74,9 +73,24 @@ private struct SearchHitLink: View {
 struct SearchHitRow: View {
     let hit: SearchHit
     let space: Space?
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         let row = hit.session
+        let teammate = row.teammateId.flatMap { model.work.teammate($0) } ?? model.work.teammate(chat: row.id)
+        HStack(spacing: Spacing.twelve) {
+            WorkTile(row: row, teammate: teammate, space: space)
+            details(row)
+        }
+        .padding(Spacing.twelve)
+        .frame(minHeight: 64)
+        .surface(radius: Radius.row)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Self.spoken(hit))
+        .accessibilityHint("Opens the session at what matched")
+    }
+
+    private func details(_ row: SessionRow) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Group {
@@ -124,10 +138,7 @@ struct SearchHitRow: View {
             .font(.footnote)
             .foregroundStyle(Palette.ink2)
         }
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Self.spoken(hit))
-        .accessibilityHint("Opens the session at what matched")
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     static func spoken(_ hit: SearchHit, now: Date = Date()) -> String {

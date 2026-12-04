@@ -1,6 +1,6 @@
 import { CREDENTIAL_2FA_LIMITS_NOTE, CREDENTIAL_PRESENCE_TTLS, CREDENTIAL_STORAGE_NOTE, GENERATED_CREDENTIAL_NOTE, PASSWORDS_IMPORT_NOTE, PASSKEY_STORAGE_NOTE } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { UNLOCK_POLICIES, UNLOCK_SESSION_HOURS, type BrowserCredential, type UnlockPolicy, type UnlockPolicyKind, type UnlockPolicyStatus } from "@realm/contracts";
+import { UNLOCK_POLICIES, UNLOCK_SESSION_HOURS, type BrowserCredential, type UnlockPolicy, type UnlockPolicyKind, type UnlockPolicyStatus, type UnlockSessionHours } from "@realm/contracts";
 import { useEffect, useState } from "react";
 import { Sheet } from "../../components/Sheet";
 import { relativeTime } from "../../components/CheckpointsSheet";
@@ -76,42 +76,45 @@ function UnlockPolicyRows({ profileId, profileName }: { profileId: string; profi
   return (
     <>
       {/* One row of the Security run, so it meshes with the rows after it; the sheet is portalled. */}
-      <div className="settings-row unlock-policy" data-stack data-setting="unlock-policy" data-no-agent="sign-in unlock setting">
-        <div className="settings-row-main">
-          <span className="settings-row-name">Unlock {profileName}'s sign-ins with</span>
-          <span className="settings-row-desc">{status ? unlockDescription(status, profileName, Date.now()) : "Loading…"}</span>
+      <div className="sp-row sp-set unlock-policy" data-setting="unlock-policy" data-no-agent="sign-in unlock setting"
+        title={status ? unlockDescription(status, profileName, Date.now()) : undefined}>
+        <div className="txt">
+          <div className="lbl">Unlock sign-ins with</div>
+          {(status === null || error !== null && !confirming || current?.kind === "unattended") && (
+            <div className="cap" role={error !== null && !confirming ? "alert" : undefined}>
+              {error !== null && !confirming ? error : status ? unlockDescription(status, profileName, Date.now()) : "Loading…"}
+            </div>
+          )}
         </div>
-        <fieldset className="settings-tabs" aria-label="Unlock sign-ins with" disabled={busy || status === null}>
-          {UNLOCK_POLICIES.map((kind) => (
-            <label key={kind} className="settings-tab" data-selected={current?.kind === kind || undefined}
-              data-tone={kind === "unattended" ? "warning" : undefined}>
-              <input type="radio" name={`settings-unlock-${profileId}`} value={kind} checked={current?.kind === kind}
-                onChange={() => choose(kind)} />
-              {UNLOCK_LABELS[kind]}
-            </label>
-          ))}
-        </fieldset>
         {current?.kind === "session" && (
-          <fieldset className="settings-tabs" aria-label="Session length" disabled={busy}>
-            {UNLOCK_SESSION_HOURS.map((hours) => (
-              <label key={hours} className="settings-tab" data-selected={current.hours === hours || undefined}>
-                <input type="radio" name={`settings-unlock-hours-${profileId}`} value={hours} checked={current.hours === hours}
-                  onChange={() => { void apply({ kind: "session", hours }); }} />
-                {hours === 1 ? "1 hour" : `${hours} hours`}
-              </label>
-            ))}
-          </fieldset>
+          <label className="sp-btn secondary drop">
+            {current.hours === 1 ? "1 hour" : `${current.hours} hours`}<Icon name="chevronDown" size={14} className="sp-glyph" />
+            <select aria-label="Session length" disabled={busy} value={current.hours}
+              onChange={(e) => { void apply({ kind: "session", hours: Number(e.target.value) as UnlockSessionHours }); }}>
+              {UNLOCK_SESSION_HOURS.map((hours) => <option key={hours} value={hours}>{hours === 1 ? "1 hour" : `${hours} hours`}</option>)}
+            </select>
+          </label>
         )}
-        {error !== null && !confirming && <p className="settings-hint" role="alert">{error}</p>}
-        {current?.kind === "unattended" && (
-          <p className="settings-hint settings-alert unlock-unattended-note">
-            Anyone using Realm on this Mac, and any agent in {profileName}, can sign in to these accounts.
-            <button type="button" className="btn" disabled={busy} onClick={() => { void apply({ kind: "touch-id" }); }}>
-              Ask for Touch ID again
-            </button>
-          </p>
-        )}
+        <label className="sp-btn secondary drop">
+          {current ? UNLOCK_LABELS[current.kind] : "Loading…"}<Icon name="chevronDown" size={14} className="sp-glyph" />
+          <select aria-label="Unlock sign-ins with" disabled={busy || status === null} value={current?.kind ?? ""}
+            onChange={(e) => choose(e.target.value as UnlockPolicyKind)}>
+            {current === null && <option value="" />}
+            {UNLOCK_POLICIES.map((kind) => <option key={kind} value={kind}>{UNLOCK_LABELS[kind]}</option>)}
+          </select>
+        </label>
       </div>
+      {current?.kind === "unattended" && (
+        <div className="sp-row sp-set">
+          <div className="txt">
+            <div className="lbl">Fill without asking is on</div>
+            <div className="cap">Anyone using Realm on this Mac, and any agent in {profileName}, can sign in to these accounts.</div>
+          </div>
+          <button type="button" className="sp-btn secondary" disabled={busy} onClick={() => { void apply({ kind: "touch-id" }); }}>
+            Ask for Touch ID again
+          </button>
+        </div>
+      )}
 
       {confirming && (
         <Sheet title="Fill without asking on this Mac?" onClose={() => setConfirming(false)} width={480}>
@@ -233,122 +236,125 @@ export function SignInsTab() {
   }
 
   return (
-    <div className="form signins">
+    <div className="form signins sp-passwords">
 
       <UnreadablePasswordsNotice />
       {keychainNeeded && (
         <KeychainNeededNotice onUnlocked={() => { setKeychainNeeded(false); if (profileId) void run(() => refreshCredentials(profileId)); }} />
       )}
       {!keychainNeeded && status !== null && !status.available && (
-        <p className="settings-hint settings-alert" role="alert">
+        <p className="sp-note alert" role="alert">
           macOS isn't offering Realm an encryption key right now, so sign-ins can't be saved. Realm
           won't store one unencrypted.
         </p>
       )}
       {/* Only while the profile is on Touch ID alone: that is the one policy this Mac cannot satisfy. */}
       {status !== null && status.available && !status.canPromptTouchID && (unlock === null || unlock.policy.kind === "touch-id") && (
-        <p className="settings-hint settings-alert" role="alert">
+        <p className="sp-note alert" role="alert">
           {status.canPromptDeviceOwner
             ? "This Mac has no Touch ID sensor, so fills that need Touch ID are refused here. Under Security, choose Touch ID or password to unlock with this Mac's login password."
             : "This Mac has no Touch ID sensor. Sign-ins can be saved, but filling one needs Touch ID, so fills will be refused here."}
         </p>
       )}
-      {/* Whose these are, in one line under the title. It was a paragraph that also explained why,
-          which the Share with ▸ menu on every row already says by existing. */}
+      {/* Whose these are, in one line under the title. The why is the info mark's tooltip. */}
       {profile && (
-        <p className="page-lede" data-setting="signins-profile"
-          title={`Each profile keeps its own sign-ins and passkeys, as it keeps its own browser cookies. Share with ▸ copies one into another profile.`}>
-          Only {profile.name}'s agents and browser panes can use these. Each profile keeps its own.
-        </p>
+        <div className="sp-lede" data-setting="signins-profile">
+          Only {profile.name}'s agents and browser panes can use these.
+          <span className="sp-info" title="Each profile keeps its own passwords, passkeys and browser cookies. Share with ▸ copies one into another profile."><Icon name="info" size={14} /></span>
+        </div>
       )}
       <AgentSigninsSection profileId={profileId} profileName={profile?.name ?? "this profile"} />
 
-      <div className="settings-head-row" data-setting="saved-signins">
-        <h3 className="settings-head">Saved passwords</h3>
-        <label className="settings-input-label passwords-search">
-          <input type="search" aria-label="Search saved passwords" placeholder="Search"
-            value={search} onChange={(e) => setSearch(e.target.value)} />
-        </label>
-        {profileId && <ImportPasswordsButton profileId={profileId} onImported={() => { void run(() => refreshCredentials(profileId)); }} />}
-        {/* A saved sign-in is a secret. Composing one is a sequence — an address, a username, a
-            password, and the pinning rule that governs all three — so it is a sheet you start and
-            finish, not four fields sitting open in the middle of the page. */}
-        <button type="button" className="btn" disabled={status !== null && !status.available}
-          onClick={() => setAdding(true)}>
-          <Icon name="add" size={14} /> Add a password
-        </button>
+      <div className="sp-sec" data-setting="saved-signins">
+        <span className="t">Saved passwords</span>
+        <span className="end">
+          <label className="sp-field sm">
+            <Icon name="search" size={16} className="sp-glyph" />
+            <input type="search" aria-label="Search saved passwords" placeholder="Search passwords"
+              value={search} onChange={(e) => setSearch(e.target.value)} />
+          </label>
+          {profileId && <ImportPasswordsButton profileId={profileId} onImported={() => { void run(() => refreshCredentials(profileId)); }} />}
+          {/* A saved sign-in is a secret. Composing one is a sequence — an address, a username, a
+              password, and the pinning rule that governs all three — so it is a sheet you start and
+              finish, not four fields sitting open in the middle of the page. */}
+          <button type="button" className="sp-btn secondary" disabled={status !== null && !status.available}
+            onClick={() => setAdding(true)}>
+            <Icon name="add" size={16} className="sp-glyph" />Add password
+          </button>
+        </span>
       </div>
       {credentials === null || shown === null ? <p className="env-empty">Loading…</p> : (
-        <ul className="settings-list creds-list">
+        <div className="sp-card group creds-list" role="list">
           {credentials.length === 0 ? (
             /* The empty state carries the one thing a person needs before saving a secret in an app:
                what happens to it. One line of it; the rest is in the sheet that takes the secret. */
-            <li className="settings-row creds-empty">
-              <span className="creds-mark" aria-hidden="true"><Icon name="padlock" size={16} /></span>
-              <div className="settings-row-main">
-                <span className="settings-row-name">No saved passwords yet.</span>
-                <span className="settings-row-desc">An agent can type one into its site without ever seeing it, or have Realm make a new one for a sign-up. You approve each fill, and unlock it as set under Security.</span>
+            <div className="sp-empty">
+              <span className="sp-tile32"><Icon name="key" size={16} /></span>
+              <div>
+                <div className="t">No saved passwords yet</div>
+                <div className="c" style={{ display: "flex", alignItems: "center", gap: 6 }}>An agent types one into its site without ever seeing it.
+                  <span className="sp-info" title="Or Realm makes a new one for a sign-up. You approve each fill, and unlock it as set under Security."><Icon name="info" size={14} /></span></div>
               </div>
-            </li>
+            </div>
           ) : shown.length === 0 ? (
-            <li className="settings-row creds-empty"><span className="settings-row-name">Nothing saved matches “{search.trim()}”.</span></li>
+            <div className="sp-empty"><div className="t">Nothing saved matches “{search.trim()}”.</div></div>
           ) : shown.map((c) => (
-            <li key={c.id} className="settings-row" aria-label={`${c.origin}${c.username ? `: ${c.username}` : ""}`}>
-              <span className="creds-mark" aria-hidden="true"><Icon name="padlock" size={16} /></span>
-              <div className="settings-row-main">
-                <span className="settings-row-name">{c.origin}</span>
+            <div key={c.id} role="listitem" className="sp-row sp-set" aria-label={`${c.origin}${c.username ? `: ${c.username}` : ""}`}>
+              <span className="sp-tile32"><Icon name="padlock" size={16} /></span>
+              <div className="txt">
+                <div className="lbl">{c.origin}</div>
                 {/* "Generated by Realm" earns its place on the row rather than in the hint below: it is
                     the one fact that changes what this sign-in means to the person reading it. Text,
                     not a pill — the list is metadata and a pill would read as a control. */}
-                <span className="settings-row-desc">
+                <div className="cap">
                   {[c.username, c.label, c.generated ? "Generated by Realm" : "", c.source === "imported" ? "Imported" : ""].filter(Boolean).join(" · ") || "No username or label"}
-                </span>
+                </div>
               </div>
               {profileId && <PasswordRowActions profileId={profileId} credential={c} onEdit={() => setEditing(c)} />}
               {profileId && <ShareWith fromProfileId={profileId} what={`the sign-in for ${c.origin}`} share={(to) => shareCredential(profileId, c.id, to)} />}
-              <button type="button" className="btn-quiet" onClick={() => { if (profileId) run(() => removeCredential(profileId, c.id)); }}>Remove</button>
-            </li>
+              <button type="button" className="sp-btn ghost sm" onClick={() => { if (profileId) run(() => removeCredential(profileId, c.id)); }}>Remove</button>
+            </div>
           ))}
-        </ul>
+        </div>
       )}
       {/* Only when there is one to explain. A note that appears every session is a note nobody reads
           by the third, and the recovery story for a password the user chose themselves is not this. */}
-      {credentials?.some((c) => c.generated) && <p className="settings-hint">{GENERATED_CREDENTIAL_NOTE}</p>}
+      {credentials?.some((c) => c.generated) && <p className="sp-lede">{GENERATED_CREDENTIAL_NOTE}</p>}
 
       {/* Passkeys have no Add button, and the absence is the feature: one exists because a site asked
           for it in a pane and the user answered Touch ID. There is nothing to type and no IPC an
           agent could call to mint one. */}
-      <h3 className="settings-head" data-setting="passkeys">Passkeys</h3>
+      <div className="sp-sec" data-setting="passkeys"><span className="t">Passkeys</span></div>
       {passkeys === null ? <p className="env-empty">Loading…</p> : (
-        <ul className="settings-list creds-list">
+        <div className="sp-card group creds-list" role="list">
           {passkeys.length === 0 ? (
-            <li className="settings-row creds-empty">
-              <span className="creds-mark" aria-hidden="true"><Icon name="key" size={16} /></span>
-              <div className="settings-row-main">
-                <span className="settings-row-name">No passkeys yet.</span>
-                <span className="settings-row-desc">Set one up on a site in a browser pane and Realm keeps it here.</span>
+            <div className="sp-empty">
+              <span className="sp-tile32"><Icon name="fingerprint" size={16} /></span>
+              <div>
+                <div className="t">No passkeys yet</div>
+                <div className="c">Set one up on a site in a browser pane and Realm keeps it here.</div>
               </div>
-            </li>
+            </div>
           ) : passkeys.map((p) => (
-            <li key={p.id} className="settings-row" aria-label={`${p.rpId}${p.userName ? `: ${p.userName}` : ""}`}>
-              <span className="creds-mark" aria-hidden="true"><Icon name="key" size={16} /></span>
-              <div className="settings-row-main">
-                <span className="settings-row-name">{p.rpId}</span>
-                <span className="settings-row-desc">
+            <div key={p.id} role="listitem" className="sp-row sp-set" aria-label={`${p.rpId}${p.userName ? `: ${p.userName}` : ""}`}>
+              <span className="sp-tile32"><Icon name="fingerprint" size={16} /></span>
+              <div className="txt">
+                <div className="lbl">{p.rpId}</div>
+                <div className="cap">
                   {[p.userName || p.userDisplayName, p.lastUsedAt === null ? "Never used" : `Used ${relativeTime(p.lastUsedAt, Date.now())}`]
                     .filter(Boolean).join(" · ")}
-                </span>
+                </div>
               </div>
               {profileId && <ShareWith fromProfileId={profileId} what={`the passkey for ${p.rpId}`} share={(to) => sharePasskey(profileId, p.id, to)} />}
-              <button type="button" className="btn-quiet" onClick={() => { if (profileId) run(() => removePasskey(profileId, p.id)); }}>Remove</button>
-            </li>
+              <button type="button" className="sp-btn ghost sm" onClick={() => { if (profileId) run(() => removePasskey(profileId, p.id)); }}>Remove</button>
+            </div>
           ))}
-        </ul>
+        </div>
       )}
       {/* The half a Remove button cannot do, which is the half that locks someone out if they
           assume it did. Only where there is something to remove. */}
       {passkeys !== null && passkeys.length > 0 && (
-        <p className="settings-hint">
+        <p className="sp-lede">
           Removing one deletes Realm's copy of the key. The site still lists the passkey, so remove it there too.
         </p>
       )}
@@ -402,18 +408,17 @@ export function SignInsTab() {
       </Sheet>
       )}
 
-      <h3 className="settings-head">Security</h3>
-      <div className="settings-group">
+      <div className="sp-sec"><span className="t">Security</span></div>
+      <div className="sp-card group">
         {profileId && profile && <UnlockPolicyRows profileId={profileId} profileName={profile.name} />}
-        <div className="settings-row" data-setting="touch-id"
+        <div className="sp-row sp-set" data-setting="touch-id"
           title="A window only starts after a successful check, and never survives quitting Realm.">
-          <div className="settings-row-main">
-            <span className="settings-row-name">Ask for Touch ID</span>
-            <span className="settings-row-desc">Signing in is often two fills seconds apart, and a window covers both with one touch.</span>
+          <div className="txt">
+            <div className="lbl">Ask for Touch ID<span className="sp-info" title="Signing in is often two fills seconds apart. A window covers both with one touch."><Icon name="info" size={14} /></span></div>
           </div>
-          <fieldset className="settings-tabs" aria-label="Ask for Touch ID">
+          <fieldset className="sp-seg" aria-label="Ask for Touch ID">
             {CREDENTIAL_PRESENCE_TTLS.map((ms) => (
-              <label key={ms} className="settings-tab" data-selected={status?.presenceTtlMs === ms || undefined}>
+              <label key={ms} data-on={status?.presenceTtlMs === ms || undefined}>
                 <input type="radio" name="settings-credential-ttl" value={ms} checked={status?.presenceTtlMs === ms}
                   onChange={() => run(() => setCredentialPresenceTtl(ms))} />
                 {PRESENCE_TTL_LABELS[ms]}
@@ -423,19 +428,16 @@ export function SignInsTab() {
         </div>
         {/* The limits, folded to one row. They were three paragraphs at the foot of the page, read
             once; the row names all three, and the full sentences are one click under it. */}
-        <details className="settings-row settings-disclosure">
-          <summary>
-            <div className="settings-row-main">
-              <span className="settings-row-name">What Realm can't do</span>
-              <span className="settings-row-desc">Two-factor steps, the Passwords app, and iCloud Keychain passkeys.</span>
-            </div>
-            <Icon name="chevronRight" size={14} className="settings-disclosure-caret" />
+        <details className="sp-more sp-row">
+          <summary className="sp-set">
+            <div className="txt"><div className="lbl">What Realm can't do</div></div>
+            <Icon name="chevronRight" size={16} className="go sp-go" />
           </summary>
-          <div className="settings-disclosure-body">
-            <p>{CREDENTIAL_2FA_LIMITS_NOTE}</p>
-            <p>{CREDENTIAL_STORAGE_NOTE}</p>
-            <p>{PASSWORDS_IMPORT_NOTE}</p>
-            <p>{PASSKEY_STORAGE_NOTE}</p>
+          <div className="sp-more-body">
+            <p className="sp-lede">{CREDENTIAL_2FA_LIMITS_NOTE}</p>
+            <p className="sp-lede">{CREDENTIAL_STORAGE_NOTE}</p>
+            <p className="sp-lede">{PASSWORDS_IMPORT_NOTE}</p>
+            <p className="sp-lede">{PASSKEY_STORAGE_NOTE}</p>
           </div>
         </details>
       </div>

@@ -258,3 +258,22 @@ describe("a model its agent names by provider and id (Hermes)", () => {
     expect(haiku[0]!.routes).toEqual([{ kind: "claude", id: "claude-haiku-5-5", ready: true }, { kind: "acp:hermes", id: "anthropic:claude-haiku-5-5", ready: true }]);
   });
 });
+
+describe("Antigravity", () => {
+  const rows: ProbedAgent[] = [
+    ...probes(),
+    { kind: "acp:antigravity", available: true, loggedIn: null, reason: null, models: [{ id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen", isDefault: true }] },
+  ];
+  const kinds: AgentKind[] = [...KINDS, "acp:antigravity"];
+  const pick = (name: string) => resolveModelName(name, delegableModels(rows, kinds), { kinds, probes: rows });
+
+  it("is named by its own name or its binary's, on its default model", () => {
+    for (const name of ["Antigravity", "agy"]) {
+      expect(pick(name)).toEqual({ ok: true, choice: { kind: "acp:antigravity", model: null, label: "Gemini 4 Hydrogen" } });
+    }
+  });
+
+  it("runs Gemini 4 Hydrogen when the model is named", () => {
+    expect(pick("Gemini 4 Hydrogen")).toEqual({ ok: true, choice: { kind: "acp:antigravity", model: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" } });
+  });
+});

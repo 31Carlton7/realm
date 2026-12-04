@@ -2,6 +2,7 @@ import Link from "next/link"
 
 import backdrops from "@/content/backdrops.json"
 import worlds from "@/content/worlds.json"
+import { articles } from "@/lib/blog"
 import { site } from "@/lib/site"
 
 import s from "./landing.module.css"
@@ -28,6 +29,7 @@ export function Footer({ credits = false }: { credits?: boolean }) {
           <nav className={s.footLinks} aria-label="More">
             <Link href="/docs">Docs</Link>
             <Link href="/changelog">Changelog</Link>
+            {articles.length > 0 ? <Link href="/blog">Blog</Link> : null}
             <a href={site.repo}>Source</a>
           </nav>
           <p className={s.madeBy}>

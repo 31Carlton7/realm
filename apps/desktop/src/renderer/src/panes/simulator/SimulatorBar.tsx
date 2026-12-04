@@ -170,6 +170,9 @@ function MoreMenu({ simulatorId, state, overflow, frame, shownAs }: {
       { label: "Show device frame", checked: frame.kind === "framed",
         title: shownAs ? `Shown in an ${shownAs}` : "Shown in a frame Realm draws",
         onSelect: () => frame.set(frame.kind === "framed" ? "none" : "framed") },
+      ...(frame.kind === "framed" ? [{ label: "Turn toward the pointer", checked: frame.tilt,
+        title: "The device turns a little to face the pointer beside it, and lies flat under every touch",
+        onSelect: () => frame.setTilt(!frame.tilt) }] : []),
       { kind: "separator" },
       /* Stops the STREAM, not the device — the simulator stays booted, because it is usually somebody's
          Xcode session and a pane is not a reason to take it away. */

@@ -352,6 +352,9 @@ export const AgentKindSchema = z.enum([
   // unverified — so if a table here is wrong, it is wrong in the direction of a capability Realm
   // offers and the agent refuses, which is why `AGENT_NOTES` says the ACP extra out loud.
   "acp:hermes",
+  // Antigravity (`agy`), added 2026-12-03: Google's successor to the Gemini CLI for personal Google
+  // AI plans. `agy acp` (1.5.23) answered `initialize`, `session/new` and a full prompt turn live.
+  "acp:antigravity",
   "fake",
 ]);
 export type AgentKind = z.infer<typeof AgentKindSchema>;

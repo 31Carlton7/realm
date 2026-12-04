@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Icon } from "@realm/ui";
@@ -6,6 +6,8 @@ import { documentImageSrc } from "@realm/contracts";
 import { DocumentImage, RawBlock, TABLE_EXTENSIONS, parseMarkdown, serializeMarkdown } from "./markdown-model";
 import { BareUrls } from "./bare-urls";
 import { UiCodeBlock } from "./UiBlockNode";
+import { LinkPopover } from "./LinkPopover";
+import { altFromFileName, relativePicturePath } from "./insert-markdown";
 import { recallCaret, rememberCaret, useScrollMemory } from "../scroll-memory";
 
 /**
@@ -102,7 +104,7 @@ export function RichTextEditor({ text, onChange, scrollKey = null, readOnly = fa
   if (!editor) return <div className="documents-rich" />;
   return (
     <div className="documents-rich">
-      {!readOnly && <RichToolbar editor={editor} />}
+      {!readOnly && <RichToolbar editor={editor} root={root} path={path} />}
       {/* The class is load-bearing, not decorative. `EditorContent` renders a plain wrapper div
           between this flex column and the ProseMirror element that actually scrolls, and a wrapper
           with no `flex`/`min-height` sizes to its CONTENT — so the scroller inside it was never
@@ -120,13 +122,30 @@ export function RichTextEditor({ text, onChange, scrollKey = null, readOnly = fa
 
 type Ed = NonNullable<ReturnType<typeof useEditor>>;
 
-function RichToolbar({ editor }: { editor: Ed }) {
+function RichToolbar({ editor, root, path }: { editor: Ed; root: string | null; path: string }) {
+  const linkButton = useRef<HTMLButtonElement>(null);
+  /** The address the link field opens on: the link under the caret, or empty. Null while it is closed. */
+  const [linking, setLinking] = useState<string | null>(null);
   const btn = (label: string, icon: Parameters<typeof Icon>[0]["name"], active: boolean, run: () => void) => (
     <button className="icon-btn" aria-label={label} aria-pressed={active} title={label}
       onClick={() => { run(); editor.commands.focus(); }}>
       <Icon name={icon} size={16} />
     </button>
   );
+  /** Wraps the selection in the link, edits the one under the caret, or writes the address as its own link. An empty address removes a link. */
+  const applyLink = (href: string): boolean => {
+    const chain = editor.chain().focus();
+    if (href === "") return chain.extendMarkRange("link").unsetLink().run();
+    if (editor.isActive("link")) return chain.extendMarkRange("link").setLink({ href }).run();
+    if (!editor.state.selection.empty) return chain.setLink({ href }).run();
+    return chain.insertContent({ type: "text", text: href, marks: [{ type: "link", attrs: { href } }] }).run();
+  };
+  /** The picture is linked where it is, relative to this document; nothing is copied into the space. */
+  const insertPicture = async () => {
+    const picked = (await window.realm.pickFiles()).find((f) => f.mime.startsWith("image/"));
+    if (!picked || !root) return;
+    editor.chain().focus().setImage({ src: relativePicturePath(`${root}/${path}`, picked.path), alt: altFromFileName(picked.name) }).run();
+  };
   return (
     <div className="documents-rich-toolbar">
       {btn("Bold", "bold", editor.isActive("bold"), () => editor.chain().toggleBold().run())}
@@ -143,7 +162,15 @@ function RichToolbar({ editor }: { editor: Ed }) {
       <span className="documents-rich-sep" />
       {btn("Bulleted list", "list", editor.isActive("bulletList"), () => editor.chain().toggleBulletList().run())}
       {btn("Quote", "quoteDown", editor.isActive("blockquote"), () => editor.chain().toggleBlockquote().run())}
+      <button ref={linkButton} className="icon-btn" aria-label="Link" aria-pressed={editor.isActive("link")} title="Link"
+        onClick={() => setLinking((editor.getAttributes("link").href as string | undefined) ?? "")}>
+        <Icon name="link" size={16} />
+      </button>
+      <button className="icon-btn" aria-label="Image" title="Image" onClick={() => { void insertPicture(); }}>
+        <Icon name="image" size={16} />
+      </button>
       {btn("Code block", "terminal", editor.isActive("codeBlock"), () => editor.chain().toggleCodeBlock().run())}
+      {linking !== null && <LinkPopover anchorRef={linkButton} initial={linking} onApply={applyLink} onClose={() => setLinking(null)} />}
     </div>
   );
 }

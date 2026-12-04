@@ -5,9 +5,11 @@ import { notFound } from "next/navigation"
 import { Onward } from "@/components/changelog/Onward"
 import { inline, Prose } from "@/components/changelog/Prose"
 import { Rail } from "@/components/changelog/Rail"
+import { CoverBand } from "@/components/CoverBand"
 import { ArrowIcon } from "@/components/icons"
 import { Subpage } from "@/components/landing/Subpage"
 import { changelog, entryBySlug, formatDate, isWithdrawn, outline, releaseOf } from "@/lib/changelog"
+import { coverOfEntry } from "@/lib/covers"
 import { plainText } from "@/lib/docs"
 
 type Params = { params: Promise<{ slug: string }> }
@@ -37,9 +39,9 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 const MAP_FROM = 3
 
 /**
- * One entry: its date, title and summary on the band of space under the header, then the notes in a
- * reading column, with a map of their sections beside a long one, and the way on: the releases either
- * side, or the release a change shipped in.
+ * One entry: its date, title and summary on the band of space under the header, its release's cover,
+ * then the notes in a reading column, with a map of their sections beside a long one, and the way on:
+ * the releases either side, or the release a change shipped in.
  */
 export default async function ChangelogEntryPage({ params }: Params) {
   const { slug } = await params
@@ -49,6 +51,7 @@ export default async function ChangelogEntryPage({ params }: Params) {
   const release = releaseOf(slug)
   const sections = outline(entry.body)
   const withdrawn = isWithdrawn(entry)
+  const cover = coverOfEntry(entry)
 
   return (
     <Subpage
@@ -86,6 +89,7 @@ export default async function ChangelogEntryPage({ params }: Params) {
       }
     >
       <main>
+        {cover ? <CoverBand name={cover} size="entry" /> : null}
         <article aria-labelledby="entry-title">
           <div className="mx-auto grid w-full max-w-[1240px] grid-cols-1 px-5 sm:px-7 xl:grid-cols-[10rem_minmax(0,44rem)] xl:gap-x-20 [--figure-room:100%] lg:[--figure-room:min(58rem,calc(100vw-3.5rem))] xl:[--figure-room:min(58rem,calc(100vw-21rem))]">
             <div className="hidden xl:block">

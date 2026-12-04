@@ -18,7 +18,7 @@ import { MAX_CLEAR } from "../components/landing/star-mask.ts"
 const site = fileURLToPath(new URL("..", import.meta.url))
 
 /** Components that draw no words of their own. */
-const WORDLESS = new Set(["Sky", "World", "Crop", "Mark"])
+const WORDLESS = new Set(["Sky", "World", "Crop", "Mark", "Cover", "CoverBand"])
 
 function sources(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
