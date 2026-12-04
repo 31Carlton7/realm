@@ -6,8 +6,7 @@
  * half, and it eases the hinge itself when a pose is asked for. What the pane needs from it is three
  * messages on the input socket, an opcode byte and JSON each:
  *
- *   - 0x82, the screen's config. A foldable's carries `hingeDegrees`, which is how the pane knows the
- *     device is a Duo at all: no device type or name is read, so a renamed simulator is still a Duo.
+ *   - 0x82, the screen's config: the live panel's size, and `hingeDegrees` once serve-sim knows it.
  *   - 0x83, the projection: where each half of the screen landed in the rendered picture, so a press
  *     on a bent half can be turned back into a point on the framebuffer.
  *   - 0x0e, the answer to a pose: `{ ok }` once the guest has taken it.
@@ -21,6 +20,22 @@ export const DUO_POSES = [
 ] as const;
 export type DuoPose = (typeof DUO_POSES)[number]["id"];
 
+/**
+ * Which of the Duo's two screens a framebuffer is, by its size, or null for any other device.
+ *
+ * The size is how the pane knows a Duo at all, and it is serve-sim's own test (`device-pose.ts`): no
+ * device type or name is read, so a renamed simulator is still a Duo. The hinge cannot be the test.
+ * serve-sim reads it back through `devicectl device motion`, which Xcode 27.1 (27A9275) does not have,
+ * so it knows the angle only once a pose has been set from here.
+ */
+export function duoPanelOf(screen: { width: number; height: number } | null): "cover" | "inner" | null {
+  if (!screen) return null;
+  const [short, long] = [Math.min(screen.width, screen.height), Math.max(screen.width, screen.height)];
+  if (short === 1398 && long === 2034) return "cover";
+  if (short === 2007 && long === 2853) return "inner";
+  return null;
+}
+
 /** The size serve-sim renders the Duo at once it settles. The picture keeps this shape before the
  *  first projection says otherwise; the faster 1000×900 it draws while moving is the same shape. */
 export const DUO_RENDER = { width: 1500, height: 1350 } as const;
@@ -31,7 +46,7 @@ export type DuoPiece = { corners: [number, number][]; region: [number, number, n
 export type DuoProjection = { width: number; height: number; panel: "cover" | "inner"; hinge: number; pieces: DuoPiece[] };
 
 export type DuoMessage =
-  | { kind: "config"; hinge: number | null }
+  | { kind: "config"; hinge: number | null; screen: { width: number; height: number } | null }
   | { kind: "projection"; projection: DuoProjection }
   | { kind: "pose"; ok: boolean };
 
@@ -50,7 +65,10 @@ export function parseDuoMessage(data: ArrayBuffer | Uint8Array): DuoMessage | nu
     return null;
   }
   if (!body || typeof body !== "object") return null;
-  if (bytes[0] === OP_CONFIG) return { kind: "config", hinge: finite(body.hingeDegrees) };
+  if (bytes[0] === OP_CONFIG) {
+    const width = finite(body.width), height = finite(body.height);
+    return { kind: "config", hinge: finite(body.hingeDegrees), screen: width && height ? { width, height } : null };
+  }
   if (bytes[0] === OP_POSE) return { kind: "pose", ok: body.ok === true };
   const projection = projectionOf(body);
   return projection ? { kind: "projection", projection } : null;

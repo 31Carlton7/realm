@@ -2,11 +2,13 @@ import { hingeFrame, poseFrame } from "@realm/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../../state/store";
 import { Slider } from "../settings/SettingsShared";
-import { DUO_POSES, parseDuoMessage, poseAt, type DuoPose, type DuoProjection } from "./sim-duo";
+import { DUO_POSES, duoPanelOf, parseDuoMessage, poseAt, type DuoPose, type DuoProjection } from "./sim-duo";
 
-/** What the pane knows about an iPhone Duo, from serve-sim's socket. `hinge` is null on every other
- *  device, which is how the pane tells a Duo from a phone. */
+/** What the pane knows about an iPhone Duo, from serve-sim's socket. */
 export type Duo = {
+  /** Which of its screens is live, or null on every other device. */
+  panel: "cover" | "inner" | null;
+  /** The hinge serve-sim reports, or null until it knows one. Its 3D render waits for it. */
   hinge: number | null;
   projection: DuoProjection | null;
   /** The pose a click asked for, until serve-sim answers: the choice shows at once, as a segment's does. */
@@ -19,13 +21,19 @@ export type Duo = {
 /**
  * The Duo's state, and the two ways the pane moves its hinge.
  *
+ * serve-sim renders nothing until it knows the hinge, and on this Xcode it learns it only from a pose
+ * set through it. So once the socket is up, a Duo whose hinge is unknown is set to the pose its live
+ * screen already says it is in — Closed on the cover, Open on the inner screen — which moves nothing
+ * that was not already there in the common case, and starts the render.
+ *
  * serve-sim takes one pose at a time and answers each when the guest has it, so the slider never queues
  * a request per pixel of a drag: while one angle is on its way, the newest one waits, and goes when the
  * answer comes. The fold itself is serve-sim's — it eases the hinge and renders every frame of it — so
  * nothing here animates.
  */
-export function useDuo(send: (frame: Uint8Array) => boolean): Duo {
+export function useDuo(send: (frame: Uint8Array) => boolean, screen: { width: number; height: number } | null, connected: boolean): Duo {
   const toast = useApp((s) => s.toast);
+  const [panel, setPanel] = useState(() => duoPanelOf(screen));
   const [hinge, setHingeState] = useState<number | null>(null);
   const [projection, setProjection] = useState<DuoProjection | null>(null);
   const [asked, setAsked] = useState<DuoPose | null>(null);
@@ -40,7 +48,11 @@ export function useDuo(send: (frame: Uint8Array) => boolean): Duo {
   const onMessage = useCallback((data: ArrayBuffer) => {
     const m = parseDuoMessage(data);
     if (!m) return;
-    if (m.kind === "config") { if (m.hinge !== null) setHingeState(m.hinge); return; }
+    if (m.kind === "config") {
+      if (m.screen) setPanel(duoPanelOf(m.screen));
+      if (m.hinge !== null) setHingeState(m.hinge);
+      return;
+    }
     if (m.kind === "projection") { setProjection(m.projection); return; }
     waiting.current = false;
     setAsked(null);
@@ -57,7 +69,14 @@ export function useDuo(send: (frame: Uint8Array) => boolean): Duo {
     setAsked(pose);
   }, [send]);
 
-  return { hinge, projection, asked, onMessage, ask, setHinge: sendHinge };
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (!connected || panel === null || hinge !== null || seeded.current) return;
+    seeded.current = true;
+    ask(panel === "inner" ? "open" : "closed");
+  }, [connected, panel, hinge, ask]);
+
+  return { panel, hinge, projection, asked, onMessage, ask, setHinge: sendHinge };
 }
 
 /** Whether Option is held, which shows the hinge slider. Let go of with the window, too: a key released

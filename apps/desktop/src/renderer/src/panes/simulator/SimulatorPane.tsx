@@ -325,9 +325,10 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
   }));
 
   const send = useCallback((f: Uint8Array) => input.current?.send(f) ?? false, []);
-  const duo = useDuo(send);
-  /* An iPhone Duo is shown as serve-sim renders it, in 3D, on its own route. A 3D stream that will not
-     start (no Xcode model, a renderer that failed) falls back to the flat one rather than to nothing. */
+  const duo = useDuo(send, screen, live);
+  /* An iPhone Duo is shown as serve-sim renders it, in 3D, on its own route, once serve-sim knows its
+     hinge. A 3D stream that will not start (no Xcode model, a renderer that failed) falls back to the
+     flat one rather than to nothing; the poses work on either. */
   const [flatDuo, setFlatDuo] = useState(false);
   const isDuo = duo.hinge !== null && !flatDuo;
   const onDuoMessage = useRef(duo.onMessage);
@@ -529,7 +530,7 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
             the pane's — in a side pane it is the tab strip, which keeps the width. */}
         <div className="sim-above" ref={above}>
           <SimulatorToolbar simulatorId={simulatorId} connected={live} width={box.width} frame={frame} shownAs={art?.name ?? null} duo={isDuo} />
-          {isDuo && <DuoPoses duo={duo} connected={live} />}
+          {(duo.panel !== null || duo.hinge !== null) && <DuoPoses duo={duo} connected={live} />}
         </div>
         <div className="sim-screen"
           tabIndex={0} role="application" aria-label="Simulator screen"

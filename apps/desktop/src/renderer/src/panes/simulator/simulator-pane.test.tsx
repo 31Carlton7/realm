@@ -426,11 +426,35 @@ describe("an iPhone Duo", () => {
     expect(container.querySelector(".sim-chassis")!.getAttribute("data-frame")).toBe("duo");
   });
 
-  it("falls back to the flat stream when the 3D one will not start", async () => {
+  it("falls back to the flat stream when the 3D one will not start, and keeps the poses", async () => {
     const { container } = await mountDuo();
     const img = container.querySelector("img.sim-picture") as HTMLImageElement;
     fireEvent.error(img);
     expect((container.querySelector("img.sim-picture") as HTMLImageElement).src).toBe(RUNNING.streamUrl);
+    expect(fold().getByRole("button", { name: "Closed" })).toBeTruthy();
+  });
+
+  it("knows a Duo by its screen before any hinge, and sets the pose that screen is in so serve-sim renders it", async () => {
+    // serve-sim on Xcode 27.1 cannot read the hinge back, and renders nothing until a pose sets it.
+    const DUO = { ...RUNNING, screen: { width: 2007, height: 2853, orientation: "portrait" } };
+    const { container } = await mount(DUO);
+    await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
+    const ws = sockets[0]!;
+    await waitFor(() => expect(ws.sent.length).toBe(1));
+    expect(decoded(ws.sent[0]!)).toEqual({ op: 0x0e, body: { pose: "open" } });
+    expect((container.querySelector("img.sim-picture") as HTMLImageElement).src).toBe(RUNNING.streamUrl);
+    expect(fold().getByRole("button", { name: "Open" }).getAttribute("aria-pressed")).toBe("true");
+    ws.receive(0x82, { width: 2007, height: 2853, orientation: "portrait", hingeDegrees: 180 });
+    ws.receive(0x0e, { ok: true });
+    expect((container.querySelector("img.sim-picture") as HTMLImageElement).src).toBe("http://127.0.0.1:3100/helper/UDID-1/stream.3d.mjpeg");
+    expect(ws.sent).toHaveLength(1); // set once, not again on every message
+  });
+
+  it("sets no pose on a phone", async () => {
+    await mount(RUNNING);
+    await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(sockets[0]!.sent).toHaveLength(0);
     expect(screen.queryByRole("group", { name: "Fold" })).toBeNull();
   });
 

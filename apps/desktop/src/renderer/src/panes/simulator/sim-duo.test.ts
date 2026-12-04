@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { duoStreamUrl, duoTouchPoint, parseDuoMessage, poseAt, unproject, type DuoProjection } from "./sim-duo";
+import { duoPanelOf, duoStreamUrl, duoTouchPoint, parseDuoMessage, poseAt, unproject, type DuoProjection } from "./sim-duo";
 
 const message = (op: number, body: unknown) => {
   const json = new TextEncoder().encode(JSON.stringify(body));
@@ -31,8 +31,12 @@ const OPEN: DuoProjection = {
 
 describe("the Duo's socket messages", () => {
   it("reads the hinge off a foldable's config, and none off a phone's", () => {
-    expect(parseDuoMessage(message(0x82, { width: 1398, height: 2034, orientation: "portrait", hingeDegrees: 130 }))).toEqual({ kind: "config", hinge: 130 });
-    expect(parseDuoMessage(message(0x82, { width: 1206, height: 2622, orientation: "portrait" }))).toEqual({ kind: "config", hinge: null });
+    expect(parseDuoMessage(message(0x82, { width: 1398, height: 2034, orientation: "portrait", hingeDegrees: 130 })))
+      .toEqual({ kind: "config", hinge: 130, screen: { width: 1398, height: 2034 } });
+    expect(parseDuoMessage(message(0x82, { width: 1206, height: 2622, orientation: "portrait" })))
+      .toEqual({ kind: "config", hinge: null, screen: { width: 1206, height: 2622 } });
+    // serve-sim's size before its first frame is no size.
+    expect(parseDuoMessage(message(0x82, { width: 0, height: 0, orientation: "portrait" }))).toEqual({ kind: "config", hinge: null, screen: null });
   });
 
   it("reads a projection in serve-sim's shape, corners then region", () => {
@@ -94,6 +98,13 @@ describe("a press on the rendered Duo", () => {
 });
 
 describe("poses and the stream", () => {
+  it("knows a Duo by its two screens' sizes, either way up, and nothing else", () => {
+    expect(duoPanelOf({ width: 1398, height: 2034 })).toBe("cover");
+    expect(duoPanelOf({ width: 2853, height: 2007 })).toBe("inner");
+    expect(duoPanelOf({ width: 1206, height: 2622 })).toBeNull();
+    expect(duoPanelOf(null)).toBeNull();
+  });
+
   it("names the pose a hinge is at, and none between them", () => {
     expect(poseAt(0)).toBe("closed");
     expect(poseAt(130.4)).toBe("book");
