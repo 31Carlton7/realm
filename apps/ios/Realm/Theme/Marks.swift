@@ -49,6 +49,11 @@ enum Marks {
         "gemini": "#4796E3",
     ]
 
+    /// Agent marks drawn in more than one colour: where colour is the point, drawn as they are, untinted.
+    static let agentArt: Set<String> = [
+        "antigravity",
+    ]
+
     /// Every glyph a space's icon picker offers (SPACE_ICONS), drawn from `Spaces/<name>`.
     static let spaces: Set<String> = [
         "briefcase",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brandMarks, isBrandName } from "./brand-icons";
+import { brandMarks, hasBrandArt, isBrandName } from "./brand-icons";
 
 describe("brand marks", () => {
   it("covers every provider the prompter can name, and every machine vendor the connect form can", () => {
@@ -12,6 +12,15 @@ describe("brand marks", () => {
     expect(Object.keys(brandMarks).sort()).toEqual([
       "alpine", "android", "antigravity", "apple", "atlassian", "claude", "cursor", "debian", "deepseek", "e2b", "figma", "fx", "gemini", "github", "githubCopilot", "gmail", "googleCalendar", "googleDrive", "goose", "grok", "jira", "kimi", "linear", "meta", "modal", "namespace", "notion", "openai", "opencode", "openhands", "posthog", "qwen", "sentry", "slack", "stripe", "supabase", "ubuntu", "vercel", "x", "zai",
     ]);
+  });
+
+  it("carries Antigravity's full-colour art from its favicon, and only Antigravity's", () => {
+    expect(Object.entries(brandMarks).filter(([, mark]) => "art" in mark).map(([name]) => name)).toEqual(["antigravity"]);
+    expect(hasBrandArt("antigravity")).toBe(true);
+    expect(hasBrandArt("gemini")).toBe(false);
+    const fills = new Set(brandMarks.antigravity.art.map((layer) => layer.fill));
+    expect(fills).toEqual(new Set(["#FFE432", "#FFEE48", "#FBBC04", "#FC413D", "#00B95C", "#3186FF", "#749BFF"]));
+    expect(brandMarks.antigravity.art.every((layer) => layer.blur > 0)).toBe(true);
   });
 
   it("every mark carries valid path data from its source asset", () => {
