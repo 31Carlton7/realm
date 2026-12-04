@@ -1,6 +1,7 @@
 import { Icon } from "@realm/ui";
 import { MCP_SECRET_STORAGE_NOTE, SYSTEM_BROWSER_FRAME, connectorServerName, type Connector, type McpServer } from "@realm/contracts";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { EmptyState } from "../../components/EmptyState";
 import { PageRail } from "../../components/page-nav";
 import { PageScroll } from "../../components/ScrollFades";
 import { Sheet } from "../../components/Sheet";
@@ -173,7 +174,9 @@ export function ConnectionsPage({ item }: PaneProps) {
             </header>
             <div className="cx-lede">Apps your agents can use. Each one asks before it changes anything.<span className="why" title="Change what a connection may do without asking in its own page."><Icon name="info" size={14} /></span></div>
             <div className="cx-tools">{search}</div>
-            {shown.length === 0 && <div className="cx-empty">{entries.length === 0 ? "No connections yet. Add one to give this space's agents more to work with." : "Nothing matches."}</div>}
+            {shown.length === 0 && (entries.length === 0
+              ? <EmptyState icon="plug-01" title="No connections yet">Add one to give this space's agents more to work with.</EmptyState>
+              : <EmptyState icon="search" title="Nothing matches" />)}
             {group("Needs you", needsShown, false)}
             {group("Connected", okShown, false)}
             <BuiltInTools spaceId={spaceId} />

@@ -453,7 +453,14 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .scope .space-tile { width: 14px; height: 14px; border-radius: var(--cx-scope-radius); display: grid; place-items: center; }
 .cx-note { margin: 12px 4px 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .cx-note.err { color: var(--red); }
-.cx-empty { padding: 28px 12px; text-align: center; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3); }
+.cx-root .empty-state { padding-block: 48px; }
+/* Realm's own toolsets, folded under their heading. */
+.cx-builtin > summary { list-style: none; align-items: center; width: fit-content; height: 32px; padding-bottom: 0; }
+.cx-builtin > summary::-webkit-details-marker { display: none; }
+.cx-builtin > summary:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
+.cx-builtin > summary .cnt { font-weight: var(--t-weight-regular); font-variant-numeric: tabular-nums; }
+.cx-builtin:not([open]) { margin-bottom: 16px; }
+.cx-builtin > .cx-card { margin-top: 4px; }
 
 /* The filter sidebar. */
 .cx-side { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 4px; padding: 12px; }
