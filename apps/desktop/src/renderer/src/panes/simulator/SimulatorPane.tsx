@@ -330,7 +330,7 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
      hinge. A 3D stream that will not start (no Xcode model, a renderer that failed) falls back to the
      flat one rather than to nothing; the poses work on either. */
   const [flatDuo, setFlatDuo] = useState(false);
-  const isDuo = duo.hinge !== null && !flatDuo;
+  const shows3d = duo.hinge !== null && !flatDuo;
   const onDuoMessage = useRef(duo.onMessage);
   onDuoMessage.current = duo.onMessage;
 
@@ -387,10 +387,10 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
   const renderWidth = duo.projection?.width ?? DUO_RENDER.width;
   const renderHeight = duo.projection?.height ?? DUO_RENDER.height;
   const shape = useMemo(
-    () => (isDuo ? { width: renderWidth, height: renderHeight, orientation: "portrait" } : screen),
-    [isDuo, renderWidth, renderHeight, screen],
+    () => (shows3d ? { width: renderWidth, height: renderHeight, orientation: "portrait" } : screen),
+    [shows3d, renderWidth, renderHeight, screen],
   );
-  const framed = frame.kind === "framed" && !isDuo;
+  const framed = frame.kind === "framed" && !shows3d;
   const art = framed ? artFor(screen, platform) : null;
   const onArt = useMemo(() => (art ? fitDeviceArt(screen, art, room) : null), [art, screen, room]);
   const drawn = framed && !onArt;
@@ -402,7 +402,7 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
   const width = onArt ? onArt.pictureWidth : fit.cssWidth;
   const height = onArt ? onArt.pictureHeight : fit.cssHeight;
   const radius = onArt ? onArt.radius : drawn ? laid.frame.screenRadius : PICTURE_RADIUS;
-  const clip = useMemo(() => (isDuo ? null : squirclePath(width, height, radius)), [isDuo, width, height, radius]);
+  const clip = useMemo(() => (shows3d ? null : squirclePath(width, height, radius)), [shows3d, width, height, radius]);
   // Off while the elements are up: their boxes are positioned against a flat picture.
   useTilt(holder, chassis, frame.tilt && framed && !elements);
 
@@ -411,7 +411,7 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
   const pointOf = (e: { clientX: number; clientY: number }, clamped: boolean): { x: number; y: number } | null => {
     const el = picture.current;
     const p = el ? normalizedPoint(el.getBoundingClientRect(), e, clamped) : null;
-    if (!p || !isDuo) return p;
+    if (!p || !shows3d) return p;
     return duo.projection ? duoTouchPoint(duo.projection, p, clamped) : null;
   };
 
@@ -460,8 +460,8 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
      unused while someone has a window over it. */
   const unseen = useWindowUnseen(visible && !!state.streamUrl);
   const pictureEl = visible && !unseen && state.streamUrl
-    ? <img ref={picture} className="sim-picture" src={isDuo ? duoStreamUrl(state.streamUrl) : state.streamUrl} alt="" draggable={false}
-        onError={isDuo ? () => setFlatDuo(true) : undefined} />
+    ? <img ref={picture} className="sim-picture" src={shows3d ? duoStreamUrl(state.streamUrl) : state.streamUrl} alt="" draggable={false}
+        onError={shows3d ? () => setFlatDuo(true) : undefined} />
     : <div className="sim-picture" aria-hidden />;
   /* Elements off again. A pick is one pick, as the web picker's is — the button goes out with it — and
      Escape is the way out without one. */
@@ -529,7 +529,7 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
         {/* What the device does and what its stream is doing, over the device. The pane bar above is
             the pane's — in a side pane it is the tab strip, which keeps the width. */}
         <div className="sim-above" ref={above}>
-          <SimulatorToolbar simulatorId={simulatorId} connected={live} width={box.width} frame={frame} shownAs={art?.name ?? null} duo={isDuo}
+          <SimulatorToolbar simulatorId={simulatorId} connected={live} width={box.width} frame={frame} shownAs={art?.name ?? null} duo={shows3d}
             liveSize={duo.panel !== null ? duo.screen : null} />
           {(duo.panel !== null || duo.hinge !== null) && <DuoPoses duo={duo} connected={live} />}
         </div>
@@ -552,7 +552,7 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
               brings it back black. Swapping the frame used to swap the element around it, so changing
               your mind about the frame cost you the screen for a second. The frame is now a data
               attribute on a node that never moves. */}
-          <div className="sim-chassis" ref={chassis} data-frame={isDuo ? "duo" : onArt ? "art" : drawn ? "drawn" : "none"}
+          <div className="sim-chassis" ref={chassis} data-frame={shows3d ? "duo" : onArt ? "art" : drawn ? "drawn" : "none"}
             style={onArt
               ? { width: `${onArt.frameWidth}px`, height: `${onArt.frameHeight}px`, ["--sim-lift-r" as string]: `${onArt.radius + onArt.pictureLeft}px` }
               : drawn

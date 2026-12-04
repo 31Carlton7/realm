@@ -35,8 +35,8 @@ export type Duo = {
  */
 export function useDuo(send: (frame: Uint8Array) => boolean, screen: { width: number; height: number } | null, connected: boolean): Duo {
   const toast = useApp((s) => s.toast);
-  const [panel, setPanel] = useState(() => duoPanelOf(screen));
   const [liveScreen, setLiveScreen] = useState<{ width: number; height: number } | null>(null);
+  const panel = duoPanelOf(liveScreen ?? screen);
   const [hinge, setHingeState] = useState<number | null>(null);
   const [projection, setProjection] = useState<DuoProjection | null>(null);
   const [asked, setAsked] = useState<DuoPose | null>(null);
@@ -52,7 +52,7 @@ export function useDuo(send: (frame: Uint8Array) => boolean, screen: { width: nu
     const m = parseDuoMessage(data);
     if (!m) return;
     if (m.kind === "config") {
-      if (m.screen) { setPanel(duoPanelOf(m.screen)); setLiveScreen(m.screen); }
+      if (m.screen) setLiveScreen(m.screen);
       if (m.hinge !== null) setHingeState(m.hinge);
       return;
     }

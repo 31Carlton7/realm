@@ -11,7 +11,6 @@ const message = (op: number, body: unknown) => {
 
 /** The projective map `unproject` inverts, written forwards so a test can place a point exactly. */
 function project(corners: [number, number][], u: number, v: number): { x: number; y: number } {
-  // Bilinear is NOT projective; build the real map from the corners by solving it the slow way.
   const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = corners as [[number, number], [number, number], [number, number], [number, number]];
   const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
   const det = dx1 * dy2 - dx2 * dy1;
