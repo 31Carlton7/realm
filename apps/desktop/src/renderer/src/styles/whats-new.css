@@ -147,7 +147,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  z-index: var(--z-local-background);
+  z-index: var(--z-effect);
   pointer-events: none;
   background: radial-gradient(circle, var(--line-strong) .65px, transparent 1px) center / 8px 8px;
   mask-image: radial-gradient(ellipse at 48% 50%, transparent 24%, black 100%);

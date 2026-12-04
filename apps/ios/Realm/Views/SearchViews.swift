@@ -40,7 +40,7 @@ struct SearchHitsSection: View {
                 }
             } header: {
                 SectionHead(title: found.hits.count == 1 ? "1 session" : "\(found.hits.count) sessions") {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Palette.ink2)
+                    Hugeicon("search").foregroundStyle(Palette.ink2)
                 }
             }
         }
@@ -221,7 +221,7 @@ struct FindBar: View {
         let typed = !query.trimmingCharacters(in: .whitespaces).isEmpty
         HStack(spacing: 8) {
             HStack(spacing: 0) {
-                Image(systemName: "magnifyingglass")
+                Hugeicon("search")
                     .foregroundStyle(Palette.ink2)
                     .padding(.trailing, 6)
                     .accessibilityHidden(true)
@@ -248,14 +248,14 @@ struct FindBar: View {
                         .padding(.leading, 6)
                         .accessibilityIdentifier("find-place")
                     Button(action: older) {
-                        Image(systemName: "chevron.up")
+                        Hugeicon("chevronUp")
                             .frame(width: 44, height: 44)
                     }
                     .disabled(!place.hasOlder)
                     .accessibilityLabel(place.olderIsOnMac ? "Search earlier messages" : "Previous match")
                     .accessibilityIdentifier("find-older")
                     Button(action: newer) {
-                        Image(systemName: "chevron.down")
+                        Hugeicon("chevronDown")
                             .frame(width: 44, height: 44)
                     }
                     .disabled(!place.hasNewer)

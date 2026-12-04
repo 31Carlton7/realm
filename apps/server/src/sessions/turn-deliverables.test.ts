@@ -3,10 +3,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { sessionEvent, type TurnDeliverable } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
-import { rankDeliverables, skipDeliverable, turnDeliverables } from "./turn-deliverables";
+import { namedPath, rankDeliverables, skipDeliverable, turnDeliverables } from "./turn-deliverables";
 
 describe("turn deliverables", () => {
-  it("ranks by kind before size, then by path for equal sizes", () => {
+  it("ranks the files the reply names first, then by kind before size, then by path for equal sizes", () => {
     const files: TurnDeliverable[] = [
       { path: "big.ts", kind: "code", size: 10_000, change: "made", named: true },
       { path: "z.png", kind: "image", size: 20, change: "changed" },
@@ -18,8 +18,18 @@ describe("turn deliverables", () => {
       { path: "hero.png", kind: "image", size: 21, change: "made" },
     ];
     expect(rankDeliverables(files).map((file) => file.path)).toEqual([
-      "clip.mov", "hero.png", "a.png", "z.png", "deck.pdf", "page.html", "notes.md", "big.ts",
+      "big.ts", "clip.mov", "hero.png", "a.png", "z.png", "deck.pdf", "page.html", "notes.md",
     ]);
+  });
+
+  it("reads a named path through the list markers, quotes and prefixes agents add", () => {
+    expect([
+      "  out/deck.pdf  ", "- out/deck.pdf", "* `out/deck.pdf`", "1. \"out/deck.pdf\"", "<out/deck.pdf>",
+      "``out/deck.pdf``", "out/deck.pdf:42", "out/deck.pdf:42:7",
+    ].map(namedPath)).toEqual(Array(8).fill("out/deck.pdf"));
+    expect(namedPath("file:///Users/me/Launch%20Page.html")).toBe("/Users/me/Launch Page.html");
+    expect(namedPath("- launch page.html")).toBe("launch page.html");
+    expect(namedPath("   ")).toBe("");
   });
 
   it("uses successful writes and recent named outputs without a checkpoint", async () => {
@@ -42,12 +52,12 @@ describe("turn deliverables", () => {
         call("acp", "Edit screenshot", {}, { kind: "edit", paths: ["screen.png"] }), done("acp"),
         call("claude", "Write", { file_path: "failed.pdf" }), done("claude", true),
         call("missing", "Write", { file_path: "gone.mov" }), done("missing"),
-        sessionEvent("assistant_text", { messageId: "reply", text: "```realm-file\nlaunch page.html\nold.md\n```" }),
+        sessionEvent("assistant_text", { messageId: "reply", text: "```realm-file\n- `launch page.html`\nold.md\n```" }),
       ],
     });
     expect(measured.files.map(({ path, named }) => [path, named])).toEqual([
-      [join(cwd, "screen.png"), undefined],
       [join(cwd, "launch page.html"), true],
+      [join(cwd, "screen.png"), undefined],
       [join(cwd, "edited.ts"), undefined],
     ]);
   });

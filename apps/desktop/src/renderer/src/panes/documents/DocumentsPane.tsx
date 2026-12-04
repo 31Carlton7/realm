@@ -6,6 +6,9 @@ import {
 } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
 import { useApp } from "../../state/store";
+import { Menu, type MenuItem } from "../../components/Menu";
+import { downloadPdfItems } from "../../components/file-menu";
+import { fileSize } from "../session/SessionFiles";
 import { useDissolve } from "../../components/ScrollFades";
 import { EmptyState } from "../../components/EmptyState";
 import type { PaneProps } from "../registry";
@@ -19,7 +22,7 @@ import { DocumentsHome } from "./DocumentsHome";
 import { folderName, isOutsideTab, tildePath } from "./home-model";
 import { NewMenu, iconFor } from "./NewMenu";
 import { PreviewFrame } from "./PreviewFrame";
-import { canReveal, publishShownFile, revealPath, showInLabel } from "./shown-file";
+import { canOpenInPreview, canReveal, openInPreview, publishShownFile, revealPath, showInLabel } from "./shown-file";
 import { QuickLookView } from "./QuickLookView";
 import { VideoView } from "./VideoView";
 import { recallDocumentsView, rememberDocumentsView } from "./view-memory";
@@ -117,6 +120,9 @@ export function DocumentsPane({ item }: PaneProps) {
   const [reveal, setReveal] = useState<{ path: string; line: number } | null>(null);
   /** The head row's slot for a viewer's own controls (a PDF's page and zoom), filled through a portal. */
   const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
+  /** The open PDF's page count, told by its viewer, and its size on disk, listed from its folder: the head's meta line. */
+  const [pdfPages, setPdfPages] = useState<{ path: string; pages: number } | null>(null);
+  const [pdfSize, setPdfSize] = useState<{ path: string; bytes: number } | null>(null);
   /** The guides whose frames stay mounted behind the other tabs, in the order they were first shown.
    *  Never reordered: React moves a keyed node to reorder it, and moving a frame reloads its page. */
   const [keptGuides, setKeptGuides] = useState<string[]>([]);
@@ -300,6 +306,20 @@ export function DocumentsPane({ item }: PaneProps) {
 
   const tabs = Object.keys(buffers);
 
+  const pdfPath = buf && kind === "pdf" && !isOutsideTab(buf.path) ? buf.path : null;
+  useEffect(() => {
+    if (!pdfPath) return;
+    let live = true;
+    const slash = pdfPath.lastIndexOf("/");
+    listDocumentEntries(documentsId, slash < 0 ? "" : pdfPath.slice(0, slash)).then((entries) => {
+      const entry = entries.find((e) => e.path === pdfPath);
+      if (live && entry) setPdfSize({ path: pdfPath, bytes: entry.size });
+    }, () => {});
+    return () => { live = false; };
+  }, [pdfPath, buf?.baseHash, documentsId, listDocumentEntries]);
+  const pdfMeta = pdfPath && pdfPages?.path === pdfPath && pdfSize?.path === pdfPath
+    ? `${pdfPages.pages} ${pdfPages.pages === 1 ? "page" : "pages"} · ${fileSize(pdfSize.bytes)}` : "";
+
   // ---- create ------------------------------------------------------------------------------------
   // Named AFTERWARDS, not before. The old flow made the first thing you did in a new document a form
   // field for a file that did not exist yet — and the name is the one thing you rarely know at that
@@ -418,7 +438,7 @@ export function DocumentsPane({ item }: PaneProps) {
           nothing open there is no strip at all: the home's own head carries search and New, and a
           row of one tab would only say "Files" over the page that already is. */}
       <div className="documents-topbar">
-        {tabs.length > 0 && (
+        {(
           <TabStrip
             tabs={tabs} active={showingHome ? null : active} buffers={buffers} home={showingHome}
             onHome={() => { setRenaming(false); setHome(true); }}
@@ -450,7 +470,7 @@ export function DocumentsPane({ item }: PaneProps) {
           <DocumentHead
             buffer={buf} kind={unshown[buf.path] ? "unsupported" : kind} mode={mode} onSetMode={setMode}
             renaming={renaming} onRenaming={setRenaming} filePath={shownPath}
-            onRename={(stem) => renameActive(buf.path, stem)} onToolsSlot={setHeadSlot}
+            onRename={(stem) => renameActive(buf.path, stem)} onToolsSlot={setHeadSlot} meta={pdfMeta}
           />
           {isOutsideTab(buf.path) && !unshown[buf.path] && <OutsideNote path={buf.path} />}
           {buf.conflict && (
@@ -477,7 +497,7 @@ export function DocumentsPane({ item }: PaneProps) {
           {unshown[buf.path] ? <Unshown path={buf.path} reason={unshown[buf.path]!} /> : shownGuide ? null : (
             <Editor
               buffer={buf} kind={kind} mode={mode} documentsId={documentsId}
-              reveal={reveal?.path === buf.path ? reveal : null} headSlot={headSlot} filePath={shownPath}
+              reveal={reveal?.path === buf.path ? reveal : null} headSlot={headSlot} filePath={shownPath} onPages={setPdfPages}
               readOnly={isOutsideTab(buf.path)} root={root}
               onChange={(text) => setBuffer(buf.path, (b) => edited(b, text))}
               onSave={() => { void save(buf.path); }}
@@ -521,9 +541,11 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, menu
   useDissolve(strip, "x");
   return (
     <div className="documents-tabs" ref={strip} role="tablist" aria-label="Open documents">
+      {/* The Library: a tab with its name while it is the page in front, the book alone once a file is. */}
       <div className="documents-tab documents-home-tab" role="tab" aria-selected={home} data-active={home || undefined}>
         <button className="documents-tab-label" onClick={onHome} aria-label="Files" title="This session's files, the Library and search (⌘P)">
-          <Icon name="home" size={12} />
+          <Icon name="libraryBook" size={14} />
+          {home && <span>Library</span>}
         </button>
       </div>
       {tabs.map((path) => {
@@ -532,7 +554,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, menu
           <div key={path} className="documents-tab" role="tab" aria-selected={path === active}
             data-active={path === active || undefined}>
             <button className="documents-tab-label" onClick={() => onSelect(path)} title={path}>
-              <Icon name={iconFor(path)} size={12} />
+              <Icon name={iconFor(path)} size={14} />
               {/* A code file is told apart by its extension — greet.ts and greet.tsx are two files, and
                   the extension is what chose the editor — so its tab keeps it. A document's is its name. */}
               <span>{documentKindFor(path) === "code" ? baseName(path) : documentStem(path)}</span>
@@ -559,10 +581,12 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, menu
  * a third time. What a person actually wants from a document's chrome is the name (and the ability to
  * change it) and the answer to "is my work safe" — so that is what is here, and nothing else.
  */
-function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onRename, onToolsSlot, filePath }: {
+function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onRename, onToolsSlot, filePath, meta }: {
   buffer: Buffer; kind: DocumentKind; mode: "rich" | "source"; onSetMode: (m: "rich" | "source") => void;
   renaming: boolean; onRenaming: (v: boolean) => void; onRename: (stem: string) => void;
   onToolsSlot: (el: HTMLElement | null) => void;
+  /** A PDF's "12 pages · 2.4 MB", shown where a document says Saved; empty until both are known. */
+  meta: string;
   /** The file on disk, absolute, for Show in Finder; null until the space's folder has loaded. */
   filePath: string | null;
 }) {
@@ -571,7 +595,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
      claim a write nobody did. It still says when the file is gone or needs a decision. */
   const readOnly = isOutsideTab(buffer.path);
   const state = buffer.missing ? "missing" : readOnly ? "read-only" : buffer.conflict ? "conflict" : buffer.dirty ? "dirty" : "clean";
-  const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" || kind === "video" ? "" : "Saved", "read-only": "Read-only" }[state];
+  const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" ? meta : kind === "video" ? "" : "Saved", "read-only": "Read-only" }[state];
   return (
     <div className="documents-head">
       <Icon name={iconFor(buffer.path)} size={14} className="documents-head-glyph" />
@@ -595,23 +619,53 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
             {kind === "code" && documentExtension(buffer.path) && <span className="documents-name-ext">.{documentExtension(buffer.path)}</span>}
           </button>}
       <span className="documents-state t-xs muted" data-state={state} role="status">{stateLabel}</span>
-      {/* A PDF's page, zoom and fit sit here, where other kinds keep their view toggle: the document's
-          own bar, not a second one under it (PdfView.tsx portals them in). */}
-      {structured === "pdf" && <span className="documents-head-tools" ref={onToolsSlot} />}
-      {structured && structured !== "pdf" && structured !== "render" && (
-        <span className="documents-modes" role="group" aria-label="Editor mode">
-          <button type="button" aria-pressed={mode === "rich"} onClick={() => onSetMode("rich")}>{structuredLabel(structured)}</button>
-          <button type="button" aria-pressed={mode === "source"} onClick={() => onSetMode("source")}>Source</button>
-        </span>
-      )}
-      {/* Last in the row, after the view's own controls: it leaves the pane for the file's folder. */}
-      {filePath && canReveal() && (
-        <button type="button" className="icon-btn documents-reveal" aria-label={`Show ${baseName(buffer.path)} in ${capabilities().fileManager}`}
-          title={showInLabel()} onClick={() => revealPath(filePath)}>
-          <Icon name="folder" size={14} />
-        </button>
-      )}
+      {/* Last in the row, after the view's own controls: leaving the pane for the file's folder, then the rest. */}
+      <span className="documents-end">
+        {/* A PDF's pages toggle and search sit here; its page and zoom float over the pages (PdfView.tsx portals both). */}
+        {structured === "pdf" && <span className="documents-head-tools" ref={onToolsSlot} />}
+        {structured && structured !== "pdf" && structured !== "render" && (
+          <>
+            <span className="documents-modes" role="group" aria-label="Editor mode">
+              <button type="button" aria-pressed={mode === "rich"} onClick={() => onSetMode("rich")}>{structuredLabel(structured)}</button>
+              <button type="button" aria-pressed={mode === "source"} onClick={() => onSetMode("source")}>Source</button>
+            </span>
+            <span className="documents-vr" />
+          </>
+        )}
+        {filePath && canReveal() && (
+          <button type="button" className="icon-btn documents-reveal" aria-label={`Show ${baseName(buffer.path)} in ${capabilities().fileManager}`}
+            title={showInLabel()} onClick={() => revealPath(filePath)}>
+            <Icon name="folder" size={16} />
+          </button>
+        )}
+        <DocumentMore kind={kind} filePath={filePath} readOnly={readOnly} onRename={() => onRenaming(true)} />
+      </span>
     </div>
+  );
+}
+
+/** The bar's More: the actions the pane already has for this file, in one place. Reveal, Open with
+ *  the default app, Copy path, a PDF's Preview and Share, Rename (inside the space only), Save as PDF. */
+function DocumentMore({ kind, filePath, readOnly, onRename }: {
+  kind: DocumentKind; filePath: string | null; readOnly: boolean; onRename: () => void;
+}) {
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const items: MenuItem[] = [
+    ...(!readOnly ? [{ label: "Rename", onSelect: onRename }] : []),
+    ...(filePath && canReveal() ? [{ label: showInLabel(), onSelect: () => revealPath(filePath) }] : []),
+    ...(filePath ? [{ label: "Open with the default app", onSelect: () => { void window.realm?.openAttachment?.(filePath); } }] : []),
+    ...(filePath && kind === "pdf" && canOpenInPreview() ? [{ label: "Open in Preview", onSelect: () => openInPreview(filePath) }] : []),
+    ...(filePath ? [{ label: "Copy path", onSelect: () => { void navigator.clipboard.writeText(filePath); } }] : []),
+    ...(filePath && kind !== "pdf" ? downloadPdfItems(filePath) : []),
+  ];
+  if (items.length === 0) return null;
+  return (
+    <>
+      <button ref={anchor} type="button" className="icon-btn documents-more" aria-label="More" aria-haspopup="menu" aria-expanded={open} title="More"
+        onClick={() => setOpen(true)}><Icon name="more" size={16} /></button>
+      {open && <Menu anchorRef={anchor} align="right" label="More" items={items} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 
@@ -693,10 +747,12 @@ function ConflictBar({ onKeepMine, onTakeTheirs }: { onKeepMine: () => void; onT
  * The editor host. W2 adds the rich Markdown editor for `doc` and `slides`; the source view remains for
  * every kind and is the only view for `sheet` and `latex` until W3 and W5 replace it.
  */
-function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, readOnly, root, onChange, onSave }: {
+function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, onPages, readOnly, root, onChange, onSave }: {
   buffer: Buffer; kind: DocumentKind; mode: "rich" | "source"; documentsId: string;
   /** Where a PDF's controls go, and the file on disk for its Open in Preview. */
   headSlot: HTMLElement | null; filePath: string | null;
+  /** Told the open PDF's page count. */
+  onPages: (v: { path: string; pages: number } | null) => void;
   /** A file outside the space: drawn by the same editor, which takes no edits. */
   readOnly: boolean;
   /** The space's folder, which a document's relative pictures are drawn from. */
@@ -729,7 +785,7 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, r
           // the reader was on.
           <Suspense fallback={<div className="pane-placeholder muted">Loading preview…</div>}>
             <PdfView key={buffer.path} documentsId={documentsId} path={buffer.path} version={buffer.baseHash}
-              scrollKey={`doc:${documentsId}:pdf:${buffer.path}`} head={headSlot} filePath={filePath} />
+              scrollKey={`doc:${documentsId}:pdf:${buffer.path}`} head={headSlot} filePath={filePath} onPages={(pages) => onPages({ path: buffer.path, pages })} />
           </Suspense>
         ) : showStructured && structured === "preview" ? (
           // Drawn by the pane's guide layer instead (DocumentsPane), so the frame outlives this editor.

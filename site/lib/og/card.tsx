@@ -4,10 +4,12 @@ import { join } from "node:path"
 import { ImageResponse } from "next/og"
 
 import { DOCS_SUMMARY } from "@/content/docs"
+import { articleBySlug, articles, BLOG_SUMMARY } from "@/lib/blog"
 import { entryBySlug, formatDate, isWithdrawn, releases, type Entry } from "@/lib/changelog"
+import { coverOfEntry, type CoverName } from "@/lib/covers"
 import { docBySlug, docs, groupOf, plainText } from "@/lib/docs"
 import metrics from "@/lib/og/fonts/metrics.json"
-import { CARD, WORDS, skyFile, skyFor, type SkyName } from "@/lib/og/layout"
+import { CARD, COVER, WORDS, skyFile, skyFor, type SkyName } from "@/lib/og/layout"
 
 /**
  * The changelog's and the docs' share cards, drawn by next/og at build: the words set over a sky photographed from
@@ -44,6 +46,11 @@ const skies = new Map<SkyName, Promise<string>>()
 const loadSky = (name: SkyName) => {
   if (!skies.has(name)) skies.set(name, readFile(join(process.cwd(), "public/og", skyFile(name))).then(dataUri("image/jpeg")))
   return skies.get(name)!
+}
+const covers = new Map<CoverName, Promise<string>>()
+const loadCover = (name: CoverName) => {
+  if (!covers.has(name)) covers.set(name, readFile(join(process.cwd(), "public/covers", `${name}-og.jpg`)).then(dataUri("image/jpeg")))
+  return covers.get(name)!
 }
 let mark: Promise<string> | undefined
 const loadMark = () => (mark ??= readFile(join(process.cwd(), "public/realm-mark.svg")).then(dataUri("image/svg+xml")))
@@ -159,15 +166,18 @@ type Face = {
   /** A second line of title, smaller: a release's own name. */
   subtitle?: string
   summary: string
+  /** The art over the right of the sky, if the card has any. */
+  cover?: CoverName
 }
 
 async function draw(input: Face) {
   const face = { ...input, title: keepWords(input.title), summary: keepWords(input.summary) }
-  const [sky, markSrc, fontList] = await Promise.all([loadSky(face.sky), loadMark(), loadFonts()])
+  const [sky, cover, markSrc, fontList] = await Promise.all([loadSky(face.sky), face.cover ? loadCover(face.cover) : undefined, loadMark(), loadFonts()])
   return new ImageResponse(
     (
       <div style={{ display: "flex", position: "relative", width: CARD.width, height: CARD.height, backgroundColor: GROUND, fontFamily: "Inter", color: INK }}>
         <img src={sky} alt="" width={CARD.width} height={CARD.height} style={{ position: "absolute", left: 0, top: 0 }} />
+        {cover ? <img src={cover} alt="" width={COVER.width} height={COVER.height} style={{ position: "absolute", left: COVER.left, top: COVER.top }} /> : null}
         <div
           style={{
             display: "flex",
@@ -226,11 +236,12 @@ export async function entryCard(slug: string): Promise<ImageResponse | null> {
   if (!entry) return null
   const withdrawn = isWithdrawn(entry)
   const date = formatDate(entry.date)
+  const cover = coverOfEntry(entry) ?? undefined
   if (entry.version) {
     const { title, subtitle } = releaseName({ ...entry, version: entry.version })
-    return draw({ sky: skyFor(slug, withdrawn), label: "Changelog", meta: `${date} · ${withdrawn ? "Withdrawn" : "Release"}`, title, size: 136, subtitle, summary: plainText(entry.summary) })
+    return draw({ sky: skyFor(slug, withdrawn), label: "Changelog", meta: `${date} · ${withdrawn ? "Withdrawn" : "Release"}`, title, size: 136, subtitle, summary: plainText(entry.summary), cover })
   }
-  return draw({ sky: skyFor(slug, withdrawn), label: "Changelog", meta: `${date} · ${entry.area}`, title: entry.title, size: titleSize(keepWords(entry.title)), summary: plainText(entry.summary) })
+  return draw({ sky: skyFor(slug, withdrawn), label: "Changelog", meta: `${date} · ${entry.area}`, title: entry.title, size: titleSize(keepWords(entry.title)), summary: plainText(entry.summary), cover })
 }
 
 export const INDEX_SUMMARY = "Every release of Realm, newest first, with the changes that shipped in each."
@@ -248,7 +259,7 @@ export function indexCard() {
 }
 
 export const ENTRY_ALT =
-  "A card from Realm's changelog: on the left, Realm's name, the entry's date and area, its version or title, and its summary; on the right, one of Realm's realms, a cube lying on its side with its doorway lit, hanging in a blue nebula with more realms going away behind it."
+  "A card from Realm's changelog: on the left, Realm's name, the entry's date and area, its version or title, and its summary; on the right, streaks of light in the release's colour, or, for a withdrawn build, one of Realm's realms with its doorway dark."
 
 export const indexAlt = () => {
   const first = releases.at(-1)
@@ -269,3 +280,20 @@ export function docsIndexCard() {
 
 export const DOCS_ALT =
   "A card from Realm's docs: on the left, Realm's name, the page's group, its title and its summary; on the right, one of Realm's realms, a cube lying on its side with its doorway lit, hanging in a blue nebula with more realms going away behind it."
+
+/** An article's card, or nothing for a slug this build does not have. */
+export async function articleCard(slug: string): Promise<ImageResponse | null> {
+  const article = articleBySlug(slug)
+  if (!article) return null
+  return draw({ sky: skyFor(slug, false), label: "Blog", meta: `${formatDate(article.date)} · Article`, title: article.title, size: titleSize(keepWords(article.title)), summary: article.summary, cover: article.cover })
+}
+
+/** The blog's card, with the newest article's cover. */
+export function blogIndexCard() {
+  const newest = articles[0]
+  return draw({ sky: "index", meta: newest ? `Newest ${formatDate(newest.date)}` : "Articles", title: "Blog", size: 120, summary: BLOG_SUMMARY, cover: newest?.cover })
+}
+
+export const ARTICLE_ALT = "A card from Realm's blog: on the left, Realm's name, the article's date, its title and its summary; on the right, streaks of light in the article's colour."
+
+export const BLOG_INDEX_ALT = "A card from Realm's blog: on the left, Realm's name, the word Blog and what the blog holds; on the right, streaks of light in the newest article's colour."

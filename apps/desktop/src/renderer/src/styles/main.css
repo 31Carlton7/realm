@@ -215,6 +215,17 @@ button.panel-title:hover { background: var(--fill-2); }
    stacking context, under the page, which is where it is a sibling and no ancestor of the page takes a
    filter, mask or opacity. isolation is not a backdrop root, so glass in the page still sees the wall. */
 .page-wall-host { flex: 1; min-width: 0; min-height: 0; display: flex; position: relative; isolation: isolate; }
+/* Over a wall. The fills are alphas of the ink, so a card, a tile or a field over a wallpaper let its
+   dither through, and the dots read as lying on the words. Over a wall each fill is the same step laid
+   on the canvas as one solid colour, which is what the wall's own ground is, so a card looks as it
+   does without one. The transcript over a session's wall is held to the same; the prompter keeps its
+   own rules over a picture. The documents pane is a page of writing and takes the canvas whole.
+   Prompter over a picture set to Clear asks to see the picture as it is, so none of this applies. */
+:root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop),
+:root:not([data-clear-over-picture]) .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript {
+  --fill-1: var(--fill-1-solid); --fill-2: var(--fill-2-solid); --fill-3: var(--fill-3-solid); }
+:root:not([data-clear-over-picture]) .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript { --tx-face: var(--tx-face-solid); }
+:root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop) .documents-pane { background: var(--canvas); }
 .pane-placeholder { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; gap: 6px; color: var(--ink-2); }
 /* An empty page or pane (`EmptyState`): one glyph, one title, one line, at most one primary, centred
    in whatever it fills. The glyph stands alone in the quiet ink. It used to sit in a dashed tile, and
