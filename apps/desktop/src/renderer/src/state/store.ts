@@ -82,7 +82,10 @@ export type UpdateItemInput = { id: string; title?: string; pinned?: boolean; ar
 export type CreateSessionInput = { spaceId: string; agentKind: AgentKind; projectId?: string | null; environmentId?: string | null; model?: string | null; effort?: string | null; permissionMode?: string; title?: string;
   /** Plan 13 W2 (⌘⇧↩): record `dispatchedBy: { kind: "user-dispatch" }` on the row — the Tasks
    *  lens's seam. The only origin a client may claim; the agent origins are server-recorded. */
-  userDispatched?: boolean };
+  userDispatched?: boolean;
+  /** No item in the space's list until it is kept (`keepSession`): the quick chat's and the media
+   *  viewer's question sessions. */
+  unlisted?: boolean };
 
 /** `mcp.add` params, minus the wire's own defaulting — undefined fields simply aren't sent. */
 export type AddMcpServerInput = {
@@ -2845,6 +2848,9 @@ export type AppState = TeammatesSlice & {
   detachViewerFile(path: string): void;
   /** Aim the viewer's prompter at a session, or at "new": a session its next send makes. */
   setViewerTarget(target: string | null): void;
+  /** Keep the session the viewer's first question made in its space's list, where it was unlisted;
+   *  with `open`, close the viewer and go to it. The viewer stays up otherwise. */
+  saveViewerSession(open: boolean): Promise<void>;
   /** The agent and model the viewer's prompter will make a session with, while it has none. */
   pickViewerAgent(agentKind: AgentKind, model: string | null): void;
   /** The level, fast mode or permission set on the viewer's prompter while it has no session: held
@@ -3971,6 +3977,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     const holdViewerSession = () => {
       const id = viewerOwner();
       if (id && !get().transcripts[id]) get().run(() => get().openSession(id));
+    };
+    /** A look that ends with its question's session never saved takes the session with it, as a quick
+     *  chat closed unkept does: it has no item to be found by, and keeping it would be litter. */
+    const discardUnsavedViewerSession = (v: ViewerState) => {
+      if (v.started && v.saved === false) void api.deleteSession(v.started).catch(() => {});
     };
     /** The quick chat's row, and the peek's for the same reason: a peek may be another profile's. The
      *  viewer's too — the Library's files come from every space, and its prompter asks the session one
@@ -8257,6 +8268,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (files.length === 0) return;
         const sessionId = input.sessionId && reachableSession(input.sessionId) ? input.sessionId : null;
         const focused = typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const before = get().viewer;
+        if (before) discardUnsavedViewerSession(before);
         set({ viewer: {
           look: ++looks,
           files: [...files], index: Math.max(0, Math.min(input.index ?? 0, files.length - 1)),
@@ -8273,7 +8286,12 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         else set({ viewer: { ...v, files: [...v.files.slice(0, v.index + 1), file, ...v.files.slice(v.index + 1)], index: v.index + 1, detached: null, marking: null } });
         holdViewerSession();
       },
-      closeViewer() { if (get().viewer) set({ viewer: null }); },
+      closeViewer() {
+        const v = get().viewer;
+        if (!v) return;
+        set({ viewer: null });
+        discardUnsavedViewerSession(v);
+      },
       async loadVoicePrefs() { set({ voicePrefs: readVoicePrefs(await api.getSetting(VOICE_PREFS_KEY)) }); },
       async setVoicePrefs(patch) {
         const next = readVoicePrefs({ ...get().voicePrefs, ...patch });
@@ -8306,6 +8324,21 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       setViewerMarks(marking) { const v = get().viewer; if (v) set({ viewer: { ...v, marking } }); },
       detachViewerFile(path) { const v = get().viewer; if (v) set({ viewer: { ...v, detached: path } }); },
       setViewerTarget(target) { const v = get().viewer; if (v) set({ viewer: { ...v, target } }); },
+      async saveViewerSession(open) {
+        const v = get().viewer;
+        const id = v?.started, spaceId = v?.spaceId;
+        if (!v || !id || !spaceId) return;
+        if (!v.saved) {
+          const { session } = await api.keepSession(id, spaceId);
+          mergeSession(session);
+          const now = get().viewer;
+          if (now?.look === v.look) set({ viewer: { ...now, saved: true } });
+          if (inProfile(spaceId)) await loadSpaceItems(spaceId);
+        }
+        if (!open) return;
+        get().closeViewer();
+        await get().revealSession(id, spaceId);
+      },
       pickViewerAgent(agentKind, model) {
         const v = get().viewer;
         if (v) set({ viewer: { ...v, pick: { ...(v.pick ?? draftRun(agentKind)), agentKind, model } } });
@@ -8327,7 +8360,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           const sid = home && get().spaces.some((sp) => sp.id === home) ? home : get().activeSpaceId;
           if (!sid) return;
           const agentKind = v.pick?.agentKind ?? get().lastAgentKind ?? FALLBACK_AGENT;
-          const created = await api.createSession({ spaceId: sid, agentKind, model: v.pick?.model ?? null, effort: v.pick?.effort ?? null,
+          const created = await api.createSession({ spaceId: sid, agentKind, model: v.pick?.model ?? null, effort: v.pick?.effort ?? null, unlisted: true,
             ...(v.pick?.permissionMode ? { permissionMode: v.pick.permissionMode } : {}) });
           // Fast mode is a column a session is made without: set before the send starts the agent, which
           // reads the row, so the first answer is already a fast one.
@@ -8338,8 +8371,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           // The viewer's own from here — of this file and of every other with nobody to ask — and held
           // at once, so a second send while the first is in flight asks the same session.
           const now = get().viewer;
-          if (now) set({ viewer: { ...now, started: sessionId, spaceId: sid, target: now.target === "new" ? sessionId : now.target } });
-          await loadSpaceItems(sid);
+          if (now) set({ viewer: { ...now, started: sessionId, saved: false, spaceId: sid, target: now.target === "new" ? sessionId : now.target } });
         }
         if (!get().transcripts[sessionId]) await get().openSession(sessionId);
         const kind = get().sessions[sessionId]?.agentKind ?? v.pick?.agentKind ?? FALLBACK_AGENT;

@@ -1346,7 +1346,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        model picker opened over a picture stands on it the same way (11-18). */
     const overPicture = (sel: string) => sel.startsWith(":root .session-pane:has(> .hero-backdrop) ") || sel === ".model-picker[data-over-picture]"
       // The viewer's turn card and zoom bar float over the file on show (30-image-viewer).
-      || sel === ".media-viewer-band" || sel === ".media-viewer-tools";
+      || sel === ".answer-band" || sel === ".media-viewer-tools";
     /* What's new's scrim blurs the session behind it by 3px, as the approved 56 mockup draws it. */
     const whatsNewScrim = (sel: string) => sel === ".sheet-backdrop.wn-backdrop";
     const library = new Set([

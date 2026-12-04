@@ -1865,7 +1865,12 @@ state change.
   answer names lands on the stage with the original one step back. Marks drawn on a picture go as a
   copy with the marks in its pixels, so the agent sees what was circled rather than reading where. A
   file nobody can be asked about starts a session in its space at the first question, never at the
-  look. The ground is opaque: at 97% every label in the window ghosted beside the file's name, which
+  look, and that session stays off the space's list until the answer's Save as a session keeps it;
+  a look closed unsaved takes it away. The answer always lands on the surface it was asked from:
+  going to the session is a button, never a jump (the owner, 12-04: "keeping us where we're at").
+  A page of HTML is rendered, not photographed: a study guide fills the stage as the documents pane
+  frames it. Back and forward through the files sit in the head beside the name, on the row that
+  holds the close. The ground is opaque: at 97% every label in the window ghosted beside the file's name, which
   reads as noise rather than context.
 - Measure what every source can report. A metric only some sources emit becomes a chart of which
   source reports it rather than of the thing it names — and where a figure genuinely cannot be
