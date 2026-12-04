@@ -422,8 +422,7 @@ private struct MenuToggleRow: View {
             HStack(spacing: 8) {
                 configuration.label
                 Spacer(minLength: 8)
-                Image(systemName: "checkmark")
-                    .font(.body.weight(.semibold))
+                Hugeicon("check", .body)
                     .opacity(configuration.isOn ? 1 : 0)
                     .accessibilityHidden(true)
             }
@@ -508,7 +507,7 @@ struct MenuRowWords: View {
 /// beside itself.
 struct MenuDisclosure<Rows: View>: View {
     let title: String
-    let systemImage: String
+    let icon: String
     @ViewBuilder let rows: Rows
     @Environment(\.realmMenuOpened) private var opened
     @ScaledMetric(relativeTo: .body) private var indent: CGFloat = 34
@@ -524,13 +523,12 @@ struct MenuDisclosure<Rows: View>: View {
                     HStack {
                         Text(title)
                         Spacer(minLength: 8)
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
+                        Hugeicon("chevronRight", .footnote)
                             .foregroundStyle(Palette.ink3)
                             .rotationEffect(.degrees(open ? 90 : 0))
                     }
                 } icon: {
-                    Image(systemName: systemImage)
+                    Hugeicon(icon)
                 }
             }
             .buttonStyle(MenuRowLook(destructive: false))
@@ -562,15 +560,15 @@ struct MenuMark: View {
 /// wide, and its button takes the plain style.
 struct BarMenuLabel: View {
     let title: String
-    let systemImage: String
+    let icon: String
 
-    init(_ title: String, systemImage: String) {
+    init(_ title: String, icon: String) {
         self.title = title
-        self.systemImage = systemImage
+        self.icon = icon
     }
 
     var body: some View {
-        Label(title, systemImage: systemImage)
+        Label(title, hugeicon: icon)
             .labelStyle(.iconOnly)
             .font(.body.weight(.medium))
             .foregroundStyle(Palette.ink)

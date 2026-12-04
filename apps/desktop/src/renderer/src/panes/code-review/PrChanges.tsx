@@ -1,3 +1,4 @@
+import { SearchField } from "../../components/SearchField";
 import { Icon } from "@realm/ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
@@ -372,7 +373,7 @@ function FileTreeColumn({ files, shown, filter, onFilter, current, onPick }: {
     <aside className="cr-tree" aria-label="Changed files">
       <div className="cr-tree-filter">
         <Icon name="search" size={14} className="cr-col-search-mark" />
-        <input className="search-field" type="search" aria-label="Filter files" placeholder="Filter files…" value={filter}
+        <SearchField aria-label="Filter files" placeholder="Filter files…" value={filter}
           onChange={(e) => onFilter(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && filter) { e.stopPropagation(); onFilter(""); } }} />
       </div>
       <ul ref={list} className="cr-tree-rows">

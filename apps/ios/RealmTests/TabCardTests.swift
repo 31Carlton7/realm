@@ -40,7 +40,7 @@ struct TabCardTests {
     }
 
     @Test func eachKindHasItsGlyph() {
-        #expect(TabKind.allCases.map(TabWords.glyph) == ["globe", "doc.text", "terminal", "iphone"])
+        #expect(TabKind.allCases.map(TabWords.glyph) == ["browser", "documents", "terminal", "simulator"])
     }
 
     @Test func aMessageOfTabsAloneCanBeSent() {

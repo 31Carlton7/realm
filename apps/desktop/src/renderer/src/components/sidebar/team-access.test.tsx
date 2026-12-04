@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { TeamAccessMode, TeammatePermissionMode } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, profile, space, teammate } from "../../state/store.test-fakes";
@@ -35,34 +35,32 @@ async function mount(modes: [TeammatePermissionMode, TeammatePermissionMode], sp
   return { api, store, server, ...r };
 }
 
-const chip = () => screen.getByRole("button", { name: "Team access" });
+const chip = () => screen.getByRole("group", { name: "Team access" });
+/** The mode the segmented control shows lit; Mixed while none is. */
+const selected = () => within(chip()).getAllByRole("radio").find((r) => (r as HTMLInputElement).checked)?.closest("label")?.textContent ?? "Mixed";
 const CONFIRM = "Allow everything? Confirm";
-const pick = async (name: RegExp) => {
-  fireEvent.click(chip());
-  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name }));
-  await waitFor(() => expect(screen.queryByRole("menuitemcheckbox")).toBeNull());
-};
+const pick = async (name: RegExp) => { fireEvent.click(within(chip()).getByRole("radio", { name })); };
 const sets = (api: { calls: string[] }) => api.calls.filter((c) => c.startsWith("setTeamAccess:"));
 
 describe("Team access in Space settings", () => {
   it("shows the team's mode in the prompter's words", async () => {
     await mount(["acceptEdits", "acceptEdits"], "acceptEdits");
-    await waitFor(() => expect(chip()).toHaveTextContent("Accept edits"));
+    await waitFor(() => expect(selected()).toBe("Accept edits"));
   });
 
   it("says Mixed while the teammates differ", async () => {
     // THE MUTANT: the first teammate's mode shown over a mixed team.
     await mount(["default", "acceptEdits"]);
-    await waitFor(() => expect(chip()).toHaveTextContent("Mixed"));
+    await waitFor(() => expect(selected()).toBe("Mixed"));
   });
 
   it("sets the whole team through teams.access.set", async () => {
     // THE MUTANT: a pick that never reaches the server, or sends another rung.
     const { api } = await mount(["default", "default"]);
-    await waitFor(() => expect(chip()).toHaveTextContent("Ask each time"));
+    await waitFor(() => expect(selected()).toBe("Ask each time"));
     await pick(/Accept edits/);
     await waitFor(() => expect(sets(api)).toEqual(["setTeamAccess:s1:acceptEdits"]));
-    await waitFor(() => expect(chip()).toHaveTextContent("Accept edits"));
+    await waitFor(() => expect(selected()).toBe("Accept edits"));
     await pick(/Ask each time/);
     await waitFor(() => expect(sets(api)).toEqual(["setTeamAccess:s1:acceptEdits", "setTeamAccess:s1:default"]));
     expect(screen.queryByText(CONFIRM)).toBeNull();
@@ -71,23 +69,22 @@ describe("Team access in Space settings", () => {
   it("asks before Full access, as the prompter does, and sets it on the confirm", async () => {
     // THE MUTANTS: Full access applied on the pick; the confirm sending another rung.
     const { api } = await mount(["default", "acceptEdits"]);
-    await waitFor(() => expect(chip()).toHaveTextContent("Mixed"));
+    await waitFor(() => expect(selected()).toBe("Mixed"));
     await pick(/Full access/);
     const confirm = await screen.findByRole("button", { name: CONFIRM });
     expect(sets(api)).toEqual([]);
-    expect(chip()).toHaveTextContent("Mixed");
+    expect(selected()).toBe("Mixed");
     fireEvent.click(confirm);
     await waitFor(() => expect(sets(api)).toEqual(["setTeamAccess:s1:bypassPermissions"]));
-    await waitFor(() => expect(chip()).toHaveTextContent("Full access"));
+    await waitFor(() => expect(selected()).toBe("Full access"));
     expect(screen.queryByText(CONFIRM)).toBeNull();
   });
 
   it("keeps the mode and sends nothing when the confirm lapses", async () => {
     // THE MUTANT: the lapse applying Full access, or the confirm never lapsing.
     const { api } = await mount(["acceptEdits", "acceptEdits"], "acceptEdits");
-    await waitFor(() => expect(chip()).toHaveTextContent("Accept edits"));
-    fireEvent.click(chip());
-    const full = await screen.findByRole("menuitemcheckbox", { name: /Full access/ });
+    await waitFor(() => expect(selected()).toBe("Accept edits"));
+    const full = within(chip()).getByRole("radio", { name: /Full access/ });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       fireEvent.click(full);
@@ -96,62 +93,60 @@ describe("Team access in Space settings", () => {
       expect(screen.queryByText(CONFIRM)).toBeNull();
     } finally { vi.useRealTimers(); }
     expect(sets(api)).toEqual([]);
-    expect(chip()).toHaveTextContent("Accept edits");
+    expect(selected()).toBe("Accept edits");
   });
 
   it("does not ask again when the team is already on Full access", async () => {
     // THE MUTANT: the confirm armed by any Full access pick, the team's own rung included.
     const { api } = await mount(["bypassPermissions", "bypassPermissions"], "bypassPermissions");
-    await waitFor(() => expect(chip()).toHaveTextContent("Full access"));
+    await waitFor(() => expect(selected()).toBe("Full access"));
     await pick(/Full access/);
     await waitFor(() => expect(sets(api)).toEqual(["setTeamAccess:s1:bypassPermissions"]));
     expect(screen.queryByText(CONFIRM)).toBeNull();
   });
 
-  it("is a control no agent may press, its menu rows included", async () => {
-    // THE MUTANT: data-no-agent dropped from the row or from the menu's rows.
+  it("is a control no agent may press, its segments included", async () => {
+    // THE MUTANT: data-no-agent dropped from the row.
     await mount(["default", "default"]);
-    await waitFor(() => expect(chip()).toHaveTextContent("Ask each time"));
+    await waitFor(() => expect(selected()).toBe("Ask each time"));
     expect(chip().closest("[data-no-agent]")).not.toBeNull();
-    fireEvent.click(chip());
-    const rows = await screen.findAllByRole("menuitemcheckbox");
-    expect(rows.map((r) => r.textContent)).toEqual(["Ask each time", "Accept edits", "Full access"]);
-    for (const row of rows) expect(row).toHaveAttribute("data-no-agent");
+    const rows = within(chip()).getAllByRole("radio");
+    expect(rows.map((r) => r.closest("label")!.textContent)).toEqual(["Ask each time", "Accept edits", "Full access"]);
   });
 
   it("says what Full access still asks about under Full access, and nowhere else", async () => {
     // THE MUTANTS: the line under every mode; the line kept while the team is Mixed.
     const { store } = await mount(["acceptEdits", "acceptEdits"], "acceptEdits");
-    await waitFor(() => expect(chip()).toHaveTextContent("Accept edits"));
+    await waitFor(() => expect(selected()).toBe("Accept edits"));
     expect(screen.queryByText(FULL_ACCESS_LINE)).toBeNull();
     await act(() => store.getState().setTeamAccess("s1", "bypassPermissions"));
     expect(screen.getByText(FULL_ACCESS_LINE)).toBeInTheDocument();
     await act(() => store.getState().updateTeammate({ id: "ops", permissionMode: "default" }));
-    await waitFor(() => expect(chip()).toHaveTextContent("Mixed"));
+    await waitFor(() => expect(selected()).toBe("Mixed"));
     expect(screen.queryByText(FULL_ACCESS_LINE)).toBeNull();
   });
 
   it("turns Mixed when one teammate is edited after the team was set", async () => {
     // THE MUTANT: the Edit sheet's change never reaching the held access.
     const { store, api } = await mount(["bypassPermissions", "bypassPermissions"], "bypassPermissions");
-    await waitFor(() => expect(chip()).toHaveTextContent("Full access"));
+    await waitFor(() => expect(selected()).toBe("Full access"));
     cleanup();
     render(<StoreContext.Provider value={store}><TeamAccessRow spaceId="s1" /><TeammateSheet spaceId="s1" id="ops" /></StoreContext.Provider>);
-    fireEvent.click(screen.getByRole("radio", { name: /Accept edits/ }));
+    fireEvent.click(screen.getAllByRole("radio", { name: /Accept edits/ }).find((r) => !chip().contains(r))!);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.calls.some((c) => c.startsWith("teammateUpdate:ops:") && c.includes('"permissionMode":"acceptEdits"'))).toBe(true));
-    await waitFor(() => expect(chip()).toHaveTextContent("Mixed"));
+    await waitFor(() => expect(selected()).toBe("Mixed"));
     expect(store.getState().teamAccess.s1?.mode).toBe("bypassPermissions");
   });
 
   it("follows teams.access.changed from another window", async () => {
     // THE MUTANT: the event handler that does not read the access again.
     const { store, server } = await mount(["default", "default"]);
-    await waitFor(() => expect(chip()).toHaveTextContent("Ask each time"));
+    await waitFor(() => expect(selected()).toBe("Ask each time"));
     await server.set("acceptEdits");
-    expect(chip()).toHaveTextContent("Ask each time");
+    expect(selected()).toBe("Ask each time");
     await act(() => store.getState().teamAccessChanged("s1"));
-    expect(chip()).toHaveTextContent("Accept edits");
+    expect(selected()).toBe("Accept edits");
   });
 });
 

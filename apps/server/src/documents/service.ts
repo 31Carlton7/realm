@@ -1,4 +1,4 @@
-import { readdir, stat } from "node:fs/promises";
+import { mkdir, readdir, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import {
   documentTemplate, isSecretPath, MEETINGS_DIR, newId, progressSidecarPath, recordGuideAttempt,
@@ -352,6 +352,17 @@ export class DocumentService {
     if (!outcome.ok) throw new RpcError("EXISTS", `${path} already exists`);
     this.watcher.noteWrite(abs, outcome.hash);
     return { path, hash: hashText(text) };
+  }
+
+  async createFolder(documentsId: string, path: string): Promise<{ path: string }> {
+    const abs = resolveInRoot(this.rootOf(this.get(documentsId)), path);
+    try {
+      await mkdir(abs);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new RpcError("EXISTS", `${path} already exists`);
+      throw error;
+    }
+    return { path };
   }
 
   // ---------------------------------------------------------------- internals

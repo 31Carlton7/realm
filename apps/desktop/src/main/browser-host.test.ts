@@ -1286,6 +1286,21 @@ describe("BrowserPaneHost", () => {
     expect(closedTabs).toEqual(["b2"]);
   });
 
+  it("closes the tab of a page that closed itself and is asked for in another profile, rather than loading its address afresh", async () => {
+    // The page closed itself, so there is nothing to reload: reloading reopens a window the site closed.
+    // THE MUTANT: check the partition before the destroyed page, and the address loads in the other jar.
+    const { host, views, tabs, factory, closedTabs } = makeHost();
+    host.create("b1", "", null, P);
+    views.get("b1")!.getHooks().openTab("https://example.com/a", false, closedPage(), true);
+    host.claimTab(tabs[0]!.page, "b2");
+    factory.mockClear();
+    host.create("b2", "https://example.com/a", null, "persist:browser-other");
+    expect(factory).not.toHaveBeenCalled();
+    expect(host.has("b2")).toBe(false);
+    await turn();
+    expect(closedTabs).toEqual(["b2"]);
+  });
+
   it("leaves a page that already closed itself alone wherever a waiting page is closed", () => {
     // Closing it again throws "Object has been destroyed": from the unclaimed timer that is an uncaught
     // exception in main, and in destroyAll it stops the window's other views going.

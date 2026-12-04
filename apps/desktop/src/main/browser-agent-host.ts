@@ -6,10 +6,10 @@ import { mapDesignSource, reactCreationFrame } from "./browser-design-source";
  * (filled from CDP events from the moment of first attach), the download-block notes, and the
  * previous snapshot's fingerprint index that `*[new]` markers diff against.
  */
-import { ActTurns, DOWNLOAD_GRANT_TTL_MS, GENERATED_PASSWORD_LENGTH, MAX_ELEMENT_CHIPS, UPLOAD_ARM_WINDOW_MS, normalizeOrigin, paneNotOpenError, paneNotPaintingError, BrowserActorSchema, type BrowserAction, type BrowserActor, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type BrowserFillCredentialResult, type BrowserPageActivity, type BrowserSnapshotResult, type BrowserReadResult, type BrowserScreenshotResult, type BrowserDescribeResult, type BrowserDismissDialogResult, type BrowserDownloadResult, type BrowserUploadFile, type BrowserUploadResult, PICK_DEVICE_ID_MAX, PICK_NAME_MAX, PICK_TEXT_MAX, PICK_TITLE_MAX, PICK_URL_MAX, type BrowserPickedElement, type BrowserReadKind, type PaneHealth, type SiteCredential, type AgentFillKind, untilDeadline } from "@realm/contracts";
+import { ActTurns, type DesignTheme, DOWNLOAD_GRANT_TTL_MS, GENERATED_PASSWORD_LENGTH, MAX_ELEMENT_CHIPS, UPLOAD_ARM_WINDOW_MS, normalizeOrigin, paneNotOpenError, paneNotPaintingError, BrowserActorSchema, type BrowserAction, type BrowserActor, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type BrowserFillCredentialResult, type BrowserPageActivity, type BrowserSnapshotResult, type BrowserReadResult, type BrowserScreenshotResult, type BrowserDescribeResult, type BrowserDismissDialogResult, type BrowserDownloadResult, type BrowserUploadFile, type BrowserUploadResult, PICK_DEVICE_ID_MAX, PICK_NAME_MAX, PICK_TEXT_MAX, PICK_TITLE_MAX, PICK_URL_MAX, type BrowserPickedElement, type BrowserReadKind, type PaneHealth, type SiteCredential, type AgentFillKind, untilDeadline } from "@realm/contracts";
 import { isAbsolute } from "node:path";
 import { missedCodeError, type CodeWait } from "./security-codes";
-import { ANNOTATE_BINDING, CODE_FIELD_JS, DEFAULT_AGENT_ACCENT, PICK_BINDING, REMOVE_REF_BOXES_JS, armAnnotate, armElementPick, buildSnapshot, cancelFileChooser, captureAnnotated, describeElement, describePick, disarmAnnotate, disarmElementPick, hideCodes, markAct, performAct, performCodeFill, performFillCredential, performUpload, readPageFields, readPageText, refBoxes, refBoxesScript, refLegend, resolveAnnotatedNode, resolvePickedNode, setFileChooserInterception, type CdpSend, type InterceptedChooser, type SnapshotIndex, type CredentialFill } from "./browser-agent";
+import { CLEAR_DESIGN_SELECTION_JS, designPendingScript, designSelectionScript, ANNOTATE_BINDING, CODE_FIELD_JS, DEFAULT_AGENT_ACCENT, PICK_BINDING, REMOVE_REF_BOXES_JS, armAnnotate, armElementPick, buildSnapshot, cancelFileChooser, captureAnnotated, describeElement, describePick, disarmAnnotate, disarmElementPick, hideCodes, markAct, performAct, performCodeFill, performFillCredential, performUpload, readPageFields, readPageText, refBoxes, refBoxesScript, refLegend, resolveAnnotatedNode, resolvePickedNode, setFileChooserInterception, type CdpSend, type InterceptedChooser, type SnapshotIndex, type CredentialFill } from "./browser-agent";
 import type { CredentialAuditEntry } from "./secret-store";
 import { credentialSiteMatch } from "./password-match";
 import { handoffAllows, isIdentityProvider, sentBy } from "./identity-providers";
@@ -455,7 +455,7 @@ export class BrowserAgentHost {
    * One pick at a time per view — re-arming settles the previous one empty, so a double-press of the
    * toolbar button leaves exactly one live promise rather than two racing for the same click.
    */
-  async pickElement(browserId: string, accent?: string): Promise<BrowserPickedElement | null> {
+  async pickElement(browserId: string, accent?: string, design?: DesignTheme): Promise<BrowserPickedElement | null> {
     if (!this.d.hasView(browserId)) return null;
     const entry = this.ensure(browserId);
     const gen = ++entry.pickGen;
@@ -464,14 +464,21 @@ export class BrowserAgentHost {
     if (entry.annotate) { this.finishAnnotate(entry, { outcome: "closed" }); await disarmAnnotate(entry.binding.send); }
     const ref = await new Promise<number | null>((resolve) => {
       entry.pick = resolve;
-      void armElementPick(entry.binding.send, accent ?? this.accent).catch(() => this.settlePick(entry, null));
+      void armElementPick(entry.binding.send, accent ?? this.accent, design !== undefined).catch(() => this.settlePick(entry, null));
     });
     // A later `pickElement` has taken the view over — it owns inspect mode now, and disarming from
     // here would switch off the picker the user has just re-armed.
     if (entry.pickGen !== gen) return null;
     await disarmElementPick(entry.binding.send);
     if (ref === null) return null;
-    return this.pickedElement(entry, browserId, ref, entry.pickPoint, true);
+    const picked = await this.pickedElement(entry, browserId, ref, entry.pickPoint, true);
+    // Design mode keeps what was clicked drawn on the page: the hover picker has just taken itself
+    // down, and the selection is a separate host that stays until the next pick or `cancelPick`.
+    if (design && picked?.inspection && picked.selector) {
+      const name = picked.selector.split(" > ").pop()!.replace(/:nth-of-type\(\d+\)/, "").replace(/^\[.*\]$/, "element");
+      await entry.binding.send("Runtime.evaluate", { expression: designSelectionScript({ selector: picked.selector, name, parents: picked.inspection.parents, theme: design }) }).catch(() => {});
+    }
+    return picked;
   }
 
   /** A resolved ref → the element a prompt carries. Shared by a pick and by every annotate pin, so the
@@ -626,6 +633,12 @@ export class BrowserAgentHost {
     };
   }
 
+  /** Dash the page-side selection and sweep light across it while an agent applies an edit to it. */
+  setDesignPending(browserId: string, pending: boolean): void {
+    const entry = this.attached.get(browserId);
+    if (entry) void entry.binding.send("Runtime.evaluate", { expression: designPendingScript(pending) }).catch(() => {});
+  }
+
   /** Take the picker down without a pick. The armed promise resolves null and the caller un-arms. */
   cancelPick(browserId: string): void {
     const entry = this.attached.get(browserId);
@@ -634,6 +647,7 @@ export class BrowserAgentHost {
     entry.pick = null;
     resolve?.(null);
     void disarmElementPick(entry.binding.send);
+    void entry.binding.send("Runtime.evaluate", { expression: CLEAR_DESIGN_SELECTION_JS }).catch(() => {});
   }
 
   /** One bridge op. Throws with an agent-readable message on failure; the bridge relays it. */

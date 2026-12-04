@@ -340,12 +340,16 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath 
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const controls = head && doc && !error ? createPortal(
+  const startFind = useCallback(() => {
+    setFinding(true);
+    requestAnimationFrame(() => { findField.current?.focus(); findField.current?.select(); });
+  }, []);
+  const controls = head && doc && !error ? (
     <PdfControls pages={doc.pages} page={page} onPage={(i) => goTo({ page: i, fraction: 0 })}
       strip={canStrip ? { on: strip !== null, toggle: toggleStrip } : null}
-      zoom={zoom} scale={scale} onZoom={zoomTo} head={head}
-      find={finding ? { query, setQuery, label: findLabel(hit, hits.length, searching), step, close: closeFind, field: findField } : null} />,
-    head) : null;
+      zoom={zoom} scale={scale} onZoom={zoomTo} head={head} onFind={startFind}
+      find={finding ? { query, setQuery, label: findLabel(hit, hits.length, searching), step, close: closeFind, field: findField } : null} />
+  ) : null;
 
   if (infoError) return <div className="documents-error">Preview unavailable: {infoError}</div>;
   if (error) {
@@ -572,81 +576,61 @@ type FindProps = {
 /** How much of the head the controls may take, measured, in the order they give it up. The name is
  *  the head's unbounded item and keeps the slack: the fit menu goes first (its choices move into the
  *  readout's menu), then ‹ ›, then "of 42". The page field and the zoom readout always stay. */
-type Room = "full" | "noFit" | "noSteps" | "least";
-const roomFor = (w: number): Room => (w >= 640 ? "full" : w >= 540 ? "noFit" : w >= 440 ? "noSteps" : "least");
-
 /**
- * The viewer's controls, in the document's head row: the page ("3 of 42", the number a field you can
- * type in), the zoom (−, the readout, +), and the fit menu. ⌘F swaps the page for a find field.
+ * The viewer's controls. In the document's head row: the pages toggle and search (⌘F swaps the search
+ * button for the find field). Floating over the pages: the page ("3 of 42", a number you can type
+ * over) and the zoom (−, the readout, +); the readout toggles fit width and 100%, and a right-click opens the fit menu.
  */
-function PdfControls({ pages, page, onPage, strip, zoom, scale, onZoom, head, find }: {
+function PdfControls({ pages, page, onPage, strip, zoom, scale, onZoom, head, find, onFind }: {
   pages: number; page: number; onPage: (i: number) => void;
   /** The page strip's toggle — only for a file long enough to need one. */
   strip: { on: boolean; toggle: () => void } | null;
   zoom: PdfZoom; scale: number; onZoom: (z: PdfZoom) => void;
-  head: HTMLElement; find: FindProps | null;
+  head: HTMLElement; find: FindProps | null; onFind: () => void;
 }) {
-  const [room, setRoom] = useState<Room>("full");
-  useLayoutEffect(() => {
-    const row = head.parentElement; if (!row) return;
-    const measure = () => setRoom(roomFor(row.clientWidth));
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(row);
-    return () => ro.disconnect();
-  }, [head]);
-
-  const fitBtn = useRef<HTMLButtonElement>(null);
   const readout = useRef<HTMLButtonElement>(null);
-  const [menu, setMenu] = useState<"fit" | "readout" | null>(null);
+  const [menu, setMenu] = useState(false);
   const fitItems: MenuItem[] = [
     { label: "Fit width", checked: zoom === "width", onSelect: () => onZoom("width") },
     { label: "Fit page", checked: zoom === "page", onSelect: () => onZoom("page") },
     { label: "Actual size", checked: zoom === 1, onSelect: () => onZoom(1) },
   ];
-  const fitName = zoom === "width" ? "Fit width" : zoom === "page" ? "Fit page" : zoom === 1 ? "Actual size" : "Fit";
-
   return (
-    <span className="pdf-tools">
-      {strip && (
-        <button type="button" className="icon-btn" aria-label="Show pages" aria-pressed={strip.on} title="Show pages (⌘⌥S)"
-          onClick={strip.toggle}><Icon name="panelLeft" size={14} /></button>
-      )}
-      {find ? <FindField {...find} /> : (
+    <>
+      {createPortal(
+        <span className="pdf-tools">
+          {strip && (
+            <button type="button" className="icon-btn" aria-label="Show pages" aria-pressed={strip.on} title="Show pages (⌘⌥S)"
+              onClick={strip.toggle}><Icon name="panelLeft" size={16} /></button>
+          )}
+          {find ? <FindField {...find} /> : (
+            <button type="button" className="icon-btn" aria-label="Search in the PDF" title="Search in the PDF (⌘F)"
+              onClick={onFind}><Icon name="search" size={16} /></button>
+          )}
+        </span>, head)}
+      <div className="pdf-glassbar" role="toolbar" aria-label="Page and zoom">
+        <button type="button" className="icon-btn" aria-label="Previous page" title="Previous page"
+          disabled={page <= 0} onClick={() => onPage(page - 1)}><Icon name="chevronLeft" size={16} /></button>
         <span className="pdf-tools-page">
-          {room !== "least" && room !== "noSteps" && (
-            <button type="button" className="icon-btn" aria-label="Previous page" title="Previous page"
-              disabled={page <= 0} onClick={() => onPage(page - 1)}><Icon name="chevronLeft" size={14} /></button>
-          )}
           <PageField page={page} pages={pages} onPage={onPage} />
-          {room !== "least" && <span className="pdf-tools-of" aria-hidden="true">of {pages}</span>}
-          {room !== "least" && room !== "noSteps" && (
-            <button type="button" className="icon-btn" aria-label="Next page" title="Next page"
-              disabled={page >= pages - 1} onClick={() => onPage(page + 1)}><Icon name="chevronRight" size={14} /></button>
-          )}
+          <span className="pdf-tools-of" aria-hidden="true">of {pages}</span>
         </span>
-      )}
-      <span className="pdf-tools-zoom" role="group" aria-label="Zoom">
-        <button type="button" className="icon-btn" aria-label="Zoom out" title="Zoom out (−)"
-          disabled={scale <= MIN_ZOOM + 0.001} onClick={() => onZoom(stepZoom(scale, -1))}><Icon name="minus" size={14} /></button>
-        <button ref={readout} type="button" className="media-viewer-zoom"
-          title={room === "full" ? (zoom === "width" ? "Show at actual size" : "Fit to the pane's width (0)") : "Fit and size"}
-          aria-haspopup={room === "full" ? undefined : "menu"}
-          onClick={() => (room === "full" ? onZoom(zoom === "width" ? 1 : "width") : setMenu("readout"))}>
-          {zoomLabel(scale)}
-        </button>
-        <button type="button" className="icon-btn" aria-label="Zoom in" title="Zoom in (+)"
-          disabled={scale >= MAX_ZOOM - 0.001} onClick={() => onZoom(stepZoom(scale, 1))}><Icon name="add" size={14} /></button>
-      </span>
-      {room === "full" && (
-        <button ref={fitBtn} type="button" className="pdf-tools-fit" aria-haspopup="menu" aria-expanded={menu === "fit"}
-          title="How the pages fit the pane" onClick={() => setMenu("fit")}>
-          <span>{fitName}</span><Icon name="chevronDown" size={12} />
-        </button>
-      )}
-      {menu && <Menu anchorRef={menu === "fit" ? fitBtn : readout} align="right" label="Fit" items={fitItems} onClose={() => setMenu(null)} />}
-    </span>
+        <button type="button" className="icon-btn" aria-label="Next page" title="Next page"
+          disabled={page >= pages - 1} onClick={() => onPage(page + 1)}><Icon name="chevronRight" size={16} /></button>
+        <span className="pdf-glass-vr" />
+        <span className="pdf-tools-zoom" role="group" aria-label="Zoom">
+          <button type="button" className="icon-btn" aria-label="Zoom out" title="Zoom out (−)"
+            disabled={scale <= MIN_ZOOM + 0.001} onClick={() => onZoom(stepZoom(scale, -1))}><Icon name="minus" size={16} /></button>
+          <button ref={readout} type="button" className="media-viewer-zoom pdf-glass-val" aria-expanded={menu}
+            title={zoom === "width" ? "Show at actual size (right-click for fit)" : "Fit to the pane's width (0; right-click for more)"}
+            onClick={() => onZoom(zoom === "width" ? 1 : "width")}
+            onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>{zoomLabel(scale)}</button>
+          <button type="button" className="icon-btn" aria-label="Zoom in" title="Zoom in (+)"
+            disabled={scale >= MAX_ZOOM - 0.001} onClick={() => onZoom(stepZoom(scale, 1))}><Icon name="plus" size={16} /></button>
+        </span>
+        {menu && <Menu anchorRef={readout} align="right" label="Fit" items={fitItems} onClose={() => setMenu(false)} />}
+      </div>
+    </>
   );
 }
 

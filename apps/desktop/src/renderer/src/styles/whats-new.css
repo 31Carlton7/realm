@@ -1,0 +1,391 @@
+/* What's new (components/WhatsNewSheet.tsx), ported from redesigns/56-whats-new.html + whats-new.css:
+   the deck layout's hero column, close, footer and buttons, with the release's own list on the right. */
+.sheet-backdrop.wn-backdrop { backdrop-filter: blur(3px); }
+/* The mockup's light scrim (tokens.css --scrim, .32) is darker than the app's token, which every other sheet keeps. */
+:root[data-mode="light"] .sheet-backdrop.wn-backdrop { background: rgb(0 0 0 / .32); }
+.wn {
+  --wn-art: url("../assets/whats-new/art-light.png");
+  --wn-ground: color-mix(in srgb, var(--ink) 3%, var(--canvas));
+  position: relative;
+  display: grid;
+  grid-template-columns: 298px minmax(0, 1fr);
+  width: min(1000px, calc(100vw - 48px));
+  max-width: none;
+  height: fit-content;
+  min-height: min(652px, calc(100vh - 48px));
+  max-height: calc(100vh - 48px);
+  overflow: hidden;
+  border-radius: var(--sq-xl);
+  corner-shape: superellipse(var(--sq-k));
+  background: var(--wn-ground);
+  box-shadow: var(--shadow-sheet);
+  color: var(--ink);
+  font-size: var(--t-body);
+  line-height: var(--t-body-line);
+  outline: none;
+}
+:root[data-mode="dark"] .wn { --wn-art: url("../assets/whats-new/art-dark.png"); }
+.wn h1, .wn p { margin: 0; }
+.wn h1 { font-size: var(--t-display); line-height: var(--t-display-line); font-weight: var(--t-weight-semibold); letter-spacing: -.025em; text-wrap: balance; }
+.wn button, .wn a { color: inherit; font: inherit; }
+.wn button { padding: 0; border: 0; background: none; }
+.wn a { text-decoration: none; }
+.wn a:hover { text-decoration: underline; }
+.wn .hi { display: block; flex: none; }
+
+.wn-hero {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  background: linear-gradient(0deg, rgb(7 18 39 / .82), rgb(7 18 39 / 0) 76%), var(--wn-art) 93% center / cover;
+  background-position: 93% center;
+  color: var(--on-media);
+}
+.wn-release { padding: var(--sp-6) var(--sp-8) 76px; }
+.wn-release h1 { max-width: 185px; margin-bottom: var(--sp-3); }
+.wn-mark { position: absolute; width: 28px; height: auto; bottom: var(--sp-4); right: var(--sp-4); }
+.wn a.wn-watch, .wn .wn-footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--h-lg);
+  font-weight: var(--t-weight-medium);
+}
+.wn a.wn-watch { text-align: center; padding-inline: var(--sp-3); color: var(--on-media); background: rgb(7 18 39 / .71); border-radius: var(--r-pill); }
+.wn a.wn-watch:hover { background: rgb(7 18 39 / .86); text-decoration: none; }
+.wn .wn-play-icon path { fill: currentColor; }
+
+.wn button.wn-icon, .wn button.wn-button {
+  min-height: var(--h-lg);
+  border-radius: var(--sq-md);
+  corner-shape: superellipse(var(--sq-k));
+  font-weight: var(--t-weight-medium);
+}
+.wn button.wn-icon { display: grid; place-items: center; width: var(--h-lg); color: var(--ink); background: var(--fill-2); }
+.wn button.wn-icon:hover { background: var(--fill-3); }
+.wn button.wn-icon[data-action="close"] { position: absolute; right: var(--sp-4); top: var(--sp-4); }
+.wn button.wn-button {
+  min-width: 104px;
+  padding-inline: var(--sp-4);
+  color: var(--on-media);
+  background: color-mix(in srgb, var(--accent-fill) 86%, black);
+}
+.wn button.wn-button:hover { background: color-mix(in srgb, var(--accent-fill) 80%, black); }
+
+.wn-body { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 72px var(--sp-8) var(--sp-6); }
+.wn-meta { margin: 0; color: var(--ink-2); font-size: var(--t-meta); line-height: var(--t-meta-line); font-variant-numeric: tabular-nums; }
+.wn-lede { margin-top: var(--sp-1); color: var(--ink-2); }
+.wn-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin-top: var(--sp-4); }
+.wn-group + .wn-group { margin-top: var(--sp-4); }
+.wn-group h2 { margin: 0 0 var(--sp-1); font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-semibold); letter-spacing: -.018em; }
+.wn-group ul { margin: 0; padding: 0; list-style: none; }
+.wn-group li {
+  padding: var(--sp-2);
+  border-radius: var(--sq-sm);
+  corner-shape: superellipse(var(--sq-k));
+  color: var(--ink-2);
+}
+.wn-group li > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.wn-group li:nth-child(odd) { background: var(--fill-1); }
+.wn-group strong { font-weight: var(--t-weight-semibold); color: var(--ink); }
+.wn-group code { font-family: var(--font-mono); font-size: var(--t-small); }
+.wn-none { margin-top: var(--sp-4); color: var(--ink-2); }
+.wn .wn-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding-block-start: var(--sp-4); }
+.wn .wn-footer a { color: var(--accent-ink); }
+
+@media (max-width: 940px) { .wn { grid-template-columns: minmax(190px, 29%) minmax(0, 1fr); } }
+@media (max-width: 660px) {
+  .wn { display: block; }
+  .wn-hero { min-height: 188px; }
+  .wn-release { padding-bottom: var(--sp-6); }
+  .wn-release h1 { max-width: none; }
+  .wn button.wn-icon[data-action="close"] { background: rgb(7 18 39 / .71); color: var(--on-media); }
+  .wn-body { padding: var(--sp-4); }
+}
+
+/* The paged product stages (components/whats-new-stages.tsx), ported from redesigns/whats-new.css. A release
+   with stages swaps the list column for .wn-deck; the mockup's font shorthands are written out here, since
+   the app's type tokens are sizes. */
+.wn { --wn-stage: color-mix(in srgb, var(--ink) 5%, var(--canvas)); --wn-ease: var(--dur-enter) var(--ease-out); }
+.wn button:focus-visible, .wn a:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
+.wn-deck h2, .wn-deck p, .wn-expanded h2, .wn-expanded p, .wn-film-caption h2, .wn-film-caption p { margin: 0; }
+.wn-deck h2, .wn-expanded h2, .wn-film-caption h2 { font-size: var(--t-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); letter-spacing: -.018em; }
+.wn-deck small { font-family: var(--font-ui); color: var(--ink-2); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); }
+.wn-deck b { font-weight: var(--t-weight-semibold); }
+.wn-watch time { color: rgb(255 255 255 / .83); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); }
+.wn-end { margin-left: auto; color: var(--ink-2); }
+
+.wn-deck { min-width: 0; padding: 72px var(--sp-8) var(--sp-6); }
+.wn-slide { touch-action: pan-y; }
+.wn-caption { margin-top: var(--sp-4); }
+.wn-caption p { margin-top: var(--sp-1); color: var(--ink-2); }
+.wn-pager { display: flex; align-items: center; justify-content: center; gap: var(--sp-4); margin: var(--sp-4) 0 var(--sp-2); }
+.wn button.wn-icon:disabled { color: var(--ink-3); background: transparent; opacity: 1; }
+.wn-dots { display: flex; align-items: center; }
+.wn button.wn-dot { display: grid; width: 40px; height: var(--h-lg); place-items: center; border-radius: var(--r-pill); }
+.wn-dot i { width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--ink-3); }
+.wn-dot[aria-current] i { width: 18px; background: var(--accent); }
+.wn-dot:hover i { background: var(--accent-ink); }
+
+.wn-stage {
+  display: grid;
+  place-items: center;
+  position: relative;
+  min-width: 0;
+  width: 100%;
+  height: 360px;
+  padding: var(--sp-4);
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--ink);
+  background: var(--wn-stage);
+  border-radius: var(--sq-lg);
+  corner-shape: superellipse(var(--sq-k));
+}
+.wn-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-local-background);
+  pointer-events: none;
+  background: radial-gradient(circle, var(--line-strong) .65px, transparent 1px) center / 8px 8px;
+  mask-image: radial-gradient(ellipse at 48% 50%, transparent 24%, black 100%);
+}
+.wn-stage .wn-window { animation: wn-arrive var(--wn-ease) both; }
+@keyframes wn-arrive {
+  from { opacity: .72; transform: translateY(calc(var(--travel, 1) * 6px)); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.wn-window {
+  width: min(100%, 442px);
+  min-width: 0;
+  overflow: hidden;
+  background: var(--canvas);
+  outline: .5px solid var(--line-strong);
+  outline-offset: -.5px;
+  border-radius: var(--sq-md);
+  corner-shape: superellipse(var(--sq-k));
+}
+.wn-product-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--h-lg);
+  padding: 0 var(--sp-3);
+  font-size: var(--t-small);
+  line-height: var(--t-small-line);
+  font-weight: var(--t-weight-regular);
+  background: var(--fill-1);
+}
+.wn-product-bar > b { flex: none; }
+.wn-product-body { padding: var(--sp-3); }
+.wn-section-label { display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-2) var(--sp-2); }
+.wn-section-label > small { margin-left: auto; }
+.wn-count { border-radius: var(--r-pill); background: var(--fill-2); color: var(--ink-2); padding: 0 var(--sp-1-5); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); }
+.wn-result, .wn-agent, .wn-file {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border-radius: var(--sq-sm);
+  corner-shape: superellipse(var(--sq-k));
+}
+.wn-result:has(.wn-unread), .wn-agent:has(> .hi) { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.wn-highlight { background: var(--accent-tint); }
+.wn-result b, .wn-agent b, .wn-file b, .wn-result small, .wn-agent small, .wn-file small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wn-unread { width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--accent); }
+.wn-space, .wn-file-icon, .wn-send {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--sq-sm);
+  corner-shape: superellipse(var(--sq-k));
+}
+.wn-space { color: white; }
+.wn-space.purple { background: #775cc4; }
+.wn-space.teal { background: #16866f; }
+.wn-file-icon { color: var(--accent-ink); background: var(--accent-tint); }
+.wn-engine.claude { color: var(--claude); }
+.wn-engine.codex { color: var(--codex); }
+.wn-state { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); color: var(--ink-2); }
+.wn-state.done .hi, .wn-output .hi { color: var(--green); }
+.wn-agent-report { display: grid; gap: var(--sp-1); padding: var(--sp-2); margin: var(--sp-1-5) 0 0; background: var(--fill-1); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.wn-small-row { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-md); padding-inline: var(--sp-2); }
+.wn-small-row > .hi:last-child { margin-left: auto; }
+.wn-tool { background: var(--fill-1); overflow: hidden; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.wn-tool code { font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); font-family: var(--font-mono); white-space: nowrap; }
+.wn-tool code { letter-spacing: normal; }
+.wn-output { padding: var(--sp-2); background: var(--fill-2); }
+.wn-output code, .wn-output code span { display: flex; align-items: center; gap: var(--sp-1-5); flex-wrap: wrap; }
+.wn-output code small { margin-left: auto; }
+.wn-effort-window .wn-section-label { padding-inline: 0; justify-content: space-between; }
+.wn-ultra-label { color: var(--accent-ink); font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-semibold); }
+.wn-spectrum {
+  position: relative;
+  isolation: isolate;
+  height: 28px;
+  border-radius: var(--r-pill);
+  background: linear-gradient(100deg, #b63791, #aa55fc, #377ce8, #23a88f, #d99c32, #e26a78);
+}
+.wn-effort-stops { display: flex; height: 100%; align-items: center; justify-content: space-between; padding: 0 12px; }
+.wn-effort-stops i { width: 4px; height: 4px; border-radius: var(--r-pill); background: rgb(255 255 255 / .85); }
+.wn-effort-knob { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: var(--r-pill); background: #fff; }
+.wn-scale { display: flex; justify-content: space-between; margin-top: var(--sp-2); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); color: var(--ink-2); }
+.wn-attachments { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.wn-file { width: fit-content; min-width: 0; background: var(--fill-1); }
+.wn-file > .hi { color: var(--ink-2); }
+.wn-file-thumb { background: url("../assets/whats-new/attachment-light.png") 82% 27% / 350%; }
+:root[data-mode="dark"] .wn-file-thumb { background-image: url("../assets/whats-new/attachment-dark.png"); }
+.wn-prompt-line { padding: var(--sp-3) var(--sp-2); }
+.wn-send { color: var(--on-media); background: var(--accent-fill); border-radius: var(--r-pill); }
+.wn-library-action, .wn-filter-chip { display: inline-flex; align-items: center; gap: var(--sp-1); background: var(--fill-2); border-radius: var(--r-pill); padding: var(--sp-1) var(--sp-2); }
+.wn-filter-chip { background: var(--accent-tint); color: var(--accent-ink); }
+.wn-library-action b { color: var(--accent-ink); }
+
+/* The gallery (direction B) and the tour (direction C), ported from redesigns/whats-new.css. The base .wn above is
+   the deck's two columns; these two lay the sheet out as one. */
+.wn[data-layout="gallery"], .wn[data-layout="film"] { display: block; min-height: 0; }
+.wn small { color: var(--ink-2); font-family: var(--font-ui); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); }
+.wn b { font-weight: var(--t-weight-semibold); }
+.wn time { font-variant-numeric: tabular-nums; }
+/* The mockup sets these three times with the font shorthand, which resets the numerals to the default. */
+.wn-watch time, .wn-transport time, .wn-chapter time { font-variant-numeric: normal; }
+.wn-mark { max-width: none; }
+.wn button.wn-icon[data-action="close"] { z-index: var(--z-local-control); }
+.wn button.wn-watch, .wn button.wn-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--h-lg);
+  font-weight: var(--t-weight-medium);
+}
+.wn button.wn-watch { padding-inline: var(--sp-3); color: var(--on-media); background: rgb(7 18 39 / .71); border-radius: var(--r-pill); }
+.wn button.wn-watch:hover { background: rgb(7 18 39 / .86); }
+.wn[data-layout="gallery"] button.wn-icon[data-action="close"] { background: rgb(7 18 39 / .71); color: var(--on-media); }
+
+.wn[data-layout="gallery"] .wn-hero {
+  height: 160px;
+  background-position: 50% 46%;
+  background-image: linear-gradient(90deg, rgb(7 18 39 / .82), rgb(7 18 39 / 0) 78%), var(--wn-art);
+}
+.wn[data-layout="gallery"] .wn-release { padding: var(--sp-6); }
+.wn[data-layout="gallery"] .wn-release h1 { max-width: none; }
+.wn-gallery-body { padding: var(--sp-6); }
+.wn-gallery { display: grid; grid-template-columns: 1.16fr 1fr 1fr; gap: var(--sp-3); }
+.wn-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  background: var(--fill-1);
+  border-radius: var(--sq-lg);
+  corner-shape: superellipse(var(--sq-k));
+}
+.wn-tile:hover { background: var(--fill-2); }
+.wn button.wn-tile-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-1);
+  min-height: var(--h-lg);
+  width: 100%;
+  height: 100%;
+  text-align: left;
+  padding: var(--sp-2) var(--sp-3);
+}
+.wn-tile-label::after { content: ""; position: absolute; inset: 0; }
+.wn-tile:has(.wn-tile-label:focus-visible) { outline: var(--outline-focus); outline-offset: 2px; }
+.wn-tile-label .hi { color: var(--ink-2); }
+.wn-expanded .wn-stage { height: 352px; }
+.wn button.wn-back { width: fit-content; padding: 0 var(--sp-2); border-radius: var(--sq-sm); color: var(--accent-ink); }
+.wn button.wn-back:hover { background: var(--fill-2); }
+.wn-expanded .wn-back { margin-bottom: var(--sp-2); }
+
+.wn[data-layout="film"] { padding: var(--sp-6); }
+.wn-film-head { display: flex; align-items: center; min-height: var(--h-lg); margin-bottom: var(--sp-4); padding-right: var(--sp-12); }
+.wn-theater { display: grid; grid-template-columns: minmax(0, 1fr) 228px; gap: var(--sp-4); align-items: start; }
+.wn-movie { min-width: 0; }
+.wn-screen {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--sq-lg);
+  corner-shape: superellipse(var(--sq-k));
+  background: linear-gradient(90deg, rgb(7 18 39 / .43), rgb(7 18 39 / 0)), var(--wn-art) 58% 47% / cover;
+}
+.wn-screen .wn-stage { background: none; border-radius: 0; height: 355px; }
+.wn-screen .wn-window { box-shadow: var(--shadow-float); }
+.wn-playbar { margin-top: var(--sp-3); }
+.wn-progress { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--sp-1); overflow: hidden; }
+.wn-progress i { height: 4px; border-radius: var(--r-pill); overflow: hidden; background: var(--fill-3); }
+.wn-progress b { display: block; height: 100%; background: var(--accent); transform: scaleX(var(--progress, 0)); transform-origin: left; }
+.wn-transport { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.wn-transport time { color: var(--ink-2); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); }
+.wn .wn-transport .wn-watch { color: var(--ink); background: none; padding: 0 var(--sp-2); }
+.wn .wn-transport .wn-watch:hover { background: var(--fill-2); }
+.wn-film-caption .wn-caption { margin-top: var(--sp-2); }
+.wn-chapters { display: grid; gap: var(--sp-1); }
+.wn button.wn-chapter {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 55px;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--sq-md);
+  corner-shape: superellipse(var(--sq-k));
+  text-align: left;
+  background: var(--fill-1);
+}
+.wn-chapter time { font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); color: var(--ink-2); }
+.wn-chapter .hi { color: var(--ink-2); }
+.wn button.wn-chapter:hover { background: var(--fill-2); }
+.wn button.wn-chapter[aria-current] { color: var(--accent-ink); background: var(--accent-tint); }
+.wn-tour-back { margin-top: var(--sp-2); }
+.wn-screen .wn-stage::before { content: none; }
+.wn-tile .wn-stage { flex: none; height: 176px; padding: var(--sp-2); border-radius: 0; }
+.wn-tile .wn-window { width: min(100%, 402px); zoom: .79; }
+.wn-tile:hover .wn-window { outline-color: var(--accent); }
+.wn-tile .wn-agent-report { display: none; }
+
+/* The tour's own animations: they play only while the tour does. */
+@media (prefers-reduced-motion: no-preference) {
+.wn[data-playing] .wn-tool .wn-output { animation: wn-disclose var(--dur-move) var(--spring-smooth) 550ms both; }
+.wn[data-playing] .wn-agent-report, .wn[data-playing] .wn-filter-chip, .wn[data-playing] .wn-attachments { animation: wn-arrive var(--wn-ease) 550ms both; }
+.wn[data-playing] .wn-spectrum { background-size: 190% 100%; animation: wn-charge 1.8s var(--ease-fade) infinite alternate; }
+.wn[data-playing] .wn-effort-knob { animation: wn-select-ultra var(--dur-move) var(--spring-smooth) both; }
+.wn[data-playing] .wn-effort-knob::after {
+  content: "";
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  top: 50%;
+  left: 50%;
+  box-shadow: -26px -4px #fff, -9px 12px #ffd063, -17px 7px #fff, 6px -8px #fff;
+  animation: wn-sparks 950ms var(--ease-out) 260ms 3 both;
+}
+@keyframes wn-disclose { from { opacity: 0; clip-path: inset(0 0 100%); } to { opacity: 1; clip-path: inset(0); } }
+@keyframes wn-charge { to { background-position: 100% 0; } }
+@keyframes wn-select-ultra { from { transform: translateX(calc(var(--travel, 1) * -55px)); } to { transform: translateX(0); } }
+@keyframes wn-sparks { from { opacity: 1; transform: translateX(-7px); } to { opacity: 0; transform: translateX(7px); } }
+}
+
+@media (prefers-reduced-motion: reduce) { .wn-stage .wn-window { animation: none; } }
+@media (max-width: 660px) {
+  .wn-deck { padding: var(--sp-4); }
+  .wn-stage { height: 260px; }
+  .wn-theater { grid-template-columns: minmax(0, 1fr); }
+  .wn-chapters, .wn-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wn-tile .wn-stage { height: 152px; }
+  .wn-pager { gap: var(--sp-1); }
+  .wn button.wn-dot { width: min(40px, calc((100vw - 168px) / 6)); }
+}

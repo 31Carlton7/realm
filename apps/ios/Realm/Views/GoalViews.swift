@@ -7,9 +7,9 @@ extension GoalStatus {
 
     var symbol: String {
         switch self {
-        case .blocked: "exclamationmark.triangle.fill"
-        case .paused, .budgetLimited: "pause.circle"
-        case .complete: "checkmark.circle"
+        case .blocked: "alert"
+        case .paused, .budgetLimited: "pause"
+        case .complete: "checkCircle"
         default: "target"
         }
     }
@@ -30,7 +30,7 @@ struct GoalSheet: View {
                 if let goal = model.store.transcript(sessionId).goal {
                     VStack(alignment: .leading, spacing: 16) {
                         VStack(alignment: .leading, spacing: Spacing.eight) {
-                            Label(goal.status.label, systemImage: goal.status.symbol)
+                            Label(goal.status.label, hugeicon: goal.status.symbol)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(goal.status.tone.agentColor)
                                 .accessibilityIdentifier("goal-status")
@@ -64,7 +64,7 @@ struct GoalSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Close", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -126,22 +126,22 @@ private struct GoalControls: View {
     var body: some View {
         VStack(spacing: Spacing.eight) {
             if goal.status == .active {
-                control(.pause, "Pause", "pause.fill")
+                control(.pause, "Pause", "pauseFilled")
             }
             if goal.status.isResumable {
-                control(.resume, "Resume", "play.fill")
+                control(.resume, "Resume", "playFilled")
             }
             if goal.status.isUnfinished {
-                control(.done, "Mark done", "checkmark")
+                control(.done, "Mark done", "check")
             }
             Button(action: edit) {
-                Label("Change goal", systemImage: "pencil").frame(maxWidth: .infinity)
+                Label("Change goal", hugeicon: "edit").frame(maxWidth: .infinity)
             }
             .buttonStyle(GreyButtonStyle())
             .accessibilityIdentifier("goal-edit")
             // Drops the objective, never the work: what the agent did stays in the transcript.
             Button(role: .destructive) { act(.drop) } label: {
-                Label("Drop goal", systemImage: "xmark").frame(maxWidth: .infinity)
+                Label("Drop goal", hugeicon: "close").frame(maxWidth: .infinity)
             }
             .buttonStyle(GreyButtonStyle())
             .disabled(busy != nil)
@@ -152,7 +152,7 @@ private struct GoalControls: View {
     private func control(_ action: GoalAction, _ title: String, _ symbol: String) -> some View {
         Button { act(action) } label: {
             HStack(spacing: 6) {
-                if busy == action { ProgressView().controlSize(.small) } else { Image(systemName: symbol) }
+                if busy == action { ProgressView().controlSize(.small) } else { Hugeicon(symbol) }
                 Text(title)
             }
             .frame(maxWidth: .infinity)
@@ -192,8 +192,8 @@ struct TodoLine: View {
             Group {
                 switch item.status {
                 case .inProgress: ProgressView().controlSize(.mini)
-                case .completed: Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.ink3)
-                case .pending: Image(systemName: "circle").foregroundStyle(Palette.ink3)
+                case .completed: Hugeicon("checkCircle").foregroundStyle(Palette.ink3)
+                case .pending: Hugeicon("circle").foregroundStyle(Palette.ink3)
                 }
             }
             .frame(width: 16)
@@ -228,11 +228,10 @@ struct GoalTurnLine: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: Spacing.four) {
-                Image(systemName: "target")
+                Hugeicon("target")
                 Text(text)
                 if prompt != nil {
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                    Hugeicon("chevronRight", .caption)
                         .rotationEffect(.degrees(showsPrompt ? 90 : 0))
                 }
             }
@@ -272,8 +271,7 @@ struct RowGoal: View {
         HStack(spacing: 6) {
             if dotted { Text("·").foregroundStyle(Palette.ink2) }
             HStack(spacing: Spacing.four) {
-                Image(systemName: goal.status == .blocked ? GoalStatus.blocked.symbol : "target")
-                    .font(.caption)
+                Hugeicon(goal.status == .blocked ? GoalStatus.blocked.symbol : "target", .caption)
                 Text(goal.status.label)
             }
             .foregroundStyle(goal.status.tone.agentColor)

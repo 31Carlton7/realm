@@ -71,6 +71,7 @@ export const liveApi = (): Api => ({
   readDocument: (documentsId, path) => rpc().call("documents.read", { documentsId, path }),
   writeDocument: (documentsId, path, text, baseHash) => rpc().call("documents.write", { documentsId, path, text, baseHash }),
   createDocumentFile: (documentsId, path, kind, title) => rpc().call("documents.createFile", { documentsId, path, kind, title }),
+  createDocumentFolder: (documentsId, path) => rpc().call("documents.createFolder", { documentsId, path }),
   renameDocumentFile: (documentsId, from, to) => rpc().call("documents.renameFile", { documentsId, from, to }),
   previewInfo: () => rpc().call("documents.previewInfo", {}),
   openDocumentPath: (spaceId, path, environmentId, base) => rpc().call("documents.openPath", { spaceId, path, ...(environmentId ? { environmentId } : {}), ...(base ? { base } : {}) }),
