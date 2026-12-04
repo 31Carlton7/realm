@@ -578,8 +578,7 @@
 .radio:disabled { opacity: .45; cursor: default; }
 
 /* ── Chips, pills and segmented controls ─────────────────────────────────
-   Each family has one base, and a member's own class states only where it differs (keep.md: these
-   move onto the shared base without changing how they look). */
+   Each family has one base, and a member's own class states only where it differs. */
 
 /* A chip: a word or a mark on the control rung's curve. `.ghost-chip` (and the model chip on it),
    `.composer-chip`, `.msg-chip` and `.settings-chip` wear it. The settings chip is a code token in a

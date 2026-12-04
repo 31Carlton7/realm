@@ -1,11 +1,11 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readStyles } from "./test-utils/read-styles";
+import { readStyles, rendererDir as findRendererDir } from "./test-utils/read-styles";
 
-/* Chips, pills and the segmented control each have one base (keep.md: they move onto it without
-   changing how they look). A member's class states only where it differs, and every element that
-   wears a member also wears the base, or the base's shape silently goes missing from it. */
+/* Chips, pills and the segmented control each have one base. A member's class states only where it
+   differs, and every element that wears a member also wears the base, or the base's shape silently
+   goes missing from it. */
 
 const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
 const RULES = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
@@ -14,15 +14,7 @@ const RULES = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
 }));
 const bodyOf = (selector: string) => RULES.filter((r) => r.selectors.includes(selector)).map((r) => r.body).join(" ");
 
-const rendererDir = (() => {
-  let dir = process.cwd();
-  for (let i = 0; i < 6; i++) {
-    const candidate = join(dir, "apps/desktop/src/renderer/src");
-    try { if (statSync(candidate).isDirectory()) return candidate; } catch { /* keep walking up */ }
-    dir = join(dir, "..");
-  }
-  throw new Error("cannot locate the renderer source");
-})();
+const rendererDir = findRendererDir();
 const sources = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
   const path = join(dir, name);
   if (statSync(path).isDirectory()) return sources(path);

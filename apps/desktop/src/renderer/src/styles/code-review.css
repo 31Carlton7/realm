@@ -304,7 +304,8 @@ button.cr-finding-where:hover { text-decoration: underline; }
 .cr-posts { flex: 1; min-width: 0; margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 
 /* The Schedule a task modal: a sheet's `.form` stack, its body scrolling between a head and a foot that
-   stay put, as Codex's does, so Create is reachable however long the instructions grow. The two text fields wear the card's own fill, so the form reads as one set of surfaces, and a field's
+   stay put, as Codex's does, so Create is reachable however long the instructions grow. */
+/* The two text fields wear the card's own fill, so the form reads as one set of surfaces, and a field's
    edge at the line's weight, so they still read as places to type. */
 .sched-modal-name, .sched-modal-goal { width: 100%; padding: 0 14px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); border: var(--hairline-w) solid var(--line);
   background: var(--fill-1); color: var(--ink); font: inherit; font-size: var(--t-body); outline: none;
