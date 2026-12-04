@@ -529,7 +529,8 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
         {/* What the device does and what its stream is doing, over the device. The pane bar above is
             the pane's — in a side pane it is the tab strip, which keeps the width. */}
         <div className="sim-above" ref={above}>
-          <SimulatorToolbar simulatorId={simulatorId} connected={live} width={box.width} frame={frame} shownAs={art?.name ?? null} duo={isDuo} />
+          <SimulatorToolbar simulatorId={simulatorId} connected={live} width={box.width} frame={frame} shownAs={art?.name ?? null} duo={isDuo}
+            liveSize={duo.panel !== null ? duo.screen : null} />
           {(duo.panel !== null || duo.hinge !== null) && <DuoPoses duo={duo} connected={live} />}
         </div>
         <div className="sim-screen"

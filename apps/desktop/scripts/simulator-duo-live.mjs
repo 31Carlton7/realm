@@ -2,12 +2,12 @@
  * Live check for the iPhone Duo in the simulator pane (run with: LIVE_UDID=<a booted iPhone Duo on
  * iOS 27.1> node apps/desktop/scripts/simulator-duo-live.mjs, after `pnpm build`).
  *
- *   1. The pane switches to serve-sim's 3D stream once the device reports a hinge, and shows Closed,
- *      Book and Open under the toolbar.
+ *   1. The pane knows the Duo by its screen, sets its pose so serve-sim renders it, switches to the 3D
+ *      stream, and shows Closed, Book and Open under the toolbar.
  *   2. Each pose folds the device: pictures of the pane closed, half open (Book) and open, dark and
  *      light, with the pose lit and the hinge serve-sim reports.
- *   3. A press on the rendered screen lands on the device: the tap goes through the projection serve-sim
- *      sends, and what the device shows changes.
+ *   3. A press on Safari's icon in the render opens Safari: the tap goes through the projection
+ *      serve-sim sends, and serve-sim's foreground app says where it landed.
  *
  * Env: LIVE_UDID (required); LIVE_OUT is where pictures go; REALM_PORT defaults to 8811.
  */
@@ -77,10 +77,10 @@ try {
 
   // ── 1. The 3D stream and the poses ────────────────────────────────────────────────────────
   await until(() => ev(`!!document.querySelector('.sim-duo')`), 180_000, "the fold control");
-  const src = await until(() => ev(`(() => { const i = document.querySelector('img.sim-picture'); return i && i.naturalWidth > 0 ? i.src : null; })()`), 60_000, "a decoding 3D stream");
+  const src = await until(() => ev(`(() => { const i = document.querySelector('img.sim-picture'); return i && i.naturalWidth > 0 && /stream\\.3d/.test(i.src) ? i.src : null; })()`), 60_000, "a decoding 3D stream").catch(() => ev(`document.querySelector('img.sim-picture')?.src`));
   check("the pane shows serve-sim's 3D route", /\/stream\.3d\.mjpeg/.test(src), src);
   await until(() => ev(`!document.querySelector('.sim-veil')`), 60_000, "touch connected");
-  const wsUrl = src.replace(/^http/, "ws").replace(/\/stream\.3d\.mjpeg.*$/, "/ws");
+  const wsUrl = src.replace(/^http/, "ws").replace(/\/stream(\.3d)?\.mjpeg.*$/, "/ws");
   socket = watchSocket(wsUrl);
   await sleep(2000);
 
@@ -95,6 +95,8 @@ try {
     await until(async () => socket.seen.hinge === degrees, 15_000, `hinge ${degrees}`).catch(() => null);
     await sleep(2500); // serve-sim eases the fold over 800 ms, then sharpens once 180 ms after it settles
     check(`${pose}: lit, and the device reports ${degrees}°`, (await pressed()) === pose && socket.seen.hinge === degrees, { lit: await pressed(), hinge: socket.seen.hinge, panel: socket.seen.projection?.panel });
+    const label = await ev(`document.querySelector('.sim-toolbar-status .machine-bar-size')?.textContent`);
+    check(`${pose}: the toolbar names the live screen`, label === (degrees < 90 ? "1398×2034" : "2007×2853"), label);
     for (const mode of ["dark", "light"]) {
       await ev(`document.documentElement.dataset.mode = ${JSON.stringify(mode)}; true`);
       await sleep(400);
@@ -108,20 +110,22 @@ try {
   check("serve-sim sent a projection", !!projection?.pieces?.length, projection && { panel: projection.panel, width: projection.width, height: projection.height, pieces: projection.pieces.length });
   fs.writeFileSync(path.join(OUT, "projection.json"), JSON.stringify(projection, null, 2));
   if (projection?.pieces?.length) {
+    // Safari's icon on the open Duo's home screen, as a fraction of the picture: read off this device's
+    // own render, the inner screen in landscape with Safari at the right-hand edge.
+    const helper = src.replace(/\/stream(\.3d)?\.mjpeg.*$/, "");
+    const foreground = async () => (await (await fetch(`${helper}/foreground`)).json()).bundleId;
     await ev(`(() => { document.querySelector('[aria-label="Home button"]')?.click(); return true; })()`);
     await sleep(2500);
+    check("the home screen is up before the tap", (await foreground()) === "com.apple.springboard", await foreground());
     const picture = await R(".sim-picture");
-    const before = await c.send("Page.captureScreenshot", { format: "png", clip: { ...picture, scale: 0.5 } });
-    // The middle of the first piece: on the screen, wherever the render put it.
-    const corners = projection.pieces[0].slice(0, 4);
-    const mid = corners.reduce((a, [x, y]) => ({ x: a.x + x / 4, y: a.y + y / 4 }), { x: 0, y: 0 });
-    const at = { x: picture.x + mid.x * picture.width, y: picture.y + mid.y * picture.height };
+    const at = { x: picture.x + 0.841 * picture.width, y: picture.y + 0.542 * picture.height };
     await mouse("mousePressed", at.x, at.y, { buttons: 1 });
     await mouse("mouseReleased", at.x, at.y, { buttons: 0 });
-    await sleep(3000);
-    const after = await c.send("Page.captureScreenshot", { format: "png", clip: { ...picture, scale: 0.5 } });
-    check("a press on the rendered screen changed what the device shows", before.data !== after.data);
+    const opened = await until(async () => ((await foreground()) === "com.apple.mobilesafari" ? true : null), 10_000, "Safari").catch(() => false);
+    check("a press on Safari in the render opens Safari", opened, await foreground());
+    await sleep(1500);
     await live.screenshot(path.join(OUT, "duo-tap-landed.png"), clip);
+    await ev(`(() => { document.querySelector('[aria-label="Home button"]')?.click(); return true; })()`);
   }
   console.log("OUT", OUT);
 } finally {

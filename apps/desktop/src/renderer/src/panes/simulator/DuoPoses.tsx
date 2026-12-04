@@ -8,6 +8,8 @@ import { DUO_POSES, duoPanelOf, parseDuoMessage, poseAt, type DuoPose, type DuoP
 export type Duo = {
   /** Which of its screens is live, or null on every other device. */
   panel: "cover" | "inner" | null;
+  /** The live screen's size as serve-sim last said it: it changes with the fold, the pane's state does not. */
+  screen: { width: number; height: number } | null;
   /** The hinge serve-sim reports, or null until it knows one. Its 3D render waits for it. */
   hinge: number | null;
   projection: DuoProjection | null;
@@ -34,6 +36,7 @@ export type Duo = {
 export function useDuo(send: (frame: Uint8Array) => boolean, screen: { width: number; height: number } | null, connected: boolean): Duo {
   const toast = useApp((s) => s.toast);
   const [panel, setPanel] = useState(() => duoPanelOf(screen));
+  const [liveScreen, setLiveScreen] = useState<{ width: number; height: number } | null>(null);
   const [hinge, setHingeState] = useState<number | null>(null);
   const [projection, setProjection] = useState<DuoProjection | null>(null);
   const [asked, setAsked] = useState<DuoPose | null>(null);
@@ -49,7 +52,7 @@ export function useDuo(send: (frame: Uint8Array) => boolean, screen: { width: nu
     const m = parseDuoMessage(data);
     if (!m) return;
     if (m.kind === "config") {
-      if (m.screen) setPanel(duoPanelOf(m.screen));
+      if (m.screen) { setPanel(duoPanelOf(m.screen)); setLiveScreen(m.screen); }
       if (m.hinge !== null) setHingeState(m.hinge);
       return;
     }
@@ -76,7 +79,7 @@ export function useDuo(send: (frame: Uint8Array) => boolean, screen: { width: nu
     ask(panel === "inner" ? "open" : "closed");
   }, [connected, panel, hinge, ask]);
 
-  return { panel, hinge, projection, asked, onMessage, ask, setHinge: sendHinge };
+  return { panel, screen: liveScreen, hinge, projection, asked, onMessage, ask, setHinge: sendHinge };
 }
 
 /** Whether Option is held, which shows the hinge slider. Let go of with the window, too: a key released

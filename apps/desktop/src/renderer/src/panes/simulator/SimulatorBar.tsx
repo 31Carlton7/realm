@@ -29,7 +29,7 @@ import { toolbarFit } from "./toolbar-fit";
 /** A press the toolbar can draw as a button, or hand to the overflow as a row. */
 type Press = { id: string; label: string; aria: string; title: string; icon: IconName; pressed?: boolean; onSelect: () => void };
 
-export function SimulatorToolbar({ simulatorId, connected, width, frame, shownAs, duo }: {
+export function SimulatorToolbar({ simulatorId, connected, width, frame, shownAs, duo, liveSize }: {
   simulatorId: string;
   /** The input socket is open. Until it is, the picture streams and a touch goes nowhere. */
   connected: boolean;
@@ -41,6 +41,8 @@ export function SimulatorToolbar({ simulatorId, connected, width, frame, shownAs
   /** An iPhone Duo in 3D: its picture is serve-sim's render, so there is no frame to choose, and the
    *  elements' boxes, laid out against a flat screen, would land beside what they name. */
   duo: boolean;
+  /** A Duo's live screen, which the fold changes under a stream that started on the other one. */
+  liveSize: { width: number; height: number } | null;
 }) {
   const state = useApp((s) => s.simulatorState[simulatorId]);
   const run = useApp((s) => s.run);
@@ -79,7 +81,8 @@ export function SimulatorToolbar({ simulatorId, connected, width, frame, shownAs
     ...(physical ? [] : [{ id: "rotate", label: "Rotate", aria: "Rotate the device", title: "Rotate", icon: "rotate" as const, onSelect: rotate }]),
   ];
   const fit = toolbarFit(width, presses.length, connected ? "Live" : "Connecting");
-  const size = state.screen ? `${state.screen.width}×${state.screen.height}` : null;
+  const shown = liveSize ?? state.screen;
+  const size = shown ? `${shown.width}×${shown.height}` : null;
 
   return (
     <div className="sim-toolbar" role="group" aria-label="Device controls" data-status={fit.status}>
