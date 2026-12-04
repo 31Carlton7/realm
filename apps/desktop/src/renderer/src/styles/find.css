@@ -41,8 +41,8 @@
   border-radius: var(--r-md); corner-shape: var(--corner-md); text-align: left; color: var(--ink);
 }
 .find-hit:hover, .find-hit[aria-selected="true"] { background: var(--fill-2); }
-.find-hit-title { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; font-size: var(--t-body); font-weight: 500; }
-.find-hit-here { flex: none; font-size: var(--t-meta); font-weight: 400; color: var(--ink-3); }
+.find-hit-title { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; font-size: var(--t-body); font-weight: var(--t-weight-medium); }
+.find-hit-here { flex: none; font-size: var(--t-meta); font-weight: var(--t-weight-regular); color: var(--ink-3); }
 .find-hit-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .find-hit-snippet { font-size: var(--t-small); color: var(--ink-2); }
-.find-hit-snippet mark { background: none; color: var(--ink); font-weight: 500; }
+.find-hit-snippet mark { background: none; color: var(--ink); font-weight: var(--t-weight-medium); }

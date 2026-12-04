@@ -8,8 +8,6 @@ import { SessionHits, useSessionHits } from "./SessionHits";
 import { clearMatches, findRanges, paintMatches, unfold } from "./text-find";
 
 type Found = { count: number; current: number };
-/** What `search.sessions` answers with at most; a list that long may have been cut. */
-const MAX_HITS = SEARCH_GROUP_LIMIT_MAX;
 const NONE: Found = { count: 0, current: -1 };
 
 /**
@@ -187,7 +185,7 @@ export function FindBar({ itemId, sessionId, spaceId, paneRef }: {
     if (e.key === "Enter") { e.preventDefault(); step(e.shiftKey ? "previous" : "next"); }
   };
   const count = query.trim() === "" ? ""
-    : scope === "all" ? (hits === null ? "" : hits.length === 0 ? "No matches" : `${hits.length}${hits.length === MAX_HITS ? "+" : ""} ${hits.length === 1 ? "session" : "sessions"}`)
+    : scope === "all" ? (hits === null ? "" : hits.length === 0 ? "No matches" : `${hits.length}${hits.length === SEARCH_GROUP_LIMIT_MAX ? "+" : ""} ${hits.length === 1 ? "session" : "sessions"}`)
     : found.count === 0 ? (more ? "No matches yet" : "No matches")
     : `${found.current + 1} of ${found.count}${more ? "+" : ""}`;
   const label = scope === "all" ? "Find in all sessions" : "Find in session";
