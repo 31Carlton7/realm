@@ -676,12 +676,13 @@ Lift has one order. From low to high: a card, which has none; the selected tab i
   takes the same shape one step deeper.
 - A button with a fill carries the tab's feel one step quieter (`--shadow-control`): a faint rim and
   a lit top edge. Primary and destructive buttons take the highlight alone, and send keeps its plain
-  fill. Where the painter draws it, the rim is one stroke on the button's own
-  curve and the lit top fades as the corner turns (`--control-*`): as half-pixel box-shadows either
-  side of a fitted corner, the two edges parted round the curve and read as choppy (the owner, 12-04).
+  fill. Where the painter draws it, the rim is one stroke on the button's own curve and the lit top
+  fades as the corner turns (`--control-*`): as half-pixel box-shadows either side of a fitted corner,
+  the two edges parted round the curve and read as choppy (the owner, 12-04).
 - An icon button is flat at rest, ghost or secondary: in the title bar, among a turn's actions, in
   the prompter, in a pane's toolbar. A secondary one lifts when hovered, pressed or chosen, a ghost
-  one only when chosen, and the primary always. A row of raised icon boxes reads as clutter (the owner, 12-01).
+  one only when chosen, and the primary always. A row of raised icon boxes reads as clutter (the
+  owner, 12-01).
 - Moved to another ground, a shade keeps its depth in levels, not its alpha: the dark rail is
   lighter than the panes, so the same depth takes less black there. Measure it on solid grounds,
   where a capture is what the screen shows.
