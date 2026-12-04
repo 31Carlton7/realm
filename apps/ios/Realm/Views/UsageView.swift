@@ -154,9 +154,9 @@ struct UsageView: View {
         .overlay {
             if usage == nil {
                 if model.work.unsupported || !model.isConnected {
-                    EmptyState("Usage is on your Mac", systemImage: "laptopcomputer", description: model.work.unsupported ? "Update Realm on your Mac to see it here." : "This iPhone shows it while your Mac is connected.")
+                    EmptyState("Usage is on your Mac", icon: "laptop", description: model.work.unsupported ? "Update Realm on your Mac to see it here." : "This iPhone shows it while your Mac is connected.")
                 } else if let problem {
-                    EmptyState("Usage did not load", systemImage: "exclamationmark.triangle", description: problem)
+                    EmptyState("Usage did not load", icon: "alert", description: problem)
                 } else {
                     ProgressView()
                 }
@@ -195,7 +195,7 @@ private struct PlanSection: View {
                     Text(alert)
                         .foregroundStyle(Palette.ink)
                 } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill")
+                    Hugeicon("alert")
                         .foregroundStyle(Tone.waiting.agentColor)
                 }
                 .font(.subheadline.weight(.medium))

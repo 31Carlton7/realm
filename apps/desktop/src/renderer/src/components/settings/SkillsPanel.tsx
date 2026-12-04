@@ -3,6 +3,7 @@ import { Icon } from "@realm/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../../state/store";
 import { Menu } from "../Menu";
+import { SearchField } from "../SearchField";
 import { MoveScopeConfirm, ScopeGroups } from "../scoped/ScopeGroups";
 
 /**
@@ -78,7 +79,7 @@ export function SkillsPanel({ spaceId, onOpen }: {
                 The field is the Library Files tab's `.search-field`, not a bar of this tab's own:
                 two tabs of one page asking the same question look the same asking it. */}
             <div className="skills-filter-row">
-              <input className="search-field" type="search" placeholder={`Search ${all.length} skills…`}
+              <SearchField placeholder={`Search ${all.length} skills…`}
                 aria-label="Search skills" value={query} onChange={(e) => setQuery(e.target.value)} />
               <label className="skills-filter-toggle">
                 <input type="checkbox" className="checkbox" checked={onlyEnabled} onChange={(e) => setOnlyEnabled(e.target.checked)} />

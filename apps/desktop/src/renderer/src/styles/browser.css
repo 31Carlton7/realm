@@ -18,7 +18,7 @@
 .browser-address-icon { position: absolute; inset-inline-start: 10px; top: 50%; translate: 0 -50%; color: var(--ink-3); pointer-events: none; }
 .browser-address input { flex: 1; min-width: 0; height: var(--h-md); padding: 0 10px 0 32px; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); border: 0;
   background: var(--fill-2); color: var(--ink); font-size: var(--t-body); line-height: var(--t-body-line); }
-.browser-address input:focus-visible { outline: none; box-shadow: var(--ring-focus); }
+.browser-address input:focus-visible { outline: none; box-shadow: var(--ring-focus-field); }
 .browser-address input::placeholder { color: var(--ink-3); }
 /* W4 action ticker: an inline strip in the chrome (never a dropdown — no-overlay rule). The text is
    the permission card's wording; failures dim to danger. Capped so a long label never squeezes the

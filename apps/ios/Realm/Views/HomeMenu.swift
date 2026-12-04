@@ -46,11 +46,11 @@ enum WorkPage {
 
     var symbol: String {
         switch self {
-        case .reviews: "tray.full"
-        case .scheduled: "calendar.badge.clock"
-        case .usage: "gauge.with.needle"
-        case .library: "books.vertical"
-        case .memory: "text.book.closed"
+        case .reviews: "review"
+        case .scheduled: "clock"
+        case .usage: "gauge"
+        case .library: "libraryBook"
+        case .memory: "context"
         }
     }
 
@@ -122,8 +122,7 @@ struct PlaceLabel: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Image(systemName: page.symbol)
-                .font(.body)
+            Hugeicon(page.symbol, .body)
                 .foregroundStyle(Palette.ink2)
                 .accessibilityHidden(true)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -197,7 +196,7 @@ struct HeadLabel: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: symbol)
+            Hugeicon(symbol)
                 .foregroundStyle(tone)
                 // The glyph stops growing before the words do, so a line's words keep the width.
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -206,8 +205,7 @@ struct HeadLabel: View {
             Text(words)
                 .foregroundStyle(Palette.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
+            Hugeicon("chevronRight", .footnote)
                 .foregroundStyle(Palette.ink3)
                 .accessibilityHidden(true)
         }

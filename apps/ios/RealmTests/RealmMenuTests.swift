@@ -72,8 +72,8 @@ struct RealmMenuTests {
         RealmMenuHost.shared.haptic = { counter.count += 1 }
         RealmMenuHost.shared.present(title: "Mode", anchor: CGRect(x: 200, y: 400, width: 44, height: 44), over: window) {
             Section(head: "Mode") {
-                Toggle(isOn: .constant(true)) { Label("Build", systemImage: "hammer") }
-                Toggle(isOn: .constant(false)) { Label("Plan", systemImage: "list.bullet.clipboard") }
+                Toggle(isOn: .constant(true)) { Label("Build", hugeicon: "tool") }
+                Toggle(isOn: .constant(false)) { Label("Plan", hugeicon: "plan") }
             }
         }
         let menu = try #require(RealmMenuHost.shared.window)
@@ -251,17 +251,17 @@ struct RealmMenuTests {
         defer { window.isHidden = true; RealmMenuHost.shared.dismiss(fading: false) }
         RealmMenuHost.shared.haptic = {}
         RealmMenuHost.shared.present(title: "More", anchor: CGRect(x: 388, y: 62, width: 44, height: 44), over: window) {
-            Section { Button("Find in session", systemImage: "text.magnifyingglass") {} }
+            Section { Button("Find in session", hugeicon: "search") {} }
             Section {
-                Button("Changes", systemImage: "plusminus") {}
-                Button("Pull request", systemImage: "arrow.triangle.pull") {}
+                Button("Changes", hugeicon: "diff") {}
+                Button("Pull request", hugeicon: "pullRequest") {}
             }
             Section {
                 ForEach([RowAction.pin, .rename, .archive, .fork, .moveToSpace, .switchAgent]) { action in
-                    Button(action.title, systemImage: action.symbol) {}
+                    Button(action.title, hugeicon: action.symbol) {}
                 }
             }
-            Section { Button("Delete", systemImage: "trash", role: .destructive) {} }
+            Section { Button("Delete", hugeicon: "trash", role: .destructive) {} }
         }
         let menu = try #require(RealmMenuHost.shared.window)
         menu.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
@@ -297,23 +297,23 @@ struct RealmMenuTests {
         let agents = ["Claude", "Codex", "Cursor", "Gemini", "Grok", "Kimi", "Qwen", "Amp"]
         RealmMenuHost.shared.haptic = {}
         RealmMenuHost.shared.present(title: "More", anchor: CGRect(x: 350, y: 62, width: 44, height: 44), over: window) {
-            Section { Button("Find in session", systemImage: "text.magnifyingglass") {} }
+            Section { Button("Find in session", hugeicon: "search") {} }
             Section {
-                Button("Changes", systemImage: "plusminus") {}
-                Button("Pull request", systemImage: "arrow.triangle.pull") {}
+                Button("Changes", hugeicon: "diff") {}
+                Button("Pull request", hugeicon: "pullRequest") {}
             }
             Section {
                 ForEach([RowAction.pin, .rename, .archive]) { action in
-                    Button(action.title, systemImage: action.symbol) {}
+                    Button(action.title, hugeicon: action.symbol) {}
                 }
-                MenuDisclosure(title: "Fork", systemImage: RowAction.fork.symbol) {
+                MenuDisclosure(title: "Fork", icon: RowAction.fork.symbol) {
                     ForEach(agents, id: \.self) { Button("Fork onto \($0)") {} }
                 }
                 ForEach([RowAction.moveToSpace, .switchAgent]) { action in
-                    Button(action.title, systemImage: action.symbol) {}
+                    Button(action.title, hugeicon: action.symbol) {}
                 }
             }
-            Section { Button("Delete", systemImage: "trash", role: .destructive) {} }
+            Section { Button("Delete", hugeicon: "trash", role: .destructive) {} }
         }
         let menu = try #require(RealmMenuHost.shared.window)
         let controller = try #require(menu.rootViewController as? RealmMenuController)

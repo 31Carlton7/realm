@@ -412,6 +412,7 @@ struct CameraPicker: UIViewControllerRepresentable {
 struct LocalThumbnail: View {
     let url: URL
     let side: CGFloat
+    var height: CGFloat?
     @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
 
@@ -425,11 +426,11 @@ struct LocalThumbnail: View {
                     .transition(.opacity)
             }
         }
-        .frame(width: side, height: side)
+        .frame(width: side, height: height ?? side)
         .clipped()
         .animation(.easeOut(duration: 0.2), value: image != nil)
         .task(id: url) {
-            let pixels = side * displayScale
+            let pixels = max(side, height ?? side) * displayScale
             image = await Task.detached(priority: .userInitiated) { Self.thumbnail(url, pixels: pixels) }.value
         }
     }
@@ -481,9 +482,7 @@ private struct ExportTile: View {
                 .stroke(ink, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .frame(width: 24, height: 24)
-            Image(systemName: sending ? "arrow.up" : "video.fill")
-                .font(.caption.weight(sending ? .bold : .regular))
-                .imageScale(.small)
+            Hugeicon(sending ? "arrowUp" : "video", .caption)
                 .foregroundStyle(ink)
         }
         .animation(.linear(duration: 0.1), value: progress)
@@ -515,6 +514,7 @@ private struct ExportTile: View {
 struct VideoThumbnail: View {
     let url: URL
     let side: CGFloat
+    var height: CGFloat?
     /// Where to keep the frame once drawn, for a tile that must outlast the file.
     var poster: URL?
     @Environment(\.displayScale) private var displayScale
@@ -531,12 +531,12 @@ struct VideoThumbnail: View {
                     .transition(.opacity)
             }
         }
-        .frame(width: side, height: side)
+        .frame(width: side, height: height ?? side)
         .clipped()
         .videoLength(duration)
         .animation(.easeOut(duration: 0.2), value: frame != nil)
         .task(id: url) {
-            let drawn = await VideoPoster.draw(url, side: side, scale: displayScale, keepingAt: poster)
+            let drawn = await VideoPoster.draw(url, side: max(side, height ?? side), scale: displayScale, keepingAt: poster)
             frame = drawn.frame
             duration = drawn.duration
         }
@@ -615,9 +615,7 @@ struct AttachmentChip: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: FileKind.symbol(name))
-                .font(.body)
-                .symbolRenderingMode(.hierarchical)
+            Hugeicon(FileKind.symbol(name), .body)
                 .foregroundStyle(Palette.ink2)
             VStack(alignment: .leading, spacing: Spacing.two) {
                 Text(name)
@@ -635,6 +633,50 @@ struct AttachmentChip: View {
         }
         .padding(.horizontal, Spacing.eight)
         .frame(maxWidth: 200, minHeight: 44, alignment: .leading)
+    }
+}
+
+/// A file sent with a message, under it: its kind's glyph in a small square, its name, and its kind
+/// and size where known.
+struct SentFileChip: View {
+    let name: String
+    let size: Int?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Hugeicon(FileKind.symbol(name), .body)
+                .foregroundStyle(Palette.ink2)
+                .frame(width: 36, height: 36)
+                .background(Fill.bubble, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let detail {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(Palette.ink2)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+            }
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 16)
+        .frame(minHeight: 52)
+        .background(Fill.card, in: RoundedRectangle(cornerRadius: SentPicture.corner, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: SentPicture.corner, style: .continuous).strokeBorder(Palette.line, lineWidth: 0.5)
+        }
+    }
+
+    private var detail: String? {
+        let kind = (name as NSString).pathExtension.uppercased()
+        let bytes = size.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .binary) }
+        let parts = [kind.isEmpty ? nil : kind, bytes].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
@@ -723,9 +765,7 @@ struct AttachmentStrip: View {
 
     private func removeButton(_ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: "xmark.circle.fill")
-                .font(.body)
-                .symbolRenderingMode(.palette)
+            Hugeicon("errorCircle", .body)
                 .foregroundStyle(.white, .black.opacity(0.62))
                 .frame(width: 32, height: 32)
                 .contentShape(Rectangle())
@@ -782,8 +822,7 @@ struct SentFiles: View {
             }
             ForEach(others, id: \.path) { file in
                 Button { opening = GalleryOpening(page: pages.page(of: file)) } label: {
-                    AttachmentChip(name: file.name, size: nil)
-                        .background(Fill.bubble, in: RoundedRectangle(cornerRadius: Radius.thumbnail, style: .continuous))
+                    SentFileChip(name: file.name, size: nil)
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens the message's files")
@@ -823,19 +862,18 @@ struct OutgoingFiles: View {
                     ForEach(pictures) { attachment in
                         Group {
                             if attachment.isVideo {
-                                VideoThumbnail(url: files.url(of: attachment), side: tile)
+                                VideoThumbnail(url: files.url(of: attachment), side: tile, height: tile * SentPicture.aspect)
                             } else {
-                                LocalThumbnail(url: files.url(of: attachment), side: tile)
+                                LocalThumbnail(url: files.url(of: attachment), side: tile, height: tile * SentPicture.aspect)
                             }
                         }
-                        .pictureTile()
+                        .pictureTile(radius: SentPicture.corner)
                         .accessibilityLabel(attachment.name)
                     }
                 }
             }
             ForEach(attachments.filter { !$0.isImage && !$0.isVideo }) { attachment in
-                AttachmentChip(name: attachment.name, size: attachment.size)
-                    .background(Fill.bubble, in: RoundedRectangle(cornerRadius: Radius.thumbnail, style: .continuous))
+                SentFileChip(name: attachment.name, size: attachment.size)
             }
         }
     }
@@ -850,10 +888,12 @@ struct SentPicture: View {
     @Environment(\.displayScale) private var displayScale
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = SentPicture.side
 
-    /// A sent picture's side at the default text size, and the most it grows to with the text: it is a
-    /// picture, and a row of them has to fit the column.
-    static let side: CGFloat = 88
+    /// A sent picture's width at the default text size, and the most it grows to with the text: it is a
+    /// picture, and a row of them has to fit the column. It stands 5:4 tall.
+    static let side: CGFloat = 96
     static let largest: CGFloat = 120
+    static let aspect: CGFloat = 1.25
+    static let corner: CGFloat = 22.4
 
     var body: some View {
         let thumbnail = model.thumbnail(file.path, in: sessionId)
@@ -866,16 +906,15 @@ struct SentPicture: View {
                     .scaledToFill()
                     .transition(.opacity)
             } else {
-                Image(systemName: "photo")
-                    .font(.title3)
+                Hugeicon("image", .title3)
                     .foregroundStyle(Palette.ink3)
             }
         }
-        .frame(width: side, height: side)
-        .pictureTile()
+        .frame(width: side, height: side * Self.aspect)
+        .pictureTile(radius: SentPicture.corner)
         .animation(.easeOut(duration: 0.2), value: thumbnail != nil)
         // Asked again once the Mac is there: a transcript kept from before draws before it connects.
-        .task(id: model.isConnected) { await model.loadSentPicture(file.path, in: sessionId, side: side * displayScale) }
+        .task(id: model.isConnected) { await model.loadSentPicture(file.path, in: sessionId, side: side * Self.aspect * displayScale) }
     }
 }
 
@@ -895,23 +934,22 @@ struct SentVideo: View {
         let posterFile = AppModel.poster(file.path, in: sessionId)
         Group {
             if let kept {
-                VideoThumbnail(url: kept, side: side, poster: posterFile)
+                VideoThumbnail(url: kept, side: side, height: side * SentPicture.aspect, poster: posterFile)
             } else if let poster, let frame = poster.frame {
                 Image(uiImage: frame)
                     .resizable()
                     .scaledToFill()
-                    .frame(width: side, height: side)
+                    .frame(width: side, height: side * SentPicture.aspect)
                     .clipped()
                     .videoLength(poster.duration)
             } else {
-                Image(systemName: "video")
-                    .font(.title3)
+                Hugeicon("video", .title3)
                     .foregroundStyle(Palette.ink3)
-                    .frame(width: side, height: side)
+                    .frame(width: side, height: side * SentPicture.aspect)
                     .background(Fill.bubble)
             }
         }
-        .pictureTile()
+        .pictureTile(radius: SentPicture.corner)
         // Asked again once the Mac is there: a transcript kept from before draws before it connects.
         .task(id: model.isConnected) {
             guard kept == nil else { return }

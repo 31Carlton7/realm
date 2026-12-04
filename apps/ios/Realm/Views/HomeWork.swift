@@ -91,12 +91,12 @@ struct HomeHeader: View {
                     Button {
                         Task { await model.refresh() }
                     } label: {
-                        Image(systemName: "arrow.clockwise").touchTarget()
+                        Hugeicon("reload").touchTarget()
                     }
                     .accessibilityLabel("Reconnect")
                 }
                 Button(action: search) {
-                    Image(systemName: "magnifyingglass").touchTarget()
+                    Hugeicon("search").touchTarget()
                 }
                 .accessibilityLabel("Search")
                 .accessibilityIdentifier("search")
@@ -106,7 +106,7 @@ struct HomeHeader: View {
                             Toggle(option.title, isOn: $order.isChosen(option))
                         }
                     } label: {
-                        Image(systemName: "ellipsis").touchTarget()
+                        Hugeicon("more").touchTarget()
                     }
                     .accessibilityLabel("Home options")
                     .accessibilityIdentifier("home-options")
@@ -129,7 +129,7 @@ struct ProfileTitle: View {
         VStack(alignment: .leading, spacing: Spacing.two) {
             HStack(spacing: Spacing.six) {
                 Text(name).font(.title.weight(.semibold)).foregroundStyle(Palette.ink)
-                Image(systemName: "chevron.down").font(.footnote).foregroundStyle(Palette.ink2)
+                Hugeicon("chevronDown", .footnote).foregroundStyle(Palette.ink2)
             }
             subtitle.font(.footnote).foregroundStyle(Palette.ink2)
         }
@@ -198,9 +198,9 @@ struct HomeDock: View {
 
     private var destinations: some View {
         HStack(spacing: 0) {
-            item("Library", icon: "books.vertical", id: "place-library") { model.path.append(.library) }
-            item("Team", icon: "person.2", id: "team") { model.path.append(.team) }
-            item("Settings", icon: "gearshape", id: "home-menu") { model.settingsShown = true }
+            item("Library", icon: "libraryBook", id: "place-library") { model.path.append(.library) }
+            item("Team", icon: "team", id: "team") { model.path.append(.team) }
+            item("Settings", icon: "settings", id: "home-menu") { model.settingsShown = true }
         }
         .padding(.horizontal, Spacing.four)
         .glassEffect()
@@ -209,7 +209,7 @@ struct HomeDock: View {
     private func item(_ title: String, icon: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: Spacing.two) {
-                Image(systemName: icon).font(.body)
+                Hugeicon(icon, .body)
                 Text(title).font(.caption)
             }
             .foregroundStyle(Palette.ink2)
@@ -243,10 +243,10 @@ struct WorkSpaceControls: View {
                         if let space {
                             SpaceGlyph(space: space, size: 18, tiled: true)
                         } else {
-                            Image(systemName: "square.stack")
+                            Hugeicon("layout")
                         }
                         Text(space?.name ?? "All spaces").lineLimit(1)
-                        Image(systemName: "chevron.down").font(.caption)
+                        Hugeicon("chevronDown", .caption)
                     }
                     .font(.subheadline.weight(.medium))
                     .padding(.horizontal, Spacing.sixteen)
@@ -262,7 +262,7 @@ struct WorkSpaceControls: View {
                     Button {
                         self.section = nil
                     } label: {
-                        Label(section.title, systemImage: "xmark")
+                        Label(section.title, hugeicon: "close")
                             .font(.footnote.weight(.medium))
                             .padding(.horizontal, Spacing.twelve)
                             .frame(minHeight: 44)
@@ -278,12 +278,12 @@ struct WorkSpaceControls: View {
                     Button {
                         model.path.append(.documents(spaceId: space.id, dir: ""))
                     } label: {
-                        Label("Documents", systemImage: "folder").touchTarget()
+                        Label("Documents", hugeicon: "folder").touchTarget()
                     }
                     Button {
                         model.path.append(.spaceTeam(space.id))
                     } label: {
-                        Label("Team", systemImage: "person.2").touchTarget()
+                        Label("Team", hugeicon: "team").touchTarget()
                     }
                 }
                 .font(.subheadline)
@@ -424,7 +424,7 @@ struct WorkRow: View {
                         if let space {
                             SpaceGlyph(space: space, size: 15, relativeTo: .footnote, tiled: true)
                         } else {
-                            Image(systemName: "folder")
+                            Hugeicon("folder")
                         }
                         Text(space?.name ?? (row.spaceName.isEmpty ? "Space" : row.spaceName))
                             .lineLimit(typeSize.isAccessibilitySize ? nil : 1)

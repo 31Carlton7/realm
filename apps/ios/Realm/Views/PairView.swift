@@ -63,7 +63,7 @@ struct PairView: View {
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: Spacing.eight)
-                Button("Close", systemImage: "xmark") { dismiss() }
+                Button("Close", hugeicon: "close") { dismiss() }
                     .labelStyle(.iconOnly)
                     .touchTarget()
                     .buttonStyle(.glass)
@@ -75,14 +75,14 @@ struct PairView: View {
                 .foregroundStyle(Palette.ink2)
             VStack(spacing: Spacing.eight) {
                 Button(action: startScanning) {
-                    Label("Scan a pairing code", systemImage: "qrcode.viewfinder")
+                    Label("Scan a pairing code", hugeicon: "qrcode.viewfinder")
                 }
                 .buttonStyle(DeviceSheetButtonStyle(fill: Palette.accentFill, ink: .white))
                 .accessibilityIdentifier("scan")
                 Button {
                     pasting = true
                 } label: {
-                    Label("Paste the link", systemImage: "document.on.clipboard")
+                    Label("Paste the link", hugeicon: "clipboard")
                 }
                 .buttonStyle(DeviceSheetButtonStyle())
             }
@@ -156,7 +156,7 @@ struct PairView: View {
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
-                Image(systemName: "exclamationmark.triangle.fill")
+                Hugeicon("alert")
                     .foregroundStyle(Tone.failed.agentColor)
             }
             .font(.subheadline.weight(.medium))
@@ -191,7 +191,7 @@ struct PairView: View {
             Button {
                 startScanning()
             } label: {
-                Label("Scan the code", systemImage: "qrcode.viewfinder")
+                Label("Scan the code", hugeicon: "qrcode.viewfinder")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(InkButtonStyle())
@@ -324,14 +324,10 @@ private struct ConfirmOnMac: View {
 
     var body: some View {
         VStack(spacing: Spacing.twenty) {
-            Image(systemName: "laptopcomputer.and.iphone")
-                .resizable()
-                .scaledToFit()
-                .frame(height: glyph)
-                .fontWeight(.light)
-                .symbolRenderingMode(.hierarchical)
+            Hugeicon("laptop", size: glyph, relativeTo: .title)
                 .foregroundStyle(Palette.accent)
-                .symbolEffect(.bounce, value: arrived)
+                .scaleEffect(arrived ? 1 : 0.94)
+                .animation(.spring, value: arrived)
                 .accessibilityHidden(true)
             Text("Confirm on your Mac")
                 .font(.title3.bold())
@@ -380,7 +376,7 @@ private struct PasteLinkSheet: View {
                         Label {
                             Text("That is not a Realm pairing link.").foregroundStyle(Palette.ink)
                         } icon: {
-                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.failed.agentColor)
+                            Hugeicon("alert").foregroundStyle(Tone.failed.agentColor)
                         }
                     } else {
                         Text("The link your Mac shows under the code, in Settings\u{00A0}▸ Devices.")
@@ -406,7 +402,7 @@ private struct PasteLinkSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button("Cancel", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
@@ -449,7 +445,7 @@ struct ScannerScreen: View {
             .ignoresSafeArea()
             VStack(spacing: 12) {
                 Label(notOurs ? "That code is not a Realm pairing code." : "Point the camera at the code on your Mac.",
-                      systemImage: notOurs ? "exclamationmark.triangle.fill" : "qrcode.viewfinder")
+                      hugeicon: notOurs ? "alert" : "qrcode.viewfinder")
                     .font(.body.weight(.medium))
                     .foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center)

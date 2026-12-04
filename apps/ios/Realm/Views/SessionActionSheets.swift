@@ -163,8 +163,7 @@ struct MoveToSpaceSheet: View {
                             if moving == space.id {
                                 ProgressView().controlSize(.small)
                             } else if space.id == row.spaceId {
-                                Image(systemName: "checkmark")
-                                    .font(.body.weight(.semibold))
+                                Hugeicon("check", .body)
                                     .foregroundStyle(Palette.accent)
                                     .accessibilityHidden(true)
                             }
@@ -341,7 +340,7 @@ struct SavedView: View {
         .softEdges(ground: Ground.transcript)
         .overlay {
             if let saved, saved.entries.isEmpty {
-                EmptyState("Nothing saved yet", systemImage: "bookmark", description: "Hold a message you sent in a session and choose Save turn.")
+                EmptyState("Nothing saved yet", icon: "saved", description: "Hold a message you sent in a session and choose Save turn.")
             } else if saved == nil {
                 Unreached(what: "Saved", working: model.isConnected)
             }

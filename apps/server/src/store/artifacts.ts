@@ -84,7 +84,7 @@ function narrow(src: Source, q: { type: ArtifactType | null; query: string }): v
 const sqlOf = (src: Source): string => `${src.select}${src.where.length > 0 ? ` WHERE ${src.where.join(" AND ")}` : ""}`;
 const argsOf = (sources: Source[]): (string | number)[] => sources.flatMap((src) => src.args);
 
-type BrowseRow = Row & { file_kind: LibraryFileKind; starred: number; day: string; sort_key: string | number; size: number | null; mtime: number | null; detail: LibraryFileDetails["detail"]; progress: number | null };
+type BrowseRow = Row & { file_kind: LibraryFileKind; starred: number; day: string; sort_key: string | number; size: number | null; mtime: number | null; created: number; detail: LibraryFileDetails["detail"]; progress: number | null };
 
 const extensionList = (type: "document" | "image" | "video") =>
   extsOfType(type).map((ext) => `'${ext}'`).join(", ");
@@ -192,6 +192,7 @@ export class ArtifactsStore {
           'path', page.path, 'name', page.name, 'ext', page.ext, 'ts', page.ts, 'session_title', session_title,
           'agent_kind', agent_kind, 'file_kind', file_kind, 'starred', starred, 'day', day,
           'sort_key', sort_key, 'size', COALESCE(d.size, f.size), 'mtime', d.mtime,
+          'created', (SELECT MIN(ts) FROM files WHERE files.path = page.path),
           'detail', json(d.detail), 'progress', d.progress) ORDER BY sort_key ${order}, page.id ${order})
           FROM page LEFT JOIN library_file_details d USING (path)
           LEFT JOIN library_files f ON page.kind = 'added' AND f.id = page.id) AS entries
@@ -204,6 +205,7 @@ export class ArtifactsStore {
       entries: rows.slice(0, q.limit).map((row) => ({
         ...toEntry(row), fileKind: row.file_kind, starred: Boolean(row.starred), day: row.day,
         details: row.size === null ? null : { size: row.size, detail: row.detail, progress: row.progress },
+        created: row.created,
         isNew: q.seenSince != null && Math.max(row.ts, row.mtime ?? 0) > q.seenSince,
       })),
       total: browse.total, counts: JSON.parse(browse.counts), days: JSON.parse(browse.days),

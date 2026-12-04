@@ -20,7 +20,7 @@ struct ShareView: View {
                 if let targets {
                     picker(targets)
                 } else {
-                    EmptyState("Pair Realm first", systemImage: "laptopcomputer",
+                    EmptyState("Pair Realm first", icon: "laptop",
                                description: "Open Realm on this iPhone and pair it with your Mac, then share again.")
                 }
             }
@@ -105,7 +105,7 @@ private struct ShareSummary: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: draft.files.isEmpty ? "text.quote" : "paperclip")
+            Hugeicon(draft.files.isEmpty ? "quote" : "attach")
                 .foregroundStyle(Palette.ink2)
             Text(ShareWords.summary(files: draft.files.map(\.name), shared: draft.shared))
                 .foregroundStyle(Palette.ink)
@@ -139,7 +139,7 @@ private struct TargetRow: View {
                 }
                 Spacer(minLength: 0)
                 if chosen {
-                    Image(systemName: "checkmark")
+                    Hugeicon("check")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(Palette.accent)
                 }

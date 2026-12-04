@@ -13,7 +13,8 @@
  *
  * A release can also name its tour video and its header picture, each on a line of its own that no
  * reader of the changelog sees: `<!-- tour: https://… -->` and `<!-- image: https://… -->`. Both are
- * optional; an entry without them reads as it always did.
+ * optional; an entry without them reads as it always did. `<!-- duration: 0:42 -->` and
+ * `<!-- layout: gallery -->` work the same way.
  */
 
 /** A run of text, bold or code or neither — the only two spans the changelog uses. */
@@ -27,9 +28,13 @@ export type ReleaseNotes = {
   tour?: string;
   /** The release's own header picture, when it ships one. */
   image?: string;
+  /** How long the tour runs, as the "Watch the tour" button prints it ("0:42"). */
+  duration?: string;
+  /** How the sheet lays the release's stages out: `deck` (the default), `gallery`, or `film`. */
+  layout?: string;
 };
 
-const META = /^<!--\s*(tour|image):\s*(\S+)\s*-->$/;
+const META = /^<!--\s*(tour|image|duration|layout):\s*(\S+)\s*-->$/;
 const HEAD = /^##\s+v?(\S+?)(?:\s+[—–-]\s+(\d{4}-\d{2}-\d{2}))?\s*$/;
 
 /** The notes for `version` ("2.1.1" or "v2.1.1"), or null when the changelog has no section for it. */
@@ -49,10 +54,10 @@ export function releaseNotes(markdown: string, version: string): ReleaseNotes | 
     if (block.length > 0) group.items.push(...itemsOf(block));
     block = [];
   };
-  const meta: { tour?: string; image?: string } = {};
+  const meta: { tour?: string; image?: string; duration?: string; layout?: string } = {};
   for (const line of body) {
     const m = META.exec(line.trim());
-    if (m) { meta[m[1] as "tour" | "image"] = m[2]!; continue; }
+    if (m) { meta[m[1] as "tour" | "image" | "duration" | "layout"] = m[2]!; continue; }
     const h = /^###\s+(.+?)\s*$/.exec(line);
     if (h) {
       flush();

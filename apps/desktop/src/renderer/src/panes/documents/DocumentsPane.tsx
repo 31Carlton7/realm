@@ -6,6 +6,8 @@ import {
 } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
 import { useApp } from "../../state/store";
+import { Menu, type MenuItem } from "../../components/Menu";
+import { downloadPdfItems } from "../../components/file-menu";
 import { useDissolve } from "../../components/ScrollFades";
 import { EmptyState } from "../../components/EmptyState";
 import type { PaneProps } from "../registry";
@@ -19,7 +21,7 @@ import { DocumentsHome } from "./DocumentsHome";
 import { folderName, isOutsideTab, tildePath } from "./home-model";
 import { NewMenu, iconFor } from "./NewMenu";
 import { PreviewFrame } from "./PreviewFrame";
-import { canReveal, publishShownFile, revealPath, showInLabel } from "./shown-file";
+import { canOpenInPreview, canReveal, openInPreview, publishShownFile, revealPath, showInLabel } from "./shown-file";
 import { QuickLookView } from "./QuickLookView";
 import { VideoView } from "./VideoView";
 import { recallDocumentsView, rememberDocumentsView } from "./view-memory";
@@ -418,7 +420,7 @@ export function DocumentsPane({ item }: PaneProps) {
           nothing open there is no strip at all: the home's own head carries search and New, and a
           row of one tab would only say "Files" over the page that already is. */}
       <div className="documents-topbar">
-        {tabs.length > 0 && (
+        {(
           <TabStrip
             tabs={tabs} active={showingHome ? null : active} buffers={buffers} home={showingHome}
             onHome={() => { setRenaming(false); setHome(true); }}
@@ -440,7 +442,7 @@ export function DocumentsPane({ item }: PaneProps) {
       {error && <div className="documents-error">{error}</div>}
 
       {showingHome && ws && (
-        <DocumentsHome spaceId={item.spaceId} root={root} sessionId={sessionId} searchAsk={searchAsk}
+        <DocumentsHome spaceId={item.spaceId} documentsId={documentsId} root={root} sessionId={sessionId} searchAsk={searchAsk}
           onOpen={(p) => run(() => openPath(p))} onNewKind={createNew} onNewFile={createNamed}
           onBrowse={() => setPicking(true)} taken={takenNames} />
       )}
@@ -521,9 +523,11 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, menu
   useDissolve(strip, "x");
   return (
     <div className="documents-tabs" ref={strip} role="tablist" aria-label="Open documents">
+      {/* The Library: a tab with its name while it is the page in front, the book alone once a file is. */}
       <div className="documents-tab documents-home-tab" role="tab" aria-selected={home} data-active={home || undefined}>
         <button className="documents-tab-label" onClick={onHome} aria-label="Files" title="This session's files, the Library and search (⌘P)">
-          <Icon name="home" size={12} />
+          <Icon name="libraryBook" size={14} />
+          {home && <span>Library</span>}
         </button>
       </div>
       {tabs.map((path) => {
@@ -532,7 +536,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, menu
           <div key={path} className="documents-tab" role="tab" aria-selected={path === active}
             data-active={path === active || undefined}>
             <button className="documents-tab-label" onClick={() => onSelect(path)} title={path}>
-              <Icon name={iconFor(path)} size={12} />
+              <Icon name={iconFor(path)} size={14} />
               {/* A code file is told apart by its extension — greet.ts and greet.tsx are two files, and
                   the extension is what chose the editor — so its tab keeps it. A document's is its name. */}
               <span>{documentKindFor(path) === "code" ? baseName(path) : documentStem(path)}</span>
@@ -595,23 +599,53 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
             {kind === "code" && documentExtension(buffer.path) && <span className="documents-name-ext">.{documentExtension(buffer.path)}</span>}
           </button>}
       <span className="documents-state t-xs muted" data-state={state} role="status">{stateLabel}</span>
-      {/* A PDF's page, zoom and fit sit here, where other kinds keep their view toggle: the document's
-          own bar, not a second one under it (PdfView.tsx portals them in). */}
-      {structured === "pdf" && <span className="documents-head-tools" ref={onToolsSlot} />}
-      {structured && structured !== "pdf" && structured !== "render" && (
-        <span className="documents-modes" role="group" aria-label="Editor mode">
-          <button type="button" aria-pressed={mode === "rich"} onClick={() => onSetMode("rich")}>{structuredLabel(structured)}</button>
-          <button type="button" aria-pressed={mode === "source"} onClick={() => onSetMode("source")}>Source</button>
-        </span>
-      )}
-      {/* Last in the row, after the view's own controls: it leaves the pane for the file's folder. */}
-      {filePath && canReveal() && (
-        <button type="button" className="icon-btn documents-reveal" aria-label={`Show ${baseName(buffer.path)} in ${capabilities().fileManager}`}
-          title={showInLabel()} onClick={() => revealPath(filePath)}>
-          <Icon name="folder" size={14} />
-        </button>
-      )}
+      {/* Last in the row, after the view's own controls: leaving the pane for the file's folder, then the rest. */}
+      <span className="documents-end">
+        {/* A PDF's pages toggle and search sit here; its page and zoom float over the pages (PdfView.tsx portals both). */}
+        {structured === "pdf" && <span className="documents-head-tools" ref={onToolsSlot} />}
+        {structured && structured !== "pdf" && structured !== "render" && (
+          <>
+            <span className="documents-modes" role="group" aria-label="Editor mode">
+              <button type="button" aria-pressed={mode === "rich"} onClick={() => onSetMode("rich")}>{structuredLabel(structured)}</button>
+              <button type="button" aria-pressed={mode === "source"} onClick={() => onSetMode("source")}>Source</button>
+            </span>
+            <span className="documents-vr" />
+          </>
+        )}
+        {filePath && canReveal() && (
+          <button type="button" className="icon-btn documents-reveal" aria-label={`Show ${baseName(buffer.path)} in ${capabilities().fileManager}`}
+            title={showInLabel()} onClick={() => revealPath(filePath)}>
+            <Icon name="folder" size={16} />
+          </button>
+        )}
+        <DocumentMore kind={kind} filePath={filePath} readOnly={readOnly} onRename={() => onRenaming(true)} />
+      </span>
     </div>
+  );
+}
+
+/** The bar's More: the actions the pane already has for this file, in one place. Reveal, Open with
+ *  the default app, Copy path, a PDF's Preview and Share, Rename (inside the space only), Save as PDF. */
+function DocumentMore({ kind, filePath, readOnly, onRename }: {
+  kind: DocumentKind; filePath: string | null; readOnly: boolean; onRename: () => void;
+}) {
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const items: MenuItem[] = [
+    ...(!readOnly ? [{ label: "Rename", onSelect: onRename }] : []),
+    ...(filePath && canReveal() ? [{ label: showInLabel(), onSelect: () => revealPath(filePath) }] : []),
+    ...(filePath ? [{ label: "Open with the default app", onSelect: () => { void window.realm?.openAttachment?.(filePath); } }] : []),
+    ...(filePath && kind === "pdf" && canOpenInPreview() ? [{ label: "Open in Preview", onSelect: () => openInPreview(filePath) }] : []),
+    ...(filePath ? [{ label: "Copy path", onSelect: () => { void navigator.clipboard.writeText(filePath); } }] : []),
+    ...(filePath && kind !== "pdf" ? downloadPdfItems(filePath) : []),
+  ];
+  if (items.length === 0) return null;
+  return (
+    <>
+      <button ref={anchor} type="button" className="icon-btn documents-more" aria-label="More" aria-haspopup="menu" aria-expanded={open} title="More"
+        onClick={() => setOpen(true)}><Icon name="more" size={16} /></button>
+      {open && <Menu anchorRef={anchor} align="right" label="More" items={items} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 
