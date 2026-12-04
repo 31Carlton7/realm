@@ -609,3 +609,32 @@ struct HomeDrawingTests {
                 .contains("Realm"))
     }
 }
+
+@Suite("A result arriving on Home")
+struct ArrivalTests {
+    @Test func onlyARowThatCameWhileHomeWasOpenArrives() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        var arrivals = Arrivals()
+        arrivals.note(["a", "b"], in: .all, now: now)
+        #expect(arrivals.births.isEmpty)
+        arrivals.note(["c", "a", "b"], in: .all, now: now)
+        #expect(arrivals.births == ["c": now])
+    }
+
+    @Test func anotherProfilesResultsWereAlreadyThere() {
+        var arrivals = Arrivals()
+        arrivals.note(["a"], in: .all)
+        arrivals.note(["x", "y"], in: .profile("work"))
+        #expect(arrivals.births.isEmpty)
+    }
+
+    @Test func aRowThatLeftAndCameBackArrivesAgain() {
+        let first = Date(timeIntervalSince1970: 1_000)
+        let later = Date(timeIntervalSince1970: 2_000)
+        var arrivals = Arrivals()
+        arrivals.note(["a"], in: .all, now: first)
+        arrivals.note([], in: .all, now: first)
+        arrivals.note(["a"], in: .all, now: later)
+        #expect(arrivals.births == ["a": later])
+    }
+}
