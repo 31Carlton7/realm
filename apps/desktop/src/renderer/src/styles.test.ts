@@ -31,7 +31,7 @@ const tokensCss = readTokens();
 
 const stylesheetOrder = {
   "styles": [
-    "base", "sidebar", "menus", "session-dock", "skills", "model-picker", "simulator",
+    "base", "sidebar", "menus", "session-dock", "skills", "model-picker", "simulator", "simulator-duo",
     "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts", "approvals",
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "schedules",
