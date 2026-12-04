@@ -15,8 +15,13 @@ import { effortOptions, modelLabel, type EffortChoice, type EffortOptions } from
 export type ProbeRow = MethodResult<"agents.probe">[number];
 
 /** What a session's own handshake said that its options read: the model its agent runs, its own
- *  reasoning levels where they are a session setting, and the modes an ACP agent named. */
-export type InitFacts = { model?: string; efforts?: EffortChoice[]; defaultEffort?: string; availableModes?: AcpSessionMode[] };
+ *  reasoning levels where they are a session setting, the modes an ACP agent named, and whether a
+ *  Claude model can run Ultra. */
+export type InitFacts = {
+  model?: string; efforts?: EffortChoice[]; defaultEffort?: string; availableModes?: AcpSessionMode[];
+  /** Claude's answers about Ultra: whether this model can run it, and whether it is running. */
+  ultracodeAvailable?: boolean; ultracodeApplied?: boolean;
+};
 
 export type OptionsInput = {
   /** This agent's row of the Mac's probe, or null when none answered in time. */
