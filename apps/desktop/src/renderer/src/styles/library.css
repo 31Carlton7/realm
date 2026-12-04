@@ -763,7 +763,17 @@
 .library-search-menu .menu-check { margin-left: auto; color: var(--library-accent); }
 
 .libpage .library-offer { margin: 8px 32px 8px 40px; }
-.libpage .lib-grid { --cols: 5; }
+/* Five across at a laptop's width (and --cols below it, by the container rules at the end). Wider, as
+   many tiles of at least --tile-min as fit, up to --cols-max; past that the tiles grow instead. Eight,
+   so a 3440 px ultrawide's tiles stay under 400 px. */
+.libpage .lib-grid { --cols: 5; --cols-max: 8; --tile-min: 200px; --tile-gap: 8px; }
+.libpage.library-items .lib-grid {
+  column-gap: var(--tile-gap);
+  grid-template-columns: repeat(auto-fill, minmax(clamp(
+    (100% - (var(--cols-max) - 1) * var(--tile-gap)) / var(--cols-max),
+    var(--tile-min),
+    (100% - (var(--cols) - 1) * var(--tile-gap)) / var(--cols)), 1fr));
+}
 .library-items { --library-wide-columns: 40px minmax(0, 1fr) 168px 136px 72px; }
 .library-items .lib-h.cols, .library-items .li.wide { grid-template-columns: var(--library-wide-columns); }
 .library-items .lib-scroll { flex: 1 0 auto; min-height: 0; position: relative; padding: 0 24px 24px 26px; }
