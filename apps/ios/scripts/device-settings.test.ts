@@ -10,7 +10,7 @@ const devicePage = settings.slice(settings.indexOf("private struct PairedMacPage
 describe("the paired device in Settings", () => {
   it("shows one linked Mac and opens Add a device from its group", () => {
     expect(settingsList).toMatch(/if let mac = model\.store\.pairedMac \{\s*Section \{\s*NavigationLink\(value: SettingsRoute\.pairedMac\) \{\s*MacHeader\(name: mac\.macName,/);
-    expect(settingsList).toContain('Label("Add a device", systemImage: "plus")');
+    expect(settingsList).toContain('Label("Add a device", hugeicon: "add")');
     expect(settingsList).toContain('Text("This Mac")');
     expect(settingsList).toContain("PairView(presentation: .settings)");
     expect(settingsList).not.toMatch(/RelayHost|pairedAt|confirmingForget/);

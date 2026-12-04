@@ -112,8 +112,7 @@
 :root[data-squircle] .btn,
 :root[data-squircle] .ghost-chip,
 :root[data-squircle] .palette-opt,
-:root[data-squircle] .documents-tab,
-:root[data-squircle] .docs-home-open {
+:root[data-squircle] .documents-tab {
   border-radius: 0;
   background: paint(rl-squircle);
   /* ONE line, not one per state. Every fill above is `--fill` now, so this reads the same property
@@ -153,7 +152,7 @@
    IN, from a wide clear band down to its width, on the same timing as every other ring. A filled
    control takes the ring in its label's colour, because an accent ring inside an accent fill is no
    ring at all. */
-:root[data-squircle] :is(.btn, .ghost-chip, .palette-opt, .docs-home-open):focus-visible {
+:root[data-squircle] :is(.btn, .ghost-chip, .palette-opt):focus-visible {
   outline: none; --sq-ring: var(--accent); --sq-ring-w: var(--focus-width);
   animation: rl-focus-ring-painted var(--dur-slow) var(--spring-smooth); }
 :root[data-squircle] .btn.primary:focus-visible { --sq-ring: color-mix(in srgb, var(--on-accent) 75%, transparent); }
@@ -370,9 +369,7 @@
 :root[data-squircle] .stat-tile,
 :root[data-squircle] .usage-card,
 :root[data-squircle] .machine-route,
-:root[data-squircle] .sim-device,
-:root[data-squircle] .docs-card,
-:root[data-squircle] .market-card {
+:root[data-squircle] .sim-device {
   border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
   background: paint(rl-squircle);
   --sq-fill: var(--fill-1);
@@ -403,18 +400,8 @@
 :root[data-squircle] .settings-link-row:hover { --sq-fill: var(--fill-2); }
 :root[data-squircle] .library-tile:hover { --sq-fill: var(--fill-2); }
 :root[data-squircle] .library-tile:is([data-pressed], :active:focus-visible) { --sq-fill: var(--fill-3); }
-/* The documents grid's card: its face painted, the sheen laid over it, and its edge and lift kept
-   (design.md, "A file's card on the documents grid"). */
-:root[data-squircle] .docs-card { --sq-fill: var(--doc-card-fill); background: var(--doc-card-sheen), paint(rl-squircle);
-  box-shadow: var(--doc-card-edge), var(--doc-card-lift); }
-:root[data-squircle] .docs-card:hover { --sq-fill: var(--doc-card-fill-hover); background: var(--doc-card-sheen), paint(rl-squircle);
-  box-shadow: var(--doc-card-edge), var(--doc-card-lift-hover); }
-:root[data-squircle] .docs-card:is([data-pressed], :active:focus-visible) { --sq-fill: var(--doc-card-fill-press); background: var(--doc-card-sheen), paint(rl-squircle);
-  box-shadow: var(--doc-card-edge), var(--doc-card-lift); }
-:root[data-squircle] .docs-card:focus-visible { outline: none; --sq-ring: var(--accent); --sq-ring-w: var(--focus-width); }
 /* The marketplace's card is a well the page is cut into, not a card standing on it: the curve, with
    no lift. */
-:root[data-squircle] .market-card { --sq-fill: var(--page); box-shadow: none; }
 /* A run of settings rows is one card, painted a row at a time: the first row takes the top corners,
    the last the bottom corners, and no row casts the lift onto its neighbour. */
 :root[data-squircle] .settings-row { border-radius: 0; --sq-radius-top: 0px; --sq-radius-bottom: 0px; box-shadow: none; }

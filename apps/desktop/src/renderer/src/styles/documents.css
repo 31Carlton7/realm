@@ -21,25 +21,27 @@
    it is the boundary between the chrome and the content; this one only separated chrome from more
    chrome, and the tabs' own pill shapes already say where they end. */
 .documents-tabs {
-  display: flex; align-items: center; gap: 2px; padding: 6px 8px; overflow-x: auto;
+  display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px 0 10px; overflow-x: auto;
   flex: 0 0 auto; overflow-y: hidden; scrollbar-width: none;
+  background: var(--tabs-ground); border-bottom: var(--hairline-w) solid var(--line);
 }
-.documents-tab { --btn-h: 30px; display: flex; align-items: center; height: var(--btn-h); flex: 0 0 auto;
+.documents-tab { --btn-h: var(--h-sm); position: relative; display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; height: var(--btn-h); max-width: 220px; padding: 0 6px 0 10px;
   border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   --fill: transparent; background: var(--fill);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
 .documents-tab:hover { --fill: var(--fill-2); }
-.documents-tab[data-active] { --fill: var(--fill-3); }
+.documents-tab[data-active] { --fill: var(--tab-on); box-shadow: var(--shadow-tab); }
 .documents-tab-label {
-  display: flex; align-items: center; gap: 6px; padding: 5px 4px 5px 9px; max-width: 200px;
-  min-width: 0; font-size: var(--t-small); color: var(--ink-2);
+  display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2);
 }
 .documents-tab[data-active] .documents-tab-label { color: var(--ink); }
 .documents-tab-label > svg { flex: none; color: var(--ink-3); }
+.documents-tab[data-active] .documents-tab-label > svg { color: var(--ink-2); }
 .documents-tab-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.documents-tab-close { width: 18px; height: 18px; margin-right: 5px; opacity: 0; }
-.documents-tab:hover .documents-tab-close, .documents-tab[data-active] .documents-tab-close { opacity: .7; }
-.documents-tab-close:hover { opacity: 1; }
+.documents-tab-close { display: grid; place-items: center; width: 12px; height: 12px; flex: none; color: var(--ink-3); opacity: 0; }
+.documents-tab:hover .documents-tab-close, .documents-tab[data-active] .documents-tab-close { opacity: 1; }
+.documents-tab-close:hover { color: var(--ink); }
 /* Unsaved vs. needs-a-decision are different states and must not look alike: one resolves itself on
    the autosave tick, the other waits for the user. */
 .documents-dot { width: 5px; height: 5px; border-radius: var(--r-pill); corner-shape: round; background: var(--ink-3); flex: 0 0 auto; }
@@ -49,15 +51,14 @@
 /* The document's own bar: name, saved state, view toggle — one row, replacing a toolbar that said
    "doc" and a status strip that repeated the path and the kind again underneath the editor. */
 .documents-head {
-  display: flex; align-items: center; gap: 8px; flex: 0 0 auto; padding: 7px 12px;
-  border-bottom: var(--hairline-w) solid var(--line);
+  display: flex; align-items: center; gap: 8px; flex: 0 0 auto; height: 48px; padding: 0 10px 0 16px;
 }
-.documents-head-glyph { flex: none; color: var(--ink-3); }
+.documents-head-glyph { display: none; }
 /* The name is a BUTTON, because it is the rename affordance: it has to invite a click on hover
    without looking like a control at rest. */
 .documents-name {
   min-width: 0; max-width: 340px; padding: 2px 6px; margin-left: -6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
-  font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink);
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--ink);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
@@ -70,21 +71,19 @@
 }
 .documents-state { flex: none; }
 .documents-state[data-state="conflict"], .documents-state[data-state="missing"] { color: var(--orange); }
-/* The view toggle sits at the far right of the head — a segmented control on the field fill, the
-   same shape the rest of the app uses for a two-way choice. */
-.documents-modes { --seg-h: 30px; display: inline-flex; gap: 2px; flex: none; margin-left: auto; min-height: var(--seg-h); padding: var(--seg-pad);
-  border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); box-shadow: var(--shadow-hairline); }
+/* The bar's end (viewers.css .bar .end): the view toggle, a divider, Show in Finder and More, 2 apart. */
+.documents-end { margin-left: auto; display: flex; align-items: center; gap: 2px; flex: none; min-width: 0; }
+.documents-vr { width: 1px; height: 16px; background: var(--line); margin: 0 4px; flex: none; }
+.documents-modes { --documents-seg-inner: calc(var(--sq-sm) - 3px); display: inline-flex; gap: 2px; flex: none; height: 28px; padding: 2px;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); background: var(--fill-2); }
 .documents-modes button {
-  padding: 3px 9px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: var(--t-meta); color: var(--ink-2);
-  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
+  display: inline-flex; align-items: center; padding: 0 10px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
+  border-radius: var(--documents-seg-inner); corner-shape: superellipse(var(--sq-k));
 }
-.documents-modes button:hover { color: var(--ink); }
-.documents-modes button[aria-pressed="true"] { background: var(--fill-1); color: var(--ink); box-shadow: var(--shadow-btn); }
-/* Show in Finder ends the head. Pushed right where no view control is there to push it; held to the
-   name's line so a code file's head does not grow by the button's height; and pulled into the padding
-   by half its box, so its glyph stands as far in from the right as the kind's glyph does from the left. */
-.documents-reveal { flex: none; margin-block: -4px; margin-right: -7px; }
-.documents-state + .documents-reveal { margin-left: auto; }
+.documents-modes button[aria-pressed="true"] { background: var(--canvas); color: var(--ink); box-shadow: var(--shadow-control); }
+:root[data-mode="dark"] .documents-modes button[aria-pressed="true"] { background: var(--fill-3); }
+.documents-reveal, .documents-more { flex: none; }
 
 .documents-bar {
   display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: var(--t-meta);
@@ -148,150 +147,92 @@ span.documents-name:hover { background: none; }
 .documents-picker-list button:hover:not(:disabled) { background: var(--fill-2); }
 .documents-picker-list button:disabled { opacity: .4; cursor: default; }
 /* The home's tab: a glyph alone, so its label is padded evenly rather than for a word and a close. */
-.documents-home-tab .documents-tab-label { padding: 5px 8px; }
+.documents-home-tab:not([data-active]) { width: var(--h-sm); padding: 0; justify-content: center; }
 
-/* ── The documents pane's home (DocumentsHome.tsx) ──────────────────────────
-   What the pane shows with nothing open, and behind its first tab when something is: the search and
-   New in the head, then this session's files and the Library's, a file to a line. The head stands
-   OUTSIDE the scroller, so the search stays put and legible while the lists move under it. One line
-   a file, because a side pane is narrow and two-line rows there read as one block of prose; the line
-   is ordered so the folder gives way before the name does, and the time keeps its column. */
-.docs-home { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.docs-home-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
-.docs-home-search { position: relative; flex: 1; min-width: 0; display: block; }
-.docs-home-search > svg { position: absolute; left: 11px; top: 50%; translate: 0 -50%; color: var(--ink-3); pointer-events: none; }
-/* The head's two controls thin with the pane, as the prompter does and by the same number (the owner,
-   11-17: "if the transparency is higher… it should also be reflected on those elements"). Solid, they
-   were the two opaque things on a see-through pane. Every state of New thins, or the pointer would
-   bring a solid button back. Reduce Transparency takes the alpha back to 100%. */
-.docs-home-search > .search-field { --search-h: 32px; padding-left: 32px; padding-right: 44px;
-  background: color-mix(in srgb, var(--fill-2) var(--prompter-alpha), transparent); }
-:root[data-squircle] .docs-home-search > .search-field { --sq-fill: color-mix(in srgb, var(--fill-2) var(--prompter-alpha), transparent); }
-/* ⌘P, from the keymap — said inside the field it opens, until something is typed there. */
-.docs-home-kbd { position: absolute; right: 9px; top: 50%; translate: 0 -50%; pointer-events: none; }
-.docs-home-new { --btn-h: 32px; padding: 0 9px; gap: 5px; --fill: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
-.docs-home-new:hover:not(:disabled) { --fill: color-mix(in srgb, var(--fill-2) var(--prompter-alpha), transparent); }
-.docs-home-new:is([data-pressed], :active:focus-visible):not(:disabled) { --fill: color-mix(in srgb, var(--fill-3) var(--prompter-alpha), transparent); }
-.docs-home-new-chevron { color: var(--ink-3); }
-/* A column so a page with nothing on it can centre its one message; sections are flex items that
-   keep their own height (`min-height: auto`), so a long list still scrolls rather than squashing. */
-.docs-home-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column;
-  padding: 4px 8px 16px; --fade-h: 28px; --fade-top-h: 24px; }
-.docs-home-section { flex: none; }
-.docs-home-section + .docs-home-section, .docs-home-section + .docs-home-create, .docs-home-section + .docs-home-none { margin-top: 14px; }
-.docs-home-section-head { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 2px 2px 8px; }
-.docs-home-section-head h3 { flex: 1; min-width: 0; margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-semibold); color: var(--ink-2); }
-.docs-home-rows { flex: none; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.docs-home-row { position: relative; display: flex; align-items: center; min-width: 0; }
-.docs-home-open {
-  --btn-h: 32px; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: var(--btn-h); padding: 0 8px;
-  text-align: left; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: var(--t-small); color: var(--ink);
-  --fill: transparent; background: var(--fill);
-  transition: background-color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
+/* ── The documents pane's library (DocumentsHome.tsx) ───────────────────────
+   The Library's own item, in the pane: the bar (name, count, view, New), then the Library's search
+   with its Filter and Sort, then groups of files under heads. Rules are 31-docs-library.html and
+   docs-library.css, on the Library's tokens (`.library-items`); the search field, its buttons and the
+   view switch are the Library page's (library.css). The bar and the search stand OUTSIDE the
+   scroller, so they stay put while the lists move under them. */
+.docs-home { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: docs-home / inline-size; }
+.docs-lib .lib-bar { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 16px; }
+.docs-lib .lib-bar .name { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); white-space: nowrap; }
+.docs-lib .lib-bar .meta { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.docs-lib .lib-bar .end { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.docs-lib .lib-tools { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; height: 40px; }
+.docs-lib .lib-tools .desktop-search { flex: 1; min-width: 0; }
+/* Groups run to the pane's edges and scroll; a column so a pane with nothing on it can centre its message. */
+.docs-lib .lib-scroll { padding: 0 8px 24px; }
+.docs-home-scroll { flex: 1; min-height: 0; overflow-y: auto; display: block; --fade-h: 28px; --fade-top-h: 24px; }
+.docs-lib .lib-scroll > section { flex: none; }
+.docs-lib .lib-h.cols { grid-template-columns: 40px minmax(0, 1fr) 116px 52px; }
+.docs-lib .lib-h .end { margin-left: auto; }
+.docs-lib .gi .glass-more.attach { right: 38px; }
+.docs-lib .attach[aria-pressed="true"] { color: var(--library-accent); }
+/* In the next message, the control stays, and the time gives way to it as it does under the pointer. */
+.docs-lib .li:has(.attach[aria-pressed="true"]) .acts { display: flex; }
+.docs-lib .li:has(.attach[aria-pressed="true"]) .when { visibility: hidden; }
+.docs-lib .gi:has(.attach[aria-pressed="true"]) .glass-more.attach { display: grid; }
+.docs-lib .lib-grid { grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); }
+.docs-lib .lib-bar .icon-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: var(--t-weight-medium); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner); }
+.docs-lib .lib-h.cols .c svg { flex: none; }
+/* The mockup leaves these two buttons on the browser's own button font (Arial 13.33px, normal), and the port matches it. */
+.docs-lib .search-action { font-family: Arial; font-size: 13.3333px; line-height: normal; }
+.docs-lib .lib-bar .vr { width: 1px; height: 16px; background: var(--library-line); margin: 0 4px; flex: none; }
+.docs-lib .search-action .cnt {
+  position: absolute; top: -3px; right: -3px; display: grid; place-items: center; min-width: 16px; height: 16px; padding-inline: 3px;
+  border-radius: var(--r-pill); background: var(--accent-fill); color: var(--on-media); font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); font-variant-numeric: tabular-nums;
 }
-.docs-home-open:hover { --fill: var(--fill-2); }
-.docs-home-open:is([data-pressed], :active:focus-visible) { --fill: var(--fill-3); }
-.docs-home-glyph { flex: none; display: grid; place-items: center; color: var(--ink-2); }
-/* A file in the list is its mark alone, as a file tree draws it (the owner, 11-17: "just show the icon
-   itself and no background… very similar to VS Code"). No tile and no shadow: a line of the list is
-   read, not picked up, and a raised square at the head of every line read as a column of cards. */
-.docs-home-glyph[data-type="document"], .docs-home-glyph[data-type="video"], .docs-home-glyph[data-type="audio"] { color: var(--accent); }
-.docs-home-glyph[data-type="image"] { color: var(--green); }
-.docs-home-glyph[data-type="data"] { color: var(--orange); }
-.docs-home-glyph[data-type="code"] { color: var(--ink); }
-.docs-home-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--t-weight-medium); }
-.docs-home-name mark { background: transparent; color: inherit; font-weight: var(--t-weight-semibold); }
-/* Basis zero: the folder takes only what the name leaves, so it is the first thing to go. */
-.docs-home-detail { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); color: var(--ink-3); }
-/* The time keeps a column as wide as the row's own control, flush with the section head's action, and
-   that control comes up IN it — under the pointer, and for as long as the file is in the next message
-   — so nothing else on the line moves, and there is no empty gutter at rest. */
-.docs-home-time { flex: none; min-width: 28px; margin-left: auto; text-align: right; font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.docs-home-attach { position: absolute; right: 4px; top: 50%; translate: 0 -50%; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
-.docs-home-row:is(:hover, :focus-within) > .docs-home-attach, .docs-home-attach[aria-pressed="true"] { opacity: 1; transition-duration: 0s; }
-.docs-home-row:has(> .docs-home-attach):is(:hover, :focus-within) .docs-home-time,
-.docs-home-row:has(> .docs-home-attach[aria-pressed="true"]) .docs-home-time { visibility: hidden; }
-.docs-home-attach[aria-pressed="true"] { color: var(--accent); }
-.docs-home-note { margin: 0; padding: 2px 8px 6px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: pretty; }
-.docs-home-more { margin: 2px 0 0 4px; }
-/* The home's view: rows or cards, beside the search. Icon-only segments, as the Library's are. */
-.docs-home-view { flex: none; }
-/* A side pane is about 320px, where the search, the view, New and the folder on one line left the
-   search a letter wide. There the search takes the head's first line and the controls the next,
-   the view at its start and New and the folder at its end. */
-.docs-home { container: docs-home / inline-size; }
+/* Active filters: one row of removable chips, then the count, then Clear at the row's end. */
+.docs-lib .lib-active { flex: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 16px; }
+.docs-lib .lib-active .chip {
+  display: inline-flex; align-items: center; gap: 6px; height: var(--h-sm); padding: 0 4px 0 8px; white-space: nowrap;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); background: var(--library-fill-2);
+  border-radius: var(--library-sq-sm); corner-shape: var(--library-corner); box-shadow: var(--library-shadow-control);
+}
+.docs-lib .lib-active .chip > svg { color: var(--library-ink-3); }
+.docs-lib .lib-active .chip .x { width: 20px; height: 20px; display: grid; place-items: center; color: var(--library-ink-3); border-radius: var(--r-pill); }
+.docs-lib .lib-active .chip .x:hover { color: var(--library-ink); background: var(--library-fill-3); }
+.docs-lib .lib-active .count { margin-left: 6px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.docs-lib .lib-active .count b { font-weight: var(--t-weight-medium); color: var(--library-ink); }
+.docs-lib .lib-active .btn { margin-left: auto; }
+/* The two menus' rows: a count at the row's end, ahead of the tick. */
+.library-search-menu .n { margin-left: auto; padding-left: 10px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); font-variant-numeric: tabular-nums; }
+/* Folders: a row in a list, a compact card in a grid, its fill only. */
+.docs-lib .lib-folders { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 8px; padding: 0 8px 6px; }
+.docs-lib .gf {
+  position: relative; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 12px 0 8px; background: var(--library-fill-1);
+  border-radius: var(--library-sq-md); corner-shape: var(--library-corner);
+}
+.docs-lib .gf:hover { background: var(--library-fill-2); }
+.docs-lib .gf .ft { width: 36px; height: 36px; background: var(--library-fill-2); }
+.docs-lib .gf .txt { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.docs-lib .gf .nm { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.docs-lib .gf .meta { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); white-space: nowrap; }
+.docs-lib .folder-name { width: 100%; min-width: 0; height: 24px; padding: 0 6px; margin: -3px 0; font: inherit; font-weight: var(--t-weight-medium); color: var(--library-ink); background: var(--library-canvas); border: 0; border-radius: var(--r-xs); outline: var(--library-outline-focus); }
+/* Empty, sized for the pane: the message, then a drop area that takes files. */
+.docs-lib .lib-empty { flex: 1; display: grid; place-items: center; padding-bottom: 72px; }
+.docs-lib .lib-empty .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; }
+.docs-lib .lib-empty .empty .tile { width: 52px; height: 52px; display: grid; place-items: center; color: var(--library-ink-2); background: var(--library-fill-1); border-radius: var(--library-sq-md); corner-shape: var(--library-corner); }
+.docs-lib .lib-empty .empty .title { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); }
+.docs-lib .lib-empty .empty .cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-2); max-width: 320px; }
+.docs-lib .lib-empty .empty .acts { display: flex; gap: 8px; margin-top: 4px; }
+/* The drop area rests as a quiet fill; the dashed outline appears only while a file is dragged over it. */
+.docs-lib .drop {
+  margin-top: 20px; width: 360px; max-width: 100%; height: 96px; display: flex; align-items: center; justify-content: center; gap: 8px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-3); background: var(--library-fill-1);
+  outline: 1px dashed transparent; outline-offset: -1px;
+  border-radius: var(--library-sq-lg); corner-shape: var(--library-corner);
+}
+.docs-lib .drop[data-dragover] { color: var(--library-ink); outline-color: var(--library-accent); }
+.docs-home-note { margin: 0; padding: 2px 14px 6px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--library-ink-2); text-wrap: pretty; }
+.docs-home-more { margin: 2px 0 0 14px; }
+/* A side pane is about 320px: the maker's column gives way first, as the Library page's do. */
 @container docs-home (max-width: 400px) {
-  .docs-home-head { flex-wrap: wrap; row-gap: 8px; }
-  .docs-home-search { flex-basis: 100%; }
-  .docs-home-view { margin-right: auto; }
-}
-.docs-home-view.seg { --seg-h: 30px; }
-.docs-home-view .seg-opt { display: grid; place-items: center; width: 30px; padding: 0; }
-/* The grid: equal columns that reflow 12px apart, from two in a side pane to as many as a wide one
-   holds. Every card is one height — the preview's ratio and a name held to two lines — so a row of
-   them lines up whatever the names are. `CARD_MIN` and `CARD_GAP` in DocumentsHome.tsx are these
-   two numbers, for the fold. */
-.docs-cards { flex: none; list-style: none; margin: 0; padding: 2px 0 4px;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; }
-/* A card off screen is not laid out, and one whose preview arrives lays out only itself: the scroller's
-   edge reads its height on every scroll event, and while previews were landing each read laid out the
-   whole grid again (measured: 800ms over one scroll of 135 cards at 634px, p95 42ms a frame). */
-.docs-card-cell { position: relative; display: flex; min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 182px; }
-/* The card: Stow's light glass card, translated (tokens.css, --doc-card-*). The pointer lifts it a
-   point and deepens its shadow; a press sets it back down a rung deeper, a fill rather than a size,
-   as every press in Realm is. The face changes at once; the lift and the shadow move. */
-.docs-card {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: var(--doc-card-inset) var(--doc-card-inset) 10px;
-  border: none; text-align: left; font: inherit; color: var(--ink);
-  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
-  background: var(--doc-card-sheen), var(--doc-card-fill); box-shadow: var(--doc-card-edge), var(--doc-card-lift);
-  transition: translate var(--dur-move) var(--spring-smooth), box-shadow var(--dur-hover) var(--ease-out);
-}
-.docs-card:hover { background: var(--doc-card-sheen), var(--doc-card-fill-hover); translate: 0 -1px; box-shadow: var(--doc-card-edge), var(--doc-card-lift-hover); }
-.docs-card:is([data-pressed], :active:focus-visible) { background: var(--doc-card-sheen), var(--doc-card-fill-press); translate: none; box-shadow: var(--doc-card-edge), var(--doc-card-lift); }
-.docs-card:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
-/* The preview: the card's corner less the inset, so the two curves are concentric. A picture fills
-   it cut to cover and anchored to its top, where a page names itself; it wears the picture outline. */
-.docs-card-preview {
-  position: relative; flex: none; display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; contain: strict;
-  border-radius: var(--r-md); corner-shape: var(--corner-md);
-  background: var(--fill-1); color: var(--ink-2);
-}
-.docs-card-preview > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
-.docs-card-preview[data-shows="picture"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit;
-  box-shadow: var(--shadow-picture-edge); pointer-events: none; }
-.docs-card-preview[data-type="document"], .docs-card-preview[data-type="video"], .docs-card-preview[data-type="audio"] { color: var(--accent); }
-.docs-card-preview[data-type="image"] { color: var(--green); }
-.docs-card-preview[data-type="data"] { color: var(--orange); }
-.docs-card-preview[data-type="code"] { color: var(--ink); }
-/* The top of the file as it reads, drawn small: a page seen from across the desk, not text to read
-   here, so it is zoomed out as a whole rather than set in a size off the ladder. */
-.docs-card-page {
-  position: absolute; inset: 0; overflow: hidden; padding: 12px 14px; zoom: 0.5; color: var(--ink);
-  font-size: var(--t-small); line-height: var(--t-small-line); pointer-events: none; user-select: none;
-}
-.docs-card-page.md > :first-child { margin-top: 0; }
-.docs-card-source { white-space: pre; font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink-2); }
-.docs-card-source { letter-spacing: normal; }
-.docs-card-name {
-  flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
-  min-height: calc(2 * 18px); padding: 0 4px; font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-medium);
-}
-.docs-card-name mark { background: transparent; color: inherit; font-weight: var(--t-weight-semibold); }
-.docs-card-line { flex: none; display: flex; align-items: baseline; gap: 6px; min-width: 0; padding: 0 4px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
-.docs-card-detail { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.docs-card-time { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
-/* The card's "add to the next message" sits over the preview's corner, shown on the pointer or the
-   keyboard as the row's is, on the preview's own ground so it reads over a picture. Its corner is the
-   preview's less the gap between them, on the same curve, and it rises with the card so the gap holds. */
-.docs-card-cell > .docs-home-attach { --attach-gap: 4px; top: calc(var(--doc-card-inset) + var(--attach-gap)); right: calc(var(--doc-card-inset) + var(--attach-gap));
-  border-radius: var(--r-sm); corner-shape: var(--corner-sm); translate: none;
-  background: color-mix(in srgb, var(--fill-1) 86%, transparent);
-  transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out), translate var(--dur-move) var(--spring-smooth); }
-.docs-card-cell:has(> .docs-card:hover:not([data-pressed], :active:focus-visible)) > .docs-home-attach { translate: 0 -1px; }
-.docs-card-cell:is(:hover, :focus-within) > .docs-home-attach { opacity: 1; transition-duration: 0s; }
-@media (prefers-reduced-motion: reduce) {
-  .docs-card:hover, .docs-card-cell:has(> .docs-card:hover:not([data-pressed], :active:focus-visible)) > .docs-home-attach { translate: none; }
+  .docs-lib .lib-h.cols { grid-template-columns: 40px minmax(0, 1fr) 52px; }
+  .docs-lib .li { grid-template-columns: 40px minmax(0, 1fr) 52px; }
+  .docs-lib .li .who, .docs-lib .lib-h.cols .c:not(.r) { display: none; }
 }
 .new-doc-menu { min-width: 300px; max-width: min(400px, calc(100vw - 24px)); }
 /* "Code file…": a name, the languages that set its extension, and what the name will open as. */
@@ -312,11 +253,11 @@ span.documents-name:hover { background: none; }
 /* ── Rich markdown editor (Plan 17 W2) ───────────────────────────────────── */
 .documents-rich { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .documents-rich-toolbar {
-  display: flex; align-items: center; gap: 2px; padding: 5px 10px; flex: 0 0 auto;
+  display: flex; align-items: center; gap: 2px; padding: 0 12px; height: 40px; flex: 0 0 auto;
   border-bottom: var(--hairline-w) solid var(--line);
 }
-.documents-rich-sep { width: 1px; height: 16px; margin: 0 5px; background: var(--line); }
-.documents-h { font-size: var(--t-micro); font-weight: var(--t-weight-semibold); padding: 2px 6px; }
+.documents-rich-sep { width: 1px; height: 16px; margin: 0 4px; background: var(--line); flex: none; }
+.documents-h { width: auto; padding: 0 7px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); }
 /* The scroller. `EditorContent`'s own wrapper, which used to have no sizing at all — so the surface
    inside it grew to its content and the pane scrolled nothing. `min-height: 0` is the half that
    matters: a flex item's default `min-height: auto` refuses to shrink below its content, which is
@@ -325,7 +266,7 @@ span.documents-name:hover { background: none; }
 /* A grid item is `min-height: auto` too, and this one holds the editor. Without this the whole chain
    above it can be bounded and the document still overflows the pane. */
 .documents-surface > * { min-height: 0; }
-.documents-rich .tiptap, .documents-rich-surface { outline: none; padding: 18px 22px; }
+.documents-rich .tiptap, .documents-rich-surface { outline: none; padding: 28px 40px; }
 /* Soft line breaks are preserved as real newlines in the model, so they must render as breaks. */
 .documents-rich-surface { white-space: pre-wrap; font-family: var(--font-content); line-height: calc(var(--t-read-line) + 1em * var(--lh-shift)); font-size: var(--t-read); }
 .documents-rich-surface > * + * { margin-top: 0.7em; }
@@ -529,8 +470,7 @@ span.documents-name:hover { background: none; }
 .pdf-message p { margin: 0; max-width: 52ch; }
 
 /* The viewer's controls, in the document's own head row where other kinds keep Rich | Source. */
-.documents-head-tools { flex: none; display: flex; align-items: center; margin-left: auto; min-width: 0; }
-.documents-head:has(.pdf-tools) { padding-block: 4px; }
+.documents-head-tools { flex: none; display: flex; align-items: center; min-width: 0; }
 .pdf-tools { display: flex; align-items: center; gap: 8px; }
 .pdf-tools-page, .pdf-tools-zoom, .pdf-find { display: flex; align-items: center; gap: 2px; }
 .pdf-tools-of { padding: 0 4px 0 2px; font-size: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
@@ -538,7 +478,7 @@ span.documents-name:hover { background: none; }
   height: 24px; padding: 0 6px; border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--fill-2);
   box-shadow: var(--shadow-hairline); color: var(--ink); font: inherit; font-size: var(--t-meta); outline: none; }
 .pdf-page-field { width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
-.pdf-page-field:focus, .pdf-find-field:focus { box-shadow: var(--ring-focus); }
+.pdf-page-field:focus, .pdf-find-field:focus { box-shadow: var(--ring-focus-field); }
 .pdf-find-glyph { flex: none; margin-right: 4px; color: var(--ink-3); }
 .pdf-find-field { width: 160px; }
 .pdf-find-count { padding: 0 6px; font-size: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
@@ -601,21 +541,6 @@ span.documents-name:hover { background: none; }
 .move-pending { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .share-sheet-status { flex: 1; min-width: 0; align-self: center; margin: 0 8px 0 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2);
   font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* What's new (WhatsNewSheet): the app's icon and the version over the notes, then the notes as a
-   list, read at the body size in the secondary ink with each bold lead in the primary. */
-.whats-new-hero { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0 6px; text-align: center; }
-.whats-new-icon { width: 64px; height: 64px; margin-bottom: 8px; }
-.whats-new-version { margin: 0; font-size: var(--t-title); letter-spacing: var(--t-tracking-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
-.whats-new-date { margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.whats-new-group { margin-top: 16px; }
-.whats-new-group h4 { margin: 0 0 6px; font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
-.whats-new-group ul { margin: 0; padding-left: 18px; list-style: disc; }
-.whats-new-group li { font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); text-wrap: pretty; }
-.whats-new-group li + li { margin-top: 6px; }
-.whats-new-group li::marker { color: var(--ink-3); }
-.whats-new-group strong { font-weight: var(--t-weight-semibold); color: var(--ink); }
-.whats-new-group code { font-family: var(--font-mono); font-size: var(--t-small); }
-.whats-new-none { margin: 16px 0 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); text-align: center; text-wrap: balance; }
 .lecture-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow: auto; --fade-h: 24px; --fade-top-h: 24px; }
 .lecture-row {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
@@ -630,3 +555,73 @@ span.documents-name:hover { background: none; }
 .lecture-action { flex: 0 0 auto; font-size: var(--t-micro); color: var(--accent); }
 .plynn-result p { margin: 0 0 8px; font-size: var(--t-small); }
 .plynn-paths { margin: 0 0 8px; padding-left: 18px; font-size: var(--t-meta); }
+/* The filter and sort menus' widths, and their tick on the ink the mockup draws it in. */
+.menu.library-search-menu.lib-filter { width: 264px; }
+.menu.library-search-menu.lib-sort { width: 224px; }
+.library-search-menu:is(.lib-filter, .lib-sort) .menu-check { color: var(--library-ink-2); }
+/* The pane's small buttons: the empty state's actions and Clear. */
+.docs-lib .btn.sm {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--h-sm); padding: 0 8px;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); white-space: nowrap;
+  border: 0; background: none; color: var(--library-ink); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
+}
+.docs-lib .btn.sm.secondary { background: var(--library-fill-2); box-shadow: var(--library-shadow-control); }
+.docs-lib .btn.sm.ghost { color: var(--library-ink-2); }
+
+/* ── The document column (31-documents-pane .doc) ──────────────────────────── */
+.documents-rich-surface { max-width: 680px; caret-color: var(--accent); }
+.documents-rich-surface > * + * { margin-top: 0; }
+.documents-rich-surface > * { margin-bottom: 12px; }
+.documents-rich-surface h1 { margin-bottom: 12px; letter-spacing: -0.01em; }
+.documents-rich-surface h2 { margin: 24px 0 8px; letter-spacing: -0.01em; }
+.documents-rich-surface p { color: var(--ink); }
+.documents-rich-surface code { font: 500 13px/1 var(--font-mono); padding: 3px 6px; background: var(--fill-2); }
+.documents-rich-surface ul, .documents-rich-surface ol { margin-left: 20px; padding-left: 0; }
+.documents-rich-surface li { margin-bottom: 4px; padding-left: 4px; }
+.documents-rich-surface pre { font: 400 13px/20px var(--font-mono); padding: 14px 16px; border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.documents-rich-surface ::selection { background: var(--accent-tint); }
+
+/* ── The PDF stage (31-documents-pane .pdfstage, .pdfbar) ──────────────────── */
+.pdf-body, :root[data-mode="light"] :is(.pdf-body, .pdf-view) { background: var(--fill-1); }
+.pdf-view { background: transparent; }
+.pdf-glassbar {
+  position: absolute; z-index: var(--z-local-overlay); bottom: 16px; left: 50%; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 2px; padding: 4px;
+  background: color-mix(in srgb, var(--canvas) 62%, transparent); backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: var(--shadow-pdf-glassbar);
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
+}
+:root[data-mode="light"] .pdf-glassbar { background: color-mix(in srgb, var(--canvas) 78%, transparent); }
+.pdf-glassbar .icon-btn { color: var(--ink); }
+.pdf-glassbar .pdf-tools-of, .pdf-glassbar .pdf-glass-val { min-width: 48px; text-align: center; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink); padding: 0; background: none; border: 0; }
+.pdf-glass-vr { width: 1px; height: 16px; background: var(--line); margin: 0 4px; flex: none; }
+.pdf-glassbar .pdf-tools-page { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 48px; }
+.pdf-glassbar .pdf-page-field { width: 2ch; height: auto; padding: 0; background: none; box-shadow: none; font: inherit; text-align: right; }
+.pdf-glassbar .pdf-page-field:focus { box-shadow: none; }
+.pdf-glassbar .pdf-tools-of { min-width: 0; }
+.pdf-glassbar .pdf-glass-val { min-width: 48px; height: auto; padding: 0; border-radius: 0; background: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
+
+:root[data-mode="dark"] { --shadow-pdf-glassbar: inset 0 0 0 0.5px rgb(255 255 255 / 0.10), var(--shadow-float); }
+:root[data-mode="light"] { --shadow-pdf-glassbar: inset 0 0 0 0.5px rgb(0 0 0 / 0.06), var(--shadow-float); }
+
+/* The fence is the transcript's panel (UiBlockNode): in the document column it takes the column's own
+   rhythm, the mockup's 14 and 16 inset and its 20px lines. */
+.documents-rich-surface .md-code { margin: 0 0 12px; }
+.documents-rich-surface .md-code pre { margin: 0 16px; padding: 14px 0; font: 400 13px/20px var(--font-mono); }
+.documents-state.t-xs { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); }
+.documents-rich-surface .md-code { position: relative; padding-bottom: 0; border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.documents-rich-surface .md-code-head { position: absolute; top: 4px; right: 4px; min-height: 0; padding: 0; }
+.documents-rich-surface pre code { line-height: inherit; font-weight: inherit; }
+.documents-rich-surface .md-code pre { color: var(--ink); }
+
+/* The approved buttons (tokens.css .btn.icon.sm.ghost) in the document's bar, formatting bar and PDF bar. */
+:is(.documents-head, .documents-rich-toolbar, .pdf-glassbar) .icon-btn {
+  display: flex; align-items: center; justify-content: center; gap: 6px; width: 28px; height: 28px;
+  font-weight: var(--t-weight-medium); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.documents-rich-toolbar .documents-h { display: inline-flex; width: auto; padding: 0 7px; }
+.documents-state.t-xs { letter-spacing: normal; color: var(--ink-3); }
+.pdf-glassbar .pdf-page-field { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
+.pdf-glassbar .pdf-tools-of { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
+:root[data-mode="light"] :is(.pdf-body, .pdf-view) { background: var(--fill-1); }
+:root[data-mode="light"] .pdf-view { background: transparent; }
+.pdf-glassbar .pdf-tools-page { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }

@@ -64,10 +64,10 @@ extension ComposerAction.Kind {
 
     var symbol: String {
         switch self {
-        case .send: "arrow.up"
-        case .stop: "stop.fill"
-        case .queue: "list.number"
-        case .steer: "arrow.turn.left.up"
+        case .send: "arrowUp"
+        case .stop: "stopFilled"
+        case .queue: "list"
+        case .steer: "arrowRight"
         }
     }
 
@@ -501,7 +501,7 @@ struct AddMenu: View {
         let full = count >= limits.maxCount
         RealmMenu("Add photos or files") {
             Section {
-                item("Photo library", "photo.on.rectangle", .photos, full: full)
+                item("Photo library", "image", .photos, full: full)
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
                     item("Take photo", "camera", .camera, full: full)
                 }
@@ -510,8 +510,7 @@ struct AddMenu: View {
         } label: {
             // A bar's button keeps its size at every text size, as the system's do; a long press shows it large.
             // In a ring, as Manus draws its `+`.
-            Image(systemName: "plus")
-                .font(.body.weight(.medium))
+            Hugeicon("add", .body)
                 .foregroundStyle(Palette.ink)
                 .frame(width: 32, height: 32)
                 .overlay(Circle().strokeBorder(Palette.divider, lineWidth: 1))
@@ -522,13 +521,13 @@ struct AddMenu: View {
         .accessibilityLabel("Add photos or files")
         .accessibilityIdentifier("composer-add")
         .accessibilityShowsLargeContentViewer {
-            Label("Add photos or files", systemImage: "plus")
+            Label("Add photos or files", hugeicon: "add")
         }
     }
 
     private func item(_ title: String, _ symbol: String, _ kind: AttachmentPick, full: Bool) -> some View {
         Button { pick(kind) } label: {
-            Label { MenuRowWords(title, line: full ? AttachmentLimits.full(limits) : nil) } icon: { Image(systemName: symbol) }
+            Label { MenuRowWords(title, line: full ? AttachmentLimits.full(limits) : nil) } icon: { Hugeicon.image(symbol) }
         }
         .disabled(full)
     }
@@ -550,7 +549,7 @@ private struct PrimaryButton: View {
                 Button { perform(kind) } label: { glyph }
                     .buttonStyle(.plain)
                     .accessibilityShowsLargeContentViewer {
-                        Label(kind.title, systemImage: kind.symbol)
+                        Label(kind.title, hugeicon: kind.symbol)
                     }
             } else {
                 // No large-content viewer here: at the accessibility sizes its long press takes the one
@@ -559,7 +558,7 @@ private struct PrimaryButton: View {
                     Section {
                         ForEach(action.alternatives, id: \.self) { other in
                             Button(role: other == .stop ? .destructive : nil) { perform(other) } label: {
-                                Label { MenuRowWords(other.title, line: other.explanation(steerNote: steerNote)) } icon: { Image(systemName: other.symbol) }
+                                Label { MenuRowWords(other.title, line: other.explanation(steerNote: steerNote)) } icon: { Hugeicon.image(other.symbol) }
                             }
                             .disabled(unreachable(other))
                         }
@@ -601,10 +600,8 @@ struct PrimaryGlyph: View {
         case .send where !enabled: (Palette.mark, Palette.ink3)
         case .stop, .send, .queue, .steer: (Fill.primary, Fill.onPrimary)
         }
-        Image(systemName: kind.symbol)
-            .font((kind == .stop ? Font.caption : Font.subheadline).weight(.bold))
+        Hugeicon(kind.symbol, kind == .stop ? .caption : .subheadline)
             .foregroundStyle(ink)
-            .contentTransition(.symbolEffect(.replace))
             .frame(width: 32, height: 32)
             .background(fill, in: Circle())
             .frame(width: ComposerLayout.button, height: ComposerLayout.button)

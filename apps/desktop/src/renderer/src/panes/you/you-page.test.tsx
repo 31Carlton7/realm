@@ -34,16 +34,17 @@ async function mount(over: Parameters<typeof fakeApi>[0] = {}) {
 }
 
 /** A figure's tile, found by its label. */
-const tile = (label: string) => screen.getByText(label, { selector: ".stat-label" }).closest(".stat-tile") as HTMLElement;
+const tile = (label: string) => screen.getByText(label, { selector: ".k" }).closest(".sf-stat") as HTMLElement;
+/** What a figure's info mark says on hover. */
+const note = (label: string) => tile(label).querySelector(".sf-info")!.getAttribute("title")!;
 
 describe("the page about you", () => {
   it("is headed by your name, with a person in a circle until a picture is chosen", async () => {
     await mount({ usageRecords: full() });
     expect(screen.getByRole("heading", { level: 1, name: "Carlton" })).toBeInTheDocument();
-    // THE mutant: the name's first letter back in the circle — the bare "C" at the foot of the rail.
-    const face = document.querySelector(".you-page .page-head .avatar-placeholder")!;
-    expect(face.querySelector("svg")).not.toBeNull();
-    expect(face.textContent).toBe("");
+    // Mockup 21: the name's first letter in the accent circle, until a picture is chosen.
+    const face = document.querySelector(".you-page .page-head .sf-me")!;
+    expect(face.textContent).toBe("C");
     expect(screen.getByRole("button", { name: "Choose a picture…" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove picture" })).toBeNull();
   });
@@ -54,23 +55,22 @@ describe("the page about you", () => {
     expect(screen.getByRole("heading", { level: 1, name: "You" })).toBeInTheDocument();
   });
 
-  it("draws the five figures", async () => {
+  it("draws the four figures, each with what the rest of it is on its info mark", async () => {
     await mount({ usageRecords: full() });
     await waitFor(() => expect(tile("Lifetime tokens")).toHaveTextContent("2.7M"));
-    expect(tile("Lifetime tokens")).toHaveTextContent("2.4M in · 300K out");
+    expect(note("Lifetime tokens")).toBe("2.4M in · 300K out");
     expect(tile("Peak day")).toHaveTextContent("640K");
-    expect(tile("Peak day")).toHaveTextContent("Sep 3, 2026");
+    expect(note("Peak day")).toBe("Sep 3, 2026");
     expect(tile("Longest turn")).toHaveTextContent("1h 14m");
-    expect(tile("Longest turn")).toHaveTextContent("Rewrite the importer");
-    expect(tile("Current streak")).toHaveTextContent("3 days");
-    expect(tile("Longest streak")).toHaveTextContent("9 days");
-    expect(tile("Longest streak")).toHaveTextContent("Aug 2–10, 2026");
+    expect(note("Longest turn")).toContain("Rewrite the importer");
+    expect(tile("Streak")).toHaveTextContent("3days");
+    expect(note("Streak")).toContain("Longest: 9 days, Aug 2–10, 2026");
   });
 
   it("says a streak is alive through yesterday when today has nothing in it yet", async () => {
     await mount({ usageRecords: full({ streak: { current: { days: 4, from: "2026-01-01", to: yesterday }, longest: { days: 4, from: "2026-01-01", to: yesterday } } }) });
-    await waitFor(() => expect(tile("Current streak")).toHaveTextContent("4 days"));
-    expect(tile("Current streak")).toHaveTextContent("Through yesterday");
+    await waitFor(() => expect(tile("Streak")).toHaveTextContent("4days"));
+    expect(note("Streak")).toContain("Through yesterday");
   });
 
   it("draws no token figure it cannot state, and says why instead of showing a zero", async () => {
@@ -84,22 +84,23 @@ describe("the page about you", () => {
 
   it("names what the lifetime figure leaves out, where some sessions could not be measured", async () => {
     await mount({ usageRecords: full({ unmeasuredSessions: 2 }) });
-    await waitFor(() => expect(tile("Lifetime tokens").title).toMatch(/2 sessions on engines that report none are not in this figure/));
+    await waitFor(() => expect(note("Lifetime tokens")).toMatch(/2 sessions on engines that report none are not in this figure/));
   });
 
   it("starts empty on a fresh home with zeros that are true and nothing that is not", async () => {
     await mount();
     await waitFor(() => expect(screen.getByText(/Nothing to count yet/)).toBeInTheDocument());
-    expect(tile("Current streak")).toHaveTextContent("0 days");
-    expect(tile("Longest streak")).toHaveTextContent("None yet");
+    expect(tile("Streak")).toHaveTextContent("0days");
+    expect(note("Streak")).toContain("Longest: none yet");
     expect(screen.queryByText("Longest turn")).toBeNull();
-    expect(screen.getByText("No agent has loaded a skill yet.")).toBeInTheDocument();
+    // A list with nothing in it is not drawn as a column of its own: the page keeps mockup 21's three.
+    expect(screen.queryByRole("heading", { name: "Skills" })).toBeNull();
   });
 
   it("lists the most-used models, efforts, skills and tools", async () => {
     await mount({ usageRecords: full() });
-    const most = await screen.findByRole("region", { name: "Most used" });
-    const list = (title: string) => within(most).getByRole("heading", { name: title }).closest(".usage-toplist") as HTMLElement;
+    const most = (await screen.findByText("Most used")).closest(".sf-sec")!.nextElementSibling as HTMLElement;
+    const list = (title: string) => within(most).getByRole("heading", { name: title }).parentElement as HTMLElement;
     expect(list("Models")).toHaveTextContent("claude-opus-5214");
     // The effort's own label, as the prompter writes it.
     expect(list("Efforts")).toHaveTextContent("XHigh40");
@@ -110,7 +111,7 @@ describe("the page about you", () => {
   it("draws the activity calendar, with its three readings", async () => {
     await mount({ usageRecords: full() });
     expect(await screen.findByRole("radio", { name: "Cumulative" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Days you used Realm" })).toBeInTheDocument();
+    expect(screen.getByText("Days you used Realm")).toBeInTheDocument();
   });
 });
 
@@ -140,7 +141,7 @@ describe("your picture", () => {
     const { api } = await mount({ avatarPath: "/realm-home/avatar/01J.png" });
     expect(document.querySelector<HTMLImageElement>(".you-page img.avatar")!.getAttribute("src")).toBe(mediaUrl("/realm-home/avatar/01J.png"));
     fireEvent.click(screen.getByRole("button", { name: "Remove picture" }));
-    await waitFor(() => expect(document.querySelector(".you-page .avatar-placeholder")).not.toBeNull());
+    await waitFor(() => expect(document.querySelector(".you-page .sf-me")).not.toBeNull());
     expect(api.calls).toContain("clearAvatar");
     expect(screen.getByRole("button", { name: "Choose a picture…" })).toBeInTheDocument();
   });

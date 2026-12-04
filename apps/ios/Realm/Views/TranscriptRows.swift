@@ -81,8 +81,7 @@ struct UserBubble: View {
         HStack(alignment: .center, spacing: 8) {
             Spacer(minLength: 56)
             if saved {
-                Image(systemName: "bookmark.fill")
-                    .font(.footnote)
+                Hugeicon("savedFilled", .footnote)
                     .foregroundStyle(Palette.ink3)
                     .accessibilityLabel("Saved")
             }
@@ -94,12 +93,12 @@ struct UserBubble: View {
                 .background(Fill.bubble, in: RoundedRectangle(cornerRadius: Radius.bubble, style: .continuous))
                 .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: Radius.bubble, style: .continuous))
                 .contextMenu {
-                    Button("Copy", systemImage: "doc.on.doc") {
+                    Button("Copy", hugeicon: "copy") {
                         UIPasteboard.general.string = text
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     }
                     if let turn {
-                        Button(saved ? "Unsave turn" : "Save turn", systemImage: saved ? "bookmark.slash" : "bookmark") {
+                        Button(saved ? "Unsave turn" : "Save turn", hugeicon: saved ? "savedFilled" : "saved") {
                             model.toggleSaved(turn.seq, in: turn.sessionId)
                         }
                         .disabled(!model.isConnected)
@@ -137,8 +136,7 @@ struct OutgoingMessageView: View {
             if case .message(let text) = item.payload {
                 HStack(alignment: .center, spacing: 8) {
                     if item.isFailed {
-                        Image(systemName: "exclamationmark.circle.fill")
-                            .font(.title3)
+                        Hugeicon("alertCircle", .title3)
                             .foregroundStyle(Tone.failed.agentColor)
                             .accessibilityHidden(true)
                     }
@@ -171,12 +169,12 @@ struct OutgoingStatusView: View {
                   symbol: status.kind == .connected ? nil : status.symbol, tone: .quiet)
         case .delivered where item.delivery == .queue:
             // The Mac holds it for the turn's end; a turn that is stopped leaves it there, for the next.
-            label("Queued on your Mac", symbol: "list.number", tone: .quiet)
+            label("Queued on your Mac", symbol: "list", tone: .quiet)
         case .delivered:
-            label(item.isMessage ? "Sent" : "Sent to your Mac", symbol: "checkmark", tone: .quiet)
+            label(item.isMessage ? "Sent" : "Sent to your Mac", symbol: "check", tone: .quiet)
         case .failed(let reason):
             VStack(alignment: alignment, spacing: 8) {
-                label(reason, symbol: "exclamationmark.triangle.fill", tone: .failed)
+                label(reason, symbol: "alert", tone: .failed)
                 HStack(spacing: Spacing.eight) {
                     Button("Delete", role: .destructive) { model.discard(item) }
                     Button("Try again") { model.retry(item) }
@@ -192,7 +190,7 @@ struct OutgoingStatusView: View {
     private func label(_ text: String, symbol: String?, tone: Tone) -> some View {
         HStack(spacing: Spacing.four) {
             if let symbol {
-                Image(systemName: symbol)
+                Hugeicon(symbol)
             } else {
                 ProgressView()
                     .controlSize(.mini)
@@ -214,9 +212,9 @@ struct WorkRun: View {
     var checkpointAfter: String?
 
     var body: some View {
-        // Each pill's touch is taller than the pill, so the run overlaps its touches to keep Manus's
-        // small gap between them.
-        VStack(alignment: .leading, spacing: -PillButtonStyle.reach) {
+        // Each row's touch is taller than its 32 points, so the run overlaps its touches to keep the
+        // ledger's 2-point gap between rows.
+        VStack(alignment: .leading, spacing: LedgerButtonStyle.gap) {
             ForEach(Self.segments(rows), id: \.first?.key) { segment in
                 if segment.count > 1 {
                     ToolGroupLine(rows: segment, sessionId: sessionId, checkpointAfter: checkpointAfter)
@@ -225,7 +223,7 @@ struct WorkRun: View {
                 }
             }
         }
-        .padding(.vertical, -PillButtonStyle.reach)
+        .padding(.vertical, -LedgerButtonStyle.reach)
     }
 
     /// The run in the lines it is drawn as: calls of one kind in a row, where the kind can be said as
@@ -301,26 +299,26 @@ private struct ToolGroupLine: View {
                 holdPlace()
                 withAnimation(Motion.animation(reduceMotion)) { open.toggle() }
             } label: {
-                WorkPill(running: running) {
+                LedgerRow(running: running, open: open, fillsWhenOpen: false) {
                     ToolStateGlyph(state: state, kind: kind, waiting: waiting)
                 } label: {
                     Text(words)
-                    Image(systemName: open ? "chevron.up" : "chevron.down")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Palette.ink3)
+                        .foregroundStyle(Palette.ink2)
+                } end: {
+                    if state == .error { FailedPill() }
                 }
             }
-            .buttonStyle(PillButtonStyle())
+            .buttonStyle(LedgerButtonStyle())
             .sensoryFeedback(.selection, trigger: open)
             .accessibilityLabel("\(words)\(state == .error ? ", one failed" : "")")
             .accessibilityValue(open ? "Open" : "Folded")
             if open {
-                VStack(alignment: .leading, spacing: -PillButtonStyle.reach) {
+                VStack(alignment: .leading, spacing: LedgerButtonStyle.gap) {
                     ForEach(rows) { row in
                         WorkLine(row: row, sessionId: sessionId, checkpointAfter: checkpointAfter)
                     }
                 }
-                .padding(.leading, 16)
+                .steps()
                 .transition(.opacity)
             }
         }
@@ -338,25 +336,32 @@ struct FoldedWork: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             Button {
                 holdPlace()
                 withAnimation(Motion.animation(reduceMotion)) { open.toggle() }
             } label: {
-                StepHead(title: Self.summary(rows), done: true, open: open)
+                LedgerRow(open: open, fillsWhenOpen: false) {
+                    Hugeicon("toolLayers", .callout)
+                        .foregroundStyle(Palette.ink3)
+                } label: {
+                    Text(Self.summary(rows))
+                        .foregroundStyle(open ? Palette.ink : Palette.ink2)
+                } end: {
+                    EmptyView()
+                }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(LedgerButtonStyle())
             .sensoryFeedback(.selection, trigger: open)
             .accessibilityLabel(Self.summary(rows))
             .accessibilityValue(open ? "Open" : "Folded")
             if open {
-                // Under the step's words, as Manus sets a step's work under its title.
                 VStack(alignment: .leading, spacing: Spacing.sixteen) {
                     ForEach(TranscriptLayout.items(rows, settled: false)) { item in
                         TranscriptItemView(item: item, sessionId: sessionId, checkpointAfter: checkpointAfter)
                     }
                 }
-                .padding(.leading, StepHead.indent)
+                .steps()
                 .transition(.opacity)
             }
         }
@@ -395,37 +400,6 @@ struct LiveLine: View {
         }
         .frame(minHeight: 32)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// A step's head, as Manus draws one: a round check when it is done (an empty ring while it is not),
-/// its words in the strong weight, and the chevron that says it opens.
-struct StepHead: View {
-    let title: String
-    let done: Bool
-    let open: Bool
-
-    /// How far a step's work sits in: under its words, past the check.
-    static let indent: CGFloat = 28
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                .font(.subheadline)
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(Palette.ink3)
-                .glyphColumn(20, relativeTo: .subheadline)
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Palette.ink)
-                .multilineTextAlignment(.leading)
-            Image(systemName: open ? "chevron.up" : "chevron.down")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.ink3)
-            Spacer(minLength: 0)
-        }
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
     }
 }
 
@@ -494,18 +468,18 @@ enum ToolWords {
         var glyph: String {
             switch self {
             case .run: "terminal"
-            case .read: "doc.text"
-            case .edit, .write: "pencil"
-            case .search: "magnifyingglass"
+            case .read: "documents"
+            case .edit, .write: "edit"
+            case .search: "search"
             case .list: "folder"
             case .fetch, .web: "globe"
-            case .delegate: "person.2"
-            case .plan: "checklist"
-            case .browser: "safari"
-            case .simulator: "iphone"
+            case .delegate: "team"
+            case .plan: "plan"
+            case .browser: "browser"
+            case .simulator: "simulator"
             case .computer: "macbook"
-            case .connector: "puzzlepiece.extension"
-            case .other: "wrench.and.screwdriver"
+            case .connector: "plug"
+            case .other: "tool"
             }
         }
 
@@ -613,11 +587,13 @@ enum Edits {
     }
 }
 
-/// A pill of the work that opens: the press is a deeper fill, arriving at once, never a size. Its touch
-/// reaches past the pill above and below, to 44 points.
-struct PillButtonStyle: ButtonStyle {
-    /// How far the touch reaches past the pill, top and bottom.
+/// A ledger row of the work that opens: the press is a deeper fill, arriving at once, never a size. Its
+/// touch reaches past the row above and below, to 44 points.
+struct LedgerButtonStyle: ButtonStyle {
+    /// How far the touch reaches past the row, top and bottom.
     static let reach: CGFloat = 6
+    /// The gap the rows keep between them (`.mt-worked` margin, 2 pt), less the touch each lends.
+    static let gap: CGFloat = 2 - 2 * reach
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -633,30 +609,73 @@ extension EnvironmentValues {
     @Entry var waitingTools: Set<String> = []
 }
 
-/// One step of the work as Manus draws it: a grey pill, as wide as its words, with the glyph of its
-/// kind, the verb in the medium weight and what it acted on quieter beside it. A long one is cut in
-/// the middle of what it acted on, never past the screen.
-struct WorkPill<Glyph: View, Label: View>: View {
+extension View {
+    /// The rail a run of steps hangs on (`.mb-steps`): inset 7, a hairline, the steps 13 in from it.
+    func steps() -> some View {
+        padding(.leading, 13)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(Palette.lineStrong).frame(width: 1)
+            }
+            .padding(.leading, 7)
+            .padding(.bottom, 6)
+    }
+}
+
+/// One line of the work as the mockup's ledger draws it (`.mt-worked`): 32 points, the glyph of its
+/// kind, the verb in the strong weight and what it acted on in mono, then its meta and the chevron at
+/// the trailing edge. Open, the row takes a fill that runs 8 points past the column on each side.
+struct LedgerRow<Glyph: View, Label: View, End: View>: View {
     var running = false
+    /// Nil for a row that opens nothing, so it has no chevron.
+    var open: Bool?
+    /// Whether opening it fills the row. A fold's own line only changes its ink (`.mb-open`).
+    var fillsWhenOpen = true
     @ViewBuilder let glyph: Glyph
     @ViewBuilder let label: Label
+    @ViewBuilder let end: End
     @Environment(\.pillPressed) private var pressed
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Spacing.eight) {
+        let isOpen = open == true && fillsWhenOpen
+        HStack(spacing: 7) {
             glyph
-            HStack(alignment: .firstTextBaseline, spacing: Spacing.eight) {
+                .glyphColumn(16, relativeTo: .callout)
+            HStack(spacing: 7) {
                 label
             }
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(Palette.ink2)
+            .font(.footnote)
             .lineLimit(1)
             .shimmer(when: running)
+            Spacer(minLength: 0)
+            HStack(spacing: 4) {
+                end
+                if let open {
+                    Hugeicon(open ? "chevronDown" : "chevronRight", .caption)
+                }
+            }
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(Palette.ink3)
         }
-        .padding(.horizontal, Spacing.eight)
-        .padding(.vertical, Spacing.eight)
-        .background(pressed ? Palette.hover2 : Fill.pill, in: RoundedRectangle(cornerRadius: Radius.well + Spacing.two, style: .continuous))
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minHeight: 32)
+        .padding(.horizontal, isOpen ? 8 : 0)
+        .background(pressed ? Palette.hover2 : isOpen ? Fill.well : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+        .padding(.horizontal, isOpen ? -8 : 0)
+    }
+}
+
+/// The pill a failed call ends its row with (`.mb-failpill`): 22 points, the cross and the word, in red.
+private struct FailedPill: View {
+    var body: some View {
+        HStack(spacing: 4) {
+            Hugeicon("alertCircle", size: 13, relativeTo: .caption)
+            Text("Failed")
+                .font(.caption.weight(.medium))
+        }
+        .foregroundStyle(Tone.failed.agentColor)
+        .padding(.leading, 6)
+        .padding(.trailing, 8)
+        .frame(height: 22)
+        .background(Tone.failed.agentColor.opacity(0.12), in: Capsule())
     }
 }
 
@@ -688,19 +707,23 @@ private struct ToolLine: View {
                 holdPlace()
                 withAnimation(Motion.animation(reduceMotion)) { open.toggle() }
             } label: {
-                WorkPill(running: running) {
+                LedgerRow(running: running, open: open) {
                     ToolStateGlyph(state: state, kind: kind, waiting: waiting)
                 } label: {
                     // The verb is whole before the object gets any room, but it can still be cut:
                     // set at its own width, a long name pushed every row of the transcript off screen.
                     Text(words.verb)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Palette.ink)
                         .layoutPriority(1)
                     if let object = words.object {
                         ToolObject(text: ToolWords.shown(object, kind: kind), code: kind.objectIsCode)
                     }
+                } end: {
+                    if state == .error { FailedPill() }
                 }
             }
-            .buttonStyle(PillButtonStyle())
+            .buttonStyle(LedgerButtonStyle())
             .sensoryFeedback(.selection, trigger: open)
             .accessibilityLabel("\([words.verb, words.object].compactMap { $0 }.joined(separator: waiting ? ", " : " "))\(state == .error ? ", failed" : "")")
             .accessibilityValue(open ? "Open" : "Folded")
@@ -713,8 +736,8 @@ private struct ToolLine: View {
                         output
                     }
                 }
-                .padding(.leading, 16)
-                .padding(.vertical, 6)
+                .padding(.top, 4)
+                .padding(.bottom, 10)
                 .transition(.opacity)
             }
         }
@@ -723,18 +746,44 @@ private struct ToolLine: View {
     private var output: some View {
         let text = detail ?? (waiting ? "Runs once you allow it." : state == .running ? "Still running." : "No output.")
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let kind = ToolWords.kind(name)
         return VStack(alignment: .leading, spacing: 8) {
-            ScrollView(.horizontal) {
-                Text(lines.prefix(Self.previewLines).joined(separator: "\n"))
-                    .mono(.caption)
-                    .foregroundStyle(detail == nil ? Palette.ink2 : Palette.ink)
-                    .textSelection(.enabled)
-                    .fixedSize()
-                    .padding(12)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 7) {
+                    if kind == .run {
+                        Text("$").foregroundStyle(Palette.ink3)
+                    }
+                    Text(ToolWords.shown(summary, kind: kind))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 0)
+                    Text("\(lines.count) \(lines.count == 1 ? "line" : "lines")")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.ink2)
+                        .padding(.trailing, 6)
+                }
+                .font(.custom(RealmType.monoName, size: 12.5, relativeTo: .footnote))
+                .padding(.leading, 12)
+                .padding(.trailing, 6)
+                .frame(height: 38)
+                Divider()
+                    .overlay(Palette.divider)
+                ScrollView(.horizontal) {
+                    Text(lines.prefix(Self.previewLines).joined(separator: "\n"))
+                        .font(.custom(RealmType.monoName, size: 12, relativeTo: .caption))
+                        .lineSpacing(19 - 12 * 1.32)
+                        .foregroundStyle(detail == nil ? Palette.ink2 : Palette.ink)
+                        .textSelection(.enabled)
+                        .fixedSize()
+                        .padding(.horizontal, 12)
+                        .padding(.top, 10)
+                        .padding(.bottom, 12)
+                }
+                .scrollIndicators(.hidden)
             }
-            .scrollIndicators(.hidden)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.well, style: .continuous))
+            .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             if lines.count > Self.previewLines {
                 Button("Show all \(lines.count) lines") { showingAll = true }
                     .font(.footnote.weight(.medium))
@@ -756,12 +805,12 @@ private struct ToolObject: View {
     var body: some View {
         Group {
             if code {
-                Text(text).mono(.footnote)
+                Text(text).font(.custom(RealmType.monoName, size: 12.5, relativeTo: .footnote))
             } else {
-                Text(text).font(.subheadline.weight(.regular))
+                Text(text).font(.footnote)
             }
         }
-        .foregroundStyle(Palette.ink3)
+        .foregroundStyle(Palette.ink2)
         .lineLimit(1)
         .truncationMode(.middle)
     }
@@ -777,17 +826,14 @@ private struct ToolStateGlyph: View {
 
     var body: some View {
         let (symbol, color): (String, Color) = switch state {
-        case .running where waiting: ("hand.raised", Palette.ink2)
+        case .running where waiting: ("alertCircle", Palette.ink2)
         case .running: ("progress.indicator", Tone.working.agentColor)
         case .done: (kind.glyph, Palette.ink3)
-        case .error: ("xmark.circle.fill", Tone.failed.agentColor)
+        case .error: ("errorCircle", Tone.failed.agentColor)
         }
-        Image(systemName: symbol)
-            .font(.footnote.weight(.semibold))
-            .symbolRenderingMode(.hierarchical)
+        Hugeicon(symbol, .callout)
             .foregroundStyle(color)
             .restingPulse(when: state == .running && !waiting)
-            .contentTransition(.symbolEffect(.replace))
             .accessibilityHidden(true)
     }
 }
@@ -816,7 +862,7 @@ private struct OutputSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Close", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -837,15 +883,18 @@ private struct ThinkingLine: View {
                 holdPlace()
                 withAnimation(Motion.animation(reduceMotion)) { open.toggle() }
             } label: {
-                WorkPill {
-                    Image(systemName: "brain")
-                        .font(.footnote.weight(.semibold))
+                LedgerRow(open: open) {
+                    Hugeicon("context", .callout)
                         .foregroundStyle(Palette.ink3)
                 } label: {
                     Text("Thinking")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Palette.ink)
+                } end: {
+                    EmptyView()
                 }
             }
-            .buttonStyle(PillButtonStyle())
+            .buttonStyle(LedgerButtonStyle())
             .sensoryFeedback(.selection, trigger: open)
             .accessibilityLabel("Thinking")
             .accessibilityValue(open ? "Open" : "Folded")
@@ -871,7 +920,7 @@ struct PlanCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Label("Plan", systemImage: "checklist")
+                Label("Plan", hugeicon: "plan")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: 8)
@@ -904,8 +953,7 @@ struct PlanSteps: View {
         VStack(alignment: .leading, spacing: Spacing.eight) {
             ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.eight) {
-                    Image(systemName: Self.symbol(step.status))
-                        .symbolRenderingMode(.hierarchical)
+                    Hugeicon(Self.symbol(step.status))
                         .foregroundStyle(Self.tone(step.status).agentColor)
                         .glyphColumn(22, relativeTo: .body)
                     Text(step.text)
@@ -927,8 +975,8 @@ struct PlanSteps: View {
 
     static func symbol(_ status: String) -> String {
         switch status {
-        case "completed": "checkmark.circle.fill"
-        case "in_progress": "circle.dotted.circle"
+        case "completed": "checkCircle"
+        case "in_progress": "pending"
         default: "circle"
         }
     }
@@ -981,8 +1029,7 @@ struct ChangesCard: View {
         } label: {
             VStack(alignment: .leading, spacing: Spacing.eight) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: "plusminus")
-                        .font(.footnote.weight(.semibold))
+                    Hugeicon("diff", .footnote)
                         .foregroundStyle(Palette.ink2)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(changes.map(ChangesWords.files) ?? summary)
@@ -997,8 +1044,7 @@ struct ChangesCard: View {
                     if !ax, let changes, changes.countsLines {
                         LineCounts(additions: changes.additions, deletions: changes.deletions)
                     }
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                    Hugeicon("chevronRight", .caption)
                         .foregroundStyle(Palette.ink3)
                 }
                 if let changes {
@@ -1170,9 +1216,7 @@ private struct FileTile: View {
                         }
                         .transition(.opacity)
                 } else {
-                    Image(systemName: FileKind.symbol(file.path))
-                        .font(.title3)
-                        .symbolRenderingMode(.hierarchical)
+                    Hugeicon(FileKind.symbol(file.path), .title3)
                         .foregroundStyle(Palette.ink2)
                 }
             }
@@ -1205,12 +1249,12 @@ enum FileKind {
 
     static func symbol(_ path: String) -> String {
         switch (path as NSString).pathExtension.lowercased() {
-        case "png", "jpg", "jpeg", "gif", "heic", "webp", "svg", "tiff": "photo"
-        case "mov", "mp4", "m4v", "webm": "film"
-        case "pdf": "doc.richtext"
-        case "md", "txt", "rtf": "doc.text"
-        case "zip", "gz", "tar": "doc.zipper"
-        default: "doc"
+        case "png", "jpg", "jpeg", "gif", "heic", "webp", "svg", "tiff": "image"
+        case "mov", "mp4", "m4v", "webm": "video"
+        case "pdf": "filePdf"
+        case "md", "txt", "rtf": "documents"
+        case "zip", "gz", "tar": "fileZip"
+        default: "documents"
         }
     }
 }
@@ -1221,7 +1265,7 @@ private struct NoticeLine: View {
     let text: String
 
     var body: some View {
-        Label(text, systemImage: "info.circle")
+        Label(text, hugeicon: "info")
             .font(.footnote)
             .foregroundStyle(Palette.ink2)
             .multilineTextAlignment(.center)
@@ -1253,8 +1297,8 @@ private struct MoveLine: View {
             case .moved, .failed:
                 // The mark is part of the sentence, so a line that wraps stays centred as one.
                 let mark = move == .moved
-                    ? Text(Image(systemName: "arrow.right.circle")).foregroundStyle(Palette.ink2)
-                    : Text(Image(systemName: "exclamationmark.triangle.fill")).foregroundStyle(Tone.failed.agentColor)
+                    ? Hugeicon.inline("arrowRight", .footnote).foregroundStyle(Palette.ink2)
+                    : Hugeicon.inline("alert", .footnote).foregroundStyle(Tone.failed.agentColor)
                 Text("\(mark) \(text)")
                     .foregroundStyle(move == .failed ? Palette.ink : Palette.ink2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1290,7 +1334,7 @@ private struct ErrorCard: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.eight) {
-            Image(systemName: "exclamationmark.triangle.fill")
+            Hugeicon("alert")
                 .foregroundStyle(Tone.failed.agentColor)
             VStack(alignment: .leading, spacing: 4) {
                 Text(text)
@@ -1318,7 +1362,7 @@ struct OpenOnMacView: View {
     let kind: String
 
     var body: some View {
-        Label(Self.words, systemImage: "laptopcomputer")
+        Label(Self.words, hugeicon: "laptop")
             .font(.footnote)
             .foregroundStyle(Palette.ink2)
             .frame(maxWidth: .infinity)

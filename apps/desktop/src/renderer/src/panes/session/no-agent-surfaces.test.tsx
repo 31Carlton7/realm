@@ -101,12 +101,12 @@ const SURFACES = [
   },
   {
     what: "the sign-in unlock setting",
-    file: "apps/desktop/src/renderer/src/panes/settings/SettingsPage.tsx",
+    file: "apps/desktop/src/renderer/src/panes/settings/SignInsTab.tsx",
     on: 'className="settings-row unlock-policy"',
   },
   {
     what: "the Without asking confirmation",
-    file: "apps/desktop/src/renderer/src/panes/settings/SettingsPage.tsx",
+    file: "apps/desktop/src/renderer/src/panes/settings/SignInsTab.tsx",
     on: 'className="form unlock-confirm"',
   },
 ];

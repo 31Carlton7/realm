@@ -154,7 +154,9 @@ async function bothFaces(c, name, selector) {
 }
 
 const SHEET = `.sheet[role=dialog]`;
-const sheetText = (c) => evalIn(c, `document.querySelector(${js(SHEET)})?.textContent ?? null`);
+// The topmost sheet: a sign-in sheet opens over the Edit sheet it was started from.
+const topSheet = `[...document.querySelectorAll(${js(SHEET)})].at(-1)`;
+const sheetText = (c) => evalIn(c, `${topSheet}?.textContent ?? null`);
 const click = (c, scope, label) => evalIn(c, `(() => { const b = [...document.querySelectorAll(${js(`${scope} button`)})].find((x) => x.textContent.trim() === ${js(label)});
   if (!b) throw new Error("no button " + ${js(label)}); b.click(); return true; })()`);
 const type = (c, selector, value) => evalIn(c, `(() => { const input = document.querySelector(${js(selector)});
@@ -217,11 +219,12 @@ async function main() {
   const servers = async () => (await api.call("mcp.list", { spaceId: space.id })).servers;
 
   await evalIn(c, `(() => { [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Connections" || b.title?.startsWith("Connections")).click(); return true; })()`);
-  await until(() => evalIn(c, `[...document.querySelectorAll(".mcp-row")].some((r) => r.textContent.includes("bearer-only"))`), 15_000, "the bearer-only row");
+  await until(() => evalIn(c, `!!document.querySelector('.cxr[aria-label="bearer-only"]')`), 15_000, "the bearer-only row");
   await setTheme(c, "dark");
-  const ROW = `.mcp-row:has(.env-name)`;
-  const openEditor = () => evalIn(c, `(() => { const r = [...document.querySelectorAll(${js(ROW)})].find((x) => x.querySelector(".env-name").textContent === "bearer-only");
-    [...r.querySelectorAll("button")].find((b) => b.textContent === "Edit").click(); return true; })()`);
+  const openEditor = async () => {
+    await evalIn(c, `(() => { document.querySelector('.cxr[aria-label="bearer-only"]').click(); return true; })()`);
+    await until(() => evalIn(c, `!!document.querySelector(".mcp-form")`), 5000, "the Edit sheet");
+  };
 
   // ── 1. Connect on a server with no registration opens the ways in, not a toast ────────────────
   await openEditor();
@@ -245,7 +248,7 @@ async function main() {
   check("…and the token stays out of the error", !js(wrong).includes("live-wrong-token-999"));
   await until(async () => (await servers()).find((s) => s.id === bearer.id)?.oauthStatus === "reconnect_needed" || null, 8000, "reconnect_needed");
   check("a pasted token the server refuses flags the row for reauth", true);
-  await until(() => evalIn(c, `[...document.querySelectorAll(".mcp-reauth-badge")].length > 0 || null`), 8000, "the reauth badge");
+  await until(() => evalIn(c, `document.querySelector('.cxr[aria-label="bearer-only"] .sdot.o') !== null || null`), 8000, "the row's orange dot");
   await evalIn(c, `(() => { const b = [...document.querySelectorAll(".mcp-form button")].find((x) => x.textContent === "Reconnect"); if (!b) return null; b.click(); return true; })()`)
     .then(async (r) => { if (!r) { await openEditor(); await until(() => evalIn(c, `[...document.querySelectorAll(".mcp-form button")].some((b) => b.textContent === "Reconnect") || null`), 5000, "Reconnect"); await click(c, ".mcp-form", "Reconnect"); } });
   await until(() => sheetText(c), 10_000, "the sheet again");
@@ -256,15 +259,17 @@ async function main() {
   check("with the right token the hub lists the server's tools", tools.tools?.some((t) => t.name === "whoami"), tools);
   check("…and the server saw exactly that bearer", fake.seen.at(-1) === "good", fake.seen);
   await until(() => evalIn(c, `[...document.querySelectorAll(".mcp-form .muted")].some((p) => p.textContent === "Connected with a pasted token.") || null`), 8000, "the connected line");
-  const connectedRow = await bothFaces(c, "02-row-connected-with-token", `.mcp-row:has(.mcp-form)`);
+  const connectedRow = await bothFaces(c, "02-row-connected-with-token", `.sheet[role=dialog]:has(.mcp-form)`);
 
   // ── 3. The GitHub card, gh signed out: GitHub's sheet, and no request to GitHub ──────────────
   await evalIn(c, `(() => { const b = [...document.querySelectorAll(".mcp-form button")].find((x) => x.textContent === "Cancel"); b?.click(); return true; })()`);
-  const card = `[...document.querySelectorAll(".market-card")].find((x) => x.querySelector(".market-name").textContent === "GitHub")`;
-  await evalIn(c, `(() => { [...${card}.querySelectorAll("button")].find((b) => b.textContent === "Connect").click(); return true; })()`);
+  const githubRowSel = `.cxr[aria-label="GitHub"]`;
+  await click(c, ".cx-head", "Add connection");
+  await until(() => evalIn(c, `!!document.querySelector(".cx-sheet .tilec")`), 5000, "the add sheet");
+  await evalIn(c, `(() => { [...document.querySelectorAll(".cx-sheet .tilec")].find((t) => t.querySelector(".n").textContent === "GitHub").click(); return true; })()`);
   await until(async () => ((await sheetText(c)) ?? "").includes("GitHub CLI") || null, 15_000, "GitHub's sheet");
   const gh = await sheetText(c);
-  check("GitHub's sheet is titled for GitHub and says the CLI is signed out", (await evalIn(c, `document.querySelector(${js(SHEET)}).getAttribute("aria-label")`)) === "Connect GitHub" && gh.includes("gh auth login"), gh.slice(0, 200));
+  check("GitHub's sheet is titled for GitHub and says the CLI is signed out", (await evalIn(c, `${topSheet}.getAttribute("aria-label")`)) === "Connect GitHub" && gh.includes("gh auth login"), gh.slice(0, 200));
   check("…with no device-flow button while Realm has no client id", !gh.includes("Sign in with GitHub"));
   check("…and a link to create a token with the scopes the server wants", await evalIn(c, `[...document.querySelectorAll(${js(`${SHEET} a`)})].some((a) => a.href.startsWith("https://github.com/settings/tokens/new") && a.textContent === "Create one on GitHub")`));
   check("…and no browser was opened", (await evalIn(c, `window.__opened.length`)) === 0);
@@ -282,9 +287,9 @@ async function main() {
   await click(c, SHEET, "Sign in with the GitHub CLI");
   await until(() => evalIn(c, `!document.querySelector(${js(SHEET)}) || null`), 10_000, "the sheet to close");
   await until(async () => (await servers()).find((s) => s.name === "realm-github")?.oauthVia === "cli" || null, 8000, "connected via the CLI");
-  await until(() => evalIn(c, `(${card}).dataset.state === "connected" || null`), 8000, "the card to read Connected");
-  check("the GitHub card reads Connected, through the CLI's sign-in", true);
-  const cardShots = await bothFaces(c, "05-card-github-connected", `.market-grid`);
+  await until(() => evalIn(c, `document.querySelector(${js(githubRowSel + " .sdot.g")}) !== null || null`), 8000, "the row's green dot");
+  check("the GitHub row reads Connected, through the CLI's sign-in", true);
+  const cardShots = await bothFaces(c, "05-row-github-connected", ".cx-card");
 
   console.log(js({ shots, genericShots, connectedRow, githubShots, readyShots, cardShots }, null, 1));
   console.log(`${results.filter((r) => r.ok).length}/${results.length} checks passed`);

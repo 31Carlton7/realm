@@ -213,9 +213,9 @@ struct StateGlyph: View {
     var body: some View {
         switch state.phase {
         case .working: EmptyView()
-        case .needsYou: Image(systemName: "hand.raised.fill").foregroundStyle(Tone.waiting.agentColor)
-        case .failed: Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Tone.failed.agentColor)
-        case .done: Image(systemName: "checkmark").foregroundStyle(Palette.ink2)
+        case .needsYou: Hugeicon("alertCircle").foregroundStyle(Tone.waiting.agentColor)
+        case .failed: Hugeicon("alertCircle").foregroundStyle(Tone.failed.agentColor)
+        case .done: Hugeicon("check").foregroundStyle(Palette.ink2)
         }
     }
 }
@@ -237,7 +237,7 @@ struct ActivityMark: View {
                 .foregroundStyle(subject.agentColor.flatMap { Color(hex: $0) } ?? Palette.ink)
                 .accessibilityHidden(true)
         } else {
-            Image(systemName: "cube")
+            Hugeicon("cube")
                 .font(.system(size: size * 0.7, weight: .medium))
                 .foregroundStyle(Palette.ink2)
                 .frame(width: size, height: size)

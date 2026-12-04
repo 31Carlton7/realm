@@ -50,8 +50,6 @@ describe("menus on the phone", () => {
 
   it("leave only the named settings pickers to iOS", () => {
     expect(sites(/\.pickerStyle\(\.menu\)/)).toEqual([
-      // A session's reasoning level, in its settings sheet.
-      "Views/ComposerSettings.swift SettingsForm",
       // Settings' list style and space order.
       "Views/SettingsView.swift ChoiceStyle",
     ]);
@@ -113,7 +111,7 @@ describe("Realm's menu", () => {
 
   it("draws the chosen row's check in the row's own ink, not the accent", () => {
     const choice = menu.slice(menu.indexOf("private struct MenuToggleRow"), menu.indexOf("private struct MenuRowLook"));
-    expect(choice).toContain('Image(systemName: "checkmark")');
+    expect(choice).toContain('Hugeicon("check"');
     expect(choice).not.toMatch(/foregroundStyle|\.tint\(|Palette\./);
   });
 
