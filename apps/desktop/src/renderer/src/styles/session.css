@@ -1056,6 +1056,7 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .tool-body:is(:hover, :focus-within) > .tool-raw { opacity: 1; }
 .tool-ledger { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 14px; }
 .tool-ledger > .tool-card { margin-left: 0; }
+.tool-ledger > [data-enter] { animation: rl-msg-in var(--dur-enter) var(--ease-out-strong); }
 :is(.subagent-view, .transcript-col) .tool-card[data-state="running"] > .tool-row .tool-status { color: var(--ink-3); }
 :is(.subagent-view, .transcript-col) .tool-card[data-state="running"] .tool-name { color: var(--ink); }
 .tool-row-meta .spinner { --orbit-size: 12px; color: var(--accent); }
