@@ -49,11 +49,12 @@ enum Fill {
 
     /// The card colour over an opaque ground so scrolled text cannot show through floating controls.
     static let floating = Palette.surface
-    static let primary = Palette.ink
-    static let onPrimary = Palette.canvas
+    /// The primary fill is the accent's, with the white word the mockup sets on it (`--accent-fill`).
+    static let primary = Palette.accentFill
+    static let onPrimary = Color.white
 }
 
-/// Manus's primary button: a capsule of ink with the paper's word on it, a shade lighter while pressed.
+/// The primary button: a capsule of the accent's fill with white words on it, a shade lighter while pressed.
 struct InkButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         CapsuleLabel(configuration: configuration, fill: Fill.primary, ink: Fill.onPrimary)
@@ -254,7 +255,7 @@ private struct BackOnGround: ViewModifier {
             .navigationBarBackButtonHidden()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Back", systemImage: "chevron.backward") { dismiss() }
+                    Button("Back", hugeicon: "chevronLeft") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }

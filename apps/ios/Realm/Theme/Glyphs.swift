@@ -28,12 +28,12 @@ extension LinkStatus.Kind {
     var glyph: String {
         switch self {
         case .connected: "circle.fill"
-        case .connecting: "circle.dotted"
-        case .asleep: "moon.fill"
-        case .notAnswering: "laptopcomputer.trianglebadge.exclamationmark"
-        case .relayUnreachable: "wifi.exclamationmark"
-        case .refused: "xmark.octagon.fill"
-        case .notConnected: "pause.circle.fill"
+        case .connecting: "pending"
+        case .asleep: "moon"
+        case .notAnswering: "laptop"
+        case .relayUnreachable: "alert"
+        case .refused: "errorCircle"
+        case .notConnected: "pause"
         }
     }
 
