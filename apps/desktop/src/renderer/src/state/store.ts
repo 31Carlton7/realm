@@ -30,7 +30,7 @@ import {
   type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
-import { SHEET_MIN_WIDTH, complementOf, snapBrowserLeaves, type Rect } from "./no-overlay";
+import { SHEET_MIN_WIDTH, boundsOf, complementOf, snapBrowserLeaves, type Rect } from "./no-overlay";
 import { pushToast, type Toast, type ToastInput } from "./toasts";
 import { libraryAddNotices } from "./library-add";
 import { libraryRemoveNotice, libraryRestoreNotice } from "./library-remove";
@@ -1369,8 +1369,9 @@ export type AppState = TeammatesSlice & {
   /** What the foot of the window is saying — newest last, at most `TOAST_LIMIT` (toasts.ts). A failed
    *  `run` lands here, and so does every receipt that used to draw a notice of its own. */
   toasts: Toast[];
-  /** The strip a browser view gives up at the window's foot while the toasts have nowhere else to
-   *  stand (`placeToastStack` found no clear spot), in window px. Null almost always. */
+  /** The strip a browser view gives up at the window's foot while the toasts or the approval popups
+   *  have nowhere else to stand (`placeToastStack` found no clear spot), in window px — the two
+   *  together when both ask. Null almost always. */
   toastReserve: Rect | null;
   /** The element picker over Realm's own window, while it is up (app-pick/): the session whose prompter
    *  a pick goes to. Null almost always. */
@@ -3464,7 +3465,9 @@ export type AppState = TeammatesSlice & {
   /** Put the element picker up for `sessionId`'s prompter, or with null take it down. What starts one is
    *  `startAppPick` (app-pick/), which refuses where a pick could not be the person's own. */
   setAppPick(sessionId: string | null): void;
-  setToastReserve(rect: Rect | null): void;
+  /** `owner` keeps the toasts' and the approval stack's asks apart, so one letting go of the corner
+   *  doesn't take it from the other. */
+  setToastReserve(rect: Rect | null, owner?: "toasts" | "approvals"): void;
 };
 
 /**
@@ -5224,6 +5227,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     /** Toast ids, per window: the id is what a toast's timer and its exit are keyed to. */
     let toastSeq = 0;
+    const toastReserves = new Map<string, Rect>();
     let groundAlphaTimer: ReturnType<typeof setTimeout> | null = null;
     let paneAlphaTimer: ReturnType<typeof setTimeout> | null = null;
     let sidebarWidthTimer: ReturnType<typeof setTimeout> | null = null;
@@ -9794,7 +9798,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (cur.some((t) => t.id === id)) set({ toasts: cur.filter((t) => t.id !== id) });
       },
       setAppPick(sessionId) { set({ appPick: sessionId === null ? null : { sessionId } }); },
-      setToastReserve(rect) {
+      setToastReserve(ask, owner = "toasts") {
+        if (ask) toastReserves.set(owner, ask); else toastReserves.delete(owner);
+        const rect = boundsOf([...toastReserves.values()]);
         const cur = get().toastReserve;
         // Reference-stable like `setBrowserRect`: every browser pane re-syncs its view on a change.
         if (cur === rect || (cur && rect && cur.x === rect.x && cur.y === rect.y && cur.width === rect.width && cur.height === rect.height)) return;
