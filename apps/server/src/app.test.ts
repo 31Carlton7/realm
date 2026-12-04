@@ -98,6 +98,20 @@ describe("defaultAdapters", () => {
     }
   });
 
+  const AGY_CAPTURE = fileURLToPath(new URL("../../../packages/adapters/src/acp/fixtures/agy-api-key-session.json", import.meta.url));
+
+  it("probes every model in agy's recorded session/new answer, not its thinking-level variants", async () => {
+    process.env.FAKE_ACP_REPLAY = AGY_CAPTURE;
+    try {
+      const probe = await withAgyStub(() => defaultAdapters()["acp:antigravity"]!.probe());
+      expect(probe.models?.map((m) => m.id)).toEqual(["gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-argon",
+        "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.1-pro"]);
+      expect(probe.models?.filter((m) => m.isDefault).map((m) => m.label)).toEqual(["Gemini 3.1 Pro"]);
+    } finally {
+      delete process.env.FAKE_ACP_REPLAY;
+    }
+  });
+
   it("tells a signed-out Antigravity to run agy and sign in with a personal Google account", async () => {
     const errors = await antigravityErrors({ FAKE_ACP_AUTHFAIL: "1" }, null);
     expect(errors[0]).toContain("Antigravity needs you to sign in");

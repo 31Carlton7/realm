@@ -41,6 +41,7 @@ vi.mock("../../rpc/client", () => ({
 }));
 
 import { SimulatorPane } from "./SimulatorPane";
+import { DEG_PER_PX } from "./sim-spin";
 import { PanelBar } from "../../components/PanelBar";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, session } from "../../state/store.test-fakes";
@@ -504,6 +505,7 @@ describe("an iPhone Duo", () => {
     const before = ws.sent.length;
     // A quarter of the picture in from its left edge is the screen's left edge: on the body, not the screen.
     pointer(surface, "pointerdown", 50 + 300 * 0.2, 100 + 600 * 0.5);
+    pointer(surface, "pointerup", 50 + 300 * 0.2, 100 + 600 * 0.5);
     expect(ws.sent.length).toBe(before);
     // Three fifths across the picture is seven tenths across the screen.
     pointer(surface, "pointerdown", 50 + 300 * 0.6, 100 + 600 * 0.5);
@@ -512,6 +514,60 @@ describe("an iPhone Duo", () => {
     expect(touches.map((t) => t.type)).toEqual(["begin", "end"]);
     expect(touches[0]!.x).toBeCloseTo(0.7, 6);
     expect(touches[0]!.y).toBeCloseTo(0.5, 6);
+  });
+
+  describe("picked up and spun", () => {
+    const PIECES = { width: 1500, height: 1350, panel: "inner", hingeDegrees: 180,
+      pieces: [[[0.25, 0.2], [0.75, 0.2], [0.75, 0.8], [0.25, 0.8], [0, 0, 1, 1]]] };
+    afterEach(() => { document.documentElement.removeAttribute("data-quiet"); });
+
+    it("turns under a drag on its body, sending the device nothing, and coasts once let go", async () => {
+      const { container, ws } = await mountDuo(180);
+      ws.receive(0x83, PIECES);
+      const surface = container.querySelector(".sim-screen") as HTMLElement;
+      const chassis = container.querySelector(".sim-chassis") as HTMLElement;
+      const before = ws.sent.length;
+      pointer(surface, "pointerdown", 55, 400);
+      expect(chassis.getAttribute("data-spin")).toBe("held");
+      pointer(surface, "pointermove", 95, 400);
+      expect(parseFloat(chassis.style.getPropertyValue("--spin-yaw"))).toBeCloseTo(40 * DEG_PER_PX, 5);
+      pointer(surface, "pointerup", 95, 400);
+      expect(chassis.getAttribute("data-spin")).toBe("free");
+      expect(ws.sent.length).toBe(before);
+    });
+
+    it("takes a press on the screen while it is turned as another grab, never a touch", async () => {
+      /* THE mutant: map the press anyway. The screen's map is of the device facing front, so on a turned
+         device the touch lands somewhere the person did not aim. */
+      const { container, ws } = await mountDuo(180);
+      ws.receive(0x83, PIECES);
+      const surface = container.querySelector(".sim-screen") as HTMLElement;
+      const chassis = container.querySelector(".sim-chassis") as HTMLElement;
+      pointer(surface, "pointerdown", 55, 400);
+      pointer(surface, "pointermove", 155, 400);
+      pointer(surface, "pointerup", 155, 400);
+      const before = ws.sent.length;
+      pointer(surface, "pointerdown", 50 + 300 * 0.6, 400);
+      expect(ws.sent.length).toBe(before);
+      expect(chassis.getAttribute("data-spin")).toBe("held");
+    });
+
+    it("goes straight back to front in Low power, with no 3D layer left", async () => {
+      document.documentElement.setAttribute("data-quiet", "always");
+      const { container, ws } = await mountDuo(180);
+      ws.receive(0x83, PIECES);
+      const surface = container.querySelector(".sim-screen") as HTMLElement;
+      const chassis = container.querySelector(".sim-chassis") as HTMLElement;
+      pointer(surface, "pointerdown", 55, 400);
+      pointer(surface, "pointermove", 155, 400);
+      pointer(surface, "pointerup", 155, 400);
+      expect(chassis.hasAttribute("data-spin")).toBe(false);
+      expect(chassis.style.getPropertyValue("--spin-yaw")).toBe("");
+      // …and the screen is a screen again.
+      const before = ws.sent.length;
+      pointer(surface, "pointerdown", 50 + 300 * 0.6, 400);
+      expect(ws.sent.length).toBe(before + 1);
+    });
   });
 
   it("offers no frame and no elements overlay, which belong to a flat screen", async () => {
@@ -648,69 +704,20 @@ describe("the device frame", () => {
     expect(rowNames(menu).filter((n) => /mockup|frame image/i.test(n ?? ""))).toEqual([]);
   });
 
-  describe("turning toward the pointer", () => {
-    beforeEach(() => { vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => { cb(0); return 1; }); });
-    afterEach(() => { document.documentElement.removeAttribute("data-quiet"); });
-
-    it("turns toward a pointer beside the device, lies flat over its glass, and is flat before a press reaches the device", async () => {
-      /* THE mutant: flatten on the screen's own pointerdown, or after it. The press then maps against
-         a tilted picture's box, which is the box of a skewed quad, and the tap lands beside its aim. */
-      const { container } = await mount(RUNNING);
-      const chassis = await chassisOf(container);
-      await waitFor(() => expect(chassis.getAttribute("data-frame")).toBe("art"));
-      const stage = container.querySelector(".sim-stage") as HTMLElement;
-      const glass = chassis.querySelector(".sim-glass") as HTMLElement;
-      const surface = container.querySelector(".sim-screen") as HTMLElement;
-      await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
-
-      pointer(stage, "pointermove", 395, 400); // the stage's right edge, level with the device
-      expect(chassis.getAttribute("data-tilt")).toBe("follow");
-      expect(parseFloat(chassis.style.getPropertyValue("--tilt-y"))).toBeGreaterThan(7);
-      expect(parseFloat(chassis.style.getPropertyValue("--tilt-x"))).toBeCloseTo(0, 5);
-      /* The turned glass's edge swinging under a pointer resting beside it is not the pointer on the
-         glass: asked of the turned element, the phone flickered at its rim in the real app. */
-      pointer(glass, "pointermove", 395, 400);
-      expect(chassis.getAttribute("data-tilt")).toBe("follow");
-
-      pointer(glass, "pointermove", 200, 400);
-      expect(chassis.getAttribute("data-tilt")).toBe("settle");
-      expect(chassis.style.getPropertyValue("--tilt-y")).toBe("0deg");
-
-      pointer(stage, "pointermove", 395, 400);
-      expect(chassis.getAttribute("data-tilt")).toBe("follow");
-      const atSend: (string | null)[] = [];
-      const ws = sockets[0]!;
-      const send = ws.send.bind(ws);
-      ws.send = (f: Uint8Array) => { atSend.push(chassis.getAttribute("data-tilt")); send(f); };
-      pointer(surface, "pointerdown", 200, 400);
-      expect(atSend).toEqual([null]);
-      // Held flat while the press is down, wherever the pointer goes.
-      pointer(stage, "pointermove", 395, 400);
-      expect(chassis.hasAttribute("data-tilt")).toBe(false);
-    });
-
-    it("holds still in Realm's Low power", async () => {
-      document.documentElement.setAttribute("data-quiet", "always");
-      const { container } = await mount(RUNNING);
-      const chassis = await chassisOf(container);
-      await waitFor(() => expect(chassis.getAttribute("data-frame")).toBe("art"));
-      pointer(container.querySelector(".sim-stage")!, "pointermove", 395, 400);
-      expect(chassis.hasAttribute("data-tilt")).toBe(false);
-    });
-
-    it("can be turned off, and stays off", async () => {
-      const { container, unmount } = await mount(RUNNING);
-      await waitFor(() => expect(container.querySelector(".sim-chassis")?.getAttribute("data-frame")).toBe("art"));
-      fireEvent.click(within(await openMore()).getByRole("menuitemcheckbox", { name: "Turn toward the pointer" }));
-      await waitFor(() => expect(settings["simulator.frame:sim-1"]).toEqual({ kind: "framed", tilt: false }));
-      unmount();
-      const again = await mount(RUNNING);
-      const chassis = await chassisOf(again.container);
-      await waitFor(() => expect(chassis.getAttribute("data-frame")).toBe("art"));
-      await waitFor(async () => expect(within(await openMore()).getByRole("menuitemcheckbox", { name: "Turn toward the pointer" }).getAttribute("aria-checked")).toBe("false"));
-      pointer(again.container.querySelector(".sim-stage")!, "pointermove", 395, 400);
-      expect(chassis.hasAttribute("data-tilt")).toBe(false);
-    });
+  it("holds still under the pointer and a drag: only a Duo is ever turned", async () => {
+    const { container } = await mount(RUNNING);
+    const chassis = await chassisOf(container);
+    await waitFor(() => expect(chassis.getAttribute("data-frame")).toBe("art"));
+    const stage = container.querySelector(".sim-stage") as HTMLElement;
+    const surface = container.querySelector(".sim-screen") as HTMLElement;
+    pointer(stage, "pointermove", 395, 400);
+    pointer(surface, "pointerdown", 10, 10);
+    pointer(surface, "pointermove", 200, 10);
+    pointer(surface, "pointerup", 200, 10);
+    expect(chassis.hasAttribute("data-spin")).toBe(false);
+    expect(chassis.getAttribute("style") ?? "").not.toMatch(/--spin|--tilt/);
+    const menu = await openMore();
+    expect(rowNames(menu).filter((n) => /pointer/i.test(n ?? ""))).toEqual([]);
   });
 
   it("taking the frame off leaves the picture", async () => {
@@ -796,7 +803,7 @@ describe("the device's toolbar", () => {
   it("keeps the hardware, the apps, the device's settings, the frame and the stream's off switch one click away", async () => {
     await mount(RUNNING);
     expect(rowNames(await openMore())).toEqual([
-      "Volume up", "Volume down", "Side button (lock)", "—", "Apps…", "Device settings…", "—", "Show device frame", "Turn toward the pointer", "—", "Stop streaming",
+      "Volume up", "Volume down", "Side button (lock)", "—", "Apps…", "Device settings…", "—", "Show device frame", "—", "Stop streaming",
     ]);
   });
 
@@ -846,7 +853,7 @@ describe("the device's toolbar", () => {
   it("gives a phone what Realm can do to one: no rotation, no side button, none of the simulator's settings", async () => {
     await mount(PHONE);
     await waitFor(() => expect(pressNames()).toEqual(["Home button", "Take a screenshot", "Show the device's elements", "More device controls"]));
-    expect(rowNames(await openMore())).toEqual(["Volume up", "Volume down", "—", "Apps…", "—", "Show device frame", "Turn toward the pointer", "—", "Stop streaming this phone"]);
+    expect(rowNames(await openMore())).toEqual(["Volume up", "Volume down", "—", "Apps…", "—", "Show device frame", "—", "Stop streaming this phone"]);
   });
 
   it("hands a narrow pane's presses to the overflow in a stated order, first and by name", async () => {
