@@ -27,6 +27,8 @@ export function NotificationsTab() {
   const phonesPaired = useApp((s) => (s.remote?.phones.length ?? 0) > 0);
   const iphoneNotifications = useApp((s) => s.iphoneNotifications);
   const setIphoneNotifications = useApp((s) => s.setIphoneNotifications);
+  const approvalPopups = useApp((s) => s.approvalPopups);
+  const setApprovalPopups = useApp((s) => s.setApprovalPopups);
   const run = useApp((s) => s.run);
   useEffect(() => { void run(() => refreshSettingsPrefs()); }, [run, refreshSettingsPrefs]);
 
@@ -65,6 +67,17 @@ export function NotificationsTab() {
               onChange={(e) => run(() => setSoundVolume(Number(e.target.value) / 100))} />
             <span className="slider-value">{Math.round(soundVolume * 100)}%</span>
           </div>
+        </li>
+        {/* Inside Realm, unlike the rows around it. Off keeps a request in its transcript and under
+            Needs you only, as before the popups. */}
+        <li className="settings-row" data-setting="approval-popups">
+          <div className="settings-row-main">
+            <span className="settings-row-name">Approval popups</span>
+            <span className="settings-row-desc">Show a request an agent is waiting on in the corner of the window when its card is out of view.</span>
+          </div>
+          <input type="checkbox" role="switch" className="switch" aria-label="Approval popups"
+            checked={approvalPopups}
+            onChange={(e) => run(() => setApprovalPopups(e.target.checked))} />
         </li>
         {/* Beyond the machine. Independent of the desktop switch: the point is the moments you are
             NOT at this Mac. Only a permission waiting, a finished session or a blocked run leave —
