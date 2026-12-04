@@ -83,8 +83,6 @@ function useMinute(active: boolean): number {
 export function ApprovalStack() {
   const enabled = useApp((s) => s.approvalPopups);
   const state = useSidebarState();
-  // Every waiting session, a sub-agent included: Needs you folds one into a count on its lead's row,
-  // and that count is no card to answer.
   const rows = useMemo(() => needsYou(state, { foldAgents: false }).filter((r) => r.status === "waiting_permission"), [state]);
   const ids = useMemo(() => rows.map((r) => r.session.id), [rows]);
   const pending = usePending(ids);
