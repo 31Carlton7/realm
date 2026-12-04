@@ -678,6 +678,34 @@ describe("session.options", () => {
     expect(o.agent.models).toEqual([{ id: null, label: "composer-2" }]);
   });
 
+  it("offers Claude Ultra only where its handshake says the model can run it, and says Max while ultracode is not applied", async () => {
+    const init = (model: string, ultra: { ultracodeAvailable?: boolean; ultracodeApplied?: boolean } = {}) =>
+      sessionEvent("init", { providerSessionId: "p1", model, tools: [], cwd: "/tmp", ...ultra });
+    const opus = (effort: string, ...events: ReturnType<typeof init>[]) =>
+      options(session("u", "s1", { agentKind: "claude", model: "claude-opus-5-5", effort }), { "sessions.events": eventsOf(events.map((e) => stored("u", e))) as never });
+    const ids = (o: Awaited<ReturnType<typeof opus>>) => o.agent.models.find((m) => m.id === "claude-opus-5-5")!.efforts?.map((e) => e.id);
+
+    expect(ids(await opus("high", init("claude-opus-5-5")))).not.toContain("ultra");
+    const offered = await opus("ultra", init("claude-opus-5-5", { ultracodeAvailable: true, ultracodeApplied: false }));
+    expect(ids(offered)).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
+    expect(offered.effort).toBe("max");
+    // The answers arrive a round trip after the handshake, and a later handshake on the same model keeps them.
+    const kept = await opus("ultra", init("claude-opus-5-5", { ultracodeAvailable: true, ultracodeApplied: true }), init("claude-opus-5-5"));
+    expect(ids(kept)).toContain("ultra");
+    expect(kept.effort).toBe("ultra");
+    // Another model has to earn them again.
+    const moved = await opus("ultra", init("claude-opus-5-5", { ultracodeAvailable: true, ultracodeApplied: true }), init("claude-sonnet-5-5"));
+    expect(ids(moved)).not.toContain("ultra");
+    expect(moved.effort).toBe("max");
+  });
+
+  it("offers Codex Ultra where its catalog lists it, and reports it as asked", async () => {
+    const models = [{ id: "gpt-6-astra", label: "GPT-6 Astra", isDefault: true, efforts: ["low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "low" }];
+    const o = await options(session("cx", "s1", { agentKind: "codex", model: "gpt-6-astra", effort: "ultra" }), { "agents.probe": () => [probeRow("codex", { models })] });
+    expect(o.agent.models.find((m) => m.id === "gpt-6-astra")!.efforts?.at(-1)).toEqual({ id: "ultra", label: "Ultra" });
+    expect(o.effort).toBe("ultra");
+  });
+
   it("answers at once on the curated models while no probe has answered, and asks only the session's agent", async () => {
     const never = new Promise<never>(() => {});
     const asked: unknown[] = [];
@@ -744,6 +772,19 @@ describe("session.configure", () => {
     expect(both).toMatchObject({ ok: true, result: { model: "claude-sonnet-5", modelLabel: "Sonnet 5", effort: "max" } });
     await configure({ effort: null });
     expect(set).toEqual([{ model: "claude-sonnet-5", effort: "max" }, { effort: null }]);
+  });
+
+  it("takes Claude Ultra once the handshake says the model can run it", async () => {
+    const s = session("c", "s1", { agentKind: "claude", model: "claude-opus-5-5", effort: "high" });
+    const set: unknown[] = [];
+    const events = (ultracodeAvailable: boolean) => eventsOf([stored("c", sessionEvent("init", { providerSessionId: "p1", model: "claude-opus-5-5", tools: [], cwd: "/tmp", ultracodeAvailable }))]);
+    const configure = (ultracodeAvailable: boolean) => attempt(api(), fakeRpc({ sessions: [s], items: [], settings: {} }, {
+      "sessions.events": events(ultracodeAvailable) as never,
+      "sessions.setOptions": ((p: { id: string } & Record<string, unknown>) => { const { id: _id, ...o } = p; set.push(o); return { ...s, ...o }; }) as never,
+    }), "session.configure", { id: s.id, effort: "ultra" });
+    expect(await configure(false)).toMatchObject({ ok: false, code: "INVALID_PARAMS" });
+    expect(await configure(true)).toMatchObject({ ok: true });
+    expect(set).toEqual([{ effort: "ultra" }]);
   });
 
   it("refuses what the agent does not offer, and changes nothing for it", async () => {
