@@ -21,7 +21,8 @@ opening it puts a window in front of the user's work.
    already open in a pane here is brought back rather than opened twice, and a stream somebody else
    started is adopted rather than duplicated.
 3. **Build it with your own tools**, as usual: `xcodebuild -scheme <App> -destination 'id=<udid>'
-   build`, or Gradle for Android.
+   build`, or Gradle for Android. To check Swift edits without rebuilding each time, the
+   `ios-hot-reload` skill reloads a saved file into the running app.
 4. **Install and launch.** `simulator_install` with the absolute path to the built `.app` (or `.ipa`,
    or `.apk`), then `simulator_launch` with its bundle id — `simulator_apps` lists them.
    `simulator_open_url` follows a link, or a deep link such as `myapp://settings`, into the app.

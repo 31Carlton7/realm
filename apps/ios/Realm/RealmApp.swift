@@ -19,6 +19,9 @@ struct RealmApp: App {
                     if let url = activity.webpageURL { delegate.model.open(url: url) }
                 }
                 .task { await delegate.model.launch() }
+                #if DEBUG
+                .modifier(HotReloadRoot())
+                #endif
         }
         .onChange(of: scenePhase) { _, phase in
             delegate.model.scenePhaseChanged(phase)
