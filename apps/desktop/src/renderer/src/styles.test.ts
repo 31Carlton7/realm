@@ -1634,6 +1634,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The main panes' width when the session is put away (PaneHost), so its content holds the width
       // it had while the column slides out.
       "--session-w",
+      // A browser pane's DevTools size along its split (BrowserPane, DevToolsSplit), set on the stage
+      // whenever DevTools are docked, which is the only time the rule reading it applies.
+      "--devtools-size",
     ]);
     const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!));
     expect([...used].filter((n) => !defined.has(n) && !n.startsWith("--dsg-")).sort()).toEqual([]);
