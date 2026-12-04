@@ -648,7 +648,12 @@ Lift has one order. From low to high: a card, which has none; the selected tab i
   under Glass it read worst.
 - Three things are raised, a step below floating: the frame, the prompter and the selected tab (the
   owner, 12-01, asked for all three to look a little raised). The frame's lift wraps its top as well
-  as its side. The selected tab stands on a strip with a ground of its own, so the light face gives
+  as its side, and its fall stays short. Beside a hairline the eye adds the fall's darkness to the
+  line, and a blur cast from a squircle is weakest at 45°, where the curve bends tightest (12px on
+  the frame's 25.6). A long fall pulled in by a negative spread (`18px -6px`) put 40% less beside
+  the curve than beside the straight edge, and the owner saw the frame's line thin in the corner
+  (12-03). Keep a lift's blur no wider than that curve; `frame-lift.test.ts` holds the frame to it.
+  The selected tab stands on a strip with a ground of its own, so the light face gives
   it something to stand on. What sits in a pane the way the prompter does shares its lift: its
   status pill, the image viewer's turn card, the machine view's screen and the simulator's device.
 - What floats shares one lift: popovers, menus drawn in the app, toasts and the tooltip. A sheet
