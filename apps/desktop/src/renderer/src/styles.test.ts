@@ -3745,6 +3745,13 @@ describe("the browser pane's mark", () => {
     expect(reduced).toContain(".reach-mark-glint, .browser-connecting { display: none; }");
   });
 
+  it("first run's focus ring stays off the prompter's own textarea", () => {
+    // The card clips the ring on three sides, so what survives reads as a blue rule inside the composer.
+    const textareas = RULES.flatMap(partsOf).filter((p) => /onboarding.*\btextarea\b.*:focus-visible/.test(p));
+    expect(textareas.length).toBeGreaterThan(0);
+    for (const sel of textareas) expect(sel).toContain("textarea:not(.composer-input)");
+  });
+
   it("the onboarding mark is the three-plane mark as drawn, with no filter for the light face", () => {
     for (const body of RULES.filter((r) => partsOf(r).some((p) => p.includes(".onboarding-mark"))).map((r) => r.body)) {
       expect(body).not.toMatch(/filter/);
@@ -3763,8 +3770,8 @@ describe("light mode", () => {
     // Appearance's mode cards draw a light window and a dark one in fixed colours, whatever mode the page is
     // in: they are pictures of the modes. The knob, the radio's dot and the app-icon tile are white by design.
     [".sp-appearance", "the mode cards' fixed shadows"], [".sp-mode .w.d .pr", "a picture of the dark window"],
-    [".sp-mode .w.d .wn", "a picture of the dark window"], [".sp-mode .w.l .pn", "a picture of the light window"],
-    [".sp-mode .w.l .pr", "a picture of the light window"], [".sp-mode .w.l .wn", "a picture of the light window"],
+    [".sp-mode .w.d .sp-win", "a picture of the dark window"], [".sp-mode .w.l .pn", "a picture of the light window"],
+    [".sp-mode .w.l .pr", "a picture of the light window"], [".sp-mode .w.l .sp-win", "a picture of the light window"],
     [".radio::after", "the dot is white on the accent"], [".sp-space-tile", "white glyph on the tile"],
     [".ap-head .space-tile", "white glyph on the space's own colour"],
     [".sp-appearance .sp-set .slider-row input[type=\"range\"]::-webkit-slider-thumb", "a white knob"],

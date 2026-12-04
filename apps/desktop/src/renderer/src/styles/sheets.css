@@ -189,3 +189,8 @@
 .confirm-body { color: var(--ink-2); }
 .confirm-body b { font-weight: var(--t-weight-medium); color: var(--ink); }
 .confirm-warn { margin: 0; font-size: var(--t-meta); color: var(--orange); }
+/* ── New space: Realm's three-plane cube in the tile ── on the quiet well, since a blue mark laid on the
+   space's own colour disappears into half the palette. A picked icon takes the colour back. */
+.new-space .space-identity .space-tile:has(> .space-mark) { background: var(--fill-2); }
+.new-space .space-identity .space-tile:has(> .space-mark):hover { background: var(--fill-3); }
+.new-space .space-identity .space-tile:has(> .space-mark):is([data-pressed], :active:focus-visible) { background: var(--fill-3); }

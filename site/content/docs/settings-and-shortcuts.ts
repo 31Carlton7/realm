@@ -32,7 +32,7 @@ export default page({
     p("**Settings ▸ Appearance** sets how Realm looks."),
     ul(
       "**Theme**: **System**, **Light** or **Dark**. System follows your Mac. The window's material and Realm's menus follow the choice too.",
-      "**Dark theme** and **Light theme** each choose a palette: Realm, One, Solarized, Gruvbox, Catppuccin, GitHub and Rosé Pine for both, with Monokai, Dracula, Nord and Phosphor for dark and Codex for light. Each palette's accent, background and foreground can be changed and copied, and **Import a VS Code theme…** brings in one of yours.",
+      "**Dark theme** and **Light theme** each choose a palette: Realm, One, Nord, Solarized, Gruvbox, Catppuccin, GitHub and Rosé Pine for both, with Monokai, Dracula and Phosphor for dark and Codex and Quiet for light. Each palette's accent, background and foreground can be changed and copied, and **Import a VS Code theme…** brings in one of yours.",
       "**Contrast** lifts or quiets the text.",
       "**Sidebar translucency** and **Pane translucency** set how much of the desktop shows through. Both follow macOS's Reduce transparency.",
       "**Reduce motion**: **System**, **On** or **Off**.",

@@ -93,7 +93,7 @@ function MiniWindow({ face }: { face: Mode }) {
       <span className="pn"><i className="a" style={{ width: "38%" }} /><i /><i style={{ width: "72%" }} /><span className="pr" /></span>
     </>
   );
-  return <span className={`w ${face === "light" ? "l" : "d"}`} aria-hidden><span className="wn">{lines}</span></span>;
+  return <span className={`w ${face === "light" ? "l" : "d"}`} aria-hidden><span className="sp-win">{lines}</span></span>;
 }
 
 /** A diff in the palette on the row above it. The spans carry highlight.js's own class names, which

@@ -158,7 +158,7 @@
   border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
 }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) button:disabled { cursor: default; opacity: 0.6; }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) button:focus-visible, :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) input.ob-field:focus-visible, :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) textarea:focus-visible, :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) label:has(input:focus-visible) {
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) button:focus-visible, :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) input.ob-field:focus-visible, :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) textarea:not(.composer-input):focus-visible, :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) label:has(input:focus-visible) {
   outline: var(--outline-focus);
   outline-offset: 2px;
 }

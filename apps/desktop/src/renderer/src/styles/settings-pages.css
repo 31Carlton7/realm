@@ -183,27 +183,27 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-face[data-off] { display: none; }
 .sp-modes, .sp-treat, .sp-appearance .fold-group { margin: 0; padding: 0; border: 0; min-width: 0; }
 
-/* Mode choice: three option cards, the same pattern as Picture treatment below. The chosen card fills
-   with --accent-tint and its radio fills; no ring. Each thumbnail is a small Realm window peeking in
+/* Mode choice: three option cards, clear until chosen. The chosen card fills with --accent-tint and
+   its radio fills; no ring. Each thumbnail is a small Realm window peeking in
    from the bottom right over the desktop. System is one window split down the middle, light | dark. */
 .sp-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.sp-mode { position: relative; display: block; padding: 6px 6px 0; background: var(--fill-1); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sp-mode { position: relative; display: block; padding: 6px 6px 0; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .sp-mode[data-selected] { background: var(--accent-tint); }
 .sp-mode input, .sp-th input, .sp-pic input, .sp-opt input { position: absolute; opacity: 0; pointer-events: none; }
 .sp-mode .mini { position: relative; display: block; height: 92px; overflow: hidden; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sp-mode .mini::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; box-shadow: var(--sp-a-shadow-1); pointer-events: none; }
 .sp-mode .w { position: absolute; inset: 0; display: block; padding: 14px 0 0 18px; }
-.sp-mode .wn { height: 100%; display: flex; border-radius: var(--sp-a-radius-12); overflow: hidden; }
+.sp-mode .sp-win { height: 100%; display: flex; border-radius: var(--sp-a-radius-12); overflow: hidden; }
 .sp-mode .sb { width: 30%; padding: 8px 7px; display: flex; flex-direction: column; gap: 5px; }
 .sp-mode .tl { display: flex; gap: 3px; margin-bottom: 3px; }
 .sp-mode .tl u { width: 5px; height: 5px; border-radius: var(--sp-a-radius-13); }
 .sp-mode .pn { flex: 1; position: relative; margin: 5px 0 0; padding: 10px; display: flex; flex-direction: column; gap: 5px; border-radius: var(--sp-a-radius-14); }
 .sp-mode i { display: block; height: 4px; border-radius: var(--sp-a-radius-15); }
 .sp-mode .pr { position: absolute; left: 10px; right: 12px; bottom: 8px; height: 14px; border-radius: var(--sp-a-radius-16); }
-.sp-mode .w.l { background: #dfe3e8; } .sp-mode .w.l .wn { background: #f3f3f4; box-shadow: var(--sp-a-shadow-2); }
+.sp-mode .w.l { background: #dfe3e8; } .sp-mode .w.l .sp-win { background: #f3f3f4; box-shadow: var(--sp-a-shadow-2); }
 .sp-mode .w.l .pn { background: #fff; box-shadow: var(--sp-a-shadow-3); } .sp-mode .w.l i { background: #dcdde0; } .sp-mode .w.l i.a { background: #3a83f7; }
 .sp-mode .w.l .pr { background: #f3f3f4; box-shadow: var(--sp-a-shadow-4); } .sp-mode .w.l .tl u { background: #c9cbcf; }
-.sp-mode .w.d { background: #0b0c0d; } .sp-mode .w.d .wn { background: #17181a; box-shadow: var(--sp-a-shadow-5); }
+.sp-mode .w.d { background: #0b0c0d; } .sp-mode .w.d .sp-win { background: #17181a; box-shadow: var(--sp-a-shadow-5); }
 .sp-mode .w.d .pn { background: #222326; } .sp-mode .w.d i { background: #3a3c40; } .sp-mode .w.d i.a { background: #3d9aff; }
 .sp-mode .w.d .pr { background: #2b2c30; box-shadow: var(--sp-a-shadow-6); } .sp-mode .w.d .tl u { background: #3a3c40; }
 .sp-mode .mini[data-split] .w.l { clip-path: inset(0 50% 0 0); } .sp-mode .mini[data-split] .w.d { clip-path: inset(0 0 0 50%); }

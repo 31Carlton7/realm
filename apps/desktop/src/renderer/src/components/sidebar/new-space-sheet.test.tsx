@@ -49,16 +49,26 @@ describe("NewSpaceSheet", () => {
     expect(screen.queryByRole("dialog", { name: "New space" })).toBeNull();
   });
 
+  it("draws Realm's cube mark in the tile until another icon is picked, and makes the space with the cube", async () => {
+    const { store } = await mount();
+    expect(tile().querySelector("img.space-mark")).not.toBeNull();
+    fireEvent.change(nameField(), { target: { value: "Cubed" } });
+    fireEvent.click(create());
+    await waitFor(() => expect(store.getState().spaces.some((x) => x.name === "Cubed")).toBe(true));
+    expect(store.getState().spaces.find((x) => x.name === "Cubed")!.icon).toBe("cube");
+  });
+
   it("previews the icon and the colour beside the name as they are picked, and makes the space wearing them", async () => {
     const { store } = await mount();
-    const folderGlyph = drawn(tile());
+    const markDrawn = drawn(tile());
     const before = tile().style.color;
     fireEvent.click(tile());
     fireEvent.click(await screen.findByRole("radio", { name: "Icon rocket" }));
     // The tile draws what the sidebar's SpaceIcon will draw for the space.
     const { container } = render(<StoreContext.Provider value={store}><SpaceIcon icon="rocket" size={20} /></StoreContext.Provider>);
     await waitFor(() => expect(drawn(tile())).toEqual(drawn(container)));
-    expect(drawn(tile())).not.toEqual(folderGlyph);
+    expect(drawn(tile())).not.toEqual(markDrawn);
+    expect(tile().querySelector("img.space-mark")).toBeNull();
     // The colours live in the same popover as the icons, not in the sheet.
     fireEvent.click(tile());
     fireEvent.click(await screen.findByRole("radio", { name: "Color #ff6b8b" }));
@@ -193,7 +203,7 @@ describe("NewSpaceSheet", () => {
     fireEvent.change(nameField(), { target: { value: "Elsewhere" } });
     fireEvent.click(create());
     await waitFor(() => expect(store.getState().spaces.some((x) => x.name === "Elsewhere")).toBe(true));
-    expect(store.getState().spaces.find((x) => x.name === "Elsewhere")!.icon).toBe("folder");
+    expect(store.getState().spaces.find((x) => x.name === "Elsewhere")!.icon).toBe("cube");
   });
 
   it("memory is one line until asked for; Write… opens the field with the keyboard, and what is typed is the space's memory", async () => {
