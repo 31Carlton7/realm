@@ -1,5 +1,6 @@
 import { lstat, realpath } from "node:fs/promises";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   artifactTypeOf, bareToolName, documentKindFor, EDIT_TOOL_NAMES, expandHome, extOf, isSecretPath,
   type SessionEvent, type SessionEventPayload, type TurnChanges, type TurnDeliverable, writtenPathOf,
@@ -30,8 +31,10 @@ function kindOf(path: string): TurnDeliverable["kind"] {
   return document === "unsupported" ? "other" : "document";
 }
 
+/** The files the agent named come first: it knows which output the user asked for. */
 export function rankDeliverables(files: TurnDeliverable[]): TurnDeliverable[] {
-  return [...files].sort((a, b) => RANKED_KINDS.indexOf(a.kind) - RANKED_KINDS.indexOf(b.kind)
+  return [...files].sort((a, b) => Number(!a.named) - Number(!b.named)
+    || RANKED_KINDS.indexOf(a.kind) - RANKED_KINDS.indexOf(b.kind)
     || b.size - a.size || a.path.localeCompare(b.path));
 }
 
@@ -50,11 +53,22 @@ function writtenPaths({ name, input, kind, paths }: SessionEventPayload<"tool_ca
   return path === null ? paths ?? [] : [path, ...(paths ?? [])];
 }
 
+/** One line of a realm-file block as a path, forgiving the list markers, backticks, quotes,
+ *  file:// prefix and editor line number agents add to paths out of habit. */
+export function namedPath(line: string): string {
+  let path = line.trim().replace(/^(?:[-*+]|\d+[.)])\s+/, "");
+  path = (/^(`+|["'])(.+)\1$/.exec(path)?.[2] ?? /^<(.+)>$/.exec(path)?.[1] ?? path).trim();
+  if (/^file:\/\//i.test(path)) {
+    try { path = fileURLToPath(path); } catch { return ""; }
+  }
+  return path.replace(/:\d+(?::\d+)?$/, "");
+}
+
 function namedPaths(text: string): string[] {
   const paths: string[] = [];
   for (const block of text.matchAll(/^ {0,3}```realm-file[ \t]*\r?\n([\s\S]*?)^ {0,3}```[ \t]*\r?$/gm)) {
     for (const line of block[1]!.split(/\r?\n/)) {
-      const path = line.trim();
+      const path = namedPath(line);
       if (path) paths.push(path);
     }
   }

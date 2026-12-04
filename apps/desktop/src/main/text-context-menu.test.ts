@@ -79,4 +79,16 @@ describe("the text context menu", () => {
     // …and not over a selection, where the page's own words are what the click was about.
     expect(shape(textMenuTemplate({ ...base, selectionText: "x" }, { ...act(), navigation: nav }))).not.toContain("Back");
   });
+
+  it("ends a page's menu in Inspect Element on every right-click, aimed at the point that was clicked", () => {
+    const inspect = vi.fn();
+    const nav = { canGoBack: false, canGoForward: false, back: vi.fn(), forward: vi.fn(), reload: vi.fn() };
+    const t = textMenuTemplate({ ...base, x: 40, y: 72 }, { ...act(), navigation: nav, inspect });
+    expect(shape(t)).toEqual(["Back", "Forward", "Reload", "—", "Inspect Element"]);
+    (t!.at(-1)!.click as () => void)();
+    expect(inspect).toHaveBeenCalledWith(40, 72);
+    expect(shape(textMenuTemplate({ ...base, selectionText: "x" }, { ...act(), inspect }))).toEqual(["Look Up “x”", "—", "copy", "—", "Inspect Element"]);
+    // Realm's own text menus have no DevTools to open.
+    expect(textMenuTemplate(base, act())).toBeNull();
+  });
 });

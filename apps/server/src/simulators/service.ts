@@ -771,7 +771,7 @@ export class SimulatorService {
     switch (act.kind) {
       case "open-url": return this.cli.openUrl(udid, act.url);
       case "install": return this.cli.install(udid, act.path);
-      case "launch": return this.cli.launch(udid, act.bundleId, act.fresh === true);
+      case "launch": return this.cli.launch(udid, act.bundleId, act.fresh === true, { env: act.env, args: act.args });
       case "add-media": return this.cli.addMedia(udid, act.paths);
       case "paste": return this.cli.pasteTo(udid, act.text);
       case "copy": return this.cli.copyFrom(udid);
@@ -799,7 +799,9 @@ export class SimulatorService {
     switch (act.kind) {
       case "open-url": return this.droid.openUrl(serial, act.url);
       case "install": return this.droid.install(serial, act.path);
-      case "launch": return this.droid.launch(serial, act.bundleId, act.fresh === true);
+      case "launch":
+        if (act.env || act.args) return { ok: false, detail: "Launching with environment variables or arguments is not supported on Android yet." };
+        return this.droid.launch(serial, act.bundleId, act.fresh === true);
       // Not a clipboard write: adb has no way to SET the device clipboard without an agent app
       // installed. Typing the text into whatever has focus is the honest nearest thing, and it
       // refuses outright on anything it cannot type rather than typing something else.

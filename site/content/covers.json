@@ -1,0 +1,18 @@
+{
+  "order": ["cobalt", "glacier", "midnight", "periwinkle", "lagoon", "violet", "orchid", "jade", "teal", "aurora", "moss", "citrus", "sand", "copper", "ember", "crimson", "rose", "silver"],
+  "assign": {
+    "v2-26-0": "violet",
+    "v2-25-2": "jade",
+    "v2-25-1": "citrus",
+    "v2-25-0": "lagoon",
+    "v2-24-0": "crimson",
+    "v2-22-0": "aurora",
+    "v2-21-0": "sand",
+    "v2-20-5": "midnight",
+    "v2-20-4": "rose",
+    "v2-20-3": "teal",
+    "v2-20-2": "copper",
+    "v2-20-1": "periwinkle",
+    "v2-20-0": "moss"
+  }
+}

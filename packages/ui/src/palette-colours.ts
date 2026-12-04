@@ -1,13 +1,20 @@
 import { css, luminance, parseOklch, srgb, srgbLuminance, type Oklch } from "@realm/contracts";
 import type { AccentFill } from "./accent-fill";
 
-/** Ink overlays are shared by both theme derivations. Codex keeps its measured light ramp. */
+const share = (alpha: number): string => `${+(Number(alpha.toFixed(3)) * 100).toFixed(1)}%`;
+
+/** Ink overlays are shared by both theme derivations. Codex keeps its measured light ramp. Each fill
+ *  also states its alpha as a share of the ink, which tokens/colour.css mixes into the canvas for the
+ *  solid fill a surface takes over a wallpaper. */
 export function neutralOverlays(ink: Oklch, alpha: readonly [number, number, number, number, number], scale = 1) {
   const [fill1, fill2, fill3, line, strong] = alpha;
   return {
     "--fill-1": css(ink, fill1 * scale),
     "--fill-2": css(ink, fill2 * scale),
     "--fill-3": css(ink, fill3 * scale),
+    "--fill-1-mix": share(fill1 * scale),
+    "--fill-2-mix": share(fill2 * scale),
+    "--fill-3-mix": share(fill3 * scale),
     "--line": css(ink, line * scale),
     "--line-strong": css(ink, strong * scale),
   };

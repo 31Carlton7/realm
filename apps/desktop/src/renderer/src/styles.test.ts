@@ -32,11 +32,11 @@ const tokensCss = readTokens();
 const stylesheetOrder = {
   "styles": [
     "base", "sidebar", "menus", "session-dock", "skills", "model-picker", "simulator",
-    "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts",
+    "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts", "approvals",
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "schedules",
     "code-review", "library", "file-cards", "documents", "media", "themes-fonts", "you", "session-files",
-    "teammates", "settings-pages", "whats-new",
+    "teammates", "settings-pages", "whats-new", "find",
   ],
   "theme/tokens": [
     "colour", "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03",
@@ -1601,6 +1601,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // the stylesheet cannot see, and the outer corner in particular is the inner one PLUS the
       // rail, which is arithmetic rather than a value.
       "--sim-bezel", "--sim-outer-r",
+      // The framed device's turn toward the pointer and the light it catches (sim-tilt.ts): written
+      // per pointer move from where the pointer is, which a stylesheet cannot know.
+      "--tilt-x", "--tilt-y", "--tilt-amount", "--tilt-light",
       // The attachment well's superellipse as a clip path (panes/session/AttachmentTile.tsx). Inline
       // for `--machine-clip`'s reason exactly: under the paint worklet the well's `border-radius` is
       // 0, so its thumbnail and badge would clip to a square over a painted curve — and a clip needs
@@ -1634,6 +1637,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The main panes' width when the session is put away (PaneHost), so its content holds the width
       // it had while the column slides out.
       "--session-w",
+      // A browser pane's DevTools size along its split (BrowserPane, DevToolsSplit), set on the stage
+      // whenever DevTools are docked, which is the only time the rule reading it applies.
+      "--devtools-size",
     ]);
     const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!));
     expect([...used].filter((n) => !defined.has(n) && !n.startsWith("--dsg-")).sort()).toEqual([]);
@@ -3721,6 +3727,7 @@ describe("light mode", () => {
     [".sp-mode .w.d .wn", "a picture of the dark window"], [".sp-mode .w.l .pn", "a picture of the light window"],
     [".sp-mode .w.l .pr", "a picture of the light window"], [".sp-mode .w.l .wn", "a picture of the light window"],
     [".sp-radio::after", "the dot is white on the accent"], [".sp-space-tile", "white glyph on the tile"],
+    [".ap-head .space-tile", "white glyph on the space's own colour"],
     [".sp-appearance .sp-set .slider-row input[type=\"range\"]::-webkit-slider-thumb", "a white knob"],
     [".sp-appearance .sp-set .switch::after", "a white knob"],
     // Drawn on a video frame or a photo the user supplied. The picture is the same picture in both
