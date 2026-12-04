@@ -92,13 +92,13 @@ describe("release notes from CHANGELOG.md", () => {
 });
 
 describe("a release's tour and picture", () => {
-  const md = "## v3.0.0 — 2026-12-04\n\n<!-- tour: https://realm.computer/tour.mp4 -->\n<!-- image: https://realm.computer/art.png -->\n<!-- duration: 0:35 -->\n<!-- layout: gallery -->\n\nRealm 3.0.\n\n- **A thing.** Done.\n";
+  const md = "## v3.0.0 — 2026-12-04\n\n<!-- tour: https://realm.computer/tour.mp4 -->\n<!-- image: https://realm.computer/art.png -->\n<!-- duration: 0:35 -->\n<!-- layout: film -->\n\nRealm 3.0.\n\n- **A thing.** Done.\n";
   it("reads all three from their comment lines and keeps them out of the list", () => {
     const notes = releaseNotes(md, "3.0.0")!;
     expect(notes.tour).toBe("https://realm.computer/tour.mp4");
     expect(notes.image).toBe("https://realm.computer/art.png");
     expect(notes.duration).toBe("0:35");
-    expect(notes.layout).toBe("gallery");
+    expect(notes.layout).toBe("film");
     expect(notes.groups.flatMap((g) => g.items)).toHaveLength(2);
   });
   it("leaves them off an entry that names none", () => {
