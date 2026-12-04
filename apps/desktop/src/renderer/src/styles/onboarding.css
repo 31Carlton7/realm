@@ -352,7 +352,7 @@
 .onboarding-shell .onboarding-art {
   position: absolute;
   inset: 0;
-  z-index: var(--z-local-background);
+  z-index: var(--z-effect);
   pointer-events: none;
 }
 .onboarding-shell .ob-stage { justify-items: start; padding-inline: clamp(24px, 6vw, 96px); }
@@ -563,7 +563,7 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 }
 .onboarding-shell .ob-stage[data-dissolve=""],
 .onboarding-first-session[data-dissolve=""] { mask-image: none; }
-.onboarding-ready-art { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-local-background); }
+.onboarding-ready-art { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-effect); }
 .session-pane[data-onboarding-ready] .onboarding-ready {
   position: static;
   display: block;

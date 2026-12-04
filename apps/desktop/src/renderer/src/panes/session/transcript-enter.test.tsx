@@ -68,10 +68,10 @@ describe("Transcript enter animation (§6: 180ms, new items only)", () => {
     // The tracker seeded this request at mount, so it stays un-marked and the remount is silent.
     const pending = model([user("hi")], [perm("r1")]);
     const { rerender } = render(view(pending, "waiting_permission"));
-    expect(rows().some(([c]) => c === "permission-card")).toBe(true);
+    expect(rows().some(([c]) => c === "pending-request")).toBe(true);
     expect(entering()).toEqual([]);
     rerender(view(pending, "running"));
-    expect(rows().some(([c]) => c === "permission-card")).toBe(false);
+    expect(rows().some(([c]) => c === "pending-request")).toBe(false);
     rerender(view(pending, "waiting_permission"));
     expect(entering()).toEqual([]);
   });
@@ -90,6 +90,6 @@ describe("Transcript enter animation (§6: 180ms, new items only)", () => {
   it("a permission card arriving mid-session animates in", () => {
     const { rerender } = render(view(model([user("hi")]), "waiting_permission"));
     rerender(view(model([user("hi")], [perm("r1")]), "waiting_permission"));
-    expect(entering()).toEqual(["permission-card"]);
+    expect(entering()).toEqual(["pending-request"]);
   });
 });
