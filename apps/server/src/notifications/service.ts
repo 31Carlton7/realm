@@ -1,4 +1,4 @@
-import { AGENT_META, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_SESSION_DONE_KEY, formatUsd, sessionDoneWhen, type Goal, type McpServerStatus, type Notification, type NotificationCategory, type Session, type SessionEvent } from "@realm/contracts";
+import { AGENT_META, AGENT_SIGNINS_CARD, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_SESSION_DONE_KEY, formatUsd, sessionDoneWhen, type Goal, type McpServerStatus, type Notification, type NotificationCategory, type Session, type SessionEvent } from "@realm/contracts";
 import type { ProbeResult } from "@realm/adapters";
 import type { RpcServer } from "../rpc/server";
 import type { SettingsStore } from "../store/settings";
@@ -96,10 +96,10 @@ export class NotificationsService {
         ? this.d.store.reopen(unread.id, { title: input.title, body: input.body, acted: input.acted })
         : this.d.store.create(input);
     }
-    // A plain permission can be answered from the Mac's own notification; a question or a plan is read
-    // in the app, as on the phone (`pushCategory`).
-    const answerable = surfaced !== null && input.category === "permission" && input.hint === undefined
-      && input.tool !== undefined && input.tool.name !== "ExitPlanMode" && input.sessionId !== null && input.refId !== null;
+    // A plain permission can be answered from the Mac's own notification. A question, a plan, and the
+    // sign-ins invitation (whose Allow opens Settings) are answered in the app.
+    const answerable = surfaced !== null && input.category === "permission" && input.hint === undefined && input.tool !== undefined
+      && input.tool.name !== "ExitPlanMode" && input.tool.name !== AGENT_SIGNINS_CARD && input.sessionId !== null && input.refId !== null;
     this.d.rpc.broadcast("notifications.changed", { notification: surfaced, unread: this.d.store.unreadCount(), ...(answerable ? { answerable } : {}) });
     // Beyond the machine, and only for what SURFACED: an absorbed repeat of a still-open condition
     // is one story, and a phone that buzzed for every re-ask of one permission would be muted by
