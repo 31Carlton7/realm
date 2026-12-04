@@ -11,7 +11,7 @@ import s from "./landing.module.css"
 
 /**
  * Four covers in a row, each a way into an article or a release: the newest articles first, then the
- * newest releases. A release is named only in its link's label, never in words on the page, so the
+ * newest releases, skipping one whose cover is already in the row (3.0.0 shares its article's). A release is named only in its link's label, never in words on the page, so the
  * page still names no version but the newest (scripts/check-release-drift.mjs).
  */
 export function FromBlog() {
@@ -19,7 +19,9 @@ export function FromBlog() {
   const items = [
     ...articles.map((article) => ({ href: `/blog/${article.slug}` as Route, label: article.title, cover: article.cover })),
     ...releases.map((release) => ({ href: `/changelog/${release.slug}` as Route, label: `Realm ${release.version} release notes`, cover: coverFor(release.slug) })),
-  ].slice(0, 4)
+  ]
+    .filter((item, index, all) => all.findIndex((other) => other.cover === item.cover) === index)
+    .slice(0, 4)
   return (
     <section className={`${u.wrap} ${s.coverGallery}`} aria-labelledby="gallery-title">
       <div className={s.galleryHead}>

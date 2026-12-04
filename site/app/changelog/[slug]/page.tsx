@@ -5,7 +5,7 @@ import { notFound } from "next/navigation"
 import b from "@/components/blog/blog.module.css"
 import { BackLink, Contents } from "@/components/changelog/Contents"
 import { Onward } from "@/components/changelog/Onward"
-import { inline, Prose } from "@/components/changelog/Prose"
+import { Prose } from "@/components/changelog/Prose"
 import { Cover } from "@/components/Cover"
 import { Subpage } from "@/components/landing/Subpage"
 import u from "@/components/site/site.module.css"
@@ -37,7 +37,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 }
 
 /**
- * One entry, laid out as the 3.0 design's release post: the way back, its title, summary and date, its
+ * One entry, laid out as the 3.0 design's release post: the way back, its title and date, its
  * release's cover, then the notes in a reading column beside a list of their sections, and the way on:
  * the changes a release shipped and the releases either side, or the release a change shipped in.
  */
@@ -60,7 +60,6 @@ export default async function ChangelogEntryPage({ params }: Params) {
             <h1 className={u.display} id="entry-title">
               {entry.title}
             </h1>
-            <p className={`${u.lede} ${b.summary}`}>{inline(entry.summary)}</p>
             <p className={`${u.meta} ${b.articleMeta}`}>
               <time dateTime={entry.date}>{formatLongDate(entry.date)}</time>
               {entry.version ? <span className={`${b.dot} ${b.mono}`}>{entry.version}</span> : <span className={b.dot}>{entry.area}</span>}

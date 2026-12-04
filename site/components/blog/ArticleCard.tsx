@@ -30,7 +30,7 @@ export function ArticleCard({ item, variant, lazy = false }: { item: Article | R
         <Cover name={release ? coverFor(item.slug) : item.cover} sizes={SIZES[variant]} lazy={lazy} />
       </figure>
       <div className={s.releaseCopy}>
-        <p className={u.meta}>
+        <p className={`${u.meta} ${s.metaLine}`}>
           <time dateTime={item.date}>{formatLongDate(item.date)}</time>
           {release ? <span className={`${s.dot} ${s.mono}`}>{item.version}</span> : <span className={s.dot}>Article</span>}
           {!release && item.draft ? <span className={`${s.dot} ${s.withdrawn}`}>Draft</span> : null}
