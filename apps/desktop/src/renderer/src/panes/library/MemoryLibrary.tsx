@@ -387,7 +387,7 @@ function MemoryReader({ file, source, onOpen, onEdit, onDeleted }: {
               : "It is removed from the memory repo with a commit, and its line leaves MEMORY.md."}
           </p>
           <button type="button" className="btn" onClick={() => setConfirming(false)}>Cancel</button>
-          <button type="button" className="btn destructive" onClick={doDelete}>{file.external ? "Move to Trash" : "Delete"}</button>
+          <button type="button" className="btn danger" onClick={doDelete}>{file.external ? "Move to Trash" : "Delete"}</button>
         </div>
       )}
       <div className="memory-reader-scroll" ref={scroller}>

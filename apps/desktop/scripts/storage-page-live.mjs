@@ -147,7 +147,7 @@ const confirmRow = async (kind) => {
   await until(() => page.eval(`!!document.querySelector('.storage-confirm[data-kind="${kind}"]')`), 5_000, `${kind}'s confirm`);
 };
 const pressConfirm = async (kind) => {
-  await page.eval(`document.querySelector('.storage-confirm .btn.destructive').click()`);
+  await page.eval(`document.querySelector('.storage-confirm .btn.danger').click()`);
   await until(() => page.eval(`!document.querySelector('.storage-confirm')`), 120_000, `${kind}'s cleanup`);
   await until(() => page.eval(`!document.querySelector('[data-storage-clean] .spinner') && /${"(Compacted|Removed|Cleared|Uninstalled|Deleted|kept|Not done)"}/.test(document.querySelector('[data-storage-clean="${kind}"] .settings-row-detail').textContent)`), 120_000, `${kind}'s result`);
   // …and the page has measured again, so the next confirm lists the disk as it is now.

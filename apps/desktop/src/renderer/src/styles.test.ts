@@ -639,14 +639,16 @@ describe("§6 motion table", () => {
     expect(down[0]!.selectors).toEqual(expect.arrayContaining([".icon-swap:not([data-on]) .swap-on", ".icon-swap[data-on] .swap-off"]));
   });
 
-  it("an icon button can finally show that it is ON, one rung past hover", () => {
+  it("an icon button can finally show that it is ON, more than under the pointer", () => {
     // Bold, Italic, and the terminal drawer's ⌘J are `.icon-btn[aria-pressed]` and had no pressed
-    // treatment of any kind — a toggle you could not tell the state of. The fill is the state (the
-    // glyph does not change), so it has to sit ABOVE the hover fill or "on" and "under the pointer"
-    // would be the same picture.
+    // treatment of any kind — a toggle you could not tell the state of. The approved ghost's `.on` is
+    // the hover's fill and edge with the label in full ink, so "on" and "under the pointer" differ.
     const on = bodiesFor('.icon-btn[aria-pressed="true"]').join(" ");
-    expect(on).toContain("background: var(--fill-3)");
+    expect(on).toContain("background: var(--fill-2)");
+    expect(on).toContain("color: var(--ink)");
+    expect(on).toContain("box-shadow: var(--shadow-control)");
     expect(bodiesFor(".icon-btn:hover").join(" ")).toContain("background: var(--fill-2)");
+    expect(bodiesFor(".icon-btn:hover").join(" ")).not.toContain("color: var(--ink)");
     // …and it moves on the hover rung the button already carries — §6 gives it no rule of its own.
     expect(on).not.toContain("transition");
     expect(on).not.toContain("transform"); // hover and state are colour; geometry is the press alone
@@ -2342,10 +2344,12 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     for (const decl of ["height: 32px", "border-radius: var(--r-pill)", "background: var(--fill-1)", "box-shadow: var(--rl-object-shadow)"]) {
       expect(pill!.body).toContain(decl);
     }
-    // What sits inside a pill is a pill, under the painter too — or Stop is a squircle in a capsule.
-    const inner = bodiesFor(":root[data-squircle] :is(.sim-recording-stop, .sim-live-btn)").join(" ");
-    expect(inner).toContain("--sq-radius-top: calc(var(--btn-h) / 2)");
-    expect(inner).toContain("--sq-radius-bottom: calc(var(--btn-h) / 2)");
+    // Show live and Stop are the shared `btn sm`, on the pill's curve so the corners stay concentric
+    // — or Stop is a squircle in a capsule. Its own size or fill would be a skin of its own.
+    const inner = bodiesFor(":is(.sim-live, .sim-recording) > .btn").join(" ");
+    expect(inner).toContain("border-radius: var(--r-pill)");
+    expect(inner).not.toMatch(/--btn-h|height|background/);
+    for (const pill of [".sim-live", ".sim-recording"]) expect(bodiesFor(pill).join(" "), pill).toContain("padding: 2px 2px 2px 12px");
     expect(bodiesFor(".sim-toolbar .icon-btn").join(" ")).toContain("border-radius: var(--r-pill)");
   });
 
@@ -2360,7 +2364,8 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(padBottom).toBe(padTop);
     const gap = Number(/gap: (\d+)px/.exec(bar)?.[1]);
     const margin = Number(/margin: 0 (\d+)px/.exec(bodiesFor(".sim-toolbar-rule").join(" "))?.[1]);
-    const button = Number(/width: (\d+)px/.exec(bodiesFor(".icon-btn").join(" "))?.[1]);
+    const width = /width: var\((--h-[a-z]+)\)/.exec(bodiesFor(".icon-btn").join(" "))?.[1];
+    const button = Number(new RegExp(`${width}: (\\d+)px`).exec(tokensCss)?.[1]);
     expect(TOOLBAR_BUTTON).toBe(button + gap);
     // The state's pill sits concentric in the toolbar's rounded end: as far in from the left as from the top and bottom.
     const barHeight = Number(/height: (\d+)px/.exec(bar)?.[1]);
@@ -2840,33 +2845,16 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(field?.selectors.find((x) => x.startsWith(".field input"))).toMatch(/:not\(\.search-field[,)]/);
   });
 
-  it("buttons are BUI Button's tiers: secondary = surface on shadow-btn LIFTING to hover; primary = the accent FILL with the filled highlight and the fill's hover step", () => {
-    /* The tiers are unchanged; where they are WRITTEN moved. Each state sets `--fill` and the base
-       rule paints it, so the painted regime can read one property instead of racing each state on
-       specificity — see the painted-control test above for the square-on-hover bug that forced it. */
+  it("buttons are the approved tiers: secondary = the hover rung with the control edge; primary = the accent FILL with the filled highlight and the fill's hover step", () => {
+    /* Each state sets `--fill` and the base rule paints it, so a state changes one property instead of
+       racing the base on specificity. */
     const btn = bodiesFor(".btn").join(" ");
-    expect(btn).toContain("--fill: var(--fill-1)");
+    expect(btn).toContain("--fill: var(--fill-2)");
     expect(btn).toContain("background: var(--fill)");
-    /* The EDGE, not the lift. A drop under a secondary button says it is floating above the sheet,
-       which it is not doing — at 30px it landed as a smudge along the bottom rather than as depth,
-       and it fought the ring for the job of saying where the button ends. `--shadow-btn` keeps both
-       layers for the controls that really are raised (the selected segment, the pressed
-       documents-mode), which is why the ring is its own token rather than that one edited. */
-    expect(btn).toContain("box-shadow: var(--shadow-button-edge)");
-    expect(btn).not.toContain("box-shadow: var(--shadow-btn)");
-    /* Painted, the edge has to be the PAINTER's ring: a box-shadow would trace the square border box
-       that `border-radius: 0` leaves behind, which is the bug that squared these corners twice. */
-    const paintedBtn = bodiesFor(":root[data-squircle] .btn").join(" ");
-    expect(paintedBtn).toContain("--sq-ring: var(--line)");
-    expect(paintedBtn).toContain("--sq-ring-w: var(--hairline-w)");
-    expect(paintedBtn).not.toContain("filter:");
-    /* `--fill-2`, not `--fill-1`, and the direction is the point rather than the token name. `--fill-1`
-       is a rung of the SURFACE ladder and sits below `--fill-1` on a dark face, so a hovered button
-       sank while every row and menu item beside it lifted — which is what read as the button lurching
-       to a darker colour. `--fill-2` is the interaction rung and is authored per mode to move the
-       right way on both faces. The mutant: put `--fill-1` back and a hovered button darkens again. */
-    expect(bodiesFor(".btn:hover:not(:disabled)").join(" ")).toContain("--fill: var(--fill-2)");
-    expect(bodiesFor(".btn:hover:not(:disabled)").join(" ")).not.toContain("--fill: var(--fill-1)");
+    expect(btn).toContain("box-shadow: var(--shadow-control)");
+    /* Not painted: the control edge is a box-shadow, which follows `corner-shape` and would trace the
+       square border box a painted fill leaves behind. */
+    expect(RULES.some((r) => r.selectors.includes(":root[data-squircle] .btn"))).toBe(false);
     const primary = bodiesFor(".btn.primary").join(" ");
     expect(primary).toContain("--fill: var(--accent-fill)");
     expect(primary).toContain("box-shadow: var(--shadow-control-fill)");
@@ -3429,7 +3417,7 @@ describe("dividers", () => {
        difference in the fill. `.browser-pick` stays the one deliberate exception, and says why. */
     const on = RULES.filter((r) => r.selectors.some((sel) => sel === '.icon-btn[aria-pressed="true"]' || sel === ".icon-btn[data-on]"));
     expect(on.flatMap((r) => r.selectors)).toEqual(['.icon-btn[aria-pressed="true"]', ".icon-btn[data-on]"]);
-    expect(on[0]!.body).toContain("background: var(--fill-3)");
+    expect(on[0]!.body).toContain("background: var(--fill-2)");
     // Nothing re-states it for one toggle. The old `.summary-btn` rule is gone with its class.
     expect(RULES.flatMap((r) => r.selectors).filter((sel) => sel.includes("summary-btn"))).toEqual([]);
   });
@@ -3781,7 +3769,7 @@ describe("light mode", () => {
     // On the device's own picture, which is the same picture in both modes (approved mockup 33).
     [".sim-veil", "on the device's picture"], [".sim-hint-live::after", "the hint's rim: white over the device in dark, black in light"],
     [".media-play", "on a video frame"], [".media-play:hover", "on a video frame"],
-    [".video-controls", "on a video frame"], [".video-btn:hover", "on a video frame"], ['.video-btn[aria-pressed="true"]', "on a video frame"],
+    [".video-controls", "on a video frame"], [".video-controls .btn.ghost:hover:not(:disabled)", "on a video frame"], ['.video-controls .btn.ghost[aria-pressed="true"]', "on a video frame"],
     [".video-volume", "on a video frame"], [".video-volume::-webkit-slider-thumb", "on a video frame"],
     [".video-scrub-track", "on a video frame"], [".video-scrub-buffered", "on a video frame"], [".video-scrub-thumb", "on a video frame"],
     [".video-scrub-hover", "on a video frame"], [".video-player[data-full]", "the full-screen letterbox"],
@@ -3887,7 +3875,7 @@ describe("light mode", () => {
       expect(lightBlocks, token).not.toContain(`${token}:`);
     expect(bodiesFor(".machine-starting").join(" ")).toContain("color: var(--terminal-ink-dim)");
     expect(bodiesFor(".attach-remove").join(" ")).toContain("color: var(--on-media)");
-    for (const sel of [".btn.primary", ".btn.destructive"])
+    for (const sel of [".btn.primary", ".btn.danger"])
       expect(bodiesFor(sel).join(" "), sel).toContain("box-shadow: var(--shadow-control-fill)");
     expect(bodiesFor(".composer-send").join(" ")).toContain("box-shadow: none");
   });
@@ -4264,7 +4252,7 @@ describe("row and control layout", () => {
     expect(busy).toContain("--fill: var(--accent-fill)");
     expect(bodiesFor('.btn:disabled[aria-busy="true"]').join(" ")).toContain("opacity: .7");
     // The distinction only exists if the plain disabled treatment is still the dimmer one.
-    expect(bodiesFor(".btn.primary:disabled").join(" ")).toContain("--fill: var(--fill-1)");
+    expect(bodiesFor(".btn:is(.primary, .danger):disabled").join(" ")).toContain("--fill: var(--fill-2)");
     expect(bodiesFor(".btn:disabled").join(" ")).toContain("opacity: .45");
   });
 });
@@ -4750,6 +4738,18 @@ describe("custom themes", () => {
     expect(valueIn("--on-media", "light")).toBe("#ffffff");
   });
 
+  it("that white reads at AA on the accent fill in both modes, at rest, hover and press", () => {
+    // THE mockup-blue mutant: light's fill back to the bare #3a83f7, where white is 3.6 : 1.
+    for (const mode of ["dark", "light"] as const) {
+      const label = colourIn("--on-media", mode);
+      const base = colourIn("--accent-fill", mode);
+      for (const name of ["", "--accent-hover-delta", "--accent-press-delta"]) {
+        const delta = name ? Number(valueIn(name, mode)) : 0;
+        expect(contrast(label, { ...base, l: base.l + delta }), `${mode} ${name || "rest"}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   it("a word on Realm's destructive fill reads at AA in both modes, at rest, hover and press", () => {
     for (const mode of ["dark", "light"] as const) {
       expect(valueIn("--on-danger", mode)).toBe("var(--on-media)");
@@ -4762,10 +4762,10 @@ describe("custom themes", () => {
         expect(contrast(label, { ...base, l: base.l - Number(step![1]) }), `${mode} ${name}`).toBeGreaterThanOrEqual(4.5);
       }
     }
-    expect(bodiesFor(".btn.destructive").join(" ")).toContain("--fill: var(--danger-fill)");
-    expect(bodiesFor(".btn.destructive").join(" ")).toContain("color: var(--on-danger)");
-    expect(bodiesFor(".btn.destructive:hover:not(:disabled)").join(" ")).toContain("--fill: var(--danger-fill-hover)");
-    expect(bodiesFor(".btn.destructive:is([data-pressed], :active:focus-visible):not(:disabled)").join(" ")).toContain("--fill: var(--danger-fill-press)");
+    expect(bodiesFor(".btn.danger").join(" ")).toContain("--fill: var(--danger-fill)");
+    expect(bodiesFor(".btn.danger").join(" ")).toContain("color: var(--on-danger)");
+    expect(bodiesFor(".btn.danger:hover:not(:disabled)").join(" ")).toContain("--fill: var(--danger-fill-hover)");
+    expect(bodiesFor(".btn.danger:is([data-pressed], :active:focus-visible):not(:disabled)").join(" ")).toContain("--fill: var(--danger-fill-press)");
     expect(bodiesFor(".item-delete[data-confirming]").join(" ")).toContain("background: var(--danger-fill)");
     // No rule writes a word on the bare red: a filled red with a label is the destructive fill.
     for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*color: var\(--on-danger\)[^{}]*)\}/g)) {
@@ -5467,7 +5467,7 @@ describe("the focus ring on a painted control", () => {
      outline is a square around a squircle — measured live (visual-review-live.mjs), a blue rectangle
      around the composer's model chip. */
   it("is drawn by the painter on the control's own curve, not as a square outline", () => {
-    const rule = bodiesFor(":root[data-squircle] :is(.btn, .ghost-chip, .palette-opt):focus-visible").join(" ");
+    const rule = bodiesFor(":root[data-squircle] :is(.ghost-chip, .palette-opt):focus-visible").join(" ");
     expect(rule).toContain("outline: none");
     expect(rule).toContain("--sq-ring: var(--accent)");
     expect(rule).toContain("--sq-ring-w: var(--focus-width)");
@@ -5476,8 +5476,7 @@ describe("the focus ring on a painted control", () => {
     // Every control the worklet paints is covered — the list must not drift from the paint rule's. A
     // document tab is the one exception: the tab itself never takes focus, its label and close do.
     const painted = RULES.find((r) => r.body.includes("background: paint(rl-squircle)") && r.selectors.includes(":root[data-squircle] .ghost-chip"))!;
-    for (const sel of painted.selectors) expect(sel.replace(":root[data-squircle] ", ""), sel).toMatch(/^\.(btn|ghost-chip|palette-opt|documents-tab)$/);
-    expect(bodiesFor(":root[data-squircle] .btn.primary:focus-visible").join(" ")).toContain("--on-accent");
+    for (const sel of painted.selectors) expect(sel.replace(":root[data-squircle] ", ""), sel).toMatch(/^\.(ghost-chip|palette-opt|documents-tab)$/);
   });
 });
 
@@ -5527,7 +5526,7 @@ describe("the radius ladder", () => {
       expect(body, sel).toMatch(/--fill: var\(--(?:fill-[23]|tab-on)\)/);
       expect(body, sel).not.toMatch(/background/);
     }
-    expect(bodiesFor(":root[data-squircle] :is(.btn, .ghost-chip, .palette-opt):focus-visible").join(" "))
+    expect(bodiesFor(":root[data-squircle] :is(.ghost-chip, .palette-opt):focus-visible").join(" "))
       .toContain("--sq-ring: var(--accent)");
   });
 

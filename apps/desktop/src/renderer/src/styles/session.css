@@ -2217,13 +2217,6 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   width: 28px; height: 28px; display: grid; place-items: center; color: var(--ink-2); background: var(--fill-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); flex: none;
 }
-.session-pane .edit-summary-review {
-  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
-  gap: var(--sp-1-5); height: var(--h-sm); padding: 0 var(--sp-2);
-  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
-  background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control);
-  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
-}
 .session-pane .edit-summary-actions :is(.edit-summary-undo, .edit-summary-quiet) {
   position: absolute; inset-inline-end: 76px; opacity: 0;
 }
