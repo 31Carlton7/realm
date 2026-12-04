@@ -80,6 +80,18 @@
      the light screen — louder than the device. A translucent white is the same quiet step above the
      ground in both modes. No border and no shadow: the step IS the edge. */
   --sim-chassis-fill: oklch(from var(--on-media) l c h / 0.08); background: var(--sim-chassis-fill); }
+/* Turned toward the pointer beside it (sim-tilt.ts). The transform exists only while `data-tilt` is
+   set, so a device lying still has no 3D layer to composite; `follow` tracks the pointer closely and
+   `settle` is the slower ease back to flat, after which the attribute goes. */
+.sim-chassis[data-tilt] { transform: perspective(1600px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)); }
+.sim-chassis[data-tilt="follow"] { transition: transform var(--dur-hover) var(--ease-out); }
+.sim-chassis[data-tilt="settle"] { transition: transform var(--dur-move) var(--ease-out-strong); }
+/* The light it catches: one gradient from the side it turned toward, as strong as the turn, on the
+   screen alone and cut to its corner. Over the whole chassis it lit the art's clear margin too, a pale
+   slab wider than the phone. Never in the way of a press. */
+.sim-chassis[data-tilt] .sim-glass::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  clip-path: var(--sim-clip, none);
+  background: linear-gradient(var(--tilt-light, 0deg), oklch(from var(--on-media) l c h / calc(var(--tilt-amount, 0) * 0.16)), transparent 60%); }
 /* The device art, over its own screen. Positioned and turned from the pane, which is the only side
    that knows how the device is being held; `transform-origin` is the corner the rotation is composed
    about (`device-art.ts` does the arithmetic in the same frame of reference). */

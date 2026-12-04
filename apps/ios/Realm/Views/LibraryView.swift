@@ -18,8 +18,8 @@ enum LibraryShelf: String, CaseIterable, Hashable {
     var symbol: String {
         switch self {
         case .made: "sparkles"
-        case .attached: "paperclip"
-        case .added: "plus.circle"
+        case .attached: "attach"
+        case .added: "add"
         }
     }
 }
@@ -130,7 +130,7 @@ struct LibraryView: View {
                     } header: {
                         Button { model.path.append(.saved) } label: {
                             SectionHead(title: "Saved", opens: true) {
-                                Image(systemName: "bookmark").foregroundStyle(Palette.ink2)
+                                Hugeicon("saved").foregroundStyle(Palette.ink2)
                             }
                             .contentShape(Rectangle())
                         }
@@ -172,11 +172,11 @@ struct LibraryView: View {
         .scrollEdgeEffectStyle(.soft, for: .all)
         .overlay {
             if let problem, saved == nil, shelves.isEmpty {
-                EmptyState("Library", systemImage: "books.vertical", description: problem)
+                EmptyState("Library", icon: "libraryBook", description: problem)
             } else if search.active {
                 if let found, found.isEmpty, results.next == nil {
                     if words.isEmpty {
-                        EmptyState("No matching files", systemImage: "magnifyingglass", description: "Choose another filter.")
+                        EmptyState("No matching files", icon: "search", description: "Choose another filter.")
                     } else {
                         NoResults(query: words, why: "This searches the names of the Library's files.")
                     }
@@ -184,7 +184,7 @@ struct LibraryView: View {
             } else if saved == nil || shelves.isEmpty {
                 Unreached(what: "The Library", working: model.isConnected)
             } else if saved?.entries.isEmpty == true, shelves.values.allSatisfy(\.files.isEmpty) {
-                EmptyState("Nothing here yet", systemImage: "books.vertical", description: "Turns you save, and files your sessions make or are sent, are kept here.")
+                EmptyState("Nothing here yet", icon: "libraryBook", description: "Turns you save, and files your sessions make or are sent, are kept here.")
             }
         }
         .navigationTitle("Library")
@@ -226,7 +226,7 @@ struct LibraryView: View {
             if head.more {
                 Button { model.path.append(.libraryFiles(shelf)) } label: {
                     SectionHead(title: shelf.title, opens: true) {
-                        Image(systemName: shelf.symbol).foregroundStyle(Palette.ink2)
+                        Hugeicon(shelf.symbol).foregroundStyle(Palette.ink2)
                     }
                     .contentShape(Rectangle())
                 }
@@ -234,7 +234,7 @@ struct LibraryView: View {
                 .listRowInsets(EdgeInsets())
             } else {
                 SectionHead(title: shelf.title) {
-                    Image(systemName: shelf.symbol).foregroundStyle(Palette.ink2)
+                    Hugeicon(shelf.symbol).foregroundStyle(Palette.ink2)
                 }
             }
         }
@@ -338,7 +338,7 @@ struct LibraryShelfView: View {
         .softEdges(ground: Ground.transcript)
         .overlay {
             if let problem, !pages.loaded {
-                EmptyState(shelf.title, systemImage: shelf.symbol, description: problem)
+                EmptyState(shelf.title, icon: shelf.symbol, description: problem)
             } else if !pages.loaded {
                 Unreached(what: shelf.title, working: model.isConnected)
             }

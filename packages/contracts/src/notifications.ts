@@ -110,5 +110,12 @@ export const RELAYED_CATEGORIES: readonly NotificationCategory[] = ["permission"
  * heard hundreds of times should sit under the room, not on top of it.
  */
 export const NOTIFICATIONS_SOUND_KEY = "notifications.sound";
+
+/**
+ * Approval popups: a request an agent is blocked on, drawn as a card in the window's bottom-right
+ * corner when its own card is not on screen. Default ON; off keeps the request in its transcript and
+ * in Needs you only, as before the popups.
+ */
+export const NOTIFICATIONS_APPROVAL_POPUPS_KEY = "notifications.approvalPopups";
 export const NOTIFICATIONS_SOUND_VOLUME_KEY = "notifications.soundVolume";
 export const DEFAULT_NOTIFICATION_SOUND_VOLUME = 0.5;

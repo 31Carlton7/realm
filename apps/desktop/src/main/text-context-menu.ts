@@ -19,6 +19,8 @@ export type TextMenuActions = {
   realmBrowser?: { open(url: string): void; linksOpenIn: LinksOpenIn };
   /** Present for a web page (a browser pane), where right-clicking empty page is how you go back. */
   navigation?: { canGoBack: boolean; canGoForward: boolean; back(): void; forward(): void; reload(): void };
+  /** Present for a browser pane's page: opens its DevTools on the element under the pointer. */
+  inspect?(x: number, y: number): void;
 };
 
 const MAX_GUESSES = 5;
@@ -83,6 +85,11 @@ export function textMenuTemplate(p: TextMenuParams, act: TextMenuActions): MenuI
       { label: "Reload", click: () => nav.reload() },
     ]);
   }
+  // Last, on every right-click, as in Chrome and Safari: the page's own menu always ends in it.
+  if (act.inspect) {
+    const inspect = act.inspect;
+    groups.push([{ label: "Inspect Element", click: () => inspect(p.x, p.y) }]);
+  }
   if (groups.length === 0) return null;
   return groups.flatMap((g, i) => (i === 0 ? g : [{ type: "separator" as const }, ...g]));
 }
@@ -90,8 +97,8 @@ export function textMenuTemplate(p: TextMenuParams, act: TextMenuActions): MenuI
 /** Give a webContents the text menu. `page` marks a browser pane, which adds Back/Forward/Reload
  *  for a right-click on nothing in particular, as every browser does. `realmBrowser` is a Realm
  *  window's, read at each right-click so the menu follows the setting as it changes. */
-export function attachTextContextMenu(wc: WebContents, { page = false, realmBrowser }: {
-  page?: boolean; realmBrowser?: () => NonNullable<TextMenuActions["realmBrowser"]>;
+export function attachTextContextMenu(wc: WebContents, { page = false, realmBrowser, inspect }: {
+  page?: boolean; realmBrowser?: () => NonNullable<TextMenuActions["realmBrowser"]>; inspect?: (x: number, y: number) => void;
 } = {}): void {
   wc.on("context-menu", (_e, params) => {
     const template = textMenuTemplate(params, {
@@ -108,6 +115,7 @@ export function attachTextContextMenu(wc: WebContents, { page = false, realmBrow
           back: () => wc.navigationHistory.goBack(), forward: () => wc.navigationHistory.goForward(), reload: () => wc.reload(),
         },
       } : {}),
+      ...(inspect ? { inspect } : {}),
     });
     if (template) Menu.buildFromTemplate(template).popup();
   });

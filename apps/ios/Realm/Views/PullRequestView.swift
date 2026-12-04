@@ -17,13 +17,13 @@ struct PullRequestView: View {
             if let pr = lookup?.pr {
                 page(pr)
             } else if let lookup {
-                EmptyState("No pull request", systemImage: "arrow.triangle.pull", description: lookup.reason ?? "Nobody has opened a pull request for this branch yet. Commit, push & PR in Changes opens one.")
+                EmptyState("No pull request", icon: "pullRequest", description: lookup.reason ?? "Nobody has opened a pull request for this branch yet. Commit, push & PR in Changes opens one.")
             } else if let problem {
-                EmptyState("The pull request did not load", systemImage: "exclamationmark.triangle", description: problem)
+                EmptyState("The pull request did not load", icon: "alert", description: problem)
             } else if model.isConnected {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                EmptyState("The pull request is read on your Mac", systemImage: "laptopcomputer", description: "This iPhone shows it while your Mac is connected.")
+                EmptyState("The pull request is read on your Mac", icon: "laptop", description: "This iPhone shows it while your Mac is connected.")
             }
         }
         .background(Ground.grouped)
@@ -33,13 +33,13 @@ struct PullRequestView: View {
         .toolbar {
             if let close {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Close", systemImage: "xmark", action: close)
+                    Button("Close", hugeicon: "close", action: close)
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
             if let url = lookup?.pr.flatMap({ URL(string: $0.url) }) {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Link(destination: url) { Label("Open on GitHub", systemImage: "safari") }
+                    Link(destination: url) { Label("Open on GitHub", hugeicon: "browser") }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -64,7 +64,7 @@ struct PullRequestView: View {
                         .foregroundStyle(Palette.ink2)
                     HStack(spacing: 6) {
                         Text("\(pr.headOwner.map { "\($0):" } ?? "")\(pr.head)")
-                        Image(systemName: "arrow.right").font(.caption).accessibilityLabel("into")
+                        Hugeicon("arrowRight", .caption).accessibilityLabel("into")
                         Text(pr.base)
                     }
                     .mono(.caption)
@@ -161,7 +161,7 @@ private struct StatePill: View {
 
     var body: some View {
         let state = PullRequestWords.state(pr)
-        Label(state.word, systemImage: state.symbol)
+        Label(state.word, hugeicon: state.symbol)
             .font(.caption.weight(.semibold))
             .foregroundStyle(Palette.ink)
             .padding(.horizontal, Spacing.eight)
@@ -178,7 +178,7 @@ private struct FactRow: View {
         Label {
             Text(fact.text).foregroundStyle(fact.tone == .bad ? Tone.failed.agentColor : Palette.ink)
         } icon: {
-            Image(systemName: Self.symbol(fact.tone))
+            Hugeicon(Self.symbol(fact.tone))
                 .foregroundStyle(fact.tone == .bad ? Tone.failed.agentColor : Palette.ink2)
         }
         .font(.subheadline)
@@ -186,10 +186,10 @@ private struct FactRow: View {
 
     static func symbol(_ tone: PullRequestWords.Tone) -> String {
         switch tone {
-        case .ok: "checkmark.circle"
-        case .bad: "exclamationmark.circle"
+        case .ok: "checkCircle"
+        case .bad: "alertCircle"
         case .wait: "clock"
-        case .quiet: "info.circle"
+        case .quiet: "info"
         }
     }
 }
@@ -201,7 +201,7 @@ private struct CheckRow: View {
     var body: some View {
         let failed = check.state == "failure"
         HStack(spacing: Spacing.eight) {
-            Image(systemName: Self.symbol(check.state))
+            Hugeicon(Self.symbol(check.state))
                 .foregroundStyle(failed ? Tone.failed.agentColor : Palette.ink3)
                 .frame(width: 24)
             Text(check.name)
@@ -211,7 +211,7 @@ private struct CheckRow: View {
                 .foregroundStyle(failed ? Tone.failed.agentColor : Palette.ink2)
             if let url = check.url.flatMap(URL.init(string:)) {
                 Link(destination: url) {
-                    Image(systemName: "arrow.up.right").font(.caption)
+                    Hugeicon("external", .caption)
                 }
                 .accessibilityLabel("Open \(check.name) on GitHub")
             }
@@ -222,10 +222,10 @@ private struct CheckRow: View {
 
     static func symbol(_ state: String) -> String {
         switch state {
-        case "success": "checkmark.circle"
-        case "failure": "xmark.circle.fill"
+        case "success": "checkCircle"
+        case "failure": "errorCircle"
         case "pending": "clock"
-        default: "minus.circle"
+        default: "minus"
         }
     }
 
