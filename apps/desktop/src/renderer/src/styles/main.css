@@ -39,7 +39,6 @@
 .sess-pill .spinner[data-size] { --orbit-size: 14px; color: var(--accent); }
 .sess-pill .m { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .sess-pill .btn { height: 22px; padding: 0 10px; font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink); background: var(--fill-2); border-radius: var(--r-pill); corner-shape: superellipse(var(--sq-k)); }
-:root[data-squircle] .sess-pill .btn { background: var(--fill-2); border-radius: var(--r-pill); --sq-ring-w: 0; }
 /* Its full view (⌥⌘B, ⌘⇧F in it) takes the panes' place too. */
 .panehost > .view-panel[data-full] { flex: 1; width: auto; }
 /* An inline-size container: the pane's own chrome (its bar, and every pane that queries below) sizes
@@ -227,20 +226,24 @@ button.panel-title:hover { background: var(--fill-2); }
 :root:not([data-clear-over-picture]) .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript { --tx-face: var(--tx-face-solid); }
 :root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop) .documents-pane { background: var(--canvas); }
 .pane-placeholder { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; gap: 6px; color: var(--ink-2); }
-/* An empty page or pane (`EmptyState`): one glyph, one title, one line, at most one primary, centred
-   in whatever it fills. The glyph stands alone in the quiet ink. It used to sit in a dashed tile, and
-   a dashed frame at rest is an empty state asking to be filled where nothing could be dropped. */
+/* An empty page or pane (`EmptyState`): a 44 tile holding the glyph, a title of five words or fewer,
+   a caption of two lines at most and one action, centred in whatever it fills. The tile is a card's
+   fill on the well rung, never a dashed frame, which at rest asks for a drop where nothing can land. */
 .empty-state {
   flex: 1 1 auto; margin: auto; box-sizing: border-box; max-width: 440px; padding: 48px 24px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); text-align: center;
 }
-.empty-state-mark { flex: none; margin-bottom: 6px; color: var(--ink-3); }
-.empty-state-title { margin: 0; font-size: var(--t-title-s); letter-spacing: var(--t-tracking-title); line-height: var(--t-title-s-line); font-weight: var(--t-weight-semibold); color: var(--ink); overflow-wrap: anywhere; text-wrap: balance; }
+.empty-state-tile { flex: none; display: grid; place-items: center; width: var(--h-lg); height: var(--h-lg);
+  color: var(--ink-2); background: var(--fill-1); border-radius: var(--r-md); corner-shape: var(--corner-md); }
+.empty-state-title { margin: 0; font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink);
+  overflow-wrap: anywhere; text-wrap: balance; }
 .empty-state-path { margin: 0; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-2); overflow-wrap: anywhere; }
-.empty-state-line { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: balance; overflow-wrap: anywhere; }
-.empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
-.empty-state-note { margin: 4px 0 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: balance; }
+.empty-state-line { margin: 0; max-width: 320px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2);
+  text-wrap: balance; overflow-wrap: anywhere; }
+.empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); margin-top: var(--sp-1); }
+.empty-state-note { margin: 0; max-width: 320px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: balance; }
 .empty-state-note code { font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink); }
+.card { background: var(--fill-1); border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); box-shadow: var(--card-lift); }
 /* The divider IS the resize handle: a 1px line whose real hit area is the ::after overhang.
 
    Its OWN token, not a heavier --line, for the same reason the sidebar seam is its own case (see

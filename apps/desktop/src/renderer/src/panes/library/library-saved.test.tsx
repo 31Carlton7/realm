@@ -90,6 +90,6 @@ describe("the Library's Saved section", () => {
     api.data.savedTurns = {};
     act(() => store.getState().applySavedTurns("se-org", []));
     expect(await screen.findByRole("heading", { name: "Nothing saved yet" })).toBeInTheDocument();
-    expect(screen.getByText(/Point at a tick on the track/)).toBeInTheDocument();
+    expect(screen.getByText(/Press the bookmark on a turn's card/)).toBeInTheDocument();
   });
 });

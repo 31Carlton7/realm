@@ -47,6 +47,8 @@
  * `authMethods`, and FAKE_ACP_EXIT_MARKER=<path> writes that file when our stdin closes.
  * FAKE_ACP_PROMPT_LOG=<path> appends every `session/prompt`'s `prompt` array to that file, one JSON line per
  * prompt, as it came over the wire — the capture a live check reads without the reply echoing it.
+ * FAKE_ACP_PROMPT_ERROR=<message> rejects every `session/prompt` -32603 with that message (Antigravity
+ * refusing a Workspace account's turns).
  * FAKE_ACP_CHILD_PID=<path> starts a child of the agent's own at boot, as Hermes starts its configured MCP
  * servers, which lives until killed and writes its pid to that file.
  */
@@ -289,6 +291,7 @@ function handleRequest(id, method, params) {
       return;
     case "session/prompt":
       if (process.env.FAKE_ACP_PROMPT_LOG) appendFileSync(process.env.FAKE_ACP_PROMPT_LOG, `${JSON.stringify(params.prompt)}\n`);
+      if (process.env.FAKE_ACP_PROMPT_ERROR) { fail(id, -32603, process.env.FAKE_ACP_PROMPT_ERROR); return; }
       pendingPrompts.set(params.sessionId, id);
       void runTurn(id, params.sessionId, params.prompt);
       return;

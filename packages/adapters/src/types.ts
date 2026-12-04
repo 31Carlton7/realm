@@ -1,4 +1,4 @@
-import type { AgentKind, AgentModel, AskAnswers, SessionEvent } from "@realm/contracts";
+import type { AgentKind, AgentModel, AlwaysScope, AskAnswers, SessionEvent } from "@realm/contracts";
 
 /**
  * One MCP server on its way to an agent.
@@ -149,8 +149,9 @@ export interface AgentHandle {
   nativeTaskTurnActive?(): boolean;
   /** `answers` is carried only by a question (`permission_request.ask`): question id -> what was chosen
    *  or typed. An adapter that raised no question ignores it and answers the plain allow/deny it
-   *  always did. */
-  respondPermission(requestId: string, decision: PermissionDecision, answers?: AskAnswers): void;
+   *  always did. `scope` is how far an `allow_always` on a shell command reaches, where the person
+   *  chose one; an adapter that keeps no such rules answers the plain `allow_always`. */
+  respondPermission(requestId: string, decision: PermissionDecision, answers?: AskAnswers, scope?: AlwaysScope): void;
   interrupt(): Promise<void>;
   /** `effort: null` is "the model's own default" — a level the session no longer asks for, not one
    *  left unsaid; `model: null` is the agent's own default model the same way. Rejects with

@@ -133,8 +133,8 @@ export function Landing({ downloads, version, changelog }: { downloads: Download
 
       <Realm
         id="subagents"
-        world={world("webb")}
-        focus={[0.5, 0.3]}
+        world={world("golden-skyline")}
+        focus={[0.85, 0.3]}
         stage="pair"
         spans={{ row: 735, column: 735, phone: 390 }}
         quiet="Sub-agents."

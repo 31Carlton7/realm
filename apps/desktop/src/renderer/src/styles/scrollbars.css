@@ -51,6 +51,8 @@
   .tm-computer,
   /* the Google Fonts browser's result list */
   .font-results,
+  /* a session's find bar widened to All sessions */
+  .find-hits-list,
   /* a blank browser tab's tools, in a pane short enough to need it, and the page a failed load leaves */
   .new-tab, .browser-error,
   /* a machine's resting bodies — the connect form, and the failure's own detail well */

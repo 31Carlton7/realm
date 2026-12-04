@@ -1,11 +1,11 @@
 import { OnboardingAgentMark } from "../../components/OnboardingGlyph";
 import { AGENT_META, accountName, formatContext, type Account, type AgentKind, type AgentSignIn, type ModelInfo } from "@realm/contracts";
-import { Icon } from "@realm/ui";
+import { hasBrandArt, Icon } from "@realm/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { createPortal } from "react-dom";
 import { ScrollFades } from "../../components/ScrollFades";
 import { AccountSignInSteps, signInLive } from "../../components/AccountSignIn";
-import { useAnchoredPopover } from "../../components/use-anchored-popover";
+import { ListRow } from "../../components/ListRow";
+import { Popover, usePopover } from "../../components/Popover";
 import { useAutoHideScrollbar } from "../../components/use-auto-hide-scrollbar";
 import { CommandCopy } from "../../components/CommandCopy";
 import { plainCode, withCode } from "../../components/with-code";
@@ -250,9 +250,9 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
   eggs?: boolean;
   onPlace?: (above: boolean) => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
   // Right-aligned, opening upward from the chip, which sits at the right end of the control row.
-  const { pos, closing, room } = useAnchoredPopover({ ref, anchorRef, placement: "up", align: "right", onClose, exit: true, withinPane: true, onPlace });
+  const popover = usePopover({ anchorRef, placement: "up", align: "right", onClose, exit: true, withinPane: true, onPlace });
+  const { ref, pos, room } = popover;
   const placeRef = useRef(onPlace);
   placeRef.current = onPlace;
   useEffect(() => () => placeRef.current?.(false), []);
@@ -435,12 +435,10 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
   const harness = AGENT_META[kind].label;
   const runs = (effort?.levels.length ?? 0) > 0 || !!fast;
   const hasFoot = runs || (overflow?.length ?? 0) > 0 || !!account;
-  return createPortal(
-    <div ref={ref} className="model-picker" aria-label="Model picker" role="dialog"
-      style={{ position: "fixed", left: pos?.left ?? -9999, top: pos?.top ?? -9999, maxHeight: cap ?? undefined,
-        height: height ?? undefined, "--mp-floor": `${floor}px`, "--mp-slack": `${slack}px`,
-        visibility: pos ? "visible" : "hidden", transformOrigin: pos?.origin ?? "bottom right" } as CSSProperties}
-      data-held={height !== null || undefined} data-closing={closing || undefined} data-eggs={eggs || undefined} inert={closing}>
+  return (
+    <Popover state={popover} className="model-picker" aria-label="Model picker" role="dialog"
+      style={{ maxHeight: cap ?? undefined, height: height ?? undefined, "--mp-floor": `${floor}px`, "--mp-slack": `${slack}px` } as CSSProperties}
+      data-held={height !== null || undefined} data-eggs={eggs || undefined}>
       <div className="mp-search">
         <Icon name="search" />
         {/* Focused on open because the picker opens for typing — the command palette's bargain. */}
@@ -464,11 +462,11 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
                 const context = info[r.key]?.context;
                 const about = modelAbout(r, routeOf(r), info);
                 return (
-                  <div key={r.id} id={`mp-${r.id}`} role="option" tabIndex={-1} className="list-row mp-row"
+                  <ListRow key={r.id} id={`mp-${r.id}`} role="option" tabIndex={-1} className="mp-row"
                     aria-selected={r.selected}
                     title={plainCode([about.note, about.warning, about.specs, about.billing].filter(Boolean).join("\n"))}
                     aria-label={[g.byHarness ? AGENT_META[r.kind].label : r.label, hint, r.note].filter(Boolean).join(", ")}
-                    data-active={active || undefined}
+                    active={active}
                     onMouseEnter={() => setActiveKey(r.id)}
                     // A press keeps the keyboard in the search field, star and routes included: the
                     // picker outlives the click, and the keys it answers next are the field's.
@@ -506,7 +504,7 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
                       {context != null && <span className="meta">{formatContext(context)}</span>}
                       {r.selected && <Icon name="check02" className="tick mp-check" />}
                     </span>
-                  </div>
+                  </ListRow>
                 );
               })}
             </div>
@@ -540,8 +538,7 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
           </div>
         )}
       </>}
-    </div>,
-    document.body,
+    </Popover>
   );
 }
 
@@ -667,13 +664,13 @@ function AccountSection({ control, onGrow }: { control: AccountControl; onGrow: 
               </button>
             </div>
           ) : (
-            <button type="button" className="list-row mp-account-head" aria-expanded={false} aria-haspopup="listbox"
+            <ListRow as="button" type="button" className="mp-account-head" aria-expanded={false} aria-haspopup="listbox"
               title={current ? accountName(current) : undefined} onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => { onGrow(); control.onOpen(); setByKey(e.detail === 0); setOpen(true); }}>
               <Icon name="user" className="hi" />
               Account
               <span className="end mp-account-cur"><span className="mp-account-name">{current?.label ?? "Default"}</span><Icon name="chevronDown" size={14} /></span>
-            </button>
+            </ListRow>
           )}
         </div>
       )}
@@ -683,11 +680,13 @@ function AccountSection({ control, onGrow }: { control: AccountControl; onGrow: 
 }
 
 /** The mockup draws Claude's and Codex's rows with Hugeicons' stroke glyphs; every other harness keeps
- *  its own mark. `data-brand` stays on the wrapper as the hook for the vendor. */
+ *  its own mark, in ink unless the vendor's mark is multicolour art, which flattened is not their mark.
+ *  `data-brand` stays on the wrapper as the hook for the vendor. */
 function MakerMark({ kind }: { kind: AgentKind }) {
   const stroke = kind === "claude" ? "claudeStroke" : kind === "codex" ? "chatGpt" : null;
-  if (!stroke) return <Icon name={AGENT_META[kind].icon} className="hi mp-row-mark" />;
-  return <span className="hi mp-row-mark" data-brand={AGENT_META[kind].icon}><Icon name={stroke} /></span>;
+  const icon = AGENT_META[kind].icon;
+  if (!stroke) return <Icon name={icon} className="hi mp-row-mark" colored={hasBrandArt(icon)} />;
+  return <span className="hi mp-row-mark" data-brand={icon}><Icon name={stroke} /></span>;
 }
 
 function Segments({ label, items }: { label: string; items: OverflowGroup["items"] }) {
@@ -773,14 +772,14 @@ function RunCard({ effort, fast, model }: { effort?: EffortControl; fast?: FastM
       {fast && (
         <>
           <div className="hr" />
-          <button type="button" className={`list-row fastrow mp-fastrow${fast.on && !unavailable ? " on-fx" : ""}${fast.on && !unavailable && levelFx(effort ? effortCurrent(effort).choice?.id : null).lv === "ultra" ? " rb" : ""}`} data-on={fast.on && !unavailable ? "" : undefined} aria-label="Fast mode"
+          <ListRow as="button" type="button" className={`fastrow mp-fastrow${fast.on && !unavailable ? " on-fx" : ""}${fast.on && !unavailable && levelFx(effort ? effortCurrent(effort).choice?.id : null).lv === "ultra" ? " rb" : ""}`} data-on={fast.on && !unavailable ? "" : undefined} aria-label="Fast mode"
             aria-pressed={fast.on && !unavailable} aria-disabled={unavailable || undefined} title={fastModeTitle(fast, model)}
             onClick={() => { if (!unavailable) fast.onChange(!fast.on); }}>
             <span ref={bolt} className={`hi mp-bolt${fast.on && !unavailable ? " bolt" : ""}`}><Icon name="flash" /></span>
             Fast mode
             <span className="info" data-tone={hint && (refused || unavailable) ? "warning" : undefined} title={hint ?? undefined}><Icon name="info" size={14} /></span>
             <span className="end"><span className={`mp-switch-pill${fast.on && !unavailable ? " on" : ""}`} /></span>
-          </button>
+          </ListRow>
           {/* What a refused or unavailable ask means, said where it happened; every other line is the info mark's hover. */}
           {hint && (refused || unavailable) && <p className="mp-fast-note" data-tone="warning">{hint}</p>}
         </>

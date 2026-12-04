@@ -1,10 +1,10 @@
 import { Icon } from "@realm/ui";
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
-import { createPortal } from "react-dom";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { documentKindFor, extOf, freeFileName, type DocumentKind } from "@realm/contracts";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { useDissolve } from "../../components/ScrollFades";
-import { useAnchoredPopover } from "../../components/use-anchored-popover";
+import { ListRow } from "../../components/ListRow";
+import { Popover, usePopover } from "../../components/Popover";
 import { CODE_FILE_LANGUAGES, planNewFile, withExtension } from "./home-model";
 
 /**
@@ -85,7 +85,7 @@ export function NewMenu({ variant, folder, onNewKind, onNewFile, onOpenExisting,
         aria-label={variant === "more" ? "More" : "Add a document"}
         title={variant === "more" ? "More" : "Add a document"}
         onClick={() => setOpen((v) => !v)}>
-        <Icon name={variant === "more" ? "more" : "add"} size={variant === "more" ? 16 : 13} />
+        <Icon name={variant === "more" ? "more" : "add"} size={16} />
       </button>
       {open && <Menu items={items} anchorRef={ref} onClose={() => setOpen(false)} label="New" inApp className="new-doc-menu"
         align={variant === "more" ? "right" : "left"} />}
@@ -113,10 +113,10 @@ export function CodeFilePrompt({ anchorRef, taken, align = "left", onCreate, onC
   onCreate: (name: string) => void;
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const { pos, closing, close } = useAnchoredPopover({ ref, anchorRef, align, onClose, returnFocusRef: anchorRef, exit: true });
+  const popover = usePopover({ anchorRef, align, onClose, returnFocusRef: anchorRef, exit: true });
+  const { pos, close } = popover;
   // The languages scroll inside the panel and run out into its edges, as a menu's rows do.
   useDissolve(list);
   const [name, setName] = useState(() => freeFileName("untitled", lastCodeExt, taken));
@@ -148,12 +148,8 @@ export function CodeFilePrompt({ anchorRef, taken, align = "left", onCreate, onC
     // Stopped here: the pane's own Escape (and the session's interrupt behind it) must not hear it.
     else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
   };
-  const style: CSSProperties = { position: "fixed", left: pos?.left ?? -9999, top: pos?.top ?? -9999,
-    visibility: pos ? "visible" : "hidden", transformOrigin: pos?.origin ?? "top left" };
-
-  return createPortal(
-    <div ref={ref} role="dialog" aria-label="New code file" className="menu code-file-prompt" style={style}
-      data-closing={closing || undefined} inert={closing} onKeyDown={onKey}>
+  return (
+    <Popover state={popover} role="dialog" aria-label="New code file" className="menu code-file-prompt" onKeyDown={onKey}>
       <label className="code-file-name">
         <span className="code-file-head">New code file</span>
         <input ref={field} className="search-field" value={name} spellCheck={false} aria-label="File name"
@@ -162,11 +158,11 @@ export function CodeFilePrompt({ anchorRef, taken, align = "left", onCreate, onC
       </label>
       <div ref={list} id="code-file-languages" className="code-file-languages" role="listbox" aria-label="Language">
         {CODE_FILE_LANGUAGES.map((l, i) => (
-          <div key={l.ext} role="option" aria-selected={i === at} data-index={i} className="code-file-language"
+          <ListRow key={l.ext} role="option" aria-selected={i === at} data-index={i} className="code-file-language"
             onMouseDown={(e) => e.preventDefault()} onClick={() => pick(i)}>
             <span className="code-file-language-name">{l.label}</span>
             <span className="code-file-language-ext">.{l.ext}</span>
-          </div>
+          </ListRow>
         ))}
       </div>
       <div className="code-file-foot">
@@ -175,7 +171,6 @@ export function CodeFilePrompt({ anchorRef, taken, align = "left", onCreate, onC
         </p>
         <button type="button" className="btn primary" disabled={!plan?.ok} onClick={create}>Create</button>
       </div>
-    </div>,
-    document.body,
+    </Popover>
   );
 }

@@ -23,14 +23,14 @@ import {
   forgetNavItems, navEntry, pushNav, reconcileNav, stepNav,
   SETTING_ACTIVE_SPACE, SETTING_SIDE_PANES_HIDDEN, viewSettingKey, SETTING_THEME, SETTING_SUBMIT_KEY, AGENT_SETTINGS,
   AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, annotationChipLabel, basenameOf, elementChipLabel, elementChipToken, formatAttachmentSize, keepLiveChips, MAX_ELEMENT_CHIPS, MAX_ATTACHMENT_BYTES, mentionIds, mimeForPath, PAGE_REF_IDS,
-  AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATIONS_APPROVAL_POPUPS_KEY, NOTIFICATION_CATEGORIES, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, EVENT_RETENTION_DAYS_DEFAULT, EVENT_RETENTION_DAYS_KEY, parseRetentionDays, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
+  AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATIONS_APPROVAL_POPUPS_KEY, NOTIFICATION_CATEGORIES, type AlwaysScope, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, EVENT_RETENTION_DAYS_DEFAULT, EVENT_RETENTION_DAYS_KEY, parseRetentionDays, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
   type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
-import { SHEET_MIN_WIDTH, complementOf, snapBrowserLeaves, type Rect } from "./no-overlay";
+import { SHEET_MIN_WIDTH, boundsOf, complementOf, snapBrowserLeaves, type Rect } from "./no-overlay";
 import { pushToast, type Toast, type ToastInput } from "./toasts";
 import { libraryAddNotices } from "./library-add";
 import { libraryRemoveNotice, libraryRestoreNotice } from "./library-remove";
@@ -457,7 +457,7 @@ export type Api = TeammatesApi & {
   setTurnSaved(sessionId: string, seq: number, saved: boolean): Promise<number[]>;
   /** `library.saved` — every saved turn in a profile's sessions, the newest saved first. */
   librarySaved(profileId: string): Promise<{ entries: SavedTurn[]; total: number }>;
-  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers): Promise<void>;
+  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, scope?: AlwaysScope): Promise<void>;
   setSessionOptions(id: string, o: SessionOptions): Promise<Session>;
   /** `sessions.setAgent` — rejected by the server once the session has any event. */
   setSessionAgent(id: string, agentKind: AgentKind): Promise<Session>;
@@ -628,7 +628,7 @@ export type Api = TeammatesApi & {
   onUpdateStatus?(cb: (status: UpdateStatus) => void): () => void;
   /** Ask main to post an OS toast for a surfaced feed row. Answers whether one was actually shown —
    *  main suppresses it while the Realm window is focused, and that call is main's to make. */
-  showDesktopNotification(input: { id: string; title: string; body: string | null; spaceId: string | null }): Promise<boolean>;
+  showDesktopNotification(input: { id: string; title: string; body: string | null; spaceId: string | null; answer?: { sessionId: string; requestId: string } | null }): Promise<boolean>;
   /** Play one cue at `volume` (0…1). Synchronous and never throws — the synthesiser is a no-op wherever
    *  Web Audio is missing or still locked, and a silent renderer must not take the feed handler with
    *  it. Unlike the toast the sound is made in the window, but it still answers to main's decision
@@ -1369,8 +1369,9 @@ export type AppState = TeammatesSlice & {
   /** What the foot of the window is saying — newest last, at most `TOAST_LIMIT` (toasts.ts). A failed
    *  `run` lands here, and so does every receipt that used to draw a notice of its own. */
   toasts: Toast[];
-  /** The strip a browser view gives up at the window's foot while the toasts have nowhere else to
-   *  stand (`placeToastStack` found no clear spot), in window px. Null almost always. */
+  /** The strip a browser view gives up at the window's foot while the toasts or the approval popups
+   *  have nowhere else to stand (`placeToastStack` found no clear spot), in window px — the two
+   *  together when both ask. Null almost always. */
   toastReserve: Rect | null;
   /** The element picker over Realm's own window, while it is up (app-pick/): the session whose prompter
    *  a pick goes to. Null almost always. */
@@ -2467,7 +2468,7 @@ export type AppState = TeammatesSlice & {
    *  is on screen before the round trip, because a thumb that waits on the disk reads as a dead
    *  button. The broadcast that follows lands on the same reducer and settles to the same state. */
   rateMessage(sessionId: string, messageId: string, rating: Rating | null): Promise<void>;
-  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers): Promise<void>;
+  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, scope?: AlwaysScope): Promise<void>;
   setSessionOptions(id: string, o: SessionOptions): Promise<void>;
   /** Move a session between Build and Plan (the prompter's mode chip), parking and restoring the
    *  permission mode around the trip. See the implementation for why the parking is necessary. */
@@ -3188,7 +3189,7 @@ export type AppState = TeammatesSlice & {
   /** The `notifications.changed` handler: applies the server's unread count, folds a surfaced row into
    *  the held feed, and auto-reads a `session_done` for the session pane the user is looking at (the
    *  renderer is the one honest holder of focus — see the server service's doc comment). */
-  applyNotificationsChanged(payload: { notification: Notification | null; unread: number }): void;
+  applyNotificationsChanged(payload: { notification: Notification | null; unread: number; answerable?: boolean }): void;
   /** Land on the thing the notification is ABOUT, and mark the row read — it has, by definition, been
    *  seen. A row naming a session lands on that session's pane (a `permission` through
    *  jumpToPermission, whose focus move is what pops the card); a row about something with a page of
@@ -3470,7 +3471,9 @@ export type AppState = TeammatesSlice & {
   /** Put the element picker up for `sessionId`'s prompter, or with null take it down. What starts one is
    *  `startAppPick` (app-pick/), which refuses where a pick could not be the person's own. */
   setAppPick(sessionId: string | null): void;
-  setToastReserve(rect: Rect | null): void;
+  /** `owner` keeps the toasts' and the approval stack's asks apart, so one letting go of the corner
+   *  doesn't take it from the other. */
+  setToastReserve(rect: Rect | null, owner?: "toasts" | "approvals"): void;
 };
 
 /**
@@ -5230,6 +5233,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     /** Toast ids, per window: the id is what a toast's timer and its exit are keyed to. */
     let toastSeq = 0;
+    const toastReserves = new Map<string, Rect>();
     let groundAlphaTimer: ReturnType<typeof setTimeout> | null = null;
     let paneAlphaTimer: ReturnType<typeof setTimeout> | null = null;
     let sidebarWidthTimer: ReturnType<typeof setTimeout> | null = null;
@@ -7390,9 +7394,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
        * restored. Approving the plan IS choosing Build; a denial is "keep planning" and changes
        * nothing.
        */
-      async respondPermission(id, requestId, decision, answers) {
+      async respondPermission(id, requestId, decision, answers, scope) {
         const pending = get().transcripts[id]?.t.pendingPermissions.find((p) => p.requestId === requestId);
-        await api.respondPermission(id, requestId, decision, answers);
+        await api.respondPermission(id, requestId, decision, answers, scope);
         if (decision !== "deny" && pending?.toolName === "ExitPlanMode") await get().setSessionMode(id, "build");
       },
       async setSessionOptions(id, o) { mergeSession(await api.setSessionOptions(id, o)); },
@@ -9194,7 +9198,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           // implementation in notify.ts, and nothing sounds while Realm is the app you are in.
           if (get().desktopNotifications) {
             const cue = CUE_BY_CATEGORY[n.category];
-            void api.showDesktopNotification({ id: n.id, title: n.title, body: n.body, spaceId: n.spaceId })
+            const answer = payload.answerable && n.sessionId && n.refId ? { sessionId: n.sessionId, requestId: n.refId } : null;
+            void api.showDesktopNotification({ id: n.id, title: n.title, body: n.body, spaceId: n.spaceId, ...(answer ? { answer } : {}) })
               .then((posted) => { if (posted && cue && get().soundCues) api.playCue(cue, get().soundVolume); })
               .catch(() => {});
           }
@@ -9809,7 +9814,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (cur.some((t) => t.id === id)) set({ toasts: cur.filter((t) => t.id !== id) });
       },
       setAppPick(sessionId) { set({ appPick: sessionId === null ? null : { sessionId } }); },
-      setToastReserve(rect) {
+      setToastReserve(ask, owner = "toasts") {
+        if (ask) toastReserves.set(owner, ask); else toastReserves.delete(owner);
+        const rect = boundsOf([...toastReserves.values()]);
         const cur = get().toastReserve;
         // Reference-stable like `setBrowserRect`: every browser pane re-syncs its view on a change.
         if (cur === rect || (cur && rect && cur.x === rect.x && cur.y === rect.y && cur.width === rect.width && cur.height === rect.height)) return;

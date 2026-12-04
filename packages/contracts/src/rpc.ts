@@ -34,7 +34,7 @@ import {
   PR_PATCHES_PER_CALL, ReviewInstructionsSchema, ReviewerPickSchema, SubmitReviewSchema, SubmittedReviewSchema,
 } from "./code-review";
 import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationGroupSchema, DelegationOutcomeSchema, SubagentIdSchema } from "./delegation";
-import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX, SEARCH_QUERY_MAX, SearchResultsSchema } from "./search";
+import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX, SEARCH_QUERY_MAX, SearchResultsSchema, SessionSearchHitSchema } from "./search";
 import { ImportResultSchema, ImportScanSchema, SessionImportProgressSchema, SessionImportStatusSchema } from "./import";
 import { GuideProgressSchema, GuideStorageSchema } from "./documents";
 import { UsageBucketSchema, UsageBudgetSchema, UsageDaySchema, UsageRecordsSchema, UsageSummarySchema } from "./usage";
@@ -58,6 +58,7 @@ import { LectureSchema, PlynnImportResultSchema, PlynnMeetingSchema, StartLectur
 import { MeetingNotesListSchema, MeetingNotesProgressSchema, MeetingTranscriptLineSchema, SaveMeetingNotesParamsSchema, SaveMeetingNotesResultSchema } from "./meeting-notes";
 import { ExecutionSandboxPolicySchema, ExecutionSandboxPrefsSchema } from "./execution-sandbox";
 import { AskAnswersSchema } from "./ui-ask";
+import { ALWAYS_SCOPES } from "./always-scope";
 import { TerminalProgramSchema, TerminalStatusSchema } from "./terminal-programs";
 import { MAX_TAB_REFS, TAB_KINDS, TabCardSchema, TabRefSchema } from "./tab-context";
 
@@ -538,6 +539,12 @@ export const Methods = {
   "search.query": {
     params: z.object({ profileId: IdSchema, query: z.string().min(1).max(SEARCH_QUERY_MAX), limit: z.number().int().min(1).max(SEARCH_GROUP_LIMIT_MAX).default(SEARCH_GROUP_LIMIT) }),
     result: SearchResultsSchema,
+  },
+  /** The transcripts of ONE space, for a session's find bar widened to All sessions: one hit per
+   *  session, best first, from the same index `search.query` reads. */
+  "search.sessions": {
+    params: z.object({ spaceId: IdSchema, query: z.string().min(1).max(SEARCH_QUERY_MAX), limit: z.number().int().min(1).max(SEARCH_GROUP_LIMIT_MAX).default(SEARCH_GROUP_LIMIT_MAX) }),
+    result: z.array(SessionSearchHitSchema),
   },
 
   /**
@@ -2340,7 +2347,7 @@ export const Methods = {
    *  list. Deliberately a record of strings rather than a free-form input override — the UI answers a
    *  question, it never gets to rewrite the tool's arguments — and each answer is held to the card it
    *  was asked with before it goes anywhere (`normalizeAnswers`). */
-  "sessions.respondPermission": { params: z.object({ id: IdSchema, requestId: z.string(), decision: z.enum(["allow", "allow_always", "deny"]), answers: AskAnswersSchema.optional() }), result: z.object({ ok: z.literal(true) }) },
+  "sessions.respondPermission": { params: z.object({ id: IdSchema, requestId: z.string(), decision: z.enum(["allow", "allow_always", "deny"]), answers: AskAnswersSchema.optional(), scope: z.enum(ALWAYS_SCOPES).optional() }), result: z.object({ ok: z.literal(true) }) },
   /** `fastMode` is a REQUEST — see `Session.fastMode`. The server records it and hands it to the
    *  adapter; whether the harness honours it comes back on the `usage` event. `effort: null` is "the
    *  model's own default", and reaches a running session as much as a level does. */
@@ -2632,7 +2639,9 @@ export const Events = {
    *  `notification` is the row an event just created or re-surfaced, so the renderer can react to it
    *  (auto-reading a `session_done` for the pane the user is looking at) without a refetch race; null
    *  when the change was a markRead or a resolution, where a held list refetches instead. */
-  "notifications.changed": z.object({ notification: NotificationSchema.nullable(), unread: z.number().int() }),
+  /** `answerable`: a surfaced permission the OS notification can answer with Allow and Deny — not a
+   *  question or a plan, which are read in the app. */
+  "notifications.changed": z.object({ notification: NotificationSchema.nullable(), unread: z.number().int(), answerable: z.boolean().optional() }),
   /** Realm Mobile's status changed: the link's state, a phone added, removed or seen, a window opened
    *  or closed. Carries the whole status, so Settings applies it without a refetch. */
   "remote.changed": RemoteStatusSchema,

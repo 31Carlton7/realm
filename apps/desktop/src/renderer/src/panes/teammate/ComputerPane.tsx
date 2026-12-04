@@ -1,5 +1,7 @@
 import { Icon, TeammateIcon, type IconName } from "@realm/ui";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Card } from "../../components/Card";
+import { EmptyState } from "../../components/EmptyState";
 import type { Item, MemoryPressure, SessionOutcome, Teammate, TeammateTaskSession, TerminalStatus } from "@realm/contracts";
 import { useApp, useAppStore } from "../../state/store";
 import { rpc } from "../../rpc/client";
@@ -96,7 +98,7 @@ export function ComputerPane({ item }: PaneProps) {
     sessionIds: [...(home ? [home] : []), ...listed.map((s) => s.id)], items, layout, sidePanes: sidePanes ?? {},
     sessionTerminals, terminals, simulators, now,
   });
-  if (!teammate) return <div className="tm-computer" ref={scroller}><p className="tm-empty">This teammate was archived.</p></div>;
+  if (!teammate) return <div className="tm-computer" ref={scroller}><EmptyState icon="archive" title="This teammate was archived" /></div>;
 
   const handles = (team ?? [teammate]).map((t) => t.handle);
   const byId = new Map((team ?? [teammate]).map((t) => [t.id, t]));
@@ -114,11 +116,11 @@ export function ComputerPane({ item }: PaneProps) {
       {needsYou.length + working.length === 0 ? (
         <p className="tm-empty">Nothing running. What {teammate.name} starts shows here while it works.</p>
       ) : (
-        <ul className="tm-card tm-now">
+        <Card as="ul" className="tm-card tm-now">
           {[...needsYou, ...working].map((s) => (
             <NowRow key={s.id} s={s} owner={byId.get(s.teammateId)} title={plainTitle(rows.get(s.id)?.title ?? s.title, handles)} spaceId={item.spaceId} now={now} />
           ))}
-        </ul>
+        </Card>
       )}
     </section>
   );
@@ -155,9 +157,9 @@ export function ComputerPane({ item }: PaneProps) {
       {resources.length === 0 ? (
         <p className="tm-empty">Nothing open. Terminals, devices and browser tabs its sessions open are listed here.</p>
       ) : (
-        <ul className="tm-card tm-resources">
+        <Card as="ul" className="tm-card tm-resources">
           {resources.map((r) => <ResourceRow key={r.itemId} r={r} />)}
-        </ul>
+        </Card>
       )}
       {tight && <p className="tm-machine-note">Memory is short{tight.why ? `: ${tight.why}` : ""}</p>}
     </section>

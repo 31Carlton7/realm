@@ -31,11 +31,11 @@ const tokensCss = readTokens();
 
 const stylesheetOrder = {
   "styles": [
-    "base", "sidebar", "menus", "session-dock", "skills", "model-picker", "simulator",
+    "base", "sidebar", "menus", "session-dock", "skills", "model-picker", "simulator", "simulator-duo",
     "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts", "approvals",
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "schedules",
-    "code-review", "library", "documents", "media", "themes-fonts", "you", "session-files",
+    "code-review", "library", "file-cards", "documents", "media", "themes-fonts", "you", "session-files",
     "teammates", "settings-pages", "whats-new", "find",
   ],
   "theme/tokens": [
@@ -109,7 +109,7 @@ describe("renderer elevation and focus", () => {
     const withinEffects = ({ selectors }: { selectors: string[] }) => selectors.every((sel) => /\.model-picker \.track|\.model-chip|\.model-picker \.list-row\.fastrow/.test(sel));
     expect(layered.filter((rule) => !withinEffects(rule) && Number.isNaN(zIndexOf(rule.body, tokensCss)))).toEqual([]);
     const layer = (selector: string) => zIndexOf(bodiesFor(selector).join(" "), tokensCss);
-    for (const picker of [".model-picker", ".mention-picker", ".skill-picker", ".icon-picker", ".app-picker", ".documents-picker"]) {
+    for (const picker of [".popover", ".icon-picker", ".app-picker", ".documents-picker"]) {
       expect(layer(picker), picker).toBeGreaterThan(layer(".toasts"));
       expect(layer(picker), picker).toBeGreaterThan(layer(".page-overlay"));
     }
@@ -393,6 +393,9 @@ describe("§6 motion table", () => {
     // the fade, a long one parks a finished surface on screen — so they are pinned to each other here.
     const hook = readFileSync(repoFile("apps/desktop/src/renderer/src/components/use-anchored-popover.ts"), "utf8");
     expect(Number(hook.match(/const EXIT_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-press"]);
+    // The Popover's own hold is `.popover.leave`'s fade.
+    const popover = readFileSync(repoFile("apps/desktop/src/renderer/src/components/Popover.tsx"), "utf8");
+    expect(Number(popover.match(/export const POPOVER_EXIT_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-menu-exit"]);
   });
 
   /* A toast rises on the spring a surface arrives on and leaves on a shorter fade, and the component
@@ -416,7 +419,7 @@ describe("§6 motion table", () => {
     const tip = bodiesFor(".tooltip").join(" ");
     expect(tip).toContain("pointer-events: none");
     const z = (sel: string) => zIndexOf(bodiesFor(sel).join(" "), tokensCss);
-    expect(z(".tooltip")).toBeGreaterThan(z(".menu"));
+    expect(z(".tooltip")).toBeGreaterThan(z(".popover"));
     expect(z(".tooltip")).toBeGreaterThan(z(".toasts"));
     expect(tip).toContain("background: var(--tooltip-bg)");
     expect(tip).toContain("color: var(--tooltip-fg)");
@@ -527,7 +530,7 @@ describe("§6 motion table", () => {
     const ring = (sel: string) => RULES.filter((r) => r.selectors.includes(sel)).map((r) => r.body.match(/box-shadow:[^;]*/)?.[0]).filter(Boolean);
     expect(tokensCss).toContain("--ring-focus: 0 0 0 var(--focus-width) var(--accent);");
     expect(tokensCss).toContain("--ring-focus-field: inset 0 0 0 var(--focus-width) var(--accent);");
-    for (const sel of [".field textarea:focus", ".search-field:focus", ".settings-row > .settings-text:focus", ".composer-queue-item .queue-edit:focus"]) {
+    for (const sel of [".field textarea:focus", ".search-field:focus-within", ".settings-row > .settings-text:focus", ".composer-queue-item .queue-edit:focus"]) {
       expect(ring(sel), sel).toEqual(["box-shadow: var(--ring-focus-field)"]);
     }
   });
@@ -553,17 +556,10 @@ describe("§6 motion table", () => {
     expect([inner[1], inner[3]], "the field's padding beside its text").toEqual([6, 6]);
   });
 
-  it("sits each sandbox posture's radio on the middle of its name's line, not on the field's text box", () => {
-    // THE MUTANTS: the rule gone, so the shared field rule's 30px box stands the radio above its
-    // name; the radio left on the row's baseline; a selector weaker than the shared rule's.
-    const radio = '.field .sandbox-choice .sandbox-posture input[type="radio"]';
-    const body = bodiesFor(radio).join(";");
-    expect(body).toContain("height: auto");
-    expect(body).toContain("align-self: center");
-    const shared = RULES.findIndex((r) => r.selectors.includes('.field input:not(.switch):not(.checkbox):not(.search-field, [type="radio"], [type="checkbox"])') && /height: 30px/.test(r.body));
-    const own = RULES.findIndex((r) => r.selectors.includes(radio));
-    expect(shared).toBeGreaterThanOrEqual(0);
-    expect(own, "declared after the shared field rule, which has the same specificity").toBeGreaterThan(shared);
+  it("sits each sandbox posture's radio on the middle of its name's line", () => {
+    // THE MUTANT: the rule gone, so the radio sits on the row's baseline, half a line above its name.
+    // The field's 30px text box cannot reach it: the shared rule excludes radios (next test).
+    expect(bodiesFor(".sandbox-posture .radio").join(";")).toContain("align-self: center");
   });
 
   it("gives a radio or a checkbox in a field neither the text field's box nor its ring", () => {
@@ -646,14 +642,16 @@ describe("§6 motion table", () => {
     expect(down[0]!.selectors).toEqual(expect.arrayContaining([".icon-swap:not([data-on]) .swap-on", ".icon-swap[data-on] .swap-off"]));
   });
 
-  it("an icon button can finally show that it is ON, one rung past hover", () => {
+  it("an icon button can finally show that it is ON, more than under the pointer", () => {
     // Bold, Italic, and the terminal drawer's ⌘J are `.icon-btn[aria-pressed]` and had no pressed
-    // treatment of any kind — a toggle you could not tell the state of. The fill is the state (the
-    // glyph does not change), so it has to sit ABOVE the hover fill or "on" and "under the pointer"
-    // would be the same picture.
+    // treatment of any kind — a toggle you could not tell the state of. The approved ghost's `.on` is
+    // the hover's fill and edge with the label in full ink, so "on" and "under the pointer" differ.
     const on = bodiesFor('.icon-btn[aria-pressed="true"]').join(" ");
-    expect(on).toContain("background: var(--fill-3)");
+    expect(on).toContain("background: var(--fill-2)");
+    expect(on).toContain("color: var(--ink)");
+    expect(on).toContain("box-shadow: var(--shadow-control)");
     expect(bodiesFor(".icon-btn:hover").join(" ")).toContain("background: var(--fill-2)");
+    expect(bodiesFor(".icon-btn:hover").join(" ")).not.toContain("color: var(--ink)");
     // …and it moves on the hover rung the button already carries — §6 gives it no rule of its own.
     expect(on).not.toContain("transition");
     expect(on).not.toContain("transform"); // hover and state are colour; geometry is the press alone
@@ -1174,11 +1172,12 @@ describe("Ara refresh §3/§4 geometry", () => {
     }
     // The slash list has no width of its own (it is a `.mention-picker`), checked above.
     const rowHeight = (sel: string) => bodiesFor(sel).join(" ").match(/(?:^|[;\s])(min-height|height): ([^;]+)/)?.[2]?.trim();
-    expect(rowHeight(".mention-row")).toBe("var(--picker-row-h)");
+    expect(rowHeight(".list-row")).toBe("var(--h-md)");
+    expect(rowHeight(".mention-row")).toBeUndefined(); // a ListRow, so the row's own height
     expect(rowHeight(".mp-row")).toBe("var(--picker-row-h)");
     expect(rowHeight('.plus-menu [role^="menuitem"]')).toBe("var(--picker-row-h)");
     // A row with vertical padding on top of the token would be taller than it, so none has any.
-    expect(bodiesFor(".mention-row").join(" ")).toMatch(/padding: 0 8px/);
+    expect(bodiesFor(".list-row").join(" ")).toMatch(/padding: 0 10px/);
     expect(bodiesFor('.plus-menu [role^="menuitem"]').join(" ")).toMatch(/padding-block: 0/);
     // The skill row is two lines tall, so its corner is worked out from a one-line row's height; at its
     // own 53px it came out a pill beside the model row (#528).
@@ -1216,7 +1215,7 @@ describe("Ara refresh §3/§4 geometry", () => {
     const rung = (sel: string) => zIndexOf(bodiesFor(sel).join(" "), tokensCss);
     const page = rung(".page-overlay");
     expect(page).toBeGreaterThan(rung(".session-usage-panel")); // …and over the tallest thing in a pane
-    for (const above of [".sheet-backdrop", ".palette-backdrop", ".spaces-backdrop", ".media-viewer", ".quick-chat", ".menu"]) {
+    for (const above of [".sheet-backdrop", ".palette-backdrop", ".spaces-backdrop", ".media-viewer", ".quick-chat", ".popover"]) {
       expect(rung(above), `${above} must float over a page`).toBeGreaterThan(page);
     }
   });
@@ -1539,6 +1538,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       "--media-progress",
       // The tour's segment fill (components/whats-new-stages.tsx): how much of a chapter has played, set inline.
       "--progress",
+      // How many stages the What's new pager has a dot for (components/whats-new-stages.tsx), set inline.
+      "--wn-stages",
       // A space page's head tile (SpacePage.tsx): the space's colour, set inline beside `color`
       // because the painter cannot read `currentcolor`.
       "--space-tint",
@@ -2189,10 +2190,8 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     /* Both are portalled to the body, so they are siblings and the higher z-index simply wins. The
        window has to clear the scrims (40–60) and nothing above them. */
     const win = zIndexOf(bodiesFor(".quick-chat").join(" "), tokensCss);
-    const popovers = [".menu", ".model-picker", ".mention-picker", ".skill-picker"]
-      .map((sel) => zIndexOf(bodiesFor(sel).join(" "), tokensCss));
     expect(win).toBeGreaterThan(60);
-    for (const z of popovers) expect(z).toBeGreaterThan(win);
+    expect(zIndexOf(bodiesFor(".popover").join(" "), tokensCss)).toBeGreaterThan(win);
   });
 
   it("the media viewer covers the quick chat, and stays under the popovers its prompter raises", () => {
@@ -2202,7 +2201,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
        material smudges (design.md). The workspace's own frames go while it is up instead. */
     const z = (sel: string) => zIndexOf(bodiesFor(sel).join(" "), tokensCss);
     expect(z(".media-viewer")).toBeGreaterThan(z(".quick-chat"));
-    for (const over of [".menu", ".model-picker", ".mention-picker", ".toasts", ".tooltip"]) expect(z(over), over).toBeGreaterThan(z(".media-viewer"));
+    for (const over of [".popover", ".toasts", ".tooltip"]) expect(z(over), over).toBeGreaterThan(z(".media-viewer"));
     expect(bodiesFor(".media-viewer").join(" ")).not.toMatch(/backdrop-filter/);
     expect(css).toContain("body[data-media-viewer] .app .media-el { visibility: hidden; }");
   });
@@ -2275,6 +2274,20 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(chassis).toContain("background: var(--sim-chassis-fill)");
     expect(RULES.flatMap(partsOf).filter((sel) => /\.sim-(rail-key|mockup)/.test(sel))).toEqual([]);
 
+    /* The device sits straight on the pane: no card, border or shadow laid behind it. THE MUTANT is
+       a `::before` on the chassis (it was a raised squircle panel around the phone). */
+    expect(RULES.flatMap(partsOf).filter((sel) => /\.sim-chassis[^,\s]*::(before|after)/.test(sel))).toEqual([]);
+    expect(chassis).not.toContain("box-shadow");
+
+    /* The status pill's padding is the same on both sides, so the dot is not nearer an edge than the word. */
+    const status = bodiesFor(".sim-toolbar-status").join(" ");
+    expect(status).toMatch(/padding: 0 10px;/);
+    // The dot's halo paints outside its box, so the dot is set in by the halo's width to keep the visible edge even.
+    const dot = bodiesFor(".sim-status-dot").join(" ");
+    const halo = dot.match(/outline: (\d+)px solid/)?.[1];
+    expect(halo).toBeDefined();
+    expect(dot).toContain(`margin-left: ${halo}px;`);
+
     /* The device art, which lies OVER the stream. It must never take a press meant for the device,
        and focus traces the ART's own silhouette — a box-shadow there is a rectangle whose corners
        show through the frame's transparent ones, which is a blue L in each corner of a black
@@ -2315,10 +2328,12 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     for (const decl of ["height: 32px", "border-radius: var(--r-pill)", "background: var(--fill-1)", "box-shadow: var(--rl-object-shadow)"]) {
       expect(pill!.body).toContain(decl);
     }
-    // What sits inside a pill is a pill, under the painter too — or Stop is a squircle in a capsule.
-    const inner = bodiesFor(":root[data-squircle] :is(.sim-recording-stop, .sim-live-btn)").join(" ");
-    expect(inner).toContain("--sq-radius-top: calc(var(--btn-h) / 2)");
-    expect(inner).toContain("--sq-radius-bottom: calc(var(--btn-h) / 2)");
+    // Show live and Stop are the shared `btn sm`, on the pill's curve so the corners stay concentric
+    // — or Stop is a squircle in a capsule. Its own size or fill would be a skin of its own.
+    const inner = bodiesFor(":is(.sim-live, .sim-recording) > .btn").join(" ");
+    expect(inner).toContain("border-radius: var(--r-pill)");
+    expect(inner).not.toMatch(/--btn-h|height|background/);
+    for (const pill of [".sim-live", ".sim-recording"]) expect(bodiesFor(pill).join(" "), pill).toContain("padding: 2px 2px 2px 12px");
     expect(bodiesFor(".sim-toolbar .icon-btn").join(" ")).toContain("border-radius: var(--r-pill)");
   });
 
@@ -2328,12 +2343,19 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
        counted as a whole pixel). Change the toolbar's box and the budget stops describing it —
        buttons clip, or fold into the overflow with room to spare. */
     const bar = bodiesFor(".sim-toolbar").join(" ");
-    const pad = Number(/padding: (\d+)px/.exec(bar)?.[1]);
+    const [padTop, padRight, padBottom, padLeft] = /padding: (\d+)px (\d+)px (\d+)px (\d+)px/.exec(bar)!.slice(1).map(Number) as [number, number, number, number];
+    expect(padTop).toBe(padRight);
+    expect(padBottom).toBe(padTop);
     const gap = Number(/gap: (\d+)px/.exec(bar)?.[1]);
     const margin = Number(/margin: 0 (\d+)px/.exec(bodiesFor(".sim-toolbar-rule").join(" "))?.[1]);
-    const button = Number(/width: (\d+)px/.exec(bodiesFor(".icon-btn").join(" "))?.[1]);
+    const width = /width: var\((--h-[a-z]+)\)/.exec(bodiesFor(".icon-btn").join(" "))?.[1];
+    const button = Number(new RegExp(`${width}: (\\d+)px`).exec(tokensCss)?.[1]);
     expect(TOOLBAR_BUTTON).toBe(button + gap);
-    expect(TOOLBAR_CHROME).toBe(2 * pad + 1 + 2 * margin + button + 2 * gap);
+    // The state's pill sits concentric in the toolbar's rounded end: as far in from the left as from the top and bottom.
+    const barHeight = Number(/height: (\d+)px/.exec(bar)?.[1]);
+    const pillHeight = Number(/height: (\d+)px/.exec(bodiesFor(".sim-toolbar-status").join(" "))?.[1]);
+    expect(padLeft).toBe((barHeight - pillHeight) / 2);
+    expect(TOOLBAR_CHROME).toBe(padLeft + padRight + 1 + 2 * margin + button + 2 * gap);
   });
 
   it("preserves the band’s outer edge when its goal and plan strips stack", () => {
@@ -2656,9 +2678,43 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     const sw = bodiesFor(".switch").join(" ");
     expect(sw).toContain("border-radius: var(--r-pill)");
     expect(sw).toContain("height: 20px");
-    // Not a squircle: a superellipse on a 34×20 box is a lozenge, which is neither a pill nor a
+    // Not a squircle: a superellipse on a 32×20 box is a lozenge, which is neither a pill nor a
     // rounded rectangle and reads as a mistake.
     expect(sw).toContain("corner-shape: round");
+  });
+
+  it("there is one switch: a 32 x 20 pill whose knob throws 12, and nothing restyles it", () => {
+    // The Dec 1 review: one pill switch across the app. Appearance once drew its own 32-wide copy
+    // over the 34-wide base, so two switches a page apart were different sizes.
+    const sw = bodiesFor(".switch").join(" ");
+    expect(sw).toContain("width: 32px");
+    expect(sw).toContain("height: 20px");
+    expect(bodiesFor(".switch:checked::after").join(" ")).toContain("translate: 12px 0");
+    const base = new Set([".switch", ".switch::after", ".switch:hover:not(:disabled)", ".switch:checked", ".switch:checked::after",
+      ".switch:checked:hover:not(:disabled)", ".switch:focus-visible", ".switch:disabled"]);
+    const restyled = RULES.filter((r) => /\b(width|height|translate|box-shadow|background|border-radius):/.test(r.body))
+      .flatMap((r) => r.selectors).filter((sel) => /(?<!:not\()\.switch\b/.test(sel) && !base.has(sel));
+    expect(restyled).toEqual([]);
+    // The labelled variants are gone: a switch carries no words of its own.
+    for (const gone of [".skill-head-switch", ".settings-inline-toggle", ".mcp-enable"]) {
+      expect(RULES.some((r) => r.selectors.some((sel) => sel.includes(gone))), gone).toBe(false);
+    }
+  });
+
+  it("there is one radio: an 18 ring with an 8 dot centred by layout", () => {
+    const radio = bodiesFor(".radio").join(" ");
+    expect(radio).toContain("display: inline-grid");
+    expect(radio).toContain("place-items: center");
+    expect(radio).toContain("width: 18px");
+    expect(radio).toContain("height: 18px");
+    const dot = bodiesFor(".radio::after").join(" ");
+    expect(dot).toContain("width: 8px");
+    expect(dot).toContain("height: 8px");
+    // An offset on the dot is how it ended up off to one side (the owner, 12-01).
+    expect(dot).not.toMatch(/\b(top|left|margin|translate):/);
+    for (const gone of [".sp-radio", ".radio-dot"]) {
+      expect(RULES.some((r) => r.selectors.some((sel) => sel.includes(gone))), gone).toBe(false);
+    }
   });
 
   it("an ON switch stays the accent under the pointer: lighter on the dark face, deeper on the light", () => {
@@ -2748,7 +2804,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(painted).toContain("--sq-radius-bottom: var(--r-sm)");
     // The field's focus ring goes to the PAINTER. Under the gate its border box is a square, so a
     // box-shadow ring would trace one around a curve the worklet drew correctly underneath.
-    const focus = bodiesFor(":root[data-squircle] .search-field:focus").join(" ");
+    const focus = bodiesFor(":root[data-squircle] .search-field:focus-within").join(" ");
     expect(focus).toContain("--sq-ring: var(--accent)");
     expect(focus).toContain("--sq-ring-w: var(--focus-width)");
     expect(focus).toContain("box-shadow: none");
@@ -2771,35 +2827,20 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(panel).toContain('className="skills-filter-toggle"');
     const field = RULES.find((r) => r.selectors.some((sel) => sel.startsWith(".field input")) && r.body.includes("height: 30px"));
     expect(field?.selectors.find((x) => x.startsWith(".field input"))).toMatch(/:not\(\.search-field[,)]/);
+    // The field's own input sits inside the box, so it is held bare at the form rule's own weight.
+    expect(bodiesFor(".field .search-field > input.search-field-input:not(.switch)").join(" ")).toContain("border: none");
   });
 
-  it("buttons are BUI Button's tiers: secondary = surface on shadow-btn LIFTING to hover; primary = the accent FILL with the filled highlight and the fill's hover step", () => {
-    /* The tiers are unchanged; where they are WRITTEN moved. Each state sets `--fill` and the base
-       rule paints it, so the painted regime can read one property instead of racing each state on
-       specificity — see the painted-control test above for the square-on-hover bug that forced it. */
+  it("buttons are the approved tiers: secondary = the hover rung with the control edge; primary = the accent FILL with the filled highlight and the fill's hover step", () => {
+    /* Each state sets `--fill` and the base rule paints it, so a state changes one property instead of
+       racing the base on specificity. */
     const btn = bodiesFor(".btn").join(" ");
-    expect(btn).toContain("--fill: var(--fill-1)");
+    expect(btn).toContain("--fill: var(--fill-2)");
     expect(btn).toContain("background: var(--fill)");
-    /* The EDGE, not the lift. A drop under a secondary button says it is floating above the sheet,
-       which it is not doing — at 30px it landed as a smudge along the bottom rather than as depth,
-       and it fought the ring for the job of saying where the button ends. `--shadow-btn` keeps both
-       layers for the controls that really are raised (the selected segment, the pressed
-       documents-mode), which is why the ring is its own token rather than that one edited. */
-    expect(btn).toContain("box-shadow: var(--shadow-button-edge)");
-    expect(btn).not.toContain("box-shadow: var(--shadow-btn)");
-    /* Painted, the edge has to be the PAINTER's ring: a box-shadow would trace the square border box
-       that `border-radius: 0` leaves behind, which is the bug that squared these corners twice. */
-    const paintedBtn = bodiesFor(":root[data-squircle] .btn").join(" ");
-    expect(paintedBtn).toContain("--sq-ring: var(--line)");
-    expect(paintedBtn).toContain("--sq-ring-w: var(--hairline-w)");
-    expect(paintedBtn).not.toContain("filter:");
-    /* `--fill-2`, not `--fill-1`, and the direction is the point rather than the token name. `--fill-1`
-       is a rung of the SURFACE ladder and sits below `--fill-1` on a dark face, so a hovered button
-       sank while every row and menu item beside it lifted — which is what read as the button lurching
-       to a darker colour. `--fill-2` is the interaction rung and is authored per mode to move the
-       right way on both faces. The mutant: put `--fill-1` back and a hovered button darkens again. */
-    expect(bodiesFor(".btn:hover:not(:disabled)").join(" ")).toContain("--fill: var(--fill-2)");
-    expect(bodiesFor(".btn:hover:not(:disabled)").join(" ")).not.toContain("--fill: var(--fill-1)");
+    expect(btn).toContain("box-shadow: var(--shadow-control)");
+    /* Not painted: the control edge is a box-shadow, which follows `corner-shape` and would trace the
+       square border box a painted fill leaves behind. */
+    expect(RULES.some((r) => r.selectors.includes(":root[data-squircle] .btn"))).toBe(false);
     const primary = bodiesFor(".btn.primary").join(" ");
     expect(primary).toContain("--fill: var(--accent-fill)");
     expect(primary).toContain("box-shadow: var(--shadow-control-fill)");
@@ -3362,7 +3403,7 @@ describe("dividers", () => {
        difference in the fill. `.browser-pick` stays the one deliberate exception, and says why. */
     const on = RULES.filter((r) => r.selectors.some((sel) => sel === '.icon-btn[aria-pressed="true"]' || sel === ".icon-btn[data-on]"));
     expect(on.flatMap((r) => r.selectors)).toEqual(['.icon-btn[aria-pressed="true"]', ".icon-btn[data-on]"]);
-    expect(on[0]!.body).toContain("background: var(--fill-3)");
+    expect(on[0]!.body).toContain("background: var(--fill-2)");
     // Nothing re-states it for one toggle. The old `.summary-btn` rule is gone with its class.
     expect(RULES.flatMap((r) => r.selectors).filter((sel) => sel.includes("summary-btn"))).toEqual([]);
   });
@@ -3490,8 +3531,8 @@ describe("one card", () => {
   /** The card family. A new card joins it here, or the fill check below names it. */
   const CARDS = [".subagent-view-result", ".subagent-view-brief",
     ".edit-summary", ".permission-card", ".question-card", ".question-answered", ".plan-card", ".plan-decision", ".app-view-request",
-    ".settings-row", ".sched-card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader",
-    ".stat-tile", ".usage-card", ".tm-card", ".machine-route", ".sim-device"];
+    ".settings-row", ".card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader",
+    ".stat-tile", ".usage-card", ".machine-route", ".sim-device"];
   /** Cards made of a run of boxes, one card a list long: each box takes its share of the corners. */
   const RUNS = [".settings-row", ".engine-card"];
   /** An edge drawn round a box or along one side of it: a border, a zero-blur ring, a stack with a ring
@@ -3686,6 +3727,13 @@ describe("the browser pane's mark", () => {
     expect(reduced).toContain(".reach-mark-glint, .browser-connecting { display: none; }");
   });
 
+  it("first run's focus ring stays off the prompter's own textarea", () => {
+    // The card clips the ring on three sides, so what survives reads as a blue rule inside the composer.
+    const textareas = RULES.flatMap(partsOf).filter((p) => /onboarding.*\btextarea\b.*:focus-visible/.test(p));
+    expect(textareas.length).toBeGreaterThan(0);
+    for (const sel of textareas) expect(sel).toContain("textarea:not(.composer-input)");
+  });
+
   it("the onboarding mark is the three-plane mark as drawn, with no filter for the light face", () => {
     for (const body of RULES.filter((r) => partsOf(r).some((p) => p.includes(".onboarding-mark"))).map((r) => r.body)) {
       expect(body).not.toMatch(/filter/);
@@ -3704,18 +3752,17 @@ describe("light mode", () => {
     // Appearance's mode cards draw a light window and a dark one in fixed colours, whatever mode the page is
     // in: they are pictures of the modes. The knob, the radio's dot and the app-icon tile are white by design.
     [".sp-appearance", "the mode cards' fixed shadows"], [".sp-mode .w.d .pr", "a picture of the dark window"],
-    [".sp-mode .w.d .wn", "a picture of the dark window"], [".sp-mode .w.l .pn", "a picture of the light window"],
-    [".sp-mode .w.l .pr", "a picture of the light window"], [".sp-mode .w.l .wn", "a picture of the light window"],
-    [".sp-radio::after", "the dot is white on the accent"], [".sp-space-tile", "white glyph on the tile"],
+    [".sp-mode .w.d .sp-win", "a picture of the dark window"], [".sp-mode .w.l .pn", "a picture of the light window"],
+    [".sp-mode .w.l .pr", "a picture of the light window"], [".sp-mode .w.l .sp-win", "a picture of the light window"],
+    [".radio::after", "the dot is white on the accent"], [".sp-space-tile", "white glyph on the tile"],
     [".ap-head .space-tile", "white glyph on the space's own colour"],
     [".sp-appearance .sp-set .slider-row input[type=\"range\"]::-webkit-slider-thumb", "a white knob"],
-    [".sp-appearance .sp-set .switch::after", "a white knob"],
     // Drawn on a video frame or a photo the user supplied. The picture is the same picture in both
     // modes, so chrome over it answers to the picture.
     // On the device's own picture, which is the same picture in both modes (approved mockup 33).
     [".sim-veil", "on the device's picture"], [".sim-hint-live::after", "the hint's rim: white over the device in dark, black in light"],
     [".media-play", "on a video frame"], [".media-play:hover", "on a video frame"],
-    [".video-controls", "on a video frame"], [".video-btn:hover", "on a video frame"], ['.video-btn[aria-pressed="true"]', "on a video frame"],
+    [".video-controls", "on a video frame"], [".video-controls .btn.ghost:hover:not(:disabled)", "on a video frame"], ['.video-controls .btn.ghost[aria-pressed="true"]', "on a video frame"],
     [".video-volume", "on a video frame"], [".video-volume::-webkit-slider-thumb", "on a video frame"],
     [".video-scrub-track", "on a video frame"], [".video-scrub-buffered", "on a video frame"], [".video-scrub-thumb", "on a video frame"],
     [".video-scrub-hover", "on a video frame"], [".video-player[data-full]", "the full-screen letterbox"],
@@ -3777,6 +3824,8 @@ describe("light mode", () => {
     [".wn-effort-knob", "the knob on the effort spectrum is white on its colour ramp"], [".wn-effort-stops i", "a stop on the effort spectrum is white on its colour ramp"],
     [".wn-watch time", "white on the tour chip over the header picture"], [".wn[data-playing] .wn-effort-knob::after", "the sparks off the effort knob are white on its colour ramp"],
     [":is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet)", "the onboarding modal scrim and Return key badge keep their ink in both modes"],
+    [".fc", "a file card's poster edge is the mockup's own pair: black in light, white in dark (58-file-cards.html)"],
+    [':root[data-mode="dark"] .fc', "the dark half of that pair"],
   ]);
 
   it("no rule paints a raw black or white that the mode cannot reach", () => {
@@ -3819,7 +3868,7 @@ describe("light mode", () => {
       expect(lightBlocks, token).not.toContain(`${token}:`);
     expect(bodiesFor(".machine-starting").join(" ")).toContain("color: var(--terminal-ink-dim)");
     expect(bodiesFor(".attach-remove").join(" ")).toContain("color: var(--on-media)");
-    for (const sel of [".btn.primary", ".btn.destructive"])
+    for (const sel of [".btn.primary", ".btn.danger"])
       expect(bodiesFor(sel).join(" "), sel).toContain("box-shadow: var(--shadow-control-fill)");
     expect(bodiesFor(".composer-send").join(" ")).toContain("box-shadow: none");
   });
@@ -4196,7 +4245,7 @@ describe("row and control layout", () => {
     expect(busy).toContain("--fill: var(--accent-fill)");
     expect(bodiesFor('.btn:disabled[aria-busy="true"]').join(" ")).toContain("opacity: .7");
     // The distinction only exists if the plain disabled treatment is still the dimmer one.
-    expect(bodiesFor(".btn.primary:disabled").join(" ")).toContain("--fill: var(--fill-1)");
+    expect(bodiesFor(".btn:is(.primary, .danger):disabled").join(" ")).toContain("--fill: var(--fill-2)");
     expect(bodiesFor(".btn:disabled").join(" ")).toContain("opacity: .45");
   });
 });
@@ -4682,6 +4731,18 @@ describe("custom themes", () => {
     expect(valueIn("--on-media", "light")).toBe("#ffffff");
   });
 
+  it("that white reads at AA on the accent fill in both modes, at rest, hover and press", () => {
+    // THE mockup-blue mutant: light's fill back to the bare #3a83f7, where white is 3.6 : 1.
+    for (const mode of ["dark", "light"] as const) {
+      const label = colourIn("--on-media", mode);
+      const base = colourIn("--accent-fill", mode);
+      for (const name of ["", "--accent-hover-delta", "--accent-press-delta"]) {
+        const delta = name ? Number(valueIn(name, mode)) : 0;
+        expect(contrast(label, { ...base, l: base.l + delta }), `${mode} ${name || "rest"}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   it("a word on Realm's destructive fill reads at AA in both modes, at rest, hover and press", () => {
     for (const mode of ["dark", "light"] as const) {
       expect(valueIn("--on-danger", mode)).toBe("var(--on-media)");
@@ -4694,10 +4755,10 @@ describe("custom themes", () => {
         expect(contrast(label, { ...base, l: base.l - Number(step![1]) }), `${mode} ${name}`).toBeGreaterThanOrEqual(4.5);
       }
     }
-    expect(bodiesFor(".btn.destructive").join(" ")).toContain("--fill: var(--danger-fill)");
-    expect(bodiesFor(".btn.destructive").join(" ")).toContain("color: var(--on-danger)");
-    expect(bodiesFor(".btn.destructive:hover:not(:disabled)").join(" ")).toContain("--fill: var(--danger-fill-hover)");
-    expect(bodiesFor(".btn.destructive:is([data-pressed], :active:focus-visible):not(:disabled)").join(" ")).toContain("--fill: var(--danger-fill-press)");
+    expect(bodiesFor(".btn.danger").join(" ")).toContain("--fill: var(--danger-fill)");
+    expect(bodiesFor(".btn.danger").join(" ")).toContain("color: var(--on-danger)");
+    expect(bodiesFor(".btn.danger:hover:not(:disabled)").join(" ")).toContain("--fill: var(--danger-fill-hover)");
+    expect(bodiesFor(".btn.danger:is([data-pressed], :active:focus-visible):not(:disabled)").join(" ")).toContain("--fill: var(--danger-fill-press)");
     expect(bodiesFor(".item-delete[data-confirming]").join(" ")).toContain("background: var(--danger-fill)");
     // No rule writes a word on the bare red: a filled red with a label is the destructive fill.
     for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*color: var\(--on-danger\)[^{}]*)\}/g)) {
@@ -5183,12 +5244,11 @@ describe("Settings' search and grouped rail", () => {
     expect(lists).toContain("overflow-y: auto");
   });
 
-  it("on the light face a search field on this page takes the raised fill, through the painter when there is one", () => {
-    /* `--fill-2` and `--canvas` are the same lightness on the light face, so a field laid on the
-       page's ground has no edge. THE painter mutant: write `background` where the worklet paints —
-       it replaces `paint(rl-squircle)` and, at `border-radius: 0`, squares the field off. */
-    expect(bodiesFor(':root[data-mode="light"] .settings-page-pane .search-field').join(" ")).toBe("--sq-fill: var(--fill-1);");
-    expect(bodiesFor(':root[data-mode="light"]:not([data-squircle]) .settings-page-pane .search-field').join(" ")).toContain("background: var(--fill-1)");
+  it("draws the search field on the field fill in both faces, as the 3.0 mockups do", () => {
+    /* The fills are alphas of the ink now, so `--fill-2` steps off the light page as it does the dark
+       one. THE mutant: the old light-face override that dropped this page's field to `--fill-1`. */
+    expect(RULES.filter((r) => r.selectors.some((s) => s.includes('[data-mode="light"]') && s.includes(".search-field")))).toEqual([]);
+    expect(bodiesFor(":root[data-squircle] .search-field").join(" ")).toContain("--sq-fill: var(--fill-2)");
   });
 
   it("marks a landed row with an edge down its inside, never a ring", () => {
@@ -5399,7 +5459,7 @@ describe("the focus ring on a painted control", () => {
      outline is a square around a squircle — measured live (visual-review-live.mjs), a blue rectangle
      around the composer's model chip. */
   it("is drawn by the painter on the control's own curve, not as a square outline", () => {
-    const rule = bodiesFor(":root[data-squircle] :is(.btn, .ghost-chip, .palette-opt):focus-visible").join(" ");
+    const rule = bodiesFor(":root[data-squircle] :is(.ghost-chip, .palette-opt):focus-visible").join(" ");
     expect(rule).toContain("outline: none");
     expect(rule).toContain("--sq-ring: var(--accent)");
     expect(rule).toContain("--sq-ring-w: var(--focus-width)");
@@ -5408,8 +5468,7 @@ describe("the focus ring on a painted control", () => {
     // Every control the worklet paints is covered — the list must not drift from the paint rule's. A
     // document tab is the one exception: the tab itself never takes focus, its label and close do.
     const painted = RULES.find((r) => r.body.includes("background: paint(rl-squircle)") && r.selectors.includes(":root[data-squircle] .ghost-chip"))!;
-    for (const sel of painted.selectors) expect(sel.replace(":root[data-squircle] ", ""), sel).toMatch(/^\.(btn|ghost-chip|palette-opt|documents-tab)$/);
-    expect(bodiesFor(":root[data-squircle] .btn.primary:focus-visible").join(" ")).toContain("--on-accent");
+    for (const sel of painted.selectors) expect(sel.replace(":root[data-squircle] ", ""), sel).toMatch(/^\.(ghost-chip|palette-opt|documents-tab)$/);
   });
 });
 
@@ -5459,7 +5518,7 @@ describe("the radius ladder", () => {
       expect(body, sel).toMatch(/--fill: var\(--(?:fill-[23]|tab-on)\)/);
       expect(body, sel).not.toMatch(/background/);
     }
-    expect(bodiesFor(":root[data-squircle] :is(.btn, .ghost-chip, .palette-opt):focus-visible").join(" "))
+    expect(bodiesFor(":root[data-squircle] :is(.ghost-chip, .palette-opt):focus-visible").join(" "))
       .toContain("--sq-ring: var(--accent)");
   });
 
@@ -5512,10 +5571,13 @@ describe("segmented controls", () => {
   });
 
   it("keeps the pickers' rows on the control curve", () => {
-    for (const sel of [".mention-row", ".skill-picker-row"])
-      expect(bodiesFor(sel).join(" "), sel).toContain("border-radius: var(--r-md); corner-shape: var(--corner-md);");
-    // The model menu's rows are the mockup's list row: the squircle rung, not the control curve.
-    expect(bodiesFor(".model-picker .list-row").join(" ")).toContain("border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));");
+    expect(bodiesFor(".skill-picker-row").join(" ")).toContain("border-radius: var(--r-md); corner-shape: var(--corner-md);");
+    // Every other picker's row is the mockup's list row (ListRow): the squircle rung inside the
+    // popover's, concentric with it across the popover's one gap of padding.
+    expect(bodiesFor(".list-row").join(" ")).toContain("border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));");
+    expect(bodiesFor(".popover").join(" ")).toContain("padding: var(--sp-1-5)");
+    expect(bodiesFor(".popover").join(" ")).toContain("border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));");
+    for (const sel of [".mention-row", ".menu [role=\"menuitem\"]"]) expect(bodiesFor(sel).join(" "), sel).not.toMatch(/border-radius|padding/);
   });
 
   it("draws a lit switch's knob solid white in both faces", () => {
@@ -6039,4 +6101,9 @@ describe("an MCP row's server name", () => {
     const dots = [...css.matchAll(/([^{}]*\.tool-server[^{}]*::after)\s*\{/g)].map((m) => m[1]!.trim());
     expect(dots).toEqual([".tool-server:not(:last-child)::after"]);
   });
+});
+
+/* THE mutant: a number written back into the divisor, which goes stale the next time a release's stages change. */
+it("shares a narrow window's width between the What's new dots by the number of stages there are", () => {
+  expect(bodiesFor(".wn button.wn-dot").join(" ")).toContain("width: min(40px, calc((100vw - 168px) / var(--wn-stages)))");
 });

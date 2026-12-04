@@ -177,9 +177,9 @@ const BOARD = `
     <button class="btn primary" data-k="primary-disabled" disabled>Disabled</button>
   </div>
   <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">
-    <button class="btn destructive" data-k="destructive">Delete</button>
-    <button class="btn destructive" data-k="destructive-hover">Hover</button>
-    <button class="btn destructive" data-k="destructive-pressed" data-pressed>Pressed</button>
+    <button class="btn danger" data-k="destructive">Delete</button>
+    <button class="btn danger" data-k="destructive-hover">Hover</button>
+    <button class="btn danger" data-k="destructive-pressed" data-pressed>Pressed</button>
   </div>
   <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">
     <button class="plan-approve" data-k="plan-approve" style="padding:6px 12px; border-radius:var(--r-ctl); font-size:13px">Approve plan</button>

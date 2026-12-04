@@ -25,8 +25,8 @@ describe("reading a moment", () => {
   it("lowers the relative words inside a sentence and leaves the proper nouns alone", () => {
     // THE MUTANT: `whenLabel(...).toLowerCase()`. It reads fine while every next run is within a day
     // — true of any cron schedule — and a one-shot a fortnight out turns into "Next sep 30".
-    expect(whenPhrase(new Date(2026, 8, 8, 9).getTime(), now)).toBe("tomorrow at 9:00 am");
-    expect(whenPhrase(new Date(2026, 9, 20, 13).getTime(), now)).toBe("Oct 20 at 1:00 pm");
+    expect(whenPhrase(new Date(2026, 8, 8, 9).getTime(), now)).toBe("tomorrow at 9:00 AM");
+    expect(whenPhrase(new Date(2026, 9, 20, 13).getTime(), now)).toBe("Oct 20 at 1:00 PM");
   });
 
   it("shortens to Codex's row form: a time this week, a date beyond it", () => {

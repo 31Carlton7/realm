@@ -271,7 +271,7 @@ async function main() {
   if (!started) note("no recording; the error bar says", await errorBar());
   check("Record records the app in front, Settings, on this device", started?.apps?.length === 1 && started.apps[0] === "Settings" && (!deviceName || started.device === deviceName), started);
   const STOP = "Stop recording Settings for Laya";
-  const recordingRow = await until(() => evalIn(c, `(() => { const r = document.querySelector('.sim-recording'); return r && ${stopIn(".sim-recording-stop", STOP)} ? r.innerText : null; })()`), 10_000, "the recording row").catch(() => null);
+  const recordingRow = await until(() => evalIn(c, `(() => { const r = document.querySelector('.sim-recording'); return r && ${stopIn(".sim-recording > .btn", STOP)} ? r.innerText : null; })()`), 10_000, "the recording row").catch(() => null);
   check("the row under the device is now the recording: what it keeps, how many, and Stop", /Recording Settings for Laya/.test(recordingRow ?? "") && /\d+ screens? kept/.test(recordingRow ?? ""), recordingRow);
   check("…and the rail carries its Stop too", await evalIn(c, `!!${stopIn(".rail-recording", STOP)}`));
   note("the device while recording", await shoot(c, `document.querySelector('.sim-pane')`, "pane").catch((e) => String(e)));
@@ -302,7 +302,7 @@ async function main() {
   check("the home screen and Calendar are kept nothing of", after.screens === before && JSON.stringify(after.seen) === '["Settings"]', { before, after: after.screens, seen: after.seen });
 
   // ── 4. Stop, and what it kept ─────────────────────────────────────────────────────────────
-  await evalIn(c, `(() => { ${stopIn(".sim-recording-stop", STOP)}.click(); return true; })()`);
+  await evalIn(c, `(() => { ${stopIn(".sim-recording > .btn", STOP)}.click(); return true; })()`);
   const stopped = await until(async () => { const s = await status(); return s.recording === null ? s : null; }, 10_000, "the stop").catch(() => null);
   check("the row's Stop stops it, and Settings ▸ Laya's counts say what it kept", !!stopped && stopped.recorded?.recordings === 1 && stopped.recorded.screens === after.screens && JSON.stringify(stopped.recorded.apps) === '["Settings"]', stopped?.recorded);
   const back = await until(() => evalIn(c, `!!${RECORD} && !document.querySelector('.rail-recording')`), 10_000, "Record again").catch(() => false);

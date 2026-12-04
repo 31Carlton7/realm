@@ -8,6 +8,8 @@ import { useMediaFiles } from "../../panes/session/media/use-media";
 import { FALLBACK_AGENT, useApp, type PickedAttachment } from "../../state/store";
 import { VIEWER_SLOT, bandOf, exchangeResults, exchangeStart, ownerOf, type ViewerFile, type ViewerState } from "../../state/viewer";
 import { formatDuration } from "../../panes/session/tool-group";
+import { ListRow } from "../ListRow";
+import { PopoverSurface } from "../Popover";
 import { Spinner } from "../Spinner";
 import { composeMarks, markedName } from "./markup";
 import { ViewerShowContext } from "./open";
@@ -297,20 +299,20 @@ function TargetPicker({ viewer, file, ownerId, spaceName }: { viewer: ViewerStat
         <Icon name="chevronDown" size={12} />
       </button>
       {open && (
-        <div ref={pop} className="media-viewer-pick popover" role="menu" aria-label="Send to">
-          <div className="media-viewer-pick-head">Send to</div>
+        <PopoverSurface ref={pop} className="media-viewer-pick" role="menu" aria-label="Send to" style={{ transformOrigin: "bottom left" }}>
+          <div className="list-head media-viewer-pick-head">Send to</div>
           {choices.map((c) => (
-            <button key={c.id} type="button" role="menuitemradio" aria-checked={ownerId === c.id} className="media-viewer-pick-row" data-on={ownerId === c.id || undefined} onClick={() => pick(c.id)}>
+            <ListRow as="button" key={c.id} type="button" role="menuitemradio" aria-checked={ownerId === c.id} className="media-viewer-pick-row" data-on={ownerId === c.id || undefined} onClick={() => pick(c.id)}>
               <Icon name="chat" size={16} /><span className="media-viewer-pick-t">{title(c.id)}</span>
               <span className="media-viewer-pick-end">{c.note}</span>
               {ownerId === c.id ? <Icon name="tick2" size={16} className="media-viewer-pick-tick" /> : <span className="media-viewer-pick-gap" />}
-            </button>
+            </ListRow>
           ))}
           {choices.length > 0 && <div className="media-viewer-pick-sep" />}
-          <button type="button" role="menuitemradio" aria-checked={ownerId === null} className="media-viewer-pick-row" data-on={ownerId === null || undefined} onClick={() => pick("new")}>
+          <ListRow as="button" type="button" role="menuitemradio" aria-checked={ownerId === null} className="media-viewer-pick-row" data-on={ownerId === null || undefined} onClick={() => pick("new")}>
             <Icon name="add" size={16} /><span className="media-viewer-pick-t">New session in {spaceName}</span>
-          </button>
-        </div>
+          </ListRow>
+        </PopoverSurface>
       )}
     </>
   );

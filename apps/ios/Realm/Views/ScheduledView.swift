@@ -326,9 +326,9 @@ struct ScheduledView: View {
                 .sharedBackgroundVisibility(.hidden)
             }
         }
-        .safeAreaBar(edge: .bottom) {
+        .safeAreaBar(edge: .top, spacing: 0) {
             if tasks?.isEmpty == false {
-                SearchBar(prompt: "Search tasks", query: $query) { query = "" }
+                GlassSearchBar(prompt: "Search tasks", query: $query)
             }
         }
         .sheet(item: $sheet) { start in

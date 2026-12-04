@@ -565,7 +565,7 @@ async function main() {
     return { switch: sw ? { label: sw.getAttribute('aria-label'), checked: sw.checked } : null, actions: row.querySelector('.env-actions')?.textContent.trim() ?? null };
   })()`), 15_000, "the realm-simulator settings row");
   check("the settings row carries the simulator tools' switch on a Mac that can run them",
-    row.switch?.checked === true && row.actions === "Enabled", row);
+    row.switch?.checked === true && row.actions === "", row);
 
   await client.close();
   c.close();

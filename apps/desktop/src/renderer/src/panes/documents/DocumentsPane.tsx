@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "@realm/ui";
 import {
   documentExtension, documentKindFor, documentStem, documentTemplate, freeFileName, ownerOfTab, refineDocumentKind,
@@ -23,6 +24,7 @@ import { folderName, isOutsideTab, tildePath } from "./home-model";
 import { NewMenu, iconFor } from "./NewMenu";
 import { PreviewFrame } from "./PreviewFrame";
 import { canOpenInPreview, canReveal, openInPreview, publishShownFile, revealPath, showInLabel } from "./shown-file";
+import { useStripSlot } from "./strip-slot";
 import { QuickLookView } from "./QuickLookView";
 import { VideoView } from "./VideoView";
 import { recallDocumentsView, rememberDocumentsView } from "./view-memory";
@@ -431,6 +433,20 @@ export function DocumentsPane({ item }: PaneProps) {
   const shownPath = buf && !showingHome ? isOutsideTab(buf.path) ? buf.path : root ? `${root.replace(/\/$/, "")}/${buf.path}` : null : null;
   useEffect(() => publishShownFile(item.id, shownPath ? { path: shownPath, kind } : null), [item.id, shownPath, kind]);
   useEffect(() => () => publishShownFile(item.id, null), [item.id]);
+  /* The strip belongs to the pane bar when there is one (one row of tabs, as the design draws it);
+     without a bar it stays at the top of the pane. */
+  const slot = useStripSlot(item.id);
+  const tabStrip = (
+    <TabStrip
+      tabs={tabs} active={showingHome ? null : active} buffers={buffers} home={showingHome}
+      onHome={() => { setRenaming(false); setHome(true); }}
+      onSelect={(p) => { setRenaming(false); setHome(false); setActive(p); persistTabs(tabs, p); }}
+      onClose={closeTab}
+      menu={<NewMenu variant="strip" folder={folder} onNewKind={createNew} onNewFile={createNamed}
+        onOpenExisting={() => setPicking(true)} taken={takenNames} />}
+    />
+  );
+  const strip = slot ? createPortal(tabStrip, slot) : tabStrip;
   return (
     <div className="documents-pane">
       {/* The picker hangs off the strip rather than off the pane, so "just below the tabs" is a
@@ -438,16 +454,7 @@ export function DocumentsPane({ item }: PaneProps) {
           nothing open there is no strip at all: the home's own head carries search and New, and a
           row of one tab would only say "Files" over the page that already is. */}
       <div className="documents-topbar">
-        {(
-          <TabStrip
-            tabs={tabs} active={showingHome ? null : active} buffers={buffers} home={showingHome}
-            onHome={() => { setRenaming(false); setHome(true); }}
-            onSelect={(p) => { setRenaming(false); setHome(false); setActive(p); persistTabs(tabs, p); }}
-            onClose={closeTab}
-            menu={<NewMenu variant="strip" folder={folder} onNewKind={createNew} onNewFile={createNamed}
-              onOpenExisting={() => setPicking(true)} taken={takenNames} />}
-          />
-        )}
+        {strip}
         {picking && (
           <FilePicker
             documentsId={documentsId}
@@ -544,7 +551,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, menu
       {/* The Library: a tab with its name while it is the page in front, the book alone once a file is. */}
       <div className="documents-tab documents-home-tab" role="tab" aria-selected={home} data-active={home || undefined}>
         <button className="documents-tab-label" onClick={onHome} aria-label="Files" title="This session's files, the Library and search (⌘P)">
-          <Icon name="libraryBook" size={14} />
+          <Icon name="libraryBook" size={16} />
           {home && <span>Library</span>}
         </button>
       </div>
@@ -554,7 +561,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, menu
           <div key={path} className="documents-tab" role="tab" aria-selected={path === active}
             data-active={path === active || undefined}>
             <button className="documents-tab-label" onClick={() => onSelect(path)} title={path}>
-              <Icon name={iconFor(path)} size={14} />
+              <Icon name={documentKindFor(path) === "pdf" ? "filePdf" : iconFor(path)} size={14} />
               {/* A code file is told apart by its extension — greet.ts and greet.tsx are two files, and
                   the extension is what chose the editor — so its tab keeps it. A document's is its name. */}
               <span>{documentKindFor(path) === "code" ? baseName(path) : documentStem(path)}</span>

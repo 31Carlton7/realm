@@ -440,7 +440,7 @@ contextBridge.exposeInMainWorld("realm", {
    *  posted — main suppresses one while the window is focused, and the renderer does not second-guess
    *  that. `onActivate` fires with the ROW ID of a clicked toast; the store owns where that lands. */
   notify: {
-    show: (input: { id: string; title: string; body: string | null; spaceId: string | null }): Promise<boolean> => ipcRenderer.invoke("notify:show", input),
+    show: (input: { id: string; title: string; body: string | null; spaceId: string | null; answer?: { sessionId: string; requestId: string } | null }): Promise<boolean> => ipcRenderer.invoke("notify:show", input),
     badge: (count: number): Promise<void> => ipcRenderer.invoke("notify:badge", count),
     onActivate: (cb: (id: string) => void): (() => void) => {
       const handler = (_e: IpcRendererEvent, id: string) => cb(id);
