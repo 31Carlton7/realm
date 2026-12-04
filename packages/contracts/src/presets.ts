@@ -784,7 +784,7 @@ export const AGENT_META = {
   // (its favicon is the Unicode ⚕ as text), so this points at Realm's own caduceus — see Icon.tsx.
   "acp:hermes": { label: "Hermes", icon: "caduceus" },
   // Gemini's mark: the models it runs are Gemini's, and the mark names the provider (see above).
-  "acp:antigravity": { label: "Antigravity", icon: "gemini" },
+  "acp:antigravity": { label: "Antigravity", icon: "antigravity" },
   fake: { label: "Fake agent", icon: "bot" },
 } as const satisfies Record<import("./entities").AgentKind, { label: string; icon: string }>;
 

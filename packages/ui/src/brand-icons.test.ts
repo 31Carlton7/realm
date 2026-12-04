@@ -10,7 +10,7 @@ describe("brand marks", () => {
        Namespace's come from the vendors' own sites rather than from the two icon sets this file
        otherwise draws on, because neither set carries them; both entries say so. */
     expect(Object.keys(brandMarks).sort()).toEqual([
-      "alpine", "android", "apple", "atlassian", "claude", "cursor", "debian", "deepseek", "e2b", "figma", "fx", "gemini", "github", "githubCopilot", "gmail", "googleCalendar", "googleDrive", "goose", "grok", "jira", "kimi", "linear", "meta", "modal", "namespace", "notion", "openai", "opencode", "openhands", "posthog", "qwen", "sentry", "slack", "stripe", "supabase", "ubuntu", "vercel", "x", "zai",
+      "alpine", "android", "antigravity", "apple", "atlassian", "claude", "cursor", "debian", "deepseek", "e2b", "figma", "fx", "gemini", "github", "githubCopilot", "gmail", "googleCalendar", "googleDrive", "goose", "grok", "jira", "kimi", "linear", "meta", "modal", "namespace", "notion", "openai", "opencode", "openhands", "posthog", "qwen", "sentry", "slack", "stripe", "supabase", "ubuntu", "vercel", "x", "zai",
     ]);
   });
 

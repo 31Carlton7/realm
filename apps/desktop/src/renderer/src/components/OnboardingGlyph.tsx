@@ -12,6 +12,6 @@ export function OnboardingAgentMark({ kind, size = 16 }: { kind: AgentKind; size
   if (kind === "claude") return <OnboardingGlyph name="Claude" size={size} className="claude" />;
   if (kind === "codex") return <OnboardingGlyph name="ChatGpt" size={size} className="codex" />;
   if (kind === "acp:cursor") return <span className="hi cursor-mark" style={{ width: size, height: size }} aria-hidden="true" />;
-  if (kind === "acp:gemini" || kind === "acp:antigravity") return <OnboardingGlyph name="GoogleGemini" size={size} className="gemini" />;
+  if (kind === "acp:gemini") return <OnboardingGlyph name="GoogleGemini" size={size} className="gemini" />;
   return <Icon className="hi" name={AGENT_META[kind].icon} size={size} colored />;
 }
