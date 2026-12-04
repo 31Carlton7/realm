@@ -191,7 +191,7 @@
    is a held intention, not an alert. */
 .composer-queue { margin: 0 12px; padding: 10px 0 8px; border-bottom: var(--hairline-w) solid var(--line);
   animation: rl-fade-in var(--dur-enter) var(--ease-out-strong); }
-.composer-queue .queue-head { display: flex; align-items: center; gap: 6px; min-width: 0; height: 22px; padding: 0 var(--sp-1) 0 var(--sp-3);
+.composer-queue .queue-head { display: flex; align-items: center; gap: 6px; min-width: 0; height: 22px; padding: 0 var(--sp-1) 0 calc(var(--sp-2) + var(--sp-0-5));
   font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .composer-queue .queue-head-glyph { flex: none; color: var(--ink-3); }
 .composer-queue .queue-head-title { flex: none; font-weight: var(--t-weight-medium); color: var(--ink); }
@@ -218,9 +218,10 @@
 .composer-queue-item[data-leaving] { animation: rl-queue-out var(--dur-swap) var(--ease-fade) forwards; pointer-events: none; }
 @keyframes rl-queue-in { from { grid-template-rows: 0fr; opacity: 0; } }
 @keyframes rl-queue-out { to { grid-template-rows: 0fr; opacity: 0; } }
-/* The row's corner is the card's less the card's padding, so the two stay concentric. */
+/* The row's corner is the card's less the card's padding, so the two stay concentric; with that
+   padding its words start where the prompter's draft does. */
 .composer-queue-item .queue-item-body { min-width: 0; min-height: 0; overflow: hidden;
-  padding: var(--sp-2) var(--sp-1-5) var(--sp-1-5) var(--sp-3); border-radius: var(--r-lg); corner-shape: var(--corner-lg);
+  padding: var(--sp-2) var(--sp-1-5) var(--sp-1-5) calc(var(--sp-2) + var(--sp-0-5)); border-radius: var(--r-lg); corner-shape: var(--corner-lg);
   transition: background var(--dur-hover) var(--ease-out-strong), box-shadow var(--dur-hover) var(--ease-out-strong); }
 /* Held in another window: the one row that is not simply waiting sits on the field fill. */
 .composer-queue-item[data-held] .queue-item-body { background: var(--fill-2); }
@@ -233,9 +234,9 @@
 .composer-queue-item[data-drop="after"] .queue-item-body { box-shadow: var(--shadow-drop-bottom); }
 
 /* The handle, only once there is an order to change, and only under a pointer that can drag it. It
-   hangs in the row's left padding, so every message starts on the same edge whether or not the
-   handle is showing. */
-.composer-queue-item .queue-grip { position: absolute; left: 0; top: var(--sp-2); display: flex; align-items: center; justify-content: center; width: var(--sp-3); height: 20px;
+   hangs in the card's gutter, left of the words, so every message starts on the same edge whether
+   or not the handle is showing. */
+.composer-queue-item .queue-grip { position: absolute; left: calc(-1 * var(--sp-1-5)); top: var(--sp-2); display: flex; align-items: center; justify-content: center; width: var(--sp-3); height: 20px;
   color: var(--ink-3); cursor: grab; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out-strong); }
 .composer-queue-item:is(:hover, :focus-within) .queue-grip { opacity: 1; transition-duration: 0s; }
 
