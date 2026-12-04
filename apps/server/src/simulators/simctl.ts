@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import type { SimulatorApp, SimulatorDevice } from "@realm/contracts";
+import type { LaunchEnv, SimulatorApp, SimulatorDevice } from "@realm/contracts";
 
 /**
  * What `xcrun simctl` can tell us, and nothing more.
@@ -63,9 +63,9 @@ export function parseDevices(stdout: string): SimulatorDevice[] {
     || a.name.localeCompare(b.name, "en", { numeric: true }));
 }
 
-const run = (bin: string, args: string[], timeout: number, stdin?: string): Promise<{ code: number; stdout: string; stderr: string }> =>
+const run = (bin: string, args: string[], timeout: number, stdin?: string, env?: NodeJS.ProcessEnv): Promise<{ code: number; stdout: string; stderr: string }> =>
   new Promise((resolve) => {
-    const child = execFile(bin, args, { timeout, encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+    const child = execFile(bin, args, { timeout, encoding: "utf8", maxBuffer: 8 * 1024 * 1024, env }, (err, stdout, stderr) => {
       // ENOENT and a non-zero exit are the same kind of answer here — "this did not work, and here
       // is what it said" — and every caller wants the text either way.
       const code = err && typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : err ? 1 : 0;
@@ -131,8 +131,9 @@ export type Simctl = {
   openUrl(udid: string, url: string): Promise<{ ok: boolean; detail: string }>;
   /** Install a built `.app` bundle or an `.ipa`. */
   install(udid: string, path: string): Promise<{ ok: boolean; detail: string }>;
-  /** `fresh` closes a running copy first, so the app opens on its first screen. */
-  launch(udid: string, bundleId: string, fresh?: boolean): Promise<{ ok: boolean; detail: string }>;
+  /** `fresh` closes a running copy first, so the app opens on its first screen. `env` reaches the
+   *  app's environment and `args` its argv. */
+  launch(udid: string, bundleId: string, fresh?: boolean, extra?: LaunchExtra): Promise<{ ok: boolean; detail: string }>;
   /** Put pictures and videos into the device's own Photos library. */
   addMedia(udid: string, paths: string[]): Promise<{ ok: boolean; detail: string }>;
   /** The device's pasteboard, both ways. */
@@ -141,6 +142,9 @@ export type Simctl = {
   /** Shut the device down — only ever one Realm booted (`SimulatorService.sweepIdle`). */
   shutdown(udid: string): Promise<{ ok: boolean; detail: string }>;
 };
+
+/** What a launch can carry besides the bundle id. */
+export type LaunchExtra = { env?: LaunchEnv; args?: string[] };
 
 export function simctl(env: NodeJS.ProcessEnv = process.env): Simctl {
   const bin = simctlBin(env);
@@ -188,8 +192,12 @@ export function simctl(env: NodeJS.ProcessEnv = process.env): Simctl {
       const r = await run(bin, ["simctl", "install", udid, path], 300_000);
       return said(r);
     },
-    async launch(udid, bundleId, fresh) {
-      const r = await run(bin, ["simctl", "launch", ...(fresh ? ["--terminate-running-process"] : []), udid, bundleId], 60_000);
+    async launch(udid, bundleId, fresh, extra) {
+      // simctl has no flag for the app's environment: it hands on whatever it is given as SIMCTL_CHILD_*.
+      const childEnv = extra?.env && Object.keys(extra.env).length > 0
+        ? { ...env, ...Object.fromEntries(Object.entries(extra.env).map(([k, v]) => [`SIMCTL_CHILD_${k}`, v])) }
+        : undefined;
+      const r = await run(bin, ["simctl", "launch", ...(fresh ? ["--terminate-running-process"] : []), udid, bundleId, ...(extra?.args ?? [])], 60_000, undefined, childEnv);
       return said(r);
     },
     async addMedia(udid, paths) {
