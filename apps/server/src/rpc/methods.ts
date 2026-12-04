@@ -834,6 +834,7 @@ export function registerMethods(d: Deps): void {
   // Deep search (Plan 16 W1). Profile-scoped server-side — the service's joins are the enforcement,
   // and the service itself checks the profile exists (a typo'd id should say so, not answer empty).
   reg("search.query", (p) => d.search.query(p.profileId, p.query, p.limit));
+  reg("search.sessions", (p) => d.search.querySessionsInSpace(p.spaceId, p.query, p.limit));
 
   // The Library's file browser. One indexed range scan and a count; no transcript is read, which is
   // the whole point of the `artifacts` index existing (see migration v25).
