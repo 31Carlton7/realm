@@ -61,7 +61,7 @@ import {
   UserAccountIcon, Mail01Icon, Timer01Icon, AlarmClockIcon, Note01Icon, Analytics01Icon,
   TiktokIcon, InstagramIcon, YoutubeIcon,
   // Code review: a request's state, a fold of unchanged lines, a link to copy, a check still running.
-  GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, UnfoldMoreIcon, Link01Icon, Comment01Icon, ViewOffIcon, DashedLineCircleIcon,
+  GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, UnfoldMoreIcon, Link01Icon, Unlink01Icon, Comment01Icon, ViewOffIcon, DashedLineCircleIcon,
   // A row that leaves the app for a page in the browser (Settings ▸ General ▸ About).
   ArrowUpRight01Icon,
   // A turn saved from the scroll track's card (ScrollTrack.tsx), and the Library's list of them: the
@@ -269,7 +269,7 @@ export const icons = {
   merged: GitMergeIcon, prClosed: GitPullRequestClosedIcon, prDraft: GitPullRequestDraftIcon,
   /* Lines a diff folded away, opened in place: the two chevrons pulling apart. */
   unfold: UnfoldMoreIcon,
-  link: Link01Icon, comment: Comment01Icon, hide: ViewOffIcon,
+  link: Link01Icon, unlink: Unlink01Icon, comment: Comment01Icon, hide: ViewOffIcon,
   external: ArrowUpRight01Icon, markup: PencilEdit01Icon, tick2: Tick02Icon,
   /* A check still running: the circle not yet drawn closed. */
   pending: DashedLineCircleIcon,

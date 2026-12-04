@@ -628,12 +628,14 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
     [transcript.blocks]);
   useEffect(() => { if (loggedApps) ensureIcons(loggedApps.split("\n")); }, [loggedApps, ensureIcons]);
 
+  const space = spaces.find((s) => s.id === session?.spaceId);
+  const cardSpace = useMemo(() => (space ? { name: space.name, color: space.color, icon: space.icon } : null), [space?.name, space?.color, space?.icon]);
+
   /* EVERY hook is above this line, and that is load-bearing rather than tidy: an early return with
      hooks below it renders a different NUMBER of hooks depending on whether the session row has
      loaded, which React answers by throwing (#310) — and since this pane is mounted at boot, the
      throw takes the whole window down to a blank screen. */
   if (!session) return <div className="pane-placeholder muted">Loading session…</div>;
-  const space = spaces.find((s) => s.id === session.spaceId);
   /* What the empty session's greeting names, and links to the space's page: the space, when the
      session works in the space's own folder; otherwise the checkout it works in, by its folder name,
      because that is the place the next message runs. The environment's kind says which when it has
@@ -766,7 +768,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       {ready ? <OnboardingArt src={readyArt} ready />
         : !peek && <SessionBackdrop sessionId={id} hero={hero} shown={visible} />}
       <FindBar itemId={item.id} sessionId={id} spaceId={session.spaceId} paneRef={paneRef} />
-      <Transcript transcript={shownTranscript} landing={landing} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
+      <Transcript space={cardSpace} transcript={shownTranscript} landing={landing} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
         saved={savedSeqs} onSave={onSaveTurn} reveal={promptFor} onRevealed={promptTaken} onEarlier={onEarlier}
         onExpandPlan={(planId) => openSheet({ kind: "session-plan", sessionId: id, planId })}
         // A plan, or an answer, handed to other models: this session's Agents tab, with it as the work.

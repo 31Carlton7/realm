@@ -1,4 +1,4 @@
-import { appendDelta, bareToolName, type MovePlace, type MoveStep, type AcpSessionMode, type AppViewRef, type AskAnswers, type AskCard, type MentionRef, type SessionEvent, type TabCard, type SessionEventPayload, type TurnChanges, type FilesMade, type DelegationGroup } from "@realm/contracts";
+import { appendDelta, bareToolName, type MovePlace, type MoveStep, type AcpSessionMode, type AppViewRef, type AskAnswers, type AskCard, type MentionRef, type SessionEvent, type TabCard, type SessionEventPayload, type TurnChanges, type FilesMade, type TurnDeliverables, type DelegationGroup } from "@realm/contracts";
 import { questionOf } from "@realm/view";
 
 export type PlanStep = NonNullable<SessionEventPayload<"plan">["steps"]>[number];
@@ -213,6 +213,9 @@ export type Transcript = {
   /** The media each turn left on disk (`files_made`), keyed the same way and for the same reason as
    *  `changes`. Nothing draws it yet; the documents home counts it to know the index has moved. */
   made?: Record<number, FilesMade>;
+  /** The ranked files each turn left (`turn_deliverables`), keyed like `changes`: the "Made in this
+   *  turn" row under the turn reads it. */
+  deliverables?: Record<number, TurnDeliverables>;
   /** Set while the log's start is still on the server. A long session opens on its newest turns and
    *  reads further back as the reader goes there (`prependTranscript`). Absent once — or because — it
    *  holds everything. */
@@ -543,7 +546,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
     case "files_made":
       return { ...t, made: { ...t.made, [e.payload.settledAt]: e.payload } };
     case "turn_deliverables":
-      return t;
+      return { ...t, deliverables: { ...t.deliverables, [e.payload.settledAt]: e.payload } };
     case "feedback": {
       const { [e.payload.messageId]: _prev, ...rest } = t.feedback;
       return { ...t, feedback: e.payload.rating ? { ...rest, [e.payload.messageId]: e.payload.rating } : rest };

@@ -1,0 +1,66 @@
+/* File cards in replies (F14a). Ported from redesigns/58-file-cards.html, option A: the compact row.
+   B (wide thumbnail) and C (poster above) are `.fc.wide` / `.fc.poster` in the mockup and would be
+   two more rules here, not a second component. */
+.fcs, .made { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
+.fcs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-4); max-width: 400px; }
+.fc {
+  --file-thumb-ground: #222;
+  --shadow-file-thumb: inset 0 0 0 0.5px rgb(0 0 0 / 0.14);
+  min-width: 0; width: 100%; display: flex; align-items: center; gap: var(--sp-3); min-height: 64px;
+  padding: 10px var(--sp-3) 10px 10px; color: var(--ink); text-decoration: none; text-align: left;
+  border: 0;
+  background: var(--fill-1); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
+}
+:root[data-mode="dark"] .fc { --shadow-file-thumb: inset 0 0 0 0.5px rgb(255 255 255 / 0.12); }
+.fc { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
+.fc .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-0-5); }
+.fc .nm { display: flex; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); white-space: nowrap; }
+.fc .stem { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fc .meta { display: flex; align-items: center; flex-wrap: wrap; column-gap: var(--sp-1-5); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.fc .meta-group { display: inline-flex; align-items: center; gap: var(--sp-1-5); white-space: nowrap; }
+.fc .end { display: flex; align-items: center; gap: var(--sp-1); color: var(--ink-2); flex: none; }
+.spc { display: inline-flex; align-items: center; gap: var(--sp-1); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
+.spc .space-tile { position: relative; flex: none; display: grid; place-items: center; color: var(--on-media); width: 14px; height: 14px; border-radius: var(--r-xs); corner-shape: superellipse(var(--sq-k)); }
+.fc .ft {
+  width: 40px; height: 40px; flex: none; display: grid; place-items: center; position: relative;
+  color: var(--ink-2); background: var(--fill-2);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+}
+.fc .ft[data-kind="pdf"] { color: var(--red); background: var(--red-tint); }
+.fc .ft[data-kind="html"], .fc .ft[data-kind="code"] { color: var(--accent-ink); background: var(--accent-tint); }
+.fc .ft[data-kind="xls"] { color: var(--green); background: var(--green-tint); }
+.fc .ft.thumb { width: 72px; height: 44px; background-color: var(--file-thumb-ground); background-size: cover; background-position: center; box-shadow: var(--shadow-file-thumb); }
+.fc .file-state { font-weight: var(--t-weight-medium); }
+.fc:is(button:hover, .hover) { background: var(--fill-2); }
+.fc:is(button:hover, .hover) .end { color: var(--accent-ink); }
+.fc.open, .fc.open:hover { background: var(--accent-tint); }
+.fc.open .end { color: var(--accent-ink); }
+.fc .open-label { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); font-weight: var(--t-weight-medium); }
+.fc.missing .nm { color: var(--ink-2); }
+.fc.writing .spinner { color: var(--accent-ink); }
+:is(button.fc, .fc-more):focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
+
+.made { --overflow-width: 72px; margin: var(--sp-4) 0 var(--sp-3); }
+.made-h { display: flex; align-items: center; gap: var(--sp-2); min-height: 24px; margin-bottom: var(--sp-1-5); }
+.made-h h2 { margin: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--ink); }
+.made-h .cnt { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.made-h .spc { margin-left: auto; }
+.made-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.made-row[data-more] { grid-template-columns: repeat(3, minmax(0, 1fr)) var(--overflow-width); }
+.made-row.extra { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-inline-end: calc(var(--overflow-width) + var(--sp-2)); margin-top: var(--sp-2); }
+.made-row[hidden] { display: none; }
+.made-row .fc { gap: var(--sp-2); min-height: 56px; padding: var(--sp-2); }
+.made-row .fc .ft { width: 40px; height: 40px; }
+.made-row .fc .nm { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); }
+.fc-more {
+  padding: var(--sp-2); border: 0; color: var(--ink-2); background: var(--fill-1);
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
+}
+.fc-more:hover { background: var(--fill-2); color: var(--ink); }
+@media (max-width: 540px) {
+  .made-row, .made-row[data-more], .made-row.extra { grid-template-columns: minmax(0, 1fr); padding-inline-end: 0; }
+}
+/* A fence that stays code (still streaming, or nowhere to open it): its paths, as written. */
+.md-filecards:not([data-drawn]) { white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--t-small); color: var(--ink-2); }
+.md-filecards:not([data-drawn]) { letter-spacing: normal; }

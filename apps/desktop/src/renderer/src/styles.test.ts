@@ -35,7 +35,7 @@ const stylesheetOrder = {
     "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts", "approvals",
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "schedules",
-    "code-review", "library", "documents", "media", "themes-fonts", "you", "session-files",
+    "code-review", "library", "file-cards", "documents", "media", "themes-fonts", "you", "session-files",
     "teammates", "settings-pages", "whats-new", "find",
   ],
   "theme/tokens": [
@@ -3843,6 +3843,8 @@ describe("light mode", () => {
     [".wn-effort-knob", "the knob on the effort spectrum is white on its colour ramp"], [".wn-effort-stops i", "a stop on the effort spectrum is white on its colour ramp"],
     [".wn-watch time", "white on the tour chip over the header picture"], [".wn[data-playing] .wn-effort-knob::after", "the sparks off the effort knob are white on its colour ramp"],
     [":is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet)", "the onboarding modal scrim and Return key badge keep their ink in both modes"],
+    [".fc", "a file card's poster edge is the mockup's own pair: black in light, white in dark (58-file-cards.html)"],
+    [':root[data-mode="dark"] .fc', "the dark half of that pair"],
   ]);
 
   it("no rule paints a raw black or white that the mode cannot reach", () => {
