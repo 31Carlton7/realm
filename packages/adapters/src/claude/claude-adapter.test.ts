@@ -448,6 +448,22 @@ describe("ClaudeAdapter", () => {
     const req = got.find((e) => e.type === "permission_request");
     expect(req?.type === "permission_request" && req.payload.suggestions).toEqual((handed[0] as { updatedPermissions: unknown[] }).updatedPermissions);
   });
+  it.each([
+    ["command", { toolName: "Bash", ruleContent: "pnpm db:migrate --env staging" }],
+    ["prefix", { toolName: "Bash", ruleContent: "pnpm db:*" }],
+    ["tool", { toolName: "Bash" }],
+  ] as const)("Allow always scoped to %s writes that one session rule, not the CLI's suggestion", async (scope, rule) => {
+    // THE MUTANT: drop the scope on the way through, and the person's "This command" becomes whatever
+    // prefix the CLI suggested.
+    const handed: unknown[] = [];
+    const suggestions = [{ type: "addRules", rules: [{ toolName: "Bash", ruleContent: "pnpm:*" }], behavior: "allow", destination: "userSettings" }];
+    const a = new ClaudeAdapter({ query: fakeQuery({ permissionOnTool: "Bash", permissionInput: { command: "pnpm db:migrate --env staging" }, permissionSuggestions: suggestions, permissionResults: handed }) as never });
+    const h = a.start({ cwd: "/tmp", mcpServers: [] });
+    const c = collectUntil(h.events, (e, all) => e.type === "status" && e.payload.status === "idle" && types(all).includes("permission_response"),
+      (e) => { if (e.type === "permission_request") h.respondPermission(e.payload.requestId, "allow_always", undefined, scope); });
+    await h.send({ text: "hi", attachments: [] }); await c; await h.dispose();
+    expect(handed[0]).toEqual({ behavior: "allow", updatedPermissions: [{ type: "addRules", rules: [rule], behavior: "allow", destination: "session" }] });
+  });
   it("a masked answer reaches the agent and never Realm's log", async () => {
     const handed: unknown[] = [];
     const input = { questions: [

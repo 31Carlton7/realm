@@ -298,8 +298,8 @@ struct MemoryView: View {
                 .sharedBackgroundVisibility(.hidden)
             }
         }
-        .safeAreaBar(edge: .bottom) {
-            SearchBar(prompt: "Search memory", query: $query) { query = "" }
+        .safeAreaBar(edge: .top, spacing: 0) {
+            GlassSearchBar(prompt: "Search memory", query: $query)
         }
         .sheet(isPresented: $writing) {
             NewMemorySheet(memories: memories ?? []) { made, profileId in

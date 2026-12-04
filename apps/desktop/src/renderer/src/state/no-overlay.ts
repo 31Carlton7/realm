@@ -249,6 +249,16 @@ export function yieldViewTo(view: Rect, reserve: Rect | null): Rect {
   return { ...view, height: Math.max(0, Math.min(view.height, reserve.y - view.y)) };
 }
 
+/** The smallest rect holding every one of `rects`; null for none. */
+export function boundsOf(rects: readonly Rect[]): Rect | null {
+  if (rects.length === 0) return null;
+  const x = Math.min(...rects.map((r) => r.x));
+  const y = Math.min(...rects.map((r) => r.y));
+  const right = Math.max(...rects.map((r) => r.x + r.width));
+  const bottom = Math.max(...rects.map((r) => r.y + r.height));
+  return { x, y, width: right - x, height: bottom - y };
+}
+
 export type TooltipSide = "below" | "above" | "right" | "left";
 
 /**

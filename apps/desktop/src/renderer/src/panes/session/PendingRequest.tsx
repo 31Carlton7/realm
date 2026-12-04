@@ -4,6 +4,7 @@ import { PermissionCard } from "./PermissionCard";
 import { PlanDecision, isPlanDecision } from "./PlanCard";
 import { QuestionCard, askCardFor } from "./QuestionCard";
 import type { PendingPermission } from "./transcript-model";
+import { useOnScreenMark } from "../../state/requests-on-screen";
 
 /** Who a session's permission request comes from: the teammate whose session it is, else its agent. */
 export function sessionAsker(session: Pick<Session, "agentKind" | "teammateId">, teammates: readonly Teammate[] = []): Asker {
@@ -36,13 +37,18 @@ export function PendingRequest({ permission, asker, onDecide, autoFocus = false,
   /** False on a surface whose Escape means "leave" — see the cards' own `ownsEscape`. */
   ownsEscape?: boolean;
 }) {
+  // Every card drawn here says when it is in view, so the approval popups leave out a request someone
+  // can already see and answer (`ApprovalStack`).
+  const onScreen = useOnScreenMark(permission.requestId);
   const card = askCardFor(permission);
-  if (card) {
-    return <QuestionCard card={card} autoFocus={autoFocus} enter={enter} ownsEscape={ownsEscape}
-      onAnswer={(answers) => onDecide("allow", answers)} onSkip={() => onDecide("deny")} />;
-  }
   // A plan is not a permission. The plan itself is a block in the transcript already (mapped off the
   // same tool call), so this is only the answer to it.
-  if (isPlanDecision(permission)) return <PlanDecision autoFocus={autoFocus} enter={enter} ownsEscape={ownsEscape} onDecide={(d) => onDecide(d)} />;
-  return <PermissionCard permission={permission} asker={asker} autoFocus={autoFocus} enter={enter} ownsEscape={ownsEscape} onDecide={(d) => onDecide(d)} />;
+  const drawn = card
+    ? <QuestionCard card={card} autoFocus={autoFocus} enter={enter} ownsEscape={ownsEscape}
+      onAnswer={(answers) => onDecide("allow", answers)} onSkip={() => onDecide("deny")} />
+    : isPlanDecision(permission)
+      ? <PlanDecision autoFocus={autoFocus} enter={enter} ownsEscape={ownsEscape} onDecide={(d) => onDecide(d)} />
+      : <PermissionCard permission={permission} asker={asker} autoFocus={autoFocus} enter={enter} ownsEscape={ownsEscape} onDecide={(d) => onDecide(d)} />;
+  // The wrapper is what the transcript column animates in (`.transcript-col > [data-enter]`).
+  return <div ref={onScreen} className="pending-request" data-enter={enter || undefined}>{drawn}</div>;
 }

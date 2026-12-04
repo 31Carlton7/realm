@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import type { SimulatorApp, SimulatorDevice } from "@realm/contracts";
-import { simctlBin } from "./simctl";
+import { simctlBin, type LaunchExtra } from "./simctl";
 
 /**
  * What `xcrun devicectl` can tell us about the iPhones and iPads on this Mac's cable or network, and
@@ -98,7 +98,7 @@ export type Devicectl = {
   app(udid: string, bundleId: string): Promise<SimulatorApp | null>;
   lockState(udid: string): Promise<{ locked: boolean } | null>;
   /** `fresh` terminates a running copy first, so the app opens on its first screen. */
-  launch(udid: string, bundleId: string, fresh: boolean): Promise<{ ok: boolean; detail: string }>;
+  launch(udid: string, bundleId: string, fresh: boolean, extra?: LaunchExtra): Promise<{ ok: boolean; detail: string }>;
   install(udid: string, path: string): Promise<{ ok: boolean; detail: string }>;
 };
 
@@ -146,8 +146,11 @@ export function devicectl(env: NodeJS.ProcessEnv = process.env, run: Run = execR
       const r = await dc(["device", "info", "lockState"], ["--device", udid], 20_000);
       return r.code === 0 ? parseLockState(r.stdout) : null;
     },
-    async launch(udid, bundleId, fresh) {
-      return acted(await dc(["device", "process", "launch"], ["--device", udid, ...(fresh ? ["--terminate-existing"] : []), bundleId], 60_000));
+    async launch(udid, bundleId, fresh, extra) {
+      const env = extra?.env && Object.keys(extra.env).length > 0 ? ["--environment-variables", JSON.stringify(extra.env)] : [];
+      // `--` so an argument that starts with a dash reaches the app rather than devicectl.
+      const args = extra?.args?.length ? ["--", ...extra.args] : [];
+      return acted(await dc(["device", "process", "launch"], ["--device", udid, ...(fresh ? ["--terminate-existing"] : []), ...env, bundleId, ...args], 60_000));
     },
     async install(udid, path) {
       return acted(await dc(["device", "install", "app"], ["--device", udid, path], 300_000));
