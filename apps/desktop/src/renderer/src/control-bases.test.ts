@@ -60,6 +60,13 @@ describe("controls on a shared base", () => {
     expect(bodyOf(".cr-pill")).not.toMatch(/(^|[ ;])(align-items|border-radius|corner-shape|font-size):/);
   });
 
+  it("keeps one skin per family: the dropped status and filter skins stay gone", () => {
+    for (const gone of [".status-pill", ".filter-chip", ".filter-chips"])
+      expect(RULES.filter((r) => r.selectors.some((s) => s.split(/[\s>+~:[]/)[0] === gone)).map((r) => r.selectors.join(", ")), gone).toEqual([]);
+    expect(RULES.filter((r) => r.selectors.includes(".seg")), ".seg").toHaveLength(1);
+    expect(RULES.filter((r) => r.selectors.includes(".pill")), ".pill").toHaveLength(1);
+  });
+
   it("lays the model picker's levels on the segmented track rather than a copy of it", () => {
     expect(RULES.filter((r) => r.selectors.some((s) => /^\.mp-seg(-opt)?$/.test(s)))).toEqual([]);
     const track = bodyOf(".seg.mp-seg");
@@ -71,7 +78,7 @@ describe("controls on a shared base", () => {
   it("stacks the three sheets' bodies on the shared form", () => {
     for (const body of [".sched-modal", ".move-sheet", ".tm-sheet"])
       expect(bodyOf(body), body).not.toMatch(/(^|[ ;])(display|flex-direction):/);
-    for (const [file, cls] of [["panes/schedules/ScheduleModal.tsx", "sched-modal"], ["panes/session/MoveSheet.tsx", "move-sheet"], ["panes/teammate/TeammateSheet.tsx", "tm-sheet"]]) {
+    for (const [file, cls] of [["panes/schedules/ScheduleModal.tsx", "sched-modal"], ["panes/session/MoveSheet.tsx", "move-sheet"], ["panes/teammate/TeammateSheet.tsx", "tm-sheet"]] as const) {
       const source = readFileSync(join(rendererDir, file), "utf8");
       expect(source, file).toContain(`className="form ${cls}"`);
       expect(source, file).toMatch(/<Sheet\b/);
