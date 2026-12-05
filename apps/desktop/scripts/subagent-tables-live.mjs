@@ -146,6 +146,9 @@ async function tableShots(mode, scope, where) {
 
 try {
   await setupLiveSpace(page, "Realm");
+  // The first-run sidebar stays until the window is drawn again.
+  await page.eval("location.reload()").catch(() => {});
+  await until(() => page.eval(`!!document.querySelector(".sb-list") && !document.querySelector(".onboarding")`).catch(() => false), 20_000, "the ordinary sidebar");
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
