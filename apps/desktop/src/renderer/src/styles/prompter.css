@@ -810,8 +810,8 @@
 }
 
 /* Canvas and the default wallpaper treatment share the approved card and status surfaces. */
-:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] :is(.composer, .composer-status, .composer-wait > .delegation-wait):not(.session-pane:has(> .hero-backdrop) *),
-:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.composer, .composer-status, .composer-wait > .delegation-wait) {
+:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] :is(.composer, .composer-status):not(.session-pane:has(> .hero-backdrop) *),
+:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.composer, .composer-status) {
   background: var(--composer-surface);
   backdrop-filter: var(--composer-picture-blur, var(--composer-blur));
   box-shadow: var(--shadow-raised), var(--composer-listening-glow);
@@ -1054,9 +1054,6 @@
 .composer-wait-queue:empty { display: none; }
 .composer-wait-queue { display: flex; flex-direction: column; }
 .composer-wait > .delegation-wait { margin-inline: 16px; }
-/* The tray is part of the prompter, so it takes the card's own surface in every mode; where the card
-   is the picture, blurred, the shared rule above gives the tray the same blur. */
-.composer-dock[data-layout="lifted"] .composer-wait > .delegation-wait { background: var(--composer-surface); }
 
 .delegation-wait {
   position: relative;
@@ -1264,7 +1261,7 @@
   .deferred-prompt-when { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (prefers-reduced-transparency: no-preference) {
-  .composer-wait .deferred-prompt-pill {
+  .composer-wait .delegation-wait, .composer-wait .deferred-prompt-pill {
     backdrop-filter: blur(24px) saturate(1.4);
   }
 }

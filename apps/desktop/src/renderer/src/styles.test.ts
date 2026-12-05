@@ -1419,7 +1419,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       ".session-pane[data-onboarding-ready] .composer",
       ".session-pane[data-onboarding-ready] .composer-understrip",
     ]);
-    const prompterFace = ':is(.composer, .composer-status, .composer-wait > .delegation-wait)';
+    const prompterFace = ':is(.composer, .composer-status)';
     const prompter = new Set([
       `:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] ${prompterFace}:not(.session-pane:has(> .hero-backdrop) *)`,
       `:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] ${prompterFace}`,
@@ -5238,23 +5238,13 @@ describe("the machine pane's screen", () => {
 /* The prompter's mode is a word on its row and a wash on its card, and nothing round it. THE MUTANTS:
    a ring in the mode's colour back on the card, its focus, or the strips stacked on it. */
 describe("the prompter's wait tray and drop state", () => {
-  const TRAY = ".composer-wait > .delegation-wait";
-  /** The rules that paint the tray: any part naming it, scoped to the lifted dock. */
-  const trayRules = RULES.filter((r) => partsOf(r).some((sel) => sel.includes('.composer-dock[data-layout="lifted"]') && sel.includes(TRAY)));
-
-  it("fills the tray attached to the prompter with the prompter's own surface, never a copy of it", () => {
-    expect(trayRules.length).toBeGreaterThan(0);
-    const fills = trayRules.flatMap((r) => [...r.body.matchAll(/(?:^|;)\s*background(?:-color)?:\s*([^;]+)/g)].map((m) => m[1]!.trim()));
-    expect(fills.length).toBeGreaterThan(0);
-    expect([...new Set(fills)]).toEqual(["var(--composer-surface)"]);
-    // Where the card is the picture, blurred, the tray stands in the same rule as the card.
-    const face = RULES.filter((r) => partsOf(r).some((sel) => sel.includes(`:is(.composer, .composer-status, ${TRAY})`)));
-    expect(face.length).toBe(1);
-    expect(face[0]!.body).toContain("backdrop-filter: var(--composer-picture-blur, var(--composer-blur))");
-    // No literal blur of its own beside the prompter's.
-    for (const r of RULES.filter((x) => partsOf(x).some((sel) => /\.composer-wait \.delegation-wait|\.composer-wait > \.delegation-wait/.test(sel)))) {
-      expect(r.body, partsOf(r).join(", ")).not.toMatch(/blur\(\d/);
-    }
+  it("gives the tray its own fill, never the prompter's surface", () => {
+    // The owner, 12-04: the tray keeps the colour it had in 3.0.0, a step apart from the card under it.
+    const tray = RULES.filter((r) => partsOf(r).some((sel) => /\.delegation-wait(?![\w-])/.test(sel)));
+    for (const r of tray) expect(r.body, partsOf(r).join(", ")).not.toContain("--composer-surface");
+    expect(bodiesFor(".delegation-wait").join(" ")).toContain("background: var(--fill-1)");
+    expect(bodiesFor(':root[data-mode="light"] .delegation-wait').join(" ")).toContain("background: color-mix(in srgb, var(--page) 92%, transparent)");
+    expect(bodiesFor(".composer-wait .delegation-wait").join(" ")).toContain("backdrop-filter: blur(24px) saturate(1.4)");
   });
 
   it("marks a drop with a hairline and no glow: no blurred or spread shadow, no thick ring", () => {
