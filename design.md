@@ -1813,12 +1813,12 @@ state change.
   at full strength under that tint, because a row passing under a see-through head reads through it
   (the owner, 12-04: the head "overlaps" a row). No word in a head or a cell is ever broken, not at a
   hyphen either: a short cell such as a time or a region stays on one line, prose wraps between its
-  words, columns grow to fit, and a table too wide for its column scrolls sideways. A row's rule is drawn by its cells, never by a
-  pseudo-element on the row, which the table lays out as one more cell and shifts the body a column
-  right. Its toolbar (Expand, Copy as Markdown or CSV) shows under the pointer in the head's corner,
-  and the last head keeps its width clear so a column's name is never under it. A document's code
-  block is the transcript's panel, its language and copy over the code and the same theme colours,
-  so a fence reads alike in both.
+  words, columns grow to fit, and a table too wide for its column scrolls sideways. A row's rule is
+  drawn by its cells, never by a pseudo-element on the row, which the table lays out as one more cell
+  and shifts the body a column right. Its toolbar (Expand, Copy as Markdown or CSV) shows under the
+  pointer in the head's corner, and the last head keeps its width clear so a column's name is never
+  under it. A document's code block is the transcript's panel, its language and copy over the code
+  and the same theme colours, so a fence reads alike in both.
   `styles.test.ts` fails a markdown rule that fills with an opaque token.
 - Charts exist only when a relationship is faster to see than read. Direct-label when possible and
   keep exact values available nearby.
