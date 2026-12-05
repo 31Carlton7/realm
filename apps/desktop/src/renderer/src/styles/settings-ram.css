@@ -52,6 +52,6 @@
 .ram-cat-part { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 40px; padding: 8px 0; }
 .ram-cat-part + .ram-cat-part { border-top: var(--hairline-w) solid var(--line); }
 
-@container (max-width: 520px) {
+@container (max-width: 380px) {
   .ram-health-top { flex-direction: column; align-items: flex-start; gap: 16px; }
 }
