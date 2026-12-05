@@ -2185,6 +2185,9 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .session-pane .transcript-wrap[data-delegation-waiting] .msg-assistant-row:is(:hover, :focus-within) .msg-actions {
   opacity: 1; pointer-events: auto;
 }
+/* An edited turn's footer bar sits after the message rather than in it, so pointing at the message never
+   showed it; it stays out of the column while the wait is open instead of holding an empty row. */
+.session-pane .transcript-wrap[data-delegation-waiting] .msg-actions[data-turn-footer] { display: none; }
 .session-pane[data-agents-beside] .delegation-starts > summary { color: var(--ink); }
 .delegation-viewing { margin-left: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--accent-ink); }
 .delegation-wait-inline .spinner { color: var(--accent); }
