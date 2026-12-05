@@ -2,10 +2,10 @@
 
 /* ── Code review (panes/code-review/) ─────────────────────────────────────
    Codex's Code Review in Realm's grammar. The page's own column — the requests — is the sidebar's
-   while the page is up, as the Scheduled page's is (`.sb-page-nav`, above). Beside it, the request being read, under one bar:
-   its two tabs at the left, its own actions at the right, ending in Submit review. The prompter is
-   docked at the foot, over the content, which keeps a prompter's height of room under its last line
-   so nothing reads behind it. */
+   while the page is up, as the Scheduled page's is (`.sb-page-nav`, above). Beside it, the request
+   being read, under one bar: its two tabs at the left, its own actions at the right, ending in Submit
+   review. The prompter is docked at the foot, over the content, which keeps a prompter's height of
+   room under its last line so nothing reads behind it. */
 .code-review-page { flex-direction: row; --cr-ask-room: 156px; --cr-tree-w: 272px; }
 .cr-col { flex: none; width: 300px; min-height: 0; display: flex; flex-direction: column;
   background: var(--page); border-right: var(--hairline-w) solid var(--line); }

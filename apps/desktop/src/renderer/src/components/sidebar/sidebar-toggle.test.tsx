@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import "../../panes";
-import { loadLazyComponents } from "../../lazy-component";
-import { PageNavProvider } from "../page-nav";
 import { render, screen, fireEvent, waitFor, act, within } from "@testing-library/react";
 import { AppShell } from "../../App";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi } from "../../state/store.test-fakes";
+import "../../panes";
+import { loadLazyComponents } from "../../lazy-component";
+import { PageNavProvider } from "../page-nav";
 
 /** The shell, not the Sidebar alone: the whole point of this control is that it survives its own
  *  container closing, which only the app shell can show. */

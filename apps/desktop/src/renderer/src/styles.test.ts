@@ -6189,9 +6189,9 @@ it("shares a narrow window's width between the What's new dots by the number of 
 describe("the Schedule a task modal's fields", () => {
   it("round as every sheet field does, not as the card under them", () => {
     // THE MUTANT: the card's 20px radius on a 44px line, which draws a pill.
-    const body = bodiesFor(".sched-modal-name").join(" ");
-    expect(body).toContain("border-radius: var(--r-ctl); corner-shape: var(--corner-sm)");
-    expect(bodiesFor(".sched-modal-goal").join(" ")).not.toContain("--r-panel");
+    for (const field of [".sched-modal-name", ".sched-modal-goal"]) {
+      expect(bodiesFor(field).join(" "), field).toContain("border-radius: var(--r-ctl); corner-shape: var(--corner-sm)");
+    }
   });
 });
 
