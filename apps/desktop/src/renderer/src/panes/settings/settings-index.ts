@@ -205,6 +205,9 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
 
   // Devices
   { id: "pair-iphone", tab: "devices", label: "Pair an iPhone", terms: "phone mobile qr code scan" },
+  { id: "cloud-machines", tab: "devices", label: "Cloud machines", terms: "vm virtual machine server remote host google cloud gcp add remove" },
+  { id: "cloud-gcp-billing", tab: "devices", section: "Cloud machines", label: "Billing account", terms: "google cloud gcp gcloud credits" },
+  { id: "cloud-gcp-project", tab: "devices", section: "Cloud machines", label: "Project", terms: "google cloud gcp gcloud" },
 
   // Engines
   { id: "engine-checks", tab: "engines", label: "Check for new models", terms: "updates cli version catalog" },
