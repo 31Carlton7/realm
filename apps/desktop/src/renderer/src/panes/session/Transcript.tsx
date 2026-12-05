@@ -1,6 +1,6 @@
 import { Icon, TeammateIcon } from "@realm/ui";
 import { Fragment, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LINK_SERVICE_META, MAC_SKILL_ID, chipRuns, moveFailedSentence, movedSentence, mediaCandidatesIn, teammateWords, type MentionRef, type SessionMode, type Teammate, type SessionStatus, type AskAnswers, type Asker, type Checkpoint, type TurnChanges, type DelegationGroup } from "@realm/contracts";
+import { LINK_SERVICE_META, MAC_SKILL_ID, chipRuns, type ChipRun, moveFailedSentence, movedSentence, mediaCandidatesIn, teammateWords, type MentionRef, type SessionMode, type Teammate, type SessionStatus, type AskAnswers, type Asker, type Checkpoint, type TurnChanges, type DelegationGroup } from "@realm/contracts";
 import { AccessLine } from "./AccessLine";
 import { DesignEditLines } from "./DesignEditLines";
 import { SpaceMadeLine } from "./SpaceMadeLine";
@@ -8,7 +8,8 @@ import { AttachmentTile } from "./AttachmentTile";
 import { UserTabs } from "./TabCards";
 import { fileMark } from "./mention-sources";
 import { CommandCopy } from "../../components/CommandCopy";
-import type { PermissionDecision } from "../../state/store";
+import { useAppStoreMaybe, type AppState, type PermissionDecision } from "../../state/store";
+import { useOpenViewer } from "../../components/viewer/open";
 import { Markdown } from "./Markdown";
 import { MessageActions } from "./MessageActions";
 import { SelectionBar } from "./SelectionBar";
@@ -178,10 +179,58 @@ function refTitle(ref: MentionRef): string {
   return ref.kind === "app" ? `${ref.name} — computer use for this session (${ref.bundleId})` : ref.path;
 }
 
+/** What a click on a token opens, or null when it names nothing that can be opened: a picked page
+ *  element, or an app the message granted computer use for. */
+function useTokenOpen(onOpenSubagent: ((childId: string) => void) | undefined) {
+  const store = useAppStoreMaybe();
+  const openViewer = useOpenViewer();
+  return useCallback((run: ChipRun, ref: MentionRef | null): (() => void) | null => {
+    // Each opener reads the store when it is pressed, not when the message was drawn.
+    const act = (go: (st: AppState) => Promise<unknown>) =>
+      store ? () => { const st = store.getState(); st.run(() => go(st)); } : null;
+    if (run.chip?.kind === "mention") return act((st) => st.openSkillPage(run.text.slice(1)));
+    if (!ref) return null;
+    if (ref.kind === "file" || ref.kind === "library") return openViewer ? () => openViewer({ files: [{ path: ref.path, name: ref.label }] }) : null;
+    if (ref.kind === "agent") return onOpenSubagent ? () => onOpenSubagent(ref.sessionId) : null;
+    if (ref.kind === "role") {
+      const { sessionId, childId } = ref;
+      if (sessionId) return act((st) => st.peekSession(sessionId));
+      if (childId && onOpenSubagent) return () => onOpenSubagent(childId);
+    }
+    return null;
+  }, [store, openViewer, onOpenSubagent]);
+}
+
+/** A token in the log. With somewhere to go it is a link there, opened by a click or Return; without,
+ *  it is only its tone. */
+function Token({ open, children, ...attrs }: { open: (() => void) | null; children: ReactNode; title?: string;
+  "data-kind": string; "data-service"?: string; "data-ref"?: string }) {
+  if (!open) return <span className="msg-token" {...attrs}>{children}</span>;
+  return (
+    <span className="msg-token" {...attrs} role="link" tabIndex={0} onClick={open}
+      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); open(); } }}>{children}</span>
+  );
+}
+
+/** The session that asked a question, as a token that opens it beside this one. */
+function AskerToken({ from }: { from: { sessionId: string; title: string } }) {
+  const store = useAppStoreMaybe();
+  const open = store ? () => { const st = store.getState(); st.run(() => st.peekSession(from.sessionId)); } : null;
+  return (
+    <Token data-kind="session" title="Open beside this one" open={open}>
+      <span className="msg-token-name">{from.title}</span>
+    </Token>
+  );
+}
+
 /**
- * A user message's text, with its chips drawn as chips.
+ * A user message's text, with what it names drawn as tokens.
  *
- * The runs between chips stay PLAIN TEXT, not markdown: the transcript's job is to show what the user
+ * A token is the prompter's chip at rest: its mark and its name in the accent ink, a weight up from
+ * the words round it, and no fill (the owner, 12-05). One that points somewhere is a link to it, and
+ * its name underlines under the pointer or the keyboard; one that does not is only its tone.
+ *
+ * The runs between tokens stay PLAIN TEXT, not markdown: the transcript's job is to show what the user
  * typed, markers and all, and parsing it would change the words in the record. `chipRuns` partitions
  * rather than rewrites, which is what makes drawing them safe at all.
  *
@@ -189,9 +238,10 @@ function refTitle(ref: MentionRef): string {
  * deleted since the message was sent goes back to being the `@name` the user typed — which is also
  * what the agent was told, the server having failed to resolve it too.
  */
-function UserText({ text, mentionIds, refs, appIcons }: { text: string; mentionIds: readonly string[]; refs?: readonly MentionRef[]; appIcons: Readonly<Record<string, string | null>> }) {
+function UserText({ text, mentionIds, refs, appIcons, onOpenSubagent }: { text: string; mentionIds: readonly string[]; refs?: readonly MentionRef[]; appIcons: Readonly<Record<string, string | null>>; onOpenSubagent?: (childId: string) => void }) {
   const runs = useMemo(() => chipRuns(text, mentionIds), [text, mentionIds]);
   const byLabel = useMemo(() => new Map((refs ?? []).map((r) => [r.label, r])), [refs]);
+  const openerFor = useTokenOpen(onOpenSubagent);
   return (
     <div className="msg-user">
       {runs.map((r, i) => {
@@ -203,22 +253,21 @@ function UserText({ text, mentionIds, refs, appIcons }: { text: string; mentionI
           : ref ? (ref.kind === "app" ? "pointer" : ref.kind === "role" ? "team" : ref.kind === "agent" ? "bot" : fileMark(ref.path))
           : r.chip.kind === "element" ? "target"
           : r.text === `@${MAC_SKILL_ID}` ? "apple" : "sparkles";
-        return (
-          // A mention shows the characters the user typed, `@` included: the sigil is part of what they
-          // wrote and part of what the agent was told. An element chip shows its label alone, because
-          // `@[` and `]` are delimiters rather than content — the full token stays on the title.
-          <span key={i} className="chip-base msg-chip" data-kind={r.chip.kind} data-service={r.chip.service} data-ref={ref?.kind}
-            title={r.chip.kind === "link" ? r.chip.url : ref ? refTitle(ref) : r.text}>
-            {/* Every chip is an icon and a name: a skill's spark, a picked element's target, a link's
-                app mark, a file's type, an app's own icon, @mac's Apple mark — the same picture the
-                composer drew before send. The sigils are delimiters, not content, and stay on the
-                title; a link's URL does too. */}
-            {appIcon
-              ? <img src={appIcon} alt="" className="msg-chip-mark msg-chip-app" draggable={false} />
-              : <Icon name={icon} size={12} className="msg-chip-mark" />}
-            {r.chip.kind === "mention" ? r.text : r.chip.label}
-          </span>
-        );
+        const title = r.chip.kind === "link" ? r.chip.url : ref ? refTitle(ref) : r.text;
+        // Every token is an icon and a name: a skill's spark, a picked element's target, a link's app
+        // mark, a file's type, an app's own icon, @mac's Apple mark — the picture the composer drew
+        // before send. A mention shows the characters the user typed, `@` included; an element shows
+        // its label alone, because `@[` and `]` are delimiters, and the whole token stays on the title.
+        const body = <>
+          {appIcon
+            ? <img src={appIcon} alt="" className="msg-token-mark msg-token-app" draggable={false} />
+            : <Icon name={icon} size={12} className="msg-token-mark" />}
+          <span className="msg-token-name">{r.chip.kind === "mention" ? r.text : r.chip.label}</span>
+        </>;
+        const attrs = { "data-kind": r.chip.kind, "data-service": r.chip.service, "data-ref": ref?.kind, title };
+        // A link opens the way a link in a reply does: the anchor, which main hands to the browser.
+        if (r.chip.kind === "link") return <a key={i} className="msg-token" {...attrs} href={r.chip.url} target="_blank" rel="noopener noreferrer">{body}</a>;
+        return <Token key={i} {...attrs} open={openerFor(r, ref)}>{body}</Token>;
       })}
     </div>
   );
@@ -956,7 +1005,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                       user bubble would have the user believing they typed it — a lie by omission — so
                       the bubble is attributed and styled apart. The fenced text itself is left exactly
                       as the peer received it: the user should see what the agent was actually handed. */}
-                  {b.from && <span className="msg-user-from">Asked by {b.from.title}</span>}
+                  {b.from && <span className="msg-user-from">Asked by <AskerToken from={b.from} /></span>}
                   {/* A scheduled run's first message IS the person's words — the task's instructions — so
                       its bubble stays theirs; it is the clock that sent it, and the line above says so.
                       The note Realm added for the agent is under the pointer, not in the bubble. */}
@@ -967,7 +1016,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                       send that lost its words rather than one that carried only files. */}
                   {b.goal
                     ? <GoalTurn kind={b.goal} text={b.text} />
-                    : b.text && <UserText text={b.text} mentionIds={mentionIds} refs={b.refs} appIcons={appIcons} />}
+                    : b.text && <UserText text={b.text} mentionIds={mentionIds} refs={b.refs} appIcons={appIcons} onOpenSubagent={onOpenSubagent} />}
                   {/* When it was sent, under the bubble — shown to the pointer, and to the keyboard,
                       which is why it takes focus: a time only a mouse can reveal is one a keyboard
                       reader never gets. */}
