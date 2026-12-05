@@ -5707,6 +5707,22 @@ describe("file cards", () => {
     expect(more).toContain("border-radius: var(--library-sq-sm); corner-shape: var(--library-corner)");
   });
 
+  it("sets a Library tile's meta right under its name, in ink that reads over the wallpaper", () => {
+    const last = (sel: string, prop: string) => bodiesFor(sel).map((b) => decl(b, prop)).filter(Boolean).at(-1);
+    // The list row's name-to-meta gap is the grid's too; a name that reserved a second line put ~22px there.
+    expect(last(".library-items .gi .tx", "gap")).toBe(last(".library-items .li .txt", "gap"));
+    expect(last(".library-items .gi .nm", "min-height")).toBeUndefined();
+    expect(last(".library-items .gi .ft-line", "margin-top")).toBe("auto");
+    for (const sel of [".library-items .gi .meta", ".library-items .gi .meta .detail-text", ".library-items .gi .meta svg"]) {
+      expect(last(sel, "color"), sel).toBe("var(--library-ink-2)");
+    }
+    const value = (block: string, name: string) => new RegExp(`${name}: (#[0-9a-f]{6})`).exec(block)![1]!;
+    for (const mode of ["light", "dark"]) {
+      const block = bodiesFor(`:root[data-mode="${mode}"]:is(:not([data-theme]), [data-theme="realm"]${mode === "light" ? ', [data-theme="codex"]' : ""}) :is(.library-sidebar, .library-items, .library-search-menu)`).join(" ");
+      expect(contrast(hexToOklch(value(block, "--library-ink-2")), hexToOklch(value(block, "--library-canvas"))), mode).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("lets no state of a card redraw its corner or drop the painted fill", () => {
     for (const { card } of CARDS) {
       const parts = [card];
