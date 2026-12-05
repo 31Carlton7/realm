@@ -95,6 +95,7 @@ import type { ShipsStore } from "../store/ships";
 import type { PortAllocator } from "../workspace/ports";
 import type { ExecutionSandboxService } from "../sandbox/service";
 import type { LayaService } from "../laya/service";
+import type { CloudService } from "../cloud/service";
 import type { ResourceControls } from "../resources/controls";
 import type { StorageService } from "../storage/service";
 import type { AppViewService } from "../apps/service";
@@ -123,6 +124,8 @@ export type Deps = {
    *  methods without the delegation stack. */
   teammates?: Teammates;
   laya: LayaService;
+  /** Cloud machines: the gcloud sign-in, the billing account and project picked, add and remove. */
+  cloud: CloudService;
   /** What Realm costs this Mac in memory, and the Memory page's controls (`resources/controls.ts`). */
   resources: ResourceControls;
   /** Settings ▸ Storage: what Realm keeps on disk and its cleanups (`storage/service.ts`). */
@@ -1359,6 +1362,10 @@ export function registerMethods(d: Deps): void {
   });
   /* Laya (`laya/service.ts`). The service makes every refusal — an install with no Python to make it
      from, Shadow before an install — so nothing here decides anything. */
+  reg("cloud.status", () => d.cloud.status());
+  reg("cloud.gcp.choose", (p) => d.cloud.chooseGcp(p.billingAccount, p.project));
+  reg("cloud.hosts.add", (p) => d.cloud.add(p.spaceId));
+  reg("cloud.hosts.remove", (p) => d.cloud.remove(p.id));
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());
   reg("laya.setMode", (p) => d.laya.setMode(p.mode));
