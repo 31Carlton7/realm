@@ -516,8 +516,70 @@ describe("marking up a picture", () => {
     // Fit is 100% in a box jsdom never lays out, so the picture's pixels are the screen's here.
     expect(store.getState().viewer!.marking!.marks[0]!.points.at(-1)).toEqual([60, 40]);
     // THE MUTANT: no pen — a drag is a pan, and nothing is drawn.
-    fireEvent.click(zoom.getByRole("button", { name: "Undo the last mark" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Markup" })).getByRole("button", { name: "Undo" }));
     expect(marksDrawn()).toBe(0);
+  });
+
+  it("draws each tool in the colour picked, and undo takes the newest back", async () => {
+    const { store } = await openMarkable();
+    fireEvent.click(within(screen.getByRole("group", { name: "Zoom" })).getByRole("button", { name: "Mark up" }));
+    const bar = within(screen.getByRole("group", { name: "Markup" }));
+    fireEvent.click(bar.getByRole("button", { name: "Box" }));
+    fireEvent.click(bar.getByRole("button", { name: "Blue" }));
+    expect(bar.getByRole("button", { name: "Box" })).toHaveAttribute("aria-pressed", "true");
+    draw([60, 40], [10, 20]);
+    fireEvent.click(bar.getByRole("button", { name: "Arrow" }));
+    fireEvent.click(bar.getByRole("button", { name: "Green" }));
+    draw([100, 100], [140, 120]);
+    const marks = () => store.getState().viewer!.marking!.marks;
+    // An arrow or a box is its two ends, not every point the pointer passed.
+    expect(marks().map((m) => [m.tool, m.colour, m.points])).toEqual([
+      ["box", "blue", [[60, 40], [10, 20]]], ["arrow", "green", [[100, 100], [140, 120]]],
+    ]);
+    expect(viewerEl()!.querySelector(".media-viewer-marks rect")).toHaveAttribute("x", "10");
+    fireEvent.click(bar.getByRole("button", { name: "Undo" }));
+    expect(marks().map((m) => m.tool)).toEqual(["box"]);
+  });
+
+  it("types text where the picture was clicked, and Escape there drops the words, not the viewer", async () => {
+    const { store } = await openMarkable();
+    fireEvent.click(within(screen.getByRole("group", { name: "Zoom" })).getByRole("button", { name: "Mark up" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Markup" })).getByRole("button", { name: "Text" }));
+    pointer(frame(), "pointerdown", 30, 40);
+    const field = within(viewerEl()!).getByRole("textbox", { name: "Text on the picture" });
+    fireEvent.change(field, { target: { value: "Warmer" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(store.getState().viewer!.marking!.marks.at(-1)).toMatchObject({ tool: "text", text: "Warmer", points: [[30, 40]] });
+    pointer(frame(), "pointerdown", 80, 80);
+    fireEvent.change(within(viewerEl()!).getByRole("textbox", { name: "Text on the picture" }), { target: { value: "never mind" } });
+    fireEvent.keyDown(within(viewerEl()!).getByRole("textbox", { name: "Text on the picture" }), { key: "Escape" });
+    expect(viewerEl()).not.toBeNull();
+    expect(within(viewerEl()!).queryByRole("textbox", { name: "Text on the picture" })).toBeNull();
+    expect(store.getState().viewer!.marking!.marks).toHaveLength(1);
+  });
+
+  it("puts the marked copy in the prompter as an attachment, and takes the marks off the stage", async () => {
+    const { store, api } = await openMarkable();
+    fireEvent.click(within(screen.getByRole("group", { name: "Zoom" })).getByRole("button", { name: "Mark up" }));
+    draw([10, 10], [60, 40]);
+    fireEvent.click(within(screen.getByRole("group", { name: "Markup" })).getByRole("button", { name: "Send to prompter" }));
+    await waitFor(() => expect(store.getState().pendingAttachments[VIEWER_SLOT]?.map((a) => a.name)).toContain("hero-marked.png"));
+    expect(marksDrawn()).toBe(0);
+    // Nothing went yet: it waits in the prompter for the next message.
+    expect(api.sent).toHaveLength(0);
+  });
+
+  it("saves the marked copy through the save dialog's bridge", async () => {
+    const { realm, store } = await openMarkable();
+    const saveImage = vi.fn(async () => "/Users/me/Downloads/hero-marked.png");
+    Object.assign(realm.files, { saveImage });
+    fireEvent.click(within(screen.getByRole("group", { name: "Zoom" })).getByRole("button", { name: "Mark up" }));
+    draw([10, 10], [60, 40]);
+    fireEvent.click(within(screen.getByRole("group", { name: "Markup" })).getByRole("button", { name: "Save copy" }));
+    await waitFor(() => expect(saveImage).toHaveBeenCalledWith(expect.any(Uint8Array), "hero-marked.png"));
+    await waitFor(() => expect(store.getState().toasts.at(-1)?.text).toBe("Saved hero-marked.png"));
+    // Saving is a copy: the marks stay to send or to save again.
+    expect(marksDrawn()).toBe(1);
   });
 
   it("puts the pen away without putting the marks away, and draws nothing while it is away", async () => {

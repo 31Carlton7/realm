@@ -177,8 +177,9 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-vr { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
 
 .media-viewer-body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 0; }
-/* The file takes whatever the prompter and its exchange leave, and never less than a picture's worth. */
-.media-viewer-stagewrap { position: relative; flex: 1 1 auto; min-height: 160px; width: 100%; display: flex; padding-bottom: 8px; }
+/* The file takes whatever the prompter and its exchange leave. No floor: a floor taller than what a
+   short window leaves pushed the prompter off the window's foot, and the picture fits any box. */
+.media-viewer-stagewrap { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; display: flex; padding-bottom: 8px; }
 .media-viewer-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 12px; }
 .media-viewer-note { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 46ch;
@@ -232,6 +233,10 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-canvas { flex: 1 1 auto; min-height: 0; width: 100%; overflow: hidden; }
 .media-viewer-canvas[data-pans] { overflow: auto; cursor: grab; }
 .media-viewer-canvas[data-pans]:active { cursor: grabbing; }
+/* Space held is the hand over any tool, as in Preview. */
+.media-viewer-canvas { outline: none; }
+.media-viewer-canvas[data-hand] { cursor: grab; }
+.media-viewer-canvas[data-hand]:active { cursor: grabbing; }
 .media-viewer-canvas-inner { display: grid; place-items: center; min-width: 100%; min-height: 100%; }
 /* The edge every picture in the app gets (`.md img`): white at low alpha on dark, black on light —
    drawn inside it, so a screenshot of a page on a ground of the same tone still has one. */
@@ -253,12 +258,31 @@ span.media-viewer-from { align-self: center; }
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .media-viewer-zoom:hover:not(:disabled) { background: var(--fill-2); transition: none; }
 .media-viewer-tools-sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
+/* The zoom bar and, while marking, the markup bar beside it; on a narrow stage the second wraps under. */
+.media-viewer-toolrow { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 100%; }
 /* Marks: the picture and its marks are one box, the marks an SVG in the picture's own pixels laid
-   exactly over it. The pen takes the crosshair, the cursor every markup tool draws with. */
+   exactly over it. The tools take the crosshair, the cursor every markup tool draws with; text the
+   I-beam. Each mark's ink is inline, from the palette below. */
 .media-viewer-frame { position: relative; line-height: 0; }
 .media-viewer-canvas[data-drawing] .media-viewer-frame { cursor: crosshair; touch-action: none; }
+.media-viewer-canvas[data-drawing][data-tool="text"] .media-viewer-frame { cursor: text; }
 .media-viewer-marks { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
-.media-viewer-marks polyline { fill: none; stroke: var(--red); stroke-linecap: round; stroke-linejoin: round; }
+.media-viewer-marks :is(polyline, rect) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.media-viewer-marks text { font-family: var(--font-ui); font-weight: 600; }
+/* The markup palette: five inks a picture of either face reads, the same in light and dark because the
+   copy they are drawn onto has no face. */
+:root { --mark-red: #ff3b30; --mark-yellow: #ffcc00; --mark-green: #34c759; --mark-blue: #007aff; --mark-white: #ffffff; }
+.media-viewer-markup .icon-btn[aria-pressed="true"] { background: var(--fill-2); }
+.media-viewer-swatch { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: none; background: none;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.media-viewer-swatch > span { width: 14px; height: 14px; border-radius: var(--r-pill); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.media-viewer-swatch:hover > span { transform: scale(1.1); }
+.media-viewer-swatch[aria-pressed="true"] > span { box-shadow: 0 0 0 2px var(--canvas), 0 0 0 3.5px var(--ink-2); }
+.media-viewer-markup-act { height: 28px; padding: 0 10px; font-size: var(--t-small); line-height: var(--t-small-line); white-space: nowrap; }
+/* Where a text mark is typed: on the picture, at the size and in the ink it will be drawn, its
+   baseline on the point that was clicked. */
+.media-viewer-text-mark { position: absolute; z-index: 1; transform: translateY(-82%); min-width: 8ch; padding: 0 2px; border: none; outline: 1px dashed currentColor;
+  background: transparent; font-family: var(--font-ui); font-weight: 600; line-height: 1; }
 .media-viewer-marks-note { flex: none; white-space: nowrap; color: var(--ink-2); }
 /* Original and v2 (30-image-viewer .vseg): the two pictures one click apart, beside the zoom. */
 .media-viewer-versions { display: inline-flex; gap: 2px; height: 28px; padding: 2px; background: var(--fill-2);

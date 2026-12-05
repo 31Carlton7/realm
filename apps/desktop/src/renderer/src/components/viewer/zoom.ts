@@ -57,3 +57,29 @@ export function anchoredScroll(i: {
     top: Math.max(0, py * i.to + margin(i.to, "h") - i.at.y),
   };
 }
+
+/**
+ * What a wheel event over a picture asks for, the way Preview reads it: a pinch (which arrives with
+ * ctrlKey), ⌘-scroll and a mouse's wheel zoom; two fingers on a trackpad pan. A trackpad's deltas are
+ * precise and Chromium reports `wheelDeltaY` as −3 × `deltaY` for them; a mouse notch is a whole
+ * multiple of 120 with no sideways part, or arrives in lines.
+ */
+type Wheel = { ctrlKey: boolean; metaKey: boolean; deltaMode: number; deltaX: number; deltaY: number; wheelDeltaY?: number };
+export function wheelIntent(e: Wheel): "zoom" | "pan" {
+  return e.ctrlKey || e.metaKey || isNotch(e) ? "zoom" : "pan";
+}
+
+/** A mouse wheel's notch, rather than a trackpad's or a pinch's smooth deltas. */
+export function isNotch(e: Wheel): boolean {
+  if (e.deltaMode !== 0) return true;
+  const notch = e.wheelDeltaY ?? 0;
+  return e.deltaX === 0 && notch !== 0 && notch % 120 === 0 && notch !== -3 * e.deltaY;
+}
+
+/** The factor one wheel event zooms by. A pinch's small deltas are followed smoothly; a mouse notch
+ *  (deltaY of 100 or more) is a fixed 1.25×, so a flick of the wheel walks rather than leaps. */
+export function wheelFactor(deltaY: number, notched: boolean): number {
+  if (!notched) return Math.exp(-deltaY * 0.01);
+  const notches = Math.max(1, Math.round(Math.abs(deltaY) / 100));
+  return Math.pow(1.25, deltaY < 0 ? notches : -notches);
+}

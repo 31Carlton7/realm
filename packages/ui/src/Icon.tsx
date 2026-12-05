@@ -87,6 +87,8 @@ import {
 } from "@hugeicons/core-free-icons-v4";
 import { GoBackward10SecIcon, GoForward10SecIcon } from "@hugeicons/core-free-icons-v4";
 import { PencilEdit01Icon } from "@hugeicons/core-free-icons-v4";
+// The media viewer's markup tools (ViewerStage.tsx); its pen is `pen` above.
+import { HighlighterIcon, ArrowMoveUpRightIcon, SquareIcon, TextIcon } from "@hugeicons/core-free-icons-v4";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";
 
@@ -271,6 +273,7 @@ export const icons = {
   unfold: UnfoldMoreIcon,
   link: Link01Icon, unlink: Unlink01Icon, comment: Comment01Icon, hide: ViewOffIcon,
   external: ArrowUpRight01Icon, markup: PencilEdit01Icon, tick2: Tick02Icon,
+  highlighter: HighlighterIcon, markArrow: ArrowMoveUpRightIcon, markBox: SquareIcon, markText: TextIcon,
   /* A check still running: the circle not yet drawn closed. */
   pending: DashedLineCircleIcon,
   /* The plain ribbon, outlined until the turn is saved and filled once it is (the model picker's star

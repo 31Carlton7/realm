@@ -1,15 +1,15 @@
-import { Icon } from "@realm/ui";
+import { Icon, type IconName } from "@realm/ui";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { basenameOf, isPlayablePath, mediaUrl } from "@realm/contracts";
 import { MediaFrame } from "../../panes/session/media/MediaView";
 import { useMediaFile } from "../../panes/session/media/use-media";
 import { useApp } from "../../state/store";
-import type { Mark, ViewerFile } from "../../state/viewer";
-import { MARK_SCREEN_WIDTH, pointsAttr } from "./markup";
+import { VIEWER_SLOT, type Mark, type MarkColour, type MarkTool, type ViewerFile } from "../../state/viewer";
+import { HIGHLIGHTER_ALPHA, MARK_COLOURS, MARK_TOOLS, addMark, arrowHead, boxOf, composeMarks, keepable, markWidth, pointsAttr, undoMark } from "./markup";
 import { EmptyState } from "../EmptyState";
 import { ViewerGuide, isGuidePath } from "./ViewerGuide";
 import { ViewerText, textViewFor } from "./ViewerText";
-import { MAX_ZOOM, MIN_ZOOM, anchoredScroll, clampZoom, scaleOf, stepZoom, zoomLabel, type Size, type Zoom } from "./zoom";
+import { MAX_ZOOM, MIN_ZOOM, anchoredScroll, clampZoom, isNotch, scaleOf, stepZoom, wheelFactor, wheelIntent, zoomLabel, type Size, type Zoom } from "./zoom";
 
 /** A key the viewer may take only when nobody is typing: a field, the scrubber, a menu's list keep it. */
 export function typingIn(target: EventTarget | null): boolean {
@@ -108,13 +108,15 @@ function DocumentPicture({ path, name, version, onBackdrop }: { path: string; na
 }
 
 /**
- * A picture that fits the window, never above its own size, and zooms: the − and + under it, ⌘ or a
- * pinch with the wheel round the pointer, a double-click between fit and actual size, and the keys
- * every image viewer has (+, −, 0). Past the window it pans — by scrolling, or by dragging it.
+ * A picture that fits the window, never above its own size, and zooms the way Preview does: a mouse's
+ * wheel, a pinch or ⌘-scroll round the pointer, the − and + under it, a double-click between fit and
+ * actual size, and the keys every image viewer has (+, −, 0). Past the window it pans — two fingers on
+ * a trackpad, a drag, a middle-drag, or a drag with Space held, which works with a markup tool out too.
  *
- * And it takes marks, Codex's Markup: with the pen down a drag draws on the picture, in the picture's
- * own pixels so a mark stays where it was put at any zoom, and the next question carries a copy of
- * the file with the marks on it (`markup.ts`). `markPath` is the file the marks are of.
+ * And it takes marks: pen, highlighter, arrow, box and text in five colours, in the picture's own
+ * pixels so a mark stays where it was put at any zoom. The marks go with the next question as a copy
+ * of the file with them drawn in (`markup.ts`), or are saved as that copy, or are put in the prompter
+ * as one. `markPath` is the file the marks are of.
  */
 function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNatural }: {
   src: string; alt: string; onBackdrop: () => void; page?: boolean; markPath?: string | null;
@@ -158,23 +160,25 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
     el.scrollLeft = next.left; el.scrollTop = next.top;
   }, [scale, natural, box]);
 
-  /* A pinch arrives as a wheel with ctrlKey, and ⌘-scroll is the mouse's way to say the same. Native
-     and non-passive: React's wheel listener cannot prevent the page's own zoom. */
+  /* Native and non-passive: React's wheel listener cannot prevent the page's own zoom. A trackpad's
+     two-finger scroll is left to the scroller, which pans. */
   const latest = useRef({ zoomTo, scale });
   latest.current = { zoomTo, scale };
   useEffect(() => {
     const el = scroller.current; if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return;
+      if (wheelIntent(e) === "pan") return;
       e.preventDefault();
       const r = el.getBoundingClientRect();
       const { zoomTo: to, scale: s } = latest.current;
-      to(s * Math.exp(-e.deltaY * 0.01), { x: e.clientX - r.left, y: e.clientY - r.top });
+      to(s * wheelFactor(e.deltaY, isNotch(e)), { x: e.clientX - r.left, y: e.clientY - r.top });
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
 
+  /* Space held is the hand, as in Preview: a drag pans whatever tool is out. Not while anyone types. */
+  const [space, setSpace] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (typingIn(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -182,9 +186,14 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
       if (e.key === "+" || e.key === "=") { e.preventDefault(); to(stepZoom(s, 1)); }
       else if (e.key === "-" || e.key === "_") { e.preventDefault(); to(stepZoom(s, -1)); }
       else if (e.key === "0") { e.preventDefault(); to("fit"); }
+      else if (e.key === " ") { e.preventDefault(); setSpace(true); }
     };
+    const onUp = (e: KeyboardEvent) => { if (e.key === " ") setSpace(false); };
+    const off = () => setSpace(false);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keyup", onUp);
+    window.addEventListener("blur", off);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("keyup", onUp); window.removeEventListener("blur", off); };
   }, []);
 
   const w = natural ? Math.round(natural.w * scale) : 0;
@@ -193,52 +202,93 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
 
   const marking = useApp((s) => (markPath && s.viewer?.marking?.path === markPath ? s.viewer.marking : null));
   const setViewerMarks = useApp((s) => s.setViewerMarks);
+  const attachFiles = useApp((s) => s.attachFiles);
+  const toast = useApp((s) => s.toast);
+  const run = useApp((s) => s.run);
   const drawing = marking?.drawing ?? false;
-  /** The line under the pen, kept here until it is lifted: a store write per pointer move would
+  const tool = marking?.tool ?? "pen";
+  const colour = marking?.colour ?? "red";
+  /** The mark under the pen, kept here until it is lifted: a store write per pointer move would
    *  re-render the whole viewer, prompter and exchange included, sixty times a second. */
   const [stroke, setStroke] = useState<Mark | null>(null);
+  /** Where a text mark is being typed, in the picture's pixels. */
+  const [typing, setTyping] = useState<[number, number] | null>(null);
   const frame = useRef<HTMLDivElement>(null);
-  const onImage = (e: ReactPointerEvent): [number, number] => {
+  const onImage = (e: { clientX: number; clientY: number }): [number, number] => {
     const r = frame.current!.getBoundingClientRect();
     return [Math.round(((e.clientX - r.left) / scale) * 10) / 10, Math.round(((e.clientY - r.top) / scale) * 10) / 10];
   };
   const pen = drawing ? {
     onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
-      if (e.button !== 0) return;
+      // Space held, or the middle button, is the hand: the canvas under this pans.
+      if (e.button !== 0 || space) return;
       e.stopPropagation(); e.preventDefault();
+      if (tool === "text") { setTyping(onImage(e)); return; }
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* jsdom */ }
-      setStroke({ points: [onImage(e)], width: Math.round((MARK_SCREEN_WIDTH / scale) * 10) / 10 });
+      setStroke({ tool, colour, points: [onImage(e)], width: markWidth(tool, scale) });
     },
     onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
       if (!stroke) return;
       e.stopPropagation();
       const p = onImage(e), last = stroke.points[stroke.points.length - 1]!;
-      // A point per two screen pixels is a smooth line; one per event is thousands of them.
+      // An arrow and a box are their two ends; a line is a point per two screen pixels, not per event.
+      if (stroke.tool === "arrow" || stroke.tool === "box") { setStroke({ ...stroke, points: [stroke.points[0]!, p] }); return; }
       if (Math.hypot(p[0] - last[0], p[1] - last[1]) * scale < 2) return;
       setStroke({ ...stroke, points: [...stroke.points, p] });
     },
     onPointerUp: (e: ReactPointerEvent<HTMLDivElement>) => {
       if (!stroke || !marking) return;
       e.stopPropagation();
-      setViewerMarks({ ...marking, marks: [...marking.marks, stroke] });
+      if (keepable(stroke, scale)) setViewerMarks(addMark(marking, stroke));
       setStroke(null);
     },
     // A click on the picture while drawing is a dot, never a reason to close what was drawn on.
     onClick: (e: React.MouseEvent) => e.stopPropagation(),
   } : {};
+  const commitText = (text: string) => {
+    if (typing && marking && text.trim() !== "") {
+      setViewerMarks(addMark(marking, { tool: "text", colour, points: [typing], width: markWidth("text", scale), text: text.trim() }));
+    }
+    setTyping(null);
+  };
   const togglePen = () => {
     if (!markPath || !natural) return;
-    if (!marking) setViewerMarks({ path: markPath, natural, marks: [], drawing: true });
+    if (!marking) setViewerMarks({ path: markPath, natural, marks: [], drawing: true, tool: "pen", colour: "red" });
     else if (!drawing) setViewerMarks({ ...marking, drawing: true });
     // The pen put away with nothing drawn is no marking at all.
     else setViewerMarks(marking.marks.length > 0 ? { ...marking, drawing: false } : null);
   };
-  /* Dragging pans a picture bigger than the window. A press that never moved is a click, which on the
-     ground around the picture closes the viewer and on the picture does nothing. */
+  const choose = (next: { tool?: MarkTool; colour?: MarkColour }) => { if (marking) setViewerMarks({ ...marking, ...next, drawing: true }); };
+  /** The marks drawn onto a copy of the file; a toast, and null, when no copy could be made. */
+  const markedCopy = async () => {
+    if (!marking || !markPath) return null;
+    const copy = await composeMarks(markPath, marking.natural, marking.marks);
+    if (!copy) toast({ tone: "warning", text: `Your marks could not be drawn onto a copy of ${basenameOf(markPath)}.` });
+    return copy;
+  };
+  const saveCopy = () => run(async () => {
+    const copy = await markedCopy(); if (!copy) return;
+    const saved = await window.realm?.files?.saveImage?.(new Uint8Array(await copy.arrayBuffer()), copy.name);
+    if (saved) toast({ tone: "info", text: `Saved ${basenameOf(saved)}` });
+  });
+  const sendToPrompter = () => run(async () => {
+    const copy = await markedCopy(); if (!copy) return;
+    await attachFiles(VIEWER_SLOT, [copy]);
+    // The copy carries the marks now; left on the stage too, the next send would attach them twice.
+    setViewerMarks(null);
+    document.querySelector<HTMLElement>(".media-viewer textarea.composer-input")?.focus();
+  });
+
+  /* Dragging pans a picture bigger than the window: with no tool out, with the middle button, or with
+     Space held. A press that never moved is a click, which on the ground around the picture closes
+     the viewer and on the picture does nothing. */
   const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 && e.button !== 1) return;
     const el = scroller.current; if (!el) return;
+    // The canvas takes the keyboard from the prompter, so Space is the hand rather than a typed space.
+    el.focus({ preventScroll: true });
+    if (e.button === 1) e.preventDefault();
     drag.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop, moved: false };
     if (pans) try { el.setPointerCapture(e.pointerId); } catch { /* jsdom, or a pointer the element cannot hold */ }
   };
@@ -249,18 +299,21 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
     el.scrollLeft = d.left - (e.clientX - d.x);
     el.scrollTop = d.top - (e.clientY - d.y);
   };
+  // A middle press ends in no click, so it lets go here; a left press ends in the click below.
+  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => { if (e.button === 1) drag.current = null; };
   const onClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const moved = drag.current?.moved ?? false;
     drag.current = null;
     // Marks on the picture are work, and a stray click on the ground beside it must not take them.
-    if (!moved && !(e.target instanceof HTMLImageElement) && !marking?.marks.length) onBackdrop();
+    if (!moved && !space && !(e.target instanceof HTMLImageElement) && !marking?.marks.length) onBackdrop();
   };
 
   if (failed) return <StageNote onBackdrop={onBackdrop}>This picture could not be read.</StageNote>;
   return (
     <div className="media-viewer-stage media-viewer-picture" data-page={page || undefined}>
-      <div ref={scroller} className="media-viewer-canvas" data-pans={pans || undefined} data-drawing={drawing || undefined}
-        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onClick={onClick}
+      <div ref={scroller} className="media-viewer-canvas" tabIndex={-1} data-pans={pans || undefined} data-drawing={(drawing && !space) || undefined}
+        data-hand={space || undefined} data-tool={drawing ? tool : undefined}
+        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onClick={onClick}
         onDoubleClick={(e) => {
           if (drawing || !(e.target instanceof HTMLImageElement)) return;
           const r = e.currentTarget.getBoundingClientRect();
@@ -280,59 +333,116 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
             {/* The marks, in the picture's own pixels, laid over it at whatever size it is shown. */}
             {natural && marking && (
               <svg className="media-viewer-marks" viewBox={`0 0 ${natural.w} ${natural.h}`} style={{ width: w, height: h }} aria-hidden="true">
-                {[...marking.marks, ...(stroke ? [stroke] : [])].map((m, i) => (
-                  <polyline key={i} points={pointsAttr(m.points.length > 1 ? m : { ...m, points: [m.points[0]!, m.points[0]!] })} strokeWidth={m.width} />
-                ))}
+                {[...marking.marks, ...(stroke ? [stroke] : [])].map((m, i) => <MarkShape key={i} mark={m} />)}
               </svg>
+            )}
+            {typing && (
+              <input className="media-viewer-text-mark" aria-label="Text on the picture" autoFocus
+                style={{ left: typing[0] * scale, top: typing[1] * scale, fontSize: markWidth("text", scale) * scale, color: `var(--mark-${colour})` }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") { e.preventDefault(); commitText(e.currentTarget.value); }
+                  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTyping(null); }
+                }}
+                onBlur={(e) => commitText(e.currentTarget.value)} />
             )}
           </div>
         </div>
       </div>
-      {/* The readout names the scale and is the way between fit and actual size, which is what a
-          click on a number in every image viewer does. */}
-      <div className="media-viewer-tools" role="group" aria-label="Zoom">
-        <button type="button" className="icon-btn" aria-label="Zoom out" title="Zoom out (−)"
-          disabled={!natural || scale <= MIN_ZOOM + 0.001} onClick={() => zoomTo(stepZoom(scale, -1))}>
-          <Icon name="minus" size={16} />
-        </button>
-        <button type="button" className="media-viewer-zoom" disabled={!natural}
-          title={zoom === "fit" ? "Show at actual size" : "Fit to the window (0)"} onClick={() => zoomTo(zoom === "fit" ? 1 : "fit")}>
-          {zoomLabel(scale)}
-        </button>
-        <button type="button" className="icon-btn" aria-label="Zoom in" title="Zoom in (+)"
-          disabled={!natural || scale >= MAX_ZOOM - 0.001} onClick={() => zoomTo(stepZoom(scale, 1))}>
-          <Icon name="add" size={16} />
-        </button>
-        {markPath && (
-          <>
-            <span className="media-viewer-tools-sep" aria-hidden="true" />
-            <button type="button" className="icon-btn" aria-label="Mark up" aria-pressed={drawing} disabled={!natural}
-              title="Draw on the picture — a copy with your marks goes with the next question" onClick={togglePen}>
-              <Icon name="markup" size={16} />
-            </button>
-            {marking && marking.marks.length > 0 && (
-              <button type="button" className="icon-btn" aria-label="Undo the last mark" title="Undo the last mark"
-                onClick={() => setViewerMarks({ ...marking, marks: marking.marks.slice(0, -1) })}>
-                <Icon name="undo" size={16} />
+      <div className="media-viewer-toolrow">
+        {/* The readout names the scale and is the way between fit and actual size, which is what a
+            click on a number in every image viewer does. */}
+        <div className="media-viewer-tools" role="group" aria-label="Zoom">
+          <button type="button" className="icon-btn" aria-label="Zoom out" title="Zoom out (−)"
+            disabled={!natural || scale <= MIN_ZOOM + 0.001} onClick={() => zoomTo(stepZoom(scale, -1))}>
+            <Icon name="minus" size={16} />
+          </button>
+          <button type="button" className="media-viewer-zoom" disabled={!natural}
+            title={zoom === "fit" ? "Show at actual size" : "Fit to the window (0)"} onClick={() => zoomTo(zoom === "fit" ? 1 : "fit")}>
+            {zoomLabel(scale)}
+          </button>
+          <button type="button" className="icon-btn" aria-label="Zoom in" title="Zoom in (+)"
+            disabled={!natural || scale >= MAX_ZOOM - 0.001} onClick={() => zoomTo(stepZoom(scale, 1))}>
+            <Icon name="add" size={16} />
+          </button>
+          {markPath && (
+            <>
+              <span className="media-viewer-tools-sep" aria-hidden="true" />
+              <button type="button" className="icon-btn" aria-label="Mark up" aria-pressed={drawing} disabled={!natural}
+                title="Mark up: your marks go with the next message" onClick={togglePen}>
+                <Icon name="markup" size={16} />
               </button>
-            )}
-          </>
-        )}
-        {/* Once the turn wrote a new picture the two are one click apart, here beside the zoom. */}
-        {version && markPath && (markPath === version.original || markPath === version.made) && (
-          <>
+            </>
+          )}
+          {/* Once the turn wrote a new picture the two are one click apart, here beside the zoom. */}
+          {version && markPath && (markPath === version.original || markPath === version.made) && (
+            <>
+              <span className="media-viewer-tools-sep" aria-hidden="true" />
+              <div className="media-viewer-versions" role="group" aria-label="Version">
+                {([["Original", version.original], ["v2", version.made]] as const).map(([label, path]) => (
+                  <button key={label} type="button" className="media-viewer-version" aria-pressed={markPath === path} data-on={markPath === path || undefined}
+                    onClick={() => showViewerFile({ path })}>
+                    {label}{label === "v2" && <span className="media-viewer-new-dot" aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+        {marking && (
+          <div className="media-viewer-tools media-viewer-markup" role="group" aria-label="Markup">
+            {MARK_TOOLS.map((t) => (
+              <button key={t.tool} type="button" className="icon-btn" aria-label={t.label} title={t.label}
+                aria-pressed={drawing && tool === t.tool} onClick={() => choose({ tool: t.tool })}>
+                <Icon name={TOOL_ICON[t.tool]} size={16} />
+              </button>
+            ))}
             <span className="media-viewer-tools-sep" aria-hidden="true" />
-            <div className="media-viewer-versions" role="group" aria-label="Version">
-              {([["Original", version.original], ["v2", version.made]] as const).map(([label, path]) => (
-                <button key={label} type="button" className="media-viewer-version" aria-pressed={markPath === path} data-on={markPath === path || undefined}
-                  onClick={() => showViewerFile({ path })}>
-                  {label}{label === "v2" && <span className="media-viewer-new-dot" aria-hidden="true" />}
-                </button>
-              ))}
-            </div>
-          </>
+            {MARK_COLOURS.map((k) => (
+              <button key={k.colour} type="button" className="media-viewer-swatch" aria-label={k.label} title={k.label}
+                aria-pressed={colour === k.colour} onClick={() => choose({ colour: k.colour })}>
+                <span style={{ background: `var(--mark-${k.colour})` }} />
+              </button>
+            ))}
+            <span className="media-viewer-tools-sep" aria-hidden="true" />
+            <button type="button" className="icon-btn" aria-label="Undo" title="Undo the last mark"
+              disabled={marking.marks.length === 0} onClick={() => setViewerMarks(undoMark(marking))}>
+              <Icon name="undo" size={16} />
+            </button>
+            <button type="button" className="btn-quiet media-viewer-markup-act" disabled={marking.marks.length === 0} onClick={saveCopy}
+              aria-label="Save copy" title="Save a copy of the picture with your marks">
+              Save copy
+            </button>
+            <button type="button" className="btn-quiet media-viewer-markup-act" disabled={marking.marks.length === 0} onClick={sendToPrompter}
+              aria-label="Send to prompter" title="Put the marked copy in the prompter, to send with your next message">
+              Send to prompter
+            </button>
+          </div>
         )}
       </div>
     </div>
   );
+}
+
+const TOOL_ICON: Record<MarkTool, IconName> = { pen: "pen", highlighter: "highlighter", arrow: "markArrow", box: "markBox", text: "markText" };
+
+/** One mark on the stage, in the picture's pixels; `markup.ts` draws the same onto the copy. */
+function MarkShape({ mark: m }: { mark: Mark }) {
+  const tool = m.tool ?? "pen";
+  const ink = { stroke: `var(--mark-${m.colour ?? "red"})`, strokeWidth: m.width };
+  if (tool === "text") {
+    return <text x={m.points[0]![0]} y={m.points[0]![1]} fontSize={m.width} style={{ fill: `var(--mark-${m.colour ?? "red"})` }}>{m.text}</text>;
+  }
+  if (tool === "box") { const b = boxOf(m); return <rect x={b.x} y={b.y} width={b.w} height={b.h} {...ink} />; }
+  if (tool === "arrow") {
+    const from = m.points[0]!, to = m.points[m.points.length - 1]!;
+    return (
+      <g {...ink}>
+        <polyline points={`${from[0]},${from[1]} ${to[0]},${to[1]}`} />
+        <polyline points={arrowHead(from, to, m.width).map(([x, y]) => `${x},${y}`).join(" ")} />
+      </g>
+    );
+  }
+  return <polyline points={pointsAttr(m.points.length > 1 ? m : { ...m, points: [m.points[0]!, m.points[0]!] })} {...ink}
+    strokeOpacity={tool === "highlighter" ? HIGHLIGHTER_ALPHA : undefined} />;
 }
