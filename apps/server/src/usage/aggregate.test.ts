@@ -10,7 +10,7 @@ const TO = day(30, 23);
 const facts = (extra: Partial<SessionFacts> = {}): SessionFacts => ({
   id: "s1", title: "A session", spaceId: "sp1", spaceName: "Space", spaceSort: 0,
   environmentId: "e1", environmentLabel: "repo (main)", agentKind: "claude", model: "claude-opus-5",
-  createdAt: FROM, updatedAt: TO, samples: [], ...extra,
+  createdAt: FROM, updatedAt: TO, host: { id: "local", label: "This Mac" }, statuses: [], samples: [], ...extra,
 });
 const sample = (ts: number, costUsd: number, input: number, output: number, turns: number): UsageSample =>
   ({ ts, costUsd, inputTokens: input, outputTokens: output, numTurns: turns });
@@ -181,6 +181,27 @@ describe("aggregateUsage", () => {
     const sessions = [facts({ id: "quiet", agentKind: "acp:cursor", model: null }), facts({ id: "loud", samples: [sample(day(2), 2, 100, 100, 1)] })];
     const out = aggregateUsage({ sessions, from: FROM, to: TO, bucket: "day", priceFor: priced, activity: emptyActivity, budget: noBudget });
     expect(out.sessions.map((s) => s.id)).toEqual(["loud"]);
+  });
+});
+
+describe("runtime and hosts", () => {
+  const MIN = 60_000;
+  const turn = (start: number, mins: number) => [{ ts: start, status: "running" }, { ts: start + mins * MIN, status: "idle" }];
+
+  it("counts the turns that finished in range, even for an engine that reports no usage", () => {
+    const s = facts({ agentKind: "acp:cursor", model: null, statuses: [...turn(FROM - 10 * MIN, 5), ...turn(day(2), 5), ...turn(day(3), 2)] });
+    expect(sliceSession(s, FROM, TO, "day", priced).totals.runtimeMs).toBe(7 * MIN);
+  });
+
+  it("splits spend and runtime by host, This Mac first, and marks only a cloud row's compute as unknown", () => {
+    const local = facts({ id: "a", samples: [sample(day(2), 1, 10, 10, 1)], statuses: turn(day(2), 1) });
+    const cloud = facts({ id: "b", host: { id: "h1", label: "box (GCP)" }, samples: [sample(day(3), 2, 10, 10, 1)], statuses: turn(day(3), 4) });
+    const out = aggregateUsage({ sessions: [cloud, local], from: FROM, to: TO, bucket: "day", priceFor: priced, activity: emptyActivity, budget: noBudget });
+    expect(out.breakdowns.host?.map((r) => [r.key, r.totals.costUsd, r.totals.runtimeMs, r.computeUsd])).toEqual([
+      ["local", 1, MIN, undefined],
+      ["h1", 2, 4 * MIN, null],
+    ]);
+    expect(out.totals.runtimeMs).toBe(5 * MIN);
   });
 });
 

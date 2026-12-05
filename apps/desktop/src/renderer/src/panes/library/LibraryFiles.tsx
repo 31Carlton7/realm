@@ -63,13 +63,15 @@ function walkGrid(event: KeyboardEvent<HTMLElement>) {
 
 export type LibraryFilesHandle = { drop(files: File[]): void };
 
-export function LibraryFiles({ spaceId, visible, rail, onFilter, ref }: {
+export function LibraryFiles({ spaceId, visible, rail, onFilter, initialFilter, ref }: {
   spaceId: string;
   visible: boolean;
   /** The Library's column, given what this section narrows by. */
   rail: (narrowing: ReactNode) => ReactNode;
   /** A filter row was clicked, chosen or not. */
   onFilter: () => void;
+  /** Where the list starts. A session's filter holds it to that session: no other filter is offered. */
+  initialFilter?: LibraryFilter;
   ref?: Ref<LibraryFilesHandle>;
 }) {
   const openLibrary = useApp((s) => s.openLibrary);
@@ -91,7 +93,8 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, ref }: {
   const revision = useApp((s) => s.libraryRevision);
   const run = useApp((s) => s.run);
 
-  const [filter, setFilter] = useState<LibraryFilter>({ by: "recents" });
+  const [filter, setFilter] = useState<LibraryFilter>(initialFilter ?? { by: "recents" });
+  const sessionTitle = useApp((s) => filter.by === "session" ? (s.sessions[filter.sessionId] ?? s.allSessions[filter.sessionId])?.title : undefined);
   const [sort, setSort] = useState<LibrarySort>("modified");
   const [query, setQuery] = useState("");
   const search = useDeferredValue(query);
@@ -273,6 +276,7 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, ref }: {
   const space = filter.by === "space" ? spaces.find((candidate) => candidate.id === filter.spaceId) : undefined;
   const title = filter.by === "kind" ? LIBRARY_KINDS[filter.kind].label
     : filter.by === "space" ? space?.name ?? "Space"
+    : filter.by === "session" ? sessionTitle ?? "Session"
     : QUICK_FILTERS.find((row) => row.by === filter.by)!.label;
   const spaceCount = `${spaces.length} ${spaces.length === 1 ? "space" : "spaces"}`;
   const lede = search.trim() ? `${total} ${total === 1 ? "file matches" : "files match"} your search.` : {
@@ -282,6 +286,7 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, ref }: {
     starred: "The files you starred, in every space.",
     kind: `${total} ${title === "PDFs" ? title : title.toLowerCase()} across your ${spaceCount}${sort === "modified" ? ", newest first" : ""}.`,
     space: `Everything in ${title}${sort === "modified" ? ", newest first" : ""}.`,
+    session: `${total} ${total === 1 ? "file" : "files"} this session made${sort === "modified" ? ", newest first" : ""}.`,
   }[filter.by];
 
   const row = (rowFilter: LibraryFilter, label: string, glyph: React.ReactNode) => {
@@ -316,24 +321,24 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, ref }: {
       <main className="libpage library-items page-content" ref={scroller} data-wide>
         <header className="lp-head page-head">
           <div><h1>{title}</h1><div className="lede">{lede}</div></div>
-          <div className="end">
+          {filter.by !== "session" && <div className="end">
             <button type="button" className="library-add" onClick={addFromPicker} disabled={adding} aria-busy={adding || undefined}
               title="Add files from this Mac to the Library. Realm keeps its own copy of each.">
               <Icon name="add" size={16} />Add files
             </button>
-          </div>
+          </div>}
         </header>
         <div className="lp-tools">
           <div className="desktop-search">
             <label className="search-glass"><Icon name="search" size={16} />
-              <input ref={searchField} type="search" aria-label="Search files" placeholder="Search every space"
+              <input ref={searchField} type="search" aria-label="Search files" placeholder={filter.by === "session" ? "Search this session's files" : "Search every space"}
                 value={query} onChange={(event) => setQuery(event.target.value)} />
               <kbd className="library-kbd" aria-hidden="true">⌘F</kbd>
             </label>
-            <button ref={filterButton} type="button" className={`search-action${filter.by === "kind" ? " on" : ""}`}
+            {filter.by !== "session" && <button ref={filterButton} type="button" className={`search-action${filter.by === "kind" ? " on" : ""}`}
               aria-label="Filter" title="Filter" aria-haspopup="menu" aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}>
               <Icon name="filter" size={16} />
-            </button>
+            </button>}
             <button ref={sortButton} type="button" className="search-action" aria-label="Sort" title="Sort"
               aria-haspopup="menu" aria-expanded={sortOpen} onClick={() => setSortOpen(!sortOpen)}>
               <Icon name="librarySort" size={16} />
