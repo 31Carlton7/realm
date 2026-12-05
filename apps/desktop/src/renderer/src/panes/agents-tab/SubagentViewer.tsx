@@ -1,13 +1,15 @@
 import { AGENT_META, sessionModeOf, type AgentKind, type DelegatedChild, type Environment, type Session, type SessionStatus, type Teammate } from "@realm/contracts";
 import { Icon, TeammateIcon } from "@realm/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { useDissolve } from "../../components/ScrollFades";
+import { useScrollMemory } from "../scroll-memory";
 import type { FileLinkContext } from "../session/file-links";
 import { useApp } from "../../state/store";
 import { harnessState, labelOf, useOpenChild } from "../session/DelegatedRuns";
 import { Markdown } from "../session/Markdown";
 import { PendingRequest } from "../session/PendingRequest";
+import { runLabelFor } from "../session/run-label";
 import { SubagentToolLedger, ToolCard } from "../session/ToolCard";
 import { Transcript } from "../session/Transcript";
 import { findToolNode, flattenRun, formatDuration, summarizeToolRun, withEnter, type ToolBlock, type ToolNode } from "../session/tool-group";
@@ -161,17 +163,40 @@ function Frame({ leadId, title, state, elapsed, context, actions, foot, children
   );
 }
 
-function BackToLead({ leadId }: { leadId: string }) {
+/** The log's closing row: what the run is doing while it works, the way back to the lead, and Stop
+ *  at its end — one quiet row, as a settled run's line is in the lead's transcript. */
+function BackToLead({ leadId, working, stop }: { leadId: string; working?: string | null; stop?: ReactNode }) {
   const lead = useApp((s) => s.sessions[leadId] ?? s.allSessions[leadId]);
   const showSubagent = useApp((s) => s.showSubagent);
   return (
     <div className="subagent-view-return">
+      {working && <span className="msg-working"><span className="shimmer-text">{working}…</span></span>}
       <button type="button" className="subagent-ghost" onClick={() => showSubagent(leadId, null)}>
         <Icon name="chevronLeft" size={14} />Back to {lead?.title ?? "the parent session"}
       </button>
+      {stop}
     </div>
   );
 }
+
+/** The session prompter's stop, for a sub-agent that is working or waiting on you. */
+function StopButton({ id, title }: { id: string; title: string }) {
+  const interruptSession = useApp((s) => s.interruptSession);
+  const run = useApp((s) => s.run);
+  return (
+    <button type="button" className="composer-send" data-state="stop" title={`Stop ${title}`} aria-label={`Stop ${title}`}
+      onClick={() => run(() => interruptSession(id))}>
+      <svg className="stop-icon" width={10} height={10} viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
+        <rect width={10} height={10} rx={2} />
+      </svg>
+    </button>
+  );
+}
+
+/** What the viewer keeps per sub-agent under: its draft among the composer drafts and its log's
+ *  scroll mark. Apart from its own session's pane, so the viewer and an opened session never write
+ *  one draft twice, and a column of another width never takes the other's offset. */
+export const subagentKey = (id: string) => `subagent:${id}`;
 
 function Result({ id, text, failed }: { id: string; text: string; failed: boolean }) {
   return (
@@ -220,9 +245,12 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
   const from = { kind, model: sessionModelLabel(kind, child.session.model, probe), title: lead?.title, teammate };
   const brief = useAskedFor(child.goal, transcript?.blocks, { beside: leadId, environmentId: child.session.environmentId, cwd: child.session.cwd }, from);
   const report = !ticking ? child.report : null;
+  const mode = sessionModeOf(child.session.permissionMode);
+  const working = status === "running" ? runLabelFor(transcript?.run?.startedAt ?? 0, mode, false, undefined, transcript?.run?.runLabelPool).present : null;
+  const stoppable = state === "working" || state === "waiting";
   const afterMessages = <>
     {report && <Result id={id} text={report} failed={state === "failed" || state === "timeout"} />}
-    <BackToLead leadId={tabLeadId} />
+    <BackToLead leadId={tabLeadId} working={working} stop={stoppable ? <StopButton id={id} title={title} /> : null} />
   </>;
   const openChild = useOpenChild();
   return (
@@ -232,11 +260,11 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
         aria-label="Open as session" title="Open as its own session" onClick={() => openChild(id)}>
         <Icon name="external" size={16} />
       </button>}
-      foot={<ChildFoot leadId={leadId} child={child} title={title} state={state} />}>
+      foot={<ChildFoot leadId={leadId} child={child} title={title} />}>
       {transcript
         ? <Transcript transcript={transcript} sessionStatus={status} visible focused={false} cwd={child.session.cwd || null}
-          mode={sessionModeOf(child.session.permissionMode)} requestsOwnEscape={false} brief={brief}
-          afterMessages={afterMessages} collectedReport={report}
+          mode={mode} requestsOwnEscape={false} brief={brief} scrollKey={subagentKey(id)}
+          afterMessages={afterMessages} workingLine={false} collectedReport={report}
           onDecide={(requestId, d, answers) => run(() => respondPermission(id, requestId, d, answers))} />
         : afterMessages}
     </Frame>
@@ -244,43 +272,39 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
 }
 
 /**
- * What can be done about a child from here: stop it while it works, open it as the session it is,
- * and send it a line. Stop asks nothing first — a stopped sub-agent keeps its transcript and its lead
- * is told a person stopped it — and the message field says, once its run has ended, that the lead may
- * never read the reply.
+ * A line to the child, on the session prompter's dock and card. The draft is the store's, per
+ * sub-agent, so it outlives a sibling being shown and the tab going. The field says, once its run has
+ * ended, that the lead may never read the reply. Stop is on the log's closing row; it asks nothing
+ * first — a stopped sub-agent keeps its transcript and its lead is told a person stopped it.
  */
-function ChildFoot({ leadId, child, title, state }: { leadId: string; child: DelegatedChild; title: string; state: SubagentState }) {
+function ChildFoot({ leadId, child, title }: { leadId: string; child: DelegatedChild; title: string }) {
   const sendMessage = useApp((s) => s.sendMessage);
-  const interruptSession = useApp((s) => s.interruptSession);
   const lead = useApp((s) => s.sessions[leadId] ?? s.allSessions[leadId]);
   const run = useApp((s) => s.run);
-  const [text, setText] = useState("");
   const id = child.session.id;
+  const slot = subagentKey(id);
+  const text = useApp((s) => s.drafts[slot] ?? "");
+  const setDraft = useApp((s) => s.setDraft);
   const consequence = child.outcome !== null ? ` If its run was already collected, ${lead?.title ?? "its lead"} will not see the reply.` : "";
   const send = () => {
     const t = text.trim();
     if (!t) return;
-    run(async () => { await sendMessage(id, t); setText(""); });
+    run(async () => { await sendMessage(id, t); setDraft(slot, ""); });
   };
   return (
     <footer className="subagent-view-foot">
-      {(state === "working" || state === "waiting") && (
-        <div className="subagent-view-actions">
-          <button type="button" className="btn-quiet" title={`Stop ${title}`} aria-label={`Stop ${title}`} onClick={() => run(() => interruptSession(id))}>
-            <Icon name="stop" size={14} />Stop
+      <div className="composer-dock" data-layout="lifted">
+        {/* data-no-agent: words sent in the user's name to an agent — an agent driving the window must
+            not be able to instruct its sibling through here. */}
+        <div className="composer subagent-view-compose" data-no-agent="message to a sub-agent">
+          <input value={text} aria-label={`Message ${title}`} placeholder="Message this sub-agent" title={`Goes to this agent only.${consequence}`}
+            onChange={(e) => setDraft(slot, e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+          <button type="button" className="composer-send subagent-view-send" disabled={!text.trim()}
+            aria-label={`Send to ${title}`} title="Send to this sub-agent only (↩)" onClick={send}>
+            <Icon name="arrowUp" size={16} />
           </button>
         </div>
-      )}
-      {/* data-no-agent: words sent in the user's name to an agent — an agent driving the window must
-          not be able to instruct its sibling through here. */}
-      <div className="subagent-view-compose" data-no-agent="message to a sub-agent">
-        <input value={text} aria-label={`Message ${title}`} placeholder="Message this sub-agent" title={`Goes to this agent only.${consequence}`}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
-        <button type="button" className="composer-send subagent-view-send" disabled={!text.trim()}
-          aria-label={`Send to ${title}`} title="Send to this sub-agent only (↩)" onClick={send}>
-          <Icon name="arrowUp" size={16} />
-        </button>
       </div>
     </footer>
   );
@@ -337,6 +361,8 @@ function HarnessLog({ leadId, node, working, from, children }: {
   const files = useCheckoutFiles(leadId, lead?.environmentId ?? null, lead?.cwd ?? "");
   const scroller = useRef<HTMLDivElement>(null);
   useDissolve(scroller);
+  const remember = useScrollMemory(subagentKey(`${leadId}:${(node.block as ToolBlock).toolUseId}`));
+  useEffect(() => remember(scroller.current), [remember]);
   const block = node.block as ToolBlock;
   const brief = typeof block.input.prompt === "string" ? block.input.prompt : "";
   // Nothing entering: these cards are being read, not streamed into view at the transcript's edge.

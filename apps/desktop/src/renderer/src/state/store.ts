@@ -6261,6 +6261,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           await holdSpace(where);
           if (epoch !== profileEpoch) return false;
         }
+        // A sub-agent has one viewer, its lead's Agents tab: looking at it is opening it there.
+        if (await revealLead(sessionId)) return true;
         // A session of this profile has its row once its space is read; another profile's is asked for.
         const item = inProfile(where)
           ? get().items.find((i) => i.kind === "session" && i.refId === sessionId)

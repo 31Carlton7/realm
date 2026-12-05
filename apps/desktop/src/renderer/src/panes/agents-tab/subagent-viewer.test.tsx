@@ -4,6 +4,7 @@ import { sessionEvent, type DelegatedChild, type SessionEvent } from "@realm/con
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, session, teammate } from "../../state/store.test-fakes";
 import { forgetLookedFiles } from "../session/file-links";
+import { forgetAllScroll } from "../scroll-memory";
 import { reduceAll } from "../session/transcript-model";
 import { SessionPane } from "../session/SessionPane";
 import { AgentsTab } from "./AgentsTab";
@@ -131,6 +132,108 @@ describe("a delegated sub-agent's viewer", () => {
     await store.getState().openAgentsTab("se1", { childId: "se2" });
     const working = await viewer("Write the tests");
     expect(within(working).queryByRole("region", { name: "What it reported" })).toBeNull();
+  });
+});
+
+describe("a delegated sub-agent's foot (#993)", () => {
+  const field = (name: string) => screen.findByRole("textbox", { name: `Message ${name}` }) as Promise<HTMLInputElement>;
+
+  it("keeps what was typed to each sub-agent, past switching to another and past the tab going", async () => {
+    // THE MUTANT: the draft in the foot's own state — a sibling or a closed tab takes it with it.
+    const { store, unmount } = await mount({ shown: "se2" });
+    fireEvent.change(await field("Write the tests"), { target: { value: "Use the existing toggle" } });
+    await store.getState().openAgentsTab("se1", { childId: "se3" });
+    expect((await field("Write the migration")).value).toBe("");
+    fireEvent.change(await field("Write the migration"), { target: { value: "Keep the old column" } });
+    await store.getState().openAgentsTab("se1", { childId: "se2" });
+    expect((await field("Write the tests")).value).toBe("Use the existing toggle");
+    unmount();
+    render(<StoreContext.Provider value={store}><AgentsTab item={TAB} visible /></StoreContext.Provider>);
+    expect((await field("Write the tests")).value).toBe("Use the existing toggle");
+    await store.getState().openAgentsTab("se1", { childId: "se3" });
+    expect((await field("Write the migration")).value).toBe("Keep the old column");
+  });
+
+  it("sends the draft and clears it, for that sub-agent only", async () => {
+    const { api, store } = await mount({ shown: "se2" });
+    fireEvent.change(await field("Write the tests"), { target: { value: "Ship it" } });
+    await store.getState().openAgentsTab("se1", { childId: "se3" });
+    fireEvent.change(await field("Write the migration"), { target: { value: "Wait" } });
+    await store.getState().openAgentsTab("se1", { childId: "se2" });
+    fireEvent.keyDown(await field("Write the tests"), { key: "Enter" });
+    await waitFor(() => expect(api.sent).toContainEqual(expect.objectContaining({ id: "se2", text: "Ship it" })));
+    await waitFor(async () => expect((await field("Write the tests")).value).toBe(""));
+    await store.getState().openAgentsTab("se1", { childId: "se3" });
+    expect((await field("Write the migration")).value).toBe("Wait");
+  });
+
+  it("lays its state, Back and Stop on one row, Stop the prompter's own stop button", async () => {
+    const { store } = await mount({ shown: "se2" });
+    const view = await viewer("Write the tests");
+    const row = view.querySelector(".subagent-view-return")!;
+    // THE MUTANTS: the working line drawn on its own over Back, and Stop as a bare text control.
+    expect(row).toHaveTextContent(/…\s*Back to Parent/);
+    expect(view.querySelectorAll(".msg-working")).toHaveLength(1);
+    expect(row.querySelector(".msg-working")).not.toBeNull();
+    const stop = within(row as HTMLElement).getByRole("button", { name: "Stop Write the tests" });
+    expect(stop).toHaveClass("composer-send");
+    expect(stop).toHaveAttribute("data-state", "stop");
+    expect(view.querySelector(".subagent-view-foot")!.textContent).not.toMatch(/Stop/);
+    await store.getState().openAgentsTab("se1", { childId: "se3" });
+    const done = await viewer("Write the migration");
+    expect(done.querySelector(".subagent-view-return .msg-working")).toBeNull();
+    expect(within(done).queryByRole("button", { name: /^Stop/ })).toBeNull();
+  });
+
+  it("wears the session prompter's dock and card, not a full-width box of its own", async () => {
+    // THE MUTANT: the old bare compose row, as wide as the pane.
+    await mount({ shown: "se2" });
+    const input = await field("Write the tests");
+    const card = input.closest(".subagent-view-compose")!;
+    expect(card).toHaveClass("composer");
+    expect(card.parentElement).toHaveClass("composer-dock");
+    expect(card.parentElement).toHaveAttribute("data-layout", "lifted");
+  });
+});
+
+describe("a sub-agent's log position (#993)", () => {
+  let top = 0;
+  const mine = (el: unknown) => el instanceof HTMLElement && el.classList.contains("transcript");
+  const stage = () => {
+    top = 0;
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get() { return mine(this) ? 2000 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get() { return mine(this) ? 400 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, "scrollTop", { configurable: true,
+      get() { return mine(this) ? top : 0; }, set(v: number) { if (mine(this)) top = v; } });
+  };
+  afterEach(() => {
+    forgetAllScroll();
+    for (const k of ["scrollHeight", "clientHeight", "scrollTop"]) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
+  });
+  const log = (n: number) => Array.from({ length: n }, (_, i) => sessionEvent("assistant_text", { messageId: `m${i}`, text: `Line ${i}` }));
+  const scrollTo = (view: HTMLElement, v: number) => { top = v; fireEvent.scroll(view.querySelector(".transcript")!); };
+
+  it("comes back where it was left, per sub-agent, past a sibling and past the tab going", async () => {
+    // THE MUTANT: no scroll key on the viewer's transcript — every return lands at the newest line.
+    stage();
+    const { store, unmount } = await mount({ shown: "se3", transcripts: { se2: log(30), se3: log(30) } });
+    scrollTo(await viewer("Write the migration"), 300);
+    top = 0; // each mount is a new box, parked at its top until the viewer places it
+    await store.getState().openAgentsTab("se1", { childId: "se2" });
+    scrollTo(await viewer("Write the tests"), 700);
+    top = 0;
+    await store.getState().openAgentsTab("se1", { childId: "se3" });
+    await viewer("Write the migration");
+    await waitFor(() => expect(top).toBe(300));
+    unmount();
+    top = 0;
+    render(<StoreContext.Provider value={store}><AgentsTab item={TAB} visible /></StoreContext.Provider>);
+    await viewer("Write the migration");
+    await waitFor(() => expect(top).toBe(300));
+    top = 0;
+    await store.getState().openAgentsTab("se1", { childId: "se2" });
+    await viewer("Write the tests");
+    await waitFor(() => expect(top).toBe(700));
   });
 });
 

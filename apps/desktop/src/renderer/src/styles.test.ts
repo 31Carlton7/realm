@@ -439,6 +439,21 @@ describe("§6 motion table", () => {
     expect(bodiesFor(".delegation-line .tool-row > .tool-name:last-child").join(" ")).toMatch(/max-width:\s*none/);
   });
 
+  it("gives the sub-agent viewer's foot the session prompter's card, and a solid ground (#993, #994)", () => {
+    // The card's curve, fill and lift are `.composer`'s, its width and centring `.composer-dock`'s.
+    // Mutant: the compose row paints its own box again, full width beside a prompter it imitates.
+    const compose = bodiesFor(".composer.subagent-view-compose").join(" ");
+    expect(compose).toContain("flex-direction: row");
+    expect(compose).not.toMatch(/border-radius|background|box-shadow|width/);
+    expect(bodiesFor(".composer-dock").join(" ")).toContain("width: min(var(--prompter-w), 100% - 48px)");
+    // The viewer stands on the wait tray's step, solid: the see-through peek was the second viewer.
+    expect(bodiesFor(".subagent-view").join(" ")).toContain("background: var(--fill-1-solid)");
+    // One row: Stop at its end, the prompter's stop in ink, and a Back that only lightens on hover.
+    expect(bodiesFor(".subagent-view-return").join(" ")).toContain("display: flex; align-items: center");
+    expect(bodiesFor('.subagent-view-return > .composer-send[data-state="stop"]').join(" ")).toContain("margin-left: auto");
+    expect(bodiesFor(".subagent-ghost:hover").join(" ")).not.toMatch(/box-shadow/);
+  });
+
   it("uses the mockup's report padding and reading size in the viewer", () => {
     const card = bodiesFor(":root .subagent-view .subagent-view-result[data-viewer]").join(" ");
     expect(card).toContain("margin: 12px 0 16px; padding: 4px 0 6px");
