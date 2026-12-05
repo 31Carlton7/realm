@@ -23,7 +23,7 @@ async function call(method: string, params: unknown): Promise<any> {
   } finally { ws.close(); }
 }
 
-// Carlton's call on #956: a space going away leaves its cloud machines alone until he removes them.
+// A space going away leaves its cloud machines alone until the user removes them.
 describe("deleting a space or profile keeps its cloud hosts", () => {
   it("keeps the host rows, unlinked from the space, when the space is deleted", async () => {
     app = await createApp({ home: tempDir("realm-home-"), port: 0 });
