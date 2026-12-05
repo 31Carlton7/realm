@@ -188,8 +188,11 @@ export type NeedsYouRow = {
  * failure is listed until it is read — a session opened since it failed has told you — and only
  * where it is a row the person owns: a sub-agent's failure is reported to its lead, and an archived
  * session is one they put away.
+ *
+ * `foldAgents: false` lists every waiting sub-agent as its own row, for a reader that draws each
+ * request rather than each row the person started: the approval stack.
  */
-export function needsYou(s: NeedsYouState): NeedsYouRow[] {
+export function needsYou(s: NeedsYouState, { foldAgents = true }: { foldAgents?: boolean } = {}): NeedsYouRow[] {
   const titles = new Map<string, string>();
   for (const item of liveItems(s)) if (item.kind === "session") titles.set(item.refId, item.title);
   const listed = listedIds(s);
@@ -199,7 +202,7 @@ export function needsYou(s: NeedsYouState): NeedsYouRow[] {
     if (id === s.quickChatId) continue;
     const session = sessionOf(s, id);
     if (!session) continue;
-    if (status === "waiting_permission" && isChild(session)) {
+    if (status === "waiting_permission" && foldAgents && isChild(session)) {
       const lead = rootLeadOf(s, session);
       if (lead && listed.has(lead)) continue;
     }

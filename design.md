@@ -441,7 +441,13 @@ Rules:
   gap, so a pane's content starts where the sidebar's list does, and the strip and its corners belong
   to the window rather than to the panel, so a panel that closes leaves no band behind. The lines
   between sheets (the column's seam, a divider between panes side by side, the panel's edge) start
-  at the rim: a line through the strip is chrome ruled off from more chrome. A pane in a rounded
+  at the rim: a line through the strip is chrome ruled off from more chrome. Where one pane's strip
+  meets the next in that row, a short hairline the height of a tab's label stands on the seam
+  instead, so the eye can tell whose controls are whose without a rule cutting the row in two (the
+  owner, 12-04: "small dividers between the pane upper strips"). The side panel's tabs are in the row
+  itself, beside the window's toggles, and what the tab shows (a document's head, a page's toolbar)
+  starts right under the rim; a row of tabs of their own under the strip was a row of chrome paid
+  for twice. A pane in a rounded
   corner rounds its content to it; a native view there still draws square. Move the CHROME a step,
   not the sheet: the grounds are the ones the translucency controls are calibrated on. The rim is
   the rung lighter than both sides of it, as Codex's is (chrome 60, sheet 47, rim 65, measured).
@@ -678,10 +684,13 @@ Lift has one order. From low to high: a card, which has none; the selected tab i
   takes the same shape one step deeper.
 - A button with a fill carries the tab's feel one step quieter (`--shadow-control`): a faint rim and
   a lit top edge. Primary and destructive buttons take the highlight alone, and send keeps its plain
-  fill.
+  fill. Where the painter draws it, the rim is one stroke on the button's own curve and the lit top
+  fades as the corner turns (`--control-*`): as half-pixel box-shadows either side of a fitted corner,
+  the two edges parted round the curve and read as choppy (the owner, 12-04).
 - An icon button is flat at rest, ghost or secondary: in the title bar, among a turn's actions, in
-  the prompter, in a pane's toolbar. It lifts only when hovered, pressed or chosen, or when it is
-  the primary. A row of raised icon boxes reads as clutter (the owner, 12-01).
+  the prompter, in a pane's toolbar. A secondary one lifts when hovered, pressed or chosen, a ghost
+  one only when chosen, and the primary always. A row of raised icon boxes reads as clutter (the
+  owner, 12-01).
 - Moved to another ground, a shade keeps its depth in levels, not its alpha: the dark rail is
   lighter than the panes, so the same depth takes less black there. Measure it on solid grounds,
   where a capture is what the screen shows.
@@ -716,7 +725,11 @@ holds fields on `--r-md`, and a card on `--r-lg` holds a well on `--r-md` or, wi
 row on `--r-sm`.
 
 A segmented control stands on that ladder twice: its track on `--r-md` and its chosen segment on
-`--r-sm`, the track's corner less the gap between them. A glass segment's corner is a blur, which
+`--r-sm`, the track's corner less the gap between them. There is one segmented control, whatever
+family of markup draws it: a fill track and a RAISED chosen segment, the plain button's edge and lit
+top on a step of its own (the owner, 12-04, on two looks for one control: "I like the 3D design").
+One rule in `controls.css` draws the chosen segment for every family, and a family states only its
+size. A glass segment's corner is a blur, which
 only its own border box can cut, so there Chromium draws the curve (a `corner-shape` fitted to the
 painter's), and the rim takes the curve along with the radius. With the radius alone the rim traced
 a circle round the squircle, lit unevenly and doubled at each corner, inside a track whose corner
@@ -972,7 +985,9 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   Check the painted size because a CSS override can change the stroke on an SVG even when the glyph
   data matches.
 - A disabled control is still a control. Greying the label is the state; losing the shape is a
-  different claim. A primary whose fill matches the sheet under it keeps the plain button's ring.
+  different claim. A disabled button stays opaque: a fill a step quieter, flat, a hairline round it
+  and a quiet label, never an opacity, because whatever is behind a see-through button reads as lying
+  on it (12-04: the dither through "Scanning…"). A primary gives up its accent there too.
 - An action with its options is ONE control with a second target on it, as Codex draws Review with
   Codex: the body is the button — its fill, ring and curve — and a chevron sits in its far end past a
   hairline seam, a small control whose own disc is all that lights under the pointer. Two halves each
@@ -993,6 +1008,12 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
 - A press TRACKS the pointer: drag off a held button and it lets go at once, drag back and it lights
   again, which is how a person sees that releasing out there will not click. Chromium drops `:active`
   for good when a held pointer leaves, so the press is marked up (`press-tracking.ts`), not inferred.
+- Hover is one rule, everywhere: what is under the pointer lightens by one translucent step up the
+  fill ladder (a bare control takes `--fill-2`), and nothing else changes. It rides the one hover
+  timing in `styles/motion.css`. Hover never adds a bevel, an edge or a lift: a text button that
+  turned raised under the pointer read as a different control (the owner, 12-04: "the background
+  should just get lighter instead of turning 3D"). The raised edge belongs to a filled button and to
+  what is chosen or pressed. A segment's hover is its ink alone, because its fill is the choice.
 - Hover and press ARRIVE instantly and only a hover's release fades. A highlight that eases in is the
   window making the pointer wait, which no Mac control does; the fade on the way out is what keeps a
   sweep across a row of buttons from strobing.
@@ -1422,7 +1443,11 @@ state change.
   Then each tab gives up its title down to its glyph before the strip scrolls: a scrolled strip puts
   its first tab under the dissolve as a bare "…". A hidden tab's close lies over its end and shows
   only under the pointer, so it takes none of the title's width; the tab showing keeps its close and
-  the start of its name. The agents still working
+  the start of its name. A tab closes on an ×, whatever its close does, as a browser's tabs do; its
+  name and tooltip say whether it deletes (the owner, 12-04). A tab that arrives settles in; one
+  dragged along the strip opens its place as it goes, its neighbours sliding aside as Chrome's do,
+  rather than an accent bar marking a gap that is not there yet. A page's tab spins while it loads,
+  and a right-click is the tab's own menu. The agents still working
   are chips over the session's prompter, and a click on one previews it; a tab dragged to an edge is
   how something becomes part of the user's own layout.
 - A split holds as many panes as the person makes, split right or down and nested as they were made
@@ -1495,6 +1520,9 @@ state change.
   count.
 - The sidebar answers where the user is and what else is available. Keep primary destinations,
   spaces, open items, and contextual actions visually separate.
+- Closing the sidebar closes whatever its column holds, a page's own sections included, and the
+  toggle brings that column back. Redrawing the sections inside the page puts a second sidebar where
+  the closed one was.
 - A control under a space's list acts on that space. "Show all 10" under a space's Sessions opened
   Activity, every space's sessions by time, so the count named one list and the click showed another;
   it now lists the rest of the space's own sessions in place, and Activity keeps its own toggle. For
@@ -1789,14 +1817,22 @@ state change.
   small code"). A table, inline code, a fenced block, a drawn block and a callout each fill with the
   ink at low alpha (`--stripe`), so the pane under them shows through at whatever the person set it
   to, and over their picture; a surface colour there is a patch of another ground on a pane they
-  thinned. A table is a card in the reading: the card rung's painted curve, no ring, its head and
-  every other row the same tint again, rules between rows. A row's tint that meets the card's edge
-  runs on into its curve: where the scroller stands in from the corner, the band it leaves wears the
-  tint of the row beside it, because a square tint inside a rounded card reads as square corners
-  (the owner, 11-17: "Fix the corners on the tables here"). Its pinned head is the one place the
-  pane's own canvas goes under the tint, and only while rows are scrolled up beneath it, because a
-  tint over passing rows lets them read through. A document's code block is the transcript's panel,
-  its language and copy over the code and the same theme colours, so a fence reads alike in both.
+  thinned. A table is the one exception: it is one card wherever it is
+  drawn, in the transcript, in a document and across Expand's sheet, on the transcript's own face
+  (42-transcript-elements), because a table read beside a code block and a changed-files card is a
+  peer of theirs. Its corner and its clip are one curve, so what scrolls is cut where the face is
+  drawn; its head is a `--fill-2` band and its rows are hairlines inset from both ends, never
+  stripes. The scroller stands half the curve in from the card's top and foot, so its bars never
+  reach a corner, and the band it leaves wears the head's tint. The pinned head is the card's face
+  at full strength under that tint, because a row passing under a see-through head reads through it
+  (the owner, 12-04: the head "overlaps" a row). No word in a head or a cell is ever broken, not at a
+  hyphen either: a short cell such as a time or a region stays on one line, prose wraps between its
+  words, columns grow to fit, and a table too wide for its column scrolls sideways. A row's rule is
+  drawn by its cells, never by a pseudo-element on the row, which the table lays out as one more cell
+  and shifts the body a column right. Its toolbar (Expand, Copy as Markdown or CSV) shows under the
+  pointer in the head's corner, and the last head keeps its width clear so a column's name is never
+  under it. A document's code block is the transcript's panel, its language and copy over the code
+  and the same theme colours, so a fence reads alike in both.
   `styles.test.ts` fails a markdown rule that fills with an opaque token.
 - Charts exist only when a relationship is faster to see than read. Direct-label when possible and
   keep exact values available nearby.
