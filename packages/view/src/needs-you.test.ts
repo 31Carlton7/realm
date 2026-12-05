@@ -58,6 +58,20 @@ describe("needsYou, from a server's lists", () => {
     expect(ids(s)).toEqual(["under-archived", "orphan"]);
   });
 
+  it("lists a teammate's sub-agent's request as its own row: a teammate's chat is no session row to count it on", () => {
+    // THE MUTANT: count a teammate's chat as a listed lead — its task session's request folds onto a
+    // row the sidebar never draws (the teammate is drawn by the team list, and only in its own space),
+    // and Needs you says nothing while the teammate is off screen.
+    const s = served({
+      sessions: [
+        session("polish", "s1", { teammateId: "t1", teammateHome: true }),
+        session("task", "s1", { status: "waiting_permission", teammateId: "t1", dispatchedBy: { kind: "agent_run", sessionId: "polish" } }),
+      ],
+      items: [item("polish", "s1", "Polish"), item("task", "s1", "C6 finish")],
+    });
+    expect(ids(s)).toEqual(["task"]);
+  });
+
   it("lists a failure until it is read, and only one the person owns", () => {
     const failed = (id: string, extra: Partial<Session> = {}) => session(id, "s1", { status: "error", lastEventSeq: 9, ...extra });
     const s = served({
