@@ -384,6 +384,8 @@ export const DispatchedBySchema = z.object({
 export type DispatchedBy = z.infer<typeof DispatchedBySchema>;
 /** `moving`: the session is being moved to another place to run (`session-move.ts`). Its engine is
  *  stopped and messages wait until the move commits or fails. */
+/** `Session.host` for the Mac this server runs on. */
+export const LOCAL_HOST = "local";
 export const SessionStatusSchema = z.enum(["idle", "running", "waiting_permission", "error", "ended", "moving"]);
 export type SessionStatus = z.infer<typeof SessionStatusSchema>;
 export const SessionSchema = z.object({
@@ -436,6 +438,9 @@ export const SessionSchema = z.object({
   activityAt: z.number().int(),
   /** The account its agent runs on (`accounts.ts`); null or absent is the CLI's own default account. */
   accountId: z.string().nullable().optional(),
+  /** The computer its turns run on: `LOCAL_HOST` for the Mac this server runs on, or the id of a cloud
+   *  host. Defaulted, so a row from before the field still parses. */
+  host: z.string().default(LOCAL_HOST),
   ...Timestamps,
 });
 export type Session = z.infer<typeof SessionSchema>;
@@ -449,13 +454,13 @@ export type Session = z.infer<typeof SessionSchema>;
  */
 export const SessionListRowSchema = SessionSchema.pick({
   id: true, spaceId: true, agentKind: true, status: true, title: true, lastEventSeq: true, seenSeq: true,
-  dispatchedBy: true, teammateId: true, teammateHome: true, activityAt: true, createdAt: true, updatedAt: true,
+  dispatchedBy: true, teammateId: true, teammateHome: true, activityAt: true, host: true, createdAt: true, updatedAt: true,
 });
 export type SessionListRow = z.infer<typeof SessionListRowSchema>;
 /** A session's list row: `SessionListRowSchema`'s fields of it, and nothing else on the wire. */
 export const sessionListRow = (s: Session): SessionListRow => ({
   id: s.id, spaceId: s.spaceId, agentKind: s.agentKind, status: s.status, title: s.title, lastEventSeq: s.lastEventSeq, seenSeq: s.seenSeq,
-  dispatchedBy: s.dispatchedBy, teammateId: s.teammateId, teammateHome: s.teammateHome, activityAt: s.activityAt, createdAt: s.createdAt, updatedAt: s.updatedAt,
+  dispatchedBy: s.dispatchedBy, teammateId: s.teammateId, teammateHome: s.teammateHome, activityAt: s.activityAt, host: s.host, createdAt: s.createdAt, updatedAt: s.updatedAt,
 });
 
 /**
