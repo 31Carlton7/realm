@@ -14,7 +14,7 @@ import { NotFoundError, RpcError } from "../store/rows";
 import { portEnv } from "../workspace/ports";
 import type { ExecutionSandboxService } from "../sandbox/service";
 import { sandboxWrapFor, type SpawnWrap } from "../sandbox/spawn-wrap";
-import { TerminalManager } from "./manager";
+import { FIRST_OUTPUT_WAIT_MS, TerminalManager } from "./manager";
 import { ForegroundWatcher, readForegroundArgv } from "./foreground";
 
 /** How often the in-memory buffer is written to disk, when the setting is on. A SIGKILL loses at most
@@ -37,7 +37,7 @@ export const isSandboxRefusal = (e: unknown): boolean => e instanceof RpcError &
  */
 /** A woken shell's first screen is read once it has been this quiet, or after `WOKEN_WAIT_MS` at most. */
 export const WOKEN_QUIET_MS = 300;
-export const WOKEN_WAIT_MS = 5_000;
+export const WOKEN_WAIT_MS = FIRST_OUTPUT_WAIT_MS;
 
 export class TerminalService {
   readonly manager: TerminalManager;

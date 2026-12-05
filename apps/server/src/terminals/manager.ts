@@ -6,11 +6,15 @@ import { NotFoundError } from "../store/rows";
 export type TerminalCallbacks = { onData: (id: string, data: string) => void; onExit: (id: string, exitCode: number, signal: number | null) => void };
 export const MAX_COLS = 500;
 export const MAX_ROWS = 500;
+/** How long a shell that has printed nothing since spawn may stay silent before it counts as quiet anyway. */
+export const FIRST_OUTPUT_WAIT_MS = 5_000;
 
 export class TerminalManager {
   private terms = new Map<string, pty.IPty>();
   /** When each pty last produced output, so a prefill can wait for the shell to stop talking. */
   private lastDataAt = new Map<string, number>();
+  /** The ptys that have printed anything yet. */
+  private printed = new Set<string>();
   constructor(private cb: TerminalCallbacks, private now: () => number = Date.now, private platform: string = process.platform) {}
 
   create(opts: {
@@ -38,11 +42,12 @@ export class TerminalManager {
       name: "xterm-256color", cwd: opts.cwd, cols: clamp(opts.cols, 2, MAX_COLS), rows: clamp(opts.rows, 1, MAX_ROWS),
       env: { ...process.env, ...opts.env, TERM_PROGRAM: "Realm" } as Record<string, string>,
     });
-    p.onData((d) => { this.lastDataAt.set(id, this.now()); this.cb.onData(id, d); });
+    p.onData((d) => { this.lastDataAt.set(id, this.now()); this.printed.add(id); this.cb.onData(id, d); });
     p.onExit(({ exitCode, signal }) => {
       // Only spontaneous exits notify; after an explicit close() the id is already gone and callers
       // (and possibly the DB) have moved on.
       this.lastDataAt.delete(id);
+      this.printed.delete(id);
       if (!this.terms.delete(id)) return;
       this.cb.onExit(id, exitCode, signal ? signal : null);
     });
@@ -94,7 +99,9 @@ export class TerminalManager {
   }
 
   /**
-   * Resolve once the shell has produced nothing for `quietMs`, or `timeoutMs` elapses.
+   * Resolve once the shell has produced nothing for `quietMs`, or `timeoutMs` elapses. A shell that
+   * has printed nothing at all is not quiet but still starting — a slow rc file can hold its first
+   * prompt for seconds — so it counts only after `FIRST_OUTPUT_WAIT_MS` of silence since spawn.
    *
    * The waiting half of `writeWhenQuiet`, extracted because an agent needs it on its own: having
    * typed something, the useful next move is "wait for the program to finish reacting, then read the
@@ -110,12 +117,13 @@ export class TerminalManager {
     for (;;) {
       if (!this.terms.has(id)) return false;
       const since = this.now() - (this.lastDataAt.get(id) ?? 0);
-      if (since >= quietMs || this.now() >= deadline) return true;
-      await new Promise((r) => setTimeout(r, Math.min(quietMs - since, 50)));
+      const needed = this.printed.has(id) ? quietMs : Math.max(quietMs, FIRST_OUTPUT_WAIT_MS);
+      if (since >= needed || this.now() >= deadline) return true;
+      await new Promise((r) => setTimeout(r, Math.min(needed - since, 50)));
     }
   }
   resize(id: string, cols: number, rows: number): void { this.get(id).resize(clamp(cols, 2, MAX_COLS), clamp(rows, 1, MAX_ROWS)); }
-  close(id: string): void { const p = this.get(id); p.kill(); this.terms.delete(id); this.lastDataAt.delete(id); }
+  close(id: string): void { const p = this.get(id); p.kill(); this.terms.delete(id); this.lastDataAt.delete(id); this.printed.delete(id); }
   closeAll(): void { for (const id of [...this.terms.keys()]) this.close(id); }
   private get(id: string): pty.IPty { const p = this.terms.get(id); if (!p) throw new NotFoundError("terminal", id); return p; }
 }
