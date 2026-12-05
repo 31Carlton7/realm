@@ -213,6 +213,12 @@ async function main() {
     peekPane: !!document.querySelector('.session-pane[data-peek]'), peekTab: !!document.querySelector('.pane-tab[data-peek]') })`);
   check("Peek at a sub-agent opens the kept viewer in its lead's Agents tab, and no peek of its own", landed.viewer !== null && !landed.peekPane && !landed.peekTab, landed);
   if (!landed.viewer) {
+    for (const face of ["dark", "light"]) {
+      await evalIn(c, `(() => { document.documentElement.dataset.mode = ${JSON.stringify(face)}; return true; })()`);
+      await sleep(600);
+      await shot(c, `peek-${face}`, "#side-panel");
+    }
+    await evalIn(c, `(() => { document.documentElement.dataset.mode = "dark"; return true; })()`);
     // The rest needs the viewer: open it the ordinary way so the remaining checks still report.
     await evalIn(c, `(() => { [...document.querySelectorAll('.transcript .delegation-line .tool-row')].find((b) => b.getAttribute('aria-label').includes('Tidy'))?.click(); return true; })()`);
     await until(() => evalIn(c, `!!document.querySelector('#side-panel .subagent-view-compose input')`), 10_000, "viewer");
@@ -237,7 +243,6 @@ async function main() {
     return { rowMids: [mid(rw), mid(rb), mid(rs)], overlap: overlap(rw, rb) || overlap(rb, rs), stopClass: stop?.className ?? null,
       stopInRow: !!stop && !!row && row.contains(stop),
       cardWidth: Math.round(card.width), viewWidth: Math.round(view.width),
-      prompterW: parseFloat(getComputedStyle(document.querySelector('.subagent-view .composer-dock')).width),
       centring: Math.round((card.left - view.left) - (view.right - card.right)) };
   })()`);
   note("foot", foot);
