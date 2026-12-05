@@ -135,13 +135,13 @@ export const CloudStatusSchema = z.object({
     estimate: CloudEstimateSchema,
   }),
   /** The account id the aws CLI is signed in to (null with `problem` saying why), and the shape and
-   *  price a new instance would have. */
+   *  price a new instance would have. Null unless the server runs with REALM_AWS_HOSTS=1. */
   aws: z.object({
     account: z.string().nullable(),
     problem: z.string().nullable(),
     spec: CloudHostSpecSchema,
     estimate: CloudEstimateSchema,
-  }),
+  }).nullable(),
   hosts: z.array(CloudHostSchema),
 });
 export type CloudStatus = z.infer<typeof CloudStatusSchema>;
