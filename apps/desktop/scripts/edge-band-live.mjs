@@ -95,7 +95,8 @@ async function foot(name) {
 const pad = (child) => `${child}.style.paddingBottom = "400px"`;
 const LAST = `${COLUMN}.lastElementChild`;
 const ADDED = `${COLUMN}.querySelector(":scope > [data-edge-band]")`;
-const append = (height) => `(() => { const s = document.createElement("section"); s.dataset.edgeBand = ""; s.style.height = "${height}px"; ${COLUMN}.append(s); })()`;
+/** A new section as tall as what it holds, so that padding added to it leaves its content box alone. */
+const append = (height) => `(() => { const s = document.createElement("section"); s.dataset.edgeBand = ""; s.appendChild(document.createElement("div")).style.height = "${height}px"; ${COLUMN}.append(s); })()`;
 
 try {
   await setupLiveSpace(page, "Bands");
