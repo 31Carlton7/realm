@@ -25,7 +25,6 @@
    which is the part that gives way when the bar is narrow. */
 .tm-head { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .tm-head-name { flex: none; font-weight: var(--t-weight-semibold); color: var(--ink); white-space: nowrap; }
-.tm-head-role { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); color: var(--ink-2); }
 
 /* Its computer: a report read from the top. The head in words, then Now and On this Mac as soft cards
    (panels the eye rests in) and Done as quiet rows on the panel's ground. Wide, Done stands in a
