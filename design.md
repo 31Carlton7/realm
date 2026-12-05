@@ -1844,6 +1844,11 @@ state change.
   pairs that miss: low on the dark face, where those colours were chosen for a dark ground, AA on
   the light one, where they were not. A tab names what its terminal runs; only an agent wears its
   vendor's colour there, on its tile, so colour in a strip of tabs means an agent and nothing else.
+- A footer of keys that runs out of room drops whole keys from its end, as a terminal agent fits its
+  own; it never ends in a key cut short ("⇧⇥ for m…"), because an ellipsis cuts at a letter, not a
+  word. Terminal view prints whole lines in the quiet ink, so over a picture that ink steps up a rung
+  and the picture is held under it as under a link: a star the hush left at the quiet ink's brightness
+  read as part of the words beside it (the release captain, 12-05).
 - Tabs identify open work; the active document also has a clear title and save state.
 - Rich and source modes preserve the same document identity.
 - Diffs use color plus signs, line structure, and labels. Color alone never carries add/delete state.
