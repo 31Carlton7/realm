@@ -7,7 +7,7 @@ import { FileManagerMark } from "../../components/FileManagerMark";
 
 export function PermissionsTab() {
   return (
-    <div className="form">
+    <div className="form sp-perms">
       <MacAccessSection />
       <RealmAccessSection />
     </div>
@@ -37,6 +37,19 @@ const MAC_GROUP_COPY: { group: MacAccessRow["group"]; label: string; hint: strin
   { group: "other", label: "Also reported by mac doctor", hint: "Capabilities this version of Realm has no command for. Grant them in System Settings." },
 ];
 
+/** The system's own mark on the button that asks it: Apple's, Windows' or Tux. */
+const PLATFORM_MARK = window.realm?.platform === "win32" ? "windows" : window.realm?.platform === "linux" ? "linux" : "apple";
+
+/** A row's state as a pill: the success colour for a real grant, the warning for a refusal or a half grant. */
+function StateChip({ tone, label }: { tone: string; label: string }) {
+  return (
+    <span className="tcc-state" data-state={tone}>
+      {tone === "granted" && <Icon name="check" size={12} />}
+      {label}
+    </span>
+  );
+}
+
 /**
  * "Apps on this Mac" — the grantable half of the Permissions tab. Every claim here is `mac doctor`'s,
  * and every button only ever offers an action that can really work: rows macOS has already refused
@@ -52,12 +65,12 @@ function MacAccessSection() {
   const run = useApp((s) => s.run);
   useEffect(() => { void run(() => refreshMacAccess()); }, [run, refreshMacAccess]);
 
-  if (status === null) return <div className="mac-access-field" data-setting="mac-apps"><h3 className="settings-head">Apps on this Mac</h3><p className="env-empty">Checking…</p></div>;
+  if (status === null) return <div className="mac-access-field" data-setting="mac-apps"><div className="sp-sec"><span className="t">Apps on this Mac</span></div><p className="env-empty">Checking…</p></div>;
 
   if (!status.cli.present) {
     return (
-      <div className="mac-access-field" data-setting="mac-apps"><h3 className="settings-head">Apps on this Mac</h3>
-        <p className="settings-hint">
+      <div className="mac-access-field" data-setting="mac-apps"><div className="sp-sec"><span className="t">Apps on this Mac</span></div>
+        <p className="sp-lede">
           Realm drives Calendar, Mail, Messages, Notes and the rest through the <code>mac</code> CLI, which isn't on this
           machine — so there are no permissions to grant yet. Realm looked on your login shell's PATH and in {status.cli.searched.join(" and ")}.
         </p>
@@ -74,45 +87,50 @@ function MacAccessSection() {
 
   return (
     <div className="mac-access-field" data-setting="mac-apps">
-      <h3 className="settings-head">Apps on this Mac</h3>
-      <p className="settings-hint" title={`macOS grants these to ${status.host.name}, once, for every session: granting here is what stops an agent from stalling mid-task to ask you for them.`}>
-        What agents can reach through the <code>mac</code> command — Calendar, Mail, Messages, Notes and the rest.
-      </p>
+      <div className="sp-sec"><span className="t">Apps on this Mac</span></div>
+      <div className="sp-lede" title={`macOS grants these to ${status.host.name}, once, for every session: granting here is what stops an agent from stalling mid-task to ask you for them.`}>
+        <span>What agents can reach through the <code>mac</code> command: Calendar, Mail, Messages, Notes and the rest.</span>
+      </div>
       {/* The dev caveat, stated where it matters: under `pnpm dev` the host is Electron, and every
           grant made here lands on Electron rather than on the Realm the user will ship and run. */}
       {!status.host.packaged && (
-        <p className="settings-row-problem">
-          <Icon name="shield" size={12} />
-          This is a development build, so macOS will attribute these grants to “{status.host.name}” — they won't carry into the packaged Realm.app.
+        <p className="sp-note alert perm-note">
+          This is a development build, so macOS will attribute these grants to “{status.host.name}”. They won't carry into the packaged Realm.app.
         </p>
       )}
 
-      <div className="mac-access-head">
-        <span className="settings-row-desc">{granted} of {rows.length} granted</span>
-        <button type="button" className="btn" disabled={busy || promptable.length === 0}
-          onClick={() => run(() => grantAllMacAccess())}>
-          {busy ? `Asking macOS… ${position || 1} of ${queue.length || 1}` : promptable.length === 0 ? "Nothing left to ask" : `Ask for all ${promptable.length}`}
-        </button>
+      <div className="sp-card group perm-summary">
+        <div className="sp-row sp-set">
+          <div className="txt">
+            <div className="lbl">{granted} of {rows.length} granted</div>
+            {/* What the button will DO stays on the page: it opens system dialogs one after another,
+                and that is worth knowing before clicking. The mechanics behind it are a title. */}
+            <div className="cap" title={promptable.length === 0 ? undefined
+              : `Realm runs one read-only command per capability, the listed one, and macOS puts up its own dialog for each. ${
+                  promptable.some((r) => r.launchesApp) ? "The app-control ones open their app to ask." : "Nothing opens."}`}>
+              {promptable.length === 0
+                ? "Every capability macOS can be asked about has been asked about."
+                : "macOS puts up its own dialog for each, one at a time."}
+              {settingsOnly.length > 0 && ` ${settingsOnly.map((r) => r.label).join(", ")} can't be asked for at all and stay for System Settings.`}
+            </div>
+          </div>
+          <button type="button" className="sp-btn secondary" disabled={busy || promptable.length === 0}
+            onClick={() => run(() => grantAllMacAccess())}>
+            {promptable.length > 0 && !busy && <Icon name={PLATFORM_MARK} size={14} className="sp-glyph" />}
+            {busy ? `Asking macOS… ${position || 1} of ${queue.length || 1}` : promptable.length === 0 ? "Nothing left to ask" : `Ask for all ${promptable.length}`}
+          </button>
+        </div>
       </div>
-      {/* What the button will DO stays on the page — it opens system dialogs one after another, and
-          that is worth knowing before clicking. The mechanics behind it are a title. */}
-      <p className="settings-hint" title={promptable.length === 0 ? undefined
-        : `Realm runs one read-only command per capability — the listed one — and macOS puts up its own dialog for each. ${
-            promptable.some((r) => r.launchesApp) ? "The app-control ones open their app to ask." : "Nothing opens."}`}>
-        {promptable.length === 0
-          ? "Every capability macOS can be asked about has been asked about."
-          : "macOS puts up its own dialog for each, one at a time."}
-        {settingsOnly.length > 0 && ` ${settingsOnly.map((r) => r.label).join(", ")} can't be asked for at all and stay for System Settings.`}
-      </p>
 
       {MAC_GROUP_COPY.map(({ group, label, hint }) => {
         const groupRows = rows.filter((r) => r.group === group);
         if (groupRows.length === 0) return null;
         return (
           <div key={group} className="mac-access-group">
-            <p className="scope-group-label">{label}</p>
-            <p className="settings-hint mac-group-hint">{hint}</p>
-            <ul className="settings-list">
+            <div className="sp-sec"><span className="t">{label}</span>
+              <span className="sp-info" title={hint}><Icon name="info" size={14} /></span>
+            </div>
+            <ul className="sp-card group perm-list" aria-label={label}>
               {groupRows.map((r) => <MacAccessRowView key={r.id} row={r} />)}
             </ul>
           </div>
@@ -132,44 +150,40 @@ function MacAccessRowView({ row }: { row: MacAccessRow }) {
   const mine = granting === row.id;
   const says = row.state !== "granted" && !(row.canPrompt && row.grantCommand);
   return (
-    <li className="settings-row tcc-row" aria-label={`${row.label}: ${MAC_STATE_LABEL[row.state]}`} title={plainCode(row.detail)}>
+    <li className="sp-row sp-set perm-row" aria-label={`${row.label}: ${MAC_STATE_LABEL[row.state]}`} title={plainCode(row.detail)}>
       <AppIcon id={row.id} />
-      <div className="settings-row-main">
-        <span className="settings-row-name">{row.label}</span>
-        <span className="tcc-state" data-state={MAC_STATE_TONE[row.state]}>
-          {row.state === "granted" && <Icon name="check" size={12} />}
-          {MAC_STATE_LABEL[row.state]}
-        </span>
+      <div className="txt">
+        <div className="lbl">{row.label}<StateChip tone={MAC_STATE_TONE[row.state]} label={MAC_STATE_LABEL[row.state]} /></div>
         {/* Doctor's own fix line, but only where it is still telling the reader something. On a
-            granted row it restates the chip beside it ("macOS reports the grant"), and on a
-            promptable one it paraphrases the command printed directly underneath ("run any `mac
-            calendar` command") — fourteen rows of that is what made this page a wall. Where asking
-            cannot work, it is the instruction that matters and it stays. The row's title keeps all
-            of them. */}
-        {says && <span className="settings-row-desc">{withCode(row.detail)}</span>}
-        {/* The command is shown BEFORE it runs, not described after — the user can read exactly what
+            granted row it restates the chip beside it, and on a promptable one it paraphrases the
+            command printed directly underneath. Where asking cannot work, it is the instruction that
+            matters and it stays. The row's title keeps all of them. */}
+        {says && <div className="cap settings-row-desc">{withCode(row.detail)}</div>}
+        {/* The command is shown BEFORE it runs, not described after: the user can read exactly what
             Realm is about to execute on their machine, and every one of them only lists. */}
         {row.canPrompt && row.grantCommand && (
-          <span className="settings-row-desc mac-grant-cmd">
+          <div className="cap settings-row-desc mac-grant-cmd">
             Realm will run <code>{row.grantCommand}</code>{row.launchesApp ? `, which opens ${row.label}.` : "."}
-          </span>
+          </div>
         )}
       </div>
-      <div className="mac-row-actions">
-        {row.canPrompt && (
-          <button type="button" className="btn-quiet" disabled={busy}
-            onClick={() => run(() => grantMacAccess(row.id))}>
-            {mine ? "Waiting for macOS…" : "Ask macOS"}
-          </button>
-        )}
-        {row.needsSettings && (
-          <button type="button" className="btn-quiet" onClick={() => run(() => openMacAccessPane(row.id))}>Open System Settings</button>
-        )}
-        {/* Full Disk Access is a drag-the-app list, so hand the user the app to drag. */}
-        {row.group === "disk" && row.needsSettings && (
-          <button type="button" className="btn-quiet" onClick={() => run(() => revealRealmApp())}><FileManagerMark size={14} fallback={null} />Show app in Finder</button>
-        )}
-      </div>
+      {(row.canPrompt || row.needsSettings) && (
+        <div className="sp-actions perm-actions">
+          {row.canPrompt && (
+            <button type="button" className="sp-btn ghost sm" disabled={busy}
+              onClick={() => run(() => grantMacAccess(row.id))}>
+              <Icon name={PLATFORM_MARK} size={14} className="sp-glyph" />{mine ? "Waiting for macOS…" : "Ask macOS"}
+            </button>
+          )}
+          {row.needsSettings && (
+            <button type="button" className="sp-btn ghost sm" onClick={() => run(() => openMacAccessPane(row.id))}>Open System Settings</button>
+          )}
+          {/* Full Disk Access is a drag-the-app list, so hand the user the app to drag. */}
+          {row.group === "disk" && row.needsSettings && (
+            <button type="button" className="sp-btn ghost sm" onClick={() => run(() => revealRealmApp())}><FileManagerMark size={14} fallback={null} />Show app in Finder</button>
+          )}
+        </div>
+      )}
     </li>
   );
 }
@@ -185,27 +199,24 @@ function RealmAccessSection() {
   useEffect(() => { void run(() => refreshTcc()); }, [run, refreshTcc]);
   return (
     <div className="realm-access-field" data-setting="realm-access">
-      <h3 className="settings-head">Realm's own access</h3>
-      <p className="settings-hint" title="Realm only claims a state it has a real, prompt-free way to check; the rest say so.">What macOS lets the app itself touch.</p>
+      <div className="sp-sec"><span className="t">Realm's own access</span>
+        <span className="sp-info" title="What macOS lets the app itself touch. Realm only claims a state it has a real, prompt-free way to check; the rest say so."><Icon name="info" size={14} /></span>
+      </div>
       {rows === null ? <p className="env-empty">Checking…</p> : (
-        <ul className="settings-list">
+        <ul className="sp-card group perm-list" aria-label="Realm's own access">
           {rows.map((r) => (
-            <li key={r.id} className="settings-row tcc-row" aria-label={`${r.label}: ${TCC_STATE_LABEL[r.state]}`} title={plainCode(r.detail)}>
+            <li key={r.id} className="sp-row sp-set perm-row" aria-label={`${r.label}: ${TCC_STATE_LABEL[r.state]}`} title={plainCode(r.detail)}>
               <AppIcon id={r.id} />
-              <div className="settings-row-main">
-                <span className="settings-row-name">{r.label}</span>
-                <span className="tcc-state" data-state={r.state}>
-                  {r.state === "granted" && <Icon name="check" size={12} />}
-                  {TCC_STATE_LABEL[r.state]}
-                </span>
-                {r.state !== "granted" && <span className="settings-row-desc">{withCode(r.detail)}</span>}
+              <div className="txt">
+                <div className="lbl">{r.label}<StateChip tone={r.state} label={TCC_STATE_LABEL[r.state]} /></div>
+                {r.state !== "granted" && <div className="cap settings-row-desc">{withCode(r.detail)}</div>}
               </div>
               {/* Accessibility and Screen Recording are asked for, repaired and watched under Computer
                   use; a second button here that only deep-linked would be a weaker copy of that one. */}
               {COMPUTER_GRANT_IDS.has(r.id) ? (
-                <button type="button" className="btn-quiet" onClick={() => openSettingsPage("computer-use")}>Set up in Computer use</button>
+                <button type="button" className="sp-btn ghost sm" onClick={() => openSettingsPage("computer-use")}>Set up in Computer use</button>
               ) : (
-                <button type="button" className="btn-quiet" onClick={() => run(() => openTccPane(r.id))}>Open System Settings</button>
+                <button type="button" className="sp-btn ghost sm" onClick={() => run(() => openTccPane(r.id))}>Open System Settings</button>
               )}
             </li>
           ))}

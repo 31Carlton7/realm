@@ -603,6 +603,8 @@ input.sb-space-name { flex: 1; }
    that line up down the column. */
 .item-age { font-size: var(--t-meta); line-height: 1; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .item-spinner { color: var(--ink); }
+/* A session making sound: a speaker just before its state, in the age's quiet ink. */
+.item-sound { display: grid; place-items: center; color: var(--ink-3); }
 .sb-recent .sb-day:first-child > .group-label { padding-top: 4px; }
 /* The Activity view's cards (the owner, 10-12). A session there carries more than one line — where
    and when over what — and a list of those is a list of cards (design.md, Shape): air between them,

@@ -101,6 +101,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     onDevTools: (cb) => { devtoolsCbs.add(cb); return () => devtoolsCbs.delete(cb); },
     zoom: async (id, step) => { calls.push(`zoom:${id}:${step}`); return 1; },
     print: async (id) => { calls.push(`print:${id}`); },
+    setMuted: async (id, muted) => { calls.push(`set-muted:${id}:${muted}`); },
     setDevice: async (id, preset) => { calls.push(`set-device:${id}:${preset}`); },
     screenshot: async (id, dir) => { calls.push(`screenshot:${id}:${dir}`); return screenshotResult; },
     clearData: async (id) => { calls.push(`clear-data:${id}`); return { cleared, profileId: cleared ? "p1" : null }; },
@@ -124,7 +125,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
   };
   /** A page that is up unless the test says otherwise: no error, and something to show. */
   function emitState(s: Partial<StateMsg>) {
-    const full: StateMsg = { id: "b1", url: "", title: "", loading: false, canGoBack: false, canGoForward: false, device: null, favicon: null, error: null, ready: true, ...s };
+    const full: StateMsg = { id: "b1", url: "", title: "", loading: false, canGoBack: false, canGoForward: false, device: null, favicon: null, error: null, ready: true, audible: false, muted: false, ...s };
     for (const cb of cbs) cb(full);
   }
   const bridges: BrowserBridges = { host, server };

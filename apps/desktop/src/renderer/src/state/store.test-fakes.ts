@@ -646,6 +646,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
         projects: ["realm-hosts", "side-project"], project: null,
         spec: DEFAULT_CLOUD_HOST_SPECS.gcp, estimate: { runningPerHour: 0.134, pausedPerMonth: 10, source: "fake" },
       },
+      aws: { account: "000000000000", problem: null, spec: DEFAULT_CLOUD_HOST_SPECS.aws, estimate: { runningPerHour: 0.1682, pausedPerMonth: 8, source: "fake" } },
       blaxel: { workspace: "your-team", problem: null, spec: DEFAULT_CLOUD_HOST_SPECS.blaxel, estimate: { runningPerHour: 0.3312, pausedPerMonth: 6, source: "fake" } },
       hosts: [],
     },
@@ -1671,8 +1672,9 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const spec = DEFAULT_CLOUD_HOST_SPECS[provider];
       const host: CloudHost = {
         id: `01J0000000000000000000000${n}`, provider, spaceId, name: `realm-host${n}`, region: spec.region, spec,
-        providerRef: provider === "gcp" ? `projects/${data.cloud.gcp.project}/zones/us-central1-a/instances/realm-host${n}` : `realm-host${n}`,
-        endpoint: provider === "gcp" ? null : { kind: "preview", url: `https://host${n}.preview.example.invalid` }, realmVersion: null,
+        providerRef: provider === "gcp" ? `projects/${data.cloud.gcp.project}/zones/us-central1-a/instances/realm-host${n}`
+          : provider === "aws" ? `us-east-1/i-0000000000000000${n}` : `realm-host${n}`,
+        endpoint: provider !== "blaxel" ? null : { kind: "preview", url: `https://host${n}.preview.example.invalid` }, realmVersion: null,
         lastState: "running", lastStateAt: 1, createdAt: 1, updatedAt: 1,
       };
       data.cloud = { ...data.cloud, hosts: [...data.cloud.hosts, host] };

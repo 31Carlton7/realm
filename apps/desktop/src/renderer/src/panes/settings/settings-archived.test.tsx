@@ -39,7 +39,7 @@ async function archivedList(overrides: FakeData = {}) {
 }
 
 const list = () => within(screen.getByRole("list", { name: "Archived sessions" }));
-const titles = () => list().getAllByRole("listitem").map((li) => li.querySelector(".settings-row-name")!.textContent);
+const titles = () => list().getAllByRole("listitem").map((li) => li.querySelector(".lbl")!.textContent);
 
 describe("Settings ▸ Archived", () => {
   it("lists every space's archived sessions, newest first, each naming its space", async () => {

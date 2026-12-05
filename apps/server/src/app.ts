@@ -73,12 +73,18 @@ import { createBrowserAgentProvider } from "./browsers/agent-tools";
 import { createComputerAgentProvider } from "./computer/agent-tools";
 import { DecisionLog } from "./laya/log";
 import { LayaService } from "./laya/service";
+import { aws, AwsProvider, type Aws } from "./cloud/aws";
 import { bl, blaxelAuth, BlaxelProvider, blaxelWorkspace, type BlaxelAuth } from "./cloud/blaxel";
 import { gcloud, GcpProvider, type Gcloud } from "./cloud/gcp";
 import { CloudHostService } from "./cloud/hosts";
 import { CloudProviders } from "./cloud/provider";
 import { CloudService, GCP_PROJECT_KEY } from "./cloud/service";
 import { CloudHostsStore } from "./store/cloud-hosts";
+import { HostSessionsStore } from "./store/host-sessions";
+import { HostRouter } from "./hosts/router";
+import { HostTokens } from "./hosts/tokens";
+import { cloudHostTarget } from "./hosts/dial";
+import { connect as connectHost } from "./ctl/client";
 import { LayaShadow } from "./laya/shadow";
 import { createLayaAssist, harnessEvalOverride, type LayaAssist } from "./laya/assist";
 import { bundledLayaDir } from "./laya/benchmark";
@@ -926,6 +932,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   layaAutoInstall?: boolean;
   /** The gcloud that cloud machines are made through. Absent, the user's own `gcloud` on the PATH. */
   gcloud?: Gcloud;
+  /** The aws CLI that EC2 machines are made through. Absent, the user's own `aws` on the PATH. */
+  aws?: Aws;
   /** The Blaxel sign-in and API cloud sandboxes are made through. Absent, the user's own bl sign-in. */
   blaxel?: { auth: BlaxelAuth; workspace: () => string | null; http?: typeof fetch };
   /** A second listener, for clients on other machines (`realm serve --listen`). Absent, the server
@@ -966,12 +974,16 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const settings = new SettingsStore(db);
   const gcloudCli = opts.gcloud ?? gcloud;
   const gcp = new GcpProvider(gcloudCli, () => { const p = settings.get(GCP_PROJECT_KEY); return typeof p === "string" ? p : null; });
+  const cloudHosts = new CloudHostsStore(db);
+  const awsCli = opts.aws ?? aws;
+  const ec2 = new AwsProvider(awsCli);
   const blaxelWorkspaceOf = opts.blaxel?.workspace ?? (() => blaxelWorkspace());
   const blaxel = new BlaxelProvider(opts.blaxel?.auth ?? blaxelAuth(bl), opts.blaxel?.http);
   const cloud = new CloudService({
-    gcloud: gcloudCli, settings, gcp, blaxel, blaxelWorkspace: blaxelWorkspaceOf,
-    hosts: new CloudHostService(new CloudHostsStore(db), new CloudProviders([gcp, blaxel])),
+    gcloud: gcloudCli, aws: awsCli, settings, gcp, ec2, blaxel, blaxelWorkspace: blaxelWorkspaceOf,
+    hosts: new CloudHostService(cloudHosts, new CloudProviders([gcp, ec2, blaxel])),
   });
+  const hostTokens = new HostTokens(opts.home);
   sessionsStore.catchUpReadMarksOnce(settings);
   /* The Seatbelt policy an agent CLI or a shell is spawned under — one instance, shared by the two
      spawn sites (TerminalService and SessionService) so they can never resolve a space differently.
@@ -1548,7 +1560,16 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     documents: { get: (id) => documents.get(id), rootOfWorkspace: (id) => documents.rootOfWorkspace(id), read: async (id, path) => (await documents.read(id, path)).text },
   });
   const deferred = new DeferredDelegation(db);
-  const sessions = new SessionService({ db, rpc, tabs: tabContext, machineName: () => machineNameRead, sessions: sessionsStore, events: sessionEvents, items, spaces, projects, environments, settings, worktrees, ports, terminals, adapters: adapterRegistry, skills, gateway: mcpGateway, memory, agentMemory, checkpoints, sandbox, browserPermissions: browserBroker, computerGrants, titleGenerator: opts.titleGenerator, userHome: opts.userHome, summaries, handoffNotes, planLimits,
+  const hostRouter = new HostRouter({
+    store: new HostSessionsStore(db),
+    dial: async (hostId) => connectHost(cloudHostTarget(cloudHosts.get(hostId), hostId, hostTokens.get(hostId))),
+    knows: (id) => cloudHosts.get(id) !== null,
+    session: (id) => sessionsStore.get(id),
+    spaceName: (id) => spaces.get(id)?.name ?? null,
+    emit: (id, ev) => sessions.emitExternal(id, ev),
+    log: (line) => console.error(line),
+  });
+  const sessions = new SessionService({ db, rpc, tabs: tabContext, hostRouter, machineName: () => machineNameRead, sessions: sessionsStore, events: sessionEvents, items, spaces, projects, environments, settings, worktrees, ports, terminals, adapters: adapterRegistry, skills, gateway: mcpGateway, memory, agentMemory, checkpoints, sandbox, browserPermissions: browserBroker, computerGrants, titleGenerator: opts.titleGenerator, userHome: opts.userHome, summaries, handoffNotes, planLimits,
     accounts: {
       envFor: (kind, accountId) => accounts.envFor(kind, accountId),
       accountFor: (kind, accountId) => accounts.accountFor(kind, accountId),
@@ -2071,7 +2092,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   }) });
   let drainTimer: ReturnType<typeof setInterval> | undefined;
   registerMethods({
-    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine),
+    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.get(id) !== null),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend: new CloudSpendService({ settings }), forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates,
     iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, resources: resourceControls, storage, agentSignIn, accounts,
@@ -2100,6 +2121,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   });
   sessions.markStaleOnBoot();
   await sessions.recoverMoves();
+  hostRouter.resume();
   await quickChats.dropLeftover();
   // AFTER markStaleOnBoot, which is what turns a session that was mid-turn back into a resumable
   // row — recovery reconciles each live run against that reconciled world, not the pre-boot one.
@@ -2237,6 +2259,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     await quickChats.stop();
     liveAnswers.close();
     meetingNotes.close();
+    hostRouter.close();
     await sessions.closeAll();
     // Gateway before hub: stop accepting new proxied calls before the upstream clients they'd need go
     // away, so a request racing shutdown fails cleanly (connection refused) rather than mid-call.

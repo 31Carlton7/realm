@@ -306,7 +306,7 @@ export function electronViewFactory(
 
     const stateEvents = [
       "did-start-loading", "did-stop-loading", "did-navigate", "did-navigate-in-page",
-      "page-title-updated", "did-fail-load", "did-fail-provisional-load", "dom-ready",
+      "page-title-updated", "did-fail-load", "did-fail-provisional-load", "dom-ready", "audio-state-changed",
     ] as const;
     for (const ev of stateEvents) wc.on(ev as Parameters<typeof wc.on>[0], () => hooks.emitState());
     // Gone without `destroy` asking (Realm closing it) and from a window still up (the window taking
@@ -399,6 +399,7 @@ export function electronViewFactory(
       hasKeyboard: () => (wc.isDestroyed() ? keyboard : wc.isFocused()),
       isAudioMuted: () => !wc.isDestroyed() && wc.isAudioMuted(),
       setAudioMuted: (muted) => { if (!wc.isDestroyed()) wc.setAudioMuted(muted); },
+      isAudible: () => !wc.isDestroyed() && wc.isCurrentlyAudible(),
       getOSProcessId: () => (wc.isDestroyed() ? null : wc.getOSProcessId()),
       destroy: () => {
         for (const popup of popups) if (!popup.isDestroyed()) popup.destroy();

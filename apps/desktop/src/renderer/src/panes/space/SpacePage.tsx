@@ -9,17 +9,16 @@ import { TeamAccessRow } from "../../components/sidebar/TeamAccess";
 import { ComputerApps } from "../../components/sidebar/ComputerApps";
 import { teammateLastMoved } from "../../components/sidebar/TeamSection";
 import { IconPicker } from "../../components/IconPicker";
-import { SkillsPanel } from "../../components/settings/SkillsPanel";
 import { MemoryPanel } from "../../components/settings/MemoryPanel";
 import type { PaneProps } from "../registry";
 import { PageRail } from "../../components/page-nav";
-import { EmptyState } from "../../components/EmptyState";
 import { PageScroll, useDissolve } from "../../components/ScrollFades";
 import { FoldedList } from "../../components/settings/FoldedList";
 import { SpaceIcon, SpacePicture, useSpacePicture } from "../../components/SpaceIcon";
 import { useSpaceTint } from "../../components/sidebar/use-sidebar-model";
 import { SessionsList } from "./SessionsList";
 import { SpaceConnections } from "./SpaceConnections";
+import { SpaceSkills } from "./SpaceSkills";
 import { ScriptsPanel } from "../../components/settings/ScriptsPanel";
 import { SandboxPanel } from "../../components/settings/SandboxPanel";
 
@@ -51,11 +50,9 @@ export function EnvironmentList({ spaceId }: { spaceId: string }) {
   const sessionActivityAt = useApp((s) => s.sessionActivityAt);
   const gitInfo = useApp((s) => s.gitInfo);
   const spaceName = useApp((s) => s.spaces.find((x) => x.id === spaceId)?.name ?? "");
-  const plainFolder = useApp((s) => spaceIsPlainFolder(s, spaceId));
   const refreshGitInfo = useApp((s) => s.refreshGitInfo);
   const openDiff = useApp((s) => s.openDiff);
   const askRemoveWorktree = useApp((s) => s.askRemoveWorktree);
-  const askNewWorktree = useApp((s) => s.askNewWorktree);
   const run = useApp((s) => s.run);
   const mine = Object.values(environments).filter((e) => e.spaceId === spaceId);
   const paths = mine.map((e) => e.path).join("\n");
@@ -70,63 +67,61 @@ export function EnvironmentList({ spaceId }: { spaceId: string }) {
     const running = here.filter((x) => sessionStatus[x.id] === "running" || sessionStatus[x.id] === "waiting_permission").length;
     return { e, here: here.length, running, lastAt, git: gitInfo[e.path] };
   }).sort((a, b) => (a.e.kind === "primary" ? -1 : b.e.kind === "primary" ? 1 : b.lastAt - a.lastAt));
+  if (rows.length === 0) return <p className="sf-lede-note">This space has not run anything yet, so it has no checkout on record.</p>;
   return (
-    <div className="field env-field">
-      <div className="env-field-head">
-        <span>Checkouts</span>
-        {!plainFolder && (
-          <button type="button" className="btn" onClick={() => run(() => askNewWorktree(spaceId))}>
-            <Icon name="add" size={14} />New worktree…
-          </button>
-        )}
-      </div>
-      {rows.length === 0
-        ? <p className="env-empty">This space has not run anything yet, so it has no checkout on record.</p>
-        : (
-          // Three cards, then the rest behind "Show all", in the same order (design.md).
-          <FoldedList items={rows} keyOf={(r) => r.e.id} chosen={null} listClass="env-list" render={({ e, here, running, lastAt, git }) => {
-              const branch = git?.branch ?? e.branch;
-              // A worktree is named by its branch — its folder keeps the name it was made with, which
-              // an untitled session's branch has since outgrown — so its git line carries only counts.
-              const name = e.kind === "primary" ? spaceName : e.kind === "worktree" && branch ? branch : e.path.replace(/\/+$/, "").split("/").pop();
-              const counts = git ? [git.dirty > 0, git.ahead > 0, git.behind > 0].some(Boolean) : false;
-              return (
-                <div className="env-row" data-kind={e.kind}>
-                  <div className="env-main">
-                    <Icon name={e.kind === "worktree" ? "branch" : "folder"} size={14} />
-                    <span className="env-name" title={name}>{name}</span>
-                    <span className="env-kind">{KIND_LABEL[e.kind]}</span>
-                  </div>
-                  {branch && (e.kind !== "worktree" || counts) && (
-                    // What git says now. Each count is drawn only when it is not zero; a clean checkout
-                    // on its upstream is just its branch.
-                    <div className="env-git" title={git ? undefined : "Not asked of git yet"}>
-                      {e.kind !== "worktree" && <code className="env-branch">{branch}</code>}
-                      {git && git.dirty > 0 && <span className="env-dirty">{git.dirty} changed</span>}
-                      {git && git.ahead > 0 && <span className="env-sync" title={`${git.ahead} ${git.ahead === 1 ? "commit" : "commits"} not on its upstream`}>↑{git.ahead}</span>}
-                      {git && git.behind > 0 && <span className="env-sync" title={`${git.behind} ${git.behind === 1 ? "commit" : "commits"} on its upstream it does not have`}>↓{git.behind}</span>}
-                    </div>
-                  )}
-                  <div className="env-meta">
-                    <span className="env-when">{here === 0 ? `Made ${relativeTime(e.createdAt, now)}` : `Active ${relativeTime(lastAt, now)}`}</span>
-                    <span className="env-sessions">
-                      {here === 0 ? "no sessions" : here === 1 ? "1 session" : `${here} sessions`}{running > 0 ? ` · ${running} running` : ""}
-                    </span>
-                    {/* A RANGE Realm reserved, not a claim about what is listening on it. */}
-                    {e.portBlockStart !== null && <span className="env-ports">ports {e.portBlockStart}–{e.portBlockStart + 9} reserved</span>}
-                    <code className="env-path">{e.path}</code>
-                  </div>
-                  <div className="env-actions">
-                    <button type="button" className="btn-quiet" onClick={() => run(() => openDiff(e.id))}>Changes</button>
-                    {e.kind === "worktree" && (
-                      <button type="button" className="btn-quiet" onClick={() => run(() => askRemoveWorktree(e.id))}>Remove…</button>
-                    )}
-                  </div>
-                </div>
-              );
-            }} />
-        )}
-    </div>
+    // Three rows, then the rest behind "Show all", in the same order (design.md).
+    <FoldedList items={rows} keyOf={(r) => r.e.id} chosen={null} listClass="sf-card group env-list space-env-list" render={({ e, here, running, lastAt, git }) => {
+        const branch = git?.branch ?? e.branch;
+        // A worktree is named by its branch — its folder keeps the name it was made with, which
+        // an untitled session's branch has since outgrown — so its git line carries only counts.
+        const name = e.kind === "primary" ? spaceName : e.kind === "worktree" && branch ? branch : e.path.replace(/\/+$/, "").split("/").pop();
+        const counts = git ? [git.dirty > 0, git.ahead > 0, git.behind > 0].some(Boolean) : false;
+        return (
+          <div className="sf-row sf-set env-row" data-kind={e.kind}>
+            <span className="sp-tile32"><Icon name={e.kind === "worktree" ? "branch" : "folder"} size={16} /></span>
+            <div className="txt">
+              <div className="lbl">
+                <b className="env-name" title={name}>{name}</b>
+                <span className="env-kind">{KIND_LABEL[e.kind]}</span>
+                {branch && (e.kind !== "worktree" || counts) && (
+                  // What git says now. Each count is drawn only when it is not zero; a clean checkout
+                  // on its upstream is just its branch.
+                  <span className="env-git" title={git ? undefined : "Not asked of git yet"}>
+                    {e.kind !== "worktree" && <code className="env-branch">{branch}</code>}
+                    {git && git.dirty > 0 && <span className="env-dirty">{git.dirty} changed</span>}
+                    {git && git.ahead > 0 && <span className="env-sync" title={`${git.ahead} ${git.ahead === 1 ? "commit" : "commits"} not on its upstream`}>↑{git.ahead}</span>}
+                    {git && git.behind > 0 && <span className="env-sync" title={`${git.behind} ${git.behind === 1 ? "commit" : "commits"} on its upstream it does not have`}>↓{git.behind}</span>}
+                  </span>
+                )}
+              </div>
+              <div className="cap env-meta">
+                <span>{here === 0 ? `Made ${relativeTime(e.createdAt, now)}` : `Active ${relativeTime(lastAt, now)}`}</span>
+                <span>{here === 0 ? "no sessions" : here === 1 ? "1 session" : `${here} sessions`}{running > 0 ? ` · ${running} running` : ""}</span>
+                {/* A RANGE Realm reserved, not a claim about what is listening on it. */}
+                {e.portBlockStart !== null && <span>ports {e.portBlockStart}–{e.portBlockStart + 9} reserved</span>}
+              </div>
+              <code className="env-path">{e.path}</code>
+            </div>
+            <button type="button" className="sf-btn ghost sm" onClick={() => run(() => openDiff(e.id))}>Changes</button>
+            {e.kind === "worktree" && (
+              <button type="button" className="sf-btn ghost sm" onClick={() => run(() => askRemoveWorktree(e.id))}>Remove…</button>
+            )}
+          </div>
+        );
+      }} />
+  );
+}
+
+/** The Worktrees head's action: a new worktree, where the space is a git checkout. */
+function NewWorktreeButton({ spaceId }: { spaceId: string }) {
+  const plainFolder = useApp((s) => spaceIsPlainFolder(s, spaceId));
+  const askNewWorktree = useApp((s) => s.askNewWorktree);
+  const run = useApp((s) => s.run);
+  if (plainFolder) return null;
+  return (
+    <button type="button" className="sf-btn ghost sm" onClick={() => run(() => askNewWorktree(spaceId))}>
+      <Icon className="sf-glyph" name="add" size={16} />New worktree…
+    </button>
   );
 }
 
@@ -264,34 +259,6 @@ function TeamTab({ spaceId }: { spaceId: string }) {
           </button>
         ))}
       </div>
-    </div>
-  );
-}
-
-/**
- * The Memory tab (Plan 12 W3): the transcription's standing-instruction framing over the existing
- * MemoryPanel. Realm's memory doc is ONE user-editable document today, so the framing tells the true
- * half of Universe's story — "yours, no model touches it" — and stops there.
- *
- * SEAM (out of scope here): Universe splits this page at a marker line — above it the user's standing
- * instructions, below it what the agent has learned working in the space. When Realm grows an
- * agent-written half, it renders as a SECOND document under this one (its own field + provenance),
- * never interleaved into the user's doc; nothing here fakes that section in the meantime.
- */
-function MemoryTab({ spaceId }: { spaceId: string }) {
-  const memory = useApp((s) => s.spaceMemory[spaceId]);
-  const editorRef = useRef<HTMLTextAreaElement | null>(null);
-  const empty = memory !== undefined && memory.doc.trim() === "";
-  return (
-    <div className="form">
-      <p className="page-lede">Every session in this space reads this before it starts. What you write here is yours — no model touches it.</p>
-      {empty && (
-        <EmptyState icon="context" title="No standing instructions"
-          actions={<button type="button" className="btn primary" onClick={() => editorRef.current?.focus()}>Write a standing instruction</button>}>
-          A convention, a warning, a preference: it travels into every new session in this space.
-        </EmptyState>
-      )}
-      <MemoryPanel spaceId={spaceId} editorRef={editorRef} />
     </div>
   );
 }
@@ -628,42 +595,46 @@ function HistoryTab({ spaceId }: { spaceId: string }) {
 
   if (all.length === 0) {
     return (
-      <p className="env-empty">
-        Nothing here yet — Realm takes a checkpoint before every turn and records every commit shipped
+      <p className="sf-lede-note">
+        Nothing here yet. Realm takes a checkpoint before every turn and records every commit shipped
         from the diff pane, so this fills up as the space works.
       </p>
     );
   }
+  const now = Date.now();
   return (
-    <ul className="page-list">
+    <div className="sf-card group space-history">
       {all.map((row) => row.kind === "checkpoint" ? (
-        <li key={row.key}>
-          <button type="button" className="page-row" aria-label={`${row.c.label} — open checkpoints for ${row.env.branch ?? row.env.path}`}
-            onClick={() => run(() => openCheckpoints(row.env.id, null))}>
-            <span className="cp-kind">{CP_KIND_LABEL[row.c.kind]}</span>
-            <span className="page-row-title">{row.c.label}</span>
-            <span className="page-row-dim">{row.env.branch ?? row.env.path.replace(/\/+$/, "").split("/").pop()}</span>
-            <span className="page-row-dim">{relativeTime(row.at, Date.now())}</span>
-          </button>
-        </li>
-      ) : (
-        <li key={row.key}>
-          <div className="page-row ship-row" aria-label={`Shipped ${row.ship.subject}`}>
-            <span className="cp-kind ship-kind"><Icon name="commit" size={12} /> Ship</span>
-            <span className="page-row-title">{row.ship.subject}</span>
-            <span className="page-row-dim"><code className="ship-sha">{row.ship.sha.slice(0, 7)}</code></span>
-            {row.ship.branch && <span className="page-row-dim"><Icon name="branch" size={12} /> {row.ship.branch}</span>}
-            <span className="page-row-dim">{PUSH_STATE_LABEL[row.ship.pushState]}</span>
-            {row.ship.prUrl && (
-              <span className="page-row-dim">
-                <a href={row.ship.prUrl} target="_blank" rel="noreferrer"><Icon name="pullRequest" size={12} /> PR</a>
-              </span>
-            )}
-            <span className="page-row-dim">{relativeTime(row.at, Date.now())}</span>
+        <button key={row.key} type="button" className="sf-row sf-set" aria-label={`${row.c.label} — open checkpoints for ${row.env.branch ?? row.env.path}`}
+          onClick={() => run(() => openCheckpoints(row.env.id, null))}>
+          <span className="sp-tile32"><Icon name="clock" size={16} /></span>
+          <div className="txt">
+            <div className="lbl"><b className="history-title">{row.c.label}</b><span className="cp-kind">{CP_KIND_LABEL[row.c.kind]}</span></div>
+            <div className="cap history-meta">
+              <span>{row.env.branch ?? row.env.path.replace(/\/+$/, "").split("/").pop()}</span>
+              <span>{relativeTime(row.at, now)}</span>
+            </div>
           </div>
-        </li>
+          <Icon className="go" name="chevronRight" size={16} />
+        </button>
+      ) : (
+        <div key={row.key} className="sf-row sf-set ship-row" aria-label={`Shipped ${row.ship.subject}`}>
+          <span className="sp-tile32"><Icon name="commit" size={16} /></span>
+          <div className="txt">
+            <div className="lbl"><b className="history-title">{row.ship.subject}</b><span className="cp-kind">Ship</span></div>
+            <div className="cap history-meta">
+              <code className="ship-sha">{row.ship.sha.slice(0, 7)}</code>
+              {row.ship.branch && <span>{row.ship.branch}</span>}
+              <span>{PUSH_STATE_LABEL[row.ship.pushState]}</span>
+              <span>{relativeTime(row.at, now)}</span>
+            </div>
+          </div>
+          {row.ship.prUrl && (
+            <a className="sf-btn ghost sm" href={row.ship.prUrl} target="_blank" rel="noreferrer"><Icon className="sf-glyph" name="pullRequest" size={16} />PR</a>
+          )}
+        </div>
       ))}
-    </ul>
+    </div>
   );
 }
 
@@ -694,7 +665,7 @@ function Section({ spaceId, tab }: { spaceId: string; tab: SpacePageTab }) {
     case "scripts": return <ScriptsPanel spaceId={spaceId} />;
     case "sandbox": return <SandboxPanel spaceId={spaceId} />;
     case "sessions": return <SessionsList spaceId={spaceId} />;
-    case "worktrees": return <div className="form"><EnvironmentList spaceId={spaceId} /></div>;
+    case "worktrees": return <EnvironmentList spaceId={spaceId} />;
     case "history": return <HistoryTab spaceId={spaceId} />;
     default: return null;
   }
@@ -705,10 +676,13 @@ function MergedPage({ spaceId, page, tab }: { spaceId: string; page: SpacePageNa
   const target = useRef<HTMLElement>(null);
   useEffect(() => { if (tab !== page.id) target.current?.scrollIntoView?.({ block: "start" }); }, [tab, page.id, spaceId]);
   return (
-    <div className="space-merged">
+    <div className="sf-page space-merged">
       {page.sections!.map((s) => (
         <section key={s.id} className="space-merged-section" aria-label={s.label} ref={s.id === tab ? target : undefined}>
-          <h3 className="space-merged-head">{s.label}</h3>
+          <div className="sf-sec">
+            <h3 className="t">{s.label}</h3>
+            {s.id === "worktrees" && <span className="end"><NewWorktreeButton spaceId={spaceId} /></span>}
+          </div>
           <Section spaceId={spaceId} tab={s.id} />
         </section>
       ))}
@@ -737,8 +711,6 @@ export function SpacePage({ item }: PaneProps) {
   useDissolve(railStrip, "x");
   const space = useApp((s) => s.spaces.find((x) => x.id === spaceId));
   const tab = useApp((s) => s.spacePageTab[spaceId] ?? "general");
-  const openSkillPage = useApp((s) => s.openSkillPage);
-  const run = useApp((s) => s.run);
   const tint = useSpaceTint(space?.color);
   const picture = useSpacePicture(space?.icon ?? "");
 
@@ -759,7 +731,7 @@ export function SpacePage({ item }: PaneProps) {
           {WORK_PAGES.map((p) => <RailTab key={p.id} spaceId={spaceId} itemId={item.id} page={p} on={page.id === p.id} />)}
         </fieldset>
         </PageRail>
-        <PageScroll wide={page.id === "tasks" || page.id === "sessions"}>
+        <PageScroll wide={page.id === "tasks"}>
           {/* A space's page is about one thing, the space, so its head is the space — its icon in its
               colour and its name — and the section it shows is the line under it (design.md). */}
           {page.id !== "general" && (
@@ -775,11 +747,10 @@ export function SpacePage({ item }: PaneProps) {
           )}
           {page.id === "general" && <GeneralTab spaceId={spaceId} />}
           {page.id === "team" && <TeamTab spaceId={spaceId} />}
-          {tab === "memory" && <MemoryTab spaceId={spaceId} />}
-          {/* The same skill rows, opening the same viewer. It lives on the Library page, so this
-              list names the skill and goes there rather than growing a second copy of it — a skill
-              reached from two lists has to open ONE way (design.md). */}
-          {tab === "skills" && <SkillsPanel spaceId={spaceId} onOpen={(id) => run(() => openSkillPage(id))} />}
+          {tab === "memory" && <MemoryPanel spaceId={spaceId} />}
+          {/* Each skill's name opens the Library's one skill viewer: a skill reached from two lists
+              has to open ONE way (design.md). */}
+          {tab === "skills" && <SpaceSkills spaceId={spaceId} />}
           {tab === "connections" && <>
             <SpaceConnections spaceId={spaceId} />
             {/* The per-space browser origin and computer-use allowlists: the other lists of what

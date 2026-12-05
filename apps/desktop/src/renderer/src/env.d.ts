@@ -439,6 +439,7 @@ interface Window {
       onDevTools(cb: (m: { browserId: string; open: boolean }) => void): () => void;
       zoom(id: string, step: "in" | "out" | "reset" | null): Promise<number>;
       print(id: string): Promise<void>;
+      setMuted(id: string, muted: boolean): Promise<void>;
       setDevice(id: string, preset: "phone" | "tablet" | "desktop" | null): Promise<void>;
       screenshot(id: string, dir: string): Promise<import("@realm/contracts").BrowserScreenshotSaved>;
       /** Clears the PANE's profile's partition, after main asks; answers whose it was. */
@@ -539,7 +540,9 @@ interface BrowserViewState { id: string; url: string; title: string; loading: bo
   /** The page did not load — main's `PageLoad` — and the pane draws its error page in the view's place. */
   error: import("@realm/contracts").BrowserLoadError | null;
   /** The view has a document of its own to show; until then the pane shows its own ground. */
-  ready: boolean }
+  ready: boolean;
+  /** The page is making sound, and whether its tab is muted. */
+  audible: boolean; muted: boolean }
 
 /**
  * noVNC ships no types (Plan 25 W3). Declared here rather than pulled from DefinitelyTyped, which

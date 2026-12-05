@@ -2195,7 +2195,7 @@ export const Methods = {
    */
   "cloud.status": { params: z.object({}), result: CloudStatusSchema },
   "cloud.gcp.choose": { params: z.object({ billingAccount: z.string().min(1), project: z.string().min(1).nullable() }), result: CloudStatusSchema },
-  "cloud.hosts.add": { params: z.object({ provider: z.enum(["gcp", "blaxel"]), spaceId: IdSchema.nullable() }), result: CloudStatusSchema },
+  "cloud.hosts.add": { params: z.object({ provider: z.enum(["gcp", "aws", "blaxel"]), spaceId: IdSchema.nullable() }), result: CloudStatusSchema },
   "cloud.hosts.remove": { params: z.object({ id: IdSchema }), result: CloudStatusSchema },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },

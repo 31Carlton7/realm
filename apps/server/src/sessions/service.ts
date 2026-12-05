@@ -18,6 +18,7 @@ import type { Answerer } from "../browsers/permissions";
 import { NotFoundError, RpcError } from "../store/rows";
 import { buildHandoffContext, defaultAccountId, hasAccounts, shouldSurfaceWrite, switchNote, type AccountKind } from "@realm/contracts";
 import type { FailoverHooks } from "./failover";
+import type { HostRouter } from "../hosts/router";
 import { handOver, modeAfterSwitch, modelNameOf } from "./handover";
 import { moveFallbackKey, moveInFlightKey, movePrefaceKey, placeOf, runMove, undoInterruptedMove, type MoveFallback, type MoveInFlight, type MovePlan } from "./move";
 import type { Rehomed } from "../accounts/service";
@@ -323,6 +324,9 @@ export class SessionService {
     /** Failover (fallbacks + forks). Optional so a server built without it behaves exactly as
      *  before: no retries, no handoffs, an error is an error. */
     failover?: FailoverHooks;
+    /** Forwards the calls of a session that runs on another computer (`sessions.host`) to it. Absent,
+     *  only this Mac can run a session. */
+    hostRouter?: HostRouter;
     /** Reads the panes a message hands over as cards (`TabContextReader`). Absent, cards are dropped. */
     tabs?: { gather(spaceId: string, refs: readonly TabRef[]): Promise<GatheredTabs> };
     /** What a switch hands the incoming agent (`sessions/handover.ts`): the hand-off note, written on
@@ -567,8 +571,7 @@ export class SessionService {
   create(input: CreateSessionInput): { session: Session; itemId: string | null } {
     const space = this.d.spaces.get(input.spaceId); if (!space) throw new NotFoundError("space", input.spaceId);
     if (!this.d.adapters[input.agentKind]) throw new RpcError("AGENT_UNAVAILABLE", `${input.agentKind} is not registered`);
-    // Only this Mac can run a turn yet: a session made for another computer would fail on its first send.
-    if (input.host !== undefined && input.host !== LOCAL_HOST) throw new RpcError("HOST_UNAVAILABLE", "Realm cannot run sessions on another computer yet");
+    if (input.host !== undefined && input.host !== LOCAL_HOST && !this.d.hostRouter?.knows(input.host)) throw new RpcError("HOST_UNAVAILABLE", `Realm has no computer ${input.host} to run a session on`);
     const project = input.projectId ? this.d.projects.get(input.projectId) : null;
     if (input.projectId && !project) throw new NotFoundError("project", input.projectId);
     const env = this.resolveEnvironment(input.spaceId, input.environmentId ?? null, project?.rootPath ?? null);
@@ -579,6 +582,8 @@ export class SessionService {
     /* An UNLISTED session gets no item, and so appears in no list anywhere — see `sessions.create`'s
        schema for what that is for. No broadcast either: nothing about this space's items changed,
        and telling every client otherwise would have them all re-fetch to find that out. */
+    // Made on its computer now, so the first message does not wait on it. A failure is on the transcript.
+    if (this.hosted(session)) this.d.hostRouter!.ready(session.id).catch(() => {});
     if (input.unlisted) return { session, itemId: null };
     const item = this.d.items.create({ spaceId: input.spaceId, kind: "session", title, refId: session.id });
     this.d.rpc.broadcast("items.changed", { spaceId: input.spaceId });
@@ -611,6 +616,7 @@ export class SessionService {
    * delegation and run services send into children they have just created — reads the setting.
    */
   async send(id: string, msg: SendMessage, delivery: "auto" | "queue" | "steer" = "auto", opts: { forwardMentions?: boolean } = {}): Promise<void> {
+    if (this.hosted(this.get(id))) return this.d.hostRouter!.send(id, msg.text, msg.attachments, delivery);
     if (!msg.designEdit) this.refuseDuringDesign(id);
     const mode = delivery === "auto" ? resolveMidTurnMode(this.d.settings.get(MID_TURN_MODE_KEY)) : delivery;
     let prepared = false;
@@ -1496,7 +1502,7 @@ export class SessionService {
   /** `keepDelegated`: the caller has settled this session's delegated runs itself, and only the turn
    *  is stopped (a teammate's clock running past its time keeps the task sessions it started). */
   async interrupt(id: string, opts: { keepDelegated?: boolean } = {}): Promise<void> {
-    this.get(id);
+    if (this.hosted(this.get(id))) return this.d.hostRouter!.interrupt(id);
     // Interrupting a session also cancels its delegated browser-agent run (W5): the child is
     // interrupted and the blocked `browser_agent_run` call resolves as cancelled. BEFORE the handle
     // interrupt, and unconditional — the run wait lives in the gateway, not the adapter, so it must
@@ -1507,8 +1513,8 @@ export class SessionService {
     this.d.failover?.cancel(id);
     await this.live.get(id)?.handle.interrupt();
   }
-  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process", scope?: AlwaysScope): void {
-    this.get(id);
+  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process", scope?: AlwaysScope): void | Promise<void> {
+    if (this.hosted(this.get(id))) return this.d.hostRouter!.respondPermission(id, requestId, decision, answers, scope);
     // A masked answer is remembered BEFORE it goes anywhere, so the first event to quote it back — the
     // agent's tool result, often the very next thing on the wire — already finds it scrubbed.
     const asked = this.asked.get(requestId);
@@ -1592,6 +1598,8 @@ export class SessionService {
     this.onEvent(id, sessionEvent("feedback", { messageId, rating }));
   }
   async setOptions(id: string, o: { model?: string | null; effort?: string | null; permissionMode?: string; fastMode?: boolean }): Promise<Session> {
+    // The host's session takes it first; the row below then says what the host is running.
+    if (this.hosted(this.get(id))) await this.d.hostRouter!.setOptions(id, o);
     const modeInForce = this.get(id).permissionMode;
     const s = this.d.sessions.update({ id, ...o });
     // The row moves whether or not a process is live. A session that has not started yet keeps the
@@ -2395,6 +2403,8 @@ export class SessionService {
    */
   markStaleOnBoot(): void {
     for (const s of this.d.sessions.listAll()) {
+      // Its host still has the truth, and the mirror catches up from it when the link is back.
+      if (this.hosted(s)) continue;
       // Read BEFORE the synthetic denies below append rows of their own — they carry `Date.now()`,
       // and dating the run's terminator at one of them would put the crash at boot time.
       const lastRealTs = this.d.events.lastTs(s.id);
@@ -2811,8 +2821,13 @@ export class SessionService {
   /** Start the session's engine before anything is sent to it, so its first message does not wait on
    *  a cold start. The quick chat's spare is the caller (`QuickChatEngines`). */
   async warm(id: string): Promise<void> {
+    if (this.hosted(this.get(id))) { await this.d.hostRouter!.ready(id); return; }
     await this.ensurePorts(id);
     this.ensureLive(id);
+  }
+
+  private hosted(s: Session): boolean {
+    return this.d.hostRouter !== undefined && s.host !== LOCAL_HOST;
   }
 
   /** `at` starts it somewhere other than the row's environment — a move's boot, before the row moves.

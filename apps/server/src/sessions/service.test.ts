@@ -77,7 +77,7 @@ describe("SessionService over rpc", () => {
     c.close();
   });
 
-  it("lists where each session runs, and refuses one made for a computer that cannot run it yet", async () => {
+  it("lists where each session runs, and refuses one made for a computer this Mac has no record of", async () => {
     const { c, sp } = await boot();
     const made = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result.session;
     expect(made.host).toBe("local");

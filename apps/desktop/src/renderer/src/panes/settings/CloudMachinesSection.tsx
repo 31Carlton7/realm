@@ -23,9 +23,9 @@ const sizeWord = (spec: CloudHostSpec) => (spec.provider === "blaxel" ? `${Numbe
 
 /**
  * Settings ▸ Devices ▸ Cloud machines: the Google Cloud account gcloud is signed in to, which billing
- * account and project Realm's machines go on, the Blaxel workspace bl is signed in to, and the
- * machines themselves. A machine is added and removed here and nowhere else; deleting a space leaves
- * its machines running.
+ * account and project Realm's machines go on, the AWS account the aws CLI is signed in to, the Blaxel
+ * workspace bl is signed in to, and the machines themselves. A machine is added and removed here and
+ * nowhere else; deleting a space leaves its machines running.
  */
 export function CloudMachinesSection() {
   const cloud = useApp((s) => s.cloud);
@@ -34,7 +34,7 @@ export function CloudMachinesSection() {
   const addCloudHost = useApp((s) => s.addCloudHost);
   const removeCloudHost = useApp((s) => s.removeCloudHost);
   const run = useApp((s) => s.run);
-  const [adding, setAdding] = useState<"gcp" | "blaxel" | null>(null);
+  const [adding, setAdding] = useState<"gcp" | "aws" | "blaxel" | null>(null);
   const [removing, setRemoving] = useState<CloudHost | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const closeAdd = useCallback(() => setAdding(null), []);
@@ -57,6 +57,7 @@ export function CloudMachinesSection() {
   }
 
   const g = cloud.gcp;
+  const a = cloud.aws;
   const b = cloud.blaxel;
 
   return (
@@ -101,6 +102,26 @@ export function CloudMachinesSection() {
           </li>
         )}
       </ul>
+
+      {a !== null && (
+        <ul className="settings-list" aria-label="AWS">
+          <li className="settings-row device-row">
+            <span className="device-mark" aria-hidden="true"><Icon name={PROVIDER_MARK.aws} size={16} colored /></span>
+            <div className="settings-row-main">
+              <span className="settings-row-name">AWS</span>
+              <span className="settings-row-desc">{a.account !== null ? `Signed in to account ${a.account} in aws` : a.problem}</span>
+            </div>
+            {a.account === null ? (
+              <button type="button" className="btn" onClick={() => void run(() => loadCloud())}>Check again</button>
+            ) : (
+              <button type="button" className="btn" disabled={busy !== null} onClick={() => setAdding("aws")}>
+                {busy === "add-aws" && <Spinner size={12} />}
+                {busy === "add-aws" ? "Making the instance…" : "Add an instance"}
+              </button>
+            )}
+          </li>
+        </ul>
+      )}
 
       <ul className="settings-list" aria-label="Blaxel">
         <li className="settings-row device-row">
@@ -161,6 +182,18 @@ export function CloudMachinesSection() {
           <div className="confirm-stack">
             <p className="confirm-line">{g.spec.size}, {g.spec.diskGb} GB disk, {g.spec.region}, on {g.project}.</p>
             <p className="confirm-body">It bills about {usd(g.estimate.runningPerHour)} an hour until you remove it.</p>
+          </div>
+        </Sheet>
+      )}
+      {adding === "aws" && a !== null && a.account !== null && (
+        <Sheet title="Add an AWS instance?" onClose={closeAdd} width={420} tone="confirm"
+          footer={<>
+            <button type="button" className="btn ghost" onClick={closeAdd}>Cancel</button>
+            <button type="button" className="btn primary" onClick={() => { closeAdd(); act("add-aws", () => addCloudHost("aws")); }}>Add instance</button>
+          </>}>
+          <div className="confirm-stack">
+            <p className="confirm-line">{a.spec.size}, {a.spec.diskGb} GB disk, {a.spec.region}, on account {a.account}.</p>
+            <p className="confirm-body">It bills about {usd(a.estimate.runningPerHour)} an hour until you remove it.</p>
           </div>
         </Sheet>
       )}

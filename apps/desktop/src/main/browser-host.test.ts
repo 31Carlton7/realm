@@ -473,7 +473,7 @@ function fakeView() {
   const nav = { url: "", title: "", loading: false, back: false, forward: false,
     entries: [] as { url: string; title: string }[], activeIndex: 0, zoom: 1, favicon: null as string | null,
     error: null as BrowserLoadError | null, ready: false, popups: [] as string[], scroll: { x: 0, y: 0 } as { x: number; y: number } | null,
-    keyboard: false, muted: false, pid: 0 as number | null, typed: false };
+    keyboard: false, muted: false, audible: false, pid: 0 as number | null, typed: false };
   const calls: string[] = [];
   let hooks: ViewHooks | null = null;
   const handle: ViewHandle = {
@@ -501,6 +501,7 @@ function fakeView() {
     hasKeyboard: () => nav.keyboard,
     isAudioMuted: () => nav.muted,
     setAudioMuted: (muted) => { nav.muted = muted; },
+    isAudible: () => nav.audible,
     getOSProcessId: () => nav.pid,
     destroy: () => calls.push("destroy"),
   };
@@ -553,6 +554,23 @@ describe("BrowserPaneHost", () => {
     expect(factory).toHaveBeenCalledTimes(1);
     expect(views.get("b1")!.calls.filter((c) => c.startsWith("load:"))).toHaveLength(1);
     expect(states.at(-1)!.id).toBe("b1");
+  });
+
+  it("says whether the page is making sound and whether its tab is muted, and mutes it when asked", () => {
+    // The tab's speaker reads these. THE MUTANTS: state that never carries them, or a mute that
+    // changes the page and tells no one, so the speaker goes on saying it plays.
+    const { host, views, states } = makeHost();
+    host.create("b1", "example.com", null, P);
+    const page = views.get("b1")!;
+    expect(states.at(-1)).toMatchObject({ audible: false, muted: false });
+    page.nav.audible = true;
+    page.getHooks().emitState();
+    expect(states.at(-1)).toMatchObject({ id: "b1", audible: true, muted: false });
+    host.setMuted("b1", true);
+    expect(page.nav.muted).toBe(true);
+    expect(states.at(-1)).toMatchObject({ id: "b1", muted: true });
+    host.setMuted("b1", false);
+    expect(states.at(-1)).toMatchObject({ id: "b1", muted: false });
   });
 
   it("splits the trail at where the view is standing, nearest first going back", () => {
@@ -903,6 +921,21 @@ describe("BrowserPaneHost", () => {
       made.views.get("b1")!.getHooks().pageClosed();
       expect(opener.calls).toContain("reclaim");
       expect(opener.nav.muted).toBe(true);
+    });
+
+    it("keeps a tab muted across a page shown in its place, and a mute while covered holds when Back comes", () => {
+      // The person mutes the TAB, as in Chrome. THE MUTANTS: the new page starts with sound, or Back
+      // restores the opener's mute from before the person changed it.
+      const made = makeHost();
+      made.host.create("b1", "https://example.com/opener", null, P);
+      const opener = made.views.get("b1")!;
+      made.host.setMuted("b1", true);
+      opener.getHooks().adoptInPlace("https://example.com/x", livePage(), false);
+      const front = made.views.get("b1")!;
+      expect(front.nav.muted).toBe(true);
+      made.host.setMuted("b1", false);
+      made.host.navAction("b1", "back");
+      expect(opener.nav.muted).toBe(false);
     });
 
     it("counts the pages waiting behind a browser as that browser's, off screen since they were covered", () => {

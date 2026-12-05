@@ -47,6 +47,7 @@ export function fakeBrowserBridges(over: {
     onDevTools: () => () => {},
     zoom: async () => 1,
     print: async () => {},
+    setMuted: async () => {},
     setDevice: async () => {},
     screenshot: async () => ({ ok: false, error: "no screenshot bridge in this test" }),
     clearData: async () => ({ cleared: false, profileId: null }),
