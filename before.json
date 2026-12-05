@@ -1,0 +1,130 @@
+{
+ "1440-dark": [
+  {
+   "name": "Realm's windows1.4 GB",
+   "open": true,
+   "card": [
+    526,
+    277,
+    720,
+    312
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "0px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  },
+  {
+   "name": "Realm's server84 MB",
+   "open": false,
+   "card": [
+    526,
+    589,
+    720,
+    64
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "0px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  }
+ ],
+ "1440-light": [
+  {
+   "name": "Realm's windows1.4 GB",
+   "open": true,
+   "card": [
+    526,
+    277,
+    720,
+    312
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "0px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  },
+  {
+   "name": "Realm's server84 MB",
+   "open": false,
+   "card": [
+    526,
+    589,
+    720,
+    64
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "0px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  }
+ ],
+ "820-dark": [
+  {
+   "name": "Realm's windows1.4 GB",
+   "open": true,
+   "card": [
+    349,
+    259,
+    458,
+    312
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "0px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  },
+  {
+   "name": "Realm's server85 MB",
+   "open": false,
+   "card": [
+    349,
+    571,
+    458,
+    64
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "0px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  }
+ ],
+ "820-light": [
+  {
+   "name": "Realm's windows1.4 GB",
+   "open": true,
+   "card": [
+    349,
+    259,
+    458,
+    312
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "0px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  },
+  {
+   "name": "Realm's server85 MB",
+   "open": false,
+   "card": [
+    349,
+    571,
+    458,
+    64
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "0px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  }
+ ]
+}

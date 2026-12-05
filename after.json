@@ -1,0 +1,160 @@
+{
+ "1440-dark": [
+  {
+   "name": "Realm's windows1.4 GB",
+   "open": true,
+   "card": [
+    532,
+    445,
+    708,
+    294
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "22.4px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  },
+  {
+   "name": "Realm's server84 MB",
+   "open": false,
+   "card": [
+    532,
+    739,
+    708,
+    48
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "22.4px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  },
+  {
+   "name": "Other processesunder 1 MB",
+   "open": false,
+   "card": [
+    532,
+    787,
+    708,
+    48
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "22.4px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  }
+ ],
+ "1440-light": [
+  {
+   "name": "Realm's windows1.4 GB",
+   "open": true,
+   "card": [
+    532,
+    445,
+    708,
+    294
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "22.4px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  },
+  {
+   "name": "Realm's server84 MB",
+   "open": false,
+   "card": [
+    532,
+    739,
+    708,
+    48
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "22.4px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  },
+  {
+   "name": "Other processesunder 1 MB",
+   "open": false,
+   "card": [
+    532,
+    787,
+    708,
+    48
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "22.4px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  }
+ ],
+ "820-dark": [
+  {
+   "name": "Realm's windows1.4 GB",
+   "open": true,
+   "card": [
+    355,
+    493,
+    446,
+    294
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "22.4px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  },
+  {
+   "name": "Realm's server84 MB",
+   "open": false,
+   "card": [
+    355,
+    787,
+    446,
+    48
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "22.4px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  }
+ ],
+ "820-light": [
+  {
+   "name": "Realm's windows1.4 GB",
+   "open": true,
+   "card": [
+    355,
+    493,
+    446,
+    294
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "22.4px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  },
+  {
+   "name": "Realm's server84 MB",
+   "open": false,
+   "card": [
+    355,
+    787,
+    446,
+    48
+   ],
+   "overLeft": 0,
+   "overRight": 0,
+   "overBottom": 0,
+   "summaryRadius": "22.4px",
+   "summaryBg": "rgba(0, 0, 0, 0)"
+  }
+ ]
+}
