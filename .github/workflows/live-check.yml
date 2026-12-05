@@ -21,6 +21,7 @@ on:
         required: true
         type: choice
         options:
+          - edge-band-live.mjs
           - header-prompter-live.mjs
           - meeting-assistant-live.mjs
           - modal-over-web-live.mjs
