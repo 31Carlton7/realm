@@ -156,6 +156,29 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-usage .heavy .hb .v { text-align: right; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .sp-usage .heavy .bar { height: 8px; display: flex; gap: 2px; }
 .sp-usage .heavy .bar span { border-radius: var(--sp-0-5); }
+/* Cloud: each provider is one row of the group, its live machines listed under its spend. A
+   machine's name is the part that yields; its region and uptime keep their width. */
+.sp-usage .cloud-provider .lbl .cloud-name { flex: none; white-space: nowrap; }
+.sp-usage .cloud-provider .lbl .cloud-acct { color: var(--ink-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-usage .cloud-provider .cloud-amt { color: var(--ink); font-variant-numeric: tabular-nums; flex: none; }
+.sp-usage .cloud-err { display: flex; align-items: center; gap: 6px; }
+.sp-usage .cloud-err svg { flex: none; color: var(--red); }
+.sp-usage .cloud-vms { list-style: none; margin: -4px 0 0; padding: 0 10px 10px; display: grid; gap: 4px; }
+.sp-usage .cloud-vms li { display: flex; align-items: baseline; gap: 8px; min-width: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
+.sp-usage .cloud-vms .n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-usage .cloud-vms .r { flex: none; color: var(--ink-3); white-space: nowrap; }
+.sp-usage .cloud-vms .u { flex: none; margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sp-usage .cloud-vms .none { color: var(--ink-2); }
+/* The credit line and the credit note sit outside the row's text block, so they take its caption
+   type themselves. A spend note is the instruction that fixes it, so it wraps to two lines. */
+.sp-usage .cloud-credit { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 10px 8px; }
+.sp-usage .cloud-credit > .cap, .sp-usage .cloud-note { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.sp-usage .cloud-credit > .cap { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-usage .cloud-credit[data-editing] { padding-bottom: 14px; }
+.sp-usage .cloud-credit .budget-input { flex: 1; }
+.sp-usage .cloud-credit .cloud-amt[data-over] { color: var(--red); }
+.sp-usage .cloud-note { padding: 0 10px 8px; margin-top: -4px; }
+.sp-usage .cloud-provider .cap.cloud-wrap { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 /* A narrow pane (the page under ~640px): each card's head wraps, the four figures stand two by two,
    and Plan limits and Where it went stack, so nothing runs past its card. Wide, the heads stay one
    line: a head that could wrap no longer holds Where it went's card open, and the pair goes to halves. */

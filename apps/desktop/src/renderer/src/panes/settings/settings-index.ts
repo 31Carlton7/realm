@@ -217,6 +217,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "usage", tab: "usage", label: "Spend, tokens and activity", terms: "cost money usage chart heaviest sessions plan limits", page: true },
   { id: "usage-plan", tab: "usage", label: "Plan limits", terms: "quota left remaining reset 5-hour weekly rate limit subscription claude codex pace" },
   { id: "usage-sessions", tab: "usage", label: "Heaviest sessions", terms: "most expensive cost tokens open" },
+  { id: "usage-cloud", tab: "usage", label: "Cloud spend", terms: "gcp google cloud aws amazon blaxel vm machines sandboxes billing cost credit" },
   { id: "usage-budget", tab: "usage", label: "Monthly budget", terms: "spend limit threshold cost" },
 
   // RAM
