@@ -104,7 +104,7 @@ describe("SpacePage · General", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Connections" }));
     expect(await screen.findByText(/stored in plain text in Realm's database/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Memory" }));
-    expect(await screen.findByRole("textbox", { name: "Space memory document" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Write a standing instruction" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Sessions" }));
     expect(screen.getByText("No sessions in Versed yet.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Tasks" }));
@@ -662,7 +662,7 @@ describe("the History tab", () => {
     });
     fireEvent.click(screen.getByRole("radio", { name: "Sessions" }));
     await screen.findByText("the middle ship");
-    const titles = [...document.querySelectorAll(".page-row-title")].map((el) => el.textContent);
+    const titles = [...document.querySelectorAll(".history-title")].map((el) => el.textContent);
     expect(titles).toEqual(["newest turn", "the middle ship", "older turn"]);
   });
 

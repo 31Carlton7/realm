@@ -1,0 +1,56 @@
+/* Space settings part 2: Memory, Skills, Environment (Scripts + Sandbox) and Sessions (Sessions +
+   Worktrees + History), on the card-and-row design of General and Team (space-profile-pages.css). */
+
+.space-merged .sf-sec h3.t, .space-memory .sp-sec h3.t { margin: 0; }
+.space-merged-section:first-child > .sf-sec { margin-top: 16px; }
+
+/* A caption that is a sentence, not a label: it wraps instead of being cut. */
+.sf-set .cap.space-wrap { white-space: normal; }
+.sp-tile32 + .txt .lbl .chip-base { flex: none; }
+
+/* Skills: the row's own controls sit above the name's full-row hit area. */
+.space-skills .space-skill-control { position: relative; z-index: var(--z-local-overlay); flex: none; }
+.space-skills .space-skill-problem { color: var(--orange); }
+.space-skills-empty .env-path { font-size: var(--t-meta); }
+.space-skills-about { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.space-skills-about .skills-details > summary { display: flex; align-items: center; gap: 6px; }
+
+/* Memory: the standing instructions open under their row. */
+.space-memory > .sp-lede { margin-top: 0; }
+.space-memory-card { margin-top: 16px; }
+.space-memory-doc { margin-top: 8px; }
+
+/* Scripts: Run draws a filled play, as every play in Realm does. */
+.space-run-glyph path { fill: currentColor; }
+.space-add-row .lbl { color: var(--ink-2); }
+.space-add-row .sp-tile32 { color: var(--ink-2); }
+.space-scripts > .sf-lede-note, .space-sandbox > .sf-lede-note { margin-top: 10px; }
+
+/* Sandbox: a posture is a radio row; the chosen one is lit. */
+.space-sandbox-lede { margin: 0 0 10px; }
+.space-sandbox-lede b { font-weight: var(--t-weight-medium); color: var(--ink); }
+.space-sandbox-choice > .sf-row { align-items: flex-start; }
+.space-sandbox-choice > .sf-row .radio { margin-top: 3px; flex: none; }
+.space-sandbox-choice > .sf-row[data-selected] { background: var(--fill-2); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.space-sandbox-choice > .sf-row[data-selected]::before, .space-sandbox-choice > .sf-row[data-selected] + .sf-row::before { opacity: 0; }
+.space-sandbox-more { margin-top: 8px; }
+.space-sandbox-more .sandbox-roots { display: block; padding: 10px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.space-sandbox-more .sandbox-roots > ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; }
+.space-sandbox-more .sandbox-roots code { font-size: var(--t-micro); }
+.space-sandbox .settings-note { margin-top: 10px; }
+
+/* Worktrees and History: a checkout or a record per row. */
+.space-env-list.env-list { display: block; }
+.space-env-list .sf-set { align-items: flex-start; }
+.space-env-list .sf-set > .sf-btn { margin-top: 4px; flex: none; }
+.space-env-list .env-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.space-env-list .env-kind, .space-history .cp-kind { flex: none; width: auto; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.space-env-list .env-git { display: inline-flex; align-items: center; gap: 6px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); }
+.space-env-list .env-branch, .space-history .ship-sha { font-family: var(--font-mono); font-size: var(--t-micro); }
+.space-env-list .env-branch, .space-history .ship-sha { letter-spacing: normal; }
+.space-env-list .env-dirty { color: var(--orange); }
+.space-env-list .env-meta, .space-history .history-meta { display: flex; flex-wrap: wrap; column-gap: 10px; }
+.space-env-list .env-path { display: block; margin-top: 2px; font-size: var(--t-micro); color: var(--ink-3); overflow-wrap: anywhere; }
+.space-env-list .fold-more { margin: 4px 10px 6px; }
+.space-history .history-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.space-history .ship-row > .sf-btn { flex: none; text-decoration: none; }

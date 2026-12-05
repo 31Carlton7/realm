@@ -1,10 +1,11 @@
 import { AGENT_MEMORY_CHANNEL, AGENT_META, SELECTABLE_AGENT_KINDS, memorySupportNote, type AgentKind, type MemoryChannel, type MemorySource } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useApp } from "../../state/store";
 import { MemoryDoc } from "./MemoryDoc";
 import { InheritedMemoryRepoRow, MemoryRepoRow } from "./MemoryRepoRow";
 import { FileManagerMark } from "../FileManagerMark";
+import { MemoriesList } from "./MemoriesList";
 
 /** The agents a space's memory reaches by each route, and the ones it cannot reach: the channel table
  *  decides, never a list kept here. */
@@ -19,27 +20,52 @@ const names = (ks: readonly AgentKind[]): string => {
 };
 
 /**
- * The memory of the space page's Memory tab (Plan 12 W3): this space's document, then how it reaches
- * an agent. The Library's Memory section draws the same two pieces with the inherited profile
- * document between them, through ScopeGroups — so they are exported apart as well as together.
+ * The space page's Memory tab, on the Profile ▸ Memory page's design: the space's standing
+ * instructions behind their row (open at once when they hold something), the memories its own repo
+ * keeps (each opening in the Library's Memory section), how both reach an agent, and the repo itself.
  */
-export function MemoryPanel({ spaceId, editorRef }: { spaceId: string;
-  /** Lets a mount context (the space page's standing-instruction CTA) focus the document editor. */
-  editorRef?: RefObject<HTMLTextAreaElement | null> }) {
+export function MemoryPanel({ spaceId }: { spaceId: string }) {
   const memory = useApp((s) => s.spaceMemory[spaceId]);
+  const profileId = useApp((s) => s.spaces.find((x) => x.id === spaceId)?.profileId ?? null);
+  const repo = useApp((s) => s.spaceMemoryRepos[spaceId]?.find((r) => r.scope === "space"));
   const refreshMemory = useApp((s) => s.refreshMemory);
+  const refreshSpaceMemoryRepos = useApp((s) => s.refreshSpaceMemoryRepos);
   const run = useApp((s) => s.run);
-  useEffect(() => { run(() => refreshMemory(spaceId)); }, [spaceId, refreshMemory, run]);
+  const [notesOpen, setNotesOpen] = useState<boolean | null>(null);
+  const editor = useRef<HTMLTextAreaElement | null>(null);
+  const [focusNotes, setFocusNotes] = useState(false);
+  useEffect(() => { run(() => refreshMemory(spaceId)); run(() => refreshSpaceMemoryRepos(spaceId)); }, [spaceId, refreshMemory, refreshSpaceMemoryRepos, run]);
+  useEffect(() => { if (focusNotes) { editor.current?.focus(); setFocusNotes(false); } }, [focusNotes, editor]);
   if (!memory) return <div className="form settings-panel"><p className="env-empty">Loading…</p></div>;
+  const empty = memory.doc.trim() === "";
+  const open = notesOpen ?? !empty;
+  const toggle = () => {
+    // An empty document's row is the way to start one: it opens the editor with the caret in it.
+    if (empty && !open) { setNotesOpen(true); setFocusNotes(true); return; }
+    setNotesOpen(!open);
+  };
   return (
-    <div className="form settings-panel memory-panel">
-      <div className="settings-row scope-doc-row"><SpaceMemoryDoc spaceId={spaceId} editorRef={editorRef} /></div>
+    <div className="form settings-panel memory-page sp-memory space-memory">
+      <div className="sp-lede">Every session in this space reads this before it starts. What you write here is yours: no model touches it.</div>
+
+      <div className="sp-card group space-memory-card">
+        <button type="button" className="sp-row sp-set" aria-expanded={open} aria-label={empty && !open ? "Write a standing instruction" : undefined} onClick={toggle}>
+          <span className="sp-tile32"><Icon name="note02" size={16} /></span>
+          <div className="txt"><div className="lbl">Standing instructions</div><div className="cap">Conventions, links and warnings for every session here</div></div>
+          <span className="val">{empty ? "Empty" : `${memory.doc.length.toLocaleString("en-US")} characters`}</span>
+          <Icon name="chevronRight" size={16} className="go" />
+        </button>
+      </div>
+      {open && <div className="settings-row scope-doc-row space-memory-doc"><SpaceMemoryDoc spaceId={spaceId} editorRef={editor} /></div>}
+
+      {profileId && repo?.exists && repo.valid && <MemoriesList profileId={profileId} sourceId={`realm-repo-space-${spaceId}`} />}
+
       <MemoryReach spaceId={spaceId} />
-      <MemoryLibraryRow />
       {/* The space's own repo, beside the profile's it inherits: a team's, which everyone working in
           this space reads and saves to. Its sessions get both; a save goes here unless told. */}
-      <h3 className="settings-head">This space's memory repo</h3>
+      <div className="sp-sec"><h3 className="t">This space's memory repo</h3></div>
       <MemoryRepoRow owner={{ scope: "space", id: spaceId }} />
+      <MemoryLibraryRow />
     </div>
   );
 }
@@ -97,7 +123,7 @@ export function MemoryReach({ spaceId }: { spaceId: string }) {
   const reveal = window.realm?.files?.reveal;
   return (
     <>
-      <h3 className="settings-head">How agents get it</h3>
+      <div className="sp-sec"><h3 className="t">How agents get it</h3></div>
       <div className="settings-group memory-reach">
         {/* Every agent a user can pick reads it now, so the row says how in words: a mark for each of
             thirteen agents would only say "all of them" at length. */}
