@@ -1,4 +1,4 @@
-import type { CloudHost, CloudHostState } from "@realm/contracts";
+import type { CloudHost, CloudHostState, CloudProviderId } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmSheet } from "../../components/ConfirmSheet";
@@ -10,6 +10,9 @@ const STATE_WORD: Record<CloudHostState, string> = {
   unknown: "Not checked yet", creating: "Being made", starting: "Starting", running: "Running",
   pausing: "Stopping", paused: "Stopped", destroying: "Being removed", failed: "Couldn't be made",
 };
+
+/** Each provider's own mark, in its own colours. */
+const PROVIDER_MARK: Record<CloudProviderId, string> = { gcp: "googleCloud", aws: "aws", blaxel: "blaxel", azure: "machine" };
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
@@ -54,7 +57,7 @@ export function CloudMachinesSection() {
       <h3 className="settings-head" data-setting="cloud-machines">Cloud machines</h3>
       <ul className="settings-list" aria-label="Google Cloud">
         <li className="settings-row device-row">
-          <span className="device-mark" aria-hidden="true"><Icon name="cloud" size={16} /></span>
+          <span className="device-mark" aria-hidden="true"><Icon name={PROVIDER_MARK.gcp} size={16} colored /></span>
           <div className="settings-row-main">
             <span className="settings-row-name">Google Cloud</span>
             <span className="settings-row-desc">{g.account !== null ? `Signed in as ${g.account} in gcloud` : g.problem}</span>
@@ -102,7 +105,7 @@ export function CloudMachinesSection() {
       <ul className="settings-list" aria-label="Cloud machines">
         {cloud.hosts.map((h) => (
           <li key={h.id} className="settings-row device-row">
-            <span className="device-mark" aria-hidden="true"><Icon name="machine" size={16} /></span>
+            <span className="device-mark" aria-hidden="true"><Icon name={PROVIDER_MARK[h.provider]} size={16} colored /></span>
             <div className="settings-row-main">
               <span className="settings-row-name">{h.name}</span>
               <span className="settings-row-desc">{h.spec.size} · {h.region} · {STATE_WORD[h.lastState]}</span>

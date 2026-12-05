@@ -62,6 +62,23 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     expect(machines().getByText("e2-standard-4 · us-central1 · Running")).toBeInTheDocument();
   });
 
+  it("marks Google Cloud and each machine with its provider's own coloured logo", async () => {
+    const host = (id: string, provider: "gcp" | "aws" | "blaxel") => ({
+      id, provider, spaceId: null, name: `realm-${provider}`, region: "r", spec: { ...DEFAULT_CLOUD_HOST_SPECS.gcp, provider },
+      providerRef: id, endpoint: null, realmVersion: null, lastState: "running" as const, lastStateAt: 1, createdAt: 1, updatedAt: 1,
+    });
+    const base = fakeApi().data.cloud;
+    await devices({ cloud: { ...base, hosts: [host("01J00000000000000000000001", "gcp"), host("01J00000000000000000000002", "aws"), host("01J00000000000000000000003", "blaxel")] } });
+    const mark = (list: HTMLElement) => list.querySelector("svg[data-brand]")?.getAttribute("data-brand");
+    expect(mark(screen.getByRole("list", { name: "Google Cloud" }))).toBe("googleCloud");
+    const rows = machines().getAllByRole("listitem").map((li) => mark(li));
+    expect(rows).toEqual(["googleCloud", "aws", "blaxel"]);
+    // Coloured, not ink: Google Cloud's four colours and AWS's orange smile.
+    const fills = (name: string) => [...document.querySelectorAll(`svg[data-brand="${name}"] path`)].map((p) => p.getAttribute("fill"));
+    expect(fills("googleCloud").slice(0, 4)).toEqual(["#EA4335", "#4285F4", "#34A853", "#FBBC05"]);
+    expect(fills("aws")).toContain("#FF9900");
+  });
+
   it("removes a machine only once the confirm names it, and Cancel keeps it", async () => {
     const { api } = await devices();
     fireEvent.change(gcp().getByRole("combobox", { name: "Project" }), { target: { value: "realm-hosts" } });
