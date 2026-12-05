@@ -216,7 +216,7 @@ async function main() {
     document.querySelector('.settings-rail input[value="ram"]').click();
     return true;
   })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.ram-total')`), 20_000, "the RAM page");
+  await until(() => evalIn(c, `!!document.querySelector('.ram-health')`), 20_000, "the RAM page");
   await sleep(1500);
   const report = await api.call("resources.snapshot", { fresh: true });
   note("report", {
@@ -233,12 +233,12 @@ async function main() {
   check("the browser pane is listed, hidden", report.parts.some((p) => p.category === "browsers" && /^Hidden/.test(p.detail ?? "")), report.parts.filter((p) => p.category === "browsers"));
 
   // Every category open, so the capture shows the parts.
-  await evalIn(c, `(() => { for (const d of document.querySelectorAll('.ram-category details')) d.open = true; return true; })()`);
+  await evalIn(c, `(() => { for (const d of document.querySelectorAll('.ram-cat details')) d.open = true; return true; })()`);
   await sleep(400);
   const drawn = await evalIn(c, `(() => ({
-    total: document.querySelector('.ram-total .settings-row-name')?.textContent,
-    machine: document.querySelector('.ram-machine')?.textContent,
-    categories: [...document.querySelectorAll('.ram-category summary')].map((s) => s.getAttribute('aria-label')),
+    total: document.querySelector('.ram-holding')?.textContent,
+    machine: document.querySelector('.ram-health-words')?.textContent,
+    categories: [...document.querySelectorAll('.ram-cat summary')].map((s) => s.getAttribute('aria-label')),
     free: [...document.querySelectorAll('[data-setting^="ram-free-"]')].map((r) => r.textContent),
     windows: [...document.querySelectorAll('[data-setting^="ram-"] select')].map((s) => [s.getAttribute('aria-label'), s.value]),
   }))()`);
@@ -251,7 +251,7 @@ async function main() {
   ]), drawn.windows);
   await shoot(c, "dark");
   // …and the rest of the page: the buttons and the windows, scrolled into the column.
-  await evalIn(c, `(() => { for (const d of document.querySelectorAll('.ram-category details')) d.open = false;
+  await evalIn(c, `(() => { for (const d of document.querySelectorAll('.ram-cat details')) d.open = false;
     document.querySelector('[data-setting="ram-free-engines"]').scrollIntoView({ block: "start" }); return true; })()`);
   await sleep(400);
   await shoot(c, "dark-lower");
