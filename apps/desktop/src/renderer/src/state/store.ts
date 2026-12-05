@@ -703,7 +703,7 @@ export type Api = TeammatesApi & {
   /** `checkpoints.restore`. The acknowledgement must equal what the server re-reads, or it refuses. */
   restoreCheckpoint(id: string, acknowledge: { filesChanged: number; commitsRolledBack: number }): Promise<RestoreResult>;
   /** `checkpoints.turnDiff` — one file's patch across one turn, for the edit card's Review. */
-  turnDiff(id: string, afterTree: string, path: string, oldPath: string | null): Promise<FileDiff>;
+  turnDiff(id: string, afterTree: string, path: string, oldPath: string | null, beforeTree?: string): Promise<FileDiff>;
   /** `mcp.list` — every server Realm knows about, carrying this space's own enable flag + allowlist. */
   listMcpServers(spaceId: string): Promise<{ servers: McpServer[]; secretNote: string }>;
   addMcpServer(input: AddMcpServerInput): Promise<McpServer>;
@@ -9553,7 +9553,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async loadTurnPatch(changes, path, oldPath) {
         const key = turnPatchKey(changes, path);
         if (get().turnPatches[key]) return;
-        const patch = await api.turnDiff(changes.checkpointId, changes.afterTree, path, oldPath);
+        const patch = await api.turnDiff(changes.checkpointId, changes.afterTree, path, oldPath, changes.beforeTree);
         set({ turnPatches: { ...get().turnPatches, [key]: patch } });
       },
       async refreshShips(spaceId) {
