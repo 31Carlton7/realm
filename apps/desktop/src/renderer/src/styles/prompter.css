@@ -776,38 +776,43 @@
   margin-bottom: 0;
   padding-bottom: 6px;
 }
-.composer-dock[data-layout="lifted"] .composer:not([data-dropping]) { box-shadow: var(--shadow-raised); }
+.composer-dock[data-layout="lifted"] .composer { box-shadow: var(--shadow-raised); }
 :root[data-squircle] .composer-dock[data-layout="lifted"] .composer {
   box-shadow: none;
-}
-:root[data-squircle] .composer-dock[data-layout="lifted"] .composer:not([data-dropping]) {
   --sq-ring-w: 0px;
+}
+/* A file over the card keeps the card as it is and adds one accent hairline round it: a drop state
+   wears no glow (the owner, 12-04). The edge is an outline because the card's box-shadow is its lift,
+   and an outline follows the card's fitted corner. No transition: nothing animates during a drag. */
+.composer-dock[data-layout="lifted"] .composer[data-dropping] {
+  outline: var(--hairline-w) solid var(--accent);
+  outline-offset: calc(-1 * var(--hairline-w));
 }
 :root[data-squircle] .composer-dock[data-layout="lifted"] .composer::before {
   box-shadow: var(--shadow-raised);
   clip-path: none;
 }
-:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer:not([data-dropping], .session-pane:has(> .hero-backdrop) *),
-:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer:not([data-dropping]),
-.composer-dock[data-layout="lifted"] .composer:not([data-dropping]),
-:root[data-squircle] .composer-dock[data-layout="lifted"] .composer:not([data-dropping])::before {
+:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer:not(.session-pane:has(> .hero-backdrop) *),
+:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer,
+.composer-dock[data-layout="lifted"] .composer,
+:root[data-squircle] .composer-dock[data-layout="lifted"] .composer::before {
   border-radius: var(--composer-radius);
   corner-shape: var(--composer-corner);
 }
 
 /* Canvas and the default wallpaper treatment share the approved card and status surfaces. */
-:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] :is(.composer:not([data-dropping]), .composer-status):not(.session-pane:has(> .hero-backdrop) *),
-:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.composer:not([data-dropping]), .composer-status) {
+:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] :is(.composer, .composer-status, .composer-wait > .delegation-wait):not(.session-pane:has(> .hero-backdrop) *),
+:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.composer, .composer-status, .composer-wait > .delegation-wait) {
   background: var(--composer-surface);
   backdrop-filter: var(--composer-picture-blur, var(--composer-blur));
   box-shadow: var(--shadow-raised);
 }
-:root[data-squircle]:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer:not([data-dropping], .session-pane:has(> .hero-backdrop) *)::before,
+:root[data-squircle]:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer:not(.session-pane:has(> .hero-backdrop) *)::before,
 :root[data-squircle]:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer::before {
   content: none;
 }
-:root[data-squircle]:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer[data-mode="build"]:not([data-dropping], .session-pane:has(> .hero-backdrop) *)::after,
-:root[data-squircle]:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer[data-mode="build"]:not([data-dropping])::after {
+:root[data-squircle]:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer[data-mode="build"]:not(.session-pane:has(> .hero-backdrop) *)::after,
+:root[data-squircle]:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer[data-mode="build"]::after {
   content: none;
 }
 
@@ -1032,6 +1037,9 @@
 .composer-wait-queue:empty { display: none; }
 .composer-wait-queue { display: flex; flex-direction: column; }
 .composer-wait > .delegation-wait { margin-inline: 16px; }
+/* The tray is part of the prompter, so it takes the card's own surface in every mode; where the card
+   is the picture, blurred, the shared rule above gives the tray the same blur. */
+.composer-dock[data-layout="lifted"] .composer-wait > .delegation-wait { background: var(--composer-surface); }
 
 .delegation-wait {
   position: relative;
@@ -1239,7 +1247,7 @@
   .deferred-prompt-when { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (prefers-reduced-transparency: no-preference) {
-  .composer-wait .delegation-wait, .composer-wait .deferred-prompt-pill {
+  .composer-wait .deferred-prompt-pill {
     backdrop-filter: blur(24px) saturate(1.4);
   }
 }

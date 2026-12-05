@@ -199,7 +199,9 @@ describe("the prompter's squircle edge", () => {
     const face = bodiesFor(":root[data-squircle] .composer::after").join(" ");
     expect(face).toContain("background: paint(rl-squircle);");
     expect(face).toContain("--sq-ring: inherit; --sq-ring-w: inherit;");
-    const dropped = RULES.filter((r) => r.selectors.some((s) => s.startsWith(":root[data-squircle]") && /\.composer(\[[^\]]*\])?(:[\w-]+)*(::after)?$/.test(s) && !s.includes(".quick-chat")))
+    const dropped = RULES.filter((r) => r.selectors.some((s) => s.startsWith(":root[data-squircle]") && /\.composer(\[[^\]]*\])?(:[\w-]+)*(::after)?$/.test(s) && !s.includes(".quick-chat")
+      // The lifted card is a panel the eye rests in, which wears no ring (design.md, Shape).
+      && !s.includes('.composer-dock[data-layout="lifted"]')))
       .filter((r) => /--sq-ring-w:\s*0|--sq-ring:\s*transparent/.test(r.body));
     expect(dropped.map((r) => r.selectors.join(", "))).toEqual([]);
   });
@@ -1407,7 +1409,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       ".session-pane[data-onboarding-ready] .composer",
       ".session-pane[data-onboarding-ready] .composer-understrip",
     ]);
-    const prompterFace = ':is(.composer:not([data-dropping]), .composer-status)';
+    const prompterFace = ':is(.composer, .composer-status, .composer-wait > .delegation-wait)';
     const prompter = new Set([
       `:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] ${prompterFace}:not(.session-pane:has(> .hero-backdrop) *)`,
       `:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] ${prompterFace}`,
@@ -5165,6 +5167,58 @@ describe("the machine pane's screen", () => {
 
 /* The prompter's mode is a word on its row and a wash on its card, and nothing round it. THE MUTANTS:
    a ring in the mode's colour back on the card, its focus, or the strips stacked on it. */
+describe("the prompter's wait tray and drop state", () => {
+  const TRAY = ".composer-wait > .delegation-wait";
+  /** The rules that paint the tray: any part naming it, scoped to the lifted dock. */
+  const trayRules = RULES.filter((r) => partsOf(r).some((sel) => sel.includes('.composer-dock[data-layout="lifted"]') && sel.includes(TRAY)));
+
+  it("fills the tray attached to the prompter with the prompter's own surface, never a copy of it", () => {
+    expect(trayRules.length).toBeGreaterThan(0);
+    const fills = trayRules.flatMap((r) => [...r.body.matchAll(/(?:^|;)\s*background(?:-color)?:\s*([^;]+)/g)].map((m) => m[1]!.trim()));
+    expect(fills.length).toBeGreaterThan(0);
+    expect([...new Set(fills)]).toEqual(["var(--composer-surface)"]);
+    // Where the card is the picture, blurred, the tray stands in the same rule as the card.
+    const face = RULES.filter((r) => partsOf(r).some((sel) => sel.includes(`:is(.composer, .composer-status, ${TRAY})`)));
+    expect(face.length).toBe(1);
+    expect(face[0]!.body).toContain("backdrop-filter: var(--composer-picture-blur, var(--composer-blur))");
+    // No literal blur of its own beside the prompter's.
+    for (const r of RULES.filter((x) => partsOf(x).some((sel) => /\.composer-wait \.delegation-wait|\.composer-wait > \.delegation-wait/.test(sel)))) {
+      expect(r.body, partsOf(r).join(", ")).not.toMatch(/blur\(\d/);
+    }
+  });
+
+  it("marks a drop with a hairline and no glow: no blurred or spread shadow, no thick ring", () => {
+    const drop = RULES.filter((r) => partsOf(r).some((sel) => /\.composer\[data-dropping\]/.test(sel)));
+    expect(drop.length).toBeGreaterThan(0);
+    // Every shadow a drop rule draws, its tokens resolved (each face's definition) down to layers.
+    const layersOf = (list: string): string[] => list.split(/,(?![^(]*\))/).flatMap((layer) => {
+      const only = layer.trim().match(/^var\((--[\w-]+)\)$/);
+      if (!only) return [layer.trim()];
+      const defs = [...tokensCss.matchAll(new RegExp(`${only[1]}:\\s*([^;]+);`, "g"))].map((m) => m[1]!);
+      expect(defs.length, only[1]).toBeGreaterThan(0);
+      return defs.flatMap(layersOf);
+    });
+    for (const r of drop) {
+      const where = partsOf(r).join(", ");
+      for (const [, list] of r.body.matchAll(/(?:^|;)\s*box-shadow:\s*([^;]+)/g)) {
+        for (const layer of layersOf(list!)) {
+          if (layer === "none") continue;
+          // A shadow's blur and spread are its third and fourth lengths; a drop state takes neither past a hairline.
+          const lengths = layer.split(/\s+/).filter((w) => /^-?[\d.]+(px)?$/.test(w)).map((w) => Math.abs(parseFloat(w)));
+          expect(lengths.slice(2).every((n) => n <= 1), `${where}: ${layer}`).toBe(true);
+        }
+      }
+      expect(r.body, where).not.toMatch(/--sq-ring-w:(?!\s*var\(--hairline-w\))/);
+      expect(r.body, where).not.toMatch(/filter:/);
+    }
+    expect(bodiesFor('.composer-dock[data-layout="lifted"] .composer[data-dropping]').join(" ")).toContain("outline: var(--hairline-w) solid var(--accent)");
+  });
+
+  it("keeps the card's own face while a file is over it", () => {
+    expect(RULES.flatMap(partsOf).filter((sel) => sel.includes(".composer:not([data-dropping]") || sel.includes("[data-dropping], .session-pane"))).toEqual([]);
+  });
+});
+
 describe("the prompter's mode state draws no ring", () => {
   /** Every rule on the prompter's band that is keyed on a mode: the card's `data-mode`, however it is
    *  spelled (`[data-mode=…]`, `:is([data-mode…])`, a strip's `:has(~ …)`), or the label's presence. */
