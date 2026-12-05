@@ -73,6 +73,7 @@ import { createBrowserAgentProvider } from "./browsers/agent-tools";
 import { createComputerAgentProvider } from "./computer/agent-tools";
 import { DecisionLog } from "./laya/log";
 import { LayaService } from "./laya/service";
+import { bl, blaxelAuth, BlaxelProvider, blaxelWorkspace, type BlaxelAuth } from "./cloud/blaxel";
 import { gcloud, GcpProvider, type Gcloud } from "./cloud/gcp";
 import { CloudHostService } from "./cloud/hosts";
 import { CloudProviders } from "./cloud/provider";
@@ -924,6 +925,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   layaAutoInstall?: boolean;
   /** The gcloud that cloud machines are made through. Absent, the user's own `gcloud` on the PATH. */
   gcloud?: Gcloud;
+  /** The Blaxel sign-in and API cloud sandboxes are made through. Absent, the user's own bl sign-in. */
+  blaxel?: { auth: BlaxelAuth; workspace: () => string | null; http?: typeof fetch };
   /** A second listener, for clients on other machines (`realm serve --listen`). Absent, the server
    *  listens on loopback only, as it always has. */
   access?: AccessOptions;
@@ -962,7 +965,12 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const settings = new SettingsStore(db);
   const gcloudCli = opts.gcloud ?? gcloud;
   const gcp = new GcpProvider(gcloudCli, () => { const p = settings.get(GCP_PROJECT_KEY); return typeof p === "string" ? p : null; });
-  const cloud = new CloudService({ gcloud: gcloudCli, settings, gcp, hosts: new CloudHostService(new CloudHostsStore(db), new CloudProviders([gcp])) });
+  const blaxelWorkspaceOf = opts.blaxel?.workspace ?? (() => blaxelWorkspace());
+  const blaxel = new BlaxelProvider(opts.blaxel?.auth ?? blaxelAuth(bl), opts.blaxel?.http);
+  const cloud = new CloudService({
+    gcloud: gcloudCli, settings, gcp, blaxel, blaxelWorkspace: blaxelWorkspaceOf,
+    hosts: new CloudHostService(new CloudHostsStore(db), new CloudProviders([gcp, blaxel])),
+  });
   sessionsStore.catchUpReadMarksOnce(settings);
   /* The Seatbelt policy an agent CLI or a shell is spawned under — one instance, shared by the two
      spawn sites (TerminalService and SessionService) so they can never resolve a space differently.

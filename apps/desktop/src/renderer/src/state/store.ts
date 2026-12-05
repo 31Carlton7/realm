@@ -473,7 +473,7 @@ export type Api = TeammatesApi & {
   /** `cloud.*` — cloud machines (Settings ▸ Devices). Each answers the fresh status. */
   cloudStatus(): Promise<CloudStatus>;
   cloudChooseGcp(billingAccount: string, project: string | null): Promise<CloudStatus>;
-  cloudAddHost(spaceId: string | null): Promise<CloudStatus>;
+  cloudAddHost(provider: "gcp" | "blaxel", spaceId: string | null): Promise<CloudStatus>;
   cloudRemoveHost(id: string): Promise<CloudStatus>;
   layaStatus(): Promise<LayaStatus>;
   layaInstall(): Promise<LayaStatus>;
@@ -2506,12 +2506,12 @@ export type AppState = TeammatesSlice & {
    *  an install reports as it goes, and the step count moves while agents work. */
   laya: LayaStatus | null;
   loadLaya(): Promise<void>;
-  /** Cloud machines and the gcloud sign-in, or null before Settings ▸ Devices first reads them. Add
-   *  makes the machine in the active space; Remove deletes one and its disk. */
+  /** Cloud machines and the gcloud and bl sign-ins, or null before Settings ▸ Devices first reads them. Add
+   *  makes the machine in the active space; Remove deletes one and its disk or volume. */
   cloud: CloudStatus | null;
   loadCloud(): Promise<void>;
   chooseGcp(billingAccount: string, project: string | null): Promise<void>;
-  addCloudHost(): Promise<void>;
+  addCloudHost(provider: "gcp" | "blaxel"): Promise<void>;
   removeCloudHost(id: string): Promise<void>;
   installLaya(): Promise<void>;
   setLayaMode(mode: LayaMode): Promise<void>;
@@ -7554,7 +7554,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async loadLaya() { set({ laya: await api.layaStatus() }); },
       async loadCloud() { set({ cloud: await api.cloudStatus() }); },
       async chooseGcp(billingAccount, project) { set({ cloud: await api.cloudChooseGcp(billingAccount, project) }); },
-      async addCloudHost() { set({ cloud: await api.cloudAddHost(get().activeSpaceId) }); },
+      async addCloudHost(provider) { set({ cloud: await api.cloudAddHost(provider, get().activeSpaceId) }); },
       async removeCloudHost(id) { set({ cloud: await api.cloudRemoveHost(id) }); },
       async installLaya() { set({ laya: await api.layaInstall() }); },
       async setLayaMode(mode) { set({ laya: await api.layaSetMode(mode) }); },

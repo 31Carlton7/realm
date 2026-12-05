@@ -2173,13 +2173,13 @@ export const Methods = {
    */
   /**
    * `cloud.*` — cloud machines (Settings ▸ Devices). Each answers the fresh status. `cloud.status`
-   * reads the gcloud sign-in, its billing accounts and the projects billed to the chosen one; nothing
-   * it calls costs anything. `cloud.hosts.add` makes a billed machine of the default shape and
-   * `cloud.hosts.remove` deletes one and its disk: each is only ever the user's own click.
+   * reads the gcloud sign-in, its billing accounts and the projects billed to the chosen one, and the
+   * workspace bl is signed in to; nothing it calls costs anything. `cloud.hosts.add` makes a billed machine of the default shape and
+   * `cloud.hosts.remove` deletes one and its disk or volume: each is only ever the user's own click.
    */
   "cloud.status": { params: z.object({}), result: CloudStatusSchema },
   "cloud.gcp.choose": { params: z.object({ billingAccount: z.string().min(1), project: z.string().min(1).nullable() }), result: CloudStatusSchema },
-  "cloud.hosts.add": { params: z.object({ provider: z.literal("gcp"), spaceId: IdSchema.nullable() }), result: CloudStatusSchema },
+  "cloud.hosts.add": { params: z.object({ provider: z.enum(["gcp", "blaxel"]), spaceId: IdSchema.nullable() }), result: CloudStatusSchema },
   "cloud.hosts.remove": { params: z.object({ id: IdSchema }), result: CloudStatusSchema },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
