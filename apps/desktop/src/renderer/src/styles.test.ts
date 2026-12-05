@@ -6231,3 +6231,24 @@ describe("the Connections column in the sidebar", () => {
     expect(bodiesFor(".sb-page-nav > .cx-side :is(.sb-row, .sb-label)").join(" ")).toContain("padding-inline: var(--sp-2)");
   });
 });
+
+describe("the Usage page at a narrow pane", () => {
+  /* At a 430px pane the range pills hid "All spaces", the month's figure ran off its card, the chart's
+     legend and Where it went's tabs and dollars ran past the card's edge. jsdom has no layout, so the
+     reflow is held here: under the page's 640px container the heads wrap, the figures go two by two
+     and the card pair stacks. The chart's own width is measured (SpendChart). */
+  it("wraps its filter row always, and its card heads only when narrow", () => {
+    expect(bodiesFor(".sp-usage .filters").join(" ")).toContain("flex-wrap: wrap");
+    expect(blockAfter("@container (max-width: 640px)")).toMatch(/\.sp-usage \.sp-chead \{[^}]*flex-wrap: wrap/);
+    // Wide, a head that may wrap lets Where it went's card shrink to half and wrap its tabs.
+    expect(bodiesFor(".sp-usage .sp-chead")[0]).not.toContain("flex-wrap");
+  });
+  it("stacks the figures two by two and the card pair into one column under 640px", () => {
+    const narrow = blockAfter("@container (max-width: 640px)");
+    expect(narrow).toMatch(/\.sp-usage \.sp-stats \{[^}]*grid-template-columns: repeat\(2, 1fr\)/);
+    expect(narrow).toMatch(/\.sp-usage \.two \{[^}]*grid-template-columns: 1fr;/);
+    // The wide layout is the base rule's, untouched: four figures and two cards side by side.
+    expect(bodiesFor(".sp-stats").join(" ")).toContain("grid-template-columns: repeat(4, 1fr)");
+    expect(bodiesFor(".sp-usage .two")[0]).toContain("grid-template-columns: 1fr 1fr");
+  });
+});

@@ -37,8 +37,8 @@
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2);
 }
 .documents-tab[data-active] .documents-tab-label { color: var(--ink); }
-.documents-tab-label > svg { flex: none; color: var(--ink-3); }
-.documents-tab[data-active] .documents-tab-label > svg { color: var(--ink-2); }
+.documents-tab-label > svg, .documents-tab-label > .file-mark { flex: none; color: var(--ink-3); }
+.documents-tab[data-active] .documents-tab-label > svg, .documents-tab[data-active] .documents-tab-label > .file-mark { color: var(--ink-2); }
 .documents-tab-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .documents-tab-close { display: grid; place-items: center; width: 12px; height: 12px; flex: none; color: var(--ink-3); opacity: 0; }
 .documents-tab:hover .documents-tab-close, .documents-tab[data-active] .documents-tab-close { opacity: 1; }
@@ -144,7 +144,7 @@ span.documents-name:hover { background: none; }
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--ink); font-size: var(--t-small);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
-.documents-picker-list button > svg { flex: none; color: var(--ink-3); }
+.documents-picker-list button > .file-mark { color: var(--ink-3); }
 .documents-picker-list button:hover:not(:disabled) { background: var(--fill-2); }
 .documents-picker-list button:disabled { opacity: .4; cursor: default; }
 /* The home's tab: a glyph alone, so its label is padded evenly rather than for a word and a close. */
