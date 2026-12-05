@@ -61,20 +61,6 @@ const mix = (a: Rgb, b: Rgb, t: number): Rgb => {
 const over = (ground: Rgb, ink: Rgb, alpha: number): Rgb => mix(ground, ink, Number(alpha.toFixed(3)));
 const rgba = (c: Rgb, alpha: number): string => `rgba(${c.join(", ")}, ${Number(Math.min(1, Math.max(0, alpha)).toFixed(3))})`;
 
-const lin = (x: number): number => { const v = x / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
-const lum = ([r, g, b]: Rgb): number => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-
-/** Codex's `Gba`: the label on an accent fill — white on the deep blues, black on anything brighter
- *  than a luminance of .179. On its own #3a83f7 that is black. */
-function onAccent(a: Rgb): Rgb {
-  const [r, g, b] = a;
-  if (b > r && b > g) {
-    const t = b - Math.min(r, g), h = ((r - g) / t + 4) * 60;
-    if ((t / b >= 0.8 && h >= 205 && h <= 212) || (t / b >= 0.6 && h >= 218 && h <= 233 && lum(a) <= 0.21)) return WHITE;
-  }
-  return lum(a) > 0.179 ? BLACK : WHITE;
-}
-
 /** The ChatGPT account colours Codex's accent comes from (`Sba`). An accent that is one of these
  *  palettes' 400 step takes its text tier from the 500 step and its soft fill from the 50 step, as
  *  Codex does (`gba`); any other accent is its own text colour and a tint of the surface. */
@@ -115,12 +101,11 @@ export function deriveCodex(seed: ThemeSeed, level: number): Record<string, stri
   const accentTint = account ? rgb(account.soft) : mix(S, A, 0.11 + c * 0.04);
   const tint = (h: string): string => out(STATUS_TINTS[h.toLowerCase()] ? rgb(STATUS_TINTS[h.toLowerCase()]!) : mix(S, rgb(h), 0.15));
 
-  /* The filled control keeps Codex's own pairing — its label rule (`Gba`) on its exact accent, which
-     for the default blue is black at 5.8:1 — and only moves the fill when an account colour or an
-     override leaves that rule short of the target. Hover and press then step AWAY from the label:
-     under black that is lighter, since a darker press would take black on #3a83f7 under 4.5:1. */
-  const label = onAccent(A);
-  const filled = accentFill(hexToOklch(seed.accent), { dark: hexToOklch(hex(BLACK)), prefer: label === WHITE ? "light" : "dark" });
+  /* The filled control is white on the accent, as the approved buttons draw it in both faces. Codex
+     itself writes black on its #3a83f7 (5.8:1), and white on that exact blue is 3.6:1, so the fill is
+     deepened until white clears the target (#216adc, 5.0:1); an accent too bright for that budget
+     takes a black label instead. */
+  const filled = accentFill(hexToOklch(seed.accent), { dark: hexToOklch(hex(BLACK)) });
   // Codex writes white on its danger button; the red is deepened only as far as white needs.
   const danger = accentFill(hexToOklch(seed.red), { dark: hexToOklch(hex(BLACK)) });
 

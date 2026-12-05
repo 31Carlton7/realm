@@ -33,8 +33,7 @@ async function mount() {
   const store = createAppStore(api);
   await store.getState().boot();
   render(<StoreContext.Provider value={store}><LibraryPage item={pageItem("s1")} visible /></StoreContext.Provider>);
-  fireEvent.click(screen.getByRole("button", { name: "Library sections" }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Saved" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "Saved" }));
   await screen.findByRole("heading", { name: "Saved", level: 1 });
   return { api, store };
 }
@@ -90,6 +89,6 @@ describe("the Library's Saved section", () => {
     api.data.savedTurns = {};
     act(() => store.getState().applySavedTurns("se-org", []));
     expect(await screen.findByRole("heading", { name: "Nothing saved yet" })).toBeInTheDocument();
-    expect(screen.getByText(/Point at a tick on the track/)).toBeInTheDocument();
+    expect(screen.getByText(/Press the bookmark on a turn's card/)).toBeInTheDocument();
   });
 });

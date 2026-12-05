@@ -84,7 +84,7 @@ export function SessionUsage({ usage, contextWindow }: {
     <div className="session-usage" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
       {/* A button, not a bare span: it is the panel's trigger for the keyboard as much as for the
           pointer, and `aria-describedby` only means something on a focusable element. */}
-      <button type="button" className="session-usage-btn" data-tone={toneFor(fraction)}
+      <button type="button" className="chip-base ghost-chip session-usage-btn" data-tone={toneFor(fraction)}
         aria-label={`Context: ${pct}% of ${formatTokens(limit)} used`}
         aria-expanded={open} aria-controls={panelId}
         onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}

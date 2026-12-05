@@ -38,8 +38,7 @@
 .sess-pill b { font-weight: var(--t-weight-medium); color: var(--ink); max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .sess-pill .spinner[data-size] { --orbit-size: 14px; color: var(--accent); }
 .sess-pill .m { color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.sess-pill .btn { height: 22px; padding: 0 10px; font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink); background: var(--fill-2); border-radius: var(--r-pill); corner-shape: superellipse(var(--sq-k)); }
-:root[data-squircle] .sess-pill .btn { background: var(--fill-2); border-radius: var(--r-pill); --sq-ring-w: 0; }
+.sess-pill .btn { --btn-r: var(--r-pill); height: 22px; padding: 0 10px; font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink); background: var(--fill-2); border-radius: var(--r-pill); corner-shape: superellipse(var(--sq-k)); }
 /* Its full view (⌥⌘B, ⌘⇧F in it) takes the panes' place too. */
 .panehost > .view-panel[data-full] { flex: 1; width: auto; }
 /* An inline-size container: the pane's own chrome (its bar, and every pane that queries below) sizes
@@ -115,11 +114,22 @@ button.panel-title:hover { background: var(--fill-2); }
   min-width: 50px; max-width: 220px; height: var(--h-sm); padding: 0 6px 0 10px;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); transition: background-color var(--dur-hover) var(--ease-out-strong); }
 .pane-tab:hover { background: var(--fill-2); }
-.panel[data-tabbed] { --tabs-ground: transparent; --tab-on: var(--fill-3); }
-:root[data-mode="light"] .panel[data-tabbed] { --tabs-ground: var(--fill-1); --tab-on: var(--canvas); }
-.panel[data-window-top]:not([data-tabbed]) > .panel-bar { height: calc(var(--frame-top) + var(--frame-border)); padding-bottom: var(--frame-border); }
-.panel[data-window-top][data-tabbed] { padding-top: calc(var(--frame-top) + var(--frame-border)); }
-.panel[data-tabbed] > .panel-bar { height: 44px; background: var(--tabs-ground); padding-inline: 10px 8px; border-bottom: var(--frame-border) solid var(--line); }
+/* The strip is chrome, on the title row's ground: in the theme's hue, and never the bare material the
+   panes show when they are see-through. */
+.panel[data-tabbed] { --tabs-ground: var(--chrome-ground); --tab-on: var(--fill-3); }
+:root[data-mode="light"] .panel[data-tabbed] { --tab-on: var(--canvas); }
+/* A top pane's bar IS the window's title row, the side panel's tabs included (the owner, 12-04: "move
+   the tabs up here"): it stands on the row's ground and moves the window between its controls, and
+   what the pane shows starts under the rim, a row higher than when the tabs had a row of their own. */
+.panel[data-window-top] > .panel-bar { height: calc(var(--frame-top) + var(--frame-border)); padding-bottom: var(--frame-border); }
+.panel[data-tabbed] > .panel-bar { padding-inline: 10px 8px; }
+.panel[data-tabbed]:not([data-window-top]) > .panel-bar { height: 44px; background: var(--tabs-ground); border-bottom: var(--frame-border) solid var(--line); }
+.panel-bar :is(.pane-tab, .documents-tab) { -webkit-app-region: no-drag; }
+/* Where one pane's strip meets the next in the title row, a short hairline at the seam, the height of
+   a tab's label: the line between the sheets starts at the rim, and the row above it is one ground. */
+.panel[data-window-top] > .panel-bar::before { content: ""; position: absolute; left: 0; top: calc((var(--frame-top) - 16px) / 2);
+  width: var(--hairline-w); height: 16px; background: var(--line-strong); pointer-events: none; }
+.app:is([data-sidebar-collapsed], [data-sidebar-folded]) .panel[data-first-leaf] > .panel-bar::before { content: none; }
 .panel[data-tabbed] > .panel-bar[data-subagents] { gap: 4px; }
 .panel-bar[data-subagents] .pane-tabs { padding-inline: 0; }
 .panel-bar[data-subagents] .pane-strip { margin-left: 0; }
@@ -127,9 +137,14 @@ button.panel-title:hover { background: var(--fill-2); }
 .panel-bar[data-subagents] .panel-actions { margin-left: auto; }
 .panel-bar[data-subagents] .panel-actions .icon-btn,
 .panel-bar[data-subagents] .pane-tabs-add { color: var(--ink-2); }
-.panel[data-window-top][data-tabbed] > .drop-overlay { top: calc(var(--frame-top) + var(--frame-border) + 44px); }
+.panel[data-window-top][data-tabbed] > .drop-overlay { top: calc(var(--frame-top) + var(--frame-border)); }
 .pane-tab[data-active] { background: var(--tab-on); box-shadow: var(--shadow-tab); }
-/* Where a dragged tab will land: before this one, or — the pointer on its far half — after it. */
+/* A tab that arrives after the strip is drawn settles in, as a pane's content does. */
+.pane-tab[data-enter] { animation: rl-settle var(--dur-enter) var(--spring-smooth); }
+/* A tab dragged along its strip: the tabs it passes slide aside, and its own slot travels with them. */
+.pane-tabs[data-reordering] > .pane-tab { transition: transform var(--dur-pop) var(--ease-out-strong), background-color var(--dur-hover) var(--ease-out-strong); }
+.pane-tab[data-dragging] { opacity: .5; }
+/* Where a row dragged in from elsewhere will land: before this tab, or — the pointer on its far half — after it. */
 .pane-tab[data-over] { box-shadow: var(--shadow-drop-left); }
 .pane-tab[data-over="after"] { box-shadow: var(--shadow-drop-right); }
 /* Between one session's run of tabs and the next, while several share the strip: a hairline, the
@@ -147,7 +162,7 @@ button.panel-title:hover { background: var(--fill-2); }
    with the title — an SVG's automatic minimum width is zero, since the UA clips its overflow — so every
    tab whose title ran to an ellipsis drew a smaller mark, the longer the title the smaller: a
    documents tab's at 5px wide beside a session's 14. A page's own icon is held the same way (`.page-icon`). */
-.pane-tab-label > svg, .pane-tab-label > .program-mark { flex: none; }
+.pane-tab-label > svg, .pane-tab-label > .program-mark, .pane-tab-label > .spinner { flex: none; }
 .pane-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* A peek (W11b): the one tab that goes when the space does. */
 .pane-tab[data-peek] .pane-tab-title { font-style: italic; }
@@ -227,20 +242,24 @@ button.panel-title:hover { background: var(--fill-2); }
 :root:not([data-clear-over-picture]) .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript { --tx-face: var(--tx-face-solid); }
 :root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop) .documents-pane { background: var(--canvas); }
 .pane-placeholder { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; gap: 6px; color: var(--ink-2); }
-/* An empty page or pane (`EmptyState`): one glyph, one title, one line, at most one primary, centred
-   in whatever it fills. The glyph stands alone in the quiet ink. It used to sit in a dashed tile, and
-   a dashed frame at rest is an empty state asking to be filled where nothing could be dropped. */
+/* An empty page or pane (`EmptyState`): a 44 tile holding the glyph, a title of five words or fewer,
+   a caption of two lines at most and one action, centred in whatever it fills. The tile is a card's
+   fill on the well rung, never a dashed frame, which at rest asks for a drop where nothing can land. */
 .empty-state {
   flex: 1 1 auto; margin: auto; box-sizing: border-box; max-width: 440px; padding: 48px 24px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); text-align: center;
 }
-.empty-state-mark { flex: none; margin-bottom: 6px; color: var(--ink-3); }
-.empty-state-title { margin: 0; font-size: var(--t-title-s); letter-spacing: var(--t-tracking-title); line-height: var(--t-title-s-line); font-weight: var(--t-weight-semibold); color: var(--ink); overflow-wrap: anywhere; text-wrap: balance; }
+.empty-state-tile { flex: none; display: grid; place-items: center; width: var(--h-lg); height: var(--h-lg);
+  color: var(--ink-2); background: var(--fill-1); border-radius: var(--r-md); corner-shape: var(--corner-md); }
+.empty-state-title { margin: 0; font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink);
+  overflow-wrap: anywhere; text-wrap: balance; }
 .empty-state-path { margin: 0; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-2); overflow-wrap: anywhere; }
-.empty-state-line { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: balance; overflow-wrap: anywhere; }
-.empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
-.empty-state-note { margin: 4px 0 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: balance; }
+.empty-state-line { margin: 0; max-width: 320px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2);
+  text-wrap: balance; overflow-wrap: anywhere; }
+.empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); margin-top: var(--sp-1); }
+.empty-state-note { margin: 0; max-width: 320px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: balance; }
 .empty-state-note code { font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink); }
+.card { background: var(--fill-1); border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); box-shadow: var(--card-lift); }
 /* The divider IS the resize handle: a 1px line whose real hit area is the ::after overhang.
 
    Its OWN token, not a heavier --line, for the same reason the sidebar seam is its own case (see

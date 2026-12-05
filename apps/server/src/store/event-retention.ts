@@ -39,7 +39,11 @@ export function trimPayload(type: SessionEvent["type"], payload: unknown): unkno
   if (payload === null || typeof payload !== "object") return null;
   const p = payload as Record<string, unknown>;
   let out: Record<string, unknown>;
-  if (type === "tool_result" && typeof p.content === "string") out = { ...p, content: trimText(p.content) };
+  if (type === "tool_result" && typeof p.content === "string") {
+    // A diff cut in the middle is not a diff, so a long one goes whole and the call draws from its input.
+    const { patch, ...rest } = p;
+    out = { ...rest, content: trimText(p.content), ...(typeof patch === "string" && trimText(patch) === patch ? { patch } : {}) };
+  }
   else if (type === "tool_call" && !UNTRIMMED_TOOLS.has(String(p.name))) out = { ...p, input: trimStrings(p.input) };
   else return null;
   return JSON.stringify(out) === JSON.stringify(p) ? null : out;

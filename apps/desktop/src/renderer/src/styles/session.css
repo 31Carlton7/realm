@@ -896,7 +896,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    segment is, and its mark keeps the state's shape, so the strip reads without colour. */
 .subagent-view { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; background: var(--canvas); }
 .subagent-view-head { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 10px; flex: none;
-  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); box-shadow: var(--subagent-head-edge); }
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .subagent-view-crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
 .subagent-view-parent { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
 .subagent-view-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis;
@@ -930,12 +930,16 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-view-prose { font-size: var(--t-small); color: var(--ink-2); }
 .subagent-view-result .subagent-view-prose { font-size: var(--t-body); color: var(--ink); }
 :root .subagent-view .subagent-view-result[data-viewer] { position: relative; max-height: none; margin: 12px 0 16px; padding: 4px 0 6px;
-  background: var(--tx-face); backdrop-filter: var(--tx-blur); box-shadow: var(--tx-edge);
+  background: var(--fill-1); box-shadow: none;
   border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
 .subagent-view-result-bar { flex: none; }
 .subagent-view [data-viewer] .subagent-view-result-bar { display: flex; align-items: center; gap: 8px; height: 40px;
   padding: 0 12px 0 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
-.subagent-view [data-viewer] .subagent-view-result-toggle { gap: 8px; width: auto; margin: 0; padding: 0; font: inherit; }
+/* The report's first line is the one part of the bar with no end, so it gives way first: the head
+   shrinks to the room past "sent to the parent" and Copy, and the line ends in an ellipsis. */
+.subagent-view [data-viewer] .subagent-view-result-head { flex: 0 1 auto; min-width: 0; }
+.subagent-view [data-viewer] .subagent-view-result-toggle { gap: 8px; width: auto; max-width: 100%; margin: 0; padding: 0; font: inherit; }
+.subagent-view [data-viewer] .subagent-view-result-to { flex: none; white-space: nowrap; }
 .subagent-view [data-viewer]:not([data-error]) .subagent-view-result-toggle > svg:first-child { color: var(--green); }
 .subagent-view [data-viewer] .subagent-view-result-name { font-weight: var(--t-weight-medium); color: var(--ink); }
 .subagent-view [data-viewer] .subagent-view-result-actions { margin-left: auto; display: flex; gap: 6px; align-items: center; }
@@ -1005,46 +1009,110 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 }
 .subagent-view .msg-brief + .subagent-tool-ledger { margin-top: 12px; }
 .subagent-view :is(.subagent-tool-ledger, .subagent-view-steps) > .tool-card { margin-left: 0; }
-.subagent-view .tool-card[data-open] > .tool-body-wrap { margin-top: 2px; }
-.subagent-view .tool-group-row { width: 100%; max-width: none; margin-left: 0; }
-.subagent-view :is(.tool-status, .tool-ledger-mark) { width: 16px; height: 16px; flex: none; color: var(--ink-3); }
-.subagent-view .tool-row-meta { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; flex: none; padding-left: 12px; }
-.subagent-view :is(.tool-time, .tool-result-count) {
+:is(.subagent-view, .transcript-col) .tool-group-row { width: 100%; max-width: none; margin-left: 0; }
+:is(.subagent-view, .transcript-col) .tool-group-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+:is(.subagent-view, .transcript-col) .tool-group-steps { margin-top: 2px; }
+:is(.subagent-view, .transcript-col) .tool-group-steps > .tool-card { margin-left: 0; }
+:is(.subagent-view, .transcript-col) :is(.tool-status, .tool-ledger-mark) { width: 16px; height: 16px; flex: none; color: var(--ink-3); }
+:is(.subagent-view, .transcript-col) .tool-row-meta { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; flex: none; padding-left: 12px; }
+:is(.subagent-view, .transcript-col) :is(.tool-time, .tool-result-count) {
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.subagent-view :is(.tool-row, .tool-group-row) { position: relative; display: flex; align-items: center; gap: 10px; height: 34px;
+:is(.subagent-view, .transcript-col) :is(.tool-row, .tool-group-row) { position: relative; display: flex; align-items: center; gap: 10px; height: 34px;
   padding: 0 10px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
   white-space: nowrap; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-.subagent-view :is(.tool-row, .tool-group-row):is(:hover, [aria-expanded=true]) { background: var(--fill-2); }
-.subagent-view :is(.tool-name, .tool-group-label) { font-weight: var(--t-weight-medium); color: var(--ink-2); }
-.subagent-view .tool-object { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+/* The hover is the shared `--hover` step, the ink's alpha read at the root. Over a session's picture
+   the transcript swaps `--fill-2` for its solid twin, which made a hovered row an opaque slab; the
+   root's value stays see-through, so the row brightens and the ground still shows through it. */
+:is(.subagent-view, .transcript-col) :is(.tool-row, .tool-group-row):is(:hover, [aria-expanded=true]) { background: var(--hover); }
+/* This row eases in on the hover rung rather than lighting on the frame (the owner, 12-04: "a slight
+   animation"). A press still lands at once. */
+:is(.subagent-view, .transcript-col) :is(.tool-row, .tool-group-row):hover:not(:active, [data-press-tracking]) { transition-duration: var(--dur-hover); }
+:is(.subagent-view, .transcript-col) :is(.tool-name, .tool-group-label) { font-weight: var(--t-weight-medium); color: var(--ink-2); }
+:is(.subagent-view, .transcript-col) .tool-object { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink); }
-.subagent-view :is(.tool-summary[data-form="code"], .tool-file, .tool-file-dir, .tool-file-name) { font: inherit; color: inherit; }
-.subagent-view .tool-summary[data-form="prose"] { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+:is(.subagent-view, .transcript-col) :is(.tool-summary[data-form="code"], .tool-file, .tool-file-dir, .tool-file-name) { font: inherit; color: inherit; }
+:is(.subagent-view, .transcript-col) .tool-summary[data-form="prose"] { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .tool-command-actions .tool-panel-copy { justify-content: center; gap: var(--sp-1-5); width: var(--h-sm); height: var(--h-sm); padding: 0; color: var(--ink-3); border-radius: var(--sq-sm); }
-.subagent-view .tool-chevron { margin-left: 0; color: var(--ink-3); transition: rotate var(--dur-pop) var(--spring-smooth); }
-.subagent-view [aria-expanded=true] > .tool-chevron,
-.subagent-view [aria-expanded=true] > .tool-row-meta > .tool-chevron { transform: none; rotate: 90deg; }
-.subagent-view .tool-body { position: relative; margin: -2px 0 8px 20px; padding: 0; gap: 0; overflow: hidden;
+:is(.subagent-view, .transcript-col) .tool-chevron { margin-left: 0; color: var(--ink-3); transition: rotate var(--dur-pop) var(--spring-smooth); }
+:is(.subagent-view, .transcript-col) [aria-expanded=true] > .tool-chevron,
+:is(.subagent-view, .transcript-col) [aria-expanded=true] > .tool-row-meta > .tool-chevron { transform: none; rotate: 90deg; }
+/* The open body hangs a step under its row, inside the clip so the step opens and closes with it: flush
+   against the row it read as cut off (the owner, 12-04). */
+:is(.subagent-view, .transcript-col) .tool-body { position: relative; margin: var(--sp-1-5) 0 8px 20px; padding: 0; gap: 0; overflow: hidden;
   border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--fill-1);
   backdrop-filter: var(--tx-blur); box-shadow: none; }
+/* The body is the call's one card. What it holds (the labelled payloads, a panel, a diff) is laid on it
+   as sections on the command body's measures: a 36px head 14px in, content on the same 14px, and a
+   hairline between sections. A lighter card of its own inside it was a box in a box with no room round
+   it (the owner, 12-04: "we probably don't even need that lighter background card"). */
+:is(.subagent-view, .transcript-col) .tool-body > .tool-section + .tool-section,
+:is(.subagent-view, .transcript-col) .tool-body > * + .tool-panel,
+:is(.subagent-view, .transcript-col) .tool-body .tool-raw > .tool-section { box-shadow: var(--tx-top-rule); }
+:is(.subagent-view, .transcript-col) .tool-body .tool-label { height: 36px; margin: 0; padding: 0 6px 0 14px; }
+:is(.subagent-view, .transcript-col) .tool-body .tool-label .tool-copy { width: var(--h-sm); height: var(--h-sm); border-radius: var(--sq-sm); color: var(--ink-3); }
+:is(.subagent-view, .transcript-col) .tool-body .tool-well { padding: 0 14px 12px; border-radius: 0; background: none; color: var(--ink); }
+:is(.subagent-view, .transcript-col) .tool-body .tool-section > .tool-expand { margin: -4px 0 12px 8px; }
+:is(.subagent-view, .transcript-col) .tool-body :is(.tool-panel, .fd-file),
+:root[data-squircle] :is(.subagent-view, .transcript-col) .tool-body :is(.tool-panel, .fd-file) { border-radius: 0; background: none; }
+:is(.subagent-view, .transcript-col) .tool-body .tool-panel > .tool-panel-head { min-height: 36px; padding: 0 6px 0 14px; }
+:is(.subagent-view, .transcript-col) .tool-body .tool-panel-subhead { box-shadow: var(--tx-top-rule); margin-top: 6px; }
+:is(.subagent-view, .transcript-col) .tool-body .tool-panel-copy { justify-content: center; min-width: var(--h-sm); height: var(--h-sm); border-radius: var(--sq-sm); color: var(--ink-3); }
 .tool-command-input { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 14px;
   font: 400 12.5px/18px var(--font-mono); color: var(--ink); }
-.tool-command-input > code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-command-input > code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; }
+.tool-command-runner { margin-left: auto; }
+/* Show raw takes the foot's end while the body is pointed at, so the runner gives it the room. */
+.tool-body:is(:hover, :focus-within) .tool-command-runner { visibility: hidden; }
+.tool-read { box-shadow: var(--tx-top-rule); padding: 4px 0; }
+.tool-body .tool-read .code-block { border-radius: 0; background: none; }
+.tool-body .tool-read .code-gutter { background: none; }
 .tool-command-prompt, .tool-command-separator { color: var(--ink-3); }
 .tool-command-actions { margin-left: auto; display: flex; align-items: center; gap: 6px;
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
 .tool-command-output { position: relative; padding: 10px 14px 12px;
   font: var(--t-weight-regular) var(--t-meta)/var(--t-small-line) var(--font-mono); color: var(--ink-2); white-space: pre; }
 .tool-command-output::before { content: ""; position: absolute; left: 14px; right: 14px; top: 0; height: 1px; background: var(--tx-rule); }
-.subagent-view .tool-command-output .term-out { margin: 0; padding: 0; border-radius: 0; background: none; font: inherit; color: inherit; white-space: pre; }
+:is(.subagent-view, .transcript-col) .tool-command-output .term-out { margin: 0; padding: 0; border-radius: 0; background: none; font: inherit; color: inherit; white-space: pre; }
 .tool-command-output .ok { color: var(--green); }
 .tool-command-output .bad { color: var(--red); }
 .tool-command-output .dim { color: var(--ink-3); }
 .tool-command-foot { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px;
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); box-shadow: var(--tx-top-rule); }
-.subagent-view .tool-object, .tool-command-input, .tool-command-output { letter-spacing: normal; }
-.tool-command-foot + .tool-raw:not(:has([aria-expanded=true])) { position: absolute; right: 8px; bottom: 3px; opacity: 0; }
-.tool-body:is(:hover, :focus-within) .tool-command-foot + .tool-raw { opacity: 1; }
+:is(.subagent-view, .transcript-col) .tool-object, .tool-command-input, .tool-command-output, .tool-row-meta .tool-stat, .tool-diff, .tool-hit { letter-spacing: normal; }
+.tool-body > .tool-raw:not(:has([aria-expanded=true])) { position: absolute; right: 8px; bottom: 3px; opacity: 0; }
+.tool-body:is(:hover, :focus-within) > .tool-raw { opacity: 1; }
+.tool-ledger { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 14px; }
+.tool-ledger > .tool-card { margin-left: 0; }
+.tool-ledger > [data-enter] { animation: rl-msg-in var(--dur-enter) var(--ease-out-strong); }
+:is(.subagent-view, .transcript-col) .tool-card[data-state="running"] > .tool-row .tool-status { color: var(--ink-3); }
+:is(.subagent-view, .transcript-col) .tool-card[data-state="running"] .tool-name { color: var(--ink); }
+.tool-row-meta .spinner { --orbit-size: 12px; color: var(--accent); }
+.tool-failed { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui);
+  color: var(--red); background: var(--red-tint); border-radius: var(--r-pill); }
+.tool-row-meta .tool-stat { gap: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); }
+.tool-row-meta :is(.tool-stat-add, .tool-stat-del) { font: inherit; }
+.tool-diff-mark { flex: none; color: var(--ink-3); }
+.tool-open-changes { display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-sm); padding: 0 var(--sp-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-3); white-space: nowrap; }
+.tool-open-changes:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.tool-diff-note { padding: 0 14px 8px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.tool-diff { padding: 4px 0 8px; font: 400 12px/20px var(--font-mono); box-shadow: var(--tx-top-rule); }
+.tool-diff-line { display: grid; grid-template-columns: 36px 18px 1fr; padding-right: 14px; color: var(--ink); white-space: pre; }
+.tool-diff-no { text-align: right; padding-right: 10px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.tool-diff-sign { color: var(--ink-3); }
+.tool-diff-line[data-kind="add"] { background: var(--green-tint); }
+.tool-diff-line[data-kind="add"] .tool-diff-sign { color: var(--green); }
+.tool-diff-line[data-kind="del"] { background: var(--red-tint); }
+.tool-diff-line[data-kind="del"] .tool-diff-sign { color: var(--red); }
+.tool-diff-line[data-kind="fold"] { color: var(--ink-3); font-family: var(--font-ui); font-size: var(--t-meta); }
+.tool-hits { padding: 2px 6px 6px; box-shadow: var(--tx-top-rule); }
+.tool-hit { display: grid; grid-template-columns: 170px 34px 1fr; align-items: center; height: 28px; padding: 0 8px; font: 400 12px/18px var(--font-mono); color: var(--ink-2);
+  white-space: nowrap; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.tool-hit-file { color: var(--accent-ink); overflow: hidden; text-overflow: ellipsis; }
+.tool-hit-no { color: var(--ink-3); text-align: right; padding-right: 12px; font-variant-numeric: tabular-nums; }
+.tool-hit-text { overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.tool-hit mark { color: inherit; background: var(--accent-tint); border-radius: var(--r-xs); padding: 0 1px; outline: 1px solid var(--accent-tint); }
+.tool-hit-more { grid-template-columns: 1fr; font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); }
 .subagent-view .subagent-view-prose code { font-size: var(--t-meta); line-height: 1; font-weight: var(--t-weight-medium);
   padding: 2px 5px; border-radius: var(--r-xs); background: var(--tx-code); box-shadow: var(--tx-code-edge); }
 .subagent-view-return { display: flex; align-items: center; gap: 6px; height: 24px; margin-top: -4px;
@@ -1239,18 +1307,9 @@ button.edit-file:hover { background: var(--fill-2); }
    off results, statuses and data attributes only. Central icons (commercial) are NOT vendored —
    Hugeicons remain — and glimm/cuelume/dialkit are omitted per the recipe's own outs. */
 
-/* A tool call's row: [lead 16] [verb] [object — yields first] [meta] [›]. Nothing in it moves when
-   the state changes. The lead slot carries the KIND of act at rest (the file's own mark for a read or
-   an edit) and the state in its place while the state is the news; the verb is a plain word for the
-   act ("Run", "Edit"), bounded; the object is what it was done to, set as what it is — a path in its
-   three parts, a command in mono, a query or a description as prose — and is the one item of
-   unbounded length, so it gives way first; the meta is reserved and says the state in a word. */
-/* Every row a run can hold — its head, a call, a sub-agent's line, a wait, a message to a teammate —
-   stands on ONE edge with ONE lead column, inside the group or out of it. Each row's fill starts
-   `--tool-gutter` in, which leaves the open run's rail room to stand left of every fill rather than
-   through one; the lead slot sits `--tool-inset` inside the fill, the same 8 the 32px row leaves above
-   and below a 16px slot, so a lit row holds its glyph evenly on all four sides; the head's words start
-   on that column. `styles.test.ts` keeps every row kind on these three numbers. */
+/* A tool call's row: [glyph] [verb] [object — yields first] [what it came to, time, ›]. */
+/* A call outside a run keeps `--tool-gutter` and `--tool-inset`; inside a transcript's runs the
+   ledger's own rows above take over and every row starts on the column's edge. */
 :root { --tool-gutter: 4px; --tool-inset: 8px; --tool-lead: 16px; }
 .tool-card { margin-left: var(--tool-gutter); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: var(--t-meta); }
 .tool-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px var(--tool-inset); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); text-align: left; color: var(--ink); }
@@ -1298,30 +1357,10 @@ button.edit-file:hover { background: var(--fill-2); }
 .tool-body-clip, .sched-runs-clip, .subagent-view-result-clip { overflow: hidden; min-height: 0; }
 .tool-card[data-open] > .tool-body-wrap .tool-body { opacity: 1; }
 
-/* Grouped runs (§2.8/§5) wear BUI ThinkingState's header + trace (Plan 9 W2): the head is
-   `Worked for <duration>` at 13/500 — shimmering while the run is live — then the run's work in quiet
-   ink ("6 reads · 2 edits +31 −4"), or the call in flight while live, and any failures last, reserved
-   so no width can cut them. The opened trace hangs off a solid 1px rail. */
+/* Grouped runs: one head line over the run's rows. */
 .tool-group { border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: var(--t-meta); }
 .tool-group-row { display: flex; align-items: center; gap: 4px; width: fit-content; max-width: calc(100% - var(--tool-gutter)); margin-left: var(--tool-gutter); padding: 5px var(--tool-inset); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); text-align: left; font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .tool-group-row:hover { background: var(--fill-2); color: var(--ink); }
-.tool-group-summary { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
-/* The work yields a PART at a time, from the right, never a character: an ellipsis on the whole run
-   cut "+7 −3" to "+7 -…" beside a "1 failed" that kept its width, and a count cut mid-number is a
-   different count. Each part is one unit on a single line the height of one line; a part that does
-   not fit wraps onto a second line the box does not show, and the title still says the whole run.
-   Only the FIRST part may ellipsize — it is all the row has to say when even it does not fit, as is
-   the call in flight while the run works. */
-.tool-group-work { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; height: 18px; line-height: var(--t-small-line); overflow: hidden;
-  font-weight: var(--t-weight-medium); color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.tool-group-work > span { flex: none; white-space: pre; }
-.tool-group-work > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.tool-group-work .tool-stat-add, .tool-group-work .tool-stat-del { font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-mono); }
-.tool-group-failed { flex: none; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-weight: var(--t-weight-medium); color: var(--red); }
-.tool-group-failed-dot { color: var(--ink-3); }
-/* The head's parts are one sentence, so the gap beside each "·" is a word space, as it is inside the
-   work; only the chevron stands off it. */
-.tool-group-row > .tool-chevron { margin-left: 4px; }
 /* BUI Shimmer, verbatim gradient/animation (atoms/Shimmer.tsx; keyframes live in tokens.css).
    Driven by data-working — the group's own unsettled steps — never by a demo clock.
    Three sweeps, then the words rest in the quiet ink. A sweep moves `background-position`, which no
@@ -1335,10 +1374,7 @@ button.edit-file:hover { background: var(--fill-2); }
   background-image: linear-gradient(90deg, var(--ink-3) 35%, var(--ink) 50%, var(--ink-3) 65%);
   background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
   animation: shimmer-text 1.4s linear 3 forwards; }
-/* The rail stands in the gutter, a pixel in from the group's edge, so a lit step's fill starts just
-   clear of it and the step's glyph keeps the column a free row's does. */
-.tool-group-steps { position: relative; display: flex; flex-direction: column; gap: 1px; }
-.tool-group-steps::before { content: ""; position: absolute; inset: 0 auto 0 1px; width: var(--hairline-w); background: var(--line); }
+.tool-group-steps { display: flex; flex-direction: column; gap: 2px; }
 /* A sub-agent's ledger hangs off the Task call that spawned it, with its head's words under the tool
    NAME rather than under the status glyph, so the rail reads as belonging to that row. */
 .tool-group[data-subagent] { margin-left: calc(var(--tool-inset) + var(--tool-lead) - var(--tool-gutter)); }
@@ -1346,7 +1382,6 @@ button.edit-file:hover { background: var(--fill-2); }
    ring — a column of ringed chips down a ledger reads as outlines, not as a list. */
 .tool-summary { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); color: var(--ink-2); }
 .tool-summary[data-form="code"] { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); }
-.tool-where { color: var(--ink-3); }
 .tool-status { display: grid; place-items: center; width: var(--tool-lead); height: var(--tool-lead); color: var(--ink-3); flex: none; }
 .tool-status > span:not(.spinner) { display: grid; place-items: center; }
 .tool-card[data-state="error"] > .tool-row .tool-status { color: var(--red); }
@@ -1669,44 +1704,64 @@ button.edit-file:hover { background: var(--fill-2); }
 .md input[type="checkbox"]:checked { background: var(--accent-fill) no-repeat center /8px 8px
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E");
   box-shadow: none; }
-/* Tables (AICSS "Data Table"): rules between rows only, a quiet header, numbers right-aligned on
-   tabular figures so a column of them lines up on the decimal point. The head and every other row
-   are the ink's tint over the table's own, so the whole table follows the pane under it. */
-.md table { width: 100%; margin: 0; border-collapse: collapse; font-size: var(--t-small); }
-.md th, .md td { border: 0; border-bottom: var(--hairline-w) solid var(--line); padding: 7px 12px; text-align: left; vertical-align: top; }
-.md thead th { position: sticky; top: 0; font-size: var(--t-meta); font-weight: var(--t-weight-medium);
-  color: var(--ink-2); background: var(--fill-1); }
-.md tbody tr:nth-child(even) { background: var(--fill-1); }
-.md tbody tr:last-child td { border-bottom: 0; }
-.md tbody tr:hover > td { background: var(--fill-2); }
-/* A tint over rows scrolled up under the head would let them read through it, so only while there
-   are rows under it does the head take the pane's own canvas beneath its tint. At rest it is the
-   tint alone. */
-@container scroll-state(scrollable: top) {
-  .md thead th { background: linear-gradient(var(--fill-1), var(--fill-1)) var(--canvas); }
+/* Tables: one card for the transcript, a document and Expand's sheet (42-transcript-elements). The
+   card is the transcript's material on the card curve; its head is a --fill-2 band and its rows are
+   divided by hairlines inset from both ends, with no stripes.
+   The card and the scroller are two boxes. A scroller's bars run along its own edges, so the scroller
+   is square and starts half the curve in from the card's top and foot, where the curve has all but
+   met the side, and neither bar reaches a corner. The card clips on its own curve (`corner-shape`),
+   so what scrolls is cut on the line the face is drawn on. The band above the scroller wears the
+   head's tint, so the head runs on into the curve.
+   The head pins to the scroller's top, opaque: it is the card's face and its band at full strength,
+   so a row passing under it never reads through. No word in a head or a cell is ever broken; a table
+   too wide for its column scrolls sideways instead. */
+.md-table {
+  --md-table-inset: calc(var(--sq-lg) / 2); --md-table-head: linear-gradient(var(--fill-2), var(--fill-2));
+  position: relative; margin: 16px 0; padding-block: var(--md-table-inset);
+  background: var(--md-table-head) top / 100% var(--md-table-inset) no-repeat, var(--tx-face); box-shadow: var(--tx-edge);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); overflow: hidden;
 }
-.md td[align="right"], .md th[align="right"] { text-align: right; font-variant-numeric: tabular-nums; }
-/* renderMarkdown wraps every table in this (A-M1): a wide one scrolls itself rather than the
-   transcript, and it is the scroll container the sticky header above sticks to. */
-/* On the card rung's curve with no ring: the tint is its boundary, as a card's fill is. */
-/* The card and the scroller are two boxes. A scroller's bars run along its own edges, so when the card
-   itself scrolled, both bars ran into its rounded corners and were cut off by them. The scroller is
-   square and starts half the curve in from the card's top and foot, which is where the clip's curve
-   ends, so neither bar can reach a corner; the rows still run the card's full width. */
-/* The two bands that inset leaves are where the corners are, so each wears the tint of the row beside
-   it: the head's above, and the last row's below when that row is striped. The head and the last
-   stripe then run on into the curve rather than stopping half the curve short of it as square boxes
-   (the owner, 11-17: "Fix the corners on the tables here"). The bands are background layers, so they
-   round with the card's own corner. */
-.md-table { margin: 6px 0 8px; padding-block: calc(var(--r-squircle-card) / 2);
-  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--fill-1); overflow: hidden;
-  --md-table-head-band: linear-gradient(var(--fill-1), var(--fill-1)) top / 100% calc(var(--r-squircle-card) / 2) no-repeat;
-  --md-table-foot-band: none;
-  background-image: var(--md-table-head-band), var(--md-table-foot-band); }
-.md-table:has(> .md-scroll > table > tbody > tr:last-child:nth-child(even)) {
-  --md-table-foot-band: linear-gradient(var(--fill-1), var(--fill-1)) bottom / 100% calc(var(--r-squircle-card) / 2) no-repeat;
+.md-scroll { max-height: 420px; overflow: auto; }
+.md-table table { width: 100%; margin: 0; border-collapse: separate; border-spacing: 0; }
+.md-table :is(th, td) { padding: 0 10px; border: 0; text-align: left; overflow-wrap: normal; }
+.md-table :is(th, td):first-child { padding-left: 18px; }
+.md-table :is(th, td):last-child { padding-right: 18px; }
+.md-table :is(th, td) > p { margin: 0; }
+/* A short cell stays on one line and its column grows to fit. A prose cell (`keepTableWords`) wraps
+   between words, no narrower than a short cell can run, with each hyphenated word held whole.
+   `text-wrap-mode`, so a document keeps the editor's own handling of spaces. */
+.md-table td:not([data-prose]), .md-table td:not([data-prose]) > p, .md-table .md-word { text-wrap-mode: nowrap; }
+.md-table td[data-prose] { min-width: 24ch; }
+/* The head is 28 under the 16 band, its words at the top of it, so the two read as one head with its
+   words in the middle. */
+.md-table th {
+  position: sticky; top: 0; z-index: var(--z-local-overlay); height: 28px; vertical-align: top; white-space: nowrap;
+  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2);
+  background: var(--md-table-head), var(--tx-face-solid);
 }
-.md-scroll { max-height: 420px; overflow: auto; container-type: scroll-state; }
+.md-table td { height: 40px; padding-block: 10px; vertical-align: middle; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
+/* A rule over every row but the first under the head, inset 18 from both ends. Drawn by the cells:
+   a pseudo-element on a row is laid out by the table as one more cell. */
+.md-table tr:has(> td) + tr > td { background: linear-gradient(var(--tx-rule), var(--tx-rule)) left top / 100% var(--hairline-w) no-repeat; }
+.md-table tr:has(> td) + tr > td:first-child { background-position: right top; background-size: calc(100% - 18px) var(--hairline-w); }
+.md-table tr:has(> td) + tr > td:last-child { background-size: calc(100% - 18px) var(--hairline-w); }
+.md-table :is(td, th)[align="right"] { text-align: right; font-variant-numeric: tabular-nums; }
+.md-table :is(td, th)[align="center"] { text-align: center; }
+/* The toolbar sits in the head's top right, on the head's own colour, and shows while the table is
+   under the pointer or holds the focus. */
+.md-table-tools {
+  position: absolute; top: 6px; right: 6px; z-index: var(--z-local-control); display: flex; gap: 2px; padding: 2px;
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--md-table-head), var(--tx-face-solid);
+  opacity: 0; transition: opacity var(--dur-hover) var(--ease-out);
+}
+.md-table:is(:hover, :focus-within) > .md-table-tools { opacity: 1; transition-duration: var(--dur-instant); }
+/* The last head keeps the toolbar's width clear (two buttons, its padding and inset, and a gap), so the
+   toolbar never sits on a column's name. A head aligned right stays over its numbers instead. */
+.md-table tr:first-child > th:last-child:not([align="right"]) { padding-right: 76px; }
+.md-table-expanded tr:first-child > th:last-child:not([align="right"]) { padding-right: 18px; }
+/* Expanded, the table takes the sheet's width and scrolls under its head within the window. */
+.md-table-expanded { margin: 0; }
+.md-table-expanded .md-scroll { max-height: calc(100vh - 220px); }
 /* KaTeX (rich/math.ts). Display math gets its own scrolling row — a wide derivation must not be the
    thing that widens the transcript column. */
 .math-display { margin: 10px 0; padding: 2px 0; overflow-x: auto; overflow-y: hidden; }
@@ -2085,13 +2140,19 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 }
 .session-pane .transcript-col .msg-user-at { position: absolute; inset-inline-end: 0; inset-block-start: 100%; }
 .session-pane .transcript-col .msg-user-files { max-width: 100%; }
+/* A settled turn's line, shown while its turn is pointed at. It keeps its own row at the column's end,
+   a fixed step above and below its words, so showing it moves nothing and it never lies over a word.
+   Laid out absolutely it went to the top of the flex column instead, every turn's line stacked there
+   on an opaque box over the first prompt's right end (the owner, 12-04: "it cuts off our text on the
+   right"). Nothing is under it now, so it has no ground of its own. It arrives on the system lines'
+   fade and leaves on the exit rung. */
 .session-pane .transcript-col .msg-run[data-quiet] {
-  position: absolute; inset-inline-end: 0; margin-top: -16px; z-index: var(--z-local-control); opacity: 0; pointer-events: none;
-  background: var(--canvas);
+  justify-content: flex-end; padding: var(--sp-1) 0; opacity: 0; pointer-events: none;
+  transition: opacity var(--dur-exit) var(--ease-fade);
 }
 .session-pane .transcript-col .msg-run[data-quiet]:is(:hover, :focus-within),
 .session-pane .transcript-col > :is(.msg-assistant-row, .edit-summary, .tool-group, .tool-card):hover + .msg-run[data-quiet] {
-  opacity: 1; pointer-events: auto;
+  opacity: 1; pointer-events: auto; transition-duration: var(--dur-slow);
 }
 
 .session-pane .msg-actions { position: relative; margin: -6px 0 16px -6px; }
@@ -2117,25 +2178,25 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 
 .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p { margin: 0 0 14px; }
 .session-pane .transcript-wrap[data-delegation-review] .msg-assistant-row { gap: 0; }
-.session-pane .transcript-wrap[data-delegation-waiting] .msg-assistant-row { position: relative; }
-.session-pane .transcript-wrap[data-delegation-waiting] .msg-actions {
-  position: absolute; inset: 100% 0 auto; opacity: 0; pointer-events: none;
+/* While a wait is open the actions stay quiet until the message is pointed at. They share the row of the
+   turn's quiet timing line when one follows, its words at the far end; with nothing there they keep a
+   row of their own, because laid out over whatever came next they covered the wait line (the owner, 12-04). */
+.session-pane .transcript-wrap[data-delegation-waiting] .msg-actions { opacity: 0; pointer-events: none; }
+.session-pane .transcript-wrap[data-delegation-waiting] .msg-assistant-row:has(+ .msg-run[data-quiet]) { position: relative; }
+.session-pane .transcript-wrap[data-delegation-waiting] .msg-assistant-row:has(+ .msg-run[data-quiet]) .msg-actions {
+  position: absolute; inset: 100% 0 auto;
 }
 .session-pane .transcript-wrap[data-delegation-waiting] .msg-assistant-row:is(:hover, :focus-within) .msg-actions {
   opacity: 1; pointer-events: auto;
 }
+/* An edited turn's footer bar sits after the message rather than in it, so pointing at the message never
+   showed it; it stays out of the column while the wait is open instead of holding an empty row. */
+.session-pane .transcript-wrap[data-delegation-waiting] .msg-actions[data-turn-footer] { display: none; }
 .session-pane[data-agents-beside] .delegation-starts > summary { color: var(--ink); }
 .delegation-viewing { margin-left: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--accent-ink); }
 .delegation-wait-inline .spinner { color: var(--accent); }
 .session-pane .transcript-col > .delegation-starts { min-width: 0; }
 .session-pane .scroll-track:not(:hover, :focus-within) { opacity: 0; }
-.session-pane .tool-group-row {
-  gap: 6px; height: 28px; padding: 0; margin-left: 0;
-  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
-}
-.session-pane .tool-group-separator { color: var(--ink-3); }
-.session-pane .tool-group-row > .tool-chevron { margin-left: 0; color: var(--ink-3); }
-.session-pane .tool-group-work :is(.tool-stat-add, .tool-stat-del) { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; }
 
 .session-pane .transcript-col .msg-assistant p code:not(.md-file, .md-path) {
   font: 500 calc(12.5px * var(--code-text-scale, 1))/var(--t-body-line) var(--font-mono); padding: 1px 6px; margin: 0 1px; color: var(--ink);
@@ -2146,7 +2207,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   background: var(--fill-2); box-shadow: none; color: var(--ink);
 }
 .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p .md-file-mark { display: none; }
-:root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary) {
+:root .session-pane .transcript-col :is(.md-code, .edit-summary) {
   position: relative; margin: 16px 0;
   background: var(--tx-face); backdrop-filter: var(--tx-blur);
   box-shadow: var(--tx-edge); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
@@ -2175,37 +2236,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 :root[data-mode="light"] .session-pane .md-code .hljs-keyword { color: #2c67c5; }
 :root[data-mode="light"] .session-pane .md-code :is(.hljs-number, .hljs-string) { color: #b25a10; }
 
-:root .session-pane .transcript-col .md-table { padding: 2px 0 4px; }
-.session-pane .transcript-col .md-table :is(th, td) { border: 0; padding: 0 18px; vertical-align: middle; }
-.session-pane .transcript-col .md-table thead { position: sticky; top: 0; z-index: var(--z-local-overlay); }
-.session-pane .transcript-col .md-table th {
-  position: static; height: 36px; background: none;
-}
-.session-pane .transcript-col .md-table :is(thead tr, th) {
-  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3);
-}
-.session-pane .transcript-col .md-table tbody tr { position: relative; background: none; }
-.session-pane .transcript-col .md-table tbody tr::before {
-  content: ""; position: absolute; top: 0; left: 18px; right: 18px; height: 1px; background: var(--tx-rule); pointer-events: none;
-}
-.session-pane .transcript-col .md-table td {
-  height: 40px; padding-block: 10px;
-}
-.session-pane .transcript-col .md-table :is(tbody tr, td) {
-  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink);
-}
-.session-pane .transcript-col .md-table tr:has(> :nth-child(2):last-child) {
-  display: grid; grid-template-columns: 176px minmax(0, 1fr); column-gap: 20px; align-items: center; padding-inline: 18px;
-  position: relative;
-}
-.session-pane .transcript-col .md-table tbody tr:has(> :nth-child(2):last-child) {
-  min-height: 40px; padding-block: 10px;
-}
-.session-pane .transcript-col .md-table tr:has(> :nth-child(2):last-child) > :is(th, td) { height: auto; padding: 0; }
-.session-pane .transcript-col .md-table thead tr:has(> :nth-child(2):last-child) { height: 36px; }
-@container scroll-state(scrollable: top) {
-  .session-pane .transcript-col .md-table thead { background: var(--canvas); }
-}
+:root .session-pane .transcript-col .md-table { backdrop-filter: var(--tx-blur); }
 .session-pane .transcript-col .md-table .md-file {
   display: flex; align-items: center; gap: 6px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); color: var(--accent-ink);
 }
@@ -2216,13 +2247,6 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .session-pane .edit-summary-tile {
   width: 28px; height: 28px; display: grid; place-items: center; color: var(--ink-2); background: var(--fill-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); flex: none;
-}
-.session-pane .edit-summary-review {
-  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
-  gap: var(--sp-1-5); height: var(--h-sm); padding: 0 var(--sp-2);
-  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
-  background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control);
-  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
 }
 .session-pane .edit-summary-actions :is(.edit-summary-undo, .edit-summary-quiet) {
   position: absolute; inset-inline-end: 76px; opacity: 0;
@@ -2243,7 +2267,6 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   .session-pane .msg-footer-timing { min-width: 0; flex-wrap: wrap; gap: 0 6px; }
 }
 
-.session-pane .tool-group-work :is(.tool-stat-add, .tool-stat-del),
 .session-pane .transcript-col .msg-assistant p code:not(.md-file, .md-path),
 :root .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p :is(code, .md-file),
 .session-pane .transcript-col .md-code pre,

@@ -531,8 +531,12 @@ struct TranscriptLayoutTests {
 
     @Test func aFoldSaysHowMuchWorkItHolds() {
         let rows = [Self.said("p1"), Self.tool("t1", "Read"), Self.row("k1", .thinking(text: "Hmm")), Self.tool("t2", "Edit")]
-        #expect(FoldedWork.summary(rows) == "Worked · 3 steps")
-        #expect(FoldedWork.summary([Self.tool("t1", "Read")]) == "Worked · 1 step")
+        #expect(FoldedWork.summary(rows) == "Read 1 file, edited 1")
+        #expect(FoldedWork.summary([Self.tool("t1", "Read")]) == "Read 1 file")
+        let run = ["Read", "Bash", "Read", "Grep", "Bash", "Read"].enumerated().map { Self.tool("t\($0)", $1) }
+        #expect(FoldedWork.summary(run) == "Read 3 files, ran 2 commands, searched")
+        #expect(FoldedWork.summary([Self.tool("g1", "Grep"), Self.tool("g2", "Glob"), Self.tool("t", "Task")]) == "Searched 2 times, 1 more step")
+        #expect(FoldedWork.summary([Self.tool("t", "Task"), Self.row("k1", .thinking(text: "Hmm"))]) == "Worked · 2 steps")
     }
 }
 
@@ -936,6 +940,13 @@ struct MarkTests {
         #expect(AgentMark.asset(kind: "acp:newcomer", mark: "openai") == "Agents/openai")
         #expect(AgentMark.asset(kind: "claude", mark: "noSuchMark") == "Agents/claude")
         #expect(AgentMark.asset(kind: "acp:newcomer") == nil)
+    }
+
+    /// Claude's mark is Claude orange and Codex's ChatGPT teal, from the engine tokens, as on the Mac.
+    @Test func theEnginesWearTheirOwnColours() {
+        #expect(AgentMark.color(icon: "claude") == Palette.claude)
+        #expect(AgentMark.color(icon: "openai") == Palette.codex)
+        #expect(AgentMark.color(icon: "noSuchMark") == nil)
     }
 
     /// The desktop's own clamp, value for value: these are `spaceColor` in packages/ui/src/theme.ts.

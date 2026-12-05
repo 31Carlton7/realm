@@ -25,6 +25,10 @@ const summary = (extra: Partial<UsageSummary> = {}): UsageSummary => emptyUsageS
       { key: "acp:cursor", label: "Cursor", colorIndex: 2, totals: usageTotals({ sessions: 1, unmeasuredSessions: 1 }), buckets: [{ costUsd: 0, tokens: 0 }, { costUsd: 0, tokens: 0 }, { costUsd: 0, tokens: 0 }] },
     ],
     model: [], space: [], environment: [],
+    host: [
+      { key: "local", label: "This Mac", colorIndex: 0, totals: usageTotals({ costUsd: 10, reportedUsd: 10, sessions: 2, runtimeMs: 2 * 3_600_000 + 5 * 60_000 }), buckets: [] },
+      { key: "h1", label: "build-box (GCP)", colorIndex: 1, totals: usageTotals({ costUsd: 2.5, estimatedUsd: 2.5, sessions: 1, runtimeMs: 40 * 60_000 }), buckets: [], computeUsd: null },
+    ],
   },
   sessions: [
     { id: "sess-1", title: "Refactor the pane host", spaceId: "s1", spaceName: "Realm", agentKind: "claude", model: "claude-opus-5",
@@ -84,6 +88,23 @@ describe("the Usage panel", () => {
     const tip = screen.getByTitle(/reported/);
     expect(tip.getAttribute("title")).toMatch(/\$10\.00 reported/);
     expect(tip.getAttribute("title")).toMatch(/\$2\.50 estimated/);
+  });
+
+  it("splits by host with each host's runtime, and a cloud host with no known rate says runtime only", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("radio", { name: "Host" }));
+    expect(screen.getByText("$2.50 · 40m 0s")).toBeInTheDocument();
+    const cloud = screen.getByRole("row", { name: /build-box \(GCP\)/ });
+    expect(within(cloud).getByText("40m 0s")).toBeInTheDocument();
+    expect(within(cloud).getByText("runtime only")).toBeInTheDocument();
+    const mac = screen.getByRole("row", { name: /This Mac/ });
+    expect(within(mac).getByText("2h 5m")).toBeInTheDocument();
+    expect(within(mac).queryByText("runtime only")).toBeNull();
+  });
+
+  it("offers Host only once something ran off this Mac", async () => {
+    await mount({ usageSummary: summary({ breakdowns: { ...summary().breakdowns, host: [summary().breakdowns.host![0]!] } }) });
+    expect(screen.queryByRole("radio", { name: "Host" })).toBeNull();
   });
 
   it("says an engine that reports nothing reports NOTHING — never $0.00", async () => {
@@ -284,5 +305,27 @@ describe("the empty state", () => {
     render(<StoreContext.Provider value={store}><UsagePanel /></StoreContext.Provider>);
     expect(await screen.findByText("Nothing ran in this range.")).toBeInTheDocument();
     expect(screen.getByTitle(/No engine in range reported or priced any spend/)).toBeInTheDocument();
+  });
+
+  it("draws Codex run outside Realm as its own labelled series and row, and leaves Realm's figures alone", async () => {
+    const outside: UsageSummary["outside"] = {
+      totals: usageTotals({ costUsd: 1.5, estimatedUsd: 1.5, inputTokens: 200_000, cacheReadTokens: 800_000, outputTokens: 10_000, sessions: 2 }),
+      buckets: [{ costUsd: 0, tokens: 0 }, { costUsd: 1.5, tokens: 1_010_000 }, { costUsd: 0, tokens: 0 }],
+      sources: [{ key: "Codex Desktop", label: "Codex app", sessions: 2, costUsd: 1.5, tokens: 1_010_000 }],
+    };
+    const { container } = await mount({ usageSummary: summary({ outside }) });
+    // Realm's own spend figure is unchanged.
+    expect(container.querySelector(".sp-stat .v")?.textContent).toBe("$12.50");
+    expect(screen.getByTitle(/Not counted: \$1\.50 of Codex outside Realm/)).toBeInTheDocument();
+    const legend = container.querySelector(".sp-chead .legend");
+    expect(legend?.textContent).toContain("Codex outside Realm");
+    const row = screen.getByTitle(/Codex app \(2 sessions\)/);
+    expect(row).toHaveClass("keyrow");
+    expect(row.textContent).toBe("Codex outside Realm$1.50");
+  });
+
+  it("draws nothing for outside Realm when there was none", async () => {
+    const { container } = await mount();
+    expect(container.textContent).not.toContain("outside Realm");
   });
 });

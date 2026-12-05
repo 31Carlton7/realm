@@ -126,7 +126,7 @@ function OverviewBody() {
           {flat.length === 0 && <div className="spaces-empty muted">No space matches “{query.trim()}”</div>}
         </div>
         <div className="spaces-foot">
-          <button className="ghost-chip" onClick={() => openSheet({ kind: "new-space" })}>
+          <button className="chip-base ghost-chip" onClick={() => openSheet({ kind: "new-space" })}>
             <Icon name="add" size={12} /><span>New space</span>
           </button>
           <span className="spaces-foot-hint muted">↑↓←→ to move · ↵ to switch</span>

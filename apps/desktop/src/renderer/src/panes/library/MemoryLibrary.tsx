@@ -13,6 +13,7 @@ import { SpaceIcon } from "../../components/SpaceIcon";
 import { age, ago } from "../code-review/code-review-model";
 import { stampTitle, useNow } from "../session/timestamps";
 import { holdMemoryEdit } from "../../components/settings/memory-doc-edits";
+import { FileManagerMark } from "../../components/FileManagerMark";
 
 /* The documents pane's own editors — Markdown rendered for reading, source for writing — split out the
    way the pane splits them, so a page that is never opened never pays for either. */
@@ -30,6 +31,8 @@ const TYPES: readonly { id: MemoryLibraryType; label: string; title: string }[] 
   { id: "project", label: "Project", title: "A fact about the work: a decision, a convention, a date" },
   { id: "reference", label: "Reference", title: "Where something is kept: a link, a folder, a dashboard" },
 ];
+/** A memory's glyph by its type, as 24-memory draws them: who you are, how to work, the work, where things are. */
+const TYPE_GLYPH: Record<string, string> = { user: "user", feedback: "chat", project: "folder02", reference: "link" };
 /** What the property list leaves out: the head already says them. */
 const SHOWN_ELSEWHERE = new Set(["name", "description", "type", "metadata.type"]);
 
@@ -101,7 +104,7 @@ type Mode = { kind: "read" } | { kind: "edit"; draft: string } | { kind: "new" }
  * `source` is the LibraryPage's, because the Library's own Memory row is what clears it.
  */
 export function MemoryLibrary({ spaceId, rail, source: sourceId, onSource }: {
-  spaceId: string; rail: ReactNode; source: string | null; onSource: (id: string | null) => void;
+  spaceId: string; rail: (narrowing: ReactNode) => ReactNode; source: string | null; onSource: (id: string | null) => void;
 }) {
   const profileId = useApp((s) => s.spaces.find((x) => x.id === spaceId)?.profileId ?? null);
   const profileName = useApp((s) => s.profiles.find((p) => p.id === profileId)?.name ?? "");
@@ -176,15 +179,10 @@ export function MemoryLibrary({ spaceId, rail, source: sourceId, onSource }: {
   const open = useCallback((id: string) => { setPicked(id); setMode({ kind: "read" }); }, []);
   const pickSource = (id: string | null) => { onSource(id); setPicked(null); setMode({ kind: "read" }); };
 
-  const nav = (
-    <>
-      {rail}
-      {sources && <MemorySources sources={sources} current={sourceId} onPick={pickSource} />}
-    </>
-  );
+  const nav = rail(sources && <MemorySources sources={sources} current={sourceId} onPick={pickSource} />);
   return (
     <div className="page-body memory-lib">
-      <PageRail label="Library" title="Library">{nav}</PageRail>
+      <PageRail label="Library">{nav}</PageRail>
       <MemoryList title={source?.label ?? "Memory"} vantage={source ? null : profileName} source={source} byId={byId}
         entries={entries} query={query} onQuery={setQuery} shownId={file?.id ?? shownId} reveal={reveal} onOpen={open}
         onNew={() => setMode({ kind: "new" })} newing={mode.kind === "new"} />
@@ -218,15 +216,15 @@ function MemorySources({ sources, current, onPick }: { sources: MemoryLibrarySou
         if (here.length === 0) return null;
         return (
           <section key={g} className="memory-source-group" aria-label={MEMORY_LIBRARY_GROUP_LABEL[g]}>
-            <div className="group-label">{MEMORY_LIBRARY_GROUP_LABEL[g]}</div>
+            <div className="sb-label">{MEMORY_LIBRARY_GROUP_LABEL[g]}</div>
             <ul className="memory-source-list">
               {here.map((s) => (
                 <li key={s.id}>
-                  <button type="button" className="memory-source" data-selected={current === s.id || undefined} aria-current={current === s.id || undefined}
+                  <button type="button" className={`sb-row memory-source${current === s.id ? " on" : ""}`} aria-current={current === s.id || undefined}
                     title={`${s.path}\n${s.by}`} onClick={() => onPick(current === s.id ? null : s.id)}>
                     <SourceGlyph source={s} />
-                    <span className="memory-source-name">{s.label}</span>
-                    <span className="memory-source-count">{s.count}</span>
+                    <span className="t">{s.label}</span>
+                    <span className="n">{s.count}</span>
                   </button>
                 </li>
               ))}
@@ -261,15 +259,12 @@ function MemoryList({ title, vantage, source, byId, entries, query, onQuery, sho
           <Icon name="add" size={16} />
         </button>
       </header>
-      <label className="library-search memory-lib-search">
-        <Icon name="search" size={14} />
-        <SearchField aria-label="Search memory" placeholder="Search memory"
-          value={query} onChange={(e) => onQuery(e.target.value)} />
-      </label>
+      <SearchField className="memory-lib-search" aria-label="Search memory" placeholder="Search memory"
+        value={query} onChange={(e) => onQuery(e.target.value)} />
       {source && (
         <div className="memory-source-note">
           <p>{source.by}</p>
-          {showInFinder && <button type="button" className="btn-quiet" onClick={() => { void showInFinder(source.path); }}>Show in Finder</button>}
+          {showInFinder && <button type="button" className="btn-quiet" onClick={() => { void showInFinder(source.path); }}><FileManagerMark size={14} fallback={null} />Show in Finder</button>}
         </div>
       )}
       {entries === null ? null : entries.length === 0 ? (
@@ -283,16 +278,19 @@ function MemoryList({ title, vantage, source, byId, entries, query, onQuery, sho
               <li key={e.id}>
                 <button type="button" className="memory-row" data-selected={shownId === e.id || undefined} aria-current={shownId === e.id || undefined}
                   onClick={() => onOpen(e.id)}>
-                  <span className="memory-row-title">{e.title}</span>
-                  <span className="memory-row-line" data-empty={line ? undefined : ""}>{line ?? "Empty"}</span>
-                  <span className="memory-row-where">
-                    {where && <span className="memory-row-place">{where}</span>}
-                    {e.notLoaded > 0 && (
-                      <span className="memory-row-cut" title="New sessions are not handed the entries past the memory budget. Agents reach them only through memory_read or memory_search.">
-                        {notLoadedLabel(e.notLoaded)}
-                      </span>
-                    )}
-                    <time dateTime={new Date(e.updatedAt).toISOString()} title={stampTitle(e.updatedAt)}>{age(e.updatedAt, now)}</time>
+                  <span className="memory-row-tile" aria-hidden="true"><Icon name={e.index ? "note02" : TYPE_GLYPH[e.type ?? ""] ?? "note"} size={16} /></span>
+                  <span className="memory-row-text">
+                    <span className="memory-row-title">{e.title}</span>
+                    <span className="memory-row-line" data-empty={line ? undefined : ""}>{line ?? "Empty"}</span>
+                    <span className="memory-row-where">
+                      {where && <span className="memory-row-place">{where}</span>}
+                      {e.notLoaded > 0 && (
+                        <span className="memory-row-cut" title="New sessions are not handed the entries past the memory budget. Agents reach them only through memory_read or memory_search.">
+                          {notLoadedLabel(e.notLoaded)}
+                        </span>
+                      )}
+                      <time dateTime={new Date(e.updatedAt).toISOString()} title={stampTitle(e.updatedAt)}>{age(e.updatedAt, now)}</time>
+                    </span>
                   </span>
                 </button>
               </li>
@@ -368,7 +366,7 @@ function MemoryReader({ file, source, onOpen, onEdit, onDeleted }: {
         <div className="memory-reader-actions">
           {reveal && (
             <button type="button" className="icon-btn" aria-label="Show in Finder" title="Show in Finder" onClick={() => { void reveal(file.path); }}>
-              <Icon name="folder" size={16} />
+              <FileManagerMark />
             </button>
           )}
           {file.deletable && (
@@ -387,7 +385,7 @@ function MemoryReader({ file, source, onOpen, onEdit, onDeleted }: {
               : "It is removed from the memory repo with a commit, and its line leaves MEMORY.md."}
           </p>
           <button type="button" className="btn" onClick={() => setConfirming(false)}>Cancel</button>
-          <button type="button" className="btn destructive" onClick={doDelete}>{file.external ? "Move to Trash" : "Delete"}</button>
+          <button type="button" className="btn danger" onClick={doDelete}>{file.external ? "Move to Trash" : "Delete"}</button>
         </div>
       )}
       <div className="memory-reader-scroll" ref={scroller}>
@@ -521,7 +519,7 @@ function NewMemory({ sources, spaceId, preferred, onCancel, onMade }: {
   };
   if (places.length === 0) {
     return (
-      <EmptyState icon="context" title="No memory repo to write in" actions={<button type="button" className="btn" onClick={onCancel}>Back</button>}>
+      <EmptyState icon="context" title="No memory repo yet" actions={<button type="button" className="btn" onClick={onCancel}>Back</button>}>
         New memories go in a Realm memory repo. Make one in Profile settings ▸ Memory.
       </EmptyState>
     );

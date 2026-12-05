@@ -11,4 +11,5 @@
   /* The themed rule above outranks a bare :root, so it is named here too, or the preference would
    * leave a themed sidebar see-through. */
   :root[data-mode="dark"][data-theme]:not([data-theme="realm"]) { --sidebar-ground: var(--page); }
+  :root[data-theme]:not([data-theme="realm"]):not([data-theme="codex"]) { --chrome-ground: var(--page); }
 }

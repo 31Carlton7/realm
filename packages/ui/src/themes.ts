@@ -5,6 +5,7 @@ import type { Mode } from "./theme";
 import { accentFill } from "./accent-fill";
 import { accentProperties, neutralOverlays, paletteContrast } from "./palette-colours";
 import { CODEX_EXTRA_VARS, CODEX_LIGHT_SEED, deriveCodex } from "./codex-theme";
+import { ABSOLUTELY_DARK_SEED } from "./absolutely-theme";
 
 /** Custom themes.
  *
@@ -47,8 +48,8 @@ export type ThemeDef = {
 export type Derivation = (seed: ThemeSeed, mode: Mode, contrastLevel: number) => Record<string, string>;
 
 /** The vendored palettes, named. */
-export type BuiltinThemeName = "realm" | "codex" | "one" | "monokai" | "dracula" | "nord" | "solarized" | "gruvbox"
-  | "catppuccin" | "github" | "rosepine" | "phosphor";
+export type BuiltinThemeName = "realm" | "codex" | "absolutely" | "one" | "monokai" | "dracula" | "nord" | "solarized" | "gruvbox"
+  | "catppuccin" | "github" | "rosepine" | "quiet" | "phosphor";
 
 /** A palette's id. The union is kept for the autocomplete and the exhaustiveness it buys on the
  *  vendored set, and widened to any string because an IMPORTED theme's id is whatever its file was
@@ -670,6 +671,16 @@ export const THEMES: readonly ThemeDef[] = [
     derive: (seed, mode, level) => (mode === "light" ? deriveCodex(seed, level) : deriveVars(seed, mode, level)),
   },
   {
+    /* Absolutely — the Codex desktop app's dark theme of that name, read from its export the way an
+     * imported theme is (absolutely-theme.ts). Dark only, as the export is. */
+    name: "absolutely",
+    label: "Absolutely",
+    credit: "Codex desktop app Absolutely theme — © OpenAI",
+    blurb: "Warm charcoal and clay, from the Codex app. Dark only.",
+    dark: ABSOLUTELY_DARK_SEED,
+    light: null,
+  },
+  {
     /* One — atom/one-dark-syntax and atom/one-light-syntax, MIT © GitHub Inc. Hex values read off
      * those two packages' settings files. `ink` is the Atom ONE UI foreground (#d7dae0), not the
      * syntax foreground (#abb2bf): --ink is chrome, and the dimmer tiers derive off it. */
@@ -720,10 +731,11 @@ export const THEMES: readonly ThemeDef[] = [
     light: null,
   },
   {
-    /* Nord — arcticicestudio/nord, MIT © Sven Greb. Dark only: Nord is specified as one palette
-     * (Polar Night grounds, Snow Storm ink), and the "Nord Light" builds in the wild are community
-     * inversions rather than upstream.
-     * The one seed in this file that is not the value its spec publishes: comments are #616e88, the
+    /* Nord — arcticicestudio/nord, MIT © Sven Greb. Nord is specified as one palette (Polar Night
+     * grounds, Snow Storm ink), so the light face is the same sixteen the other way up: Snow Storm
+     * for paper, Polar Night for ink. On paper nord14, nord8 and nord7 sit past LIFT_BUDGET, so the
+     * green and the two Frost syntax hues are the ones the "Nord Light" terminal port states.
+     * The dark face states one seed that is not the value its spec publishes: comments are #616e88, the
      * brightened tone Nord's own editor ports adopted, because nord3 (#4c566a) measures 1.39:1 on
      * the surface derived from nord0 and needs 0.160 of lightness to clear the syntax floor — past
      * LIFT_BUDGET, which is the mechanism refusing to pretend and saying so. #616e88 needs 0.074 and
@@ -731,13 +743,17 @@ export const THEMES: readonly ThemeDef[] = [
     name: "nord",
     label: "Nord",
     credit: "Nord — MIT © Sven Greb",
-    blurb: "Arctic blue-greys. Dark only.",
+    blurb: "Arctic blue-greys, night and snow.",
     dark: {
       bg: "#2e3440", ink: "#eceff4", accent: "#88c0d0",
       green: "#a3be8c", orange: "#d08770", red: "#bf616a",
       syntax: { comment: "#616e88", keyword: "#81a1c1", string: "#a3be8c", number: "#b48ead", title: "#88c0d0", type: "#8fbcbb", attr: "#d8dee9" },
     },
-    light: null,
+    light: {
+      bg: "#eceff4", ink: "#2e3440", accent: "#5e81ac",
+      green: "#96b17f", orange: "#d08770", red: "#bf616a",
+      syntax: { comment: "#616e88", keyword: "#5e81ac", string: "#96b17f", number: "#b48ead", title: "#7bb3c3", type: "#82afae", attr: "#4c566a" },
+    },
   },
   {
     /* Solarized — altercation/solarized, MIT © Ethan Schoonover. Both faces, which is the whole point
@@ -847,6 +863,21 @@ export const THEMES: readonly ThemeDef[] = [
       bg: "#faf4ed", ink: "#575279", accent: "#907aa9",
       green: "#56949f", orange: "#ea9d34", red: "#b4637a",
       syntax: { comment: "#9893a5", keyword: "#286983", string: "#ea9d34", number: "#907aa9", title: "#d7827e", type: "#56949f", attr: "#797593" },
+    },
+  },
+  {
+    /* Quiet — drawn here, with no upstream: warm grey paper and a graphite accent, so the only hues
+     * on screen are the ones that mean something and the two a diff of code needs. Its semantic three
+     * are Realm's light face's own. */
+    name: "quiet",
+    label: "Quiet",
+    credit: null,
+    blurb: "Paper and graphite, with one blue and one ochre. Light only.",
+    dark: null,
+    light: {
+      bg: "#f4f4f2", ink: "#2b2b2b", accent: "#6b6b6b",
+      green: "#00a240", orange: "#e25507", red: "#e02e2a",
+      syntax: { comment: "#8e8f90", keyword: "#3a83f7", string: "#b08a3e", number: "#6b6b6b", title: "#2b2b2b", type: "#2b2b2b", attr: "#6b6b6b" },
     },
   },
   {

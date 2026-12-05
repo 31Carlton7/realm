@@ -182,7 +182,7 @@ describe("the quick chat", () => {
       ]) } } });
       return { ...mounted, sessionId };
     }
-    const chipNames = () => within(chat()).getAllByRole("button", { name: /^Save to / }).map((b) => b.getAttribute("aria-label"));
+    const saveButton = () => within(chat()).findByRole("button", { name: /^Save to / });
 
     it("offers nothing until there is an answer to keep", async () => {
       const { store } = await mount({ spaces: SPACES });
@@ -192,14 +192,18 @@ describe("the quick chat", () => {
         sessionEvent("user_message", { text: "how do I run the suite?", attachments: [] }),
       ]) } } });
       await within(chat()).findByText("how do I run the suite?");
-      expect(within(chat()).queryByText("Save to")).toBeNull();
+      expect(within(chat()).queryByRole("button", { name: /^Save to / })).toBeNull();
     });
 
-    it("names the space it ran in, then the two used most recently, then Other", async () => {
+    it("saves to the space it ran in, and its picker lists that one, then the most recent, then every other", async () => {
       await answeredChat();
-      await within(chat()).findByText("Save to");
-      expect(chipNames()).toEqual(["Save to Versed", "Save to Taxes", "Save to Homework"]);
-      expect(within(chat()).getByRole("button", { name: "Other…" })).toBeInTheDocument();
+      expect((await saveButton()).getAttribute("aria-label")).toBe("Save to Versed");
+      expect(within(chat()).getByText("Save to space")).toBeInTheDocument();
+      fireEvent.click(within(chat()).getByRole("button", { name: "Save in Versed" }));
+      const picker = await screen.findByRole("menu", { name: "Save to a space" });
+      const names = within(picker).getAllByRole("menuitem").map((r) => r.textContent);
+      expect(names.slice(0, 3)).toEqual(["Versed", "Taxes", "Homework"]);
+      expect([...names].sort()).toEqual(SPACES.map((sp) => sp.name).sort());
     });
 
     it("one click lists it in that space, and the window stays with a way to open it", async () => {
@@ -216,7 +220,7 @@ describe("the quick chat", () => {
     it("says Quick chat in its bar until it is saved, and then the session's name in that space", async () => {
       const { store, sessionId } = await answeredChat();
       const bar = () => chat().querySelector(".quick-chat-title")!.textContent;
-      await within(chat()).findByText("Save to");
+      await saveButton();
       expect(bar()).toBe("Quick chat");
       fireEvent.click(within(chat()).getByRole("button", { name: "Save to Versed" }));
       await within(chat()).findByText("Saved to Versed");
@@ -224,12 +228,14 @@ describe("the quick chat", () => {
       expect(bar()).toBe("Fake agent session");
     });
 
-    it("Other lists every space, and one saved away from where it ran says whose folder it works in", async () => {
-      const { store, sessionId } = await answeredChat();
-      fireEvent.click(await within(chat()).findByRole("button", { name: "Other…" }));
+    it("the picker chooses where Save files it, and one saved away from where it ran says whose folder it works in", async () => {
+      const { store, api, sessionId } = await answeredChat();
+      fireEvent.click(await within(chat()).findByRole("button", { name: "Save in Versed" }));
       const picker = await screen.findByRole("menu", { name: "Save to a space" });
-      expect(within(picker).getAllByRole("menuitem").map((r) => r.textContent)).toEqual(SPACES.map((sp) => sp.name));
       fireEvent.click(within(picker).getByRole("menuitem", { name: "Garden" }));
+      // Picking chooses; it does not save.
+      expect(api.calls.some((c) => c.startsWith("keepSession:"))).toBe(false);
+      fireEvent.click(await within(chat()).findByRole("button", { name: "Save to Garden" }));
       await within(chat()).findByText("Saved to Garden");
       expect(store.getState().sessions[sessionId]!.spaceId).toBe("s5");
       expect(within(chat()).getByText("Still works in the Versed folder.")).toBeInTheDocument();
@@ -273,7 +279,7 @@ describe("the quick chat", () => {
 
     it("⌘Return saves it to the first space and opens it in a pane", async () => {
       const { store, api, sessionId } = await answeredChat();
-      await within(chat()).findByText("Save to");
+      await saveButton();
       fireEvent.keyDown(window, { key: "Enter", metaKey: true });
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Quick chat" })).toBeNull());
       expect(api.calls).toContain(`keepSession:${sessionId}=s1`);
@@ -284,7 +290,7 @@ describe("the quick chat", () => {
 
     it("⌘Return with words in the prompter sends them, and saves nothing", async () => {
       const { store, api, sessionId } = await answeredChat();
-      await within(chat()).findByText("Save to");
+      await saveButton();
       store.getState().setDraft(sessionId, "and the typecheck?");
       await waitFor(() => expect(within(chat()).getByRole("textbox")).toHaveValue("and the typecheck?"));
       fireEvent.keyDown(within(chat()).getByRole("textbox"), { key: "Enter", metaKey: true });

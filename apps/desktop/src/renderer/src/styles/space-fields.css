@@ -8,6 +8,11 @@
 /* The space's colour, with a white glyph on it (S14). The picker's footer holds the swatches. */
 .space-identity .space-tile { background: currentColor; }
 .space-identity .space-tile > * { color: var(--on-accent); }
+/* A space's picture (SpacePicture) is its tile, edge to edge on the tile's own curve, with the edge
+   every picture gets and no colour under it. A space with no picture keeps the colour tile. */
+.space-picture { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; corner-shape: inherit;
+  outline: 1px solid var(--picture-outline); outline-offset: -1px; }
+.space-identity .space-tile:has(> .space-picture) { background: none; }
 .ip-footer { padding: 10px 12px 12px; border-top: var(--hairline-w) solid var(--line); }
 /* The GLYPH wears the space's colour, as the sidebar draws it; the tile under it is the quiet well
    the agent cards' marks sit in. A coloured tile would be decoration (design.md). */
@@ -92,15 +97,6 @@
 .onboarding-summary { flex: 1; min-width: 0; margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-align: right; }
 .onboarding-summary[data-tone="warn"] { color: var(--orange); }
 .onboarding-start { --btn-h: 36px; min-width: 112px; font-size: var(--t-body); }
-/* Plan 9 W2 — BUI StatusPill: fully-round tint fill, full-strength colour text, and a leading dot
-   on the coloured tones (atoms/StatusPill.tsx). Ready stays a bare label; muted stays neutral. */
-.status-pill { flex: none; padding: 2px 8px; border-radius: var(--r-pill); corner-shape: round; font-size: var(--t-micro); font-weight: var(--t-weight-medium); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.status-pill[data-tone="success"]::before, .status-pill[data-tone="warning"]::before {
-  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: var(--r-pill); corner-shape: round; background: currentColor; vertical-align: 1px; }
-.status-pill[data-tone="success"] { color: var(--green); background: var(--green-tint); }
-.status-pill[data-tone="ready"] { color: var(--ink-2); background: none; padding-inline: 0; }
-.status-pill[data-tone="warning"] { color: var(--orange); background: var(--orange-tint); }
-.status-pill[data-tone="muted"] { color: var(--ink-3); background: var(--fill-2); }
 
 /* Custom selects: drop the raw Chromium arrow and draw our own chevron.
    background-image cannot use currentColor, so the chevron is one fixed mid-grey (#85868f) chosen to

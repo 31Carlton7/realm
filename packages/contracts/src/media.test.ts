@@ -68,6 +68,10 @@ describe("mediaUrl / pathFromMediaUrl", () => {
 });
 
 describe("mediaCandidatesIn", () => {
+  it("leaves a file named in a realm-file fence to its card, and keeps the prose around it", () => {
+    expect(mediaCandidatesIn("Done.\n\n```realm-file\nout/clip.mp4\n```\n", null)).toEqual([]);
+    expect(mediaCandidatesIn("See ~/out/a.mp4\n\n```realm-file\nout/clip.mp4\n```\n", null)).toEqual(["~/out/a.mp4"]);
+  });
   it("takes a stated path as it stands", () => {
     expect(mediaCandidatesIn("wrote ~/out/clip.mp4 just now", null)).toEqual(["~/out/clip.mp4"]);
   });

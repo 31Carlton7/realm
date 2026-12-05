@@ -187,7 +187,8 @@ describe("a powerlevel10k prompt keeps its own look", () => {
 });
 
 describe("a themed palette", () => {
-  const faces = THEMES.filter((t) => t.name !== "realm").flatMap((theme) => themeModes(theme.name).map((mode) => ({ theme: theme.name, mode })));
+  // Absolutely is read the way an import is, and its export states no terminal colours.
+  const faces = THEMES.filter((t) => t.name !== "realm" && t.name !== "absolutely").flatMap((theme) => themeModes(theme.name).map((mode) => ({ theme: theme.name, mode })));
 
   it("wears its own terminal port, corrected toward the face's floor along lightness, never past the budget", () => {
     // A stated hue is the theme's. Where upstream drew a colour too faint for paper — One Half

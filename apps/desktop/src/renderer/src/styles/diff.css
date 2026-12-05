@@ -18,18 +18,25 @@
 .diff-summary-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; min-width: 0;
   font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
 .diff-summary-meta > * + *::before { content: "·"; margin-right: 6px; color: var(--ink-3); }
+/* The pill's own shape sets it apart, and a dot drawn inside it would be its first character. */
+.diff-summary-meta > .diff-counts::before { content: none; }
 .diff-meta-branch { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-family: var(--font-mono); }
 .diff-meta-conflict { color: var(--orange); }
-/* A head per kind once the list holds more than one: the caption rung, the kind's mark beside it. */
-.diff-group-head { display: flex; align-items: center; gap: 6px; margin: 0; padding: 12px 14px 4px;
-  font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-2); }
-.diff-group-count { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* A card per kind, the transcript's changed-files card (42-transcript-elements): its fill and the card
+   rung, nothing round it. Its rows sit one gap in, on the rung that is concentric with it. */
+.diff-card { padding: var(--sp-1-5); background: var(--fill-1); border-radius: var(--r-lg); corner-shape: var(--corner-lg); }
+.diff-card + .diff-card { margin-top: var(--sp-3); }
+/* The card's head: the kind's mark on a tile, its name at the label weight, then how many. */
+.diff-group-head { display: flex; align-items: center; gap: var(--sp-2); height: var(--h-lg); margin: 0; padding: 0 var(--sp-1) 0 var(--sp-2);
+  font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink); }
+.diff-group-tile { flex: none; display: grid; place-items: center; width: var(--h-sm); height: var(--h-sm); color: var(--ink-2);
+  background: var(--fill-2); border-radius: var(--r-sm); corner-shape: var(--corner-sm); }
+.diff-group-count { color: var(--ink-3); font-weight: var(--t-weight-regular); font-variant-numeric: tabular-nums; }
 /* A full band of bottom padding, not a fraction of one: scrolled to the end, the last row has to sit
    clear of the ramp entirely. Rows are 30px of dense text with no internal padding, so a row that
    ends inside the blur is a filename you scrolled down to read and then cannot. */
 .diff-list-wrap { position: relative; flex: 1; min-height: 0; display: flex; --fade-h: 44px; }
-.diff-list { flex: 1; overflow: auto; min-height: 0; padding-bottom: var(--fade-h); }
-.diff-empty { padding: 32px 16px; text-align: center; font-size: var(--t-small); color: var(--ink-3); }
+.diff-list { flex: 1; overflow: auto; min-height: 0; padding: var(--sp-2) var(--sp-3) 0; padding-bottom: var(--fade-h); }
 .diff-note { padding: 8px 12px; font-size: var(--t-meta); color: var(--ink-3); }
 .diff-loading { padding: 8px 12px; font-size: var(--t-meta); color: var(--ink-3); }
 /* Table-style rows (§5): no vertical rules, no card chrome, and no rule between two COLLAPSED files
@@ -37,9 +44,12 @@
    The seam is drawn in the one place it is still doing work: under an OPEN file, whose patch panel
    would otherwise run straight into the next filename. */
 .diff-file[data-open] + .diff-file { border-top: var(--hairline-w) solid var(--line); }
-.diff-row { display: flex; align-items: center; gap: 6px; padding: 0 8px 0 4px; min-height: 30px; }
+/* A row is a tool call's row (55-tool-calls): one line on the menu-row rung, lit a step under the
+   pointer, and nothing else changes. */
+.diff-row { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--h-md); padding: var(--sp-0-5) var(--sp-0-5) var(--sp-0-5) 0;
+  border-radius: var(--r-md); corner-shape: var(--corner-md); }
 .diff-row:hover { background: var(--fill-2); }
-.diff-expand { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 6px; text-align: left; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
+.diff-expand { flex: 1; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: var(--sp-1) var(--sp-2); text-align: left; border-radius: var(--r-md); corner-shape: var(--corner-md); }
 /* The status letter is the row's only colour, and it is state: added green, deleted red, the rest gray. */
 .diff-status { flex: none; display: grid; place-items: center; width: 16px; font-family: var(--font-mono); font-size: var(--t-micro); color: var(--ink-3); }
 .diff-status[data-status="added"], .diff-status[data-status="untracked"] { color: var(--green); }
@@ -60,7 +70,7 @@
   outline: 1px solid var(--picture-outline); outline-offset: -1px; }
 .diff-thumb-arrow { flex: none; color: var(--ink-3); }
 /* The lines of a document or a picture drawn as text, one click past opening it. */
-.diff-disclose { flex: none; width: 22px; --btn-h: 22px; }
+.diff-disclose { color: var(--ink-3); }
 .diff-disclose svg { transition: transform var(--dur-pop) var(--ease-out-strong); }
 .diff-disclose[aria-expanded="true"] svg { transform: rotate(180deg); }
 .diff-dir { color: var(--ink-3); }
@@ -69,10 +79,16 @@
 .diff-turn-asked { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); color: var(--ink-3); }
 .diff-base { color: var(--ink); }
 .diff-counts { flex: none; display: flex; gap: 6px; font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3); }
+/* In the Changes pane they are one compact pill: the sign and the colour both say which is which. */
+.diff-pane .diff-counts { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--h-xs); padding: 0 var(--sp-1-5);
+  border-radius: var(--r-pill); corner-shape: round; background: var(--fill-2); }
 .diff-counts .diff-add { color: var(--green); }
 .diff-counts .diff-del { color: var(--red); }
-.diff-actions { flex: none; display: flex; gap: 4px; opacity: 0; }
-.diff-row:hover .diff-actions, .diff-row:focus-within .diff-actions { opacity: 1; }
+/* Room for two controls on every row, so the pills end on one line down the card. Staging shows
+   under the pointer or the keyboard; the chevron beside it stays. */
+.diff-actions { flex: none; display: flex; justify-content: flex-end; gap: var(--sp-0-5); min-width: calc(2 * var(--h-sm) + var(--sp-0-5)); }
+.diff-stage { color: var(--ink-2); opacity: 0; }
+.diff-row:is(:hover, :focus-within) .diff-stage { opacity: 1; }
 /* Quiet inline action: a text button, not a control with a box (§3 ghost tier). */
 .btn-quiet { --btn-h: 22px; height: var(--btn-h); padding: 0 7px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: var(--t-meta); color: var(--ink-2); background: transparent; }
 /* On a page the quiet button is a row's own action — Remove, Ask macOS, Restore — read beside a 14px
@@ -80,13 +96,13 @@
 .page .btn-quiet { --btn-h: 28px; padding: 0 10px; font-size: var(--t-small); }
 .btn-quiet:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); }
 .btn-quiet.danger { color: var(--red); }
-.diff-body { padding: 0 0 6px 26px; }
+.diff-body { padding: 0 0 var(--sp-1-5); }
 .diff-side { padding: 4px 8px; font-size: var(--t-meta); color: var(--ink-3); }
 /* Plan 9 W2 — the patch wears BUI CodeBlock's diff view: a surface panel behind a hairline ring,
    12.5/1.65 mono, changed rows tinted with the token tints and marked by a 3px accent bar —
    solid green for adds, BUI's red 45° hatch for deletes — with the gutter numbers taking the
    row's colour. The text itself stays ink (BUI colours the row, not the words). */
-.diff-hunks { background: var(--fill-1); box-shadow: var(--shadow-hairline); border-radius: var(--r-panel); corner-shape: var(--corner-lg); overflow: auto; }
+.diff-hunks { background: var(--fill-1); box-shadow: var(--shadow-hairline); border-radius: var(--r-md); corner-shape: var(--corner-md); overflow: auto; }
 .diff-hunk-head { padding: 3px 8px; font-family: var(--font-mono); font-size: var(--t-micro); color: var(--ink-3); background: var(--fill-1); }
 .diff-line { position: relative; display: flex; align-items: baseline; font-family: var(--font-mono); font-size: var(--t-small); line-height: var(--t-small-line); white-space: pre; }
 .diff-gutter { flex: none; width: 42px; padding-right: 8px; text-align: right; color: var(--ink-3); font-size: var(--t-micro); user-select: none; }
@@ -132,20 +148,33 @@
 .diff-review-dim { color: var(--ink-3); }
 .diff-review-body { overflow-y: auto; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); --fade-h: 24px; --fade-top-h: 16px; }
 
-/* Commit dock: the prompter's card (§4), one size down. No fill behind it and no rule above it —
-   the list already dissolves into the dock through the fade, and a divider would draw that seam a
-   second time. Unlike .composer-input this textarea has no auto-resize behind it, so it keeps its
-   scrollbar: at a fixed two rows that bar is the only sign the message runs on. */
-.diff-commit { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 6px 12px 12px; }
-.commit-card { display: flex; flex-direction: column; border-radius: var(--r-squircle); corner-shape: var(--corner-xl);
-  background: var(--fill-1); box-shadow: var(--shadow-card); }
-.commit-card:focus-within { box-shadow: var(--shadow-card-focus-edge), var(--shadow-card-lift); }
+/* Commit dock: the prompter's card as a session wears it (prompter.css, the lifted dock): its face,
+   its corner and raised lift, no ring at rest or in focus, its own inks rather than the thinned ones,
+   and its text a rung up from the interface's. Like the prompter it follows the pane only when
+   Appearance says so, and goes solid under Reduce Transparency. The painter takes one colour, so the
+   face is `--prompter-fill` as one: dark lays fill-1 over the canvas, light the canvas alone. No fill
+   behind the dock and no rule above it: the list already dissolves into it. The field has no
+   auto-resize behind it, so it keeps its scrollbar: at a fixed two rows that bar is the only sign the
+   message runs on. */
+.diff-commit { flex: none; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-1-5) var(--sp-3) var(--sp-3); }
+.commit-card { --commit-face: color-mix(in srgb, var(--fill-1-solid) 96%, transparent);
+  --ink-2: var(--ink-2-base); --ink-3: var(--ink-3-base);
+  display: flex; flex-direction: column; border-radius: var(--r-xl); corner-shape: var(--corner-xl); letter-spacing: var(--t-tracking-body);
+  background: var(--commit-face); box-shadow: var(--shadow-raised); }
+:root[data-mode="light"] .commit-card { --commit-face: color-mix(in srgb, var(--canvas) 96%, transparent); }
+:root[data-prompter-follows-pane] .commit-card { --commit-face: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-mode] .commit-card { --commit-face: var(--canvas); }
+}
 .commit-message { border: none; outline: none; resize: none; background: transparent; color: var(--ink);
-  font: inherit; font-size: var(--t-body); line-height: var(--t-body-line); padding: 12px 14px 4px; caret-color: var(--caret); }
-.commit-message::placeholder { color: var(--ink-3); }
-.diff-commit-bar { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 8px 8px; }
-.diff-staged-count { flex: 1; min-width: 0; padding-left: 6px; font-size: var(--t-meta); color: var(--ink-3);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  font: inherit; font-size: var(--t-read); line-height: var(--t-read-line); padding: var(--sp-3) 18px var(--sp-1); caret-color: var(--caret); }
+.commit-message::placeholder { color: var(--ink-3); font-weight: var(--t-weight-medium); }
+.diff-commit-bar { display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1-5) var(--sp-2) var(--sp-2); }
+/* What will go, where the prompter keeps its pickers: a mark and words in the row's quiet ink. */
+.diff-staged-count { flex: 1; display: flex; align-items: center; gap: var(--sp-1-5); min-width: 0; padding-left: var(--sp-2);
+  font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); }
+.diff-staged-count > svg { flex: none; color: var(--ink-3); }
+.diff-staged-count > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Narrow: the summary keeps the first line, the buttons take their own. The spacer
    becoming a full-width break is what forces the split — left to itself the buttons would wrap one
    at a time and leave a ragged half-row. */

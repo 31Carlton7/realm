@@ -2,18 +2,15 @@
 
 /* ── Code review (panes/code-review/) ─────────────────────────────────────
    Codex's Code Review in Realm's grammar. The page's own column — the requests — is the sidebar's
-   while the page is up, as the Scheduled page's is (`.sb-page-nav`, above), and stands in the page on
-   the frame's ground with the sidebar folded away. Beside it, the request being read, under one bar:
-   its two tabs at the left, its own actions at the right, ending in Submit review. The prompter is
-   docked at the foot, over the content, which keeps a prompter's height of room under its last line
-   so nothing reads behind it. */
+   while the page is up, as the Scheduled page's is (`.sb-page-nav`, above). Beside it, the request
+   being read, under one bar: its two tabs at the left, its own actions at the right, ending in Submit
+   review. The prompter is docked at the foot, over the content, which keeps a prompter's height of
+   room under its last line so nothing reads behind it. */
 .code-review-page { flex-direction: row; --cr-ask-room: 156px; --cr-tree-w: 272px; }
 .cr-col { flex: none; width: 300px; min-height: 0; display: flex; flex-direction: column;
   background: var(--page); border-right: var(--hairline-w) solid var(--line); }
 .cr-col-head { flex: none; display: flex; align-items: center; gap: 4px; padding: var(--col-head-top) 12px 6px 24px; }
-.cr-col-search { position: relative; flex: none; padding: 4px 16px 6px; }
-.cr-col-search .search-field, .cr-tree-filter .search-field { width: 100%; padding-left: 30px; }
-.cr-col-search-mark { position: absolute; left: 26px; top: 50%; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
+.cr-col-search { flex: none; padding: 4px 16px 6px; }
 .cr-col-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column;
   padding: 4px 16px 24px; --fade-top-h: 12px; --fade-h: 34px; }
 .cr-section { display: flex; flex-direction: column; }
@@ -113,8 +110,8 @@
 .cr-summary-main { flex: 1 1 auto; min-width: 0; max-width: 720px; display: flex; flex-direction: column; gap: 18px; }
 .cr-head { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .cr-head-line { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.cr-pill { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 7px; border-radius: var(--r-pill); corner-shape: round;
-  font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); background: var(--fill-1); color: var(--ink-2); }
+.cr-pill { flex: none; display: inline-flex; gap: 5px; padding: 2px 9px 2px 7px;
+  line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); background: var(--fill-1); color: var(--ink-2); }
 .cr-pill[data-state="open"] { background: var(--green-tint); color: var(--green); }
 .cr-pill[data-state="merged"] { background: var(--accent-tint); color: var(--accent); }
 .cr-pill[data-state="closed"] { background: var(--red-tint); color: var(--red); }
@@ -234,8 +231,7 @@ button.cr-finding-where:hover { text-decoration: underline; }
 .cr-field:focus { box-shadow: var(--ring-focus-field); }
 
 .cr-tree { flex: 0 0 var(--cr-tree-w); min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 4px 12px 0 4px; }
-.cr-tree-filter { position: relative; flex: none; }
-.cr-tree-filter .cr-col-search-mark { left: 10px; }
+.cr-tree-filter { flex: none; }
 .cr-tree-rows { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0 0 16px; --fade-top-h: 12px; --fade-h: 40px; }
 .cr-tree-row { width: 100%; display: flex; align-items: center; gap: 6px; min-height: 28px; padding-right: 8px; text-align: left;
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: var(--t-small); color: var(--ink-2); }
@@ -306,12 +302,12 @@ button.cr-finding-where:hover { text-decoration: underline; }
 /* What Submit will post, said beside it: the decision, the line comments, where, and as whom. */
 .cr-posts { flex: 1; min-width: 0; margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 
-/* The Schedule a task modal. Its body scrolls between a head and a foot that stay put, as Codex's
-   does, so Create is reachable however long the instructions grow. */
-.sched-modal { display: flex; flex-direction: column; gap: 12px; }
+/* The Schedule a task modal: a sheet's `.form` stack, its body scrolling between a head and a foot that
+   stay put, as Codex's does, so Create is reachable however long the instructions grow. */
 /* The two text fields wear the card's own fill, so the form reads as one set of surfaces, and a field's
-   edge at the line's weight, so they still read as places to type. */
-.sched-modal-name, .sched-modal-goal { width: 100%; padding: 0 14px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); border: var(--hairline-w) solid var(--line);
+   edge at the line's weight, so they still read as places to type. Their corner is every sheet field's:
+   the card's rounds a 44px line into a pill. */
+.sched-modal-name, .sched-modal-goal { width: 100%; padding: 0 14px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line);
   background: var(--fill-1); color: var(--ink); font: inherit; font-size: var(--t-body); outline: none;
   transition: box-shadow var(--dur-hover) var(--ease-out); }
 .sched-modal-name { height: 44px; }

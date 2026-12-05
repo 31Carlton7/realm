@@ -49,10 +49,12 @@ const SYNTAX_FLOOR = 2.7;
  *  be showing, and then ask for a light face it does not have. */
 const PALETTES = [
   ["Realm", "realm", ["light", "dark"]],
+  ["Absolutely", "absolutely", ["dark"]],
   ["One", "one", ["light", "dark"]],
   ["Monokai", "monokai", ["dark"]],
   ["Dracula", "dracula", ["dark"]],
-  ["Nord", "nord", ["dark"]],
+  ["Nord", "nord", ["light", "dark"]],
+  ["Quiet", "quiet", ["light"]],
   ["Solarized", "solarized", ["light", "dark"]],
   ["Gruvbox", "gruvbox", ["light", "dark"]],
   ["Catppuccin", "catppuccin", ["light", "dark"]],

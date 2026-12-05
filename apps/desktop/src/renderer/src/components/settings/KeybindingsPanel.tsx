@@ -9,6 +9,7 @@ import { GlobalKeysRows } from "./GlobalKeysSection";
 import {
   commandEntries, describeRules, filterEntries, groupEntries, type CommandEntry, type RuleView,
 } from "./keybindings-model";
+import { FileManagerMark } from "../FileManagerMark";
 
 /**
  * Every shortcut Realm answers to, and what the user's file currently says about each.
@@ -98,18 +99,18 @@ export function KeybindingsPanel() {
         <code className="env-path">{file.path}</code>
         <div className="form-actions" style={{ justifyContent: "flex-start" }}>
           <button type="button" className="btn btn-quiet" onClick={() => void window.realm?.files?.reveal?.(file.path)}>
-            <Icon name="folder" size={14} /> Reveal in Finder
+            <FileManagerMark size={14} /> Reveal in Finder
           </button>
           {/* Two steps, because there is no undo and the thing discarded is every line the user ever
               wrote in that file — including the ones this page is refusing to parse, which are the
               ones they are most likely to be part-way through fixing. */}
           {confirmingReset ? (
             <>
-              <button type="button" className="btn destructive" onClick={reset}>Discard my rules</button>
+              <button type="button" className="btn danger" onClick={reset}>Discard my rules</button>
               <button type="button" className="btn" onClick={() => setConfirmingReset(false)}>Cancel</button>
             </>
           ) : (
-            <button type="button" className="btn btn-quiet danger" onClick={() => setConfirmingReset(true)}>
+            <button type="button" className="btn-quiet danger" onClick={() => setConfirmingReset(true)}>
               Reset to defaults
             </button>
           )}

@@ -37,7 +37,7 @@
   /* the diff pane */
   .diff-list, .diff-hunks, .diff-review-body, .commit-message,
   /* page panes */
-  .cp-list, .activity-list, .task-detail-result, .delegation-list,
+  .cp-list, .activity-list, .task-detail-result, .delegation-list, .usage-table-scroll,
   .lecture-list, .install-cmd code, .code-preview, .cli-job-output,
   /* documents — the home's lists, and the new code file's languages, included */
   .documents-picker-list, .documents-rich-scroll, .documents-rich-surface, .documents-rich .tiptap, .documents-raw,
@@ -51,6 +51,8 @@
   .tm-computer,
   /* the Google Fonts browser's result list */
   .font-results,
+  /* a session's find bar widened to All sessions */
+  .find-hits-list,
   /* a blank browser tab's tools, in a pane short enough to need it, and the page a failed load leaves */
   .new-tab, .browser-error,
   /* a machine's resting bodies — the connect form, and the failure's own detail well */
@@ -65,8 +67,8 @@
   /* Code review: the page's column, a request's summary, its diffs and its tree, and the line
      comments waiting in Submit review */
   .cr-col-body, .cr-summary, .cr-diffs, .cr-tree-rows, .cr-pending,
-  /* the media viewer's zoomed picture, whose bars are where it is in the picture */
-  .media-viewer-canvas[data-pans],
+  /* the media viewer's zoomed picture, whose bars are where it is in the picture, and its Markdown page */
+  .media-viewer-canvas[data-pans], .media-viewer-read,
   /* the Library's memory: its list, and the memory being read */
   .memory-rows, .memory-reader-scroll
 ) { scrollbar-width: thin; }

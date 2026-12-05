@@ -178,9 +178,10 @@ The adapters package builds `findExecutable`, `spawnTarget` and `killTree` from 
     Windows (`lib/unresolved-modules.mjs`). The build stops when one does not.
 - **`pack.mjs`** starts `electron-builder.cmd` through a shell on Windows.
 - **Scripts:** `pnpm --filter @realm/desktop dist:linux` and `dist:win` in `apps/desktop/package.json`. `homepage` was added because a deb needs a project URL.
-- **CI:** `.github/workflows/build-desktop.yml` lints and typechecks once, and builds on macOS, Ubuntu and Windows, in jobs that run side by side. Pushes to main, runs by hand and release branches package unsigned and upload the artifacts; other pull requests package an unpacked app. Nothing is published.
-  - The Mac is gated on the whole suite, split across shards.
-  - Linux and Windows are gated on the platform-branch tests. On pushes to main and runs by hand they also run the whole suite for information only, since it was written against POSIX hosts.
+- **CI:** `.github/workflows/build-desktop.yml` lints and typechecks once, and builds on Ubuntu and Windows, in jobs that run side by side. Pushes to main, runs by hand and release branches also build on macOS, package unsigned and upload the artifacts; other pull requests package an unpacked app and use no Mac. Nothing is published.
+  - Every run is gated on the whole suite on Linux, split across six shards. Tests of macOS-only behaviour skip there.
+  - Pushes to main, runs by hand and release branches are also gated on the whole suite on macOS, split across four shards.
+  - Linux and Windows builds are gated on the platform-branch tests. On pushes to main and runs by hand Windows also runs the whole suite for information only, since it was written against POSIX hosts.
 
 ## What has been run
 

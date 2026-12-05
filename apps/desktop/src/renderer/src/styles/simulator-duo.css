@@ -1,0 +1,21 @@
+/* ── The iPhone Duo (panes/simulator/DuoPoses.tsx) ──
+   Its own sheet beside simulator.css. The picture is serve-sim's render of the whole device on a clear
+   ground, so the flat screen's hairline, focused or not, would draw a rectangle round a phone that is
+   not one. Focus follows the device's own outline instead, as it does round the device art. */
+.sim-chassis[data-frame="duo"] .sim-picture,
+.sim-screen:focus-visible .sim-chassis[data-frame="duo"] .sim-picture { box-shadow: none; }
+.sim-screen:focus-visible .sim-chassis[data-frame="duo"] .sim-picture { filter: drop-shadow(0 0 0 var(--accent)) drop-shadow(0 0 2px var(--accent)); }
+
+/* Closed, Book and Open: a second pill under the toolbar, in its material, with its 28px presses.
+   Words rather than glyphs, because the three poses have no glyphs anyone would read as them. */
+.sim-duo-pose { flex: none; height: 28px; padding: 0 12px; border-radius: var(--r-pill); corner-shape: round;
+  font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); color: var(--ink-2); white-space: nowrap; }
+.sim-duo-pose:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); }
+/* The chosen pose changes at once both ways, as a segment does (design.md). */
+.sim-duo-pose[aria-pressed="true"] { background: var(--fill-3); color: var(--ink); }
+.sim-duo-pose:disabled { opacity: .45; }
+
+/* Any angle, while Option is held. */
+.sim-duo .sim-duo-hinge { display: flex; align-items: center; gap: 8px; width: 150px; padding: 0 8px 0 4px; }
+.sim-duo-degrees { flex: none; min-width: 4ch; text-align: right; font-size: var(--t-meta); line-height: var(--t-meta-line);
+  font-variant-numeric: tabular-nums; color: var(--ink-2); }

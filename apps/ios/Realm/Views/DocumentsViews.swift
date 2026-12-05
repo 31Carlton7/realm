@@ -316,8 +316,10 @@ struct FolderView: View {
         .safeAreaBar(edge: .top, spacing: 0) {
             GlassSearchBar(prompt: "Search \(pages.folder ?? "this folder")", query: $query) {
                 SearchFilterButton(active: filter != .all) {
-                    ForEach(DocumentFilter.allCases) { option in
-                        SearchFilterRow(title: option.title, selected: filter == option) { filter = option }
+                    SearchFilterSection(title: "Kind", first: true) {
+                        ForEach(DocumentFilter.allCases) { option in
+                            SearchFilterRow(title: option.title, selected: filter == option) { filter = option }
+                        }
                     }
                 }
                 SearchSortButton(selection: $sort)

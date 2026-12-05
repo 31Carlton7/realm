@@ -28,10 +28,10 @@ const command = (id: string) => screen.getByRole("option", { name: new RegExp(`^
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("the mode commands", () => {
-  it("offers /build, /plan and /ask, and picking one moves the session", async () => {
+  it("offers /build, /plan, /ask and /goal, and picking one moves the session", async () => {
     const { store } = await mount();
     type("/");
-    for (const id of ["build", "plan", "ask"]) expect(command(id)).toBeInTheDocument();
+    for (const id of ["build", "plan", "ask", "goal"]) expect(command(id)).toBeInTheDocument();
     fireEvent.click(command("plan"));
     await waitFor(() => expect(store.getState().sessions["se1"]!.permissionMode).toBe("plan"));
     // …and the prompter card wears the mode, which is the same switch drawn where the user is.
@@ -69,29 +69,42 @@ describe("the mode commands", () => {
 });
 
 describe("/goal", () => {
-  it("arms the box rather than starting an empty goal, and Enter finishes the gesture", async () => {
-    /* Two halves of one gesture, and neither works alone. Picking `/goal` from the list cannot start
-       anything — nothing has been typed yet — so it leaves the command in the box. And by the time
-       an objective HAS been typed the picker is gone (`slashQueryAt` closes it as the caret leaves
-       the token), so Enter is what runs it.
-       THE empty-goal mutant starts one with no objective: a session taking turns on a blank prompt,
+  it("switches to Goal mode rather than starting an empty goal, and the next message is the objective", async () => {
+    /* THE empty-goal mutant starts one with no objective: a session taking turns on a blank prompt,
        with nothing in the strip to say what it is for. */
     const { api, store } = await mount();
     type("/goal");
     fireEvent.click(command("goal"));
-    await waitFor(() => expect((box() as HTMLTextAreaElement).value).toBe("/goal "));
+    await waitFor(() => expect(document.querySelector(".composer")).toHaveAttribute("data-mode", "goal"));
+    expect((box() as HTMLTextAreaElement).value).toBe("");
+    expect(box()).toHaveAttribute("placeholder", "Describe the goal to work toward");
     expect(api.calls.some((c) => c.startsWith("goalStart"))).toBe(false);
 
+    type("ship the release notes");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() => expect(api.calls).toContain("goalStart:se1"));
+    expect(store.getState().goals["se1"]).toMatchObject({ objective: "ship the release notes", status: "active" });
+    // …and it was NOT also sent to the agent as a message: the goal's first turn is the objective.
+    expect(api.sent).toHaveLength(0);
+    expect((box() as HTMLTextAreaElement).value).toBe("");
+    // The goal holds the mode now, not the waiting box.
+    expect(store.getState().goalArmed["se1"]).toBeUndefined();
+    expect(document.querySelector(".composer")).toHaveAttribute("data-mode", "goal");
+  });
+
+  it("starts the goal at once on Enter after /goal <objective>, and leaves Plan to do it", async () => {
+    // The picker steps aside once the caret leaves the token, so Enter is what runs it.
+    const { api, store } = await mount({ sessions: [session("se1", "s1", { status: "idle", permissionMode: "plan" })] });
     type("/goal ship the release notes");
     fireEvent.keyDown(box(), { key: "Enter" });
     await waitFor(() => expect(api.calls).toContain("goalStart:se1"));
     expect(store.getState().goals["se1"]).toMatchObject({ objective: "ship the release notes", status: "active" });
-    // …and it was NOT sent to the agent as a message, which is the whole point of intercepting Enter.
+    // One mode at a time: a goal works, so Plan gave way to Build's permission.
+    expect(store.getState().sessions["se1"]!.permissionMode).toBe("default");
     expect(api.sent.some((m) => m.text.includes("/goal"))).toBe(false);
-    expect((box() as HTMLTextAreaElement).value).toBe("");
   });
 
-  it("Enter on the bare command sends nothing and keeps the box armed", async () => {
+  it("Enter on the bare command sends nothing", async () => {
     const { api } = await mount();
     type("/goal ");
     fireEvent.keyDown(box(), { key: "Enter" });
@@ -171,6 +184,32 @@ describe("the goal strip", () => {
     // every event that ever carried this one.
     const { container } = await mount({ goals: { se1: GOAL } });
     await waitFor(() => expect(container.querySelector(".composer-goal")).not.toBeNull());
+  });
+});
+
+describe("one mode at a time", () => {
+  it("drops an unfinished goal when Plan takes the session", async () => {
+    /* THE plan-plus-goal mutant leaves the goal running behind Plan: a loop that keeps starting
+       turns in a mode where the agent may not change anything. */
+    const { api, store } = await mount();
+    act(() => store.getState().applyGoalChanged({ sessionId: "se1", goal: { ...GOAL, status: "paused" } }));
+    expect(document.querySelector(".composer")).toHaveAttribute("data-mode", "goal");
+    type("/plan");
+    fireEvent.click(command("plan"));
+    await waitFor(() => expect(store.getState().sessions["se1"]!.permissionMode).toBe("plan"));
+    expect(api.calls).toContain("goalClear:se1");
+    expect(store.getState().goals["se1"]).toBeFalsy();
+    expect(document.querySelector(".composer")).toHaveAttribute("data-mode", "plan");
+  });
+
+  it("keeps a finished goal when another mode is picked, since it no longer holds Goal", async () => {
+    const { api, store } = await mount();
+    act(() => store.getState().applyGoalChanged({ sessionId: "se1", goal: { ...GOAL, status: "complete" } }));
+    expect(document.querySelector(".composer")).toHaveAttribute("data-mode", "build");
+    type("/ask");
+    fireEvent.click(command("ask"));
+    await waitFor(() => expect(store.getState().sessions["se1"]!.permissionMode).toBe("ask"));
+    expect(api.calls).not.toContain("goalClear:se1");
   });
 });
 

@@ -5,7 +5,7 @@
     0 10px 30px -12px rgb(0 0 0 / 0.3);
   --shadow-sheet: 0 0 0 0.5px rgb(0 0 0 / 0.5),
     0 24px 60px -20px rgb(0 0 0 / 0.4);
-  --shadow-frame-ground: 0 0 0 var(--sq-frame) var(--sidebar-ground);
+  --shadow-frame-ground: 0 0 0 var(--sq-frame) var(--chrome-ground);
   --shadow-frame: inset 0 1px 0 rgb(255 255 255 / 0.05),
     0 0 0 0.5px rgb(0 0 0 / 0.45),
     0 0 3px rgb(0 0 0 / 0.18),
@@ -25,6 +25,15 @@
     inset 0 0 0 0.5px rgb(255 255 255 / 0.06),
     0 0 0 0.5px rgb(0 0 0 / 0.3),
     0 1px 1.5px rgb(0 0 0 / 0.22);
+  /* The same bevel for a control the painter draws (controls.css): its ring and lit top edge are
+     strokes on the painted curve, and only the short fall stays a box-shadow. Two half-pixel
+     shadows either side of a fitted corner drew two edges that parted round the curve. */
+  --control-ring: rgb(0 0 0 / 0.45);
+  --control-light: rgb(255 255 255 / 0.09);
+  --control-drop: 0 1px 1.5px rgb(0 0 0 / 0.22);
+  --control-fill-ring: rgb(0 0 0 / 0.3);
+  --control-fill-light: rgb(255 255 255 / 0.2);
+  --control-fill-drop: 0 1px 1.5px rgb(0 0 0 / 0.22);
   --session-picture-tint: rgb(0 0 0 / 0.18);
   --tx-face: linear-gradient(rgb(255 255 255 / 0.025), rgb(255 255 255 / 0.025)), rgb(22 23 25 / 0.96);
   /* The same face with its ground made whole, for a transcript over a wall (main.css). */
@@ -33,7 +42,6 @@
   --tx-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.13), inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
   --tx-top-rule: inset 0 1px 0 var(--tx-rule);
   --tx-rule: rgb(242 243 244 / 0.06);
-  --subagent-head-edge: inset 0 -1px 0 var(--line);
   --tx-code: rgb(242 243 244 / 0.09);
   --tx-code-edge: inset 0 0 0 0.5px rgb(242 243 244 / 0.08);
   --focus-width: 2px;
@@ -78,6 +86,8 @@
   --shadow-ignored-attachment-edge: 0 0 0 var(--hairline-w) var(--orange);
   --shadow-knob-edge: 0 0 0 var(--hairline-w) #00000014;
   --shadow-knob: 0 1px 2px #0000003d;
+  --shadow-listening-edge: inset 0 0 0 var(--hairline-w) var(--danger-fill);
+  --shadow-listening-glow: inset 0 0 20px -6px color-mix(in oklch, var(--danger-fill) 85%, transparent);
   --shadow-pane-drop-glow: inset 0 0 48px -12px var(--accent);
   --shadow-pane-highlight: inset 0 0 0 1px color-mix(in oklch, var(--accent) 55%, transparent);
   --shadow-picture-edge-thick: inset 0 0 0 1px var(--picture-outline);
@@ -96,6 +106,7 @@
 }
 
 :root[data-mode="light"] {
+  --shadow-listening-glow: inset 0 0 18px -6px color-mix(in oklch, var(--danger-fill) 55%, transparent);
   --shadow-float: 0 0 0 0.5px rgb(0 0 0 / 0.08),
     0 10px 30px -12px rgb(0 0 0 / 0.14);
   --shadow-sheet: 0 0 0 0.5px rgb(0 0 0 / 0.08),
@@ -118,6 +129,13 @@
   --shadow-control-fill: inset 0 0.5px 0 rgb(255 255 255 / 0.22),
     inset 0 0 0 0.5px rgb(0 0 0 / 0.08),
     0 1px 1.5px rgb(0 0 0 / 0.08);
+  /* The painted ring is the outer and inner edges above as one stroke inside the curve. */
+  --control-ring: rgb(0 0 0 / 0.13);
+  --control-light: rgb(255 255 255 / 0.7);
+  --control-drop: 0 1px 1.5px rgb(0 0 0 / 0.05);
+  --control-fill-ring: rgb(0 0 0 / 0.08);
+  --control-fill-light: rgb(255 255 255 / 0.22);
+  --control-fill-drop: 0 1px 1.5px rgb(0 0 0 / 0.08);
   --session-picture-tint: rgb(255 255 255 / 0.55);
   --tx-face: linear-gradient(rgb(26 28 31 / 0.02), rgb(26 28 31 / 0.02)), rgb(255 255 255 / 0.96);
   --tx-face-solid: linear-gradient(rgb(26 28 31 / 0.02), rgb(26 28 31 / 0.02)), rgb(255 255 255);
@@ -130,6 +148,7 @@
 
 :root[data-surface="quick-chat"] {
   --shadow-quick-chat-panel: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--prompter-lift);
+  --shadow-quick-chat-card: inset 0 0 0 var(--panel-rim-w) var(--panel-rim), var(--shadow-raised);
   --shadow-keycap-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.18);
 }
 

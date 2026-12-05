@@ -114,6 +114,34 @@ describe("the session summary button", () => {
     expect(store.getState().sheet).toBeNull();
   });
 
+  it("lists the first five outputs, then See all with the whole count, which opens the session's Library tab", async () => {
+    // Ask 10: 632 outputs drew 632 rows. THE MUTANTS: no cut, a count of the rows shown rather than of
+    // all of them, or a See all that opens nothing.
+    const writes = Array.from({ length: 7 }, (_, i) => [
+      sessionEvent("tool_call", { toolUseId: `t${i}`, name: "Write", input: { file_path: `/a/out-${i}.md` }, parentToolUseId: null }),
+      sessionEvent("tool_result", { toolUseId: `t${i}`, content: "ok", isError: false }),
+    ]).flat();
+    const { api, store } = await mount(writes);
+    store.setState({ sessions: { se1: fakeSession("se1", "s1") } });
+    openPanel();
+    const outputs = (await screen.findByRole("dialog", { name: "Session summary" })).querySelectorAll(".summary-section")[1]!;
+    expect([...outputs.querySelectorAll(".summary-row:not(.summary-more) .summary-row-name")]).toHaveLength(5);
+    fireEvent.click(within(outputs as HTMLElement).getByRole("button", { name: "See all (7)" }));
+    await waitFor(() => expect(api.calls).toContain("createItem:s1|outputs|se1"));
+    await waitFor(() => expect(store.getState().items.some((i) => i.kind === "outputs" && i.refId === "se1")).toBe(true));
+  });
+
+  it("draws no See all while every output fits in the five", async () => {
+    const writes = Array.from({ length: 5 }, (_, i) => [
+      sessionEvent("tool_call", { toolUseId: `t${i}`, name: "Write", input: { file_path: `/a/out-${i}.md` }, parentToolUseId: null }),
+      sessionEvent("tool_result", { toolUseId: `t${i}`, content: "ok", isError: false }),
+    ]).flat();
+    await mount(writes);
+    openPanel();
+    await screen.findByRole("dialog", { name: "Session summary" });
+    expect(screen.queryByRole("button", { name: /^See all/ })).toBeNull();
+  });
+
   it("…and one it has no view for opens in the media viewer, the one place a file is looked at", async () => {
     // A `.zip`, a binary. The viewer is the honest answer there: naming the file and offering the OS.
     const { store } = await mount([
