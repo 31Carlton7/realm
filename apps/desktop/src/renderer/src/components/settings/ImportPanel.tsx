@@ -192,7 +192,7 @@ function SourceCard({ source, found, scanning }: { source: ImportSource; found: 
       </span>
       <span className="nm">{meta.label}</span>
       <span className="st">{word}</span>
-      {found && <code className="sm-path">{found.root}</code>}
+      {found && <code className="sm-path" title={found.root}>{found.root}</code>}
       {found?.note && <span className="sm-source-note">{found.note}</span>}
     </li>
   );

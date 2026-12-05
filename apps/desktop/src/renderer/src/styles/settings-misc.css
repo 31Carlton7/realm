@@ -6,7 +6,7 @@
 .sm-page { gap: 0; }
 .sm-page .sp-lede { margin-top: 0; }
 .sm-import > .sp-lede:first-child { margin-bottom: 4px; }
-.sm-caption { margin: 0 0 10px; text-wrap: pretty; }
+.sm-caption { display: block; margin: 0 0 10px; text-wrap: pretty; }
 .sm-page .sp-sec + .sm-caption { margin-top: -4px; }
 .sm-page .sp-card + .sp-card { margin-top: 8px; }
 .sm-page .sp-note + .sp-card, .sm-page .sp-note + .sp-note { margin-top: 0; }
@@ -56,7 +56,7 @@
 .sm-rows > li + li::before { content: ""; position: absolute; top: 0; left: 10px; right: 10px; height: 1px; background: var(--line); }
 .sm-check { display: flex; flex: none; align-items: center; }
 .sm-title { flex: 1 1 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-.sm-meta { flex: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sm-meta { flex: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
 .sm-desc { flex: 1 1 30%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 /* The match rule that fired: quiet, but on every row, so a wrong destination can be traced to it. */
