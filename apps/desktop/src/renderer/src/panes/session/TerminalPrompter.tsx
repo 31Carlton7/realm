@@ -255,12 +255,12 @@ export function TerminalPrompter({
   const asking = permission ? inlineDecisionFor(permission, "y") !== null : false;
   const attached = attachmentText(attachments);
   const modelLabel = sessionModelLabel(kind, session.model, probe);
-  const hint = list ? "↑↓ to choose · ⏎ to pick · esc to close"
-    : dictate.live ? "esc to stop listening"
-    : asking && !draft ? "y to allow · n to deny"
-    : running ? "esc to stop"
-    : nextMode ? "⏎ to send · ⇧⇥ for mode"
-    : "⏎ to send · ⇧⏎ for a new line";
+  const hint = list ? ["↑↓ to choose", "⏎ to pick", "esc to close"]
+    : dictate.live ? ["esc to stop listening"]
+    : asking && !draft ? ["y to allow", "n to deny"]
+    : running ? ["esc to stop"]
+    : nextMode ? ["⏎ to send", "⇧⇥ for mode"]
+    : ["⏎ to send", "⇧⏎ for a new line"];
   const first = list ? Math.max(0, Math.min(cur - LIST_ROWS + 1, list.lines.length - LIST_ROWS)) : 0;
   const listId = `tp-list-${id}`;
   return (
@@ -339,8 +339,7 @@ export function TerminalPrompter({
             </button>
           </>
         )}
-        <span className="spacer" />
-        <span className="q tp-hint">{hint}</span>
+        <span className="q tp-hint">{hint.map((key, i) => <span key={key}>{i > 0 && " · "}{key}</span>)}</span>
       </div>
     </div>
   );

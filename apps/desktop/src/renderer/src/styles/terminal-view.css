@@ -161,7 +161,6 @@
 }
 .terminal-prompter textarea::placeholder { color: var(--ink-3); }
 .terminal-prompter .tp-status { display: flex; align-items: center; gap: 1ch; padding: 4px 0 0 2ch; white-space: nowrap; overflow: hidden; }
-.terminal-prompter .tp-status .spacer { flex: 1; }
 .terminal-prompter :is(.q, .sep) { color: var(--ink-3); }
 
 /* The raised prompter (mockup B): the same `>` line on the prompter's own surface, lift and squircle,

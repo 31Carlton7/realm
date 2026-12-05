@@ -14,8 +14,16 @@
 .terminal-prompter .tp-remove { display: inline-grid; place-items: center; color: var(--ink-3); }
 .terminal-prompter :is(.tp-remove, .tp-word):hover { color: var(--accent-ink); }
 .terminal-prompter :is(.tp-remove, .tp-word):focus-visible { outline: var(--outline-focus); outline-offset: 2px; border-radius: var(--r-xs); }
-/* The keys hint gives way first in a narrow pane, ending in an ellipsis rather than mid-word. */
-.terminal-prompter .tp-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The keys hint takes the row's slack and gives way first in a narrow pane, a whole key at a time from
+   its end, as a terminal agent fits its footer: each key that does not fit wraps onto a second line the
+   hint's one-line height clips. The empty first item lets the first key wrap away too, so a pane too
+   narrow for any of them shows none rather than half of one. */
+.terminal-prompter .tp-hint {
+  flex: 1 1 0; min-width: 0; height: 1lh; overflow: hidden;
+  display: flex; flex-wrap: wrap; justify-content: flex-end;
+}
+.terminal-prompter .tp-hint::before { content: ""; }
+.terminal-prompter .tp-hint > span { white-space: pre; }
 .terminal-prompter[data-listening] .tp-dictate { color: var(--red); }
 
 .terminal-prompter .tp-list {

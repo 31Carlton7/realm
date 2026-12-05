@@ -102,7 +102,7 @@ it("steps the mode with Shift+Tab and with a click on its word", async () => {
   expect(onMode).toHaveBeenLastCalledWith("ask");
   fireEvent.click(screen.getByRole("button", { name: "Plan" }));
   expect(onMode).toHaveBeenCalledTimes(2);
-  expect(screen.getByText("⏎ to send · ⇧⇥ for mode")).toBeTruthy();
+  expect(document.querySelector(".tp-hint")?.textContent).toBe("⏎ to send · ⇧⇥ for mode");
 });
 
 it("opens the model list from the status line and picks a model with the keys", async () => {
