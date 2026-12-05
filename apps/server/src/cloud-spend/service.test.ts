@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Fetch } from "./aws";
 import type { RunFile } from "./keychain";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@realm/test-utils";
 import { COST_EXPLORER_TTL_MS, CloudSpendService, FREE_SPEND_TTL_MS, MACHINES_TTL_MS, METERED_SPEND_TTL_MS } from "./service";
 
 /** A home with nothing in it, so no ~/.aws or gcloud file is ever read. */
@@ -200,22 +200,18 @@ describe("CloudSpendService", () => {
   });
 
   it("reads Blaxel with the bl CLI's sign-in, and says when it has expired instead of calling", async () => {
-    const home = mkdtempSync(join(tmpdir(), "realm-bl-service-"));
-    try {
-      const expiry = Date.parse("2026-12-05T13:00:00Z");
-      const jwt = `h.${Buffer.from(JSON.stringify({ exp: expiry / 1000 })).toString("base64url")}.s`;
-      mkdirSync(join(home, ".blaxel"));
-      writeFileSync(join(home, ".blaxel", "config.yaml"), `context:\n  workspace: charm\nworkspaces:\n- name: charm\n  credentials:\n    access_token: ${jwt}\n`);
-      const { service, net, clock } = setup({}, { home });
-      expect((await service.snapshot()).providers[2]).toMatchObject({ status: "connected", account: "charm" });
-      expect(net.count("blaxel:sandboxes")).toBe(1);
+    const home = tempDir("realm-bl-service-");
+    const expiry = Date.parse("2026-12-05T13:00:00Z");
+    const jwt = `h.${Buffer.from(JSON.stringify({ exp: expiry / 1000 })).toString("base64url")}.s`;
+    mkdirSync(join(home, ".blaxel"));
+    writeFileSync(join(home, ".blaxel", "config.yaml"), `context:\n  workspace: charm\nworkspaces:\n- name: charm\n  credentials:\n    access_token: ${jwt}\n`);
+    const { service, net, clock } = setup({}, { home });
+    expect((await service.snapshot()).providers[2]).toMatchObject({ status: "connected", account: "charm" });
+    expect(net.count("blaxel:sandboxes")).toBe(1);
 
-      clock.now = expiry;
-      expect((await service.snapshot(true)).providers[2]).toMatchObject({ status: "error", error: expect.stringMatching(/sign-in has expired/) });
-      expect(net.count("blaxel:sandboxes")).toBe(1);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
+    clock.now = expiry;
+    expect((await service.snapshot(true)).providers[2]).toMatchObject({ status: "error", error: expect.stringMatching(/sign-in has expired/) });
+    expect(net.count("blaxel:sandboxes")).toBe(1);
   });
 
   it("never re-runs the GCP query within a day, refresh or not, and keeps the answer across launches", async () => {

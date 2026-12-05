@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Fetch } from "./aws";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@realm/test-utils";
 import { blaxelAccountId, blaxelMachines, blaxelSandboxes, blaxelSpend, readBlConfig, readBlaxelKey } from "./blaxel";
 
 const key = { apiKey: "bl_key", workspace: "charm", accountId: "acc-1" };
@@ -84,24 +84,20 @@ describe("readBlaxelKey", () => {
   });
 
   it("falls back to the bl CLI's sign-in for its current workspace, without writing bl's config", () => {
-    const home = mkdtempSync(join(tmpdir(), "realm-bl-home-"));
-    try {
-      const exp = 1_800_000_000;
-      const jwt = `h.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.s`;
-      mkdirSync(join(home, ".blaxel"));
-      const config = join(home, ".blaxel", "config.yaml");
-      writeFileSync(config, [
-        "context:", "  workspace: charm", "workspaces:",
-        "- name: other", "  credentials:", "    access_token: wrong-token",
-        "- name: charm", "  id: ws-1", "  credentials:", `    access_token: ${jwt}`, "    refresh_token: rt", "    expires_in: 7200",
-        "tracking: true", "",
-      ].join("\n"));
-      const before = { files: readdirSync(join(home, ".blaxel")), mtime: statSync(config).mtimeMs };
-      expect(readBlaxelKey({}, null, home)).toEqual({ apiKey: jwt, workspace: "charm", accountId: null, expires: exp * 1000 });
-      expect({ files: readdirSync(join(home, ".blaxel")), mtime: statSync(config).mtimeMs }).toEqual(before);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
+    const home = tempDir("realm-bl-home-");
+    const exp = 1_800_000_000;
+    const jwt = `h.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.s`;
+    mkdirSync(join(home, ".blaxel"));
+    const config = join(home, ".blaxel", "config.yaml");
+    writeFileSync(config, [
+      "context:", "  workspace: charm", "workspaces:",
+      "- name: other", "  credentials:", "    access_token: wrong-token",
+      "- name: charm", "  id: ws-1", "  credentials:", `    access_token: ${jwt}`, "    refresh_token: rt", "    expires_in: 7200",
+      "tracking: true", "",
+    ].join("\n"));
+    const before = { files: readdirSync(join(home, ".blaxel")), mtime: statSync(config).mtimeMs };
+    expect(readBlaxelKey({}, null, home)).toEqual({ apiKey: jwt, workspace: "charm", accountId: null, expires: exp * 1000 });
+    expect({ files: readdirSync(join(home, ".blaxel")), mtime: statSync(config).mtimeMs }).toEqual(before);
   });
 });
 

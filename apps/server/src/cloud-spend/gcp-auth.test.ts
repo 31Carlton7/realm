@@ -1,19 +1,15 @@
 import { generateKeyPairSync } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { tempDir } from "@realm/test-utils";
+import { describe, expect, it } from "vitest";
 import { GcpTokenSource, readGcpKey } from "./gcp-auth";
 
 const USER_KEY = { type: "authorized_user", client_id: "cid", client_secret: "cs", refresh_token: "rt" };
 
-const homes: string[] = [];
-afterEach(() => { for (const h of homes.splice(0)) rmSync(h, { recursive: true, force: true }); });
-
 /** A gcloud config dir as `gcloud auth login` leaves it, with no application-default file. */
 function gcloudHome(): { home: string; dir: string } {
-  const home = mkdtempSync(join(tmpdir(), "realm-gcloud-home-"));
-  homes.push(home);
+  const home = tempDir("realm-gcloud-home-");
   const dir = join(home, ".config", "gcloud");
   mkdirSync(join(dir, "configurations"), { recursive: true });
   mkdirSync(join(dir, "legacy_credentials", "me@example.com"), { recursive: true });
