@@ -459,8 +459,8 @@ async function main() {
     await sleep(800);
     for (const face of ["dark", "light"]) { await setFace(c, face); await shotOf(c, ".settings-page-pane .settings-list, .settings-page-pane .settings-group", "settings", face, { pad: 24 }); }
     await setFace(c, "dark");
-    // Two more pages of cards: the engines' run, and Usage's tiles and cards.
-    for (const [tab, sel, what] of [["Appearance", '.settings-row[data-setting="theme"]', "mode-tiles"], ["Engines", ".engines-list", "engines"], ["Usage", ".usage-panel", "usage"]]) {
+    // Two more pages of cards: the engines' tiles, and Usage's tiles and cards.
+    for (const [tab, sel, what] of [["Appearance", '.settings-row[data-setting="theme"]', "mode-tiles"], ["Engines", ".sp-engines", "engines"], ["Usage", ".usage-panel", "usage"]]) {
       await evalIn(c, `[...document.querySelectorAll('.settings-tab, .page-rail button, .page-rail label, [role=tab]')].find((b) => b.textContent.trim() === ${JSON.stringify(tab)})?.click(), true`);
       if (!(await until(() => evalIn(c, `!!document.querySelector(${JSON.stringify(sel)})`), 8_000, tab).catch(() => false))) { note(`no ${what} page`, sel); continue; }
       await sleep(900);

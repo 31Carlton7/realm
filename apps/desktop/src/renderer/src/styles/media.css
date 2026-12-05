@@ -448,10 +448,8 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
    tokens.css hang off `data-mode` at the root and cannot be flipped per subtree, so a preview built
    on them could only ever show the mode already on screen. */
 .mode-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; max-width: 420px; }
-/* The two Appearance disclosures. Same quiet summary as `.engine-details` — a settings page's
-   folded-away detail should read as a line you may open, never as a control you have to decide
-   about. Their own rule rather than a shared class because the engines' sits inside a card and
-   these sit in the page column, so only the words are the same, not the metrics. */
+/* The two Appearance disclosures: a settings page's folded-away detail should read as a line you may
+   open, never as a control you have to decide about. */
 .theme-detail > summary, .theme-other > summary {
   list-style: none; width: fit-content; padding: 4px 0;
   font-size: var(--t-small); color: var(--ink-2);

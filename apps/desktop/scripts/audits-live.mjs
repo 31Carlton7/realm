@@ -170,7 +170,7 @@ globalThis.__live = {
      under it, or a row's top border beside it. */
   dividers(root) {
     const out = { pairs: 0, doubled: [] };
-    for (const row of root.querySelectorAll(".settings-row + .settings-row, .engine-card + .engine-card")) {
+    for (const row of root.querySelectorAll(".settings-row + .settings-row")) {
       const upper = row.previousElementSibling;
       const before = getComputedStyle(row, "::before");
       const inset = before.content !== "none" && before.position === "absolute" && parseFloat(before.height) <= 1.5;
