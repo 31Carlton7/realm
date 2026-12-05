@@ -70,7 +70,7 @@ const BOX: ChartBox = { width: 720, height: 240, padTop: 12, padRight: 12, padBo
  * jsdom has no real layout, so `contentRect.width` is 0 there and the fallback holds — which is
  * exactly what the geometry tests assume (test-setup.ts already stubs an inert ResizeObserver).
  */
-function useMeasuredWidth(fallback: number, floor = 320): [number, React.RefObject<HTMLDivElement | null>] {
+export function useMeasuredWidth(fallback: number, floor = 320): [number, React.RefObject<HTMLDivElement | null>] {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(fallback);
   useLayoutEffect(() => {
