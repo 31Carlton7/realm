@@ -1,7 +1,7 @@
 import { useRef, useState, type MouseEvent } from "react";
 import { useApp } from "../../state/store";
 import { Menu } from "../Menu";
-import { SpaceIcon } from "../SpaceIcon";
+import { SpaceIcon, SpacePicture, useSpacePicture } from "../SpaceIcon";
 import { ShellGlyph } from "../ShellGlyph";
 import { useSpaceMenu } from "./space-menu";
 import { useOpenSpacePage } from "./use-sidebar-model";
@@ -27,13 +27,16 @@ export function SpaceTitle() {
   const openSpacePage = useOpenSpacePage();
   const [menu, setMenu] = useState<{ at: { x: number; y: number } | null } | null>(null);
   const more = useRef<HTMLButtonElement>(null);
+  const picture = useSpacePicture(space?.icon ?? "");
   if (!space) return null;
   const onContextMenu = (e: MouseEvent) => {
     e.preventDefault();
     setMenu({ at: e.clientX === 0 && e.clientY === 0 ? null : { x: e.clientX, y: e.clientY } });
   };
   // off-ladder: The approved sidebar header uses a 15px glyph inside its 24px tile.
-  const icon = <span className="sb-space-icon" style={{ backgroundColor: space.color }} aria-hidden="true"><SpaceIcon icon={space.icon} size={15} shell /></span>;
+  const icon = picture
+    ? <span className="sb-space-icon" aria-hidden="true"><SpacePicture src={picture} /></span>
+    : <span className="sb-space-icon" style={{ backgroundColor: space.color }} aria-hidden="true"><SpaceIcon icon={space.icon} size={15} shell /></span>;
   return (
     <div className="sb-space-title" onContextMenu={onContextMenu}>
       {renaming ? (
