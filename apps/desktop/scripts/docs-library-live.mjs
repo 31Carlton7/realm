@@ -18,6 +18,7 @@ import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
 import { launchLiveApp, repoRoot, sleep, until } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
 const SHOTS = process.env.LIVE_SHOTS ?? process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-docs-library-shots");
@@ -57,11 +58,7 @@ try {
     shell.showItemInFolder = (p) => { globalThis.__handed.push(p); }; shell.openPath = async (p) => { globalThis.__handed.push(p); return ""; }; return true; })()`);
   const handed = () => app.main.eval("globalThis.__handed.splice(0)");
 
-  await until(() => page.eval(`!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
-  await page.eval(`(() => { const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'notes');
-    input.dispatchEvent(new Event('input', { bubbles: true })); input.closest('form').requestSubmit(); return true; })()`);
-  await until(() => page.eval(`!!document.querySelector('.composer')`), 30_000, "composer");
+  await setupLiveSpace(page, "notes");
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   await page.eval(`(() => { const h = document.documentElement; h.removeAttribute('data-window-inactive');
     new MutationObserver(() => h.hasAttribute('data-window-inactive') && h.removeAttribute('data-window-inactive')).observe(h, { attributes: true }); return true; })()`);
