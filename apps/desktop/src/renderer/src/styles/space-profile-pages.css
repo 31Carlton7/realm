@@ -63,8 +63,6 @@ button.sf-set:hover, .sf-set.hover { background: var(--fill-2); border-radius: v
 .sf-seg > label { display: inline-flex; align-items: center; padding: 0 var(--sp-3); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sf-seg > label input { position: absolute; opacity: 0; pointer-events: none; }
-.sf-seg > label[data-on] { background: var(--canvas); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
-:root[data-mode="dark"] .sf-seg > label[data-on] { background: var(--fill-3); }
 .sf-seg > label:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: -2px; }
 
 .sf-swatches { display: flex; gap: 8px; }

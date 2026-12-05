@@ -1377,7 +1377,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     // 10-model-picker: the menu is glass in dark, blurring the session behind it.
     const modelMenu = new Set(['html[data-mode="dark"] .model-picker']);
     const transcript = [
-      ":root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary)",
+      ":root .session-pane .transcript-col :is(.md-code, .edit-summary)",
+      ":root .session-pane .transcript-col .md-table",
       ":root .subagent-view .subagent-view-result[data-viewer]",
       ":is(.subagent-view, .transcript-col) .tool-body",
     ];
@@ -1655,12 +1656,16 @@ describe("Plan 9 W1 — the BUI bridge", () => {
   });
 
   it("the band over a side pane at the window's top moves the window, and only its bar's controls click", () => {
-    /* A tabbed side pane at the top of the window starts its bar under the title row, and the row above
-       its bar is the pane's own padding inside `.panehost`, which is `no-drag`: the window held still
-       there (reported 12-04). THE mutants: the pane's `drag` dropped, or its body left inside it, which
-       would make every click in a terminal or a document a window drag. */
-    expect(bodiesFor(".panel[data-window-top][data-tabbed]").join(" ")).toContain("-webkit-app-region: drag");
-    expect(bodiesFor(".panel[data-window-top][data-tabbed] > :not(.panel-bar)").join(" ")).toContain("-webkit-app-region: no-drag");
+    /* The side panel's tabs stand in the title row itself (12-04), so its bar is the band: it moves the
+       window, and its tabs and buttons opt out. The window once held still over the band, because the
+       row above a tabbed bar was the pane's own padding inside the `no-drag` host. THE mutants: the bar
+       back under a padded band, the bar's `drag` dropped, or a tab left as part of the drag region,
+       which macOS would take as the start of a window drag rather than a click or a reorder. */
+    expect(bodiesFor(".panel[data-window-top] > .panel-bar").join(" ")).toContain("height: calc(var(--frame-top) + var(--frame-border))");
+    expect(RULES.filter((r) => r.selectors.some((x) => x.includes("[data-tabbed]")) && /padding-top:/.test(r.body)).map((r) => r.selectors.join(", "))).toEqual([]);
+    expect(bodiesFor(".panel-bar").join(" ")).toContain("-webkit-app-region: drag");
+    expect(bodiesFor(".panel-bar button").join(" ")).toContain("-webkit-app-region: no-drag");
+    expect(bodiesFor(".panel-bar :is(.pane-tab, .documents-tab)").join(" ")).toContain("-webkit-app-region: no-drag");
   });
 
   it("a folded sidebar takes no part in the window's drag regions, so the rail's buttons stay clickable", () => {
@@ -1926,8 +1931,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(bodiesFor(".main::before").join(" ")).toContain("inset: var(--frame-top) 0 0");
     expect(bodiesFor(".panel-bar").join(" ")).toContain("height: var(--frame-top)");
     expect(bodiesFor(".page-overlay-bar").join(" ")).toContain("min-height: calc(var(--frame-top) + var(--frame-border))");
-    expect(bodiesFor(".panel[data-top-right]:not([data-tabbed]) > .panel-body").join(" ")).toContain("border-top-right-radius: var(--sq-frame)");
-    expect(bodiesFor(".app[data-sidebar-folded] .panel[data-first-leaf]:not([data-tabbed]) > .panel-body").join(" ")).toContain("border-top-left-radius: var(--sq-frame)");
+    expect(bodiesFor(".panel[data-top-right] > .panel-body").join(" ")).toContain("border-top-right-radius: var(--sq-frame)");
+    expect(bodiesFor(".app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body").join(" ")).toContain("border-top-left-radius: var(--sq-frame)");
     for (const selector of [".resize-handle[data-top]", ".panel-edge"]) {
       expect(bodiesFor(selector).join(" ")).toContain("clip-path: inset(var(--frame-top) -4px 0 -4px)");
     }
@@ -2704,9 +2709,10 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(offenders).toEqual([]);
     // …and the painter reads that one property rather than one rule per state. There used to be a
     // `--sq-fill` line per button variant down here; ten rules that had to be kept in step with ten
-    // rules above them is the other half of the same mistake.
+    // rules above them is the other half of the same mistake. One line for the chips and rows, one
+    // for the raised buttons.
     expect(css).toContain("--sq-fill: var(--fill);");
-    expect(css.match(/--sq-fill: var\(--fill\)/g)).toHaveLength(1);
+    expect(css.match(/--sq-fill: var\(--fill\)/g)).toHaveLength(2);
   });
 
   it("a switch is a pill, and the text-field rule cannot reach it", () => {
@@ -3200,7 +3206,7 @@ describe("a side pane's tab strip", () => {
     expect(bodiesFor(".pane-tab-label > svg").join(" ")).toContain("flex: none");
     expect(bodiesFor(".pane-tab .pane-tab-close").join(" ")).toContain("position: relative");
     expect(bodiesFor(".pane-tab:not([data-active]) .pane-tab-close").join(" ")).toContain("position: absolute");
-    const bar = bodiesFor(".panel[data-tabbed] > .panel-bar").join(" ");
+    const bar = bodiesFor(".panel[data-tabbed]:not([data-window-top]) > .panel-bar").join(" ");
     expect(bar).toContain("border-bottom: var(--frame-border) solid var(--line)");
   });
 
@@ -3225,7 +3231,7 @@ describe("the side panel's surfaces", () => {
     expect(accentOnTab.map((r) => r.selectors.join(", "))).toEqual([]);
     expect(bodiesFor(".pane-tab[data-active] .pane-tab-label").join(" ")).toContain("color: var(--ink)");
     expect(bodiesFor(".pane-tab[data-active]").join(" ")).toContain("box-shadow: var(--shadow-tab)");
-    expect(bodiesFor(".panel[data-tabbed] > .panel-bar").join(" ")).toContain("background: var(--tabs-ground)");
+    expect(bodiesFor(".panel[data-tabbed]:not([data-window-top]) > .panel-bar").join(" ")).toContain("background: var(--tabs-ground)");
   });
 
   it("stands the tab strip on the window's chrome ground, so it wears the theme's hue in both faces", () => {
@@ -3381,7 +3387,7 @@ describe("dividers", () => {
     for (const sel of [".permission-footer", ".question-footer", ".spaces-foot"])
       expect(bodiesFor(sel).join(" "), sel).toMatch(/border-top: var\(--hairline-w\) solid/);
     // A table's rules ARE its structure, and the sidebar's edge is the app's one column boundary.
-    expect(bodiesFor(".md th").join(" ")).toContain("border-bottom: var(--hairline-w) solid");
+    expect(bodiesFor(".md-table tr:has(> td) + tr > td").join(" ")).toContain("var(--hairline-w)");
     expect(bodiesFor(".usage-table th").join(" ")).toContain("border-bottom: var(--hairline-w) solid");
     /* The sidebar's rule is gone with the edge it divided. It was a full-height column flush to the
        window with a line down its right side — the shape of a panel bolted on. It floats now, inset
@@ -4305,10 +4311,13 @@ describe("row and control layout", () => {
     // it erased the button under the press that started the work.
     const busy = bodiesFor('.btn.primary:disabled[aria-busy="true"]').join(" ");
     expect(busy).toContain("--fill: var(--accent-fill)");
-    expect(bodiesFor('.btn:disabled[aria-busy="true"]').join(" ")).toContain("opacity: .7");
+    expect(bodiesFor('.btn:disabled[aria-busy="true"]').join(" ")).toContain("--fill: var(--fill-2)");
     // The distinction only exists if the plain disabled treatment is still the dimmer one.
-    expect(bodiesFor(".btn:is(.primary, .danger):disabled").join(" ")).toContain("--fill: var(--fill-2)");
-    expect(bodiesFor(".btn:disabled").join(" ")).toContain("opacity: .45");
+    expect(bodiesFor(".btn:not(.ghost, .icon):disabled").join(" ")).toContain("--fill: var(--fill-1)");
+    // …and neither is see-through: at 45% the wall's dither came through "Scanning…" (12-04).
+    expect(bodiesFor(".btn:disabled").join(" ")).toContain("opacity: 1");
+    expect(RULES.filter((r) => r.selectors.some((s) => /^\.(?:sp-)?btn\b[^ ]*:disabled/.test(s)) && /opacity: (?!1;|1$)/.test(r.body))
+      .flatMap((r) => r.selectors)).toEqual([]);
   });
 });
 
@@ -4326,7 +4335,7 @@ describe("no header is pinned", () => {
        beside the lines they count while the code scrolls sideways. THE mutant: `position: sticky` on
        anything else. */
     const pinned = RULES.filter((r) => /position:\s*sticky/.test(r.body)).flatMap(partsOf).sort();
-    expect(pinned).toEqual([".code-gutter", ".md thead th", ".session-pane .transcript-col .md-table thead"]);
+    expect(pinned).toEqual([".code-gutter", ".md-table th"]);
   });
 });
 
@@ -5557,7 +5566,8 @@ describe("the radius ladder", () => {
 
   it("draws every painted corner on the ladder or its existing device geometry", () => {
     const rung = /^var\(--r-(?:sm|md|lg|xl|frame|squircle(?:-screen|-msg|-card)?)\)$/;
-    const other = ["0px", "inherit", "var(--sim-outer-r)", "calc(var(--btn-h) / 2)"];
+    // A button's painter radius is its own `--btn-r`, held to the ladder in button-skins.test.ts.
+    const other = ["0px", "inherit", "var(--sim-outer-r)", "calc(var(--btn-h) / 2)", "var(--btn-r)"];
     const corners = RULES.flatMap((r) => [...r.body.matchAll(/--sq-radius-(?:top|bottom): ([^;]+)/g)].map((m) => m[1]!.trim()));
     expect(corners.length).toBeGreaterThan(0);
     expect(corners.filter((c) => !rung.test(c) && !other.includes(c))).toEqual([]);
@@ -5845,14 +5855,21 @@ describe("one segmented control", () => {
     return hit[hit.length - 1];
   };
 
-  it("draws Usage's segments and Settings' on one track with one lit segment", () => {
-    /* ST-01: Settings' track was a fill with no edge, Usage's a hairline ring on the frame's fill
-       with a raised, shadowed segment — two skins for one control on one page. THE MUTANT: either
-       track or either lit segment given its own fill again. */
+  it("draws every family's segments on one track with one raised lit segment", () => {
+    /* ST-01 put two skins on one track; 12-04 found a flat lit segment (Cursor colour) beside a raised
+       one (Reduce motion) on one page, and kept the raised one. THE MUTANTS: a family's track given
+       its own fill, or a family's lit segment written again in its own file. */
     expect(prop(".seg", "background")).toBe(prop(".settings-tabs", "background"));
+    expect(prop(".seg", "background")).toBe(prop(".sp-seg", "background"));
     expect(prop(".seg", "border")).toBe("none");
-    expect(prop(".seg-opt[data-selected]", "background")).toBe(prop(".settings-tab[data-selected]", "background"));
-    expect(prop(".seg-opt[data-selected]", "box-shadow")).toBeUndefined();
+    const LIT = [".seg-opt[data-selected]", ".settings-tabs > .settings-tab[data-selected]", ":is(.sp-seg, .sf-seg) > label[data-on]"];
+    for (const sel of LIT) {
+      expect(prop(sel, "background"), sel).toBe("var(--seg-chosen)");
+      expect(prop(sel, "box-shadow"), sel).toBe("var(--shadow-control)");
+    }
+    const lit = RULES.filter((r) => r.selectors.some((s) => /(?:seg-opt|settings-tab|> label)\[data-(?:selected|on)\]/.test(s) && !s.includes(".page-rail"))
+      && /(?:^|;)\s*(?:background|box-shadow):/.test(r.body));
+    expect(lit.map((r) => r.selectors.join(", "))).toEqual([LIT.join(", "), `:root[data-squircle] :is(${LIT.join(", ")})`]);
   });
 
   it("stands a segmented control at its own width, beside its label or under it", () => {
@@ -5995,16 +6012,12 @@ describe("ink over a picture behind the chat", () => {
 describe("markdown is drawn on tints of the ink, never on a solid surface", () => {
   const OPAQUE = ["--page", "--canvas", "--prompter-ground", "--chart-surface"];
   const MARKDOWN = /(^|[\s>+~(:])\.(md|md-[\w-]+|ui-block[\w-]*|ui-compare[\w-]*|documents-rich-surface)(?![\w-])/;
-  /** The one fill allowed to be the pane's own canvas: a table's head while rows are scrolled up under
-   *  it, laid UNDER the head's tint, because a tint alone over passing rows lets them read through. */
-  const STUCK_HEAD = "linear-gradient(var(--fill-1), var(--fill-1)) var(--canvas)";
   const fills = (body: string): string[] =>
     [...body.matchAll(/(?:^|;)\s*(background(?:-color)?|--sq-fill)\s*:\s*([^;]+)/g)].map((m) => m[2]!.trim());
 
   it("no markdown rule fills with an opaque token", () => {
     const offenders = RULES.filter((r) => partsOf(r).some((sel) => MARKDOWN.test(sel)))
-      .flatMap((r) => fills(r.body).filter((fill) => fill !== STUCK_HEAD &&
-        !(partsOf(r).length === 1 && partsOf(r)[0] === ".session-pane .transcript-col .md-table thead" && fill === "var(--canvas)"))
+      .flatMap((r) => fills(r.body)
         .filter((fill) => OPAQUE.some((token) => fill.includes(`var(${token})`)))
         .map((fill) => `${partsOf(r).join(", ")} { ${fill} }`));
     expect(offenders, "a markdown fill must be a tint (--fill-1, --fill-2, --fill-3, a *-tint), not a surface").toEqual([]);
@@ -6012,30 +6025,35 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
 
   it("the check sees the rules it guards", () => {
     // A selector pattern that matched nothing would pass the check above by default.
-    for (const sel of [".md code", ".md-code", ".md-table", ".md thead th", ".md .md-callout", ".ui-block",
-      ".documents-rich-surface code", ".documents-rich-surface pre", ".documents-rich-surface th", ".md a[data-footnote-ref]"]) {
+    for (const sel of [".md code", ".md-code", ".md-table", ".md-table th", ".md-table-tools", ".md .md-callout", ".ui-block",
+      ".documents-rich-surface code", ".documents-rich-surface pre", ".md a[data-footnote-ref]"]) {
       expect(MARKDOWN.test(sel), sel).toBe(true);
       expect(bodiesFor(sel).flatMap(fills), `${sel} has no fill to check`).not.toEqual([]);
     }
   });
 
-  it("a table is the card rung's painted curve, with its head and every other row tinted", () => {
-    const card = bodiesFor(".md-table").join(" ");
-    expect(card).toContain("border-radius: var(--r-squircle-card)");
-    expect(card).toContain("background: var(--fill-1)");
-    expect(card).not.toContain("box-shadow");
-    expect(bodiesFor(":root[data-squircle] .md-table").join(" ")).toContain("background: paint(rl-squircle)");
-    const painted = bodiesFor(":root[data-squircle] .documents-rich-surface table").join(" ");
-    expect(painted).toContain("background: paint(rl-squircle)");
-    expect(painted).toContain("--sq-fill: var(--fill-1)");
-    expect(painted).toContain("--sq-radius-top: var(--r-squircle-card)");
-    // Half the curve, which holds the painted one: the head's tint and the stripes clip to it.
-    expect(painted).toContain("border-radius: var(--r-sm)");
-    expect(bodiesFor(".md tbody tr:nth-child(even)").join(" ")).toContain("background: var(--fill-1)");
-    expect(bodiesFor(".md thead th").join(" ")).toContain("background: var(--fill-1)");
-    expect(bodiesFor(".documents-rich-surface tr:nth-child(even) > td").join(" ")).toContain("background: var(--fill-1)");
-    // A collapsed table cannot round its corners.
-    expect(bodiesFor(".documents-rich-surface table").join(" ")).toContain("border-collapse: separate");
+  /* The owner, 12-04: tables in a session "look pretty messed up", their corners and scrollbar track
+     "all out of place". One card for the transcript and a document: the transcript's face on the card
+     curve, clipped on that same curve, a --fill-2 head and hairline rows (42-transcript-elements).
+     THE mutants: the painter back on a table (its fill and the scroll clip on two curves), a stripe
+     back, a document's table styled on its own, or the head see-through again. */
+  it("a table is one card on one curve, with a --fill-2 head and no stripes, in the transcript and a document", () => {
+    const decl = (sel: string, prop: string) =>
+      bodiesFor(sel).flatMap((b) => [...b.matchAll(new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`, "g"))].map((m) => m[1]!.trim())).at(-1);
+    expect(decl(".md-table", "border-radius")).toBe("var(--sq-lg)");
+    expect(decl(".md-table", "corner-shape")).toBe("superellipse(var(--sq-k))");
+    expect(decl(".md-table", "overflow")).toBe("hidden");
+    expect(decl(".md-table", "box-shadow")).toBe("var(--tx-edge)");
+    const tableRules = RULES.filter((r) => partsOf(r).some((sel) => /\.md-table(?![\w-])|\.documents-rich-surface (table|th|tr)/.test(sel)));
+    expect(tableRules.filter((r) => r.body.includes("paint(rl-squircle)")).map((r) => partsOf(r).join(", "))).toEqual([]);
+    expect(tableRules.filter((r) => /nth-child\((even|odd)\)/.test(partsOf(r).join(" "))).map((r) => partsOf(r).join(", "))).toEqual([]);
+    expect(RULES.filter((r) => partsOf(r).some((sel) => /\.documents-rich-surface (table|th\b|tr)/.test(sel))).map((r) => partsOf(r).join(", "))).toEqual([]);
+    // The head: the band above the scroller and the pinned cells are the same --fill-2, and the cells
+    // stand on the card's face at full strength so a row passing under them never reads through.
+    expect(decl(".md-table", "--md-table-head")).toBe("linear-gradient(var(--fill-2), var(--fill-2))");
+    expect(decl(".md-table", "background")).toBe("var(--md-table-head) top / 100% var(--md-table-inset) no-repeat, var(--tx-face)");
+    expect(decl(".md-table th", "background")).toBe("var(--md-table-head), var(--tx-face-solid)");
+    expect(decl(".md-table th", "position")).toBe("sticky");
   });
 
   /* A scroller's bars run along its own box. When that box is the rounded panel, or runs the panel's
@@ -6063,7 +6081,8 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
     expect(inline(decl(".ui-diagram", "margin"))).toBe(18);
     expect(px(decl(".ui-block", "padding-bottom"))).toBeGreaterThan(0);
     // A table: the card is rounded and tinted, the scroller inside it square and half the curve in.
-    expect(decl(".md-table", "padding-block")).toBe("calc(var(--r-squircle-card) / 2)");
+    expect(decl(".md-table", "padding-block")).toBe("var(--md-table-inset)");
+    expect(decl(".md-table", "--md-table-inset")).toBe(`calc(${decl(".md-table", "border-radius")} / 2)`);
     expect(decl(".md-table", "overflow")).toBe("hidden");
     const square = RULES.filter((r) => partsOf(r).some((sel) => /\.md-scroll(?![\w-])/.test(sel)) && /border-radius|background/.test(r.body));
     expect(square.map((r) => partsOf(r).join(", ")), "the table's scroller is rounded or filled again").toEqual([]);
@@ -6072,37 +6091,22 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
     expect(decl(".documents-rich-surface .ui-block-node-code", "padding")).toBe("0");
   });
 
-  /* The owner, 11-17: "Fix the corners on the tables here". The scroller above starts half the curve
-     in, so the head's tint and the last stripe stopped short of the curve as square boxes inside a
-     rounded card. THE mutants: a band dropped, sized off the inset, placed at the wrong edge, or
-     tinted unlike the row it continues; a document's corner cell rounded off the table's clip. */
-  it("a table's head and last stripe run into its rounded corners", () => {
-    const decl = (sel: string, prop: string) =>
-      bodiesFor(sel).flatMap((b) => [...b.matchAll(new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`, "g"))].map((m) => m[1]!.trim())).at(-1);
-    const inset = decl(".md-table", "padding-block");
-    // At rest: the head's later declaration is the stuck one, inside the scroll-state query.
-    const tint = bodiesFor(".md thead th").join(";").match(/(?:^|;)\s*background:\s*([^;]+)/)![1]!.trim();
-    expect(tint).toBe("var(--fill-1)");
-    expect(decl(".md tbody tr:nth-child(even)", "background")).toBe(tint);
-    expect(decl(".md-table", "--md-table-head-band")).toBe(`linear-gradient(${tint}, ${tint}) top / 100% ${inset} no-repeat`);
-    expect(decl(".md-table", "--md-table-foot-band")).toBe("none");
-    expect(decl(".md-table:has(> .md-scroll > table > tbody > tr:last-child:nth-child(even))", "--md-table-foot-band"))
-      .toBe(`linear-gradient(${tint}, ${tint}) bottom / 100% ${inset} no-repeat`);
-    // Both regimes lay the bands over the card's fill, which the painted one re-declares.
-    expect(decl(".md-table", "background-image")).toBe("var(--md-table-head-band), var(--md-table-foot-band)");
-    expect(decl(":root[data-squircle] .md-table", "background")).toBe("var(--md-table-head-band), var(--md-table-foot-band), paint(rl-squircle)");
-    // A document's table has no scroller and no inset: its corner cells round on the table's own clip.
-    const clip = decl(":root[data-squircle] .documents-rich-surface table", "border-radius");
-    expect(decl(".documents-rich-surface table", "overflow")).toBe("hidden");
-    for (const [cell, corner] of [["tr:first-child > :first-child", "top-left"], ["tr:first-child > :last-child", "top-right"],
-      ["tr:last-child > :first-child", "bottom-left"], ["tr:last-child > :last-child", "bottom-right"]] as const) {
-      expect(decl(`.documents-rich-surface ${cell}`, `border-${corner}-radius`), cell).toBe(clip);
-    }
-  });
-
-  it("a pinned head takes the pane's canvas only while rows are scrolled up under it", () => {
-    expect(bodiesFor(".md-scroll").join(" ")).toContain("container-type: scroll-state");
-    expect(css).toMatch(/@container scroll-state\(scrollable: top\) \{\s*\.md thead th \{ background: linear-gradient\(var\(--fill-1\), var\(--fill-1\)\) var\(--canvas\); \}/);
+  /* The owner, 12-04 (08): heads read "Sess / ion" and "Top / ic", and the body sat one column to the
+     right of its head. `.md` breaks words anywhere, which a table's columns then shrink to; and a rule
+     drawn as a row's pseudo-element is laid out as one more cell. THE mutants: a head that wraps, a
+     cell that may break inside a word, a short cell that wraps, or a row's rule back on `tr::before`. */
+  it("a table's heads and cells never break inside a word, and its rows hold no pseudo-element", () => {
+    expect(bodiesFor(".md-table th").join(" ")).toContain("white-space: nowrap");
+    expect(bodiesFor(".md-table :is(th, td)").join(" ")).toContain("overflow-wrap: normal");
+    for (const sel of [".md-table td:not([data-prose])", ".md-table td:not([data-prose]) > p", ".md-table .md-word"])
+      expect(bodiesFor(sel).join(" "), sel).toContain("text-wrap-mode: nowrap");
+    expect(bodiesFor(".md-table td[data-prose]").join(" ")).toContain("min-width: 24ch");
+    const broken = RULES.filter((r) => partsOf(r).some((sel) => /\.md-table(?![\w-])/.test(sel)) && /word-break|overflow-wrap: (anywhere|break-word)/.test(r.body));
+    expect(broken.map((r) => partsOf(r).join(", "))).toEqual([]);
+    // The toolbar sits over the head's right end, so the last head keeps that width clear.
+    expect(bodiesFor('.md-table tr:first-child > th:last-child:not([align="right"])').join(" ")).toContain("padding-right: 76px");
+    const rowPseudo = RULES.filter((r) => partsOf(r).some((sel) => /\.md-table\b.*tr(:[\w-]+(\([^)]*\))?)*::?(before|after)/.test(sel)));
+    expect(rowPseudo.map((r) => partsOf(r).join(", "))).toEqual([]);
   });
 });
 
@@ -6168,4 +6172,21 @@ describe("an MCP row's server name", () => {
 /* THE mutant: a number written back into the divisor, which goes stale the next time a release's stages change. */
 it("shares a narrow window's width between the What's new dots by the number of stages there are", () => {
   expect(bodiesFor(".wn button.wn-dot").join(" ")).toContain("width: min(40px, calc((100vw - 168px) / var(--wn-stages)))");
+});
+
+describe("the Schedule a task modal's fields", () => {
+  it("round as every sheet field does, not as the card under them", () => {
+    // THE MUTANT: the card's 20px radius on a 44px line, which draws a pill.
+    for (const field of [".sched-modal-name", ".sched-modal-goal"]) {
+      expect(bodiesFor(field).join(" "), field).toContain("border-radius: var(--r-ctl); corner-shape: var(--corner-sm)");
+    }
+  });
+});
+
+describe("the Connections column in the sidebar", () => {
+  it("takes the column's inset alone, its rows 8px in like the other pages' rows", () => {
+    // THE MUTANT: the rail's own 12px inside the column's 16px, a column half again as padded.
+    expect(bodiesFor(".sb-page-nav > .cx-side").join(" ")).toContain("padding: 0");
+    expect(bodiesFor(".sb-page-nav > .cx-side :is(.sb-row, .sb-label)").join(" ")).toContain("padding-inline: var(--sp-2)");
+  });
 });
