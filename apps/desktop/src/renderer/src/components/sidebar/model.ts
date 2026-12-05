@@ -1,7 +1,8 @@
 import type { Item, Profile, Session, SessionListRow, SessionStatus, Space } from "@realm/contracts";
-import { agentsAtWork, isChild, liveItems, listedIds, nestChildren, rootLeadOf, sessionItems, sessionOf } from "@realm/view";
+import { agentsAtWork, isChild, isLive, liveItems, listedIds, nestChildren, rootLeadOf, sessionItems, sessionOf } from "@realm/view";
 import { isUnread, STATUS_LABEL } from "../../state/attention";
 import { spaceActivity } from "../../state/store";
+import type { SessionSubagent } from "../../panes/session/session-subagents";
 import { groupByDay, type DayGroup } from "./chat-feed";
 
 /**
@@ -41,6 +42,31 @@ export type SidebarState = {
 
 /** How many sessions a space's list shows before "Show all". */
 export const SECTION_ROWS = 5;
+
+/** How many sub-agents a session's row lists under it before "Show all". */
+export const SUBAGENT_ROWS = 5;
+
+/** How long a finished sub-agent stays under its session's row. */
+export const SUBAGENT_RECENT_MS = 10 * 60_000;
+
+/**
+ * The sub-agents a session's row lists: every one running or waiting, then the ones that finished
+ * within `SUBAGENT_RECENT_MS`, latest first, cut at `SUBAGENT_ROWS`. The one open in the Agents tab
+ * (`keep`) is always listed, in the last place when it would not have made the cut. `hidden` counts
+ * the rest, for "Show all".
+ */
+export function sidebarSubagents<A extends Pick<SessionSubagent, "id" | "state" | "startedAt" | "endedAt">>(
+  agents: readonly A[], now: number, keep?: string,
+): { shown: A[]; hidden: number } {
+  const lastActive = (a: A) => a.endedAt ?? a.startedAt;
+  const ranked = agents
+    .filter((a) => a.id === keep || isLive(a.state) || now - lastActive(a) <= SUBAGENT_RECENT_MS)
+    .sort((a, b) => Number(isLive(b.state)) - Number(isLive(a.state)) || lastActive(b) - lastActive(a));
+  let shown = ranked.slice(0, SUBAGENT_ROWS);
+  const kept = ranked.find((a) => a.id === keep);
+  if (kept && !shown.includes(kept)) shown = [...shown.slice(0, SUBAGENT_ROWS - 1), kept];
+  return { shown, hidden: agents.length - shown.length };
+}
 
 /**
  * How close together a fan-out's sessions are made. A batch was made one session after another (a
