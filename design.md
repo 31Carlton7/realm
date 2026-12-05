@@ -1015,6 +1015,15 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   turned raised under the pointer read as a different control (the owner, 12-04: "the background
   should just get lighter instead of turning 3D"). The raised edge belongs to a filled button and to
   what is chosen or pressed. A segment's hover is its ink alone, because its fill is the choice.
+- Hover is a plain semi-transparent lighten, one rung up the ink fill ladder (`--fill-2`, or the next
+  rung where the control already rests on it), and nothing else. Never a raised edge, a shadow, a
+  border, an outline ring or a change of size: the top strip's buttons, a tab's ×, the device chip
+  and the prompter's + and mic all took the control's raised edge under the pointer, and a toolbar
+  that turns 3D wherever the pointer passes reads as a row of little boxes. A pressed or chosen
+  control may lift; one that is only pointed at may not. Focus rings are keyboard state, not hover,
+  and stay. `styles.test.ts` fails on a hover rule that sets an edge, and the few edges that are not a
+  control's look (a floating window's own border, a cut-out ring matched to its row) are named there
+  with their reason.
 - Hover and press ARRIVE instantly and only a hover's release fades. A highlight that eases in is the
   window making the pointer wait, which no Mac control does; the fade on the way out is what keeps a
   sweep across a row of buttons from strobing.

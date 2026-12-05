@@ -39,11 +39,11 @@ html[data-mode="dark"] .model-picker {
 .mp-check { flex: none; color: var(--accent); }
 /* The other harnesses a model can run through, as a two- or three-segment control on the row under
    the pointer: the lit mark is the route a click or Enter takes, and pressing another runs it there. */
-.mp-ways { display: flex; gap: 2px; padding: 2px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--fill-3); }
+.mp-ways { display: flex; gap: 2px; padding: 2px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
 .mp-way { display: grid; place-items: center; width: 24px; height: 20px; padding: 0; border: 0; border-radius: var(--r-xs); corner-shape: round;
   background: none; transition: background-color var(--dur-hover) var(--ease-out); }
 .mp-way:hover { background: var(--fill-2); }
-.mp-way[aria-pressed="true"] { background: var(--fill-1); box-shadow: var(--shadow-hairline); }
+.mp-way[aria-pressed="true"] { background: var(--fill-3); }
 /* The ⌘-digit badge on a favourite. */
 .mp-kbd { flex: none; padding: 1px 5px; border-radius: var(--r-xs); background: var(--fill-3); color: var(--ink-3);
   font-size: var(--t-micro); font-family: inherit; letter-spacing: var(--t-tracking-micro); }

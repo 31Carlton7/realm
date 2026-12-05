@@ -890,7 +890,6 @@
 }
 .composer-dock[data-layout="lifted"] :is(.composer-understrip .ghost-chip, .composer-bar .ghost-chip, .composer-bar .composer-attach):not([data-static], [aria-pressed="true"], [data-warning]):is(:hover, [aria-expanded="true"], :is([data-pressed], :active:focus-visible)) {
   --fill: var(--fill-2);
-  box-shadow: var(--shadow-control);
   color: var(--ink-2);
 }
 :root[data-squircle] .composer-dock[data-layout="lifted"] :is(.composer-understrip, .composer-bar) .ghost-chip:focus-visible {
@@ -904,9 +903,9 @@
   line-height: var(--t-body-line);
   font-weight: var(--t-weight-regular);
 }
-/* The model chip is the row's one selector, told apart by a fill rather than the ring the other chips
-   take under the pointer (the owner, 12-04): its level's fill at rest, a step deeper while pointed at
-   or open (model-picker.css). */
+/* The model chip is the row's one selector, told apart by a fill at rest where the other chips are
+   bare (the owner, 12-04): its level's fill at rest, a step deeper while pointed at or open
+   (model-picker.css). */
 .composer-dock[data-layout="lifted"] .composer-bar .ghost-chip.model-chip { --fill: var(--model-chip-fill); }
 .composer-dock[data-layout="lifted"] .composer-bar .ghost-chip.model-chip:not([data-static]):is(:hover, [aria-expanded="true"], :is([data-pressed], :active:focus-visible)) {
   --fill: var(--model-chip-fill-on);
@@ -1111,7 +1110,7 @@
   font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
   white-space: nowrap;
 }
-.delegation-wait-button:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.delegation-wait-button:hover { background: var(--fill-2); }
 
 .delegation-wait-members {
   max-height: min(240px, 25cqh);

@@ -724,12 +724,12 @@
    apart, so they take the secondary ink, a rung under the name. */
 .library-items .gi .meta, .library-items .gi .meta .detail-text, .library-items .gi .meta svg { color: var(--library-ink-2); }
 .library-items .li .acts { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: none; gap: 2px; z-index: var(--z-local-control); }
-/* Under the pointer an item lifts on a tint of the ink, translucent in both views and over a page's
+/* Under the pointer an item lightens with a tint of the ink, translucent in both views and over a page's
    wall too, where the resting fills go solid (the owner, 12-04: "the background should not be solid…
    a little transparent"). The tint arrives at once and fades on the way out. */
-.library-items :is(.li, .gi) { transition: background-color var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover) var(--ease-out); }
+.library-items :is(.li, .gi) { transition: background-color var(--dur-hover) var(--ease-out); }
 .library-items :is(.li, .gi):is(.hover, :hover) {
-  background: color-mix(in srgb, var(--library-ink) var(--fill-2-mix), transparent); box-shadow: var(--library-shadow-control); transition-duration: 0s; }
+  background: color-mix(in srgb, var(--library-ink) var(--fill-2-mix), transparent); transition-duration: 0s; }
 .library-items .li.hover .when, .library-items .li:hover .when { visibility: hidden; }
 .library-items .li.sel { background: var(--library-fill-3); }
 .library-items .li.focus, .library-items .gi.focus { box-shadow: var(--library-ring-focus); }
@@ -806,7 +806,7 @@
   display: grid; place-items: center; width: 28px; height: 28px; color: var(--library-ink-2);
   border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
 }
-.library-items .library-row-more:hover { background: var(--library-fill-2); box-shadow: var(--library-shadow-control); }
+.library-items .library-row-more:hover { background: var(--library-fill-2); }
 .library-items .library-star { position: absolute; z-index: var(--z-local-overlay); left: 9px; top: 9px; color: var(--library-accent-ink); pointer-events: none; }
 
 @media (prefers-reduced-transparency: reduce) {

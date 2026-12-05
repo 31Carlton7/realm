@@ -86,10 +86,12 @@
 .btn.ghost { --fill: transparent; color: var(--ink-2); box-shadow: none; }
 .btn.ghost:hover:not(:disabled) { --fill: var(--fill-2); }
 .btn.ghost:is(.on, [aria-pressed="true"]) { --fill: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control); }
-/* Resting icon buttons stay flat, whatever their variant: only a hovered, pressed or chosen one is
-   raised, so a toolbar never reads as a row of little boxes. */
+/* Resting icon buttons stay flat, whatever their variant, so a toolbar never reads as a row of little
+   boxes. Under the pointer the fill steps up a rung and stays flat; only a pressed or chosen one is
+   raised. */
 .btn.icon:not(.primary, .danger, .ghost) { box-shadow: none; }
-.btn.icon:not(.primary, .danger, .ghost):is(:hover, .on, [aria-pressed="true"], [data-pressed]):not(:disabled) { box-shadow: var(--shadow-control); }
+.btn.icon:not(.primary, .danger, .ghost):hover:not(:disabled) { --fill: var(--fill-3); }
+.btn.icon:not(.primary, .danger, .ghost):is(.on, [aria-pressed="true"], [data-pressed]):not(:disabled) { box-shadow: var(--shadow-control); }
 .icon-grid { display: flex; flex-wrap: wrap; gap: 6px; }
 .icon-choice { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line); background: var(--canvas); color: var(--ink-2); }
 .icon-choice:hover { color: var(--ink); } .icon-choice[data-selected] { border-color: var(--accent); color: var(--accent); }

@@ -418,13 +418,13 @@ input.sb-space-name { flex: 1; }
 .space-body { -webkit-app-region: no-drag; }
 
 /* The approved `.btn.icon.sm.ghost` (redesigns/tokens.css), under the class most of the app's icon
-   buttons already carry: flat at rest, the fill and the control edge under the pointer. */
+   buttons already carry: flat at rest, and only the fill under the pointer. */
 .icon-btn { display: grid; place-items: center; width: var(--h-sm); --btn-h: var(--h-sm); height: var(--btn-h);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); color: var(--ink-2); }
-.icon-btn:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.icon-btn:hover { background: var(--fill-2); }
 /* A toggle whose glyph does NOT change has to say so with its fill, and these had no on-state at all:
    the rich-text toolbar's Bold and the terminal drawer's ⌘J looked identical pressed and unpressed.
-   The approved ghost's `.on`: the hover's fill and edge with the label in full ink, so "on" reads as
+   The approved ghost's `.on`: the hover's fill plus the raised edge, label in full ink, so "on" reads as
    more than "under the pointer". It sits after the hover rule and wins over it, and moves on the
    hover transition the button already carries (§6), so turning a toggle on settles rather than snaps.
    Both spellings, one fill. `aria-pressed` is for a toggle whose NAME holds still (Bold is Bold

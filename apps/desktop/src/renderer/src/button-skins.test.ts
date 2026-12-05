@@ -88,12 +88,13 @@ describe("the .btn port of redesigns/tokens.css", () => {
     expect(bodyOf(".sp-btn.ghost:hover:not(:disabled)")).not.toContain("box-shadow");
   });
 
-  it("a resting icon button is flat and lifts only when hovered, pressed or chosen", () => {
+  it("a resting icon button is flat, lightens under the pointer, and lifts only when pressed or chosen", () => {
     expect(bodyOf(".btn.icon:not(.primary, .danger, .ghost)")).toContain("box-shadow: none");
-    expect(bodyOf('.btn.icon:not(.primary, .danger, .ghost):is(:hover, .on, [aria-pressed="true"], [data-pressed]):not(:disabled)'))
+    expect(bodyOf(".btn.icon:not(.primary, .danger, .ghost):hover:not(:disabled)")).toBe("--fill: var(--fill-3);");
+    expect(bodyOf('.btn.icon:not(.primary, .danger, .ghost):is(.on, [aria-pressed="true"], [data-pressed]):not(:disabled)'))
       .toContain("box-shadow: var(--shadow-control)");
     expect(bodyOf(".icon-btn")).not.toContain("box-shadow");
-    expect(bodyOf(".icon-btn:hover")).toContain("box-shadow: var(--shadow-control)");
+    expect(bodyOf(".icon-btn:hover")).toBe("background: var(--fill-2);");
   });
 
   /* As two half-pixel box-shadows either side of a fitted corner, a raised button's edge parted round

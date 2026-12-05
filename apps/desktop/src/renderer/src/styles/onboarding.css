@@ -140,10 +140,11 @@
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.secondary { background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.ghost { color: var(--ink-2); }
 
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.ghost.hover, :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.ghost:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.ghost.hover, :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.ghost:hover { background: var(--fill-2); }
 
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.icon.secondary { box-shadow: none; }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.icon.secondary:is(:hover, .on), :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.ghost:is([data-pressed], :active:focus-visible) { background: var(--fill-2); box-shadow: var(--shadow-control); }
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.icon.secondary:hover { background: var(--fill-2); }
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.icon.secondary.on, :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.ghost:is([data-pressed], :active:focus-visible) { background: var(--fill-2); box-shadow: var(--shadow-control); }
 
 
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-kbd {

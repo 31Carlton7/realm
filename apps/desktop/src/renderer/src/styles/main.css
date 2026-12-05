@@ -173,6 +173,13 @@ button.panel-title:hover { background: var(--fill-2); }
 .pane-tab:not([data-active]):hover .pane-tab-close { pointer-events: auto; }
 .pane-tab:hover .pane-tab-close, .pane-tab[data-active] .pane-tab-close, .pane-tab-close:focus-visible { opacity: 1; }
 .pane-tab-close:hover { color: var(--ink); }
+/* The × lightens like every other button: a plain fill round the glyph, drawn behind it on a layer of
+   its own so the 12px box, and the title's room beside it, stay as they are. */
+.pane-tab-close, .documents-tab-close { isolation: isolate; }
+.documents-tab-close { position: relative; }
+:is(.pane-tab-close, .documents-tab-close)::before { content: ""; position: absolute; inset: -3px; z-index: var(--z-local-background); border-radius: var(--r-pill);
+  background: var(--fill-2); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
+:is(.pane-tab-close, .documents-tab-close):hover::before { opacity: 1; transition-duration: 0s; }
 .pane-tab-close::after { content: ""; position: absolute; inset: -8px -6px; }
 /* A page making sound: its speaker left of the close, a button that mutes the tab. A background tab
    keeps the close's slot in the row, hidden until hover, so the close never lands on the speaker and
