@@ -255,7 +255,7 @@ The staff named both Friday 12/11 and Saturday 12/12 at 10 AM. Neither post says
   await evalIn(c, click(`.rail-btn.rail-destination[aria-label^="Library"]`));
   await until(() => evalIn(c, `!!document.querySelector('.library-open')`), 15_000, "the Library");
   await sleep(800);
-  check("the doc's tile is in the Library", await evalIn(c, `(() => { const t = [...document.querySelectorAll('.library-open')].find((t) => (t.title || '').endsWith('/deadlines.md')); if (!t) return false; t.click(); return true; })()`));
+  check("the doc's tile is in the Library", await evalIn(c, `(() => { const t = [...document.querySelectorAll('.library-open')].find((t) => t.getAttribute('aria-label').startsWith('deadlines.md,')); if (!t) return false; t.click(); return true; })()`));
   await until(() => evalIn(c, `!!document.querySelector('.media-viewer .documents-rich-surface h1')`), 15_000, "the doc in the viewer").catch(async (e) => {
     note("stage", await evalIn(c, `document.querySelector('.media-viewer-stagewrap')?.innerHTML.slice(0, 600) ?? null`));
     note("errors", c.errors.slice(0, 3));
