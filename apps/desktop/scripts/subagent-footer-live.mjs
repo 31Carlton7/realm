@@ -12,6 +12,7 @@
  *      prompter's card, no wider than the prompter and centred in the viewer.
  *   3. A draft typed to it and the log's scrollTop both come back after the side panel shows another
  *      tab and then the Agents tab again.
+ *   4. A teammate added to the lead shows its brief as written, without "# Joining as a teammate".
  *
  * Captures the whole viewer and the footer crop, dark and light. Ports: REALM_PORT (8788) /
  * REALM_DEVTOOLS_PORT (9223), or LIVE_SERVER_PORT / LIVE_CDP_PORT. Screenshots go to LIVE_OUT_DIR.
@@ -282,6 +283,22 @@ async function main() {
   note("after the switch", after);
   check("the draft comes back after the tab switch", after.text === DRAFT, { before: before.text, after: after.text });
   check("the log's scrollTop comes back after the tab switch", Math.abs(after.top - before.top) <= 2 && before.top > 0, { before: before.top, after: after.top });
+
+  // 4. A teammate's brief shows the line the person wrote, not the context Realm adds under it.
+  const BRIEF = "Add the font-size picker beside the theme";
+  const { childId: mate } = await api.call("delegation.addTeammate", { sessionId: lead, brief: BRIEF });
+  await idle(mate);
+  const mateTab = `[...document.querySelectorAll('.subagent-switch-tab')].find((t) => (t.getAttribute('aria-label') ?? t.textContent).startsWith('Add the font-size picker'))`;
+  await until(() => evalIn(c, `!!${mateTab}`), 15_000, "the teammate's tab");
+  await evalIn(c, `(() => { ${mateTab}.click(); return true; })()`);
+  const brief = await until(() => evalIn(c, `document.querySelector('.subagent-view .subagent-view-brief')?.textContent ?? null`), 10_000, "the teammate's brief").catch(() => null);
+  note("brief", brief);
+  check("a teammate's brief shows only what was written", (brief ?? "").includes(BRIEF) && !/Joining as a teammate|no conversation yet|added you to it/.test(brief ?? ""), brief);
+  for (const face of ["dark", "light"]) {
+    await evalIn(c, `(() => { document.documentElement.dataset.mode = ${JSON.stringify(face)}; return true; })()`);
+    await sleep(600);
+    await shot(c, `brief-${face}`, ".subagent-view-brief");
+  }
 }
 
 /** The window's material is not in the DOM, so a capture composites the translucent grounds over
