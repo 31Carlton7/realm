@@ -62,6 +62,15 @@ export const CloudHostSpecSchema = z.object({
 });
 export type CloudHostSpec = z.infer<typeof CloudHostSpecSchema>;
 
+/** What a new host is made as unless the user picks otherwise: a 4 vCPU / 16 GB VM with a 100 GB disk
+ *  that stops after 30 idle minutes, or an 8 GB Blaxel sandbox with a 50 GB volume, which pauses by
+ *  itself. Spot is opt-in everywhere. */
+export const DEFAULT_CLOUD_HOST_SPECS = {
+  gcp: { provider: "gcp", region: "us-central1", size: "e2-standard-4", diskGb: 100, idleStopMinutes: 30, spot: false },
+  aws: { provider: "aws", region: "us-east-1", size: "m7g.xlarge", diskGb: 100, idleStopMinutes: 30, spot: false },
+  blaxel: { provider: "blaxel", region: "us-pdx-1", size: "8192", diskGb: 50, idleStopMinutes: null, spot: false },
+} as const satisfies Record<Exclude<CloudProviderId, "azure">, CloudHostSpec>;
+
 export const CloudHostSchema = z.object({
   id: z.string(),
   provider: CloudProviderIdSchema,

@@ -1414,7 +1414,9 @@ export const migrations: string[] = [
   // Cloud hosts: a machine Realm made on the user's own cloud account (GCP, AWS or Blaxel) to run a
   // headless realm-server for cloud sessions. A row is the only record on this Mac that a billed
   // resource exists, so losing one leaves a host running that nothing will ever stop: deleting a
-  // space sets `space_id` NULL instead of cascading, and only a confirmed destroy deletes the row.
+  // space sets `space_id` NULL instead of cascading, and leaves the machine running. Realm never
+  // destroys a machine on its own: the row goes only when the user removes the machine and the
+  // provider confirms it is gone.
   // `last_state` is the provider's last answer, kept so the running-hosts indicator can draw before
   // anyone asks the provider again; the provider is the truth. `provider_ref` is NULL until create
   // returns. Found by its text. Safe to meet twice.

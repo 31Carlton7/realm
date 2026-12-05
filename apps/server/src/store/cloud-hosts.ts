@@ -29,8 +29,9 @@ function toHost(r: Row): CloudHost | null {
   };
 }
 
-/** The machines Realm made on the user's cloud accounts. A row is deleted only after the provider
- *  confirms the machine is gone: see the cloud_hosts migration. */
+/** The machines Realm made on the user's cloud accounts. A row is deleted only when the user removes
+ *  the machine and the provider confirms it is gone; deleting its space keeps both. See the
+ *  cloud_hosts migration. */
 export class CloudHostsStore {
   constructor(private db: Db) {}
 
