@@ -3780,6 +3780,20 @@ describe("one card", () => {
     expect(bodiesFor(".subagent-card + .subagent-card > .subagent-summary::before").join(" ")).toContain("background: var(--line)");
   });
 
+  /* #1016: a light-only rule painted every row's title and "Runs inside …" line #b25a10, an orange
+     that read as Claude's. The engine shows in the mark alone. THE MUTANTS: that rule back, or any
+     rule in either face colouring the row's text with an engine, accent or literal colour. */
+  it("draws a sub-agent row's title in ink and its line in quiet ink, in both faces", () => {
+    expect(bodiesFor(".subagent-top").join(" ")).toContain("color: var(--ink)");
+    expect(bodiesFor(".subagent-step").join(" ")).toContain("color: var(--ink-2)");
+    const subject = (sel: string) => sel.split(/\s+(?![^(]*\))/).at(-1)!;
+    const rowText = RULES.flatMap(({ selectors, body }) => selectors
+      .filter((sel) => /\.subagent-(summary|top|task|step|step-text)(?![\w-])/.test(subject(sel)))
+      .flatMap((sel) => [...body.matchAll(/(?:^|;)\s*color:\s*([^;]+)/g)].map((m) => `${sel} { color: ${m[1]!.trim()} }`)));
+    expect(rowText.length).toBeGreaterThan(0);
+    expect(rowText.filter((rule) => !/color: var\(--ink(-2)?\) }$/.test(rule))).toEqual([]);
+  });
+
   it("draws a card as its fill alone: no lift, no ring and no inset line, in both faces", () => {
     // The owner, 11-15: cards should have no shadow. Once per face, dark's then light's. THE MUTANTS:
     // a lift back on either face, or its filter twin on light's.

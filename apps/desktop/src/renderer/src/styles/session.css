@@ -801,7 +801,6 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-card + .subagent-card > .subagent-summary::before {
   content: ""; position: absolute; top: 0; left: 48px; right: 10px; height: 1px; background: var(--line); }
 .subagent-summary:hover { background: var(--fill-2); }
-:root[data-mode="light"] .subagent-summary :is(.subagent-top, .subagent-step) { color: #b25a10; }
 .subagent-summary:hover::before, .subagent-card:has(> .subagent-summary:hover) + .subagent-card > .subagent-summary::before { opacity: 0; }
 .subagent-summary:focus-visible { outline: none; box-shadow: var(--ring-focus); }
 .subagent-mark-tile { width: 24px; height: 24px; flex: none; display: grid; place-items: center; margin-top: 1px;
