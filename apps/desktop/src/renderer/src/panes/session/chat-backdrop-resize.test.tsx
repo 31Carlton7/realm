@@ -3,7 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { BACKGROUND_SETTING } from "@realm/contracts";
 import { SessionBackdrop, RESIZE_QUIET_MS } from "./HeroBackdrop";
 import { printed } from "./chat-backdrop";
-import { paintColorBackdrop } from "./hero-backdrop-color";
+import { paintColorBackdrop, type ColorRender } from "./hero-backdrop-color";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi } from "../../state/store.test-fakes";
 
@@ -24,10 +24,10 @@ vi.mock("./chat-backdrop", async (actual) => {
 
 vi.mock("./hero-backdrop-color", async (actual) => ({
   ...(await actual<typeof import("./hero-backdrop-color")>()),
-  paintColorBackdrop: vi.fn(async (canvas: HTMLCanvasElement, w: number, h: number) => {
+  paintColorBackdrop: vi.fn(async (canvas: HTMLCanvasElement, w: number, h: number): Promise<ColorRender> => {
     canvas.width = w;
     canvas.height = h;
-    return { screenMs: 0, composeMs: 0, cached: false, opacity: 1, hushes: [] };
+    return { screenMs: 0, composeMs: 0, cached: false, opacity: 1, hushes: [], flipped: [] };
   }),
 }));
 
