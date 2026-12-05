@@ -3008,6 +3008,9 @@ export type AppState = TeammatesSlice & {
   /** A view an MCP server drew for one of the session's tool calls, as a tab of the session's side
    *  pane — the one it has, or a new one. Never a split: a view is the session's, not the layout's. */
   openAppView(sessionId: string, view: AppViewRef): Promise<void>;
+  /** Everything the session made, as a Library tab of its side pane narrowed to it: the session
+   *  summary's See all. One tab per session, found by its refId. */
+  openSessionOutputs(sessionId: string): Promise<void>;
   /** A teammate's page: its chat (the home session, made now when it has none) wherever it is, with
    *  its computer beside it the first time it is opened. */
   openTeammate(id: string): Promise<void>;
@@ -8796,6 +8799,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           const created = await api.createItem(sid, "app-view", `${view.serverName} · ${view.tool}`, view.viewId);
           itemId = created.id;
         }
+        if (findLeafOfItem(get().layout ?? emptyLayout(), itemId)) { await get().openItem(itemId); return; }
+        await adoptItem(sid, itemId, null, { sessionId });
+      },
+      async openSessionOutputs(sessionId) {
+        const sid = get().sessions[sessionId]?.spaceId ?? get().allSessions[sessionId]?.spaceId;
+        if (!sid) return;
+        let itemId = get().items.find((i) => i.kind === "outputs" && i.refId === sessionId)?.id;
+        if (!itemId) itemId = (await api.createItem(sid, "outputs", "Outputs", sessionId)).id;
         if (findLeafOfItem(get().layout ?? emptyLayout(), itemId)) { await get().openItem(itemId); return; }
         await adoptItem(sid, itemId, null, { sessionId });
       },
