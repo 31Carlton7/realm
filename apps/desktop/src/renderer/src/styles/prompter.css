@@ -643,9 +643,15 @@
    chips under the card is cut to, which is what makes the pill read as one of them rather than as a
    squarer cousin. `clone` gives a chip that wraps its own corners on both lines. */
 .composer-highlight { --chip-spread: 1.5px; --chip-r: var(--r-chip); }
+/* At rest a chip is its mark and its name in its tone, with no fill (the owner, 12-04, after ChatGPT's:
+   no background, a little bolder than the text round it, a leading icon, its own colour). The
+   pill is drawn only when the chip is selected, which is when the textarea's own selection steps aside
+   for it. A heavier face would move the glyphs off the caret, so the extra weight is a stroke round
+   each glyph, which paints outside the outline and changes no advance. */
 .ch-mention, .ch-mention-stale, .ch-element, .ch-slash {
-  --chip-fill: var(--chip-tint);
+  --chip-fill: transparent;
   color: var(--chip-ink); background: var(--chip-fill);
+  -webkit-text-stroke: 0.35px currentColor;
   border-radius: calc(var(--chip-r) - var(--chip-spread));
   box-shadow: var(--shadow-inline-chip);
   -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -667,10 +673,15 @@
    underline is what says "this will not resolve" without colour alone saying it. */
 .ch-mention-stale { --chip-ink: var(--orange); --chip-tone: var(--orange); --chip-tint: var(--orange-tint); --chip-dx: 0.75px; --chip-mark-x: 0.75px;
   text-decoration: underline dotted; text-underline-offset: 2px; }
-.ch-mention .chip-sigil, .ch-mention-stale .chip-sigil, .ch-element .chip-sigil { color: transparent; }
-/* Under the pointer the tint lifts toward its own tone — the pointer is over a mirror that takes no
-   clicks, so a fill is the one affordance this layer can wear (an underline would promise a link). */
-:is(.ch-mention, .ch-mention-stale, .ch-element, .ch-slash)[data-hot] { --chip-fill: color-mix(in oklab, var(--chip-tint), var(--chip-tone) 10%); }
+:is(.ch-mention, .ch-mention-stale, .ch-element, .ch-slash) .chip-sigil { color: transparent; }
+/* A command's `/` is narrower than its mark. A command only ever opens the draft, so both layers
+   indent the first line and the mark sits in that room, starting where every other line does. The
+   indent is the mark and the 3px before the name, less the slash the name already sits after. On
+   BOTH layers or on neither: an indent on one alone moves every glyph of the first line off the
+   caret. */
+.composer-editor { --command-indent: calc(15px - 0.3em); }
+.composer-editor[data-opens-command] > :is(.composer-highlight, .composer-input) { text-indent: var(--command-indent); }
+.ch-slash { --chip-mark-x: calc(-1 * var(--command-indent)); }
 /* Selected whole — a click on it, or a range that is exactly it. The textarea's own selection steps
    aside for that range (`.composer-input[data-chip-selected]`), and the chip lights in its own shape:
    a deeper tint, and the bright ink, which is what keeps the name legible on it. Only while the
@@ -694,10 +705,11 @@
 /* A hovered chip's mark gives its place to the × (`.chip-remove`, a button over the textarea, since
    the mirror takes no pointer events): at once, as a hover arrives, and back on the shared swap's
    rung when the pointer lets go (`.icon-swap`'s transition list carries the mark). */
-:is(.ch-mention, .ch-mention-stale, .ch-element)[data-hot] .chip-mark { opacity: 0; transition-duration: 0s; }
+:is(.ch-mention, .ch-mention-stale, .ch-element, .ch-slash)[data-hot] .chip-mark { opacity: 0; transition-duration: 0s; }
 .chip-remove { position: absolute; z-index: var(--z-local-control); display: grid; place-items: center; width: 16px; height: 16px; padding: 0;
   border: none; border-radius: var(--r-pill); corner-shape: round; background: transparent; color: var(--accent-ink); }
 .chip-remove[data-kind="mention-stale"] { color: var(--orange); }
+.chip-remove[data-kind="slash"] { color: var(--green); }
 .chip-remove:hover { color: var(--ink); }
 /* The same chip in the log wears the same mark and the same pill (`.msg-chip`). */
 .msg-chip-mark { flex: none; margin-right: 4px; }
@@ -799,17 +811,29 @@
   content: none;
 }
 
+/* The draft's box is inset at both ends by the attachments row's own top padding (the owner, 12-04:
+   "the same amount of top padding as our attachments… the bottom padding as well"), and those insets
+   are where a draft past the cap leaves: the mask takes the glyphs' alpha across them, and the mirror,
+   which draws the glyphs, wears the edge blur over the same depth while there is more that way
+   (`useEdgeBlur` on `.composer-highlight`, Composer.tsx). A draft that fits never reaches either band. */
 .composer-dock[data-layout="lifted"] .composer-editor {
-  --composer-text-top: 14px;
+  --composer-text-inset: 12px;
   flex-direction: row; align-items: center; gap: 8px;
   min-height: 24px;
-  mask-image: none;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--composer-text-inset), #000 calc(100% - var(--composer-text-inset)), transparent 100%);
   font-weight: var(--t-weight-regular);
 }
 .composer-dock[data-layout="lifted"] .composer-attachments { padding: 12px 12px 0; }
-.composer-dock[data-layout="lifted"] .composer-attachments ~ .composer-editor { --composer-text-top: 10px; }
 .composer-dock[data-layout="lifted"] :is(.composer-highlight, .composer-input, .composer-hint) {
-  padding: var(--composer-text-top) 18px 4px;
+  padding: var(--composer-text-inset) 18px;
+}
+.composer-dock[data-layout="lifted"] .composer-highlight {
+  --fade-top-h: var(--composer-text-inset); --fade-h: var(--composer-text-inset);
+  filter: var(--edge-blur, none);
+}
+:root[data-quiet="always"] .composer-dock[data-layout="lifted"] .composer-highlight { filter: none; }
+@media (prefers-reduced-transparency: reduce) {
+  .composer-dock[data-layout="lifted"] .composer-highlight { filter: none; }
 }
 .composer-dock[data-layout="lifted"] .composer-hint { align-items: center; font-weight: var(--t-weight-medium); }
 .composer-dock[data-layout="lifted"] .composer-input::placeholder { font-weight: var(--t-weight-medium); }
@@ -974,14 +998,16 @@
   --composer-picture-fill: color-mix(in srgb, var(--canvas) 84%, transparent);
   --composer-picture-blur: blur(32px) saturate(1.15);
 }
-:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.hero-greeting > span, .composer-understrip) {
+:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-understrip {
   background: var(--composer-picture-fill);
   backdrop-filter: var(--composer-picture-blur);
 }
-.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .hero-greeting > span {
-  padding: 8px 18px;
-  border-radius: var(--r-pill);
-}
+/* The greeting stands on the picture with nothing behind it (the owner, 12-04: "don't put a background
+   here"). The backdrop's contrast guard reads the picture under the line: where the theme's ink reads
+   it keeps that ink; where it would need the picture brought down and the ground's own colour reads in
+   full instead (a bright sky in the dark face, a night in the light one), the line takes the ground's
+   colour (`data-ink-flip`, HeroBackdrop.tsx), and only failing both does the picture come down. */
+.session-pane[data-composer="hero"] .hero-greeting[data-ink-flip] { color: rgb(from var(--canvas) r g b); }
 .session-pane[data-composer="hero"] .composer-understrip { align-self: flex-start; }
 .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip {
   border-radius: var(--r-pill);

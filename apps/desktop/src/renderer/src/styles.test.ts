@@ -902,6 +902,27 @@ describe("Ara refresh §3/§4 geometry", () => {
     expect(bodiesFor(".hero-greeting").join(" ")).toContain("transition: opacity var(--dur-swap) var(--ease-fade)");
   });
 
+  /* The greeting stands on the picture with no surface (the owner, 12-04), its ink chosen by the
+     backdrop's guard. THE mutants: the pill's fill or blur back on any rule reaching the line, or the
+     flipped ink not the ground's. */
+  it("gives the hero greeting no surface, and the ground's colour when the guard flips its ink", () => {
+    const line = RULES.filter((r) => r.selectors.some((sel) => sel.includes(".hero-greeting") && !sel.includes("-place")));
+    for (const r of line) expect(r.body, r.selectors.join(", ")).not.toMatch(/(?:^|[;{\s])(background|backdrop-filter|padding)\s*:/);
+    expect(bodiesFor('.session-pane[data-composer="hero"] .hero-greeting[data-ink-flip]').join(" ")).toContain("color: rgb(from var(--canvas) r g b)");
+  });
+
+  /* The draft is inset at both ends by the attachments row's own top padding, and a draft past the
+     cap blurs over that inset (the owner, 12-04). THE mutants: a different inset at either end, or
+     the blur's depth not the inset's. */
+  it("insets the lifted draft by the attachments row's padding, and blurs over that inset", () => {
+    expect(bodiesFor('.composer-dock[data-layout="lifted"] .composer-attachments').join(" ")).toContain("padding: 12px 12px 0");
+    expect(bodiesFor('.composer-dock[data-layout="lifted"] .composer-editor').join(" ")).toContain("--composer-text-inset: 12px");
+    expect(bodiesFor('.composer-dock[data-layout="lifted"] :is(.composer-highlight, .composer-input, .composer-hint)').join(" "))
+      .toContain("padding: var(--composer-text-inset) 18px");
+    const mirror = bodiesFor('.composer-dock[data-layout="lifted"] .composer-highlight').join(" ");
+    for (const decl of ["--fade-top-h: var(--composer-text-inset)", "--fade-h: var(--composer-text-inset)", "filter: var(--edge-blur, none)"]) expect(mirror).toContain(decl);
+  });
+
   it("lets long greetings wrap and gives the message a 28px gap", () => {
     const hero = bodiesFor(".hero-greeting").join(" ");
     expect(hero).toContain("margin-block-end: calc(var(--r-xl) - var(--composer-gap))");
@@ -931,8 +952,10 @@ describe("Ara refresh §3/§4 geometry", () => {
        turn), and `box-decoration-break` only changes where padding and borders go at a line break —
        a run has neither. The mark is the one thing allowed to move: it is absolutely positioned over
        its sigil, out of the flow the caret is measured in, so it may fade while the × has its place. */
+    /* `-webkit-text-stroke` is how a chip reads a little bolder than the words round it: a stroke
+       paints round each glyph's outline and moves no advance, where a heavier face would. */
     const PAINT = ["color", "background", "background-color", "border-radius", "box-shadow", "text-decoration", "text-underline-offset",
-      "text-decoration-color", "-webkit-box-decoration-break", "box-decoration-break"];
+      "text-decoration-color", "-webkit-box-decoration-break", "box-decoration-break", "-webkit-text-stroke"];
     const MARK = ["opacity", "transition-duration"];
     /* A word being dictated fades in: an animation of its opacity (the keyframes are held to that in
        "dictation in the prompter" below), and a transition of its ink. */
@@ -1021,21 +1044,39 @@ describe("Ara refresh §3/§4 geometry", () => {
     expect(bodiesFor('.mode-mark[data-mode="ask"]').join(" ")).toContain("var(--green)");
   });
 
-  it("a hovered chip is the same chip lifted, never a new shape — and never underlined", () => {
-    /* One rule for every kind, and all it moves is the fill, toward the chip's own tone. An underline
-       is the web's "this is a hyperlink", and the pointer is over a mirror that takes no clicks: the
-       gesture a chip's hover announces takes the CHIP (a click selects it, its × removes it). THE
-       mutant: an underline back on a hovered run, which was the old affordance. */
+  it("a hovered chip swaps its mark for its ×, and gains no fill and no underline", () => {
+    /* At rest a chip has no fill (the owner, 12-04), and a hover does not give it one: what a hover
+       announces is the ×, in the mark's own place. An underline is the web's "this is a hyperlink",
+       and the pointer is over a mirror that takes no clicks. THE mutants: an underline or a fill back
+       on a hovered run. */
     const hot = RULES.filter((r) => r.selectors.some((sel) => sel.includes(".ch-") && sel.includes("[data-hot]")));
     expect(hot.length).toBeGreaterThan(0);
-    for (const r of hot) expect(r.body, r.selectors.join(", ")).not.toContain("text-decoration");
-    const lift = bodiesFor(":is(.ch-mention, .ch-mention-stale, .ch-element, .ch-slash)[data-hot]").join(" ");
-    expect(lift).toContain("--chip-fill: color-mix(in oklab, var(--chip-tint), var(--chip-tone)");
+    for (const r of hot) expect(r.body, r.selectors.join(", ")).not.toMatch(/text-decoration|--chip-fill|background/);
+    expect(bodiesFor(".ch-element").join(" ")).toContain("--chip-fill: transparent");
     // …and the mark gives its slot to the × at once, the way a hover arrives, rather than both
     // drawing in one place — and comes back on the shared swap's rung, not a copy of it.
-    const mark = bodiesFor(":is(.ch-mention, .ch-mention-stale, .ch-element)[data-hot] .chip-mark").join(" ");
+    const mark = bodiesFor(":is(.ch-mention, .ch-mention-stale, .ch-element, .ch-slash)[data-hot] .chip-mark").join(" ");
     for (const decl of ["opacity: 0", "transition-duration: 0s"]) expect(mark).toContain(decl);
     expect(RULES.find((r) => r.selectors.includes(".icon-swap > *"))!.selectors).toContain(".chip-sigil > .chip-mark");
+  });
+
+  it("a command's mark starts where the text does — in an indent both layers share, never in the padding", () => {
+    /* after-chips-light.png: `/goal`'s mark hung from the slash's right edge out into the box's inset,
+       10px left of the wrapped line under it and nearly on the card's edge. The mark now sits in a
+       first-line indent, anchored to the line's start. THE mutants: the mark anchored from the slash's
+       right edge again, an indent on one layer alone (the first line slides off the caret), or a
+       mark pulled left past its sigil by any other means. */
+    expect(bodiesFor(".ch-slash").join(" ")).toContain("--chip-mark-x: calc(-1 * var(--command-indent))");
+    expect(bodiesFor(".composer-editor[data-opens-command] > :is(.composer-highlight, .composer-input)").join(" "))
+      .toContain("text-indent: var(--command-indent)");
+    for (const { selectors, body } of RULES) {
+      if (/text-indent/.test(body)) expect(selectors, body).toEqual([".composer-editor[data-opens-command] > :is(.composer-highlight, .composer-input)"]);
+      if (selectors.some((sel) => /chip-mark|\.ch-/.test(sel))) {
+        expect(body, selectors.join(", ")).not.toMatch(/(^|;)\s*(right|margin(-left)?|translate|transform):\s*-/);
+        expect(body, selectors.join(", ")).not.toMatch(/(^|;)\s*right:|--chip-mark-end/);
+        for (const [, x] of body.matchAll(/--chip-mark-x:\s*([^;]+)/g)) expect(x === "calc(-1 * var(--command-indent))" || !x!.trim().startsWith("-"), x).toBe(true);
+      }
+    }
   });
 
   it("a chip's sigil is never an atomic inline — the mirror may not wrap where the textarea cannot", () => {

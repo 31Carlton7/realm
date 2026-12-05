@@ -1,11 +1,12 @@
 import { basenameOf, isOpenablePath, isPlayablePath, mimeForPath, sessionModeOf, type SessionStatus } from "@realm/contracts";
-import { Icon } from "@realm/ui";
+import { Icon, TeammateIcon } from "@realm/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Composer } from "../../panes/session/Composer";
 import { draftRun, draftSession as draftAsSession } from "../../panes/session/draft-run";
 import { Transcript } from "../../panes/session/Transcript";
 import { useMediaFiles } from "../../panes/session/media/use-media";
 import { FALLBACK_AGENT, useApp, type PickedAttachment } from "../../state/store";
+import { teammateOfHome } from "../../state/teammates-slice";
 import { VIEWER_SLOT, exchangeResults, exchangeStart, ownerOf, type ViewerFile, type ViewerState } from "../../state/viewer";
 import { ListRow } from "../ListRow";
 import { PopoverSurface } from "../Popover";
@@ -242,6 +243,7 @@ function TargetPicker({ viewer, file, ownerId, spaceName }: { viewer: ViewerStat
   const sessions = useApp((s) => s.sessions);
   const sessionSpace = useApp((s) => s.sessionSpace);
   const setViewerTarget = useApp((s) => s.setViewerTarget);
+  const mate = useApp((s) => (ownerId ? teammateOfHome(s.teammates, ownerId) : null));
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
@@ -268,7 +270,7 @@ function TargetPicker({ viewer, file, ownerId, spaceName }: { viewer: ViewerStat
     <>
       <button ref={button} type="button" className="media-viewer-target" aria-haspopup="menu" aria-expanded={open} data-hover={open || undefined}
         onClick={() => setOpen((o) => !o)} title="Where your question goes">
-        <Icon name="chat" size={14} />
+        {mate ? <TeammateIcon icon={mate.icon} size={16} lead={mate.lead} /> : <Icon name="chat" size={14} />}
         Sending to <b>{ownerId ? title(ownerId) : `New session in ${spaceName}`}</b>
         <Icon name="chevronDown" size={12} />
       </button>

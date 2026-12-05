@@ -621,7 +621,9 @@ Rules:
   owner, 12-01). Whatever the look, it is under the same two rules: the prompter stands on the
   picture, blurred or clear as the rule above says, and a guard measures every run of text against
   the worst pixel behind it and lowers the picture there until the greeting holds 3:1 and every
-  other run holds what it had on the plain ground. A busy picture costs the picture, never the
+  other run holds what it had on the plain ground. The greeting has no surface of its own (the owner,
+  12-04: "I don't like having a background"), so before the picture comes down under it the guard
+  tries the ground's own colour as its ink, and keeps that where it reads in full. A busy picture costs the picture, never the
   words. The picture fills the pane to its bottom edge with no fade there (the owner, 11-11: "this
   image should expand towards the bottom"): the pane's edge ends it the way the top edge does, and a
   fade partway down only leaves a band of plain ground that reads as the picture running out. The
@@ -1148,15 +1150,17 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   name (a thread's timestamp, an issue key, a page title). Only where Realm can name the link — a
   wrong name on a chip is worse than the URL, which at least says what it is. The agent is sent
   the link itself, as a markdown link, because its connection to that app is what opens it. The
-  chip is the SAME chip as a mention, a picked element or the command opening a draft: a pill on
-  the chip rung, a quiet tint of its kind's tone, its mark and its name — the accent for what
-  reaches the agent, the success hue for a command that runs here, the warning tone for a skill that
-  will go as plain text. Bare accent text with no shape of its own was what a click turned into the
+  chip is the SAME chip as a mention, a picked element or the command opening a draft: its mark and
+  its name in its kind's tone, with no fill at rest, a touch bolder than the words round it, as
+  ChatGPT draws them (the owner, 12-04) — the accent for what reaches the agent, the success hue for
+  a command that runs here, the warning tone for a skill that will go as plain text. The pill on the
+  chip rung is drawn only when the chip is selected. The extra weight is a stroke round the glyphs,
+  never a heavier face, which would move every glyph after it off the caret. Bare accent text with no shape of its own was what a click turned into the
   textarea's square selection; a chip with a shape is selected, hovered and removed as one thing —
   a selection that is exactly a chip is the chip's to draw, and under the pointer its mark becomes
   its ×. The icon says which kind of thing it is (a skill's spark, a picked element's target, an
-  app's mark), drawn over the token's opening sigil, and the pill is a shadow outside the glyphs, so
-  the painted run keeps every character's width. The sent message wears the same pill. Links in
+  app's mark, a command's own mark from the `/` list), drawn over the token's opening sigil, and the
+  pill is a shadow outside the glyphs, so the painted run keeps every character's width. The sent message wears the same pill. Links in
   prose are colour and weight, no underline; hover restores it.
 - A vendor that issues no client on the fly gets the user's own app, asked for BEFORE the sign-in
   and with the one fact nobody guesses right (the redirect URL) printed in the steps. A Connect that
