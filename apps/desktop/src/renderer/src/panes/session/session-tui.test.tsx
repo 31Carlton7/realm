@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { PAGE_REF_IDS, SESSION_VIEW_KEY, SESSION_VIEW_OVERRIDES_KEY } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, session, type FakeData } from "../../state/store.test-fakes";
 import { SettingsPage } from "../settings/SettingsPage";
+import { TerminalHub, setTerminalHubForTests, type TerminalLike } from "../terminal-hub";
 import { useSessionMenuItems } from "./SessionPane";
 import { SessionTui } from "./SessionTui";
 
@@ -22,6 +23,21 @@ async function seed(data: FakeData = {}) {
 
 type Row = { label: string; checked?: boolean; onSelect: () => void };
 const viewRow = (rows: unknown[]) => rows.find((r) => (r as Row).label === "Terminal view") as Row;
+
+/* The TUI's pane draws a real terminal. The app's hub builds it from the xterm chunk over the live
+   RPC client, and jsdom has neither a preload for the one nor a ResizeObserver for the other. */
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+  const term: TerminalLike = {
+    cols: 80, rows: 24, open: () => {}, write: () => {}, dispose: () => {}, focus: () => {},
+    onData: () => ({ dispose() {} }), onResize: () => ({ dispose() {} }),
+  };
+  setTerminalHubForTests(new TerminalHub(
+    { on: () => () => {}, call: async (method) => (method === "terminals.read" ? { runId: "r1", seq: 0, live: "", truncated: false, running: true, history: null } : { ok: true }) },
+    () => ({ term, fit: { fit() {} } }),
+  ));
+});
+afterEach(() => { cleanup(); setTerminalHubForTests(null); vi.unstubAllGlobals(); });
 
 describe("Terminal view", () => {
   it("is a ticked row of the session's ••• menu that saves this session's choice, and back to chat ends the TUI", async () => {
