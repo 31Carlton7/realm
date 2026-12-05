@@ -2010,20 +2010,21 @@ export const Methods = {
   "codeReview.reviewGet": { params: z.object({ ref: PrRefSchema }), result: z.object({ review: PrReviewSchema.nullable() }) },
   /** Every space of the profile and its projects, with the GitHub repository each checkout pushes to. */
   "codeReview.places": { params: z.object({ profileId: IdSchema }), result: z.object({ places: z.array(PrPlaceSchema) }) },
-  /** The session this request's questions went to, while it still exists. */
-  "codeReview.thread": { params: z.object({ ref: PrRefSchema }), result: z.object({ sessionId: IdSchema.nullable(), spaceId: IdSchema.nullable() }) },
+  /** The session this request's questions went to, while it still exists, and whether it has been
+   *  kept in its space's list (`sessions.keep`) or is still the page's own. */
+  "codeReview.thread": { params: z.object({ ref: PrRefSchema }), result: z.object({ sessionId: IdSchema.nullable(), spaceId: IdSchema.nullable(), kept: z.boolean() }) },
   /**
    * Ask about this pull request: the question goes to the request's session in the chosen place,
    * continuing it while it lives there; otherwise a new session starts with the request's context —
    * its link and summary, its diff as an attached file, and the checkout when the place has the
-   * repository.
+   * repository. A new session is unlisted until it is kept (`sessions.keep`); `kept` says which.
    */
   "codeReview.ask": { params: z.object({ ref: PrRefSchema, spaceId: IdSchema, projectId: IdSchema.nullable().default(null), agentKind: AgentKindSchema, model: z.string().nullable().default(null), effort: z.string().nullable().default(null),
     /** How the session a first question starts runs, as the prompter's card and permission chip set it
      *  before there was a session to set it on. Ignored for a thread that is carried on. */
     fastMode: z.boolean().default(false), permissionMode: z.string().nullable().default(null), text: z.string().trim().min(1),
     /** Files the person attached in the prompter, beside the request's own. */
-    attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]) }), result: z.object({ sessionId: IdSchema, itemId: IdSchema.nullable() }) },
+    attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]) }), result: z.object({ sessionId: IdSchema, kept: z.boolean() }) },
 
   /** Live runs and durable groups still waiting to deliver their report turn. Delivered reports
    *  remain in the session log as `delegation_completed` events. */

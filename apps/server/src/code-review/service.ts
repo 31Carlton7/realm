@@ -12,6 +12,7 @@ import type { RpcServer } from "../rpc/server";
 import type { SessionService } from "../sessions/service";
 import type { ProjectsStore } from "../store/projects";
 import { NotFoundError, RpcError } from "../store/rows";
+import type { ItemsStore } from "../store/items";
 import type { SpacesStore } from "../store/spaces";
 import type { GitRun } from "../workspace/git-exec";
 import { parseGitHubRemote } from "../workspace/github-remote";
@@ -111,6 +112,8 @@ export class CodeReviewService {
     engine: Pick<DelegationEngine, "begin" | "drain" | "end">;
     spaces: Pick<SpacesStore, "get" | "list">;
     projects: Pick<ProjectsStore, "get" | "list">;
+    /** Whether a request's session has been kept: an unlisted one has no item in its space's list. */
+    items: Pick<ItemsStore, "findByRefId">;
     profiles: { get(id: string): unknown };
     git: GitRun;
     /** Where a request's context file is written for a session to read — under REALM_HOME. */
@@ -337,12 +340,13 @@ export class CodeReviewService {
 
   /* ─────────────────────── asking about a request ─────────────────────── */
 
-  /** The session this request's questions went to, while it still exists. */
-  thread(ref: PrRef): { sessionId: string; spaceId: string } | null {
+  /** The session this request's questions went to, while it still exists, and whether it has been
+   *  kept in its space's list. */
+  thread(ref: PrRef): { sessionId: string; spaceId: string; kept: boolean } | null {
     const raw = this.d.settings.get(prThreadKey(ref)) as { sessionId?: unknown; spaceId?: unknown } | null | undefined;
     if (typeof raw?.sessionId !== "string" || typeof raw.spaceId !== "string") return null;
     try { this.d.sessions.get(raw.sessionId); } catch { return null; }
-    return { sessionId: raw.sessionId, spaceId: raw.spaceId };
+    return { sessionId: raw.sessionId, spaceId: raw.spaceId, kept: this.d.items.findByRefId(raw.sessionId) !== null };
   }
 
   /**
@@ -350,23 +354,26 @@ export class CodeReviewService {
    * it. Otherwise a session starts there with the request attached as one file (its link, its
    * description, its diff, and whether this place has the repository checked out), and the first
    * message says what is attached in one line, so the transcript keeps the person's own words.
+   *
+   * The session starts unlisted, as the media viewer's does: asking from the page keeps the person on
+   * the page, and the answer is drawn there. It joins the space's list when they save it.
    */
   async ask(input: { ref: PrRef; spaceId: string; projectId: string | null; agentKind: AgentKind; model: string | null; effort: string | null; text: string;
-    fastMode?: boolean; permissionMode?: string | null; attachments?: { path: string; mime: string }[] }): Promise<{ sessionId: string; itemId: string | null }> {
+    fastMode?: boolean; permissionMode?: string | null; attachments?: { path: string; mime: string }[] }): Promise<{ sessionId: string; kept: boolean }> {
     const extra = input.attachments ?? [];
     const thread = this.thread(input.ref);
     if (thread && thread.spaceId === input.spaceId) {
       await this.d.sessions.send(thread.sessionId, { text: input.text, attachments: extra });
-      return { sessionId: thread.sessionId, itemId: null };
+      return { sessionId: thread.sessionId, kept: thread.kept };
     }
     const detail = await this.detail(input.ref);
     const set = await this.fileSet(input.ref, detail.headSha);
     const place = await this.placeOf(input.spaceId, input.projectId);
     const context = this.writeContext(detail, set, place);
-    const { session, itemId } = this.d.sessions.create({
+    const { session } = this.d.sessions.create({
       spaceId: input.spaceId, agentKind: input.agentKind, projectId: input.projectId,
       model: input.model, effort: input.effort, permissionMode: input.permissionMode ?? null,
-      title: clip(`${prName(detail.ref)} ${detail.title}`, 40),
+      title: clip(`${prName(detail.ref)} ${detail.title}`, 40), unlisted: true,
     });
     // Fast mode is a column the session is made without; set before the send below starts the agent,
     // which reads the row, so the first answer is already a fast one.
@@ -376,7 +383,7 @@ export class CodeReviewService {
       text: `About pull request ${prName(detail.ref)} (attached): ${input.text}`,
       attachments: [{ path: context, mime: "text/markdown" }, ...extra.filter((a) => a.path !== context)],
     });
-    return { sessionId: session.id, itemId };
+    return { sessionId: session.id, kept: false };
   }
 
   /** The request as one Markdown file under REALM_HOME, named for its head so a later push writes a

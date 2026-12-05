@@ -1684,7 +1684,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
      above takes the delegation tools off it), and with no path from its findings to a posted review. */
   codeReview = new CodeReviewService({
     gh: opts.codeReview?.gh ? new GhClient(ghRunner(opts.codeReview.gh)) : null,
-    settings, rpc, sessions, engine: delegationEngine, spaces, projects, profiles, git: gitCapture, home: opts.home,
+    settings, rpc, sessions, engine: delegationEngine, spaces, projects, items, profiles, git: gitCapture, home: opts.home,
     timeouts: opts.codeReview?.timeouts,
   });
   /* `realm-ui`: questions asked on Realm's own card, with fields only Realm can fill. On by default and
