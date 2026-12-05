@@ -1,45 +1,47 @@
-import { DownloadButton, QuietButton } from "@/components/Buttons"
-import type { Downloads } from "@/lib/release"
-import { site } from "@/lib/site"
+import { Fragment, type CSSProperties, type ReactNode } from "react"
 
-import { Crop, type Shot } from "./Crop"
+import { DownloadButton } from "@/components/Buttons"
+import u from "@/components/site/site.module.css"
+import type { Downloads } from "@/lib/release"
+
 import { Header } from "./Header"
-import { Sky } from "./Sky"
+import { Worlds } from "./Worlds"
 import s from "./landing.module.css"
 
-type Props = {
-  downloads: Downloads
-  version: string
-  changelog: string
-  session: Shot
-}
+const TITLE = "A space for every project."
 
-export function Hero({ downloads, version, changelog, session }: Props) {
+/**
+ * The 3.0 design's Worlds hero (realm-3-0-design/site/hero-2-worlds): the copy over a turning row of
+ * spaces, each a doorway with that project's work inside (Worlds.tsx). `fallback`, a still of a
+ * space, shows where the row would be without WebGL. The copy is one `data-clear` block, which
+ * tests/clear-text.test.mjs and scripts/check-hero-text.mjs hold to quiet ground.
+ */
+export function Hero({ downloads, fallback }: { downloads: Downloads; fallback: ReactNode }) {
   return (
-    <section className={s.hero}>
-      <Sky className={s.sky} />
+    <section className={`${s.hero} ${s.heroWorlds}`} aria-labelledby="home-title">
       <Header />
-      <div className={s.heroCopy}>
-        <h1 className={s.h1} data-clear>One workspace for every coding agent.</h1>
-        <p className={s.lede} data-clear>
-          Run Claude Code, Codex and the other agents you already use side by side on your computer. Each one signs in
-          the way it already does, with your own account or key.
+      <Worlds fallback={fallback} />
+      <div className={s.heroCopy} data-clear>
+        <h1 className={`${u.display} ${s.display}`} id="home-title" data-words>
+          {TITLE.split(" ").map((word, i) => (
+            <Fragment key={i}>
+              {i > 0 ? " " : null}
+              <span className={s.w} style={{ "--wi": i } as CSSProperties}>
+                {word}
+              </span>
+            </Fragment>
+          ))}
+        </h1>
+        <p className={`${u.lede} ${s.lede}`} data-reveal style={{ "--i": 5 } as CSSProperties}>
+          Run Claude Code and Codex on your Mac. Give every project a space for its sessions, browser, terminal and files.
         </p>
-        <div className={s.actions} data-clear>
+        <div className={s.actions} data-reveal style={{ "--i": 7 } as CSSProperties}>
           <DownloadButton downloads={downloads} size="lg" />
-          <QuietButton href={site.repo}>Source</QuietButton>
-        </div>
-        <p className={s.micro} data-clear>
-          Free and open source under the MIT licence.{" "}
-          <a href={`/changelog/${changelog}`} className={s.release}>
-            What&apos;s new in Realm <span className="font-mono text-[12px] text-accent-ink">{version}</span>
+          <a className={`${u.btn} ${u.secondary} ${u.sqMd}`} href="#product">
+            See the workspace
           </a>
-        </p>
+        </div>
       </div>
-      <figure className={s.heroShot}>
-        <Crop shot={session} sizes={{ wide: "min(960px, 100vw - 56px)", phone: "calc(100vw - 40px)" }} />
-        <figcaption className={s.caption} data-clear>A new session in Realm, opened onto Aurora.</figcaption>
-      </figure>
     </section>
   )
 }

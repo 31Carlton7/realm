@@ -4,7 +4,7 @@ import type { Downloads } from "@/lib/release"
 import u from "@/components/site/site.module.css"
 
 import { Compare } from "./Compare"
-import { srcSet, type Picture, type Shot } from "./Crop"
+import { srcSet, type Picture } from "./Crop"
 import { Download } from "./Download"
 import { Footer } from "./Footer"
 import { FromBlog } from "./FromBlog"
@@ -18,29 +18,17 @@ const picture = (name: string): Picture => {
   if (!size) throw new Error(`no capture "${name}" in content/early.json`)
   return { src: `/early/${name}.webp`, src1x: `/early/${name}-1x.webp`, ...size }
 }
-const shot = (name: string, alt: string, phone?: string): Shot => ({
-  ...picture(name),
-  alt,
-  ...(phone ? { phone: picture(phone) } : {}),
-})
 
 /**
- * The landing page: round three's hero, deep navy space over a new session in the app, then the 3.0
- * design's home page (realm-3-0-design/site/home) section for section, with its captures in the
- * reader's light or dark.
+ * The landing page: the 3.0 design's home page (realm-3-0-design/site/home) section for section, with
+ * its captures in the reader's light or dark.
  */
-export function Landing({ downloads, version, changelog }: { downloads: Downloads; version: string; changelog: string }) {
+export function Landing({ downloads, changelog }: { downloads: Downloads; changelog: string }) {
   return (
     <main className={s.page}>
       <Hero
         downloads={downloads}
-        version={version}
-        changelog={changelog}
-        session={shot(
-          "session",
-          `A new, empty session in Realm on the Aurora picture, green curtains of light over a dark treeline, asking "What's next in Realm?" over the prompter, set to Opus 5.5.`,
-          "session-phone",
-        )}
+        fallback={<Capture name="space" alt="A Realm space with a coding session and changed files" sizes="(max-width: 980px) 100vw, 680px" />}
       />
 
       <section className={`${u.panel} ${u.sqPanel} ${s.workspace}`} id="product" aria-labelledby="product-title">
