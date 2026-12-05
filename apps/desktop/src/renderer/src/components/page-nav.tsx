@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useApp } from "../state/store";
 
 /**
  * A page's own navigation, in the sidebar's place.
@@ -17,10 +16,10 @@ import { useApp } from "../state/store";
  * page underneath simply has no rail in it any more, which its stylesheet already lays out as a
  * centred column (`.page:has(.page-rail)` stops matching).
  *
- * Only a page shown over the panes moves its rail (`InPageOverlay`), and only while there is a sidebar
- * to move it into: collapsed, the column is off the window, and the rail stays in the page where it
- * can be reached. Outside the provider — a page or a sidebar rendered on its own, as the tests do —
- * nothing moves at all.
+ * Only a page shown over the panes moves its rail (`InPageOverlay`), and it stays there while the
+ * sidebar is collapsed: closing the sidebar closes the page's sections with it, and the toggle brings
+ * the same column back. Outside the provider — a page or a sidebar rendered on its own, as the tests
+ * do — nothing moves at all.
  */
 type PageNavHost = {
   /** The page whose rail has the sidebar — its name, whether the column heads it with a Back, and the
@@ -55,10 +54,10 @@ export function usePageNavHost(): PageNavHost | null {
 }
 
 /**
- * A page's rail. In the page while the page is a pane, or the sidebar is collapsed; in the sidebar's
- * column while the page is over the panes and the column is there to hold it. `label` names the page
- * for the column's Back. `inline={false}` is a rail that belongs in the sidebar only — the Library's
- * sections while a skill is read, which in the page would be a second rail beside the skill's own.
+ * A page's rail: in the sidebar's column while the page is over the panes, in the page otherwise.
+ * `label` names the page for the column's Back. `inline={false}` is a rail that belongs in the sidebar
+ * only — the Library's sections while a skill is read, which in the page would be a second rail beside
+ * the skill's own.
  *
  * `back` heads the column with a Back, and only a page opened from a MENU asks for one — Settings, a
  * profile's settings, a space's: nothing on the rail is lit while one is up, so the column has to say
@@ -76,8 +75,7 @@ export function PageRail({ label, inline = true, back = false, title, children }
 }) {
   const host = useContext(HostContext);
   const inOverlay = useContext(OverlayContext);
-  const collapsed = useApp((s) => s.sidebarCollapsed);
-  const moves = host !== null && inOverlay && !collapsed;
+  const moves = host !== null && inOverlay;
   const claim = host?.claim;
   // A layout effect, so the column changes hands before the first paint: the rail is never seen in
   // the page for a frame and then jumping across.
