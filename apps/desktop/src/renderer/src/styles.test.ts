@@ -3324,6 +3324,21 @@ describe("the side panel's surfaces", () => {
     expect(head).toContain("color: var(--ink-2)");
   });
 
+  it("ends the Files tab's list on the panel's own ground, padded, with no band under its clip", () => {
+    // 12-04: the last row ran into the scroller's edge and a strip of the card's padding sat under it.
+    // THE MUTANTS: the panel's bottom padding back, the scroller's end padding gone, or any fill on the
+    // scroller, its wrapper or the list, which would draw a band of another colour at the foot.
+    const panelPadding = (selector: string) => bodiesFor(selector).flatMap((b) => [...b.matchAll(/(?:^|;)\s*padding:\s*([^;]+)/g)].map((m) => m[1]!.trim()));
+    for (const panel of [".session-files", ".session-summary"]) {
+      for (const padding of panelPadding(panel)) expect(padding.split(/\s+/).length, `${panel} pads its foot: ${padding}`).toBeLessThan(3);
+      expect(bodiesFor(panel).join(" ")).not.toMatch(/padding-bottom/);
+    }
+    expect(bodiesFor(".pane-dock .summary-scroll").join(" ")).toContain("padding-bottom: var(--sp-2)");
+    const ground = RULES.filter((r) => r.selectors.some((s) => /(?:^|\s)\.(?:summary-scroll|summary-scroll-wrap)$|\.session-files \.library-grid$/.test(s)));
+    expect(ground.length).toBeGreaterThan(0);
+    for (const rule of ground) expect(rule.body, rule.selectors.join(", ")).not.toMatch(/(?:^|;)\s*background(?:-color|-image)?:/);
+  });
+
   it("sets a summary fact in mono only where its value is an identifier", () => {
     // SessionSummary marks the folder, the branch and the model `data-code`; a mode or a word is not.
     expect(RULES.some((r) => r.selectors.includes(".summary-fact .summary-row-name"))).toBe(false);
