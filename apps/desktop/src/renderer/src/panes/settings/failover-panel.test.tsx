@@ -88,6 +88,12 @@ describe("the failover panel", () => {
     expect(screen.getByRole("menuitem", { name: "Ask earlier" })).toBeDisabled();
   });
 
+  it("cannot move the last one later", async () => {
+    await mount({ retry: true, chain: ["codex", "acp:gemini"] });
+    fireEvent.click(chip("Gemini"));
+    expect(screen.getByRole("menuitem", { name: "Ask later" })).toBeDisabled();
+  });
+
   it("removes one engine and keeps the others in order", async () => {
     const { store } = await mount({ retry: true, chain: ["codex", "acp:gemini", "claude"] });
     pick("Gemini", "Remove Gemini");
