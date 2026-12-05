@@ -126,7 +126,7 @@ describe("a terminal in an un-opted-in space", () => {
 });
 
 describe("starting an agent", () => {
-  it("hands a sandboxed space's session a wrap, and an un-opted-in one nothing at all", async () => {
+  it("hands an un-opted-in space's session nothing at all", async () => {
     const fake = new CapturingAdapter();
     const { c, space } = await boot({ fake });
 
@@ -137,6 +137,13 @@ describe("starting an agent", () => {
     expect(fake.started.at(-1)!.wrap).toBeUndefined();
     // …and the env still states the posture, so a log line can say which one this process ran under.
     expect(fake.started.at(-1)!.env).toMatchObject({ REALM_SANDBOX: "off" });
+    c.close();
+  });
+
+  // Seatbelt, which the wrap runs under, is a macOS facility.
+  it.skipIf(process.platform !== "darwin")("hands a sandboxed space's session a wrap", async () => {
+    const fake = new CapturingAdapter();
+    const { c, space } = await boot({ fake });
 
     await c.call("sandbox.set", { spaceId: space.id, prefs: ON });
     const b = (await c.call("sessions.create", { spaceId: space.id, agentKind: "fake" })).result;
