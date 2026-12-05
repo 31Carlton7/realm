@@ -1668,6 +1668,10 @@ state change.
   true and tells a reader coming back nothing; the ask, the files that changed, whether anything
   ran or failed, and then what came out is the shape of an answer. Derive it from the transcript
   — a fold is free and cannot lie — and say nothing at all for a session that only talked.
+- The newest answer ends on one quiet row: its actions, a hairline, then the turn's time, as the
+  transcript mockup draws it, and the closing line sits under that row. Each is a row of the column,
+  never laid over a neighbour: the time on the message's last words and the actions over the closing
+  line was the footer the owner asked to have polished (12-05).
 - The context an agent works with belongs in one place: folder, branch, model, permission, the
   memory files that actually reach it, the connections it can call. Each is already a chip or a
   pane somewhere; standing them together is what "show me this agent's context" asks for. Draw

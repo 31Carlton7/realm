@@ -2167,7 +2167,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui);
   color: var(--ink-2); font-variant-numeric: tabular-nums;
 }
-.session-pane .msg-footer-timing :is(.msg-timing-separator, svg) { color: var(--ink-3); }
+.session-pane .msg-footer-timing .msg-timing-separator { color: var(--ink-3); }
 
 .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p { margin: 0 0 14px; }
 .session-pane .transcript-wrap[data-delegation-review] .msg-assistant-row { gap: 0; }
