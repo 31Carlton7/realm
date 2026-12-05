@@ -61,6 +61,16 @@ describe("the space's team", () => {
     expect(store.getState().spacePageTab.s1).toBe("team");
   });
 
+  it("draws a circle Lead as its own icon with the star on the corner, not a star in a dot", async () => {
+    const { container } = await mount();
+    await waitFor(() => expect(titles()[0]).toBe("Lead"));
+    const lead = container.querySelector(".sb-teammate")!;
+    const icon = lead.querySelector('svg[data-shape="circle"]')!;
+    expect(icon).not.toBeNull();
+    expect(icon.querySelectorAll("mask")).toHaveLength(1);
+    expect(lead.textContent).not.toContain("★");
+  });
+
   it("draws no disclosure on a teammate, and none of its sessions in the column", async () => {
     // THE MUTANT: the per-teammate chevron and the nested session tree back in the sidebar.
     const { container } = await mount();

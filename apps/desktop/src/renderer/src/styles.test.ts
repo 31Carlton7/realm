@@ -1509,7 +1509,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       [".library-items .pv .dur", "500 11px/1 var(--font-ui)"],
       [".library-items .pv-guide .q b", "600 10px/13px var(--font-ui)"],
       [".library-items .pv-guide .q span", "500 8px/1 var(--font-ui)"],
-      [".sb-team-mark", "600 9px/1 var(--font-ui)"],
       [".session-pane .transcript-col .msg-assistant p code:not(.md-file, .md-path)",
         "500 calc(12.5px * var(--code-text-scale, 1))/var(--t-body-line) var(--font-mono)"],
     ]);
