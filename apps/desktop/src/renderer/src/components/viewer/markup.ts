@@ -12,11 +12,10 @@ import type { Size } from "./zoom";
  * pixels back, and the media scheme is another origin by design.
  */
 
-/** How wide a pen line looks on screen while it is drawn, in CSS pixels. Stored in the picture's own
- *  pixels (`Mark.width`), so a mark drawn zoomed in is a fine line and one drawn at fit a bold one. */
-export const MARK_SCREEN_WIDTH = 3;
-/** The highlighter's nib, and the size text is set at, on screen. */
-const SCREEN_WIDTH: Record<MarkTool, number> = { pen: MARK_SCREEN_WIDTH, highlighter: 16, arrow: MARK_SCREEN_WIDTH, box: MARK_SCREEN_WIDTH, text: 20 };
+/** How wide each tool's mark looks on screen while it is drawn, in CSS pixels (text: its size).
+ *  Stored in the picture's own pixels (`Mark.width`), so a mark drawn zoomed in is a fine line and
+ *  one drawn at fit a bold one. */
+const SCREEN_WIDTH: Record<MarkTool, number> = { pen: 3, highlighter: 16, arrow: 3, box: 3, text: 20 };
 export const markWidth = (tool: MarkTool, scale: number): number => Math.round((SCREEN_WIDTH[tool] / scale) * 10) / 10;
 
 export const MARK_TOOLS: readonly { tool: MarkTool; label: string }[] = [
@@ -33,7 +32,7 @@ export const HIGHLIGHTER_ALPHA = 0.4;
 /** What the stylesheet's palette resolves a colour to (`--mark-*`, media.css), so the composed
  *  picture says what the stage said. The fallbacks are Apple's system colours. */
 const FALLBACK: Record<MarkColour, string> = { red: "#ff3b30", yellow: "#ffcc00", green: "#34c759", blue: "#007aff", white: "#ffffff" };
-export function markInk(colour: MarkColour = "red"): string {
+function markInk(colour: MarkColour = "red"): string {
   if (typeof document === "undefined") return FALLBACK[colour];
   return getComputedStyle(document.documentElement).getPropertyValue(`--mark-${colour}`).trim() || FALLBACK[colour];
 }

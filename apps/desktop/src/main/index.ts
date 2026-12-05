@@ -2733,10 +2733,10 @@ ipcMain.handle("files:save-copy", async (_e, path: unknown): Promise<string | nu
   return r.filePath;
 });
 
-/** The renderer's own PNG under a name it suggests: only the basename is taken, the destination is
- *  the dialog's, and the bytes must be a PNG, which is all the viewer's marked copy ever is. */
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const isPng = (bytes: Uint8Array) => bytes.length > PNG_SIGNATURE.length && PNG_SIGNATURE.every((b, i) => bytes[i] === b);
+/** The renderer's own PNG under a name it suggests: only the basename is taken, the destination is
+ *  the dialog's, and the bytes must be a PNG, which is all the viewer's marked copy ever is. */
 ipcMain.handle("files:save-image", async (_e, bytes: unknown, name: unknown): Promise<string | null> => {
   if (!(bytes instanceof Uint8Array) || typeof name !== "string" || !isPng(bytes)) return null;
   const r = await dialog.showSaveDialog({ defaultPath: join(app.getPath("downloads"), basename(name) || "marked.png"), filters: [{ name: "PNG", extensions: ["png"] }] });

@@ -82,7 +82,7 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
            answers in mount order). Capture, so it is caught before a request card in the exchange
            could take it as Deny — here Escape is the way out and never an answer. */
         if (root.querySelector('[aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]')) return;
-        // So does the words being typed onto the picture: Escape there drops them, not the viewer.
+        // So do the words being typed onto the picture: Escape there drops them, not the viewer.
         if (e.target instanceof Element && e.target.matches(".media-viewer-text-mark")) return;
         e.preventDefault(); e.stopPropagation();
         const m = marking.current;

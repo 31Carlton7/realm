@@ -38,8 +38,8 @@ const TITLE = "Tidy the wallpaper";
 const WIDE = { width: 1560, height: 940 };
 const NARROW = { width: 900, height: 680 };
 const SHORT = { width: 1280, height: 540 };
-// The size of the owner's window in the report (a 1436 × 740 capture at 2×).
-const SMALL = { width: 718, height: 370 };
+// The window's minimum size (main/index.ts), where the viewer has the least room.
+const SMALL = { width: 900, height: 600 };
 const OUT = (tag) => path.join(OUT_DIR, `${BEFORE ? "before" : "after"}-${tag}.png`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let electron = null;
@@ -142,9 +142,7 @@ async function drag(c, from, to, button = "left", steps = 12) {
   await mouse(c, "mousePressed", from[0], from[1], { button, buttons, clickCount: 1 });
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
-    // A slight bow, so a pen stroke reads as drawn by hand.
-    const bow = Math.sin(t * Math.PI) * 18;
-    await mouse(c, "mouseMoved", from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t + (button === "left" ? bow * 0 : 0), { button, buttons });
+    await mouse(c, "mouseMoved", from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, { button, buttons });
     await sleep(16);
   }
   await mouse(c, "mouseReleased", to[0], to[1], { button, buttons: 0, clickCount: 1 });
@@ -167,7 +165,6 @@ const FACTS = `(() => {
     crumb: R(crumb), crumbText: crumb?.textContent ?? null, crumbOnTop: !!hit && !!crumb && (crumb === hit || crumb.contains(hit)),
     natural: img ? [img.naturalWidth, img.naturalHeight] : null,
     zoom: v.querySelector('.media-viewer-zoom')?.textContent ?? null,
-    scroll: canvas ? [Math.round(canvas.scrollLeft), Math.round(canvas.scrollTop)] : null,
   }; })()`;
 const facts = (c) => evalIn(c, FACTS);
 const inside = (a, b, slack = 1) => !!a && !!b && a.x >= b.x - slack && a.y >= b.y - slack && a.r <= b.r + slack && a.b <= b.b + slack;
@@ -224,10 +221,11 @@ async function main() {
   };
   const savedTo = path.join(scratch, "saved");
   fs.mkdirSync(savedTo);
-  await mainEval(`((dialog) => { globalThis.__live = { saves: [] };
+  // The inspector's require exists only at the top of the expression, so what the stub needs is passed in.
+  await mainEval(`((dialog, path) => { globalThis.__live = { saves: [] };
     dialog.showSaveDialog = async (...args) => { const o = args[args.length - 1]; globalThis.__live.saves.push(o.defaultPath);
-      return { canceled: false, filePath: ${JSON.stringify(savedTo)} + "/" + require("node:path").basename(o.defaultPath) }; };
-    return true; })(require("electron").dialog)`);
+      return { canceled: false, filePath: path.join(${JSON.stringify(savedTo)}, path.basename(o.defaultPath)) }; };
+    return true; })(require("electron").dialog, require("node:path"))`);
 
   await until(() => evalIn(c, `!!document.querySelector('form.onboarding')`), 60_000, "first run");
   await sleep(1200);
@@ -286,6 +284,7 @@ async function main() {
     note(`fit ${where}`, f);
     check(`${where}: the picture sits inside the stage`, inside(f.img, f.stage), { img: f.img, stage: f.stage });
     check(`${where}: the viewer stays inside the window`, inside(f.viewer, { x: 0, y: 0, r: f.window.w, b: f.window.h }), f.viewer);
+    check(`${where}: the prompter is inside the window, not past its foot`, inside(f.chat, f.viewer), { chat: f.chat, viewer: f.viewer });
     check(`${where}: the zoom bar is on screen, under the picture`, inside(f.tools, f.viewer) && f.tools.y >= f.img.b - 1, { tools: f.tools, img: f.img });
     check(`${where}: the crumb is in view and nothing covers it`, !!f.crumb && f.crumb.y >= 0 && f.crumb.h > 0 && f.crumbOnTop, { crumb: f.crumb, onTop: f.crumbOnTop });
   };
@@ -299,7 +298,6 @@ async function main() {
   const panel = await evalIn(c, click(`.window-trail button[aria-label="Show side panel"]`));
   note("side panel", panel);
   await sleep(1200);
-  await shot(c, "side-pane-open-dark");
   fitChecks("beside the side panel", await openPicture());
   await both("fit-side-pane");
   await close();
@@ -314,8 +312,16 @@ async function main() {
   fitChecks("short window", await openPicture());
   await both("fit-short");
   await close();
+  // At the window's floor, with an answer on the viewer: the exchange takes room from the stage.
   await size(SMALL); await sleep(800);
-  fitChecks("small window", await openPicture());
+  await openPicture();
+  await evalIn(c, `(() => { const el = document.querySelector('.media-viewer textarea.composer-input');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, "What would warm the sky without losing the blue at the top?");
+    el.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  await key(c, "Enter", "Enter", 13);
+  await until(() => evalIn(c, `(() => { const b = document.querySelector('.answer-band'); return !!b && b.getAttribute('data-state') === 'done'; })()`), 25_000, "the answer");
+  await sleep(800);
+  fitChecks("smallest window, with an answer", await facts(c));
   await both("fit-small");
   await close();
   await size(WIDE); await sleep(800);
@@ -323,44 +329,64 @@ async function main() {
 
   // ── 2. Zoom round the pointer ───────────────────────────────────────────────────────────────────
   let f = await openPicture();
-  const at = [Math.round(f.img.x + f.img.w * 0.3), Math.round(f.img.y + f.img.h * 0.4)];
+  // One point right of centre, one left of it: the left one is where a re-centring zoom slid.
+  const at = [Math.round(f.img.x + f.img.w * 0.62), Math.round(f.img.y + f.img.h * 0.45)];
+  const leftAt = [Math.round(f.img.x + f.img.w * 0.3), Math.round(f.img.y + f.img.h * 0.45)];
   /** The picture's own pixel under a point on screen. */
   const pixelAt = (g, p) => [((p[0] - g.img.x) / g.img.w) * g.natural[0], ((p[1] - g.img.y) / g.img.h) * g.natural[1]];
   const before = pixelAt(f, at);
+  const fitZoom = parseInt(f.zoom, 10);
   const frames = path.join(scratch, "frames"); fs.mkdirSync(frames);
   let frame = 0;
   const grab = async () => { const { data } = await c.send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(path.join(frames, `f${String(frame++).padStart(3, "0")}.png`), Buffer.from(data, "base64")); };
+  // The keys go to the picture once it has been pressed on; the prompter holds them when it is opened.
+  const fitKey = async () => { await evalIn(c, `(() => { document.querySelector('.media-viewer-canvas').focus(); return true; })()`); await key(c, "0", "Digit0", 48); await sleep(300); };
+  const notch = async (p, deltaY, modifiers = 0) => { await mouse(c, "mouseWheel", p[0], p[1], { deltaX: 0, deltaY, modifiers }); await sleep(250); await grab(); await grab(); };
   await evalIn(c, `(() => { document.documentElement.style.background = "#17181b"; return true; })()`);
   await mouse(c, "mouseMoved", at[0], at[1]);
   await grab();
-  for (let i = 0; i < 3; i++) { await mouse(c, "mouseWheel", at[0], at[1], { deltaX: 0, deltaY: -100 }); await sleep(250); await grab(); await grab(); }
+  for (let i = 0; i < 3; i++) await notch(at, -100);
   f = await facts(c);
   const after = pixelAt(f, at);
-  note("zoomed", { zoom: f.zoom, before, after });
-  check("a wheel notch zooms in", f.zoom !== null && parseInt(f.zoom, 10) > 30, f.zoom);
+  note("zoomed", { from: fitZoom, zoom: f.zoom, before, after });
+  check("three wheel notches zoom in from fit", parseInt(f.zoom, 10) > fitZoom * 1.8, { from: fitZoom, to: f.zoom });
   check("the point under the pointer stays under it", Math.hypot(after[0] - before[0], after[1] - before[1]) < 4, { before, after });
-  for (let i = 0; i < 3; i++) { await mouse(c, "mouseWheel", at[0], at[1], { deltaX: 0, deltaY: 100 }); await sleep(250); await grab(); await grab(); }
-  for (let i = 0; i < 3; i++) { await mouse(c, "mouseWheel", at[0], at[1], { deltaX: 0, deltaY: -100 }); await sleep(250); await grab(); await grab(); }
+  for (let i = 0; i < 3; i++) await notch(at, 100);
+  const out = await facts(c);
+  check("the wheel the other way zooms back out round the same point", parseInt(out.zoom, 10) < parseInt(f.zoom, 10) && Math.hypot(...[0, 1].map((k) => pixelAt(out, at)[k] - before[k])) < 4, { zoom: out.zoom, at: pixelAt(out, at) });
+  await fitKey();
+  const g = await facts(c);
+  const leftBefore = pixelAt(g, leftAt);
+  for (let i = 0; i < 3; i++) await notch(leftAt, -100);
+  const leftAfter = pixelAt(await facts(c), leftAt);
+  check("left of centre too, the point under the pointer stays under it", Math.hypot(leftAfter[0] - leftBefore[0], leftAfter[1] - leftBefore[1]) < 4, { before: leftBefore, after: leftAfter });
+  await fitKey();
+  for (let i = 0; i < 3; i++) await notch(at, -100);
   await evalIn(c, `(() => { document.documentElement.style.background = ""; return true; })()`);
   const rec = path.join(OUT_DIR, "after-wheel-zoom.mp4");
   const ff = spawnSync("ffmpeg", ["-v", "error", "-framerate", "8", "-i", path.join(frames, "f%03d.png"), "-vf", "scale=1560:-2", "-pix_fmt", "yuv420p", "-y", rec], { encoding: "utf8" });
   if (ff.status === 0) console.log(`RECORDING ${rec}`); else note("recording failed", ff.stderr);
+  // The pointer, drawn for the capture: a screenshot has no cursor, and the shot is of where it zoomed.
+  await evalIn(c, `(() => { const d = document.createElement('div'); d.id = 'live-pointer';
+    d.style.cssText = 'position:fixed;left:${at[0] - 9}px;top:${at[1] - 9}px;width:18px;height:18px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px #000;z-index:99999;pointer-events:none';
+    document.body.append(d); return true; })()`);
   await both("zoomed-at-point");
+  await evalIn(c, `(() => { document.getElementById('live-pointer')?.remove(); return true; })()`);
 
   // ── 3. Pan: middle-drag, then space-drag; double-click between fit and 100% ─────────────────────
   f = await facts(c);
   const mid = [Math.round(f.canvas.x + f.canvas.w / 2), Math.round(f.canvas.y + f.canvas.h / 2)];
-  const s0 = f.scroll;
+  const p0 = [f.img.x, f.img.y];
   await drag(c, mid, [mid[0] + 220, mid[1] + 140], "middle");
   await sleep(300);
-  const s1 = (await facts(c)).scroll;
-  check("a middle-drag pans", s1[0] < s0[0] - 100 && s1[1] < s0[1] - 60, { s0, s1 });
+  const g1 = await facts(c), s1 = [g1.img.x, g1.img.y];
+  check("a middle-drag moves the picture with the pointer", s1[0] - p0[0] === 220 && s1[1] - p0[1] === 140, { p0, s1 });
   await key(c, " ", "Space", 32, "down");
   await drag(c, mid, [mid[0] - 300, mid[1] - 160]);
   await key(c, " ", "Space", 32, "up");
   await sleep(300);
-  const s2 = (await facts(c)).scroll;
-  check("a space-drag pans", s2[0] > s1[0] + 150 && s2[1] > s1[1] + 80, { s1, s2 });
+  const g2 = await facts(c), s2 = [g2.img.x, g2.img.y];
+  check("a space-drag moves it too", s2[0] - s1[0] === -300 && s2[1] - s1[1] === -160, { s1, s2 });
   await both("panned");
   f = await facts(c);
   const onImg = [Math.round(Math.max(f.img.x, f.canvas.x) + 60), Math.round(Math.max(f.img.y, f.canvas.y) + 60)];
@@ -378,8 +404,7 @@ async function main() {
   await mouse(c, "mouseReleased", c1[0], c1[1], { button: "left", clickCount: 2 });
   await sleep(400);
   check("a second double-click shows it at 100%", (await facts(c)).zoom === "100%", (await facts(c)).zoom);
-  await key(c, "0", "Digit0", 48);
-  await sleep(400);
+  await fitKey();
 
   // ── 4. Markup: each tool in a colour of its own ─────────────────────────────────────────────────
   check("the markup button is in the zoom bar", await evalIn(c, click(`.media-viewer-tools button[aria-label="Mark up"]`)));
@@ -394,7 +419,14 @@ async function main() {
   };
   const marks = () => evalIn(c, `document.querySelectorAll('.media-viewer-marks > *').length`);
   await use("Pen", "Red");
-  await drag(c, P(0.12, 0.62), P(0.3, 0.8));
+  // A loop round something, the way a person circles it.
+  {
+    const ring = Array.from({ length: 25 }, (_, i) => { const t = (i / 24) * Math.PI * 2.1; return P(0.22 + 0.09 * Math.cos(t), 0.72 + 0.1 * Math.sin(t)); });
+    await mouse(c, "mouseMoved", ...ring[0]);
+    await mouse(c, "mousePressed", ...ring[0], { button: "left", buttons: 1, clickCount: 1 });
+    for (const p of ring.slice(1)) { await mouse(c, "mouseMoved", ...p, { button: "left", buttons: 1 }); await sleep(12); }
+    await mouse(c, "mouseReleased", ...ring.at(-1), { button: "left", buttons: 0, clickCount: 1 });
+  }
   await use("Highlighter", "Yellow");
   await drag(c, P(0.38, 0.2), P(0.7, 0.2));
   await use("Arrow", "Green");
@@ -435,8 +467,10 @@ async function main() {
   await evalIn(c, click(`.media-viewer-markup button[aria-label="Send to prompter"]`));
   await until(() => evalIn(c, `(document.querySelector('.media-viewer-chat')?.innerHTML ?? '').includes('wallpaper-01-marked')`), 10_000, "the attachment in the prompter");
   await sleep(600);
-  const att = await evalIn(c, `({ marks: document.querySelectorAll('.media-viewer-marks > *').length, chips: [...document.querySelectorAll('.media-viewer-chat [title], .media-viewer-chat .attachment-chip-name')].map((e) => e.getAttribute('title') || e.textContent).filter((t) => t.includes('marked')) })`);
-  check("Send to prompter lands the marked copy as an attachment and clears the marks", att.chips.length > 0 && att.marks === 0, att);
+  const att = await evalIn(c, `({ marks: document.querySelectorAll('.media-viewer-marks > *').length,
+    thumbs: document.querySelectorAll('.media-viewer-chat img.attach-thumb').length,
+    named: (document.querySelector('.media-viewer-chat')?.innerText ?? '').includes('wallpaper-01-marked.png') })`);
+  check("Send to prompter lands the marked copy as a second attachment and clears the marks", att.thumbs === 2 && att.named && att.marks === 0, att);
   await both("send-to-prompter");
   await close();
   check("no page exceptions along the way", c.errors.length === 0, c.errors.slice(0, 3));

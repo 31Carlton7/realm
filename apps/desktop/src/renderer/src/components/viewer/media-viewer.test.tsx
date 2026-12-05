@@ -9,7 +9,7 @@ import { MediaViewer } from "./MediaViewer";
 import { composeMarks } from "./markup";
 import { MediaSessionContext } from "./open";
 import { VIEWER_SLOT } from "../../state/viewer";
-import { fitScale, stepZoom, anchoredScroll } from "./zoom";
+import { fitScale, stepZoom } from "./zoom";
 
 // jsdom has no canvas to draw marks into, so the copy is made by a stand-in that says what it was given
 // — a pasted file, with no path, which is the shape a drawn picture reaches the prompter in.
@@ -233,12 +233,6 @@ describe("the zoom arithmetic", () => {
     expect(stepZoom(0.2, 1)).toBe(0.25);
     expect(stepZoom(0.25, -1)).toBe(0.1);
     expect(stepZoom(8, 1)).toBe(8);
-  });
-
-  it("keeps the point under the pointer under it", () => {
-    // A 1000×1000 picture at 100% in a 500×500 box, scrolled to its middle, zoomed 2× at the centre.
-    const s = anchoredScroll({ at: { x: 250, y: 250 }, scroll: { left: 250, top: 250 }, natural: { w: 1000, h: 1000 }, box: { w: 500, h: 500 }, from: 1, to: 2 });
-    expect(s).toEqual({ left: 750, top: 750 });
   });
 });
 
