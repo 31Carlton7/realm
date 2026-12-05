@@ -47,8 +47,8 @@
 .terminal-view .t-user { margin-bottom: 4px; }
 .terminal-view .t-user > .g { color: var(--accent); font-weight: var(--t-weight-medium); }
 .terminal-view .t-user > .x { font-weight: var(--t-weight-medium); white-space: pre-wrap; }
-.terminal-view .t-text, .terminal-view .t-run { margin-top: 20px !important; }
-.terminal-view .t-run { margin-top: 24px !important; }
+.terminal-view .t-block + .t-text { margin-top: 20px; }
+.terminal-view .t-block + .t-run { margin-top: 24px; }
 
 /* Tool lines and their output sit a size down, so prose leads and the ledger reads as a ledger. */
 .terminal-view :is(.t-tool, .t-think, .t-run, .t-note, .t-plan, .t-error) { font-size: var(--t-small); line-height: var(--t-body-line); }
@@ -145,7 +145,7 @@
 .terminal-view .t-open { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
 .terminal-view .t-open:hover .name, .terminal-view .t-member:hover { color: var(--accent-ink); }
 .terminal-view.t-working { padding: 0; }
-.terminal-view.t-working .t-run { margin-top: 20px !important; }
+.terminal-view.t-working .t-run { margin-top: 20px; }
 
 /* The Compact prompter: a `>` line between two rules across the pane, and one quiet line under it. */
 .terminal-prompter {

@@ -892,7 +892,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         )}
         {face === "terminal" && <div className="terminal-view">
           {start === 0 && !more && cwd && terminalHead && <TerminalHead cwd={cwd} agent={terminalHead.agent} branch={terminalHead.branch} />}
-          <TerminalLines items={transcriptItems} blocks={transcript.blocks} from={start} sessionStatus={sessionStatus} busy={busy} cwd={cwd}
+          <TerminalLines items={transcriptItems} blocks={transcript.blocks} sessionStatus={sessionStatus} busy={busy} cwd={cwd}
             waiting={waiting} onPath={onPath} fileLinks={fileLinks} runText={(b) => runSummary(b, eggs, packLabels)}
             editsFor={(key) => edits?.cards.get(key)} stamp={(ts) => <time dateTime={new Date(ts).toISOString()} title={stampTitle(ts)}>{stampLabel(ts, now)}</time>}
             onOpenSubagent={onOpenSubagent} onRetryReports={onRetryReports}

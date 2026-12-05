@@ -342,14 +342,12 @@ export function TerminalHead({ cwd, agent, branch }: { cwd: string; agent: strin
 }
 
 /**
- * The transcript's items as terminal lines. `blocks` is the whole drawn window, in order, which a
+ * The transcript's items as terminal lines. `blocks` is the whole transcript, in order, which a
  * thought reads to know how long it took and a run line reads to count its turn's calls.
  */
-export function TerminalLines({ items, blocks, from, sessionStatus, busy, cwd, waiting, onPath, fileLinks, runText, editsFor, stamp, onOpenSubagent, onRetryReports, retryable, openError, onContinueOn }: {
+export function TerminalLines({ items, blocks, sessionStatus, busy, cwd, waiting, onPath, fileLinks, runText, editsFor, stamp, onOpenSubagent, onRetryReports, retryable, openError, onContinueOn }: {
   items: readonly TerminalItem[];
   blocks: readonly Block[];
-  /** The index in `blocks` of the window's first block, so an item's key leads back to its block. */
-  from: number;
   sessionStatus: SessionStatus;
   busy: boolean;
   cwd: string | null;
@@ -434,8 +432,7 @@ export function TerminalLines({ items, blocks, from, sessionStatus, busy, cwd, w
               </div>
             );
           case "run": {
-            const at = indexOf.get(b) ?? from;
-            const parts = [runText(b), ...runParts(blocks, at, editsFor(key))];
+            const parts = [runText(b), ...runParts(blocks, indexOf.get(b) ?? 0, editsFor(key))];
             return (
               <div key={key} className="t-block t-run">
                 <span className="g" aria-hidden="true">✻</span>
