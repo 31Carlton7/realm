@@ -31,7 +31,7 @@ async function server(o: { owner: "app" | "terminal"; listen?: boolean }) {
   const relay = await startLocalRelay({ port: 0 }); relays.push(relay);
   const app = await createApp({ home, port: 0, token: "app-token", cliToken: "daemon-token", owner: o.owner,
     remote: { defaultRelay: relay.url, homeKey: { file: homeKeyFile(home), create: true } },
-    ...(o.listen ? { access: { listen: { host: "127.0.0.1", port: 0, tls: null, allowPlaintext: false } } } : {}) });
+    ...(o.listen ? { access: { listen: { host: "127.0.0.1", port: 0, tls: null, allowPlaintext: false, behindProxy: false } } } : {}) });
   apps.push(app);
   writeFileSync(join(home, "daemon.json"), JSON.stringify({ port: app.port, token: "daemon-token" }));
   return { home, app, relay };

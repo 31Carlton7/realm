@@ -120,7 +120,7 @@ describe("realm serve --tailscale", () => {
       serve: async (_h, o) => { served.push(o.listen); }, exec, atExit: (c, a) => exits.push([c, ...a]),
     });
     expect(code).toBeNull();
-    expect(served).toEqual([{ host: "127.0.0.1", port: 7420, tls: null, allowPlaintext: false }]);
+    expect(served).toEqual([{ host: "127.0.0.1", port: 7420, tls: null, allowPlaintext: false, behindProxy: false }]);
     expect(ran).toEqual([["tailscale", "status", "--json"], ["tailscale", "serve", "--bg", "--https=443", "http://127.0.0.1:7420"]]);
     expect(exits).toEqual([["tailscale", "serve", "--https=443", "off"]]);
     expect(err.join("\n")).toContain("wss://vps.tail1234.ts.net");

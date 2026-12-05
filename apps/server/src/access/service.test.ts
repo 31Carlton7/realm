@@ -25,7 +25,7 @@ async function rig(o: { tls?: { cert: string; key: string }; limiter?: Handshake
   const entry = { rpc, access: null as Access | null };
   open.push(entry);
   const localPort = await rpc.listen(0, "127.0.0.1", { token: "the-daemon-token" });
-  entry.access = await startAccess({ rpc, home, log: (l) => lines.push(l), listen: { host: "127.0.0.1", port: 0, tls: o.tls ?? null, allowPlaintext: false }, limiter: o.limiter, sweepMs: o.sweepMs, tlsCheckMs: o.tlsCheckMs });
+  entry.access = await startAccess({ rpc, home, log: (l) => lines.push(l), listen: { host: "127.0.0.1", port: 0, tls: o.tls ?? null, allowPlaintext: false, behindProxy: false }, limiter: o.limiter, sweepMs: o.sweepMs, tlsCheckMs: o.tlsCheckMs });
   return { home, rpc, access: entry.access, localPort, lines, url: entry.access.url };
 }
 
@@ -127,7 +127,7 @@ describe("the remote listener", () => {
 
   it("binds nothing on an address the rules refuse", async () => {
     const rpc = new RpcServer();
-    await expect(startAccess({ rpc, home: tempDir("realm-access-"), log: () => {}, listen: { host: "0.0.0.0", port: 0, tls: null, allowPlaintext: true } }))
+    await expect(startAccess({ rpc, home: tempDir("realm-access-"), log: () => {}, listen: { host: "0.0.0.0", port: 0, tls: null, allowPlaintext: true, behindProxy: false } }))
       .rejects.toMatchObject({ code: "LISTEN_REFUSED" });
     await rpc.close();
   });

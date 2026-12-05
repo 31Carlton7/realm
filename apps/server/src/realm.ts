@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { connect } from "./ctl/client";
 import { runCtl } from "./ctl/commands";
+import { hostIdleToEnv } from "./cloud/idle-keeper";
 
 const interrupted = new AbortController();
 /** A question on stderr, so stdout stays the command's answer; the reply from stdin. A hidden one (a
@@ -42,6 +43,8 @@ const code = await runCtl(process.argv.slice(2), {
     set("REALM_TLS_CERT", o.listen?.tls?.cert ?? null);
     set("REALM_TLS_KEY", o.listen?.tls?.key ?? null);
     set("REALM_ALLOW_PLAINTEXT", o.listen?.allowPlaintext ? "1" : null);
+    set("REALM_BEHIND_PROXY", o.listen?.behindProxy ? "1" : null);
+    set("REALM_IDLE", hostIdleToEnv(o.idle));
     process.off("SIGINT", onInterrupt);
     // A server started from here has no Realm window to hand it the keychain's keys, so Realm Mobile
     // keeps its own in this home (remote/service.ts).

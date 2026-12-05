@@ -13,13 +13,16 @@ import { CtlError } from "../ctl/errors";
  * - **private** (RFC 1918, a tailnet's 100.64.0.0/10, IPv6 ULA and link-local): TLS, or
  *   `--allow-plaintext` for a network that encrypts on its own (a tailnet, WireGuard). Realm cannot
  *   see whether it does, so the person has to say so.
- * - **any address** (0.0.0.0, ::) or a **public** one: TLS, always. There is no flag that turns this off.
+ * - **any address** (0.0.0.0, ::) or a **public** one: TLS, unless the person said a provider's proxy
+ *   is the only way in (`--behind-proxy`): a cloud sandbox whose provider terminates TLS at its own
+ *   edge and forwards plain HTTP to the address it told the sandbox to bind (Blaxel's preview URLs).
+ *   Nothing else turns this off.
  *
  * Every remote handshake needs an access token whatever the address (`listenRemote`), so "plain
  * 0.0.0.0 without a token" cannot be configured at all.
  */
 export type ListenAddress = { host: string; port: number };
-export type ListenConfig = ListenAddress & { tls: { cert: string; key: string } | null; allowPlaintext: boolean };
+export type ListenConfig = ListenAddress & { tls: { cert: string; key: string } | null; allowPlaintext: boolean; behindProxy: boolean };
 export type AddressKind = "loopback" | "private" | "wildcard" | "public";
 
 const LOOPBACK = new BlockList();
@@ -67,7 +70,7 @@ const ALTERNATIVES = "listen on 127.0.0.1 behind Tailscale Serve (`realm serve -
 /** The address's kind, or a refusal saying what would be allowed instead. */
 export function checkListen(c: ListenConfig): AddressKind {
   const kind = classifyAddress(c.host);
-  if (c.tls || kind === "loopback") return kind;
+  if (c.tls || kind === "loopback" || c.behindProxy) return kind;
   if (kind === "private") {
     if (c.allowPlaintext) return kind;
     throw new CtlError("LISTEN_REFUSED", `refusing to listen on ${c.host} without TLS: other machines on that network could read the access token. Give --tls-cert and --tls-key, ${ALTERNATIVES}, or, on a network that encrypts on its own (a tailnet, WireGuard), pass --allow-plaintext`);
@@ -83,7 +86,7 @@ export function listenFromEnv(env: NodeJS.ProcessEnv): ListenConfig | null {
   const cert = env.REALM_TLS_CERT?.trim() || null;
   const key = env.REALM_TLS_KEY?.trim() || null;
   if ((cert === null) !== (key === null)) throw new CtlError("USAGE", "TLS needs both a certificate (--tls-cert) and its key (--tls-key)");
-  return { ...parseListenAddress(listen), tls: cert && key ? { cert, key } : null, allowPlaintext: env.REALM_ALLOW_PLAINTEXT === "1" };
+  return { ...parseListenAddress(listen), tls: cert && key ? { cert, key } : null, allowPlaintext: env.REALM_ALLOW_PLAINTEXT === "1", behindProxy: env.REALM_BEHIND_PROXY === "1" };
 }
 
 /** What a client dials to reach a listener: the scheme its TLS says, and the address with brackets

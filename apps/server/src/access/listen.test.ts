@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkListen, classifyAddress, listenFromEnv, listenUrl, parseListenAddress, type ListenConfig } from "./listen";
 
-const at = (host: string, over: Partial<ListenConfig> = {}): ListenConfig => ({ host, port: 7420, tls: null, allowPlaintext: false, ...over });
+const at = (host: string, over: Partial<ListenConfig> = {}): ListenConfig => ({ host, port: 7420, tls: null, allowPlaintext: false, behindProxy: false, ...over });
 const tls = { cert: "/c.pem", key: "/k.pem" };
 
 describe("--listen addresses", () => {
@@ -66,9 +66,9 @@ describe("the listener main.ts is handed", () => {
   it("is none without REALM_LISTEN, and reads TLS and the plaintext switch beside it", () => {
     expect(listenFromEnv({})).toBeNull();
     expect(listenFromEnv({ REALM_LISTEN: "0.0.0.0:9242", REALM_TLS_CERT: "/c.pem", REALM_TLS_KEY: "/k.pem" }))
-      .toEqual({ host: "0.0.0.0", port: 9242, tls, allowPlaintext: false });
+      .toEqual({ host: "0.0.0.0", port: 9242, tls, allowPlaintext: false, behindProxy: false });
     expect(listenFromEnv({ REALM_LISTEN: "100.64.0.9:9242", REALM_ALLOW_PLAINTEXT: "1" }))
-      .toEqual({ host: "100.64.0.9", port: 9242, tls: null, allowPlaintext: true });
+      .toEqual({ host: "100.64.0.9", port: 9242, tls: null, allowPlaintext: true, behindProxy: false });
     expect(() => listenFromEnv({ REALM_LISTEN: "0.0.0.0:9242", REALM_TLS_CERT: "/c.pem" })).toThrow(/both a certificate/);
   });
 

@@ -24,6 +24,8 @@ import { Drain } from "./daemon/drain";
 
 /** How often the drain checks whether anything is still running. */
 const DRAIN_TICK_MS = 1_000;
+/** How often a cloud host checks whether it has gone quiet. A turn's own status change checks too. */
+const IDLE_TICK_MS = 5_000;
 import { TerminalService } from "./terminals/service";
 import { BrowsersStore } from "./store/browsers";
 import { BrowserHistoryStore } from "./store/browser-history";
@@ -77,6 +79,7 @@ import { gcloud, GcpProvider, type Gcloud } from "./cloud/gcp";
 import { CloudHostService } from "./cloud/hosts";
 import { CloudProviders } from "./cloud/provider";
 import { CloudService, GCP_PROJECT_KEY } from "./cloud/service";
+import { IdleKeeper, type HostPause } from "./cloud/idle-keeper";
 import { CloudHostsStore } from "./store/cloud-hosts";
 import { LayaShadow } from "./laya/shadow";
 import { createLayaAssist, harnessEvalOverride, type LayaAssist } from "./laya/assist";
@@ -928,6 +931,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /** A second listener, for clients on other machines (`realm serve --listen`). Absent, the server
    *  listens on loopback only, as it always has. */
   access?: AccessOptions;
+  /** A cloud host's idle keeper (`realm serve --idle-stop` or `--standby`): how it pauses once no turn
+   *  or task runs. Absent, the server never pauses the machine it runs on. */
+  hostIdle?: { pause: HostPause; idleMs: number };
   /** What Settings ▸ Storage reads beyond the home: the `diskusage` helper (null measures allocation
    *  instead), and Chromium's user data folder, whose partitions are the browser row. Only `main.ts`
    *  passes them, from what the app handed over. */
@@ -2190,6 +2196,15 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     browserBridge.onHostChange(() => keepAwake.refresh()),
   ];
   keepAwake.refresh();
+  const idleKeeper = opts.hostIdle ? new IdleKeeper({
+    ...opts.hostIdle,
+    busy: () => sessions.statusCounts().working > 0 || runs.activeCount() > 0,
+    now: () => Date.now(),
+    log: (line) => console.error(line),
+  }) : null;
+  const idleTimer = idleKeeper ? setInterval(() => idleKeeper.tick(), IDLE_TICK_MS) : undefined;
+  idleTimer?.unref?.();
+  if (idleKeeper) offKeepAwake.push(rpc.onBroadcast((event) => { if (event === "session.status") idleKeeper.tick(); }));
   /**
    * Shut this app down.
    *
@@ -2249,6 +2264,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     phonePushes?.close();
     for (const off of offKeepAwake) off();
     keepAwake.close();
+    clearInterval(idleTimer);
+    await idleKeeper?.close();
     remote.close();
     await access?.close();
     await rpc.close();

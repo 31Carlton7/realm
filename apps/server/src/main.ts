@@ -20,6 +20,7 @@ import { realmHome } from "./paths";
 import { defaultRelay } from "./remote/relays";
 import { BOOT_ID, acquireLock, clearState, currentBundleId, newToken, readHandedToken, readState, releaseLock, tokenSha256, writeState } from "./daemon/state";
 import { listenFromEnv } from "./access/listen";
+import { hostIdleFromEnv, hostPauseFor } from "./cloud/idle-keeper";
 import { homeKeyFile } from "./remote/home-key";
 import { clearCaptureLeftovers } from "./remote/screens";
 import { machineAccounts } from "./accounts/probe";
@@ -42,10 +43,10 @@ let markDraining: (() => void) | null = null;
  *  headless key, or its service manager. */
 const handedOver = {
   listen: process.env.REALM_LISTEN, cert: process.env.REALM_TLS_CERT, key: process.env.REALM_TLS_KEY,
-  allowPlaintext: process.env.REALM_ALLOW_PLAINTEXT, headless: process.env.REALM_HEADLESS === "1",
+  allowPlaintext: process.env.REALM_ALLOW_PLAINTEXT, behindProxy: process.env.REALM_BEHIND_PROXY, idle: process.env.REALM_IDLE, headless: process.env.REALM_HEADLESS === "1",
   service: process.env.REALM_SERVICE === "1", remoteKeyFile: process.env.REALM_REMOTE_KEY_FILE || null,
 };
-for (const k of ["REALM_LISTEN", "REALM_TLS_CERT", "REALM_TLS_KEY", "REALM_ALLOW_PLAINTEXT", "REALM_HEADLESS", "REALM_SERVICE", "REALM_REMOTE_KEY_FILE"]) delete process.env[k];
+for (const k of ["REALM_LISTEN", "REALM_TLS_CERT", "REALM_TLS_KEY", "REALM_ALLOW_PLAINTEXT", "REALM_BEHIND_PROXY", "REALM_IDLE", "REALM_HEADLESS", "REALM_SERVICE", "REALM_REMOTE_KEY_FILE"]) delete process.env[k];
 // The `realm` CLI's own credential for a remote server, which a server started from a shell that set
 // it would otherwise hand to every agent it runs. This server never reads either.
 delete process.env.REALM_TOKEN;
@@ -72,7 +73,8 @@ try {
     process.exit(handedOver.service ? 0 : 3);
   }
   lockedHome = home;
-  const remoteListen = listenFromEnv({ REALM_LISTEN: handedOver.listen, REALM_TLS_CERT: handedOver.cert, REALM_TLS_KEY: handedOver.key, REALM_ALLOW_PLAINTEXT: handedOver.allowPlaintext });
+  const remoteListen = listenFromEnv({ REALM_LISTEN: handedOver.listen, REALM_TLS_CERT: handedOver.cert, REALM_TLS_KEY: handedOver.key, REALM_ALLOW_PLAINTEXT: handedOver.allowPlaintext, REALM_BEHIND_PROXY: handedOver.behindProxy });
+  const hostIdle = hostIdleFromEnv(handedOver.idle);
   // The live-video helper for a real iPhone's picture, as the app handed it over. Absent — a build
   // without swiftc, a launch that is not the app's — the picture is the runner's screenshots.
   const phoneScreen = process.env.REALM_PHONESCREEN_BIN && existsSync(process.env.REALM_PHONESCREEN_BIN) ? process.env.REALM_PHONESCREEN_BIN : null;
@@ -154,6 +156,7 @@ try {
     // `realm serve --listen` (ctl/commands.ts) hands its listener over in the environment, as it does
     // the home and the port. A server the app starts never has one: it listens on loopback only.
     ...(remoteListen ? { access: { listen: remoteListen } } : {}),
+    ...(hostIdle ? { hostIdle: hostPauseFor(hostIdle) } : {}),
   });
 
   // The state file is written only now, because `createApp` is what binds the port — a file

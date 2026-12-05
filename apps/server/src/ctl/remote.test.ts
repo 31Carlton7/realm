@@ -28,7 +28,7 @@ function initRepo(): string {
  *  --listen` boots one, and the daemon token its own `daemon.json` would carry. */
 async function remoteServer(listen: Partial<ListenConfig> = {}) {
   const home = tempDir("realm-remote-home-");
-  const app = await createApp({ home, port: 0, token: "daemon-token", access: { listen: { host: "127.0.0.1", port: 0, tls: null, allowPlaintext: false, ...listen }, sweepMs: 50 } });
+  const app = await createApp({ home, port: 0, token: "daemon-token", access: { listen: { host: "127.0.0.1", port: 0, tls: null, allowPlaintext: false, behindProxy: false, ...listen }, sweepMs: 50 } });
   apps.push(app);
   writeFileSync(join(home, "daemon.json"), JSON.stringify({ port: app.port, token: "daemon-token" }));
   return { home, app, url: app.access!.url };
@@ -245,14 +245,14 @@ describe("realm serve --listen", () => {
     expect((await realm("serve", "--tls-cert", "/c.pem", "--tls-key", "/k.pem")).json.error.message).toMatch(/go with --listen/);
     expect(served).toEqual([]);
     expect(await realm("serve", "--listen", "192.168.1.20:9242", "--allow-plaintext")).toMatchObject({ code: null });
-    expect(served[0]!.o.listen).toEqual({ host: "192.168.1.20", port: 9242, tls: null, allowPlaintext: true });
+    expect(served[0]!.o.listen).toEqual({ host: "192.168.1.20", port: 9242, tls: null, allowPlaintext: true, behindProxy: false });
   });
 
   it("listens on loopback by default, and anywhere with TLS", async () => {
     const { realm, served, userHome } = client();
     expect(await realm("serve")).toMatchObject({ code: null });
-    expect(served[0]!.o).toEqual({ port: null, listen: null });
+    expect(served[0]!.o).toEqual({ port: null, listen: null, idle: null });
     expect(await realm("serve", "--listen", "0.0.0.0:9242", "--tls-cert", "c.pem", "--tls-key", "k.pem")).toMatchObject({ code: null });
-    expect(served[1]!.o.listen).toEqual({ host: "0.0.0.0", port: 9242, tls: { cert: join(userHome, "c.pem"), key: join(userHome, "k.pem") }, allowPlaintext: false });
+    expect(served[1]!.o.listen).toEqual({ host: "0.0.0.0", port: 9242, tls: { cert: join(userHome, "c.pem"), key: join(userHome, "k.pem") }, allowPlaintext: false, behindProxy: false });
   });
 });

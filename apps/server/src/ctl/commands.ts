@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import type { Environment, PairingWindow, PairRequest, Project, RemoteStatus, ShipResult, Space, TerminalStatus } from "@realm/contracts";
 import { checkListen, classifyAddress, parseListenAddress, type ListenConfig } from "../access/listen";
+import type { HostIdle } from "../cloud/idle-keeper";
 import { createToken, listTokens, revokeToken } from "../access/tokens";
 import { checkServerUrl, CtlError, type CtlClient, type Target } from "./client";
 import { findProfile, profilesFile, readProfiles, removeProfile, saveProfile } from "./profiles";
@@ -28,9 +29,13 @@ import { tailnetName, tailscaleServe, type Exec } from "./tailscale";
 export const USAGE = `usage: realm <command> [options]
 
   serve [--port N] [--listen ADDR:PORT] [--tls-cert FILE --tls-key FILE] [--allow-plaintext]
-        [--tailscale [--tailscale-port N]]
+        [--tailscale [--tailscale-port N]] [--behind-proxy] [--idle-stop MINUTES | --standby]
                                          run Realm's server here, without a window; --listen also
-                                         takes clients on other machines, with an access token
+                                         takes clients on other machines, with an access token.
+                                         On a cloud host: --behind-proxy listens in plain text
+                                         behind the provider's TLS proxy; --idle-stop powers the
+                                         machine off after MINUTES with no turn running; --standby
+                                         holds a Blaxel sandbox awake only while a turn runs
   status                                 is a server running, and where
   repo add <path>                        open a git checkout as a project (idempotent)
   worktree create <repo> <name> [--base REF]
@@ -71,7 +76,7 @@ With --server, paths are the server's and must be absolute.
 After --, a single argument is a shell command line as written; several are quoted and joined.`;
 
 /** What `realm serve` boots: the port of the loopback socket, and the remote listener if asked for. */
-export type ServeOptions = { port: number | null; listen: ListenConfig | null };
+export type ServeOptions = { port: number | null; listen: ListenConfig | null; idle: HostIdle | null };
 
 export type CtlIo = {
   out: (s: string) => void;
@@ -108,7 +113,7 @@ export type CtlIo = {
 type Parsed = { positionals: string[]; flags: Map<string, string | true>; command: string[] | null };
 
 /** Flags that take a value; every other `--flag` is a switch. */
-const VALUED = new Set(["home", "base", "worktree", "timeout", "port", "server", "token", "ca", "listen", "tls-cert", "tls-key", "tailscale-port", "message"]);
+const VALUED = new Set(["home", "base", "worktree", "timeout", "port", "server", "token", "ca", "listen", "tls-cert", "tls-key", "tailscale-port", "message", "idle-stop"]);
 
 export function parseArgs(argv: string[]): Parsed {
   const dash = argv.indexOf("--");
@@ -191,9 +196,16 @@ function readCa(path: string): string {
 /** `realm serve`'s listener options, checked by the same rules the server applies (`access/listen.ts`). */
 function serveListen(p: Parsed, flag: (n: string) => string | undefined, cwd: string): ListenConfig | null {
   const tailscale = p.flags.has("tailscale");
+  const behindProxy = p.flags.has("behind-proxy");
   const listen = flag("listen");
   const cert = flag("tls-cert"); const key = flag("tls-key");
   if ((cert === undefined) !== (key === undefined)) throw new CtlError("USAGE", "TLS needs both a certificate (--tls-cert) and its key (--tls-key)");
+  if (behindProxy) {
+    if (tailscale) throw new CtlError("USAGE", "--behind-proxy and --tailscale are two ways in; pick one");
+    if (cert) throw new CtlError("USAGE", "with --behind-proxy the provider's proxy terminates TLS; drop --tls-cert and --tls-key");
+    // The address the provider forwards to, said outright: a default here would be a guess at it.
+    if (listen === undefined) throw new CtlError("USAGE", "--behind-proxy needs --listen ADDR:PORT, the address the provider's proxy forwards to");
+  }
   if (listen === undefined && !tailscale) {
     if (cert || p.flags.has("allow-plaintext")) throw new CtlError("USAGE", "--tls-cert, --tls-key and --allow-plaintext go with --listen");
     return null;
@@ -201,9 +213,19 @@ function serveListen(p: Parsed, flag: (n: string) => string | undefined, cwd: st
   const address = listen === undefined ? { host: "127.0.0.1", port: TAILSCALE_BACKEND_PORT } : parseListenAddress(listen);
   // Tailscale Serve is what reaches this listener from the tailnet; nothing else should.
   if (tailscale && classifyAddress(address.host) !== "loopback") throw new CtlError("USAGE", "with --tailscale, --listen takes a loopback address (127.0.0.1:PORT): Tailscale Serve is the way in");
-  const config: ListenConfig = { ...address, tls: cert && key ? { cert: resolve(cwd, cert), key: resolve(cwd, key) } : null, allowPlaintext: p.flags.has("allow-plaintext") };
+  const config: ListenConfig = { ...address, tls: cert && key ? { cert: resolve(cwd, cert), key: resolve(cwd, key) } : null, allowPlaintext: p.flags.has("allow-plaintext"), behindProxy };
   checkListen(config);
   return config;
+}
+
+/** `--idle-stop MINUTES` or `--standby`: how a cloud host pauses once nothing runs. */
+function serveIdle(p: Parsed, flag: (n: string) => string | undefined): HostIdle | null {
+  const minutes = flag("idle-stop");
+  if (minutes !== undefined && p.flags.has("standby")) throw new CtlError("USAGE", "--idle-stop is for a VM and --standby for a Blaxel sandbox; pick one");
+  if (p.flags.has("standby")) return { kind: "standby" };
+  if (minutes === undefined) return null;
+  if (!/^\d+$/.test(minutes) || Number(minutes) < 1) throw new CtlError("USAGE", "--idle-stop takes a number of minutes, 1 or more");
+  return { kind: "stop", minutes: Number(minutes) };
 }
 
 /** The serve flags again, absolute, for a service file that runs `realm serve` later from nowhere. */
@@ -215,6 +237,9 @@ function serveArgs(home: string, p: Parsed, flag: (n: string) => string | undefi
   }
   if (listen?.tls) args.push("--tls-cert", listen.tls.cert, "--tls-key", listen.tls.key);
   if (listen?.allowPlaintext) args.push("--allow-plaintext");
+  if (listen?.behindProxy) args.push("--behind-proxy");
+  if (flag("idle-stop") !== undefined) args.push("--idle-stop", flag("idle-stop")!);
+  if (p.flags.has("standby")) args.push("--standby");
   if (p.flags.has("tailscale")) args.push("--tailscale");
   if (flag("tailscale-port") !== undefined) args.push("--tailscale-port", flag("tailscale-port")!);
   return args;
@@ -255,12 +280,13 @@ export async function runCtl(argv: string[], io: CtlIo): Promise<number | null> 
       if (port !== undefined && !/^\d+$/.test(port)) throw new CtlError("USAGE", "--port takes a number");
       if (tsPort !== undefined && !/^\d+$/.test(tsPort)) throw new CtlError("USAGE", "--tailscale-port takes a number");
       const listen = serveListen(p, flag, io.cwd);
+      const idle = serveIdle(p, flag);
       const tailscale = p.flags.has("tailscale") && listen ? { exec: io.exec, httpsPort: tsPort === undefined ? 443 : Number(tsPort) } : null;
       if (tailscale && !tailscale.exec) throw new CtlError("TAILSCALE", "this realm cannot run tailscale");
       // Asked first: a machine that is not on a tailnet hears so before a server starts that nobody
       // could reach.
       const name = tailscale ? await tailnetName(tailscale.exec!) : null;
-      await io.serve(home, { port: port === undefined ? null : Number(port), listen });
+      await io.serve(home, { port: port === undefined ? null : Number(port), listen, idle });
       if (tailscale && listen && name) {
         // The server is up from here on. A Serve that will not start leaves it up on loopback — the
         // sessions already resuming are not stopped over a proxy — and says what to run by hand.
@@ -348,6 +374,7 @@ export async function runCtl(argv: string[], io: CtlIo): Promise<number | null> 
         if (remoteServer) throw new CtlError("USAGE", "a service runs on this machine; run realm service install on the server");
         if (!io.self) throw new CtlError("SERVICE", "this realm does not know how it was started");
         const listen = serveListen(p, flag, io.cwd);
+        serveIdle(p, flag);
         const argv = [io.self.execPath, io.self.script, ...serveArgs(home, p, flag, listen)];
         const r = await installService(deps, { argv, path: io.env.PATH ?? "/usr/bin:/bin", runAsNode: io.self.runAsNode, home });
         print({ file: r.file, argv }, `installed ${r.file}\nruns: ${argv.map(shellQuoteForShow).join(" ")}${r.advice ? `\n${r.advice}` : ""}`);
