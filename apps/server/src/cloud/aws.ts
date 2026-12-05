@@ -146,25 +146,38 @@ export class AwsProvider implements CloudProvider {
   }
 
   /** The `realm-hosts` group in the region's default VPC, made the first time: no inbound rule but
-   *  Tailscale's, outbound left open. Groups cost nothing, so it stays when the hosts go. */
+   *  Tailscale's, outbound left open. Groups cost nothing, so it stays when the hosts go. The rule is
+   *  asked for on every launch, since a group can outlive a rule add that failed. */
   private async securityGroup(region: string): Promise<string> {
+    const id = await this.findGroup(region) ?? await this.makeGroup(region);
+    try {
+      await this.run([
+        "ec2", "authorize-security-group-ingress", "--group-id", id, "--region", region,
+        "--protocol", "udp", "--port", String(TAILSCALE_UDP_PORT), "--cidr", "0.0.0.0/0",
+      ]);
+    } catch (e) {
+      if (!(e instanceof CtlError && /InvalidPermission\.Duplicate/.test(e.message))) throw e;
+    }
+    return id;
+  }
+
+  private async findGroup(region: string): Promise<string | null> {
     try {
       const found = await this.run(["ec2", "describe-security-groups", "--group-names", SECURITY_GROUP, "--region", region]) as { SecurityGroups?: { GroupId?: string }[] } | null;
-      const id = found?.SecurityGroups?.[0]?.GroupId;
-      if (id) return id;
+      return found?.SecurityGroups?.[0]?.GroupId ?? null;
     } catch (e) {
-      if (!(e instanceof CtlError && /InvalidGroup\.NotFound/.test(e.message))) throw e;
+      if (e instanceof CtlError && /InvalidGroup\.NotFound/.test(e.message)) return null;
+      throw e;
     }
+  }
+
+  private async makeGroup(region: string): Promise<string> {
     const made = await this.run([
       "ec2", "create-security-group", "--group-name", SECURITY_GROUP, "--region", region,
       "--description", "Realm cloud hosts: Tailscale in, everything out",
       "--tag-specifications", JSON.stringify([{ ResourceType: "security-group", Tags: [{ Key: "made-by", Value: "realm" }] }]),
     ]) as { GroupId?: string } | null;
     if (!made?.GroupId) throw new CtlError("CLOUD_PROVIDER_FAILED", `EC2 made ${SECURITY_GROUP} but named no group`);
-    await this.run([
-      "ec2", "authorize-security-group-ingress", "--group-id", made.GroupId, "--region", region,
-      "--protocol", "udp", "--port", String(TAILSCALE_UDP_PORT), "--cidr", "0.0.0.0/0",
-    ]);
     return made.GroupId;
   }
 }

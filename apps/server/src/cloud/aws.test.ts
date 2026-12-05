@@ -25,6 +25,8 @@ const REF = "us-east-1/i-00000000000000001";
 const signedIn = { "sts get-caller-identity": { Account: "000000000000", Arn: "arn:aws:iam::000000000000:user/someone", UserId: "AIDAFAKE" } };
 const signedOut = new CtlError("CLOUD_SIGNED_OUT", "Not signed in to AWS. Run aws configure or aws sso login. (Unable to locate credentials)");
 const groupMissing = new CtlError("CLOUD_PROVIDER_FAILED", "An error occurred (InvalidGroup.NotFound) when calling the DescribeSecurityGroups operation: The security group 'realm-hosts' does not exist in default VPC");
+const groupThere = { "ec2 describe-security-groups": { SecurityGroups: [{ GroupId: "sg-0fake0000000000002" }] } };
+const ruleThere = new CtlError("CLOUD_PROVIDER_FAILED", "An error occurred (InvalidPermission.Duplicate) when calling the AuthorizeSecurityGroupIngress operation: the specified rule already exists");
 const launched = { "ec2 run-instances": { Instances: [{ InstanceId: "i-00000000000000001", State: { Name: "pending" } }] } };
 
 describe("reading the aws sign-in", () => {
@@ -70,14 +72,26 @@ describe("AwsProvider", () => {
   });
 
   it("reuses the group once it is there, and asks for spot only when the spec does, stopping on a reclaim", async () => {
-    const a = fakeAws({ "ec2 describe-security-groups": { SecurityGroups: [{ GroupId: "sg-0fake0000000000002" }] }, ...launched });
+    const a = fakeAws({ ...groupThere, "ec2 authorize-security-group-ingress": ruleThere, ...launched });
     await new AwsProvider(a.run).create("realm-h2", { ...DEFAULT_CLOUD_HOST_SPECS.aws, spot: true, idleStopMinutes: null });
-    expect(a.calls.map((c) => c[1])).toEqual(["describe-security-groups", "run-instances"]);
-    const launch = a.calls[1]!;
+    expect(a.calls.map((c) => c[1])).toEqual(["describe-security-groups", "authorize-security-group-ingress", "run-instances"]);
+    const launch = a.calls[2]!;
     expect(JSON.parse(launch[launch.indexOf("--instance-market-options") + 1]!)).toEqual({
       MarketType: "spot", SpotOptions: { SpotInstanceType: "persistent", InstanceInterruptionBehavior: "stop" },
     });
     expect(launch.join(" ")).not.toContain("realm-idle-stop-minutes");
+  });
+
+  it("adds the Tailscale rule to a group that is there without it", async () => {
+    const a = fakeAws({ ...groupThere, "ec2 authorize-security-group-ingress": { Return: true }, ...launched });
+    await new AwsProvider(a.run).create("realm-h4", DEFAULT_CLOUD_HOST_SPECS.aws);
+    expect(a.calls[1]).toEqual(["ec2", "authorize-security-group-ingress", "--group-id", "sg-0fake0000000000002", "--region", "us-east-1", "--protocol", "udp", "--port", "41641", "--cidr", "0.0.0.0/0"]);
+  });
+
+  it("launches nothing when the rule is refused", async () => {
+    const a = fakeAws({ ...groupThere, "ec2 authorize-security-group-ingress": new CtlError("CLOUD_PROVIDER_FAILED", "UnauthorizedOperation") });
+    await expect(new AwsProvider(a.run).create("realm-h5", DEFAULT_CLOUD_HOST_SPECS.aws)).rejects.toThrow(/UnauthorizedOperation/);
+    expect(a.calls.map((c) => c[1])).toEqual(["describe-security-groups", "authorize-security-group-ingress"]);
   });
 
   it("launches nothing when the group lookup fails for any reason but a missing group", async () => {

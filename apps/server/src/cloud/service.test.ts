@@ -38,6 +38,7 @@ function setup(answers: { account?: string | null; accounts?: typeof ACCOUNTS; f
       return { Account: answers.awsAccount ?? "000000000000" };
     }
     if (said.startsWith("ec2 describe-security-groups")) return { SecurityGroups: [{ GroupId: "sg-00000000000000001" }] };
+    if (said.startsWith("ec2 authorize-security-group-ingress")) return { Return: true };
     if (said.startsWith("ec2 run-instances")) return { Instances: [{ InstanceId: "i-00000000000000001" }] };
     throw new Error(`unexpected aws ${said}`);
   };
@@ -117,6 +118,6 @@ describe("CloudService", () => {
     const { cloud, awsCalls } = setup();
     const after = await cloud.add("aws", null);
     expect(after.hosts).toMatchObject([{ provider: "aws", lastState: "running", providerRef: "us-east-1/i-00000000000000001", endpoint: null }]);
-    expect(awsCalls.filter((c) => c.startsWith("ec2"))).toEqual([expect.stringMatching(/^ec2 describe-security-groups/), expect.stringMatching(/^ec2 run-instances/)]);
+    expect(awsCalls.filter((c) => c.startsWith("ec2"))).toEqual([expect.stringMatching(/^ec2 describe-security-groups/), expect.stringMatching(/^ec2 authorize-security-group-ingress/), expect.stringMatching(/^ec2 run-instances/)]);
   });
 });
