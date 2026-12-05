@@ -8,6 +8,11 @@
 /* The space's colour, with a white glyph on it (S14). The picker's footer holds the swatches. */
 .space-identity .space-tile { background: currentColor; }
 .space-identity .space-tile > * { color: var(--on-accent); }
+/* A space's picture (SpacePicture) is its tile, edge to edge on the tile's own curve, with the edge
+   every picture gets and no colour under it. A space with no picture keeps the colour tile. */
+.space-picture { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; corner-shape: inherit;
+  outline: 1px solid var(--picture-outline); outline-offset: -1px; }
+.space-identity .space-tile:has(> .space-picture) { background: none; }
 .ip-footer { padding: 10px 12px 12px; border-top: var(--hairline-w) solid var(--line); }
 /* The GLYPH wears the space's colour, as the sidebar draws it; the tile under it is the quiet well
    the agent cards' marks sit in. A coloured tile would be decoration (design.md). */
