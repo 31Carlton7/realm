@@ -8,9 +8,10 @@ const MAX_LINES = 8;
 const MODE_WORDS = { build: "Build", plan: "Plan", ask: "Ask mode", goal: "Goal" } as const;
 
 /**
- * Terminal view's prompter: one `>` line between two rules, the width of the transcript, with a quiet
- * line under it saying what the next send runs on and the keys that act on it (mockup A, the
- * Compact prompter). It writes the same draft the Composer does and sends through the same path, so
+ * Terminal view's prompter: one `>` line with a quiet line under it saying what the next send runs on
+ * and the keys that act on it. Compact (mockup A) draws the line between two rules, the width of the
+ * transcript; Raised (mockup B) sets it on the prompter's lifted surface at the prompter's width,
+ * centred (`terminalPrompter`, Settings ▸ Appearance). It writes the same draft the Composer does and sends through the same path, so
  * switching views keeps what was typed.
  */
 export function TerminalPrompter({ session, status, placeholder, onSend, onStop }: {
@@ -21,6 +22,7 @@ export function TerminalPrompter({ session, status, placeholder, onSend, onStop 
   const draft = useApp((s) => s.drafts[id] ?? "");
   const setDraft = useApp((s) => s.setDraft);
   const probe = useApp((s) => s.agentProbe);
+  const style = useApp((s) => s.terminalPrompter);
   const field = useRef<HTMLTextAreaElement>(null);
   const running = status === "running" || status === "waiting_permission";
 
@@ -50,7 +52,7 @@ export function TerminalPrompter({ session, status, placeholder, onSend, onStop 
   const permission = PERMISSION_MODES.find((m) => m.id === session.permissionMode)?.label;
   const mode = sessionModeOf(session.permissionMode);
   return (
-    <div className="terminal-prompter">
+    <div className="terminal-prompter" data-style={style}>
       <label className="tp-input">
         <span className="g" aria-hidden="true">&gt;</span>
         <textarea ref={field} rows={1} value={draft} placeholder={placeholder ?? "Ask, or type / for commands"} aria-label="Message"

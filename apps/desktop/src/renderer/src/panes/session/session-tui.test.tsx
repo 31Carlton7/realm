@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { PAGE_REF_IDS, SESSION_VIEW_KEY, SESSION_VIEW_OVERRIDES_KEY } from "@realm/contracts";
+import { PAGE_REF_IDS, SESSION_VIEW_KEY, SESSION_VIEW_OVERRIDES_KEY, TERMINAL_PROMPTER_KEY } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, session, type FakeData } from "../../state/store.test-fakes";
 import { SettingsPage } from "../settings/SettingsPage";
@@ -84,6 +84,27 @@ describe("Session view", () => {
     expect(container.querySelector(".t-preview")?.textContent).toContain("Read 84 lines");
     fireEvent.click(group.getByRole("radio", { name: "Native terminal" }));
     await waitFor(() => expect(store.getState().sessionViewDefault).toBe("native"));
+  });
+
+  it("gives Terminal view the Compact prompter until Raised is stored, whatever an older or odd home holds", async () => {
+    expect((await seed()).store.getState().terminalPrompter).toBe("compact");
+    for (const stored of [null, "tall", 1, { style: "raised" }]) {
+      expect((await seed({ settings: { [TERMINAL_PROMPTER_KEY]: stored } })).store.getState().terminalPrompter).toBe("compact");
+    }
+    expect((await seed({ settings: { [TERMINAL_PROMPTER_KEY]: "raised" } })).store.getState().terminalPrompter).toBe("raised");
+  });
+
+  it("chooses Terminal view's prompter in Settings ▸ Appearance and keeps the choice", async () => {
+    const { api, store, wrapper } = await seed();
+    const page = item("set-s1", "s1", { kind: "settings-page", title: "Settings", refId: PAGE_REF_IDS["settings-page"] });
+    render(<SettingsPage item={page} visible />, { wrapper });
+    fireEvent.click(screen.getByRole("radio", { name: "Appearance" }));
+    const group = within(screen.getByRole("group", { name: "Terminal view prompter" }));
+    expect(group.getAllByRole("radio").map((r) => r.parentElement!.textContent)).toEqual(["Compact", "Raised"]);
+    expect(group.getByRole("radio", { name: "Compact" })).toBeChecked();
+    fireEvent.click(group.getByRole("radio", { name: "Raised" }));
+    await waitFor(() => expect(store.getState().terminalPrompter).toBe("raised"));
+    expect(await api.getSetting(TERMINAL_PROMPTER_KEY)).toBe("raised");
   });
 
   it("starts the TUI when the pane shows it, and says why when it cannot", async () => {

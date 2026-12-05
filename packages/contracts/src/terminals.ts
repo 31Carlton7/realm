@@ -147,6 +147,26 @@ export function sessionViewOverrides(raw: unknown): Record<string, SessionView> 
   return Object.fromEntries(Object.entries(raw).filter((e): e is [string, SessionView] => isSessionView(e[1])));
 }
 
+/**
+ * Terminal view's prompter (Settings ▸ Appearance). Compact is mockup A's `>` line between two rules,
+ * the width of the transcript. Raised is the Realm prompter's lifted surface around the same `>` line,
+ * at the prompter's usual width and centred, while the transcript keeps the pane's width.
+ */
+export const TERMINAL_PROMPTERS = ["compact", "raised"] as const;
+export type TerminalPrompterStyle = (typeof TERMINAL_PROMPTERS)[number];
+export const TERMINAL_PROMPTER_KEY = "sessions.terminalPrompter";
+export const TERMINAL_PROMPTER_DEFAULT: TerminalPrompterStyle = "compact";
+
+/** The stored choice, read so that a home that never chose one, or stored a word this build does not
+ *  know, gets the default. */
+export const terminalPrompterStyle = (raw: unknown): TerminalPrompterStyle =>
+  typeof raw === "string" && (TERMINAL_PROMPTERS as readonly string[]).includes(raw) ? raw as TerminalPrompterStyle : TERMINAL_PROMPTER_DEFAULT;
+
+export const TERMINAL_PROMPTER_COPY = {
+  label: "Terminal view prompter",
+  options: { compact: "Compact", raised: "Raised" },
+} as const;
+
 export const SESSION_VIEW_COPY = {
   label: "Session view",
   detail: "A session's ••• menu can change its own view.",

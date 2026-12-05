@@ -163,3 +163,28 @@
 .terminal-prompter .tp-status { display: flex; align-items: center; gap: 1ch; padding: 4px 0 0 2ch; white-space: nowrap; overflow: hidden; }
 .terminal-prompter .tp-status .spacer { flex: 1; }
 .terminal-prompter :is(.q, .sep) { color: var(--ink-3); }
+
+/* The Raised prompter: the same `>` line on the Realm prompter's lifted surface, at the prompter's
+   width and centred, while the transcript above keeps the pane's width. */
+.terminal-prompter[data-style="raised"] { width: min(var(--prompter-w), 100% - 48px); margin-inline: auto; padding-inline: 0; }
+.terminal-prompter[data-style="raised"] .tp-input {
+  padding: 16px 20px; border: 0; background: var(--prompter-fill); box-shadow: var(--shadow-raised);
+  border-radius: var(--sq-xl); corner-shape: superellipse(var(--sq-k));
+  font: var(--t-weight-medium) var(--t-body)/var(--t-read-line) var(--font-mono);
+}
+.terminal-prompter[data-style="raised"] .tp-input > .g { color: var(--accent); }
+.terminal-prompter[data-style="raised"] textarea::placeholder { font-weight: var(--t-weight-regular); }
+.terminal-prompter[data-style="raised"] .tp-status { padding: 6px 20px 0; font: var(--t-meta); }
+
+/* A permission asked as a line: the request, then each answer as `[key] label`, plain text that a
+   click or the key answers. */
+.terminal-view.t-ask { padding: 16px 0 0; }
+.terminal-view .t-permission { font-size: var(--t-small); line-height: var(--t-body-line); }
+.terminal-view .t-choices { display: flex; flex-wrap: wrap; column-gap: 3ch; }
+.terminal-view .t-choice {
+  padding: 0; border: 0; background: none; font: inherit; color: var(--ink-2); text-align: left;
+  transition: color var(--dur-hover) var(--ease-out);
+}
+.terminal-view .t-choice .k { color: var(--ink); font-weight: var(--t-weight-medium); }
+.terminal-view .t-choice:hover, .terminal-view .t-choice:hover .k { color: var(--accent-ink); }
+.terminal-view .t-choice:focus-visible { outline: var(--outline-focus); outline-offset: 2px; border-radius: var(--r-xs); }

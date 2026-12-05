@@ -15,6 +15,7 @@ import { SelectionBar } from "./SelectionBar";
 import { MessageSources } from "./MessageSources";
 import { sourcesFor, type Source } from "./message-sources";
 import { PendingRequest } from "./PendingRequest";
+import { TerminalPermission, asksInline } from "./TerminalPermission";
 import { PlanCard } from "./PlanCard";
 import { AnsweredQuestion } from "./QuestionCard";
 import { ToolChanges } from "./rich/ToolViews";
@@ -1132,7 +1133,9 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         })}
         {/* Only what really is a permission keeps the Allow / Allow always / Deny gate — a question
             and a plan get cards of their own (`PendingRequest`). */}
-        {permissions.map((p, i) => (
+        {permissions.map((p, i) => face === "terminal" && asksInline(p) ? (
+          <TerminalPermission key={p.requestId} permission={p} keys={focused && i === 0} onDecide={(d) => onDecide(p.requestId, d)} />
+        ) : (
           <PendingRequest key={p.requestId} permission={p} asker={asker} autoFocus={focused && i === 0}
             enter={isEntering(permKey(p.requestId))} ownsEscape={requestsOwnEscape} onDecide={(...decision) => onDecide(p.requestId, ...decision)} />
         ))}

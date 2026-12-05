@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { StoreContext, createAppStore } from "../../state/store";
@@ -40,4 +40,11 @@ it("stops a running turn on Escape, and does nothing with Escape between turns",
   const idle = await mount("idle");
   fireEvent.keyDown(idle.field, { key: "Escape" });
   expect(idle.onStop).not.toHaveBeenCalled();
+});
+
+it("draws Compact by default and Raised once that is the setting", async () => {
+  const { store } = await mount("idle");
+  expect(document.querySelector(".terminal-prompter")!.getAttribute("data-style")).toBe("compact");
+  await act(async () => { await store.getState().setTerminalPrompter("raised"); });
+  expect(document.querySelector(".terminal-prompter")!.getAttribute("data-style")).toBe("raised");
 });
