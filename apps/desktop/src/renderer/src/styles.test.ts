@@ -448,6 +448,7 @@ describe("§6 motion table", () => {
     expect(bodiesFor(".composer-dock").join(" ")).toContain("width: min(var(--prompter-w), 100% - 48px)");
     // The viewer stands on the wait tray's step, solid: the see-through peek was the second viewer.
     expect(bodiesFor(".subagent-view").join(" ")).toContain("background: var(--fill-1-solid)");
+    expect(bodiesFor(".subagent-view").join(" ")).toContain("--prompter-alpha: 100%");
     // One row: Stop at its end, the prompter's stop in ink, and a Back that only lightens on hover.
     expect(bodiesFor(".subagent-view-return").join(" ")).toContain("display: flex; align-items: center");
     expect(bodiesFor('.subagent-view-return > .composer-send[data-state="stop"]').join(" ")).toContain("margin-left: auto");

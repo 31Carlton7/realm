@@ -1132,6 +1132,9 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 /* A line to it, on the session prompter's own dock and card (`.composer-dock`, `.composer`): its width,
    its centring, its curve, fill and lift. Only the row inside is the viewer's. */
 .subagent-view-foot { flex: none; display: flex; flex-direction: column; }
+/* Solid, as the prompters of the quick chat, the media viewer and code review's ask are: the viewer
+   stands on a solid ground, and nothing of the window shows through it. */
+.subagent-view { --prompter-alpha: 100%; }
 .composer.subagent-view-compose { flex-direction: row; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; }
 .subagent-view-compose input { flex: 1 1 auto; min-width: 0; height: 32px; padding: 0; border: none; outline: none; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-body); }
 .subagent-view-compose input::placeholder { color: var(--ink-3); }

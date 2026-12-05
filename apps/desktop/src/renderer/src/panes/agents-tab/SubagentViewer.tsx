@@ -361,9 +361,9 @@ function HarnessLog({ leadId, node, working, from, children }: {
   const files = useCheckoutFiles(leadId, lead?.environmentId ?? null, lead?.cwd ?? "");
   const scroller = useRef<HTMLDivElement>(null);
   useDissolve(scroller);
-  const remember = useScrollMemory(subagentKey(`${leadId}:${(node.block as ToolBlock).toolUseId}`));
-  useEffect(() => remember(scroller.current), [remember]);
   const block = node.block as ToolBlock;
+  const remember = useScrollMemory(subagentKey(`${leadId}:${block.toolUseId}`));
+  useEffect(() => remember(scroller.current), [remember]);
   const brief = typeof block.input.prompt === "string" ? block.input.prompt : "";
   // Nothing entering: these cards are being read, not streamed into view at the transcript's edge.
   const steps = useMemo(() => withEnter(node.nested, () => false), [node.nested]);
