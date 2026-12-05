@@ -7,7 +7,8 @@
  * window all but transparent, nothing played or notified — while it still paints and lays out, so
  * screenshots and measurements are real. And whatever it leaves listening on its ports when the
  * check ends — the server is a second process that outlives a killed parent — is reaped, on a normal
- * exit, a throw, or Ctrl-C. Only a port that was free when the run took it is ever reaped.
+ * exit, a throw, or Ctrl-C. Only a port that was free when the run took it is ever reaped. The
+ * REALM_HOME this process inherited is never handed on, and neither is the owner's home.
  * `scripts/live-app.test.ts` fails a live script that spawns Electron any other way, or that kills by
  * port on its own.
  *
@@ -116,10 +117,26 @@ export function quietEnv(env = process.env) {
   };
 }
 
-/** What `spawnLiveElectron` starts the app with: `quietEnv`, less quiet mode for a check that is seen.
- *  An agent's shell would force quiet mode too (`REALM_AGENT_SHELL`), so a seen check drops that as well. */
-export function liveEnv(env, seen) {
-  const out = { ...quietEnv(env), REALM_QUIET_MAIN: quietMain };
+/** The owner's Realm home, from the user record: a check may run with a scratch HOME. */
+export function isOwnersRealmHome(home) {
+  return Boolean(home) && path.resolve(home) === path.join(os.userInfo().homedir, "Realm");
+}
+
+/** `env`, with a REALM_HOME that is the owner's, or only inherited from `base`, swapped for a scratch
+ *  one. An agent's shell inherits the owner's, so a spread of `process.env` carries it. */
+function scratchHomeEnv(env, base) {
+  const home = env.REALM_HOME;
+  if (!home || (home !== base.REALM_HOME && !isOwnersRealmHome(home))) return env;
+  const scratch = path.join(os.tmpdir(), `realm-unset-home-live-${process.pid}`);
+  process.stderr.write(`[live-app] REALM_HOME ${home} is inherited or the owner's; the app gets ${scratch}\n`);
+  return { ...env, REALM_HOME: scratch };
+}
+
+/** What `spawnLiveElectron` starts the app with: `quietEnv` on a home that is not the owner's, less
+ *  quiet mode for a check that is seen. An agent's shell would force quiet mode too
+ *  (`REALM_AGENT_SHELL`), so a seen check drops that as well. */
+export function liveEnv(env, seen, base = process.env) {
+  const out = { ...quietEnv(scratchHomeEnv(env, base)), REALM_QUIET_MAIN: quietMain };
   if (seen) {
     delete out.REALM_QUIET_WINDOWS;
     delete out.REALM_AGENT_SHELL;
@@ -330,6 +347,14 @@ export async function cdp(wsUrl) {
   };
 }
 
+/** What `launchLiveApp` starts the app with: `base` on the scratch `home`, then the check's own
+ *  `env`, which may name a home it seeded but never the owner's. */
+export function launchEnv({ home, env = {}, base = process.env }) {
+  if (isOwnersRealmHome(env.REALM_HOME)) throw new Error(`REALM_HOME ${env.REALM_HOME} is the owner's home; a live check runs on a scratch one`);
+  const { REALM_HOME: _inherited, ...rest } = base;
+  return { ...rest, REALM_HOME: home, ...env };
+}
+
 /**
  * Boot the built app on a fresh scratch home with free ports, in quiet mode, and attach to its first
  * window's page over CDP.
@@ -360,17 +385,18 @@ export async function launchLiveApp({ name = "app", env = {}, args = [], inspect
   ].join("\n"));
   const log = fs.openSync(path.join(scratch, "electron.log"), "a");
   const electron = spawnLiveElectron([...(inspect ? [`--inspect=${ports.inspect}`] : []), wrapper, ...args], {
-    env: {
-      ...process.env,
-      REALM_HOME: home,
-      REALM_PORT: String(ports.server),
-      REALM_DEVTOOLS_PORT: String(ports.cdp),
-      REALM_SERVER_ENTRY: serverEntry,
-      LIVE_USER_DATA: path.join(scratch, "userData"),
-      ...(fakeAgent ? { REALM_ENABLE_FAKE_AGENT: "1" } : {}),
-      ...(rendererUrl ? { ELECTRON_RENDERER_URL: rendererUrl } : {}),
-      ...env,
-    },
+    env: launchEnv({
+      home,
+      env: {
+        REALM_PORT: String(ports.server),
+        REALM_DEVTOOLS_PORT: String(ports.cdp),
+        REALM_SERVER_ENTRY: serverEntry,
+        LIVE_USER_DATA: path.join(scratch, "userData"),
+        ...(fakeAgent ? { REALM_ENABLE_FAKE_AGENT: "1" } : {}),
+        ...(rendererUrl ? { ELECTRON_RENDERER_URL: rendererUrl } : {}),
+        ...env,
+      },
+    }),
     stdio: ["ignore", log, log],
   });
   const entry = launched.at(-1);

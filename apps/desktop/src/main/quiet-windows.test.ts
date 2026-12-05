@@ -1,11 +1,12 @@
 import { EventEmitter } from "node:events";
 import { writeFileSync } from "node:fs";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 import type { DaemonState } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ensureDaemon, type Probe } from "./daemon";
-import { readDaemonState } from "./daemon-state";
+import { defaultRealmHome, readDaemonState } from "./daemon-state";
 import { decideHandoff } from "./handoff-policy";
 
 const switches: string[] = [];
@@ -186,6 +187,28 @@ describe("agentHome", () => {
     const [first, second] = spawned;
     expect(second).toBe(first);
     expect(first?.startsWith(join(tmpDir, "realm-agent-shell"))).toBe(true);
+  });
+});
+
+describe("the owner's home, from a shell whose HOME is a scratch folder", () => {
+  const owners = join(userInfo().homedir, "Realm");
+  const env = { REALM_AGENT_SHELL: "1", REALM_HOME: owners };
+  let scratchDefault = "";
+  beforeEach(() => {
+    vi.stubEnv("HOME", tempDir("realm-scratch-home-test-"));
+    scratchDefault = defaultRealmHome();
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("is still seen by agentShellOnOwnersHome", () => {
+    expect(scratchDefault).not.toBe(owners);
+    expect(agentShellOnOwnersHome({ packaged: false, env, home: owners, defaultHome: scratchDefault })).toBe(true);
+    expect(agentShellOnOwnersHome({ packaged: false, env, home: `${owners}/`, defaultHome: scratchDefault })).toBe(true);
+  });
+
+  it("is still moved off by agentHome", () => {
+    const home = agentHome({ packaged: false, env, appPath: "/src/realm-a/apps/desktop", tmpDir: "/tmp", defaultHome: scratchDefault });
+    expect(home?.startsWith("/tmp/realm-agent-shell/")).toBe(true);
   });
 });
 

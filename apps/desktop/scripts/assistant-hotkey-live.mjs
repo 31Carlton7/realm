@@ -9,7 +9,7 @@
  * the assistant) runs as it does for a person. The real helper's reading of Right Control R is
  * `realmkeys decide` in realm-keys.test.ts.
  *
- * REALM_HOME, REALM_PORT and REALM_DEVTOOLS_PORT are used when set and free; a port someone else
+ * REALM_PORT and REALM_DEVTOOLS_PORT are used when set and free; a port someone else
  * holds is swapped for a free one, so the run never reaps a port it did not take.
  *
  * Writes rows.json and rows.txt to LIVE_OUT_DIR.
@@ -18,7 +18,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
+import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 
 const OUT_DIR = process.env.LIVE_OUT_DIR ?? path.resolve(process.cwd(), ".verify/assistant-hotkey");
@@ -27,9 +27,6 @@ const js = (v) => JSON.stringify(v);
 const HOLD_KEY = "keys.assistantHold";
 const CONSENT_KEY = "meetings.assistantConsentAt";
 const R = 15;
-
-const realHome = path.join(os.homedir(), "Realm");
-if (process.env.REALM_HOME && path.resolve(process.env.REALM_HOME) === realHome) throw new Error("REALM_HOME is the real ~/Realm; give a scratch one");
 
 const portFree = (port) => new Promise((resolve) => {
   const s = net.createServer();
@@ -92,11 +89,10 @@ let app = null, api = null;
 try {
   app = await launchLiveApp({
     name: "assistant-hotkey", inspect: true,
-    env: { ...ports, ...(process.env.REALM_HOME ? { REALM_HOME: process.env.REALM_HOME } : {}), REALM_KEYS_BIN: helper, REALM_FAKE_STANDS_IN: "claude,codex",
+    env: { ...ports, REALM_KEYS_BIN: helper, REALM_FAKE_STANDS_IN: "claude,codex",
       REALM_LAYA_VENV: path.join(tools, "laya-venv"), REALM_LAYA_HF_HOME: path.join(tools, "laya-hf") },
   });
-  const home = process.env.REALM_HOME ?? app.home;
-  api = rpc(app.ports.server, await daemonToken(home));
+  api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
   const profile = (await api.call("profiles.list", {}))[0];
   const space = await api.call("spaces.create", { profileId: profile.id, name: "Hotkey check" });
@@ -146,7 +142,6 @@ try {
 } finally {
   api?.close();
   await app?.stop();
-  if (process.env.REALM_HOME) await stopDaemons(process.env.REALM_HOME);
   fs.writeFileSync(path.join(OUT_DIR, "rows.json"), `${js(rows)}\n`);
   fs.writeFileSync(path.join(OUT_DIR, "rows.txt"), rows.map((r) => `${r.ok === undefined ? "    " : r.ok ? "PASS" : "FAIL"} ${r.name}  ${js(r.value)}`).join("\n") + "\n");
   fs.rmSync(tools, { recursive: true, force: true });
