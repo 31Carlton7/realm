@@ -91,11 +91,11 @@ function useShareSubmenu(fromProfileId: string, what: string, share: ((toProfile
 }
 
 /** A row's one ⋯ menu, with a note beside it saying what the last pick did. */
-function RowMenu({ name, items, note }: { name: string; items: MenuItem[]; note: string | null }) {
+function RowMenu({ name, items, note, noAgent }: { name: string; items: MenuItem[]; note: string | null; noAgent: string }) {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   return (
-    <span className="password-actions">
+    <span className="password-actions" data-no-agent={noAgent}>
       {note !== null && <span className="share-note" role="status">{note}</span>}
       <button ref={anchor} type="button" className="icon-btn" aria-haspopup="menu" aria-expanded={open}
         aria-label={`Actions for ${name}`} title="More" onClick={() => setOpen(true)}>
@@ -127,11 +127,7 @@ export function PasswordRowActions({ profileId, credential, onEdit, onRemove, sh
     ...shareItems,
     ...(onRemove ? [{ kind: "separator" as const }, { label: "Remove", danger: true, onSelect: onRemove }] : []),
   ];
-  return (
-    <span data-no-agent="saved password" className="password-actions">
-      <RowMenu name={credential.origin} items={items} note={note} />
-    </span>
-  );
+  return <RowMenu name={credential.origin} items={items} note={note} noAgent="saved password" />;
 }
 
 /** A passkey's ⋯: Share with ▸ and Remove. There is nothing to show or copy: the key never leaves Realm. */
@@ -141,10 +137,8 @@ export function PasskeyRowActions({ profileId, passkey, onRemove, share }: {
   const [note, setNote] = useState<string | null>(null);
   const shareItems = useShareSubmenu(profileId, `the passkey for ${passkey.rpId}`, share, setNote);
   return (
-    <span data-no-agent="saved passkey" className="password-actions">
-      <RowMenu name={passkey.rpId} note={note}
-        items={[...shareItems, ...(shareItems.length > 0 ? [{ kind: "separator" as const }] : []), { label: "Remove", danger: true, onSelect: onRemove }]} />
-    </span>
+    <RowMenu name={passkey.rpId} note={note} noAgent="saved passkey"
+      items={[...shareItems, ...(shareItems.length > 0 ? [{ kind: "separator" as const }] : []), { label: "Remove", danger: true, onSelect: onRemove }]} />
   );
 }
 
