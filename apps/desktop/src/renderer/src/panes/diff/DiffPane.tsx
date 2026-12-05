@@ -32,7 +32,7 @@ function What({ file }: { file: Pick<DiffFile, "status" | "oldPath"> }) {
   return <span className="diff-what" data-status={file.status} title={what}>{what}</span>;
 }
 
-/** Lines added and removed, quiet at the row's end. Nothing for a file git does not count in lines:
+/** Lines added and removed, as one small pill at the row's end. Nothing for a file git does not count in lines:
  *  "binary" is a word about storage, and the row's mark or picture already says what the file is. */
 function Counts({ additions, deletions }: { additions: number | null; deletions: number | null }) {
   if (additions === null || deletions === null || (additions === 0 && deletions === 0)) return null;
@@ -132,19 +132,27 @@ function FileRow({ cwd, root, file, read, onOpen, asked, onAsked }: { cwd: strin
               onClick={() => onOpen(`${root}/${file.path}`)}>{body}</button>
           : <button type="button" className="diff-expand" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${file.path}`}
               onClick={() => setOpen((v) => !v)}>{body}</button>}
-        {opens && hasLines && (
-          <button type="button" className="icon-btn diff-disclose" aria-expanded={open}
-            aria-label={`${open ? "Hide" : "Show"} the lines that changed in ${file.path}`} title={open ? "Hide the lines that changed" : "Show the lines that changed"}
-            onClick={() => setOpen((v) => !v)}>
-            <Icon name="chevronDown" size={12} />
-          </button>
-        )}
+        {/* One column at the row's end, the same width on every row, so the counts line up down the
+            card. The chevron is always there; staging shows under the pointer. */}
         <span className="diff-actions">
+          {opens && hasLines && (
+            <button type="button" className="btn icon sm ghost diff-disclose" aria-expanded={open}
+              aria-label={`${open ? "Hide" : "Show"} the lines that changed in ${file.path}`} title={open ? "Hide the lines that changed" : "Show the lines that changed"}
+              onClick={() => setOpen((v) => !v)}>
+              <Icon name="chevronDown" size={14} />
+            </button>
+          )}
           {file.unstaged && (
-            <button type="button" className="btn-quiet" onClick={() => run(() => stagePaths(cwd, [file.path]))}>Stage</button>
+            <button type="button" className="btn icon sm ghost diff-stage" aria-label="Stage" title="Stage this file"
+              onClick={() => run(() => stagePaths(cwd, [file.path]))}>
+              <Icon name="plus" size={14} />
+            </button>
           )}
           {file.staged && (
-            <button type="button" className="btn-quiet" onClick={() => run(() => unstagePaths(cwd, [file.path]))}>Unstage</button>
+            <button type="button" className="btn icon sm ghost diff-stage" aria-label="Unstage" title="Unstage this file"
+              onClick={() => run(() => unstagePaths(cwd, [file.path]))}>
+              <Icon name="minus" size={14} />
+            </button>
           )}
         </span>
       </div>
@@ -158,18 +166,18 @@ function FileRow({ cwd, root, file, read, onOpen, asked, onAsked }: { cwd: strin
   );
 }
 
-/** Files under a head per kind — Documents, Images, Code — once there is more than one kind to tell
- *  apart. A list of one kind is already named by the summary above it, and a head repeating it is a
- *  second title. */
+/** Files on a card per kind — Documents, Images, Code — each headed by its kind once there is more
+ *  than one to tell apart. A list of one kind is already named by the summary above it, so its one
+ *  card has no head: a head repeating the summary is a second title. */
 function Groups<T extends { path: string }>({ files, row }: { files: readonly T[]; row: (file: T) => ReactNode }) {
   const groups = groupByKind(files);
-  if (groups.length <= 1) return <>{files.map(row)}</>;
+  if (groups.length <= 1) return <div className="diff-card">{files.map(row)}</div>;
   return (
     <>
       {groups.map((g) => (
-        <section key={g.kind} className="diff-group" aria-label={KIND_LABEL[g.kind]}>
+        <section key={g.kind} className="diff-card diff-group" aria-label={KIND_LABEL[g.kind]}>
           <h3 className="diff-group-head">
-            <Icon name={KIND_ICON[g.kind]} size={12} />
+            <span className="diff-group-tile"><Icon name={KIND_ICON[g.kind]} size={16} /></span>
             <span>{KIND_LABEL[g.kind]}</span>
             <span className="diff-group-count">{g.files.length}</span>
           </h3>
@@ -444,9 +452,10 @@ function CheckoutDiff({ environmentId, itemId }: { environmentId: string; itemId
             value={message} onChange={(e) => setCommitMessage(cwd, e.target.value)} onKeyDown={onKeyDown} />
           <div className="diff-commit-bar">
             <span className="diff-staged-count">
-              {unstageable.length === 0 ? "Nothing staged" : `${unstageable.length} staged`}
+              <Icon name="commit" size={14} />
+              <span>{unstageable.length === 0 ? "Nothing staged" : `${unstageable.length} staged`}</span>
             </span>
-            <button type="button" className="btn-quiet" disabled={!canCommit || shipping}
+            <button type="button" className="btn ghost" disabled={!canCommit || shipping}
               onClick={() => doShip(false)}>Commit only</button>
             <button type="button" className="btn primary" disabled={!canCommit || shipping}
               title="Commit, push and open a pull request (⌘↵)"
