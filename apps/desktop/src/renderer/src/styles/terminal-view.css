@@ -181,7 +181,7 @@
 .terminal-view.t-permission { padding: 0; margin-top: 16px; }
 .terminal-view.t-permission .t-block { font-size: var(--t-small); line-height: var(--t-body-line); }
 .terminal-view .t-choice {
-  margin-right: 2ch; padding: 0; border: 0; background: none; font: inherit; color: var(--ink-2);
+  padding: 0; border: 0; background: none; font: inherit; color: var(--ink-2);
   transition: color var(--dur-hover) var(--ease-out);
 }
 .terminal-view .t-choice .k { color: var(--ink); font-weight: var(--t-weight-medium); }

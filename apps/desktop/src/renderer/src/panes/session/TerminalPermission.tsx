@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { AGENT_SIGNINS_CARD, COMPUTER_ACCESSIBILITY_CARD, type Asker } from "@realm/contracts";
 import type { PermissionDecision } from "../../state/store";
 import { useOnScreenMark } from "../../state/requests-on-screen";
@@ -45,10 +46,13 @@ export function TerminalPermission({ permission, choices, asker, onDecide }: {
         <div className="x">{asker && <span className="q">{askerLine(asker)} · </span>}{permission.title}</div>
         <div className="out">
           <div className="l"><span className="elbow" aria-hidden="true">⎿</span>
-            {choices.map((c) => (
-              <button key={c.key} type="button" className="t-choice" data-decision={c.decision} aria-label={c.label} onClick={() => onDecide(c.decision)}>
-                [<span className="k">{c.key}</span>] {c.label}
-              </button>
+            {choices.map((c, i) => (
+              <Fragment key={c.key}>
+                {i > 0 && "  "}
+                <button type="button" className="t-choice" data-decision={c.decision} aria-label={c.label} onClick={() => onDecide(c.decision)}>
+                  [<span className="k">{c.key}</span>] {c.label}
+                </button>
+              </Fragment>
             ))}
           </div>
         </div>
