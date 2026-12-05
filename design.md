@@ -1156,7 +1156,10 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   chip is the SAME chip as a mention, a picked element or the command opening a draft: its mark and
   its name in its kind's tone, with no fill at rest, a touch bolder than the words round it, as
   ChatGPT draws them (the owner, 12-04) — the accent for what reaches the agent, the success hue for
-  a command that runs here, the warning tone for a skill that will go as plain text. The pill on the
+  a command that runs here, the warning tone for a skill that will go as plain text. A theme whose
+  upstream gives skills a hue of their own states it in its seed (Absolutely's purple), and a skill
+  wears that instead of the accent, its mark in the stated colour and its name lifted to the link
+  floor; every other theme states none and its skills keep the accent. The pill on the
   chip rung is drawn only when the chip is selected. The extra weight is a stroke round the glyphs,
   never a heavier face, which would move every glyph after it off the caret. Bare accent text with no shape of its own was what a click turned into the
   textarea's square selection; a chip with a shape is selected, hovered and removed as one thing —

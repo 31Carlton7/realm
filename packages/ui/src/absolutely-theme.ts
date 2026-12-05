@@ -1,4 +1,5 @@
-import { vscodeToSeed, type VsCodeTheme } from "@realm/contracts";
+import { vscodeToSeed, type ThemeSeed, type VsCodeTheme } from "@realm/contracts";
+import { CODEX_LIGHT_SEED } from "./codex-theme";
 
 /** "Absolutely", dark, as the Codex desktop app's theme sheet exports it. */
 const ABSOLUTELY_EXPORT = {
@@ -22,8 +23,9 @@ const ABSOLUTELY_TOKENS = [
   { scope: ["entity.name.function", "support.function", "variable.function", "meta.function-call"], settings: { foreground: "#f9f9f7" } },
 ];
 
-/* The export as a VS Code theme, so the read `theme_import` does turns it into a seed. The skill
-   colour has no role in a seed, and contrast 60 and see-through windows are Realm's own defaults. */
+/* The export as a VS Code theme, so the read `theme_import` does turns it into a seed. A VS Code
+   theme has no skill colour, so that one is carried over by hand; contrast 60 and see-through
+   windows are Realm's own defaults. */
 const { surface, ink, accent, semanticColors } = ABSOLUTELY_EXPORT.theme;
 const asVsCode: VsCodeTheme = {
   colors: {
@@ -36,4 +38,12 @@ const asVsCode: VsCodeTheme = {
   tokenColors: ABSOLUTELY_TOKENS,
 };
 
-export const ABSOLUTELY_DARK_SEED = vscodeToSeed(asVsCode, ABSOLUTELY_EXPORT.variant).seed;
+export const ABSOLUTELY_DARK_SEED: ThemeSeed = { ...vscodeToSeed(asVsCode, ABSOLUTELY_EXPORT.variant).seed, skill: semanticColors.skill };
+
+/** "Absolutely", light: the Codex app's light variant of it swaps the surface and the ink and keeps
+ *  the accent and the skill colour. Everything else is Codex's own light set, and the theme is drawn
+ *  by Codex's light derivation (codex-theme.ts), as the Codex theme is. */
+export const ABSOLUTELY_LIGHT_SEED: ThemeSeed = {
+  ...CODEX_LIGHT_SEED,
+  bg: "#f9f9f7", ink: "#2d2d2b", accent, skill: semanticColors.skill,
+};

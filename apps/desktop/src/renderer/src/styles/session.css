@@ -357,7 +357,10 @@
   padding: 3.5px 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
   color: var(--accent-ink); background: var(--accent-tint); font-weight: var(--t-weight-medium); text-decoration: none; }
 a.msg-chip:hover { background: color-mix(in oklab, var(--accent-tint), var(--accent) 10%); }
-/* No `[data-kind]` variant. A picked element and a skill mention are the same chip in the composer —
+/* A skill takes its theme's skill colour, as the composer's `.ch-mention` does, and the accent where
+   the theme states none. */
+.msg-chip[data-kind="mention"] { color: var(--skill-ink, var(--accent-ink)); background: var(--skill-tint, var(--accent-tint)); }
+/* No other `[data-kind]` variant. A picked element and a skill mention are the same chip in the composer —
    told apart by what they SAY — and they have to stay the same chip a moment later, in the log. The
    element chip had `--inset` under bright ink, which is one step off the bubble's own `raised` fill:
    on the surface it actually lands on, that is a dark box on a dark box, legible only as text with a
