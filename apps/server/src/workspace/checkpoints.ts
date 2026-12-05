@@ -299,14 +299,21 @@ export class CheckpointGit {
    * so a moved file is one row and not an add beside a delete. That tree comes back as `afterTree`:
    * nothing references it, which is fine for the review it serves — git keeps loose objects for
    * `gc.pruneExpire` — and is why the review checks it is still there before diffing against it.
+   *
+   * `beforeTree` comes back only when the turn is measured from something other than the checkpoint's
+   * tree (`baseline`).
    */
-  async changes(input: { cwd: string; beforeTree: string }): Promise<Pick<TurnChanges, "root" | "afterTree" | "files" | "totalFiles">> {
+  async changes(input: { cwd: string; before: CapturedState; since: number }): Promise<Pick<TurnChanges, "root" | "beforeTree" | "afterTree" | "files" | "totalFiles">> {
     const root = await this.root(input.cwd);
     const head = await this.git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]);
-    const { worktreeTree } = await this.snapshot(root, head.code === 0 ? head.stdout.trim() || null : null);
+    const headSha = head.code === 0 ? head.stdout.trim() || null : null;
+    const [{ worktreeTree }, beforeTree] = await Promise.all([
+      this.snapshot(root, headSha),
+      this.baseline(root, input.before, headSha, input.since),
+    ]);
     const [names, numstat] = await Promise.all([
-      this.git(root, ["diff-tree", ...GIT_DIFF_FLAGS, "-r", "-M", "--name-status", "-z", input.beforeTree, worktreeTree]),
-      this.git(root, ["diff-tree", ...GIT_DIFF_FLAGS, "-r", "-M", "--numstat", "-z", input.beforeTree, worktreeTree]),
+      this.git(root, ["diff-tree", ...GIT_DIFF_FLAGS, "-r", "-M", "--name-status", "-z", beforeTree, worktreeTree]),
+      this.git(root, ["diff-tree", ...GIT_DIFF_FLAGS, "-r", "-M", "--numstat", "-z", beforeTree, worktreeTree]),
     ]);
     if (names.code !== 0) throw new RpcError("CHECKPOINT_FAILED", gitReason(names));
     const counts = new Map(numstat.code === 0 ? parseNumstat(numstat.stdout) : []);
@@ -314,7 +321,30 @@ export class CheckpointGit {
       const c = counts.get(f.path);
       return { ...f, additions: !c || c.binary ? null : c.additions, deletions: !c || c.binary ? null : c.deletions };
     });
-    return { root, afterTree: worktreeTree, files, totalFiles: files.length };
+    const moved = beforeTree !== input.before.worktreeTree;
+    return { root, ...(moved && { beforeTree }), afterTree: worktreeTree, files, totalFiles: files.length };
+  }
+
+  /**
+   * The checkpoint's tree, with any commits the turn moved HEAD onto already merged in.
+   *
+   * A task worktree starts wherever the space's checkout stood, and its agent often begins with
+   * `git checkout -B <branch> origin/main`; measured from the checkpoint, every file main changed since
+   * would be the turn's. The newest commit HEAD gained that is older than the checkpoint is three-way
+   * merged into it (`merge-tree` writes objects only). Commits the turn made are newer and stay its
+   * work; a reset onto older history gains nothing and is measured as before.
+   */
+  private async baseline(root: string, before: CapturedState, headSha: string | null, since: number): Promise<string> {
+    if (!before.headSha || !headSha || headSha === before.headSha) return before.worktreeTree;
+    const arrived = await this.git(root, ["rev-list", "-1", `--before=@${Math.floor(since / 1000) - 1}`, headSha, "--not", before.headSha]);
+    const upstream = arrived.code === 0 ? arrived.stdout.trim() : "";
+    if (!upstream) return before.worktreeTree;
+    const base = await this.git(root, ["merge-base", before.headSha, upstream]);
+    if (base.code !== 0) return before.worktreeTree;
+    // Exit 1 is a merge with conflicts, whose tree still exists (markers and all) on the first line.
+    const merged = await this.git(root, ["merge-tree", "--write-tree", `--merge-base=${base.stdout.trim()}`, before.commitSha, upstream]);
+    const tree = merged.stdout.split("\n", 1)[0]!.trim();
+    return merged.code <= 1 && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(tree) ? tree : before.worktreeTree;
   }
 
   /**

@@ -5,7 +5,7 @@
  * FAKE gh — `REALM_GH_BIN` names a wrapper running apps/server/scripts/fixtures/fake-gh.mjs on the
  * fixture pull requests, so nothing here can reach GitHub — and walks the page as a person would:
  *
- *   1. the rail: Code review where Notifications was, and the column in the sidebar's place once gh can list;
+ *   1. the rail: Code review (labelled Changes) where Notifications was, and the column in the sidebar's place once gh can list;
  *   2. setup — gh signed out — and Check again once the fixture signs it in;
  *   3. the column: the three lists, Show more, the team's folded list;
  *   4. a request's Summary, and its Changes side by side with the file tree;
@@ -23,7 +23,6 @@
  * Ports: LIVE_SERVER_PORT / LIVE_CDP_PORT (8815 / 9255). It touches only its own scratch home and
  * kills only what holds its own two ports.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
@@ -31,7 +30,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { buildFixture } from "../../server/scripts/fixtures/code-review-fixture.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -119,15 +118,6 @@ function rpc(port, token) {
   };
 }
 
-/** Whatever is listening on a port this script started. Never a name match. */
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-    for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
-  } catch { /* nothing listening */ }
-}
-
 const HELPERS = `
 globalThis.__live = {
   q: (sel, root = document) => root.querySelector(sel),
@@ -160,6 +150,10 @@ async function evalIn(c, expr) {
 }
 
 async function shot(c, tag, clip) {
+  // Every layer of the 3.0 window is see-through and the native window paints the ground, which a
+  // capture has none of: the ground is painted for the picture alone, so a 5% fill reads as one.
+  await evalIn(c, `(() => { if (!document.getElementById('live-ground')) document.head.append(Object.assign(document.createElement('style'),
+    { id: 'live-ground', textContent: 'html { background: var(--canvas) !important; }' })); return true; })()`);
   const params = { format: "png", ...(clip ? { clip: { ...clip, scale: 1 } } : {}) };
   const r = await c.send("Page.captureScreenshot", params);
   const out = path.join(OUT_DIR, `${tag}.png`);
@@ -182,6 +176,7 @@ async function boot() {
       REALM_DEVTOOLS_PORT: String(CDP_PORT),
       REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"),
       REALM_ENABLE_FAKE_AGENT: "1",
+      REALM_FAKE_STANDS_IN: "claude,codex",
       REALM_GH_BIN: ghBin,
       LIVE_USER_DATA: path.join(scratch, "userData"),
       LIVE_MAIN: mainEntry,
@@ -196,14 +191,15 @@ async function boot() {
   await c.ready;
   await c.send("Runtime.enable");
   await c.send("Page.enable");
-  // Onboarding makes the space. Its first session runs a REAL engine, so nothing is ever typed there.
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Realm");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.closest("form").requestSubmit(); return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer')`), 30_000, "composer");
+  // First run makes the space: each step of onboarding is submitted with its defaults. Every engine is
+  // the scripted agent (REALM_FAKE_STANDS_IN), so its first session reaches nothing real.
+  await until(() => evalIn(c, `!!document.querySelector('form.onboarding')`), 60_000, "first run");
+  await sleep(1200);
+  for (let i = 0; i < 10 && await evalIn(c, `!!document.querySelector('form.onboarding')`); i++) {
+    await evalIn(c, `(() => { document.querySelector('form.onboarding')?.requestSubmit(); return true; })()`);
+    await sleep(1500);
+  }
+  await until(() => evalIn(c, `!document.querySelector('form.onboarding')`), 60_000, "the window after first run");
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   api = rpc(SERVER_PORT, await daemonToken(home));
   await api.ready;
@@ -223,7 +219,7 @@ async function holdKey(c) {
 }
 
 async function openPage(c) {
-  await evalIn(c, `(() => { const b = __live.byLabel('Code review', __live.q('.app-rail')); if (b.getAttribute('aria-pressed') !== 'true') b.click(); return true; })()`);
+  await evalIn(c, `(() => { const b = __live.byLabel('Changes', __live.q('.app-rail')); if (b.getAttribute('aria-pressed') !== 'true') b.click(); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector('.code-review-page')`), 15_000, "code review page");
   await sleep(600);
 }
@@ -246,12 +242,12 @@ async function main() {
 
   /* ── 1. The rail ───────────────────────────────────────────────────────────────────────────── */
   const rail = await evalIn(c, `(() => ({ names: __live.qa('.app-rail .rail-group .rail-btn').map((b) => b.getAttribute('aria-label')) }))()`);
-  check("the rail holds Code review where Notifications was", rail.names.includes("Code review") && !rail.names.some((n) => /^Notifications/.test(n)), rail.names);
+  check("the rail holds Code review (Changes) where Notifications was", rail.names.includes("Changes") && !rail.names.some((n) => /^Notifications/.test(n)), rail.names);
   await openPage(c);
   // Signed out, the page is its setup, so the sidebar keeps the spaces: the column takes their place
   // only once gh can list something (components/page-nav.tsx).
   const shell = await until(() => evalIn(c, `!!__live.button('Set up GitHub')`), 15_000, "setup").then(() => evalIn(c, `(() => ({
-    pressed: __live.byLabel('Code review', __live.q('.app-rail')).getAttribute('aria-pressed'),
+    pressed: __live.byLabel('Changes', __live.q('.app-rail')).getAttribute('aria-pressed'),
     column: !!__live.q('.sb-page-nav .cr-col'), spaces: !!__live.q('.sb-list') && !__live.q('.sb-list').hasAttribute('hidden') }))()`));
   check("while gh is not set up the sidebar keeps the spaces, and the rail's button is lit", shell.pressed === "true" && !shell.column && shell.spaces, shell);
 
@@ -362,13 +358,23 @@ async function main() {
   await evalIn(c, `(() => { const ta = __live.q('.cr-ask .composer textarea'); ta.focus(); __live.set(ta, 'What does this change for callers?'); return true; })()`);
   await sleep(200);
   await evalIn(c, `__live.click(__live.q('.cr-ask .composer-send'))`);
-  await until(() => evalIn(c, `[...document.querySelectorAll('.cr-ask-thread .md')].some((m) => m.textContent.includes('Tokenizer.feed'))`), 20_000, "the answer");
+  await until(() => evalIn(c, `[...document.querySelectorAll('.answer-band .md, .cr-ask-thread .md')].some((m) => m.textContent.includes('Tokenizer.feed'))`), 20_000, "the answer");
   await sleep(800);
   const thread = await api.call("codeReview.thread", { ref: { owner: "acme", repo: "widgets", number: 42 } });
   const sessions = await api.call("sessions.list", { spaceId: space.id });
   const asked = sessions.find((s) => s.id === thread.sessionId);
   check("the question started a session on the scripted agent, with the request attached, and its answer reads above the prompter", asked?.agentKind === "fake", asked?.agentKind);
+  const inPlace = await evalIn(c, `({ page: !!__live.q('.code-review-page .cr-ask'), save: !!__live.buttonStarting('Save as a session'), open: !!__live.buttonStarting('Open in new session') })`);
+  check("asking stays on the page, and the answer card offers Save and Open", inPlace.page && inPlace.save && inPlace.open, inPlace);
+  check("…and the session it started is in no list until it is saved", thread.kept === false, thread);
   await shot(c, "09-ask-dark");
+  if (inPlace.save) {
+    await evalIn(c, `__live.click(__live.buttonStarting('Save as a session'))`);
+    await until(() => evalIn(c, `!!__live.buttonStarting('Open session') && !__live.buttonStarting('Save as a session')`), 10_000, "saved");
+    check("Save keeps the session and stays on the page", (await api.call("codeReview.thread", { ref: { owner: "acme", repo: "widgets", number: 42 } })).kept && await evalIn(c, `!!__live.q('.code-review-page .cr-ask')`));
+    await sleep(300);
+    await shot(c, "09b-saved-dark");
+  }
 
   /* ── 8. A wide request, windowed ───────────────────────────────────────────────────────────── */
   await openRequest(c, "Regenerate the grammar tables");
@@ -422,7 +428,7 @@ async function main() {
   await evalIn(c, `(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`);
   await sleep(300);
   await tab(c, "Summary");
-  await until(() => evalIn(c, `[...document.querySelectorAll('.cr-ask-thread .md')].some((m) => m.textContent.includes('Tokenizer.feed'))`), 20_000, "the thread in light");
+  await until(() => evalIn(c, `[...document.querySelectorAll('.answer-band .md, .cr-ask-thread .md')].some((m) => m.textContent.includes('Tokenizer.feed'))`), 20_000, "the thread in light");
   await sleep(500);
   await shot(c, "17-ask-light");
   check("only the one POST ever reached the fake gh", ghCalls().filter((x) => x.args.includes("POST")).length === 1);
@@ -438,6 +444,6 @@ main()
     await sleep(800);
     try { electron?.kill("SIGKILL"); } catch {}
     await stopDaemons(home);
-    killPort(SERVER_PORT); killPort(CDP_PORT);
+    reapPort(SERVER_PORT); reapPort(CDP_PORT);
     process.exit(process.exitCode ?? 0);
   });

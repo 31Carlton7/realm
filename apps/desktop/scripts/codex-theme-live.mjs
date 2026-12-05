@@ -11,14 +11,13 @@
  * Ports: LIVE_CDP_PORT (9275), LIVE_SERVER_PORT (8835). Screenshots: LIVE_OUT_DIR (os.tmpdir()).
  * Touches only a scratch dir; reaps only the processes it started.
  */
-import { execSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9275), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8835);
@@ -279,13 +278,7 @@ async function main() {
 
 function reap() {
   // By port, and only processes running this worktree's build — never the user's own Realm.
-  for (const port of [SERVER_PORT, CDP_PORT]) {
-    const out = execSync(`lsof -nP -iTCP:${port} -sTCP:LISTEN -t || true`, { encoding: "utf8" }).trim();
-    for (const pid of out.split("\n").filter(Boolean)) {
-      const cmd = execSync(`ps -o command= -p ${pid} || true`, { encoding: "utf8" });
-      if (cmd.includes(repoRoot)) { try { process.kill(Number(pid), "SIGKILL"); } catch {} }
-    }
-  }
+  for (const port of [SERVER_PORT, CDP_PORT]) reapPort(port);
 }
 
 main()

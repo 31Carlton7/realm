@@ -1,13 +1,15 @@
 import { Icon } from "@realm/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AGENT_META, prKey, prName, sameRepo, sessionModeOf, type PrDetail, type PrPlace, type PrRef, type SessionStatus } from "@realm/contracts";
+import { AnswerInPlace, type AnswerHome } from "../../components/AnswerInPlace";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { SpaceIcon } from "../../components/SpaceIcon";
 import { FALLBACK_AGENT, useApp, type PickedAttachment } from "../../state/store";
 import { Composer } from "../session/Composer";
 import { draftRun, draftSession as draftAsSession, withOptions, type DraftRun } from "../session/draft-run";
 import { Transcript } from "../session/Transcript";
-import { codeReview } from "./code-review-api";
+import { codeReview, keepSession } from "./code-review-api";
+import { latestExchange } from "./code-review-model";
 
 /** The prompter's draft and attachments live in the store under this slot, as the media viewer's
  *  do under its own — a remount must not drop what was typed. */
@@ -16,10 +18,14 @@ const NO_ATTACHMENTS: PickedAttachment[] = [];
 const NOOP = () => {};
 
 /**
- * "Ask about this pull request": the prompter docked at the foot of the request, and the exchange it
- * has had. The question goes to the request's own session in the chosen place — carried on there
- * while it lives, started with the request attached when it does not (`codeReview.ask`) — so asking
- * twice is one conversation, and the session is a real one, reachable from its place like any other.
+ * "Ask about this pull request": the prompter docked at the foot of the request, and the answer to
+ * its latest question. The question goes to the request's own session in the chosen place — carried
+ * on there while it lives, started with the request attached when it does not (`codeReview.ask`) — so
+ * asking twice is one conversation.
+ *
+ * Asking keeps the person on the page (the owner, 12-04): the answer is drawn here on the media
+ * viewer's card (`AnswerInPlace`), and a session the first question started stays out of the space's
+ * list until it is saved. Saving keeps it and stays; opening keeps it and goes to it.
  *
  * The place is a space or one of its projects. One whose checkout is the request's repository is
  * chosen first, because there the agent has the code as well as the diff.
@@ -43,6 +49,7 @@ export function AskPrompter({ pr, detail, place, places, onPlace }: {
   const attachFiles = useApp((s) => s.attachFiles);
   const removeAttachment = useApp((s) => s.removeAttachment);
   const refreshSessions = useApp((s) => s.refreshSessions);
+  const refreshItems = useApp((s) => s.refreshItems);
   const openSession = useApp((s) => s.openSession);
   const interruptSession = useApp((s) => s.interruptSession);
   const setSessionOptions = useApp((s) => s.setSessionOptions);
@@ -51,7 +58,9 @@ export function AskPrompter({ pr, detail, place, places, onPlace }: {
   const revealSession = useApp((s) => s.revealSession);
   const closePageOverlay = useApp((s) => s.closePageOverlay);
   const run = useApp((s) => s.run);
-  const [thread, setThread] = useState<{ sessionId: string; spaceId: string } | null>(null);
+  const [thread, setThread] = useState<{ sessionId: string; spaceId: string; kept: boolean } | null>(null);
+  /** Saved from this page, so the card says Saved rather than nothing. */
+  const [saved, setSaved] = useState(false);
   /* What the first question starts, while there is no session to change: the picker's model, and the
      level, fast mode and permission its card and chips set — each held here exactly as a session's
      row would hold it, and handed to the session `codeReview.ask` makes. */
@@ -69,11 +78,12 @@ export function AskPrompter({ pr, detail, place, places, onPlace }: {
   useEffect(() => {
     let live = true;
     setThread(null);
+    setSaved(false);
     codeReview.thread(pr).then(async (t) => {
       if (!live || !t.sessionId || !t.spaceId) return;
       await refreshSessions(t.spaceId);
       await openSession(t.sessionId);
-      if (live) setThread({ sessionId: t.sessionId, spaceId: t.spaceId });
+      if (live) setThread({ sessionId: t.sessionId, spaceId: t.spaceId, kept: t.kept });
     }, () => {});
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the request
@@ -92,7 +102,7 @@ export function AskPrompter({ pr, detail, place, places, onPlace }: {
       for (const a of sent) removeAttachment(ASK_SLOT, a.path);
       await refreshSessions(place.spaceId);
       await openSession(r.sessionId);
-      setThread({ sessionId: r.sessionId, spaceId: place.spaceId });
+      setThread({ sessionId: r.sessionId, spaceId: place.spaceId, kept: r.kept });
     } catch (e) {
       // The question is not lost to a refusal: it goes back in the box it was typed in.
       setDraft(ASK_SLOT, text);
@@ -108,25 +118,49 @@ export function AskPrompter({ pr, detail, place, places, onPlace }: {
   const continuing = thread && owner && place && thread.spaceId === place.spaceId ? owner : null;
   const session = continuing ?? draftSession;
   const exchange = useMemo(() => (entry && continuing ? { ...entry.t, summary: null, promptHint: null } : null), [entry, continuing]);
-  const openOwner = () => { if (!continuing) return; closePageOverlay(); run(() => revealSession(continuing.id, continuing.spaceId)); };
+  const latest = useMemo(() => (exchange ? latestExchange(exchange.blocks) : []), [exchange]);
+  const busy = status === "running" || status === "waiting_permission";
+  const home: AnswerHome = !thread || thread.kept ? (saved ? "saved" : "kept") : "unsaved";
+
+  const keep = async () => {
+    if (!thread || thread.kept) return;
+    await keepSession(thread.sessionId, thread.spaceId);
+    await Promise.all([refreshSessions(thread.spaceId), refreshItems(thread.spaceId)]);
+    setThread({ ...thread, kept: true });
+    setSaved(true);
+  };
+  const openOwner = () => run(async () => {
+    if (!continuing) return;
+    await keep();
+    closePageOverlay();
+    await revealSession(continuing.id, continuing.spaceId);
+  });
 
   return (
     <section className="cr-ask" aria-label="Ask about this pull request">
-      {exchange && exchange.blocks.length > 0 && shown && (
-        <div className="cr-ask-thread">
-          <Transcript transcript={exchange} sessionStatus={status} visible focused={false} cwd={continuing?.cwd || null}
-            mode={sessionModeOf(session.permissionMode)} sends={sends}
-            onDecide={(requestId, d, answers) => { if (continuing) run(() => respondPermission(continuing.id, requestId, d, answers)); }} />
-        </div>
+      {exchange && latest.length > 0 && shown && (
+        <>
+          <AnswerInPlace blocks={latest} busy={busy} home={home} onSave={() => run(keep)} onOpen={openOwner}
+            unsavedNote="Not saved. It stays with this pull request until you save it." />
+          {/* A request waiting on the person, or a failure, is the transcript's to draw: the card has
+              no answer to give for either. */}
+          {(status === "waiting_permission" || latest.some((b) => b.kind === "error")) && (
+            <div className="cr-ask-thread">
+              <Transcript transcript={exchange} sessionStatus={status} visible focused={false} cwd={continuing?.cwd || null}
+                mode={sessionModeOf(session.permissionMode)} sends={sends}
+                onDecide={(requestId, d, answers) => { if (continuing) run(() => respondPermission(continuing.id, requestId, d, answers)); }} />
+            </div>
+          )}
+        </>
       )}
       <div className="cr-ask-where">
         <PlaceChip pr={pr} place={place} places={places} spaces={spaces} onPlace={onPlace} />
         {continuing ? (
-          <button type="button" className="cr-ask-owner" onClick={openOwner} title={`Open ${continuing.title} — your questions and their answers stay in its transcript`}>
-            <Icon name={AGENT_META[continuing.agentKind].icon} size={12} colored />{continuing.title}
-          </button>
+          <span className="cr-ask-owner" title={continuing.title}>
+            <Icon name={AGENT_META[continuing.agentKind].icon} size={12} colored /><span className="cr-ask-owner-name">{continuing.title}</span>
+          </span>
         ) : <span className="cr-ask-new" title="The first question starts a session there, with the pull request attached">New session</span>}
-        {exchange && exchange.blocks.length > 0 && (
+        {exchange && latest.length > 0 && (
           <button type="button" className="cr-ask-fold" aria-expanded={shown} onClick={() => setShown((v) => !v)}
             title={shown ? "Fold the answers away" : "Show the answers"}>
             {shown ? "Hide answers" : "Show answers"}<Icon name={shown ? "chevronDown" : "chevronUp"} size={12} />

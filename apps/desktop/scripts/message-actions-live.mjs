@@ -103,12 +103,14 @@ window.__live = window.__live ?? {
     set.call(el, value); el.dispatchEvent(new Event("input", { bubbles: true }));
   },
   lastRow: () => [...document.querySelectorAll(".msg-assistant-row")].pop(),
+  /** The newest answer's bar: in the row, or on the row after it with the turn's time. */
+  bar: () => document.querySelector(".transcript-col .msg-actions"),
   /** The bar's state and the geometry that explains it, in one read. */
   shot() {
     const row = window.__live.lastRow();
     if (!row) return null;
     const prose = row.querySelector(".md");
-    const bar = row.querySelector(".msg-actions");
+    const bar = window.__live.bar();
     const r = (el) => { const b = el.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height), bottom: Math.round(b.bottom) }; };
     return {
       state: row.dataset.state,
@@ -116,18 +118,18 @@ window.__live = window.__live ?? {
       chars: (prose?.textContent ?? "").length,
       bar: bar ? r(bar) : null,
       prose: prose ? r(prose) : null,
-      buttons: [...row.querySelectorAll(".msg-action")].map((b) => ({ label: b.getAttribute("aria-label"), ...r(b) })),
+      buttons: [...(bar?.querySelectorAll(".msg-action") ?? [])].map((b) => ({ label: b.getAttribute("aria-label"), ...r(b) })),
     };
   },
   /** Centre of a button, in viewport coordinates — what a real click needs. */
   centreOf(label) {
-    const b = window.__live.lastRow()?.querySelector('.msg-action[aria-label="' + label + '"]');
+    const b = window.__live.bar()?.querySelector('.msg-action[aria-label="' + label + '"]');
     if (!b) return null;
     const r = b.getBoundingClientRect();
     return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
   },
-  copiedOn: (label) => !!window.__live.lastRow()?.querySelector('.msg-action[aria-label="' + label + '"][data-copied]'),
-  pressed: (label) => window.__live.lastRow()?.querySelector('.msg-action[aria-label="' + label + '"]')?.getAttribute("aria-pressed"),
+  copiedOn: (label) => !!window.__live.bar()?.querySelector('.msg-action[aria-label="' + label + '"][data-copied]'),
+  pressed: (label) => window.__live.bar()?.querySelector('.msg-action[aria-label="' + label + '"]')?.getAttribute("aria-pressed"),
 };
 void 0`;
 
@@ -218,8 +220,8 @@ async function main() {
   // The -6px optical inset must pull the glyph left WITHOUT widening the column the prose is in.
   check("the bar is optically aligned with the prose, not indented past it",
     Math.abs(done.buttons[0].x - done.prose.x) <= 8, { proseX: done.prose.x, firstButtonX: done.buttons[0].x });
-  check("all four controls are drawn, each with a real box",
-    done.buttons.length === 4 && done.buttons.every((b) => b.w >= 20 && b.h >= 20),
+  check("copy, retry, the hand-off and both thumbs are drawn, each with a real box",
+    done.buttons.length === 5 && done.buttons.every((b) => b.w >= 20 && b.h >= 20),
     done.buttons.map((b) => `${b.label} ${b.w}x${b.h}`));
 
   // ── 2. Hit-testing: adjacent buttons must not steal each other's clicks ──

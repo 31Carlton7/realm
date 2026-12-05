@@ -1228,7 +1228,7 @@ export function registerMethods(d: Deps): void {
   reg("codeReview.review", (p) => d.codeReview.review(p));
   reg("codeReview.reviewGet", (p) => ({ review: d.codeReview.reviewOf(p.ref) }));
   reg("codeReview.places", async (p) => ({ places: await d.codeReview.places(p.profileId) }));
-  reg("codeReview.thread", (p) => { const t = d.codeReview.thread(p.ref); return { sessionId: t?.sessionId ?? null, spaceId: t?.spaceId ?? null }; });
+  reg("codeReview.thread", (p) => { const t = d.codeReview.thread(p.ref); return { sessionId: t?.sessionId ?? null, spaceId: t?.spaceId ?? null, kept: t?.kept ?? false }; });
   reg("codeReview.ask", (p) => d.codeReview.ask(p));
   reg("delegation.running", (p) => ({ running: d.delegation.liveRuns(p.sessionId), groups: d.sessions.deferredGroups(p.sessionId) }));
   reg("delegation.retry", (p) => { d.sessions.retryDeferredReports(p.sessionId, p.groupId); return { ok: true as const }; });
@@ -1399,6 +1399,8 @@ export function registerMethods(d: Deps): void {
   reg("sessions.tail", (p) => d.sessions.tail(p.id, p.limit, p.carriedTypes, p.carriedLimit));
   reg("sessions.harnessAgents", (p) => d.sessions.harnessAgents(p.id, p.beforeSeq));
   reg("sessions.openTerminal", (p) => d.sessions.openTerminal(p.id));
+  reg("sessions.openTui", (p) => d.sessions.openTui(p.id, { cols: p.cols, rows: p.rows }, p.face));
+  reg("sessions.closeTui", (p) => { d.sessions.closeTui(p.id); return { ok: true as const }; });
   // "Fork from here" (Plan 16 W3): new worktree at the checkpoint's tree + new session carrying the
   // ancestor transcript as text. The service broadcasts environments.changed; sessions.create's own
   // items.changed already rode out of createSession.

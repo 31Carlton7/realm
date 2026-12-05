@@ -32,7 +32,7 @@
   .palette-list, .spaces-list, .sheet, .ob-stage, .ob-sidebar, .onboarding-first-session,
   .page-content, .settings-rail-lists, .sb-page-nav, .library-sidebar-filters, .summary-scroll, .ql-view,
   /* the transcript and everything it draws inside itself */
-  .transcript, .delegation-wait-members, .meeting-feed, .md pre, .msg-error pre, .tool-well, .tool-panel-text, .tool-body pre, .permission-details pre, .app-view-request-well,
+  .transcript, .answer-band-answer, .delegation-wait-members, .meeting-feed, .md pre, .msg-error pre, .tool-well, .tool-panel-text, .tool-body pre, .permission-details pre, .app-view-request-well,
   .code-block, .code-body, .fd-file, .fd-body, .term-out, .md-scroll, .math-display, .ui-block-scroll, .ui-diagram,
   /* the diff pane */
   .diff-list, .diff-hunks, .diff-review-body, .commit-message,

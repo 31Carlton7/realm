@@ -439,6 +439,22 @@ describe("§6 motion table", () => {
     expect(bodiesFor(".delegation-line .tool-row > .tool-name:last-child").join(" ")).toMatch(/max-width:\s*none/);
   });
 
+  it("gives the sub-agent viewer's foot the session prompter's card, and a solid ground (#993, #994)", () => {
+    // The card's curve, fill and lift are `.composer`'s, its width and centring `.composer-dock`'s.
+    // Mutant: the compose row paints its own box again, full width beside a prompter it imitates.
+    const compose = bodiesFor(".composer.subagent-view-compose").join(" ");
+    expect(compose).toContain("flex-direction: row");
+    expect(compose).not.toMatch(/border-radius|background|box-shadow|width/);
+    expect(bodiesFor(".composer-dock").join(" ")).toContain("width: min(var(--prompter-w), 100% - 48px)");
+    // The viewer stands on the wait tray's step, solid: the see-through peek was the second viewer.
+    expect(bodiesFor(".subagent-view").join(" ")).toContain("background: var(--fill-1-solid)");
+    expect(bodiesFor(".subagent-view").join(" ")).toContain("--prompter-alpha: 100%");
+    // One row: Stop at its end, the prompter's stop in ink, and a Back that only lightens on hover.
+    expect(bodiesFor(".subagent-view-return").join(" ")).toContain("display: flex; align-items: center");
+    expect(bodiesFor('.subagent-view-return > .composer-send[data-state="stop"]').join(" ")).toContain("margin-left: auto");
+    expect(bodiesFor(".subagent-ghost:hover").join(" ")).not.toMatch(/box-shadow/);
+  });
+
   it("uses the mockup's report padding and reading size in the viewer", () => {
     const card = bodiesFor(":root .subagent-view .subagent-view-result[data-viewer]").join(" ");
     expect(card).toContain("margin: 12px 0 16px; padding: 4px 0 6px");
@@ -1419,7 +1435,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       ".session-pane[data-onboarding-ready] .composer",
       ".session-pane[data-onboarding-ready] .composer-understrip",
     ]);
-    const prompterFace = ':is(.composer, .composer-status, .composer-wait > .delegation-wait)';
+    const prompterFace = ':is(.composer, .composer-status)';
     const prompter = new Set([
       `:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] ${prompterFace}:not(.session-pane:has(> .hero-backdrop) *)`,
       `:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] ${prompterFace}`,
@@ -1493,7 +1509,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       [".library-items .pv .dur", "500 11px/1 var(--font-ui)"],
       [".library-items .pv-guide .q b", "600 10px/13px var(--font-ui)"],
       [".library-items .pv-guide .q span", "500 8px/1 var(--font-ui)"],
-      [".sb-team-mark", "600 9px/1 var(--font-ui)"],
       [".session-pane .transcript-col .msg-assistant p code:not(.md-file, .md-path)",
         "500 calc(12.5px * var(--code-text-scale, 1))/var(--t-body-line) var(--font-mono)"],
     ]);
@@ -1924,15 +1939,26 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(bodiesFor(".sb-space-title").join(" ")).toMatch(/padding: 0 \S+ 0 0/);
   });
 
-  it("keeps a message's actions on their own row while a sub-agent wait sits under it", () => {
-    /* Laid out absolutely, the hovered copy and thumbs came up over "Waiting on 1 sub-agent" (the
-       owner, 12-04). They may lie over the turn's quiet timing line, which has room for them, and over
-       nothing else. THE mutant: a rule under the wait taking them out of flow without that line after. */
-    const waiting = RULES.filter((r) => partsOf(r).some((sel) => sel.includes("[data-delegation-waiting]") && sel.includes(".msg-actions")));
-    expect(waiting.length).toBeGreaterThan(0);
-    for (const rule of waiting.filter((r) => /position:\s*(absolute|fixed)/.test(r.body))) {
-      for (const sel of partsOf(rule).filter((s) => s.includes(".msg-actions"))) expect(sel).toContain(".msg-assistant-row:has(+ .msg-run[data-quiet])");
-    }
+  it("keeps an answer's actions, its time and the closing line in the column's flow", () => {
+    /* Laid out absolutely, the hovered copy and thumbs came up over "Waiting on 1 sub-agent" (the owner,
+       12-04), and the time over the message's last words with the actions over the closing line (12-05).
+       Each keeps a row of its own. THE mutant: any rule taking one of them, or the sub-agent button in
+       the row, out of flow. */
+    const pieces = [".msg-actions", ".msg-action", ".msg-footer-timing", ".msg-run", ".msg-transcript-summary", ".msg-implement-with"];
+    const lastOf = (sel: string) => sel.trim().split(/\s+|>|~|\+/).filter(Boolean).pop() ?? "";
+    const outOfFlow = RULES.filter((r) => /position:\s*(absolute|fixed)/.test(r.body))
+      .flatMap((r) => partsOf(r).filter((sel) => pieces.some((p) => lastOf(sel).startsWith(p) && !/::?(after|before)$/.test(lastOf(sel)))));
+    expect(outOfFlow).toEqual([]);
+    expect(RULES.some((r) => partsOf(r).some((sel) => sel.includes("[data-delegation-waiting]") && sel.includes(".msg-actions")))).toBe(true);
+  });
+
+  it("lightens a hovered message action with a fill and no raised edge", () => {
+    /* The thumbs-up lifted on --shadow-control under the pointer, which read as a hard ring (the owner,
+       12-05). Hover is one step up the fill ladder and nothing else. THE mutant: the lift back. */
+    const hovered = RULES.filter((r) => partsOf(r).some((sel) => /\.msg-action:hover/.test(sel)));
+    expect(hovered.length).toBeGreaterThan(0);
+    for (const rule of hovered) expect(rule.body).not.toMatch(/box-shadow|outline|border/);
+    expect(hovered.map((r) => r.body).join(" ")).toContain("background: var(--fill-2)");
   });
 
   it("aligns the page navigation headers under the title bar", () => {
@@ -3780,6 +3806,20 @@ describe("one card", () => {
     expect(bodiesFor(".subagent-card + .subagent-card > .subagent-summary::before").join(" ")).toContain("background: var(--line)");
   });
 
+  /* #1016: a light-only rule painted every row's title and "Runs inside …" line #b25a10, an orange
+     that read as Claude's. The engine shows in the mark alone. THE MUTANTS: that rule back, or any
+     rule in either face colouring the row's text with an engine, accent or literal colour. */
+  it("draws a sub-agent row's title in ink and its line in quiet ink, in both faces", () => {
+    expect(bodiesFor(".subagent-top").join(" ")).toContain("color: var(--ink)");
+    expect(bodiesFor(".subagent-step").join(" ")).toContain("color: var(--ink-2)");
+    const subject = (sel: string) => sel.split(/\s+(?![^(]*\))/).at(-1)!;
+    const rowText = RULES.flatMap(({ selectors, body }) => selectors
+      .filter((sel) => /\.subagent-(summary|top|task|step|step-text)(?![\w-])/.test(subject(sel)))
+      .flatMap((sel) => [...body.matchAll(/(?:^|;)\s*color:\s*([^;]+)/g)].map((m) => `${sel} { color: ${m[1]!.trim()} }`)));
+    expect(rowText.length).toBeGreaterThan(0);
+    expect(rowText.filter((rule) => !/color: var\(--ink(-2)?\) }$/.test(rule))).toEqual([]);
+  });
+
   it("draws a card as its fill alone: no lift, no ring and no inset line, in both faces", () => {
     // The owner, 11-15: cards should have no shadow. Once per face, dark's then light's. THE MUTANTS:
     // a lift back on either face, or its filter twin on light's.
@@ -5238,23 +5278,13 @@ describe("the machine pane's screen", () => {
 /* The prompter's mode is a word on its row and a wash on its card, and nothing round it. THE MUTANTS:
    a ring in the mode's colour back on the card, its focus, or the strips stacked on it. */
 describe("the prompter's wait tray and drop state", () => {
-  const TRAY = ".composer-wait > .delegation-wait";
-  /** The rules that paint the tray: any part naming it, scoped to the lifted dock. */
-  const trayRules = RULES.filter((r) => partsOf(r).some((sel) => sel.includes('.composer-dock[data-layout="lifted"]') && sel.includes(TRAY)));
-
-  it("fills the tray attached to the prompter with the prompter's own surface, never a copy of it", () => {
-    expect(trayRules.length).toBeGreaterThan(0);
-    const fills = trayRules.flatMap((r) => [...r.body.matchAll(/(?:^|;)\s*background(?:-color)?:\s*([^;]+)/g)].map((m) => m[1]!.trim()));
-    expect(fills.length).toBeGreaterThan(0);
-    expect([...new Set(fills)]).toEqual(["var(--composer-surface)"]);
-    // Where the card is the picture, blurred, the tray stands in the same rule as the card.
-    const face = RULES.filter((r) => partsOf(r).some((sel) => sel.includes(`:is(.composer, .composer-status, ${TRAY})`)));
-    expect(face.length).toBe(1);
-    expect(face[0]!.body).toContain("backdrop-filter: var(--composer-picture-blur, var(--composer-blur))");
-    // No literal blur of its own beside the prompter's.
-    for (const r of RULES.filter((x) => partsOf(x).some((sel) => /\.composer-wait \.delegation-wait|\.composer-wait > \.delegation-wait/.test(sel)))) {
-      expect(r.body, partsOf(r).join(", ")).not.toMatch(/blur\(\d/);
-    }
+  it("gives the tray its own fill, never the prompter's surface", () => {
+    // The owner, 12-04: the tray keeps the colour it had in 3.0.0, a step apart from the card under it.
+    const tray = RULES.filter((r) => partsOf(r).some((sel) => /\.delegation-wait(?![\w-])/.test(sel)));
+    for (const r of tray) expect(r.body, partsOf(r).join(", ")).not.toContain("--composer-surface");
+    expect(bodiesFor(".delegation-wait").join(" ")).toContain("background: var(--fill-1)");
+    expect(bodiesFor(':root[data-mode="light"] .delegation-wait').join(" ")).toContain("background: color-mix(in srgb, var(--page) 92%, transparent)");
+    expect(bodiesFor(".composer-wait .delegation-wait").join(" ")).toContain("backdrop-filter: blur(24px) saturate(1.4)");
   });
 
   it("marks a drop with a hairline and no glow: no blurred or spread shadow, no thick ring", () => {
@@ -5339,6 +5369,34 @@ describe("the model picker's light and its fast-mode moment", () => {
     expect(bodiesFor(".model-picker .track.lv-max .glow").join(" ")).toContain("rl-fx-throb");
     expect(bodiesFor(".model-picker .track.lv-ultra .glow").join(" ")).toContain("linear-gradient(90deg, var(--rainbow))");
     expect(bodiesFor(".model-picker .track .glow").join(" ")).toContain("opacity: 0");
+  });
+
+  it("keeps Ultra at full brightness: nothing of it fades in and out on a loop", () => {
+    /* The owner, 12-04: the Ultra rainbow blinked. THE MUTANT: any Ultra layer given back a loop that
+       moves opacity (the throb, the bolt's flicker). Hue may cycle and things may turn; brightness holds. */
+    const fades = new Set([...css.matchAll(/@keyframes ([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)].filter((m) => /opacity/.test(m[2]!)).map((m) => m[1]!));
+    expect(fades).toContain("rl-fx-throb");
+    const ultra = RULES.filter((r) => r.selectors.some((s) => /lv-ultra|\.ultra\b|\.rglow|\.rim::before|\.rainbow-text|\.bolt\.rb/.test(s) && !s.startsWith(":root[data-quiet]")));
+    expect(ultra.length).toBeGreaterThan(5);
+    for (const r of ultra) for (const name of r.body.match(/rl-[\w-]+/g) ?? []) expect(fades.has(name), `${r.selectors[0]}: ${name}`).toBe(false);
+  });
+
+  it("stops a level's own loops when the knob leaves it", () => {
+    // THE MUTANT: the swirls of Max or the rim of Ultra left turning under opacity 0 at Medium.
+    for (const sel of [".model-picker .track:not(.lv-max) .l-max i", ".model-picker .track:not(.lv-ultra) .k-rim::before"])
+      expect(bodiesFor(sel).join(" "), sel).toContain("animation-play-state: paused");
+  });
+
+  it("sets the prompter's model chip on a fill, never a ring", () => {
+    // The owner, 12-04 (49): "instead of using a border … just change the background colour".
+    const lifted = '.composer-dock[data-layout="lifted"] .composer-bar .ghost-chip.model-chip';
+    expect(bodiesFor(lifted).join(" ")).toContain("--fill: var(--model-chip-fill)");
+    const on = bodiesFor(`${lifted}:not([data-static]):is(:hover, [aria-expanded="true"], :is([data-pressed], :active:focus-visible))`).join(" ");
+    expect(on).toContain("--fill: var(--model-chip-fill-on)");
+    expect(on).toContain("box-shadow: none");
+    expect(bodiesFor(".model-chip").join(" ")).toContain("--model-chip-fill: var(--fill-2); --model-chip-fill-on: var(--fill-3)");
+    // Max keeps its breathing glow and loses the hairline ring inside it.
+    expect(bodiesFor(".model-chip.max::before").join(" ")).not.toContain("inset 0 0 0");
   });
 
   it("plays the fast-mode moment once, on the ladder, and never as a loop", () => {

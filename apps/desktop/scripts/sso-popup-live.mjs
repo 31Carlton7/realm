@@ -28,7 +28,6 @@
  * (18802 / 18803) and LIVE_MAIN_INSPECT_PORT (19242), refused if taken; only processes on them whose
  * command line is this checkout's or this run's are killed. Screenshots go to LIVE_OUT.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import http from "node:http";
 import fs from "node:fs";
@@ -36,7 +35,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -122,20 +121,6 @@ function rpc(port, token, onEvent) {
     }),
     close: () => ws.close(),
   };
-}
-/** Whatever this run started on a port: a process whose command line is this checkout's or this run's. */
-function killPort(port) {
-  let pids = [];
-  try {
-    pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-  } catch { return; } // nothing listening
-  for (const pid of pids) {
-    let command = "";
-    try { command = execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" }); } catch { continue; }
-    if (!command.includes(repoRoot) && !command.includes(scratch)) { note(`left alone on port ${port}, not this run's`, { pid, command: command.slice(0, 120) }); continue; }
-    try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
-  }
 }
 const text = (r) => (r.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
 
@@ -482,7 +467,7 @@ async function teardown() {
   electron?.kill("SIGKILL");
   await sleep(500);
   await stopDaemons(home);
-  for (const p of [SERVER_PORT, CDP_PORT, MAIN_INSPECT_PORT]) killPort(p);
+  for (const p of [SERVER_PORT, CDP_PORT, MAIN_INSPECT_PORT]) reapPort(p);
   await new Promise((r) => (siteA ? siteA.close(() => r()) : r()));
   await new Promise((r) => (siteB ? siteB.close(() => r()) : r()));
   fs.rmSync(scratch, { recursive: true, force: true });

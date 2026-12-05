@@ -164,6 +164,7 @@ async function main() {
     ok("…and an answer from the agent that read it", answered);
     const again = await call("codeReview.ask", { ref, spaceId: space.id, agentKind: "fake", text: "And the tests?" });
     ok("the next question carries on in the same session", again.sessionId === asked.sessionId);
+    ok("…which stays out of the space's list until it is saved", asked.kept === false && again.kept === false);
     ok("the request remembers where its questions went", (await call("codeReview.thread", { ref })).sessionId === asked.sessionId);
 
     console.log("\n7. Submit review — the one write");
