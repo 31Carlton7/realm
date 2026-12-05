@@ -145,9 +145,10 @@
   clip-path: inset(0 0 0 calc(var(--lead-nav-end) - var(--rail-w) - var(--frame-border) + var(--sidebar-w) * (1 - var(--sidebar-open)))); }
 :root { --col-head-top: 17px; }
 .sb-title { flex: none; display: flex; align-items: center; margin-bottom: 4px; }
-.sb-space-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 6px 0 8px; }
+.sb-space-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 6px 0 0; }
 .sb-space-head { flex: 0 1 auto; min-width: 0; margin: 0; display: flex; }
-.sb-space-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0;
+/* The pill holds its tile as far from its sides as from its top and foot: (40 - 24) / 2 on every edge. */
+.sb-space-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 var(--sp-2);
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 button.sb-space-open:hover { background: var(--fill-2); }
 .sb-space-name { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

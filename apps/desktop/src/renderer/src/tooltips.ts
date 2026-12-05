@@ -222,6 +222,9 @@ export function installTooltips(doc: Document, opts: { avoid?: () => readonly Re
       gap: GAP, margin: MARGIN, avoid: opts.avoid?.() ?? [], sides: clips(el) ? (el.getAttribute("role") === "tab" ? UNDER_STRIP : BESIDE) : twoLineRow ? BESIDE_ROW : undefined });
     // A tip the design hangs from its control's end edge (`data-tip-end`, 2px past it) rather than centring it.
     if (spot && el.dataset.tipEnd !== undefined) spot.left = Math.max(MARGIN, r.right + 2 - size.width);
+    // A control at the edge of its column hangs its tip from its own start edge (`data-tip-start`), so a
+    // tip wider than it stays in the column rather than reaching over the rail and out of the window.
+    if (spot && el.dataset.tipStart !== undefined) spot.left = Math.max(MARGIN, Math.min(r.left, win.innerWidth - size.width - MARGIN));
     return spot;
   };
   /** Nowhere beside it can be seen: the system's tooltip can, so it keeps its title until the pointer
