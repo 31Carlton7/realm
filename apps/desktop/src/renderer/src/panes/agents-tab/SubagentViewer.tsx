@@ -1,5 +1,6 @@
 import { AGENT_META, sessionModeOf, type AgentKind, type DelegatedChild, type Environment, type Session, type SessionStatus, type Teammate } from "@realm/contracts";
 import { Icon, TeammateIcon } from "@realm/ui";
+import { writtenGoal } from "@realm/view";
 import { useCallback, useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { useDissolve } from "../../components/ScrollFades";
@@ -126,7 +127,7 @@ export function useAskedFor(goal: string | null, blocks: readonly Block[] | unde
   const files = useCheckoutFiles(at.beside, at.environmentId, at.cwd);
   const env = useApp((s) => s.environments[at.environmentId]);
   const first = useMemo(() => blocks?.find((b): b is UserBlock => b.kind === "user") ?? null, [blocks]);
-  const want = goal?.trim() ?? "";
+  const want = goal ? writtenGoal(goal) : "";
   const kind = from?.kind;
   const model = from?.model;
   const title = from?.title;

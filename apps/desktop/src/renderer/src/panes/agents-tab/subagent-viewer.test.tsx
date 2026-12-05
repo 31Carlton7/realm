@@ -407,6 +407,19 @@ describe("what a delegated sub-agent was asked", () => {
     expect(brief.querySelector(".subagent-brief")).not.toBeNull();
   });
 
+  it("shows only the goal that was written, never the context Realm adds for a teammate", async () => {
+    // THE MUTANT: the whole goal as stored, with "# Joining as a teammate" and the session's tail
+    // under the line the person wrote.
+    const written = "Tidy the Settings copy for the theme row";
+    const goal = `${written}\n\n# Joining as a teammate\nThe person running the Realm session "Parent" added you to it.\n\nThe session has no conversation yet.`;
+    const child: DelegatedChild = { ...CHILDREN[1]!, goal };
+    await mount({ shown: "se3", children: [CHILDREN[0]!, child],
+      transcripts: { se3: [sessionEvent("user_message", { text: `You are a delegated agent. Accomplish this goal:\n\n${goal}`, attachments: [] })] } });
+    const brief = within(await viewer("Write the migration")).getByRole("region", { name: "What it was asked" });
+    expect(brief).toHaveTextContent(written);
+    expect(brief).not.toHaveTextContent(/Joining as a teammate|no conversation yet|added you to it/);
+  });
+
   it("names the place as a chip with its branch, and drops the sentence the chip already says", async () => {
     await asked();
     const brief = within(await viewer("Write the migration")).getByRole("region", { name: "What it was asked" });
