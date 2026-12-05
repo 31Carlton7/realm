@@ -182,13 +182,14 @@ function decorate(html: string, cite: readonly string[]): string {
     quote.setAttribute("data-kind", kind);
   }
   for (const table of Array.from(doc.body.querySelectorAll("table"))) {
-    const card = doc.createElement("div");
+    const frame = doc.createElement("div");
+    frame.className = "md-table-frame";
+    frame.innerHTML = TABLE_TOOLS_HTML;
+    const card = frame.appendChild(doc.createElement("div"));
     card.className = "md-table";
-    card.innerHTML = TABLE_TOOLS_HTML;
-    const wrap = doc.createElement("div");
+    const wrap = card.appendChild(doc.createElement("div"));
     wrap.className = "md-scroll";
-    table.replaceWith(card);
-    card.appendChild(wrap);
+    table.replaceWith(frame);
     wrap.appendChild(table);
     keepTableWords(table);
   }

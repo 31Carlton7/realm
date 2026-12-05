@@ -1728,8 +1728,8 @@ button.edit-file:hover { background: var(--fill-2); }
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E");
   box-shadow: none; }
 /* Tables: one card for the transcript, a document and Expand's sheet (42-transcript-elements). The
-   card is the transcript's material on the card curve; its head is a --fill-2 band and its rows are
-   divided by hairlines inset from both ends, with no stripes.
+   card is a card's fill, laid solid on the pane's own canvas so it sits a step off the theme's ground
+   rather than under it; its head is a --fill-2 band, and its rows alternate with a --fill-1 stripe.
    The card and the scroller are two boxes. A scroller's bars run along its own edges, so the scroller
    is square and starts half the curve in from the card's top and foot, where the curve has all but
    met the side, and neither bar reaches a corner. The card clips on its own curve (`corner-shape`),
@@ -1738,10 +1738,11 @@ button.edit-file:hover { background: var(--fill-2); }
    The head pins to the scroller's top, opaque: it is the card's face and its band at full strength,
    so a row passing under it never reads through. No word in a head or a cell is ever broken; a table
    too wide for its column scrolls sideways instead. */
+.md-table-frame { margin: 8px 0 16px; }
 .md-table {
   --md-table-inset: calc(var(--sq-lg) / 2); --md-table-head: linear-gradient(var(--fill-2), var(--fill-2));
-  position: relative; margin: 16px 0; padding-block: var(--md-table-inset);
-  background: var(--md-table-head) top / 100% var(--md-table-inset) no-repeat, var(--tx-face); box-shadow: var(--tx-edge);
+  position: relative; padding-block: var(--md-table-inset);
+  background: var(--md-table-head) top / 100% var(--md-table-inset) no-repeat, var(--fill-1-solid); box-shadow: var(--tx-edge);
   border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); overflow: hidden;
 }
 .md-scroll { max-height: 420px; overflow: auto; }
@@ -1760,30 +1761,35 @@ button.edit-file:hover { background: var(--fill-2); }
 .md-table th {
   position: sticky; top: 0; z-index: var(--z-local-overlay); height: 28px; vertical-align: top; white-space: nowrap;
   font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2);
-  background: var(--md-table-head), var(--tx-face-solid);
+  background: var(--md-table-head), var(--fill-1-solid);
 }
 .md-table td { height: 40px; padding-block: 10px; vertical-align: middle; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
-/* A rule over every row but the first under the head, inset 18 from both ends. Drawn by the cells:
-   a pseudo-element on a row is laid out by the table as one more cell. */
-.md-table tr:has(> td) + tr > td { background: linear-gradient(var(--tx-rule), var(--tx-rule)) left top / 100% var(--hairline-w) no-repeat; }
-.md-table tr:has(> td) + tr > td:first-child { background-position: right top; background-size: calc(100% - 18px) var(--hairline-w); }
-.md-table tr:has(> td) + tr > td:last-child { background-size: calc(100% - 18px) var(--hairline-w); }
+/* Every other row under the head takes a stripe of the ink, drawn by its cells: a pseudo-element on a
+   row is laid out by the table as one more cell. Rows are counted among rows of cells, so a head row
+   in the body (a document's) shifts nothing. The stripe is the rows' boundary; no rule is drawn. */
+.md-table tr:nth-child(even of :has(> td)) > td { background: var(--fill-1); }
 .md-table :is(td, th)[align="right"] { text-align: right; font-variant-numeric: tabular-nums; }
 .md-table :is(td, th)[align="center"] { text-align: center; }
-/* The toolbar sits in the head's top right, on the head's own colour, and shows while the table is
-   under the pointer or holds the focus. */
+/* The toolbar stands in a row of its own over the card's right end, outside it, so it never covers
+   the head or a column's name. It shows while the table is under the pointer or holds the focus. */
 .md-table-tools {
-  position: absolute; top: 6px; right: 6px; z-index: var(--z-local-control); display: flex; gap: 2px; padding: 2px;
-  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--md-table-head), var(--tx-face-solid);
+  display: flex; justify-content: flex-end; gap: 2px; height: var(--h-sm); margin-bottom: 4px;
   opacity: 0; transition: opacity var(--dur-hover) var(--ease-out);
 }
-.md-table:is(:hover, :focus-within) > .md-table-tools { opacity: 1; transition-duration: var(--dur-instant); }
-/* The last head keeps the toolbar's width clear (two buttons, its padding and inset, and a gap), so the
-   toolbar never sits on a column's name. A head aligned right stays over its numbers instead. */
-.md-table tr:first-child > th:last-child:not([align="right"]) { padding-right: 76px; }
-.md-table-expanded tr:first-child > th:last-child:not([align="right"]) { padding-right: 18px; }
+.md-table-frame:is(:hover, :focus-within) > .md-table-tools { opacity: 1; transition-duration: var(--dur-instant); }
+/* Classic scroll bars (a mouse plugged in) are thin and inset: a 4px thumb in an 8px channel, its
+   track held off the card's curve at both ends, and the vertical one starting under the pinned head
+   so it never runs beside the column names. Overlay bars take none of this (scrollbars.css). */
+:root:not([data-overlay-scrollbars]) .md-table .md-scroll { scrollbar-color: auto; scrollbar-width: auto; }
+:root:not([data-overlay-scrollbars]) .md-table .md-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+:root:not([data-overlay-scrollbars]) .md-table .md-scroll::-webkit-scrollbar-track { background: transparent; }
+:root:not([data-overlay-scrollbars]) .md-table .md-scroll::-webkit-scrollbar-track:vertical { margin-block: 28px 0; }
+:root:not([data-overlay-scrollbars]) .md-table .md-scroll::-webkit-scrollbar-track:horizontal { margin-inline: var(--md-table-inset); }
+:root:not([data-overlay-scrollbars]) .md-table .md-scroll::-webkit-scrollbar-thumb {
+  background: transparent; border-radius: var(--r-pill); corner-shape: round; border: 2px solid transparent; background-clip: content-box; }
+:root:not([data-overlay-scrollbars]) .md-table .md-scroll:hover::-webkit-scrollbar-thumb { background: var(--line-strong); background-clip: content-box; }
+:root:not([data-overlay-scrollbars]) .md-table .md-scroll::-webkit-scrollbar-corner { background: transparent; }
 /* Expanded, the table takes the sheet's width and scrolls under its head within the window. */
-.md-table-expanded { margin: 0; }
 .md-table-expanded .md-scroll { max-height: calc(100vh - 220px); }
 /* KaTeX (rich/math.ts). Display math gets its own scrolling row — a wide derivation must not be the
    thing that widens the transcript column. */
@@ -2250,7 +2256,6 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 :root[data-mode="light"] .session-pane .md-code .hljs-keyword { color: #2c67c5; }
 :root[data-mode="light"] .session-pane .md-code :is(.hljs-number, .hljs-string) { color: #b25a10; }
 
-:root .session-pane .transcript-col .md-table { backdrop-filter: var(--tx-blur); }
 .session-pane .transcript-col .md-table .md-file {
   display: flex; align-items: center; gap: 6px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); color: var(--accent-ink);
 }
