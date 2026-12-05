@@ -3155,6 +3155,7 @@ describe("every scroller dissolves", () => {
     ".code-body": "a file's code lines, scrolling sideways (it dissolves downwards where a tool's body caps it)",
     ".fd-body": "a diff's lines, scrolling sideways",
     ".diff-hunks": "a file's patch in the diff pane, scrolling sideways on its own panel",
+    ".usage-table-scroll": "a usage breakdown's columns, scrolling sideways in a narrow pane",
     ".cr-diffs": "a pull request's diffs, read line by line to the last character, under file heads that pin to its top",
     ".install-cmd code": "one command to copy, scrolling sideways",
     ".code-preview": "the code font's preview lines, scrolling sideways",
