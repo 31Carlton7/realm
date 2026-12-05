@@ -2,18 +2,15 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
 import { useDissolve } from "./ScrollFades";
 import { createPortal } from "react-dom";
-import { centerOverComplement } from "../state/no-overlay";
-import { useBrowserRects } from "../state/store";
+import { useModalLayer } from "../state/store";
 
 const FOCUSABLE = 'input, select, textarea, button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
 /** Generic modal: dimmed backdrop + centered panel. Escape or backdrop click closes; Tab wraps
  *  inside the panel; the first focusable control receives focus on open.
  *
- *  W2 (no-overlay): while a browser pane is open, the panel centers over the widest non-browser
- *  column instead of the window — the native view paints over anything window-centered. The store
- *  side (openSheet) has already snapped an over-wide browser leaf to a ≤50% split by the time this
- *  renders, so the column is normally sheet-sized; the width cap is the backstop.
+ *  It holds a modal layer while it is up, so a browser pane's page is dimmed with the rest of the
+ *  window behind it rather than painting over the scrim (`useModalLayer`).
  *
  *  PORTALLED TO `document.body`, like every other floating surface here (Menu, PageOverlay, the
  *  composer's pickers). Not a stylistic tidy-up: `.panel` and `.page` both carry
@@ -21,10 +18,9 @@ const FOCUSABLE = 'input, select, textarea, button:not([disabled]), [href], [tab
  *  element a containing block for `position: fixed` descendants. Rendered in place, the backdrop's
  *  `position: fixed; inset: 0` therefore resolved against the pane that opened the sheet rather
  *  than the window: the scrim dimmed one pane instead of the app, `.panel`'s `overflow: hidden`
- *  CLIPPED the panel (a sheet raised from the Connections page lost its left edge), and the
- *  viewport coordinates `centerOverComplement` returns below were measured against the wrong
- *  origin. The z-index ladder in the stylesheet already says a sheet floats over a page; only the
- *  DOM position made that a lie. */
+ *  CLIPPED the panel (a sheet raised from the Connections page lost its left edge). The z-index
+ *  ladder in the stylesheet already says a sheet floats over a page; only the DOM position made
+ *  that a lie. */
 export function Sheet({ title, onClose, children, footer, width = 420, tone, titleAside, bare, panelClass, layout, playing }: {
   title: string; onClose: () => void; children: ReactNode;
   /** `confirm` sets the sheet's title on the title-s step: the confirmation pattern (ConfirmSheet). */
@@ -49,15 +45,12 @@ export function Sheet({ title, onClose, children, footer, width = 420, tone, tit
      there. The panel itself cannot take the mask: it would take the panel's shadow with it. */
   const body = useRef<HTMLDivElement>(null);
   useDissolve(body);
-  const browserRects = useBrowserRects();
-  const spot = centerOverComplement({ width: window.innerWidth, height: window.innerHeight }, browserRects, width);
+  useModalLayer();
   /* A headed sheet scrolls in its body. These two have to scroll as a whole in a short window: a panel
      a caller draws itself, and the bare one, which hangs 104px down and keeps 24px under it. */
   const scroll: CSSProperties = panelClass ? { overflowY: "auto" } : bare ? { overflowY: "auto", maxHeight: "calc(100vh - 128px)" } : {};
-  const style: CSSProperties = spot
-    ? { ...scroll, width: spot.width, position: "absolute", left: spot.left, top: "50%", transform: "translateY(-50%)" }
-    /* The inline width beats a caller's stylesheet cap, so the window's own cap goes inline too. */
-    : { ...scroll, width, maxWidth: "calc(100vw - 48px)" };
+  /* The inline width beats a caller's stylesheet cap, so the window's own cap goes inline too. */
+  const style: CSSProperties = { ...scroll, width, maxWidth: "calc(100vw - 48px)" };
   useEffect(() => {
     const el = panel.current; if (!el) return;
     const prev = document.activeElement as HTMLElement | null;

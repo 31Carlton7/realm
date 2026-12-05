@@ -183,13 +183,14 @@ describe("a teammate's sub-agents", () => {
   const changelog = child("changelog", "Changelog", "idle");
   /** The Lead's chat has three sub-agents: two still running, one done. cto has none. */
   async function mountLead(running = [security, coverage]) {
+    const t = Date.now() - 60_000;
     const r = await mount({
       sessions: [...team().sessions!, security, coverage, changelog],
-      delegatedRuns: { "home-lead": running.map((c, i) => ({ sessionId: c.id, startedAt: 10 + i, detached: true, owned: true })) },
+      delegatedRuns: { "home-lead": running.map((c, i) => ({ sessionId: c.id, startedAt: t + i, detached: true, owned: true })) },
       delegatedChildren: { "home-lead": [
-        { session: security, goal: security.title, startedAt: 10, settledAt: null, outcome: null, report: null, activity: null },
-        { session: coverage, goal: coverage.title, startedAt: 11, settledAt: null, outcome: null, report: null, activity: null },
-        { session: changelog, goal: changelog.title, startedAt: 12, settledAt: 20, outcome: "done", report: "Written.", activity: null },
+        { session: security, goal: security.title, startedAt: t, settledAt: null, outcome: null, report: null, activity: null },
+        { session: coverage, goal: coverage.title, startedAt: t + 1, settledAt: null, outcome: null, report: null, activity: null },
+        { session: changelog, goal: changelog.title, startedAt: t + 2, settledAt: t + 10, outcome: "done", report: "Written.", activity: null },
       ] },
     });
     await act(async () => { await r.store.getState().refreshDelegatedRuns("home-lead"); });
@@ -223,12 +224,13 @@ describe("a teammate's sub-agents", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Lead, the Lead/ }));
     // Opening a teammate puts its computer beside its chat the first time; let that land first.
     await waitFor(() => expect(store.getState().layout?.type).toBe("split"));
-    const working = await within(teamList()).findByRole("button", { name: "Security review — Working" });
+    // The latest started comes first.
+    const working = await within(teamList()).findByRole("button", { name: "Test coverage — Working" });
     const lead = screen.getByRole("button", { name: /^Lead, the Lead/ });
     expect(lead).toHaveAccessibleName("Lead, the Lead");
     expect(count(lead)).toBeNull();
     expect(lead.closest(".sb-teammate")?.nextElementSibling).toBe(working);
-    expect(within(teamList()).getByRole("button", { name: "Test coverage — Working" })).toBeInTheDocument();
+    expect(within(teamList()).getByRole("button", { name: "Security review — Working" })).toBeInTheDocument();
     const done = within(teamList()).getByRole("button", { name: "Changelog — Done" });
     fireEvent.click(done);
     await waitFor(() => expect(store.getState().agentsShown["home-lead"]).toBe("changelog"));

@@ -451,6 +451,8 @@ export type BrowserPane = {
    *  The VIEW's own capture: the window's `capturePage` composites no child view and comes back blank
    *  over the whole of the page. */
   capture(id: string): Promise<Uint8Array | null>;
+  /** The view as it is on screen, as a JPEG data URL; null when there is no view or nothing was drawn. */
+  still(id: string): Promise<string | null>;
   /** The panes whose page is loaded now: what a phone may watch. */
   phoneViews(): string[];
   /** The page as a phone is shown it (phone-frame.ts): a JPEG at most `maxSide` long, its secret
@@ -611,6 +613,12 @@ export function createBrowserPane(win: BrowserWindow, installPasskeysFor?: Passk
       }
       const image = await wc.capturePage();
       return image.isEmpty() ? null : new Uint8Array(image.toPNG());
+    },
+    still: async (id) => {
+      const wc = views.get(id);
+      if (!wc || wc.isDestroyed()) return null;
+      const image = await wc.capturePage();
+      return image.isEmpty() ? null : `data:image/jpeg;base64,${image.toJPEG(90).toString("base64")}`;
     },
     phoneViews: () => [...views].filter(([, wc]) => !wc.isDestroyed()).map(([id]) => id),
     phoneFrame: async (id, o) => {
