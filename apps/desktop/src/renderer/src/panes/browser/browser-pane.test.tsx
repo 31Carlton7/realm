@@ -104,6 +104,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     setMuted: async (id, muted) => { calls.push(`set-muted:${id}:${muted}`); },
     setDevice: async (id, preset) => { calls.push(`set-device:${id}:${preset}`); },
     screenshot: async (id, dir) => { calls.push(`screenshot:${id}:${dir}`); return screenshotResult; },
+    still: async (id) => { calls.push(`still:${id}`); return "data:image/jpeg;base64,c3RpbGw="; },
     clearData: async (id) => { calls.push(`clear-data:${id}`); return { cleared, profileId: cleared ? "p1" : null }; },
     shareSignIn: async (id, to) => { calls.push(`share-signin:${id}:${to}`); return shareResult; },
     reveal: async (path) => { calls.push(`reveal:${path}`); return !path.includes("/gone/"); },
@@ -540,6 +541,31 @@ describe("BrowserPane", () => {
       expect(store.getState().browserRects).toEqual([]);
       await act(async () => { store.getState().closeViewer(); await settle(); });
       expect(shows.at(-1)).toBe(true);
+    });
+
+    /* A modal centres in the whole window and its scrim dims everything behind it, but a native
+       view paints over the scrim. So while one is up the view hides and a still of its page stands
+       in, in the pane's own DOM, where the scrim reaches it. THE mutants: leave the modal out of
+       what hides the view (the page stays bright over the scrim), or hide it with no still (the page
+       blanks out behind the modal). */
+    it("MUTANT: while a modal is up, a still of the page stands in for the view, and the view comes back when it closes", async () => {
+      const shows: boolean[] = [];
+      const f = fakeBridges({ url: "https://example.com" });
+      f.bridges.host.setBounds = (_id, _rect, _dpr, show) => { shows.push(show); };
+      const { store, container } = mountWithStore(f);
+      await settle();
+      expect(shows.at(-1)).toBe(true);
+      expect(container.querySelector(".browser-still")).toBeNull();
+      let close = () => {};
+      await act(async () => { close = store.getState().openModalLayer(); await settle(); });
+      expect(f.calls).toContain("still:b1");
+      expect(shows.at(-1)).toBe(false);
+      expect(container.querySelector<HTMLImageElement>(".browser-still")?.src).toBe("data:image/jpeg;base64,c3RpbGw=");
+      expect(store.getState().browserRects).toEqual([]);
+      await act(async () => { close(); await settle(); });
+      expect(shows.at(-1)).toBe(true);
+      expect(container.querySelector(".browser-still")).toBeNull();
+      expect(store.getState().browserRects).toHaveLength(1);
     });
 
     /* The window's toasts, with no clear spot along its foot, hold a corner — and the view under it

@@ -726,6 +726,8 @@ contextBridge.exposeInMainWorld("realm", {
     setDevice: (id: string, preset: "phone" | "tablet" | "desktop" | null): Promise<void> => ipcRenderer.invoke("browser:set-device", id, preset),
     /** Capture the view into `dir` — the server's `browsers.screenshotDir`, never a path made here. */
     screenshot: (id: string, dir: string): Promise<BrowserScreenshotSaved> => ipcRenderer.invoke("browser:screenshot", id, dir),
+    /** The page as it is on screen, for the pane to show while a modal is up. */
+    still: (id: string): Promise<string | null> => ipcRenderer.invoke("browser:still", id),
     /** Asks first, in main, with the OS's own dialog; clears the PANE's profile's partition and
      *  resolves whether anything was cleared, and whose. */
     clearData: (id: string): Promise<{ cleared: boolean; profileId: string | null }> => ipcRenderer.invoke("browser:clear-data", id),
