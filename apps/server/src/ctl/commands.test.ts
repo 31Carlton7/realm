@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { createApp, type App } from "../app";
 import { SpacesStore } from "../store/spaces";
+import { waitFor } from "../test-utils";
 import { connect } from "./client";
 import type { ShipResult } from "@realm/contracts";
 import { commandLine, parseArgs, runCtl, shipReport, shipped, type CtlIo } from "./commands";
@@ -135,7 +136,8 @@ describe("realm, against a real server", () => {
     expect(run.json.path).toBe(git(repo, "rev-parse", "--show-toplevel").trim()); // no --worktree: the checkout itself
     const waited = await realm("wait", run.json.terminalId, "--timeout", "0.3");
     expect(waited.code).toBe(124);
-    expect((await realm("logs", run.json.terminalId)).json.output).toContain("REALM_SAID_THIS");
+    // The shell may not have printed yet when the wait gives up; a slow runner takes longer than 0.3 s.
+    await waitFor(async () => String((await realm("logs", run.json.terminalId)).json.output).includes("REALM_SAID_THIS"));
     expect((await realm("ps")).json).toMatchObject([{ terminalId: run.json.terminalId, running: true, command: "echo REALM_SAID_THIS; sleep 30" }]);
     expect((await realm("kill", run.json.terminalId)).code).toBe(0);
     expect((await realm("ps")).json).toEqual([]);
