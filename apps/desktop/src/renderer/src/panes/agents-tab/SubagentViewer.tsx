@@ -1,6 +1,7 @@
-import { AGENT_META, sessionModeOf, type AgentKind, type DelegatedChild, type Environment, type Session, type SessionStatus } from "@realm/contracts";
-import { Icon } from "@realm/ui";
+import { AGENT_META, sessionModeOf, type AgentKind, type DelegatedChild, type Environment, type Session, type SessionStatus, type Teammate } from "@realm/contracts";
+import { Icon, TeammateIcon } from "@realm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { EmptyState } from "../../components/EmptyState";
 import { useDissolve } from "../../components/ScrollFades";
 import type { FileLinkContext } from "../session/file-links";
 import { useApp } from "../../state/store";
@@ -127,10 +128,11 @@ export function useAskedFor(goal: string | null, blocks: readonly Block[] | unde
   const kind = from?.kind;
   const model = from?.model;
   const title = from?.title;
+  const teammate = from?.teammate;
   return useMemo(() => (want && first?.text.includes(want)
     ? { text: first.text, node: <AskedFor text={want} files={files} env={env ? { path: env.path, branch: env.branch } : null}
-      from={kind && model ? { kind, model, title } : undefined} /> }
-    : null), [want, first, files, env, kind, model, title]);
+      from={kind && model ? { kind, model, title, teammate } : undefined} /> }
+    : null), [want, first, files, env, kind, model, title, teammate]);
 }
 
 function Frame({ leadId, title, state, elapsed, context, actions, foot, children, onKeyDownCapture }: {
@@ -214,7 +216,8 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
   const kind = child.session.agentKind;
   const title = childTitle(child);
   const status = live ?? child.session.status;
-  const from = { kind, model: sessionModelLabel(kind, child.session.model, probe), title: lead?.title };
+  const teammate = useTeammateOf(leadId);
+  const from = { kind, model: sessionModelLabel(kind, child.session.model, probe), title: lead?.title, teammate };
   const brief = useAskedFor(child.goal, transcript?.blocks, { beside: leadId, environmentId: child.session.environmentId, cwd: child.session.cwd }, from);
   const report = !ticking ? child.report : null;
   const afterMessages = <>
@@ -301,14 +304,19 @@ function HarnessView({ leadId, agentId, onKeyDownCapture }: { leadId: string; ag
   // A background agent's call result is its launch receipt, not a report: only a blocking call's
   // result is what the agent came back with.
   const report = block && block.background === undefined && block.result ? block.result : null;
+  const showSubagent = useApp((s) => s.showSubagent);
+  const teammate = useTeammateOf(leadId);
   return (
     <Frame leadId={leadId} title={title} state={state} elapsed={elapsed} onKeyDownCapture={onKeyDownCapture}
       context={`${type} inside ${AGENT_META[kind].label}`}>
       {node === null
         // The one honest failure: a call this transcript does not hold — the viewer outlived a
         // compaction that dropped the launching call.
-        ? <p className="subagent-view-empty">This agent's call is no longer in the transcript.</p>
-        : <HarnessLog leadId={leadId} node={node} working={ticking} from={{ kind, model: AGENT_META[kind].label }}>
+        ? <EmptyState icon="team" title="Nothing left to show"
+          actions={<button type="button" className="btn" onClick={() => showSubagent(leadId, null)}>Back to sub-agents</button>}>
+          The lead's transcript no longer holds this agent's call.
+        </EmptyState>
+        : <HarnessLog leadId={leadId} node={node} working={ticking} from={{ kind, model: AGENT_META[kind].label, teammate }}>
           {report && !ticking && <Result id={agentId} text={report.content} failed={report.isError} />}
           <BackToLead leadId={leadId} />
         </HarnessLog>}
@@ -364,7 +372,15 @@ function HarnessLog({ leadId, node, working, from, children }: {
   );
 }
 
-type BriefSource = { kind: AgentKind; model: string; title?: string | null };
+type BriefSource = { kind: AgentKind; model: string; title?: string | null; teammate?: Teammate | null };
+
+/** The teammate a session belongs to, when it is one of a teammate's: its brief says who sent it. */
+function useTeammateOf(sessionId: string): Teammate | null {
+  return useApp((s) => {
+    const session = s.sessions[sessionId] ?? s.allSessions[sessionId];
+    return session?.teammateId ? s.teammates[session.spaceId]?.find((t) => t.id === session.teammateId) ?? null : null;
+  });
+}
 
 /** What it was asked: its brief under the head every part of the viewer's log wears. */
 function AskedFor({ text, files, env, from }: {
@@ -375,7 +391,9 @@ function AskedFor({ text, files, env, from }: {
       {from ? <h3 className="subagent-view-brief-head">
         <Icon name="team" size={12} />Brief
         <span className="subagent-view-brief-from"><SubagentModelMark kind={from.kind} />
-          {from.model}{from.title && ` · from ${from.title}`}
+          {from.teammate
+            ? <>{`${from.model} · from`}<TeammateIcon icon={from.teammate.icon} size={16} lead={from.teammate.lead} />{from.teammate.name}</>
+            : <>{from.model}{from.title && ` · from ${from.title}`}</>}
         </span>
       </h3> : <h3 className="subagent-view-section">What it was asked</h3>}
       <SubagentBrief text={text} files={files} env={env} />

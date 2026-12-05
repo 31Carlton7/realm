@@ -442,6 +442,16 @@ describe("§6 motion table", () => {
   it("uses the mockup's report padding and reading size in the viewer", () => {
     const card = bodiesFor(":root .subagent-view .subagent-view-result[data-viewer]").join(" ");
     expect(card).toContain("margin: 12px 0 16px; padding: 4px 0 6px");
+    // On the theme's card fill, as the brief above it is. Mutant: back on the transcript's fixed
+    // near-black face, which under a hued theme read as a grey slab (the owner, 12-04).
+    expect(card).toContain("background: var(--fill-1)");
+    expect(card).not.toMatch(/--tx-face|backdrop-filter/);
+    // A long first line gives way inside the bar. Mutant: the head back at its content's width, and
+    // the gist runs out past the card's edge.
+    expect(bodiesFor(".subagent-view [data-viewer] .subagent-view-result-head").join(" ")).toMatch(/flex: 0 1 auto; min-width: 0/);
+    expect(bodiesFor(".subagent-view [data-viewer] .subagent-view-result-toggle").join(" ")).toContain("max-width: 100%");
+    // No rule under the viewer's head: it is a flex sibling above its scroller, so nothing passes under it.
+    expect(bodiesFor(".subagent-view-head").join(" ")).not.toMatch(/box-shadow|border/);
     const body = bodiesFor(".subagent-view [data-viewer] .subagent-view-report-body").join(" ");
     expect(body).toContain("padding: 0 14px 6px");
     expect(body).toContain("var(--t-body)/var(--t-body-line) var(--font-ui); line-height: 22px; color: var(--ink)");
@@ -1421,7 +1431,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const transcript = [
       ":root .session-pane .transcript-col :is(.md-code, .edit-summary)",
       ":root .session-pane .transcript-col .md-table",
-      ":root .subagent-view .subagent-view-result[data-viewer]",
       ":is(.subagent-view, .transcript-col) .tool-body",
     ];
     for (const sel of transcript) expect(bodiesFor(sel).join(" "), sel).toContain("backdrop-filter: var(--tx-blur)");
