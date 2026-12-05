@@ -113,11 +113,12 @@ const sidebarClip = (c) => evalIn(c, `(() => { const r = document.querySelector(
 
 async function both(c, tag) {
   for (const face of ["dark", "light"]) {
-    await evalIn(c, `(() => { document.documentElement.dataset.mode = ${JSON.stringify(face)}; return true; })()`);
+    await api.call("settings.set", { key: "ui.theme", value: face });
+    await until(() => evalIn(c, `document.documentElement.dataset.mode === ${JSON.stringify(face)}`), 5_000, `${face} mode`).catch(() => note("mode not applied", face));
     await sleep(400);
     await shot(c, `${tag}-${face}`, await sidebarClip(c));
   }
-  await evalIn(c, `(() => { document.documentElement.dataset.mode = "dark"; return true; })()`);
+  await api.call("settings.set", { key: "ui.theme", value: "dark" });
 }
 
 async function main() {
@@ -168,7 +169,6 @@ async function main() {
   await api.call("spaces.update", { id: space.id, name: "Acme API" }).catch((e) => note("rename refused", String(e)));
   const [lead] = await api.call("sessions.list", { spaceId: space.id });
   await api.call("sessions.setAgent", { id: lead.id, agentKind: "fake" });
-  await api.call("sessions.update", { id: lead.id, title: "Add rate limiting to the API" }).catch(() => {});
   await api.call("sessions.send", { id: lead.id, text: "hello", attachments: [], mentions: [] });
   await sleep(2000);
   // Each turn starts one quick Task (done in the turn) and two background agents that run on.
@@ -177,6 +177,8 @@ async function main() {
     await until(async () => (await api.call("sessions.list", { spaceId: space.id })).find((s) => s.id === lead.id)?.status !== "running", 20_000, "turn end").catch(() => null);
     await sleep(1500);
   }
+  const leadItem = (await api.call("items.list", { spaceId: space.id })).find((i) => i.refId === lead.id);
+  await api.call("items.update", { id: leadItem?.id, title: "Add rate limiting to the API" }).catch((e) => note("rename refused", String(e)));
   await until(async () => (await nested(c)).some((r) => r.startsWith("more:")), 20_000, "Show all")
     .catch(async (e) => { note("window at timeout", await evalIn(c, `document.body.innerText.slice(0, 800)`)); await shot(c, "debug"); throw e; });
   await sleep(800);
@@ -197,7 +199,8 @@ async function main() {
   check("Show all opens the Agents tab on every sub-agent, not on one", tab > 0 && !(await evalIn(c, `!!document.querySelector('.subagent-view-title')`)), tab);
   await sleep(800);
   for (const face of ["dark", "light"]) {
-    await evalIn(c, `(() => { document.documentElement.dataset.mode = ${JSON.stringify(face)}; return true; })()`);
+    await api.call("settings.set", { key: "ui.theme", value: face });
+    await until(() => evalIn(c, `document.documentElement.dataset.mode === ${JSON.stringify(face)}`), 5_000, `${face} mode`).catch(() => note("mode not applied", face));
     await sleep(400);
     await shot(c, `2-show-all-window-${face}`);
   }
