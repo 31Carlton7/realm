@@ -25,6 +25,7 @@ on:
           - notify-done-live.mjs
           - schedule-mode-live.mjs
           - settings-set-live.mjs
+          - subagent-tables-live.mjs
 
 permissions:
   contents: read
