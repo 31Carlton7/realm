@@ -4,6 +4,7 @@ import {
   type ReviewerState, type ReviewEvent, type ReviewSide, type SubmitReview,
 } from "@realm/contracts";
 import type { AgentProbe } from "../../state/store";
+import type { Block, UserBlock } from "../session/transcript-model";
 import {
   effortCurrent, effortOptions, fastModeAvailability, fastModeTip, modelRows,
   type EffortOptions, type FastAvailability, type ModelRow,
@@ -232,4 +233,18 @@ export function prMarkdown(body: string): string {
     .replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (_m, alt: string, url: string) => `[${alt.trim() || "Image"}](${url})`)
     .replace(/<img\b[^>]*?\bsrc=["']([^"']+)["'][^>]*>/gi, (_m, url: string) => `[Image](${url})`)
     .trim();
+}
+
+/** What the first question about a request was sent with: the request is attached, and this says so. */
+const ASK_LEAD = /^About pull request \S+ \(attached\): /;
+
+/**
+ * The part of the request's session the page's answer card draws: the latest question and what came
+ * after it, with the person's own words as the question rather than the line the first one went with.
+ */
+export function latestExchange(blocks: readonly Block[]): Block[] {
+  const at = blocks.findLastIndex((b) => b.kind === "user");
+  if (at < 0) return [];
+  const ask = blocks[at] as UserBlock;
+  return [{ ...ask, text: ask.text.replace(ASK_LEAD, "") }, ...blocks.slice(at + 1)];
 }

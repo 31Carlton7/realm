@@ -38,6 +38,9 @@ export const codeReview = {
   },
 };
 
+/** Keep a request's session in its space's list, as Save does for the media viewer's. */
+export const keepSession = (id: string, spaceId: string) => rpc().call("sessions.keep", { id, spaceId });
+
 /**
  * A terminal in `spaceId` with `command` typed into it and NOT run — the person presses Return.
  * Set up GitHub's whole job: Realm never runs a sign-in, it offers one.
