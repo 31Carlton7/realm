@@ -359,3 +359,4 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
   .sp-laya-bar .k { grid-column: 1 / -1; }
 }
 .settings-page-pane .sp-engine[data-found] .sp-engine-open { box-shadow: var(--shadow-search-hit); }
+.sp-laya-rows .cap { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
