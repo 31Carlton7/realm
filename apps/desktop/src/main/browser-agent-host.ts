@@ -283,6 +283,9 @@ type Attached = {
   designAsk?: ((ask: DesignAsk | null) => void) | null;
 };
 
+/** What a person calls an element on the selection's tag and Ask chip: the mock's "Button", not `#trial`. */
+const DESIGN_TAG_NAMES: Record<string, string> = { a: "Link", button: "Button", p: "Text", img: "Image", ul: "List", li: "List item", nav: "Navigation", input: "Input", span: "Text" };
+
 function parseDesignAsk(payload: string): DesignAsk | null {
   try {
     const v = JSON.parse(payload) as { action?: unknown; prompt?: unknown };
@@ -486,7 +489,8 @@ export class BrowserAgentHost {
     // Design mode keeps what was clicked drawn on the page: the hover picker has just taken itself
     // down, and the selection is a separate host that stays until the next pick or `cancelPick`.
     if (design && picked?.inspection && picked.selector) {
-      const name = picked.selector.split(" > ").pop()!.replace(/:nth-of-type\(\d+\)/, "").replace(/^\[.*\]$/, "element");
+      const tag = picked.tag.toLowerCase();
+      const name = /^h[1-6]$/.test(tag) ? "Heading" : DESIGN_TAG_NAMES[tag] ?? (tag ? tag[0]!.toUpperCase() + tag.slice(1) : "Element");
       await entry.binding.send("Runtime.addBinding", { name: DESIGN_ASK_BINDING }).catch(() => {});
       await entry.binding.send("Runtime.evaluate", { expression: designSelectionScript({ selector: picked.selector, name, parents: picked.inspection.parents, theme: design, model }) }).catch(() => {});
     }
