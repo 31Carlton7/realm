@@ -481,7 +481,6 @@ export function DocumentsPane({ item }: PaneProps) {
             renaming={renaming} onRenaming={setRenaming} filePath={shownPath}
             onRename={(stem) => renameActive(buf.path, stem)} onToolsSlot={setHeadSlot} meta={pdfMeta}
           />
-          {isOutsideTab(buf.path) && !unshown[buf.path] && <OutsideNote path={buf.path} />}
           {buf.conflict && (
             <ConflictBar
               onKeepMine={() => { setBuffer(buf.path, keepMine); void save(buf.path); }}
@@ -627,7 +626,16 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
             {/* Shown, never edited: the rename field takes the name, and the extension stays the file's. */}
             {kind === "code" && documentExtension(buffer.path) && <span className="documents-name-ext">.{documentExtension(buffer.path)}</span>}
           </button>}
-      <span className="documents-state t-xs muted" data-state={state} role="status">{stateLabel}</span>
+      <span className="documents-state t-xs muted" data-state={state} role="status">
+        {state === "read-only" && <Icon name="padlock" size={12} />}{stateLabel}
+      </span>
+      {/* Where an outside file lives: the unbounded part of the row, so it yields first. The way to
+          it is the bar's own Show in Finder. */}
+      {readOnly && (
+        <span className="documents-where" title={`Outside this space, so this pane reads it and never writes it.\n${buffer.path}`}>
+          {tildePath(buffer.path.slice(0, buffer.path.lastIndexOf("/")) || "/")}
+        </span>
+      )}
       {/* Last in the row, after the view's own controls: leaving the pane for the file's folder, then the rest. */}
       <span className="documents-end">
         {/* A PDF's pages toggle and search sit here; its page and zoom float over the pages (PdfView.tsx portals both). */}
@@ -710,23 +718,6 @@ function structuredViewFor(kind: DocumentKind): "rich" | "grid" | "preview" | "p
 }
 const structuredLabel = (v: "rich" | "grid" | "preview" | "pdf" | "render"): string =>
   v === "grid" ? "Grid" : v === "preview" ? "Preview" : v === "pdf" ? "PDF" : v === "render" ? "Preview" : "Rich";
-
-/**
- * The quiet line under a file from outside the space: where it is, that the pane only reads it, and
- * the way to the folder it is in. Read-only because the pane writes only inside the space's folder —
- * the boundary an agent's own documents tools keep too.
- */
-function OutsideNote({ path }: { path: string }) {
-  const folder = tildePath(path.slice(0, path.lastIndexOf("/")) || "/");
-  return (
-    <div className="documents-outside" title={path}>
-      <Icon name="padlock" size={12} />
-      <span className="documents-outside-says">Outside this space · read-only</span>
-      <span className="documents-outside-where">{folder}</span>
-      <button type="button" className="btn-quiet" onClick={() => revealPath(path)}><FileManagerMark size={14} fallback={null} />{showInLabel()}</button>
-    </div>
-  );
-}
 
 /** A file the pane was asked for and cannot show — too large, not text, gone — said where it was
  *  asked for, with the ways out the Finder still has. */
