@@ -442,6 +442,16 @@ describe("§6 motion table", () => {
   it("uses the mockup's report padding and reading size in the viewer", () => {
     const card = bodiesFor(":root .subagent-view .subagent-view-result[data-viewer]").join(" ");
     expect(card).toContain("margin: 12px 0 16px; padding: 4px 0 6px");
+    // On the theme's card fill, as the brief above it is. Mutant: back on the transcript's fixed
+    // near-black face, which under a hued theme read as a grey slab (the owner, 12-04).
+    expect(card).toContain("background: var(--fill-1)");
+    expect(card).not.toMatch(/--tx-face|backdrop-filter/);
+    // A long first line gives way inside the bar. Mutant: the head back at its content's width, and
+    // the gist runs out past the card's edge.
+    expect(bodiesFor(".subagent-view [data-viewer] .subagent-view-result-head").join(" ")).toMatch(/flex: 0 1 auto; min-width: 0/);
+    expect(bodiesFor(".subagent-view [data-viewer] .subagent-view-result-toggle").join(" ")).toContain("max-width: 100%");
+    // No rule under the viewer's head: it is a flex sibling above its scroller, so nothing passes under it.
+    expect(bodiesFor(".subagent-view-head").join(" ")).not.toMatch(/box-shadow|border/);
     const body = bodiesFor(".subagent-view [data-viewer] .subagent-view-report-body").join(" ");
     expect(body).toContain("padding: 0 14px 6px");
     expect(body).toContain("var(--t-body)/var(--t-body-line) var(--font-ui); line-height: 22px; color: var(--ink)");
@@ -1422,7 +1432,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const transcript = [
       ":root .session-pane .transcript-col :is(.md-code, .edit-summary)",
       ":root .session-pane .transcript-col .md-table",
-      ":root .subagent-view .subagent-view-result[data-viewer]",
       ":is(.subagent-view, .transcript-col) .tool-body",
     ];
     for (const sel of transcript) expect(bodiesFor(sel).join(" "), sel).toContain("backdrop-filter: var(--tx-blur)");
@@ -2526,11 +2535,17 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     }
   });
 
-  it("the commit dock wears that same card, on nothing: no fill behind it, no rule above it", () => {
+  it("the commit dock wears the prompter as a session does, on nothing: no fill behind it, no rule above it", () => {
+    // The lifted prompter's face and raised lift; the old card's fill-1 face and hairline ring are
+    // what made the dock read as a second, older prompter.
     const card = bodiesFor(".commit-card").join(" ");
-    expect(card).toContain("background: var(--fill-1)");
-    expect(card).toContain("box-shadow: var(--shadow-card)");
-    expect(bodiesFor(".commit-card:focus-within").join(" ")).toBe(bodiesFor(".composer:focus-within").join(" "));
+    expect(card).toContain("background: var(--commit-face)");
+    expect(card).toContain("box-shadow: var(--shadow-raised)");
+    expect(bodiesFor(":root[data-prompter-follows-pane] .commit-card").join(" ")).toContain("var(--prompter-alpha)");
+    expect(bodiesFor(":root[data-squircle] .commit-card").join(" ")).toContain("--sq-fill: var(--commit-face)");
+    // No ring at rest or in focus.
+    expect(bodiesFor(":root[data-squircle] .commit-card").join(" ")).toContain("--sq-ring-w: 0px");
+    expect(RULES.filter((r) => r.selectors.some((sel) => sel.includes(".commit-card:focus-within")))).toEqual([]);
     // The removed form: the dock used to be a raised strip behind a hairline. Both must stay gone —
     // the list already dissolves into the card, and either one draws that seam twice.
     const dock = bodiesFor(".diff-commit").join(" ");
@@ -3350,6 +3365,21 @@ describe("the side panel's surfaces", () => {
     expect(head).toContain("color: var(--ink-2)");
   });
 
+  it("ends the Files tab's list on the panel's own ground, padded, with no band under its clip", () => {
+    // 12-04: the last row ran into the scroller's edge and a strip of the card's padding sat under it.
+    // THE MUTANTS: the panel's bottom padding back, the scroller's end padding gone, or any fill on the
+    // scroller, its wrapper or the list, which would draw a band of another colour at the foot.
+    const panelPadding = (selector: string) => bodiesFor(selector).flatMap((b) => [...b.matchAll(/(?:^|;)\s*padding:\s*([^;]+)/g)].map((m) => m[1]!.trim()));
+    for (const panel of [".session-files", ".session-summary"]) {
+      for (const padding of panelPadding(panel)) expect(padding.split(/\s+/).length, `${panel} pads its foot: ${padding}`).toBeLessThan(3);
+      expect(bodiesFor(panel).join(" ")).not.toMatch(/padding-bottom/);
+    }
+    expect(bodiesFor(".pane-dock .summary-scroll").join(" ")).toContain("padding-bottom: var(--sp-2)");
+    const ground = RULES.filter((r) => r.selectors.some((s) => /(?:^|\s)\.(?:summary-scroll|summary-scroll-wrap)$|\.session-files \.library-grid$/.test(s)));
+    expect(ground.length).toBeGreaterThan(0);
+    for (const rule of ground) expect(rule.body, rule.selectors.join(", ")).not.toMatch(/(?:^|;)\s*background(?:-color|-image)?:/);
+  });
+
   it("sets a summary fact in mono only where its value is an identifier", () => {
     // SessionSummary marks the folder, the branch and the model `data-code`; a mode or a word is not.
     expect(RULES.some((r) => r.selectors.includes(".summary-fact .summary-row-name"))).toBe(false);
@@ -3598,10 +3628,12 @@ describe("squircle surfaces", () => {
     for (const sel of [".composer", ".commit-card"]) {
       expect(bodiesFor(`:root[data-squircle] ${sel}`).join(" "), sel).toContain("box-shadow: none");
       expect(bodiesFor(`:root[data-squircle] ${sel}::before`).join(" "), sel).toContain("filter: var(--shadow-card-lift-filter)");
-      const focus = bodiesFor(`:root[data-squircle] ${sel}:focus-within`).join(" ");
-      expect(focus, sel).toContain("--sq-ring: var(--line-strong)");
-      expect(focus, sel).not.toContain("0 0 0 1px");
     }
+    // The commit card wears the lifted prompter's ring, which is none, so only the composer's focus
+    // brightens an edge.
+    const focus = bodiesFor(":root[data-squircle] .composer:focus-within").join(" ");
+    expect(focus).toContain("--sq-ring: var(--line-strong)");
+    expect(focus).not.toContain("0 0 0 1px");
     expect(bodiesFor(":root[data-squircle] .composer[data-dropping]").join(" ")).toContain("--sq-ring: var(--accent)");
   });
 
@@ -6089,6 +6121,21 @@ describe("dictation in the prompter", () => {
     expect(bodiesFor('.composer-dictate[aria-pressed="false"] .dictate-live').join(" ")).toContain("opacity: 0");
     expect(blocksAfter("@media (prefers-reduced-motion: reduce)").join(" ").replace(/\s+/g, " "))
       .toContain(".composer-actions .composer-dictate, .composer-dictate > *, .dictate-bar { transition: none; }");
+  });
+
+  it("edges the listening card in the pill's red, a hairline in every layout, with its glow inside the card only", () => {
+    const listening = (sel: string) => bodiesFor(sel).join(" ");
+    // THE MUTANTS: one layout left on the accent or the focus edge, or the bare --red meant for text.
+    expect(tokensCss).toContain("--shadow-listening-edge: inset 0 0 0 var(--hairline-w) var(--danger-fill);");
+    expect(listening(".composer-dock .composer[data-listening]")).toContain("box-shadow: var(--shadow-listening-edge), var(--shadow-listening-glow)");
+    expect(listening(":root[data-squircle] .composer-dock .composer[data-listening]")).toMatch(/--sq-ring: var\(--danger-fill\); --sq-ring-w: var\(--hairline-w\)/);
+    expect(listening('.composer-dock[data-layout="lifted"] .composer[data-listening]')).toContain("outline: var(--hairline-w) solid var(--danger-fill)");
+    // Inside the edge, and pulled in by its spread, so nothing reaches past the card as a halo.
+    expect(tokensCss).toMatch(/--shadow-listening-glow: inset 0 0 \d+px -\d+px color-mix\(in oklch, var\(--danger-fill\)/);
+    // Every layout keeps the glow: the squircle and lifted rules replace the card's shadow, so each names it.
+    for (const r of RULES.filter((x) => partsOf(x).some((sel) => sel.includes("[data-listening]") && sel.includes(".composer")))) {
+      expect(r.body, partsOf(r).join(", ")).toContain("var(--shadow-listening-glow)");
+    }
   });
 });
 

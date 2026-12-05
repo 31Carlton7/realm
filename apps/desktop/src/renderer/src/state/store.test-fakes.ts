@@ -40,7 +40,7 @@ export const emptyUsageSummary = (extra: Partial<UsageSummary> = {}): UsageSumma
   sessions: [],
   activity: { toolCalls: 0, userMessages: 0, errors: 0, mcpCalls: 0, mcpFailures: 0, mcpMedianMs: 0, topTools: [], topMcpServers: [] },
   budget: { budget: { monthlyUsd: null, thresholds: [0.5, 0.8, 1], includeEstimated: true }, monthSpendUsd: 0, monthStart: 0, projectedUsd: null },
-  unmeasuredKinds: [], unpricedModels: [], unsplitTokens: 0, mainLoopOnlySessions: 0,
+  unmeasuredKinds: [], unpricedModels: [], unsplitTokens: 0, mainLoopOnlySessions: 0, outside: null,
   ...extra,
 });
 
@@ -1305,10 +1305,6 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     previewTab: async (_sessionId, tab) => {
       calls.push(`previewTab:${tab.itemId}`);
       return data.tabCards[tab.itemId] ?? { ...tab, bytes: 0, truncated: false, closed: true };
-    },
-    cleanDictation: async (text) => {
-      calls.push(`cleanDictation:${text}`);
-      return { outcome: "cleaned", text };
     },
     mentionFiles: async (sessionId, query, limit) => {
       calls.push(`mentionFiles:${sessionId}:${query}`);
