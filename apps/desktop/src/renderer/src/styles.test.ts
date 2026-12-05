@@ -36,7 +36,7 @@ const stylesheetOrder = {
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "schedules",
     "code-review", "library", "file-cards", "documents", "media", "themes-fonts", "you", "session-files",
-    "teammates", "settings-pages", "whats-new", "find",
+    "teammates", "settings-pages", "settings-misc", "whats-new", "find",
   ],
   "theme/tokens": [
     "colour", "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03",

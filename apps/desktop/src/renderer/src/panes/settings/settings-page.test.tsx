@@ -948,9 +948,9 @@ describe("Permissions tab (macOS TCC)", () => {
     return mounted;
   };
   const computerRow = (label: string) => {
-    const rows = [...document.querySelectorAll(".computer-access-field .settings-row")];
-    const row = rows.find((r) => r.querySelector(".settings-row-name")?.textContent === label);
-    if (!row) throw new Error(`no computer-control row "${label}" (have: ${rows.map((r) => r.querySelector(".settings-row-name")?.textContent).join(", ")})`);
+    const rows = [...document.querySelectorAll(".computer-access-field .sm-grant")];
+    const row = rows.find((r) => r.querySelector(".sm-name")?.textContent === label);
+    if (!row) throw new Error(`no computer-control row "${label}" (have: ${rows.map((r) => r.querySelector(".sm-name")?.textContent).join(", ")})`);
     return row as HTMLElement;
   };
 

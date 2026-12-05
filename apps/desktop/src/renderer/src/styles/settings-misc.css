@@ -1,0 +1,110 @@
+/* Computer use, Import, Archived and Storage (S20). No mockup: the Engines and Usage pages' language
+   (settings-pages.css) carried onto four pages that still drew `.settings-row` lists and `.field`s.
+   Each page stacks section heads (.sp-sec) over cards (.sp-card); everything here is what those
+   two did not already say. */
+
+.sm-page { gap: 0; }
+.sm-page .sp-lede { margin-top: 0; }
+.sm-import > .sp-lede:first-child { margin-bottom: 4px; }
+.sm-caption { margin: 0 0 10px; text-wrap: pretty; }
+.sm-page .sp-sec + .sm-caption { margin-top: -4px; }
+.sm-page .sp-card + .sp-card { margin-top: 8px; }
+.sm-page .sp-note + .sp-card, .sm-page .sp-note + .sp-note { margin-top: 0; }
+.sm-page code { letter-spacing: normal; }
+.sm-page code { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); }
+.sm-first { margin-top: 0; }
+.sm-list { list-style: none; margin: 0; }
+.sm-mark { flex: none; display: inline-flex; color: var(--ink-2); }
+.sm-page .sp-set .lbl { min-width: 0; }
+.sm-page .sp-set .lbl > .sm-name, .sm-archived .sp-set .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sm-page .sp-set .cap { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.sm-page .sp-actions .btn { white-space: nowrap; }
+.sm-page .btn.ghost.sm-danger { color: var(--red); }
+.sm-grant .tcc-app-icon { margin-top: 0; }
+.sm-grant .tcc-state { flex: none; }
+.sm-app .computer-app-id { overflow-wrap: anywhere; }
+
+/* Import: the CLIs' folders lead as cards, logo first, as the Engines grid draws its tiles. */
+.sm-sources { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 12px; }
+.sm-source { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 14px;
+  background: var(--fill-1); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.sm-source .top { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin-bottom: 10px; }
+.sm-source .nm { font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sm-source .st { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sm-path { margin-top: 6px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sm-source-note { margin-top: 4px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sm-hidden { margin: 16px 0 0; }
+.sm-hidden .btn-quiet { margin-left: 2px; }
+
+/* A destination's sessions fold under one card; its head names the space, counts the rows and holds
+   the one select that moves them all. */
+.sm-group > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px; list-style: none;
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); transition: background-color var(--dur-hover) var(--ease-out); }
+.sm-group > summary::-webkit-details-marker { display: none; }
+.sm-group > summary:hover { background: var(--fill-2); transition-duration: var(--dur-instant); }
+.sm-group > summary:focus-visible { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
+.sm-group[open] > summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.sm-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); }
+.sm-count { flex: 1; min-width: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
+.sm-group > .sm-rows { padding-top: 0; }
+
+/* A run of candidates: dense rows on a card, a hairline inset from both ends between them. */
+.sm-rows { list-style: none; margin: 0; padding: 6px; }
+.sm-rows > li { position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; min-width: 0;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
+.sm-rows > li + li::before { content: ""; position: absolute; top: 0; left: 10px; right: 10px; height: 1px; background: var(--line); }
+.sm-check { display: flex; flex: none; align-items: center; }
+.sm-title { flex: 1 1 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.sm-meta { flex: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sm-desc { flex: 1 1 30%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+/* The match rule that fired: quiet, but on every row, so a wrong destination can be traced to it. */
+.sm-why { flex: none; width: 88px; text-align: right; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+/* A row left out reads quieter in its ink; nothing goes see-through. */
+.sm-row[data-off] :is(.sm-title, .sm-meta, .sm-desc) { color: var(--ink-3); }
+.sm-target { flex: none; max-width: 190px; height: var(--h-sm); padding: 0 var(--sp-2); border: 0; color: var(--ink); background: var(--fill-2);
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.sm-target:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
+.sm-actions { display: flex; margin-top: 20px; }
+.sm-problems > li > svg { flex: none; color: var(--red); }
+.sm-problems .sm-title { white-space: normal; }
+
+/* Storage: the total and where it goes as one stacked bar, as the RAM page draws Realm's share. The
+   slices are the chart palette's identity colours, so no slice ever reads as a warning. */
+.sm-disk { display: flex; flex-direction: column; gap: 16px; padding: 16px; }
+.sm-disk-head { display: flex; align-items: center; gap: 12px; }
+.sm-disk-head .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sm-disk-head .cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.sm-disk-total { font: var(--t-weight-regular) var(--t-title-s)/var(--t-title-s-line) var(--font-ui); color: var(--ink); }
+.sm-disk-total b { font-weight: var(--t-weight-semibold); font-variant-numeric: tabular-nums; }
+.sm-split-wrap { display: flex; flex-direction: column; gap: 10px; }
+.sm-split { display: flex; height: 12px; gap: 2px; }
+.sm-split > span { flex-basis: 0; min-width: 4px; border-radius: calc(var(--sp-0-5) + var(--hairline-w) + var(--hairline-w)); }
+.sm-key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; }
+.sm-key > li { display: inline-flex; align-items: center; gap: 6px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
+.sm-key b, .sm-swatch { flex: none; width: 8px; height: 8px; border-radius: var(--sp-0-5); }
+
+.sm-cats { list-style: none; margin: 0; padding: 6px; }
+.sm-cat { position: relative; min-width: 0; }
+.sm-cat + .sm-cat::before { content: ""; position: absolute; top: 0; left: 10px; right: 10px; height: 1px; background: var(--line); }
+.sm-cat:hover::before, .sm-cat:hover + .sm-cat::before, .sm-cat:has(> details[open])::before, .sm-cat:has(> details[open]) + .sm-cat::before { opacity: 0; }
+.sm-cat > details { min-width: 0; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sm-cat > details[open] { background: var(--fill-1); }
+.sm-cat > details > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 10px; list-style: none;
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sm-cat > details > summary::-webkit-details-marker { display: none; }
+.sm-cat > details > summary > .settings-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sm-cat > details > summary:hover { background: var(--fill-2); }
+.sm-cat > details > summary:focus-visible { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
+.sm-cat .ram-parts { padding: 0 10px 6px 50px; }
+.sm-foot { margin-top: 12px; }
+
+@container (max-width: 520px) {
+  .sm-rows > li { flex-wrap: wrap; row-gap: 2px; }
+  .sm-title { flex-basis: calc(100% - 40px); }
+  .sm-why { width: auto; text-align: left; }
+  .sm-group > summary { flex-wrap: wrap; }
+  .sm-disk-head { flex-direction: column; align-items: flex-start; }
+}
