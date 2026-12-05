@@ -271,8 +271,8 @@ describe("provenance", () => {
   it("every vendored palette credits its upstream and its licence", () => {
     for (const theme of THEMES) {
       if (OWN.includes(theme.name)) { expect(theme.credit, theme.name).toBeNull(); continue; }
-      // Codex's palette is OpenAI's, read off its app rather than taken from a licensed package.
-      if (theme.name === "codex") { expect(theme.credit).toMatch(/© OpenAI/); continue; }
+      // The Codex app's two are OpenAI's, read off the app rather than taken from a licensed package.
+      if (theme.name === "codex" || theme.name === "absolutely") { expect(theme.credit).toMatch(/© OpenAI/); continue; }
       expect(theme.credit, theme.name).toMatch(/MIT ©/);
     }
   });

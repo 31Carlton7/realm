@@ -4,7 +4,7 @@ import { DEFAULT_KEYBINDINGS, PAGE_REF_IDS, allItems, emptyLayout, itemIdOfLeaf 
 import { AppShell } from "../../App";
 import { Rail } from "./Rail";
 import { StoreContext, createAppStore } from "../../state/store";
-import { fakeApi, item, profile, session, space, type FakeData } from "../../state/store.test-fakes";
+import { fakeApi, iconAsset, item, profile, session, space, type FakeData } from "../../state/store.test-fakes";
 import { exited } from "../popover-exit.test-fakes";
 import { installTooltips, TIP_DELAY_MS } from "../../tooltips";
 
@@ -324,6 +324,23 @@ describe("the profile's spaces on the rail", () => {
     act(() => store.setState({ allSessions: { ...store.getState().allSessions, a: { ...store.getState().allSessions.a!, seenSeq: 1, lastEventSeq: 4 } } }));
     act(() => store.getState().applySessionStatus("a", "error"));
     expect(badge(/^Versed/)).toHaveTextContent("1");
+  });
+
+  it("fills a picture space's tile with its picture and no colour, and keeps the colour tile otherwise", async () => {
+    // THE MUTANTS: the picture shrunk onto the colour tile; a generated (SVG) icon taken for a picture.
+    const data = work();
+    data.spaces = [space("s1", "p1", "Versed", { color: "#7c6cff", icon: "asset:pic" }),
+      space("s2", "p1", "Homework", { color: "#f0883e", icon: "asset:gen" })];
+    const { store } = await mount(data);
+    act(() => store.setState({ iconAssets: { p1: [
+      iconAsset("pic", "p1", { kind: "image", mime: "image/png", dataText: "data:image/png;base64,ZmFrZQ==" }),
+      iconAsset("gen", "p1", { kind: "generated", mime: "image/svg+xml", dataText: "<svg viewBox='0 0 1 1'></svg>" }),
+    ] } }));
+    const tile = (name: RegExp) => within(spaces()).getByRole("button", { name }).querySelector<HTMLElement>(".rail-space-tile")!;
+    expect(tile(/^Versed/).style.backgroundColor).toBe("");
+    expect(tile(/^Versed/).querySelector("img.space-picture")).toHaveAttribute("src", "data:image/png;base64,ZmFrZQ==");
+    expect(tile(/^Homework/).style.backgroundColor).not.toBe("");
+    expect(tile(/^Homework/).querySelector(".space-picture")).toBeNull();
   });
 
   it("opens New space from its + tile", async () => {
