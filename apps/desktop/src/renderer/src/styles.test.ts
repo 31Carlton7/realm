@@ -1659,12 +1659,16 @@ describe("Plan 9 W1 — the BUI bridge", () => {
   });
 
   it("the band over a side pane at the window's top moves the window, and only its bar's controls click", () => {
-    /* A tabbed side pane at the top of the window starts its bar under the title row, and the row above
-       its bar is the pane's own padding inside `.panehost`, which is `no-drag`: the window held still
-       there (reported 12-04). THE mutants: the pane's `drag` dropped, or its body left inside it, which
-       would make every click in a terminal or a document a window drag. */
-    expect(bodiesFor(".panel[data-window-top][data-tabbed]").join(" ")).toContain("-webkit-app-region: drag");
-    expect(bodiesFor(".panel[data-window-top][data-tabbed] > :not(.panel-bar)").join(" ")).toContain("-webkit-app-region: no-drag");
+    /* The side panel's tabs stand in the title row itself (12-04), so its bar is the band: it moves the
+       window, and its tabs and buttons opt out. The window once held still over the band, because the
+       row above a tabbed bar was the pane's own padding inside the `no-drag` host. THE mutants: the bar
+       back under a padded band, the bar's `drag` dropped, or a tab left as part of the drag region,
+       which macOS would take as the start of a window drag rather than a click or a reorder. */
+    expect(bodiesFor(".panel[data-window-top] > .panel-bar").join(" ")).toContain("height: calc(var(--frame-top) + var(--frame-border))");
+    expect(RULES.filter((r) => r.selectors.some((x) => x.includes("[data-tabbed]")) && /padding-top:/.test(r.body)).map((r) => r.selectors.join(", "))).toEqual([]);
+    expect(bodiesFor(".panel-bar").join(" ")).toContain("-webkit-app-region: drag");
+    expect(bodiesFor(".panel-bar button").join(" ")).toContain("-webkit-app-region: no-drag");
+    expect(bodiesFor(".panel-bar :is(.pane-tab, .documents-tab)").join(" ")).toContain("-webkit-app-region: no-drag");
   });
 
   it("a folded sidebar takes no part in the window's drag regions, so the rail's buttons stay clickable", () => {
@@ -1930,8 +1934,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(bodiesFor(".main::before").join(" ")).toContain("inset: var(--frame-top) 0 0");
     expect(bodiesFor(".panel-bar").join(" ")).toContain("height: var(--frame-top)");
     expect(bodiesFor(".page-overlay-bar").join(" ")).toContain("min-height: calc(var(--frame-top) + var(--frame-border))");
-    expect(bodiesFor(".panel[data-top-right]:not([data-tabbed]) > .panel-body").join(" ")).toContain("border-top-right-radius: var(--sq-frame)");
-    expect(bodiesFor(".app[data-sidebar-folded] .panel[data-first-leaf]:not([data-tabbed]) > .panel-body").join(" ")).toContain("border-top-left-radius: var(--sq-frame)");
+    expect(bodiesFor(".panel[data-top-right] > .panel-body").join(" ")).toContain("border-top-right-radius: var(--sq-frame)");
+    expect(bodiesFor(".app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body").join(" ")).toContain("border-top-left-radius: var(--sq-frame)");
     for (const selector of [".resize-handle[data-top]", ".panel-edge"]) {
       expect(bodiesFor(selector).join(" ")).toContain("clip-path: inset(var(--frame-top) -4px 0 -4px)");
     }
@@ -3205,7 +3209,7 @@ describe("a side pane's tab strip", () => {
     expect(bodiesFor(".pane-tab-label > svg").join(" ")).toContain("flex: none");
     expect(bodiesFor(".pane-tab .pane-tab-close").join(" ")).toContain("position: relative");
     expect(bodiesFor(".pane-tab:not([data-active]) .pane-tab-close").join(" ")).toContain("position: absolute");
-    const bar = bodiesFor(".panel[data-tabbed] > .panel-bar").join(" ");
+    const bar = bodiesFor(".panel[data-tabbed]:not([data-window-top]) > .panel-bar").join(" ");
     expect(bar).toContain("border-bottom: var(--frame-border) solid var(--line)");
   });
 
@@ -3230,7 +3234,7 @@ describe("the side panel's surfaces", () => {
     expect(accentOnTab.map((r) => r.selectors.join(", "))).toEqual([]);
     expect(bodiesFor(".pane-tab[data-active] .pane-tab-label").join(" ")).toContain("color: var(--ink)");
     expect(bodiesFor(".pane-tab[data-active]").join(" ")).toContain("box-shadow: var(--shadow-tab)");
-    expect(bodiesFor(".panel[data-tabbed] > .panel-bar").join(" ")).toContain("background: var(--tabs-ground)");
+    expect(bodiesFor(".panel[data-tabbed]:not([data-window-top]) > .panel-bar").join(" ")).toContain("background: var(--tabs-ground)");
   });
 
   it("stands the tab strip on the window's chrome ground, so it wears the theme's hue in both faces", () => {
