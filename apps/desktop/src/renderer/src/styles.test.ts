@@ -1392,7 +1392,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       ".sp-opt .pv .ui",
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
       ".library-items .pv .play", ".library-items .pv .dur",
-      ":is(.libpage, .docs-lib) .search-glass", ":is(.libpage, .docs-lib) .search-action",
       ".sf-search-field", ".sf-search-action",
       // 31-documents-pane: the PDF's page and zoom bar floats over the pages as a glass bar.
       ".pdf-glassbar",
@@ -1578,8 +1577,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       "--media-progress",
       // The tour's segment fill (components/whats-new-stages.tsx): how much of a chapter has played, set inline.
       "--progress",
-      // How many stages the What's new pager has a dot for (components/whats-new-stages.tsx), set inline.
-      "--wn-stages",
       // A space page's head tile (SpacePage.tsx): the space's colour, set inline beside `color`
       // because the painter cannot read `currentcolor`.
       "--space-tint",
@@ -3883,8 +3880,6 @@ describe("light mode", () => {
     [".library-tile-caption", "on the file's own picture"],
     [":is(.library-sidebar, .library-items, .library-search-menu)", "approved paper, ink on previews, and media overlays"],
     [':root[data-mode="dark"]:is(:not([data-theme]), [data-theme="realm"]) :is(.library-sidebar, .library-items, .library-search-menu)', "Library’s approved dark control edge"],
-    [":is(.libpage, .docs-lib) .search-glass", "the search field’s glass highlight"],
-    [":is(.libpage, .docs-lib) .search-action", "the search button’s glass highlight"],
     [".sf-skillspage", "the profile Skills search’s glass highlight (mockup 03)"],
     [".sf-search-field", "the search field’s glass highlight"],
     [".sf-search-action", "the search button’s glass highlight"],
@@ -6264,11 +6259,6 @@ describe("an MCP row's server name", () => {
   });
 });
 
-/* THE mutant: a number written back into the divisor, which goes stale the next time a release's stages change. */
-it("shares a narrow window's width between the What's new dots by the number of stages there are", () => {
-  expect(bodiesFor(".wn button.wn-dot").join(" ")).toContain("width: min(40px, calc((100vw - 168px) / var(--wn-stages)))");
-});
-
 describe("the Schedule a task modal's fields", () => {
   it("round as every sheet field does, not as the card under them", () => {
     // THE MUTANT: the card's 20px radius on a 44px line, which draws a pill.
@@ -6283,5 +6273,26 @@ describe("the Connections column in the sidebar", () => {
     // THE MUTANT: the rail's own 12px inside the column's 16px, a column half again as padded.
     expect(bodiesFor(".sb-page-nav > .cx-side").join(" ")).toContain("padding: 0");
     expect(bodiesFor(".sb-page-nav > .cx-side :is(.sb-row, .sb-label)").join(" ")).toContain("padding-inline: var(--sp-2)");
+  });
+});
+
+describe("the Usage page at a narrow pane", () => {
+  /* At a 430px pane the range pills hid "All spaces", the month's figure ran off its card, the chart's
+     legend and Where it went's tabs and dollars ran past the card's edge. jsdom has no layout, so the
+     reflow is held here: under the page's 640px container the heads wrap, the figures go two by two
+     and the card pair stacks. The chart's own width is measured (SpendChart). */
+  it("wraps its filter row always, and its card heads only when narrow", () => {
+    expect(bodiesFor(".sp-usage .filters").join(" ")).toContain("flex-wrap: wrap");
+    expect(blockAfter("@container (max-width: 640px)")).toMatch(/\.sp-usage \.sp-chead \{[^}]*flex-wrap: wrap/);
+    // Wide, a head that may wrap lets Where it went's card shrink to half and wrap its tabs.
+    expect(bodiesFor(".sp-usage .sp-chead")[0]).not.toContain("flex-wrap");
+  });
+  it("stacks the figures two by two and the card pair into one column under 640px", () => {
+    const narrow = blockAfter("@container (max-width: 640px)");
+    expect(narrow).toMatch(/\.sp-usage \.sp-stats \{[^}]*grid-template-columns: repeat\(2, 1fr\)/);
+    expect(narrow).toMatch(/\.sp-usage \.two \{[^}]*grid-template-columns: 1fr;/);
+    // The wide layout is the base rule's, untouched: four figures and two cards side by side.
+    expect(bodiesFor(".sp-stats").join(" ")).toContain("grid-template-columns: repeat(4, 1fr)");
+    expect(bodiesFor(".sp-usage .two")[0]).toContain("grid-template-columns: 1fr 1fr");
   });
 });

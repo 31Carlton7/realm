@@ -12,6 +12,7 @@ import { downloadPdfItems } from "../../components/file-menu";
 import { fileSize } from "../session/SessionFiles";
 import { useDissolve } from "../../components/ScrollFades";
 import { EmptyState } from "../../components/EmptyState";
+import { FileMark } from "../../components/file-icon";
 import type { PaneProps } from "../registry";
 import { useScrollMemory } from "../scroll-memory";
 import { capabilities } from "../../platform";
@@ -561,7 +562,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, menu
           <div key={path} className="documents-tab" role="tab" aria-selected={path === active}
             data-active={path === active || undefined}>
             <button className="documents-tab-label" onClick={() => onSelect(path)} title={path}>
-              <Icon name={documentKindFor(path) === "pdf" ? "filePdf" : iconFor(path)} size={14} />
+              <FileMark path={path} size={14} />
               {/* A code file is told apart by its extension — greet.ts and greet.tsx are two files, and
                   the extension is what chose the editor — so its tab keeps it. A document's is its name. */}
               <span>{documentKindFor(path) === "code" ? baseName(path) : documentStem(path)}</span>
@@ -869,7 +870,7 @@ function FilePicker({ documentsId, onOpen, onDismiss }: {
               // what is there rather than hiding it and leaving the user wondering.
               disabled={!e.isDir && documentKindFor(e.path) === "unsupported"}
               onClick={() => (e.isDir ? setDir(e.path) : onOpen(e.path))}>
-              <Icon name={e.isDir ? "folder" : iconFor(e.path)} size={12} />
+              <FileMark path={e.path} folder={e.isDir} size={12} />
               {e.name}{e.isDir ? "/" : ""}
             </button>
           </li>

@@ -4,7 +4,9 @@
  * A fresh install opens on first run and records its version without showing the sheet. Seeding an
  * older version into userData then stands in for an update: the next launch opens the sheet by
  * itself, Continue writes the running version down, and a launch after that stays quiet. The rail's
- * button, above the profile, opens the sheet again. Captured in dark and light, sheet and button.
+ * button, above the profile, opens the sheet again. The sheet is the whole changelog as one list,
+ * this release first. Captured in dark and light: the button, the list's top, and the list scrolled
+ * to an older release.
  *
  * Ports: env-overridable. Touches only a scratch dir; kills only the processes it started. Sends no
  * message to any agent.
@@ -16,6 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9235), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8795);
@@ -96,7 +99,7 @@ async function launch() {
   fs.writeFileSync(wrapper, WRAPPER);
   // The window opens behind whatever is in front; without these Chromium stops laying it out.
   electron = spawnLiveElectron([wrapper, "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"], {
-    env: { ...process.env, REALM_HOME: path.join(scratch, "home"), REALM_ENABLE_FAKE_AGENT: "1", REALM_HTML_MENUS: "1",
+    env: { ...process.env, REALM_HOME: path.join(scratch, "home"), REALM_ENABLE_FAKE_AGENT: "1", REALM_FAKE_STANDS_IN: "claude,codex", REALM_NO_LAYA_AUTO_INSTALL: "1", REALM_HTML_MENUS: "1",
       REALM_PORT: String(SERVER_PORT), REALM_DEVTOOLS_PORT: String(CDP_PORT),
       REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"),
       LIVE_USER_DATA: userData, LIVE_MAIN: path.join(repoRoot, "apps/desktop/out/main/index.js") },
@@ -113,6 +116,10 @@ async function launch() {
   await evalIn(c, `(() => { const root = document.documentElement; root.removeAttribute('data-window-inactive');
     new MutationObserver(() => root.hasAttribute('data-window-inactive') && root.removeAttribute('data-window-inactive'))
       .observe(root, { attributes: true, attributeFilter: ['data-window-inactive'] }); return true; })()`);
+  // The page capture cannot see the window's native material, so paint the ground under it.
+  await evalIn(c, `(() => { const style = document.createElement('style');
+    style.textContent = 'html[data-mode=dark] { background: rgb(23, 24, 26) } html[data-mode=light] { background: rgb(246, 246, 246) }';
+    document.head.append(style); return true; })()`);
   return c;
 }
 
@@ -145,6 +152,12 @@ async function captureSheet(c, face) {
   await sleep(700); // the sheet's entrance
   await shoot(c, `sheet-${face}-window`);
   await shoot(c, `sheet-${face}`, await boxOf(c, ".wn", 24));
+  const older = await evalIn(c, `(() => { const list = document.querySelector('.wn-list'); const r = list.querySelectorAll(':scope > .wn-notes')[3];
+    list.scrollTop = r.offsetTop - list.offsetTop; return { version: r.querySelector('h2').textContent, top: Math.round(r.getBoundingClientRect().top - list.getBoundingClientRect().top), scrolled: list.scrollTop }; })()`);
+  await sleep(300);
+  check(`the list scrolls to an older release (${face})`, older.scrolled > 0 && Math.abs(older.top) <= 1, older);
+  await shoot(c, `sheet-${face}-older`, await boxOf(c, ".wn", 24));
+  await evalIn(c, `document.querySelector('.wn-list').scrollTop = 0; true`);
 }
 
 async function main() {
@@ -154,11 +167,7 @@ async function main() {
 
   // 1. A brand-new install: first run, then the workspace — and no sheet.
   let c = await launch();
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 30000, "onboarding");
-  await evalIn(c, `(() => { const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Realm');
-    input.dispatchEvent(new Event('input', { bubbles: true })); input.closest('form').requestSubmit(); return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer')`), 30000, "composer");
+  await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Realm");
   await sleep(1500);
   check("a new install does not open the sheet", !(await sheetUp(c)));
   check("a new install records its version silently", seen() === version, seen());
@@ -175,10 +184,17 @@ async function main() {
   await until(() => sheetUp(c), 10000, "sheet after update").catch(() => {});
   check("an update opens the sheet by itself", await sheetUp(c));
   const facts = await evalIn(c, `(() => { const d = document.querySelector('[role=dialog]');
-    return { version: d.querySelector('.wn-meta')?.textContent, items: [...d.querySelectorAll('li')].map((li) => li.textContent),
+    const releases = [...d.querySelectorAll('.wn-list > .wn-notes')];
+    return { versions: releases.map((r) => r.querySelector('h2').textContent), items: [...releases[0].querySelectorAll('li')].map((li) => li.textContent),
+      dated: releases.filter((r) => r.querySelector('time')).length,
+      scrolls: d.querySelector('.wn-list').scrollHeight > d.querySelector('.wn-list').clientHeight,
       href: d.querySelector('.wn-footer a')?.getAttribute('href'), img: d.querySelector('img.wn-mark')?.naturalWidth ?? 0 }; })()`);
-  check("it names the running version", facts.version?.startsWith(`Realm ${version}`), facts.version);
-  check("it lists this version's notes", facts.items.length > 0, facts.items);
+  const sections = fs.readFileSync(path.join(repoRoot, "CHANGELOG.md"), "utf8").match(/^## v?(\S+)/gm).map((h) => h.replace(/^## v?/, ""));
+  check("it heads the list with the running version", facts.versions[0] === `Realm ${version}`, facts.versions[0]);
+  check("it lists this version's notes", facts.items.length > 0, facts.items.length);
+  check("every release before it follows, newest first", JSON.stringify(facts.versions.slice(1)) === JSON.stringify(sections.slice(sections.indexOf(version) + 1).map((v) => `Realm ${v}`)), facts.versions.length);
+  check("each release is dated", facts.dated === facts.versions.length, facts.dated);
+  check("the list scrolls inside the sheet", facts.scrolls);
   check("it links the changelog", facts.href === "https://realm.computer/changelog", facts.href);
   check("its image loaded", facts.img > 0, facts.img);
   await captureSheet(c, "dark");

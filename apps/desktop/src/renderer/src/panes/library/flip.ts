@@ -1,0 +1,50 @@
+/**
+ * A reordered list moving into its new order (FLIP): note where each item stands before the order
+ * changes, then once the new order is laid out, start each one from its old place and let it travel
+ * to its new one. Places are measured in the scroller's content, so a scroll between the two readings
+ * moves nothing.
+ *
+ * An item that was not there before fades in where it lands. Under Reduce motion nothing travels or
+ * fades: the new order is a cut. The duration and the spring are the motion tokens' (`--dur-move`,
+ * `--spring-smooth`), read off the root, so a moment drawn in script spends the same numbers as CSS.
+ */
+export type FlipPlaces = Map<string, { x: number; y: number }>;
+
+const ITEM = "[data-entry]";
+
+export function flipPlaces(scroller: HTMLElement): FlipPlaces {
+  const box = scroller.getBoundingClientRect();
+  const places: FlipPlaces = new Map();
+  for (const el of scroller.querySelectorAll<HTMLElement>(ITEM)) {
+    const r = el.getBoundingClientRect();
+    places.set(el.dataset.entry!, { x: r.left - box.left + scroller.scrollLeft, y: r.top - box.top + scroller.scrollTop });
+  }
+  return places;
+}
+
+export function flipPlay(scroller: HTMLElement, before: FlipPlaces): void {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const root = getComputedStyle(document.documentElement);
+  const duration = parseFloat(root.getPropertyValue("--dur-move")) || 0;
+  const easing = root.getPropertyValue("--spring-smooth").trim() || "ease-out";
+  if (duration === 0) return;
+  const box = scroller.getBoundingClientRect();
+  const now = flipPlaces(scroller);
+  const seen = { top: scroller.scrollTop, bottom: scroller.scrollTop + box.height };
+  for (const el of scroller.querySelectorAll<HTMLElement>(ITEM)) {
+    if (typeof el.animate !== "function") return;
+    const id = el.dataset.entry!;
+    const to = now.get(id)!;
+    /* Only what is on screen, before or after: a page of sixty tiles below the fold has nothing to show. */
+    const from = before.get(id);
+    const onScreen = (y: number) => y + el.offsetHeight > seen.top && y < seen.bottom;
+    if (!onScreen(to.y) && !(from && onScreen(from.y))) continue;
+    if (!from) {
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing: "ease-out" });
+      continue;
+    }
+    const dx = from.x - to.x, dy = from.y - to.y;
+    if (dx === 0 && dy === 0) continue;
+    el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration, easing });
+  }
+}

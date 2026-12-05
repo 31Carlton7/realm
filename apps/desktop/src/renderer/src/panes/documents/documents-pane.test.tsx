@@ -62,6 +62,13 @@ describe("DocumentsPane", () => {
     expect(await screen.findByLabelText("Edit b.md")).toHaveValue("# B");
   });
 
+  it("marks each open file's tab with its kind, not one page glyph for all", async () => {
+    renderPane({ "notes.md": "# N", "server.ts": "export {}", "budget.csv": "a,b" }, ["notes.md", "server.ts", "budget.csv"], "notes.md");
+    await screen.findByRole("tab", { name: /^notes\b/ });
+    const marks = [...document.querySelectorAll(".documents-tab:not(.documents-home-tab) .file-mark")].map((m) => m.getAttribute("data-mark"));
+    expect(marks).toEqual(["markdown", "typescript", "table"]);
+  });
+
   it("switches tabs and shows the other document's text", async () => {
     renderPane({ "a.md": "# A", "b.md": "# B" }, ["a.md", "b.md"], "a.md");
     await useSource();
@@ -203,6 +210,15 @@ describe("DocumentsPane — making a document", () => {
     const strip = screen.queryByRole("button", { name: "Add a document" });
     fireEvent.click(strip ?? await screen.findByRole("button", { name: "More" }));
   };
+
+  it("marks each row of the folder picker with its file's kind", async () => {
+    renderPane({ "shot.png": "", "server.ts": "export {}" });
+    await addMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /A file in this folder/ }));
+    await screen.findByRole("button", { name: "server.ts" });
+    const marks = [...document.querySelectorAll(".documents-picker-list .file-mark")].map((m) => m.getAttribute("data-mark"));
+    expect(marks).toEqual(["image", "typescript"]);
+  });
 
   it("creates and opens a document from one menu pick — no name asked for", async () => {
     const { api } = renderPane({});
