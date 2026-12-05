@@ -159,7 +159,9 @@ describe("realm, against a real server", () => {
     writeFileSync(join(repo, "gone.txt"), "x\n");
     git(repo, "add", "."); git(repo, "commit", "-m", "two files");
     const run = await realm("run", repo, "--worktree", "t1", "--", "echo two > a.txt && echo new > b.txt && rm gone.txt");
-    expect((await realm("wait", run.json.terminalId, "--timeout", "10")).code).toBe(0);
+    const waited = await realm("wait", run.json.terminalId, "--timeout", "10");
+    // Exits 1 now and then on a Linux runner; what the shell printed says why.
+    expect(waited.code, waited.code === 0 ? "" : JSON.stringify({ wait: waited.json, logs: (await realm("logs", run.json.terminalId)).json })).toBe(0);
     const before = git(repo, "rev-parse", "HEAD").trim();
 
     const ship = await realm("ship", run.json.environmentId, "--message", "t1: the run's work");
