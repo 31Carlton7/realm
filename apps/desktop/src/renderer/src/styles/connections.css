@@ -439,7 +439,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cx-btn.primary { background: var(--accent-fill); color: var(--on-accent); box-shadow: var(--shadow-control-fill); }
 .cx-btn.primary:hover:not(:disabled) { background: var(--accent-fill-hover); }
 .cx-btn.ghost { background: none; box-shadow: none; color: var(--ink-2); }
-.cx-btn.ghost:hover:not(:disabled) { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.cx-btn.ghost:hover:not(:disabled) { background: var(--fill-2); }
 .cx-btn.icon { padding: 0; width: 32px; }
 .cx-btn.icon.sm { width: 28px; }
 .cx-btn.redtext { color: var(--red); }

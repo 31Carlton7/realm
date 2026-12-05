@@ -890,7 +890,6 @@
 }
 .composer-dock[data-layout="lifted"] :is(.composer-understrip .ghost-chip, .composer-bar .ghost-chip, .composer-bar .composer-attach):not([data-static], [aria-pressed="true"], [data-warning]):is(:hover, [aria-expanded="true"], :is([data-pressed], :active:focus-visible)) {
   --fill: var(--fill-2);
-  box-shadow: var(--shadow-control);
   color: var(--ink-2);
 }
 :root[data-squircle] .composer-dock[data-layout="lifted"] :is(.composer-understrip, .composer-bar) .ghost-chip:focus-visible {
@@ -1099,7 +1098,7 @@
   font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
   white-space: nowrap;
 }
-.delegation-wait-button:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.delegation-wait-button:hover { background: var(--fill-2); }
 
 .delegation-wait-members {
   max-height: min(240px, 25cqh);

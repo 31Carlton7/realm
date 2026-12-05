@@ -802,9 +802,9 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
   height: var(--h-sm); padding: 0 var(--sp-2); font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
   border: 0; background: none; color: var(--ink-2); white-space: nowrap;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-/* Hover only lightens (design.md: hover never adds a bevel or a lift); the raised edge is the press's. */
+/* Hover and press only lighten (design.md: no state adds a bevel or a lift). */
 .subagent-ghost:hover { background: var(--fill-2); }
-.subagent-ghost:is([data-pressed], :active:focus-visible) { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.subagent-ghost:is([data-pressed], :active:focus-visible) { background: var(--fill-3); }
 .subagent-ghost > svg { flex: none; display: block; }
 .subagent-ghost-icon { width: var(--h-sm); padding: 0; }
 /* None yet: centred in the space above the composer, both ways. A sentence pinned to the top left of
@@ -1112,7 +1112,7 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .tool-diff-mark { flex: none; color: var(--ink-3); }
 .tool-open-changes { display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-sm); padding: 0 var(--sp-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
   font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-3); white-space: nowrap; }
-.tool-open-changes:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.tool-open-changes:hover { background: var(--fill-2); }
 .tool-diff-note { padding: 0 14px 8px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
 .tool-diff { padding: 4px 0 8px; font: 400 12px/20px var(--font-mono); box-shadow: var(--tx-top-rule); }
 .tool-diff-line { display: grid; grid-template-columns: 36px 18px 1fr; padding-right: 14px; color: var(--ink); white-space: pre; }
@@ -2130,7 +2130,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   border-radius: var(--sq-sm);
   corner-shape: superellipse(var(--sq-k));
 }
-.delegation-group-open:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.delegation-group-open:hover { background: var(--fill-2); }
 .delegation-group-retry { justify-content: space-between; color: var(--ink-2); }
 
 .session-pane .transcript-wrap[data-delegation-review] { overflow: hidden; }

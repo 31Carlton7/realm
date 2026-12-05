@@ -515,7 +515,6 @@
   transition: background var(--dur-press) var(--ease-out-strong),
               border-color var(--dur-press) var(--ease-out-strong);
 }
-.checkbox:hover:not(:disabled) { border-color: var(--accent); }
 .checkbox:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--fill-3); }
 .checkbox:checked:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--accent-fill-press); border-color: var(--accent-fill-press); }
 .checkbox:checked { background: var(--accent-fill); border-color: var(--accent-fill); }

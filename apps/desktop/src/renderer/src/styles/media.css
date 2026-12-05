@@ -32,9 +32,9 @@
 .media-play {
   position: absolute; inset: 0; margin: auto; width: 52px; height: 52px; display: grid; place-items: center;
   border: none; border-radius: var(--r-pill); corner-shape: round; color: var(--on-media); background: oklch(from var(--scrim) l c h / .55);
-  transition: transform var(--dur-swap) var(--ease-out-strong), background-color var(--dur-swap) var(--ease-out-strong);
+  transition: background-color var(--dur-swap) var(--ease-out-strong);
 }
-.media-play:hover { transform: scale(1.06); background: oklch(from var(--scrim) l c h / .7); }
+.media-play:hover { background: oklch(from var(--scrim) l c h / .7); }
 
 /* ── Realm's video player (components/video/VideoPlayer.tsx) ──
    The transport rides ON the video: up while paused — a paused frame with no controls looks like a
@@ -366,7 +366,7 @@ span.media-viewer-from { align-self: center; }
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .media-viewer-target svg { flex: none; color: var(--ink-3); }
 .media-viewer-target b { font-weight: var(--t-weight-medium); color: var(--ink); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.media-viewer-target:is(:hover, [data-hover]) { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.media-viewer-target:is(:hover, [data-hover]) { background: var(--fill-2); }
 /* It opens up over the prompter, whose dock is a control layer (prompter.css), so it floats above that. */
 .media-viewer-pick { position: absolute; left: 4px; bottom: 30px; width: 360px; z-index: var(--z-local-floating); padding: 6px; background: var(--canvas);
   box-shadow: var(--shadow-float); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }

@@ -9,9 +9,8 @@
    A hairline between dark chrome and a white document is a line drawn along an edge that is already
    the strongest tonal step in the window. */
 .browser-chrome { flex: none; display: flex; align-items: center; gap: 2px; height: 52px; padding: 0 8px 0 12px; }
-/* The mockup's compact ghost button (02 Browser new tab): a squircle that takes the raised edge under the pointer. */
+/* The mockup's compact ghost button (02 Browser new tab), as a squircle. */
 .browser-chrome .icon-btn { border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-.browser-chrome .icon-btn:hover:not(:disabled) { box-shadow: var(--shadow-control); }
 .browser-address { position: relative; flex: 1; min-width: 0; display: flex; margin: 0 8px; }
 /* Focused, the field wears the app's accent ring (the global `:focus-visible`), not a recoloured
    border: a 1px accent edge was one more way of drawing focus, and the only one in the window's chrome. */
@@ -195,7 +194,7 @@
    the native view composites over this DOM; only what sits beside the page lives here. */
 .browser-design-toggle { display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-sm); padding: 0 var(--sp-2); font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); background: transparent; border: 0;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-.browser-design-toggle:hover:not(:disabled) { color: var(--ink); box-shadow: var(--shadow-control); }
+.browser-design-toggle:hover:not(:disabled) { color: var(--ink); background: var(--fill-2); }
 .browser-design-toggle[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-tint); box-shadow: none; }
 .browser-design-toggle:disabled { opacity: .4; }
 .browser-chrome[data-design] { border-bottom: var(--hairline-w) solid var(--line); }
