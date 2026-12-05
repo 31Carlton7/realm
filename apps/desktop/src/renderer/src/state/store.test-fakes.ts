@@ -646,6 +646,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
         projects: ["realm-hosts", "side-project"], project: null,
         spec: DEFAULT_CLOUD_HOST_SPECS.gcp, estimate: { runningPerHour: 0.134, pausedPerMonth: 10, source: "fake" },
       },
+      blaxel: { workspace: "your-team", problem: null, spec: DEFAULT_CLOUD_HOST_SPECS.blaxel, estimate: { runningPerHour: 0.3312, pausedPerMonth: 6, source: "fake" } },
       hosts: [],
     },
     laya: overrides.laya ?? { mode: "off", installed: false, runtime: { state: "not-installed", python: { path: "/opt/homebrew/bin/python3.13", version: "3.13.12" } }, stepsLogged: 0, dir: "/Users/u/Realm/laya", assist: { available: false, reason: "No checkpoint has been evaluated yet. Train Laya on this Mac first; Assist unlocks when one scores 95% on held-out steps.", threshold: null, accuracy: null } },
@@ -1664,12 +1665,14 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       data.cloud = { ...data.cloud, gcp: { ...data.cloud.gcp, billingAccount, project } };
       return data.cloud;
     },
-    cloudAddHost: async (spaceId) => {
-      calls.push(`cloudAddHost:${spaceId}`);
+    cloudAddHost: async (provider, spaceId) => {
+      calls.push(provider === "gcp" ? `cloudAddHost:${spaceId}` : `cloudAddHost:${provider}:${spaceId}`);
       const n = data.cloud.hosts.length + 1;
+      const spec = DEFAULT_CLOUD_HOST_SPECS[provider];
       const host: CloudHost = {
-        id: `01J0000000000000000000000${n}`, provider: "gcp", spaceId, name: `realm-host${n}`, region: "us-central1", spec: DEFAULT_CLOUD_HOST_SPECS.gcp,
-        providerRef: `projects/${data.cloud.gcp.project}/zones/us-central1-a/instances/realm-host${n}`, endpoint: null, realmVersion: null,
+        id: `01J0000000000000000000000${n}`, provider, spaceId, name: `realm-host${n}`, region: spec.region, spec,
+        providerRef: provider === "gcp" ? `projects/${data.cloud.gcp.project}/zones/us-central1-a/instances/realm-host${n}` : `realm-host${n}`,
+        endpoint: provider === "gcp" ? null : { kind: "preview", url: `https://host${n}.preview.example.invalid` }, realmVersion: null,
         lastState: "running", lastStateAt: 1, createdAt: 1, updatedAt: 1,
       };
       data.cloud = { ...data.cloud, hosts: [...data.cloud.hosts, host] };

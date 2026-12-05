@@ -36,7 +36,7 @@ const stylesheetOrder = {
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "space-settings-work", "schedules",
     "code-review", "library", "file-cards", "documents", "media", "themes-fonts", "you", "session-files",
-    "teammates", "settings-pages", "whats-new", "find",
+    "teammates", "settings-pages", "whats-new", "find", "terminal-view",
   ],
   "theme/tokens": [
     "colour", "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03",
@@ -3233,6 +3233,7 @@ describe("every scroller dissolves", () => {
     // Editors keep their engines' scrolling, as they keep its rubber-banding (design.md).
     ".documents-rich-scroll": "the rich-text editor's page, where the caret can be on any line",
     ".documents-rich-surface pre": "a code block inside the rich-text editor",
+    ".terminal-prompter textarea": "Terminal view's prompt, where the caret can be on any line",
     // A selector whose elements are all held to it under their own classes above.
     ".tool-body pre": "the wells a tool's body holds — .tool-well, .term-out, .code-body — each held here by its own class",
   };
