@@ -210,3 +210,31 @@ describe("inline citation markers", () => {
     expect(renderMarkdown(text, ["https://elsewhere.test/x"])).toBe(plain);
   });
 });
+
+describe("the row under the newest answer", () => {
+  const read: Block = { kind: "tool", toolUseId: "r1", name: "Read", input: { file_path: "/r/README.md" }, result: { content: "ok", isError: false }, ts: 1 };
+  const turn: Block[] = [user("look around"), read, assistant("Found it.", false), { kind: "run", ms: 142_000, startedAt: 2, ts: 144_000 }];
+
+  it("holds the actions and the turn's time on one row of its own, between the message and the closing line", () => {
+    /* The time was a line of its own laid over the message's last words, and the actions sat over the
+       closing line (the owner, 12-05). THE mutants: the time back on its quiet line after the message,
+       the row drawn inside the message's own box, or the closing line put above the row. */
+    render(<Transcript sessionId="s1" sessionStatus="idle" onDecide={() => {}} transcript={model(turn)} />);
+    const footer = document.querySelector(".msg-actions[data-turn-footer]")!;
+    expect(footer).not.toBeNull();
+    expect(document.querySelectorAll(".msg-actions")).toHaveLength(1);
+    expect(footer.querySelector(".msg-footer-timing time")).not.toBeNull();
+    expect(document.querySelector(".msg-run")?.closest(".msg-actions")).toBe(footer);
+    expect(row().contains(footer)).toBe(false);
+    expect(row().compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const closing = document.querySelector(".msg-transcript-summary")!;
+    expect(closing).toHaveTextContent("You asked: “look around”.");
+    expect(footer.compareDocumentPosition(closing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("puts the hand-off to other models in the row with the other actions", () => {
+    render(<Transcript sessionId="s1" sessionStatus="idle" onDecide={() => {}} onImplementWith={() => {}} transcript={model(turn)} />);
+    const labels = [...document.querySelectorAll(".msg-actions[data-turn-footer] .msg-action")].map((b) => b.getAttribute("aria-label"));
+    expect(labels).toEqual(["Copy message", "Implement with other models"]);
+  });
+});
