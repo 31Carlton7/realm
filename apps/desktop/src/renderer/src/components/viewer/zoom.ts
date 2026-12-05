@@ -38,22 +38,37 @@ export const clampZoom = (scale: number): number => Math.min(MAX_ZOOM, Math.max(
 /** The readout: a whole percentage, as every image viewer prints it. */
 export const zoomLabel = (scale: number): string => `${Math.round(scale * 100)}%`;
 
-/**
- * Where the scroller has to be after a zoom so the point under the pointer is still under it.
- *
- * `at` is the pointer in the scroller's own box. The picture sits centred in a canvas at least as
- * big as the box, so a picture smaller than the box has a margin of half the difference either side,
- * and that margin changes with the scale too — it is the reason this cannot be one multiplication.
- */
-export function anchoredScroll(i: {
-  at: { x: number; y: number }; scroll: { left: number; top: number };
-  natural: Size; box: Size; from: number; to: number;
-}): { left: number; top: number } {
-  const margin = (scale: number, axis: "w" | "h") => Math.max(0, (i.box[axis] - i.natural[axis] * scale) / 2);
-  const px = (i.scroll.left + i.at.x - margin(i.from, "w")) / i.from;
-  const py = (i.scroll.top + i.at.y - margin(i.from, "h")) / i.from;
-  return {
-    left: Math.max(0, px * i.to + margin(i.to, "w") - i.at.x),
-    top: Math.max(0, py * i.to + margin(i.to, "h") - i.at.y),
+export type Point = { x: number; y: number };
+
+/** Where a picture of `size` sits centred in `box`: its top left, in the box's own pixels. */
+export const centred = (size: Size, box: Size): Point => ({ x: (box.w - size.w) / 2, y: (box.h - size.h) / 2 });
+
+/** Keeps a picture in view on each axis apart: at least a quarter of it, or of the stage when it is
+ *  bigger, stays on the stage. Loose on purpose — a picture held wholly inside the stage, or held
+ *  covering it, cannot also keep the pixel under the pointer under it while it grows past the stage's
+ *  edge, and that is the one rule a zoom at the cursor owes. Fit puts it back in the middle. */
+export function clampOffset(o: Point, size: Size, box: Size): Point {
+  const axis = (v: number, len: number, room: number) => {
+    const keep = Math.min(len, room) / 4;
+    return Math.min(room - keep, Math.max(keep - len, v));
   };
+  return { x: axis(o.x, size.w, box.w), y: axis(o.y, size.h, box.h) };
+}
+
+/**
+ * Where the picture's top left goes when it is zoomed from `from` to `to` round `at` (a point in the
+ * box), so the pixel under `at` is still under it — then kept in view. The pixel under `at` is
+ * (at − offset) / from; it is put back under `at` at the new scale.
+ */
+export function zoomAt(i: { at: Point; offset: Point; from: number; to: number; natural: Size; box: Size }): Point {
+  const k = i.to / i.from;
+  const o = { x: i.at.x - (i.at.x - i.offset.x) * k, y: i.at.y - (i.at.y - i.offset.y) * k };
+  return clampOffset(o, { w: i.natural.w * i.to, h: i.natural.h * i.to }, i.box);
+}
+
+/** The factor one wheel event zooms by. A pinch's deltas (ctrlKey) are small and followed closely; a
+ *  wheel's run to 100 a notch, so they are capped and halved, which walks about 1.25× a notch, and two
+ *  trackpad fingers' run of small deltas zooms smoothly. */
+export function wheelFactor(deltaY: number, pinch: boolean): number {
+  return Math.exp(-Math.max(-50, Math.min(50, deltaY)) * (pinch ? 0.01 : 0.005));
 }
