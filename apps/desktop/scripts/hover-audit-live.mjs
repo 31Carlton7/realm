@@ -9,7 +9,9 @@
  * no real pointer is needed and nothing else lights. The model picker's rows are lit by the pointer
  * itself (the row under it is marked by script, not by :hover), so that one is a real mouse move.
  * Each hovered surface is measured: its fill must change, and it must take no shadow, outline or new
- * border. Rows go to results.json and the PNGs beside it, in LIVE_OUT_DIR / LIVE_OUT.
+ * border. The window's pane toggles are measured in their ON state too (the side panel out): no edge
+ * in their computed style, and down each one's middle no rim, lit top or fall in the pixels. Rows go
+ * to results.json and the PNGs beside it, in LIVE_OUT_DIR / LIVE_OUT.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -83,6 +85,10 @@ const around = (r, left, top, right = left, bottom = top) => {
   const x = Math.max(0, r.x - left), y = Math.max(0, r.y - top);
   return { x, y, width: Math.min(1440 - x, r.x + r.width + right - x), height: Math.min(900 - y, r.y + r.height + bottom - y) };
 };
+const union = (a, b) => {
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+  return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y };
+};
 
 /** The window's material is not in the DOM, so the root is painted with a plain ground for the capture. */
 async function shot(file, clip) {
@@ -131,13 +137,16 @@ function judge(name, rest, hovered) {
 }
 
 /** One surface at rest and hovered: two captures and a row. */
-async function hoverPair(mode, slug, label, expr, { pad = [40, 14], pseudo = null, also = [] } = {}) {
+async function hoverPair(mode, slug, label, expr, { pad = [40, 14], pseudo = null, also = [], frame = null } = {}) {
   await park();
   // What only shows while its row is pointed at (a row's ⋯) is measured, and shown at rest, inside a hovered row.
   const clearAlso = also.length ? await forceHover(...also) : null;
   const r = await rectOf(expr);
   if (!r || r.width === 0) throw new Error(`${label} is not on screen`);
-  const clip = around(r, pad[0], pad[1]);
+  // `frame` names what else the crop must hold whole, the window's pane toggles beside the top strip's button.
+  const framed = frame ? await rectOf(frame) : null;
+  if (frame && !framed) throw new Error(`${label}'s frame is not on screen`);
+  const clip = around(framed ? union(r, framed) : r, pad[0], pad[1]);
   const rest = await look(expr, pseudo);
   await shot(`${mode}-${slug}-rest.png`, clip);
   await clearAlso?.();
@@ -146,6 +155,46 @@ async function hoverPair(mode, slug, label, expr, { pad = [40, 14], pseudo = nul
   await shot(`${mode}-${slug}-hover.png`, clip);
   await clear();
   judge(`${mode}: ${label} lightens under the pointer with no shadow, outline or border`, rest, hovered);
+}
+
+/** Luminance down a toggle's vertical middle, a few device pixels wide, from a capture of it and the
+ *  strip round it, decoded in the page. Rows are device pixels; `top` and `bottom` are the box's edges. */
+async function profileDown(expr, padY = 5) {
+  const r = await rectOf(expr);
+  if (!r) throw new Error(`nothing at ${expr}`);
+  const clip = { x: Math.floor(r.x), y: Math.floor(r.y) - padY, width: Math.ceil(r.width), height: Math.ceil(r.height) + 2 * padY };
+  await page.eval(`(() => { const r = document.documentElement; r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b"; return true; })()`);
+  const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { ...clip, scale: 1 } });
+  await page.eval(`(() => { document.documentElement.style.background = ""; return true; })()`);
+  const rows = await page.eval(`(async () => {
+    const img = new Image(); img.src = "data:image/png;base64,${data}"; await img.decode();
+    const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
+    const ctx = cv.getContext("2d"); ctx.drawImage(img, 0, 0);
+    const mid = Math.floor(img.width / 2), d = ctx.getImageData(mid - 2, 0, 5, img.height).data, out = [];
+    for (let y = 0; y < img.height; y++) { let l = 0; for (let x = 0; x < 5; x++) { const i = (y * 5 + x) * 4; l += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; } out.push(l / 5); }
+    return { rows: out, height: img.height };
+  })()`);
+  const dpr = rows.height / clip.height;
+  return { rows: rows.rows, top: (r.y - clip.y) * dpr, bottom: (r.y + r.height - clip.y) * dpr, dpr };
+}
+
+/** A flat toggle's middle column is ground, then its fill, then ground: no row at its top edge darker
+ *  than both (a rim), none just inside it brighter than the fill (a lit top), none under it darker than
+ *  the ground (a fall). Rows the edge only partly covers are skipped. The glyph starts 6px in, so the
+ *  fill is read from the 1–4px band inside each edge. */
+function flatProfile({ rows, top, bottom, dpr }, tol = 3) {
+  const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+  const at = (from, to) => rows.slice(Math.max(0, Math.round(from)), Math.min(rows.length, Math.round(to)));
+  const t0 = Math.ceil(top), t1 = Math.floor(top), b0 = Math.floor(bottom), b1 = Math.ceil(bottom);
+  const above = med(at(0, t1 - 3)), below = med(at(b1 + 6 * dpr / 2, rows.length));
+  const fillTop = med(at(t0 + 1 * dpr, t0 + 4 * dpr)), fillBottom = med(at(b0 - 4 * dpr, b0 - 1 * dpr));
+  const off = (band, ref) => band.map((v) => Math.round(v - ref)).filter((d) => Math.abs(d) > tol);
+  const rim = off(at(t1 - 3, t1), above);              // the 1.5px over the box: a ring outside it
+  const lit = off(at(t0, t0 + 3), fillTop);            // the 1.5px inside its top: a highlight or inner ring
+  const foot = off(at(b0 - 3, b0), fillBottom);        // the 1.5px inside its foot
+  const fall = off(at(b1, b1 + 6 * dpr / 2), below);   // the 3px under it: a ring or a drop shadow
+  return { pass: !rim.length && !lit.length && !foot.length && !fall.length,
+    ground: Math.round(above), fill: Math.round(fillTop), rim, lit, foot, fall };
 }
 
 async function surface(name, fn) {
@@ -204,13 +253,29 @@ try {
   await until(() => page.eval(`document.querySelectorAll('[data-leaf-id="${sideLeaf}"] .pane-tab').length >= 2`), 10_000, "two tabs in the side pane").catch(() => null);
   await sleep(800);
   const SIDE = (sel) => VISIBLE(`[data-leaf-id="${sideLeaf}"] ${sel}`);
+  const TRAIL = `document.querySelector(".window-trail")`;
+  const SIDE_TOGGLE = `document.querySelector('.window-trail .icon-btn:not(.session-toggle)')`;
+  const SESSION_TOGGLE = `document.querySelector(".window-trail .icon-btn.session-toggle")`;
 
   for (const mode of ["light", "dark"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, `${mode} mode`);
     await sleep(500);
 
-    await surface(`${mode} top strip icon button`, () => hoverPair(mode, "top-strip-button", "the top strip's icon button", SIDE(".panel-bar .panel-actions .icon-btn"), { pad: [60, 12] }));
+    await surface(`${mode} top strip icon button`, () => hoverPair(mode, "top-strip-button", "the top strip's icon button", SIDE(".panel-bar .panel-actions .icon-btn"), { pad: [24, 12], frame: TRAIL }));
+    await surface(`${mode} pane toggles on`, async () => {
+      await park();
+      // The side panel is out, so its toggle is in its ON state; the session toggle beside it is drawn lit in both.
+      const on = await page.eval(`(() => { const e = ${SIDE_TOGGLE}; return e ? { on: e.hasAttribute("data-on"), label: e.getAttribute("aria-label") } : null; })()`);
+      row(`${mode}: the side panel's toggle is shown ON`, Boolean(on?.on && on.label === "Hide side panel"), on);
+      await shot(`${mode}-pane-toggles-on.png`, around(await rectOf(TRAIL), 16, 10));
+      for (const [label, expr] of [["the side panel's toggle", SIDE_TOGGLE], ["the session toggle", SESSION_TOGGLE]]) {
+        const s = await look(expr);
+        row(`${mode}: ${label}, on, has no shadow, outline or border`, s.boxShadow === "none" && s.outline === "none" && s.border.startsWith("0px"), s);
+        const p = flatProfile(await profileDown(expr));
+        row(`${mode}: ${label}, on, is flat down its middle (no rim, lit top or fall)`, p.pass, p);
+      }
+    });
     await surface(`${mode} tab close`, () => hoverPair(mode, "tab-close", "a tab's ×", SIDE(".pane-tab[data-active] .pane-tab-close"), { pad: [120, 12, 20], pseudo: "::before" }));
     await surface(`${mode} device chip`, () => hoverPair(mode, "device-chip", "the device chip", inSession(".composer-understrip .strip-machine"), { pad: [24, 12, 120] }));
     await surface(`${mode} prompter add`, () => hoverPair(mode, "prompter-add", "the prompter's +", inSession('.composer .composer-attach[aria-label="Add"]'), { pad: [24, 14, 160] }));
