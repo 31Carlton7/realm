@@ -59,7 +59,7 @@ export class CloudService {
     const base = { account: null, problem: null, spec, estimate: this.d.ec2.estimate(spec) };
     try {
       const account = await awsAccount(this.d.aws);
-      return account === null ? { ...base, problem: "Not signed in to AWS. Run aws configure or aws sso login in Terminal." } : { ...base, account };
+      return account === null ? { ...base, problem: "Not signed in to AWS. Run aws login, aws configure or aws sso login in Terminal." } : { ...base, account };
     } catch (e) {
       return { ...base, problem: e instanceof Error ? e.message : String(e) };
     }
