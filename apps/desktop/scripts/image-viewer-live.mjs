@@ -40,6 +40,10 @@ const NARROW = { width: 900, height: 680 };
 const SHORT = { width: 1280, height: 540 };
 // The window's minimum size (main/index.ts), where the viewer has the least room.
 const SMALL = { width: 900, height: 600 };
+// The scripted agent answers with the question, so a long question is a long answer on the viewer.
+const LONG_QUESTION = "Can you warm the sky so it reads as late afternoon rather than dusk, keep the deep blue at the very top, " +
+  "lift the shadows on the rock face a little so the texture comes through, take the haze off the horizon, and leave the stars " +
+  "where they are? Then tell me which of those changes you would skip if the file had to stay under a megabyte, and why.";
 const OUT = (tag) => path.join(OUT_DIR, `${BEFORE ? "before" : "after"}-${tag}.png`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let electron = null;
@@ -316,12 +320,12 @@ async function main() {
   await size(SMALL); await sleep(800);
   await openPicture();
   await evalIn(c, `(() => { const el = document.querySelector('.media-viewer textarea.composer-input');
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, "What would warm the sky without losing the blue at the top?");
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${JSON.stringify(LONG_QUESTION)});
     el.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
   await key(c, "Enter", "Enter", 13);
   await until(() => evalIn(c, `(() => { const b = document.querySelector('.answer-band'); return !!b && b.getAttribute('data-state') === 'done'; })()`), 25_000, "the answer");
   await sleep(800);
-  fitChecks("smallest window, with an answer", await facts(c));
+  fitChecks("smallest window, with a long answer", await facts(c));
   await both("fit-small");
   await close();
   await size(WIDE); await sleep(800);
@@ -465,7 +469,7 @@ async function main() {
   fs.copyFileSync(saved, OUT("save-copy-result"));
   console.log(`SCREENSHOT save-copy-result ${OUT("save-copy-result")}`);
   await evalIn(c, click(`.media-viewer-markup button[aria-label="Send to prompter"]`));
-  await until(() => evalIn(c, `(document.querySelector('.media-viewer-chat')?.innerHTML ?? '').includes('wallpaper-01-marked')`), 10_000, "the attachment in the prompter");
+  await until(() => evalIn(c, `document.querySelectorAll('.media-viewer-chat img.attach-thumb').length === 2`), 10_000, "the attachment in the prompter");
   await sleep(600);
   const att = await evalIn(c, `({ marks: document.querySelectorAll('.media-viewer-marks > *').length,
     thumbs: document.querySelectorAll('.media-viewer-chat img.attach-thumb').length,
