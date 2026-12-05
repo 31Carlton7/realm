@@ -94,7 +94,7 @@
    chrome is shared by class: `.pane-dock` for the card, `.summary-panel-head` for the title row,
    `.summary-scroll-wrap` for the dissolve, `.summary-row` for a row. What is added here is the two
    controls a LIST of files needs and a summary does not — which folder, and where in it. ── */
-.session-files { width: var(--summary-w); padding: 0 6px 8px;
+.session-files { width: var(--summary-w); padding: 0 6px;
   max-height: calc(var(--dock-pane-h, 100vh) - var(--sidebar-inset) * 2); }
 /* Which of the two folders. A segmented pair on the panel's own ground rather than in a pill: the
    panel is already a card, and a raised control inside a card is a second surface for two words. */
