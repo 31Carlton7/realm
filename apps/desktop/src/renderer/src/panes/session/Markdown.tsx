@@ -18,7 +18,7 @@ import { markFileRefs, useFileLinks, type FileLinkContext } from "./file-links";
 import { NO_ARRIVALS, arrivalLength, markArrivals, noteArrival, type Arrivals } from "./arrival-fade";
 import { blockFenceAttrs, parkUiBlock, useUiBlockPortals } from "./rich/ui-block-md";
 import { fileCardFence, useFileCardPortals } from "./rich/file-card-md";
-import { TABLE_TOOLS_HTML, useTableTools } from "../../components/table-tools";
+import { TABLE_TOOLS_HTML, keepTableWords, useTableTools } from "../../components/table-tools";
 
 marked.setOptions({ gfm: true, breaks: false });
 /* Fenced code is tokenised here rather than left as plain text (Plan 24 W1). It happens BEFORE
@@ -182,6 +182,7 @@ function decorate(html: string, cite: readonly string[]): string {
     table.replaceWith(card);
     card.appendChild(wrap);
     wrap.appendChild(table);
+    keepTableWords(table);
   }
   for (const pre of Array.from(doc.body.querySelectorAll("pre"))) {
     const lang = /language-([\w+-]+)/.exec(pre.querySelector("code")?.className ?? "")?.[1] ?? "";

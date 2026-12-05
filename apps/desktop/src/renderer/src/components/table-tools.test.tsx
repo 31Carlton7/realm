@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useLayoutEffect, useRef } from "react";
+import { RichTextEditor } from "../panes/documents/RichTextEditor";
 import { renderMarkdown } from "../panes/session/Markdown";
 import { tableCsv, tableMarkdown, useTableTools } from "./table-tools";
 
@@ -26,6 +27,26 @@ function Prose({ md }: { md: string }) {
 }
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+describe("a table's words", () => {
+  const prose = "A re-run of the end-to-end suite on us-east";
+  const md = ["| Region | Note |", "| --- | --- |", `| us-east | ${prose} |`].join("\n");
+
+  it("leaves a short cell to stay on one line, and marks prose with its hyphenated words held whole", () => {
+    const [short, long] = Array.from(tableFrom(md).querySelectorAll("td"));
+    expect(short!.hasAttribute("data-prose")).toBe(false);
+    expect(long!.hasAttribute("data-prose")).toBe(true);
+    expect(Array.from(long!.querySelectorAll(".md-word"), (w) => w.textContent)).toEqual(["re-run", "end-to-end", "us-east"]);
+    expect(long!.textContent).toBe(prose);
+  });
+
+  it("marks a document's cells the same way", async () => {
+    const { container } = render(<RichTextEditor text={md} onChange={() => {}} />);
+    await waitFor(() => expect(container.querySelector("td[data-prose]")?.textContent).toBe(prose));
+    expect(container.querySelectorAll("td[data-prose]")).toHaveLength(1);
+    expect(Array.from(container.querySelectorAll("td .md-word"), (w) => w.textContent)).toEqual(["re-run", "end-to-end", "us-east"]);
+  });
+});
 
 describe("a table copied out", () => {
   it("as markdown keeps the head, the alignment and an escaped pipe", () => {

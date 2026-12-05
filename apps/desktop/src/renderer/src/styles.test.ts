@@ -6094,10 +6094,15 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
   /* The owner, 12-04 (08): heads read "Sess / ion" and "Top / ic", and the body sat one column to the
      right of its head. `.md` breaks words anywhere, which a table's columns then shrink to; and a rule
      drawn as a row's pseudo-element is laid out as one more cell. THE mutants: a head that wraps, a
-     cell that may break anywhere, or a row's rule back on `tr::before`. */
+     cell that may break inside a word, a short cell that wraps, or a row's rule back on `tr::before`. */
   it("a table's heads and cells never break inside a word, and its rows hold no pseudo-element", () => {
     expect(bodiesFor(".md-table th").join(" ")).toContain("white-space: nowrap");
-    expect(bodiesFor(".md-table :is(th, td)").join(" ")).toContain("overflow-wrap: break-word");
+    expect(bodiesFor(".md-table :is(th, td)").join(" ")).toContain("overflow-wrap: normal");
+    for (const sel of [".md-table td:not([data-prose])", ".md-table td:not([data-prose]) > p", ".md-table .md-word"])
+      expect(bodiesFor(sel).join(" "), sel).toContain("text-wrap-mode: nowrap");
+    expect(bodiesFor(".md-table td[data-prose]").join(" ")).toContain("min-width: 24ch");
+    const broken = RULES.filter((r) => partsOf(r).some((sel) => /\.md-table(?![\w-])/.test(sel)) && /word-break|overflow-wrap: (anywhere|break-word)/.test(r.body));
+    expect(broken.map((r) => partsOf(r).join(", "))).toEqual([]);
     // The toolbar sits over the head's right end, so the last head keeps that width clear.
     expect(bodiesFor('.md-table tr:first-child > th:last-child:not([align="right"])').join(" ")).toContain("padding-right: 76px");
     const rowPseudo = RULES.filter((r) => partsOf(r).some((sel) => /\.md-table\b.*tr(:[\w-]+(\([^)]*\))?)*::?(before|after)/.test(sel)));

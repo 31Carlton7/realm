@@ -1709,8 +1709,8 @@ button.edit-file:hover { background: var(--fill-2); }
    so what scrolls is cut on the line the face is drawn on. The band above the scroller wears the
    head's tint, so the head runs on into the curve.
    The head pins to the scroller's top, opaque: it is the card's face and its band at full strength,
-   so a row passing under it never reads through. Heads never break inside a word, and neither does a
-   cell; a table too wide for its column scrolls sideways instead. */
+   so a row passing under it never reads through. No word in a head or a cell is ever broken; a table
+   too wide for its column scrolls sideways instead. */
 .md-table {
   --md-table-inset: calc(var(--sq-lg) / 2); --md-table-head: linear-gradient(var(--fill-2), var(--fill-2));
   position: relative; margin: 16px 0; padding-block: var(--md-table-inset);
@@ -1719,10 +1719,15 @@ button.edit-file:hover { background: var(--fill-2); }
 }
 .md-scroll { max-height: 420px; overflow: auto; }
 .md-table table { width: 100%; margin: 0; border-collapse: separate; border-spacing: 0; }
-.md-table :is(th, td) { padding: 0 10px; border: 0; text-align: left; overflow-wrap: break-word; }
+.md-table :is(th, td) { padding: 0 10px; border: 0; text-align: left; overflow-wrap: normal; }
 .md-table :is(th, td):first-child { padding-left: 18px; }
 .md-table :is(th, td):last-child { padding-right: 18px; }
 .md-table :is(th, td) > p { margin: 0; }
+/* A short cell stays on one line and its column grows to fit. A prose cell (`keepTableWords`) wraps
+   between words, no narrower than a short cell can run, with each hyphenated word held whole.
+   `text-wrap-mode`, so a document keeps the editor's own handling of spaces. */
+.md-table td:not([data-prose]), .md-table td:not([data-prose]) > p, .md-table .md-word { text-wrap-mode: nowrap; }
+.md-table td[data-prose] { min-width: 24ch; }
 /* The head is 28 under the 16 band, its words at the top of it, so the two read as one head with its
    words in the middle. */
 .md-table th {

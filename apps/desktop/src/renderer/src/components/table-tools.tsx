@@ -18,6 +18,38 @@ export const TABLE_TOOLS_HTML = `<div class="md-table-tools" contenteditable="fa
   + `<span class="icon-swap">${iconSvg("copy", 14, "swap-off")}${iconSvg("check", 14, "swap-on")}</span></button>`
   + `</div>`;
 
+/** A cell longer than this reads as prose and may wrap between its words; a shorter one stays on one
+ *  line. session.css gives prose the same width in `ch`, so it never ends up narrower than a short cell. */
+const PROSE_OVER = 24;
+export const isProseCell = (text: string): boolean => text.trim().length > PROSE_OVER;
+
+/** A word with a hyphen in it, which a line would otherwise break after. */
+export const HYPHENATED = /[^\s]+[-\u2010][^\s]+/g;
+
+/** Marks a table's prose cells, and holds each hyphenated word in them whole. A formula is KaTeX's
+ *  to lay out. */
+export function keepTableWords(table: HTMLTableElement): void {
+  const doc = table.ownerDocument;
+  for (const cell of Array.from(table.querySelectorAll("td"))) {
+    if (!isProseCell(cellText(cell))) continue;
+    cell.setAttribute("data-prose", "");
+    const walker = doc.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    const texts: Text[] = [];
+    while (walker.nextNode()) texts.push(walker.currentNode as Text);
+    for (const text of texts) {
+      if (text.parentElement?.closest(".katex")) continue;
+      for (const match of Array.from(text.data.matchAll(HYPHENATED)).reverse()) {
+        const word = text.splitText(match.index);
+        word.splitText(match[0].length);
+        const span = doc.createElement("span");
+        span.className = "md-word";
+        word.replaceWith(span);
+        span.append(word);
+      }
+    }
+  }
+}
+
 /** A cell as it reads: its text on one line, and a formula as the TeX it was written in rather than
  *  KaTeX's two renderings of it run together. */
 function cellText(cell: HTMLTableCellElement): string {

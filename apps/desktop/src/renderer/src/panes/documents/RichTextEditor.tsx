@@ -10,7 +10,7 @@ import { LinkPopover } from "./LinkPopover";
 import { altFromFileName, relativePicturePath } from "./insert-markdown";
 import { recallCaret, rememberCaret, useScrollMemory } from "../scroll-memory";
 import { useTableTools } from "../../components/table-tools";
-import { TableCard } from "./table-card";
+import { TableCard, TableWords } from "./table-card";
 
 /**
  * The WYSIWYG half of the docs editor (Plan 17 W2). Markdown in, markdown out; the file on disk stays
@@ -49,7 +49,7 @@ export function RichTextEditor({ text, onChange, scrollKey = null, readOnly = fa
     // The same code block the schema has (`docSchema`), with a view that draws the block fences an
     // agent writes — a chart, a diagram, a comparison — rather than showing their source. Tables are
     // drawn as the transcript's (`TableCard`).
-    extensions: [StarterKit.configure({ codeBlock: false }), UiCodeBlock, DocumentImage.configure({ inline: true, resolveSrc: (src) => documentImageSrc(src, path, root) }), TABLE_EXTENSIONS[0].configure({ View: TableCard }), ...TABLE_EXTENSIONS.slice(1), RawBlock, BareUrls],
+    extensions: [StarterKit.configure({ codeBlock: false }), UiCodeBlock, DocumentImage.configure({ inline: true, resolveSrc: (src) => documentImageSrc(src, path, root) }), TABLE_EXTENSIONS[0].configure({ View: TableCard }), ...TABLE_EXTENSIONS.slice(1), TableWords, RawBlock, BareUrls],
     editorProps: {
       attributes: { class: "documents-rich-surface", "aria-label": "Rich text editor" },
       handleDOMEvents: {
