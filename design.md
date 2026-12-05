@@ -1107,6 +1107,10 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   you or a check failed (Signed out, Couldn't check). Ready wore a green dot and every missing engine
   an orange stripe down its edge, so a page of twelve read as a dashboard of alarms over engines
   nobody had asked for. Not installed is an ordinary state on a plain card; its Install says the rest.
+  The Engines page is the one grid of them, and there each tile wears a dot beside its word (the
+  owner, 12-04): green for Ready, amber for what needs you, red for a failure, and the idle fill for
+  Not installed, so a grid of twelve reads quiet where most are missing. A tile is the mark, the dot,
+  the version and an Update badge; everything wordy is in the sheet the tile opens.
   A probe's failure is a sentence Realm writes ("Realm found no cursor-agent command on this Mac."),
   never Node's `spawn cursor-agent ENOENT`.
 - A row is a label and its control. A sentence under it has to say something neither of them says:

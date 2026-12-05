@@ -183,10 +183,6 @@ function EngineTile({ kind, onOpen }: { kind: AgentKind; onOpen: () => void }) {
   );
 }
 
-/**
- * An engine opened: its update, the accounts it can run on, its health and what to run when it needs
- * repairing. Each card is drawn only when it has something to say.
- */
 function EngineSheet({ kind, onClose }: { kind: AgentKind; onClose: () => void }) {
   const meta = AGENT_META[kind];
   const runCliAction = useApp((s) => s.runCliAction);
