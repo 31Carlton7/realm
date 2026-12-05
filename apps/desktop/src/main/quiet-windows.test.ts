@@ -200,13 +200,17 @@ describe("installQuietWindows", () => {
     expect(switches).toEqual(expect.arrayContaining(["mute-audio", "disable-backgrounding-occluded-windows", "disable-renderer-backgrounding", "disable-background-timer-throttling"]));
   });
 
-  it("puts nothing on the Dock and never activates the app", async () => {
+  // Only macOS has a Dock.
+  it.skipIf(process.platform !== "darwin")("puts nothing on the Dock", async () => {
     expect(dock.hide).toHaveBeenCalled();
     await app.dock.show();
     app.dock.bounce();
-    app.focus({ steal: true });
     expect(realDockShow).not.toHaveBeenCalled();
     expect(realBounce).not.toHaveBeenCalled();
+  });
+
+  it("never activates the app", () => {
+    app.focus({ steal: true });
     expect(realFocus).not.toHaveBeenCalled();
     expect(quietWindowsLog).toContainEqual({ what: "app focus", detail: { steal: true } });
   });
