@@ -14,7 +14,7 @@ const item = (refId: string, spaceId: string, title: string, extra: Partial<Item
   ({ id: `i-${refId}`, spaceId, kind: "session", title, sortOrder: 0, pinned: false, archived: false, refId, createdAt: 0, updatedAt: 0, ...extra });
 const session = (id: string, spaceId: string, extra: Partial<Session> = {}): Session =>
   ({ id, spaceId, projectId: null, agentKind: "fake", model: null, effort: null, fastMode: false, permissionMode: "default", environmentId: "01ARZ3NDEKTSV4RRFFQ69G5FAV", cwd: "/tmp", status: "idle",
-    providerSessionId: null, title: `${id} (session)`, lastEventSeq: 0, seenSeq: 0, terminalItemId: null, dispatchedBy: null, teammateId: null, teammateHome: false, activityAt: 0, createdAt: 0, updatedAt: 0, ...extra });
+    providerSessionId: null, title: `${id} (session)`, lastEventSeq: 0, seenSeq: 0, terminalItemId: null, dispatchedBy: null, teammateId: null, teammateHome: false, activityAt: 0, host: "local", createdAt: 0, updatedAt: 0, ...extra });
 
 /** The input as realm-server builds it from `spaces.list`, `sessions.listAll` and `items.listAll`. */
 function served(o: { spaces?: Space[]; sessions: Session[]; items: Item[]; quickChatId?: string | null }): NeedsYouState {
@@ -56,6 +56,20 @@ describe("needsYou, from a server's lists", () => {
       items: [item("lead", "s1", "Lead"), item("under-lead", "s1", "Child"), item("archived-lead", "s1", "Put away", { archived: true }), item("under-archived", "s1", "Child 2")],
     });
     expect(ids(s)).toEqual(["under-archived", "orphan"]);
+  });
+
+  it("lists a teammate's sub-agent's request as its own row: a teammate's chat is no session row to count it on", () => {
+    // THE MUTANT: count a teammate's chat as a listed lead — its task session's request folds onto a
+    // row the sidebar never draws (the teammate is drawn by the team list, and only in its own space),
+    // and Needs you says nothing while the teammate is off screen.
+    const s = served({
+      sessions: [
+        session("polish", "s1", { teammateId: "t1", teammateHome: true }),
+        session("task", "s1", { status: "waiting_permission", teammateId: "t1", dispatchedBy: { kind: "agent_run", sessionId: "polish" } }),
+      ],
+      items: [item("polish", "s1", "Polish"), item("task", "s1", "C6 finish")],
+    });
+    expect(ids(s)).toEqual(["task"]);
   });
 
   it("lists a failure until it is read, and only one the person owns", () => {

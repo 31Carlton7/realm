@@ -1,10 +1,10 @@
 import { SearchField } from "../../components/SearchField";
 import { useDissolve } from "../../components/ScrollFades";
-import { AppIconPicker, canChooseAppIcon } from "../../components/settings/AppIconPicker";
+import { AppIconPicker, canChooseAppIcon, useAppIcon } from "../../components/settings/AppIconPicker";
 import { BackgroundMotionRow, PictureCredits, PicturePicker, YourImages } from "../../components/settings/BackgroundPicker";
 import { FoldedList } from "../../components/settings/FoldedList";
 import { CaretSettings } from "../../components/settings/CaretSettings";
-import { type ReducedMotionPref } from "@realm/contracts";
+import { SESSION_VIEW_COPY, SESSION_VIEWS, type ReducedMotionPref } from "@realm/contracts";
 import { CONTRAST_RANGE, DEFAULT_GROUND_ALPHA, FONT_FACES, FONT_WEIGHTS, GROUND_ALPHA_RANGE, Icon, REALM_SEED, THEMES, contrastMisses, derivationFor, exportTheme, importTheme, isHexColour, isOverridden, overrideKey, allThemes, paletteFor, seedFor, themeModes, themeSwatches, type FontId, type FontRole, type FontWeight, type Mode, type ThemeName, type ThemeOverride, LEADING_RANGE, CODE_SIZE_RANGE, DEFAULT_PANE_ALPHA, PANE_ALPHA_RANGE, UI_SIZE_RANGE } from "@realm/ui";
 import { type EditorTheme, type ThemeSeed } from "@realm/contracts";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -502,12 +502,9 @@ export function AppearanceTab() {
   const setPaneAlpha = useApp((s) => s.setPaneAlpha);
   const reduceMotion = useApp((s) => s.reduceMotion);
   const setReduceMotion = useApp((s) => s.setReduceMotion);
-  const prompterFollowsPane = useApp((s) => s.prompterFollowsPane);
-  const setPrompterFollowsPane = useApp((s) => s.setPrompterFollowsPane);
   const themeBubble = useApp((s) => s.themeBubble);
   const setThemeBubble = useApp((s) => s.setThemeBubble);
-  const clearOverPicture = useApp((s) => s.clearOverPicture);
-  const setClearOverPicture = useApp((s) => s.setClearOverPicture);
+  const appIcon = useAppIcon();
   const run = useApp((s) => s.run);
 
   // The face on screen. Both slots are always editable — the point of two is that you set the one
@@ -520,6 +517,8 @@ export function AppearanceTab() {
 
   /** A row of the Window card: its label, then its control. */
   const caret = useApp((s) => s.caret);
+  const sessionView = useApp((s) => s.sessionViewDefault);
+  const setSessionViewDefault = useApp((s) => s.setSessionViewDefault);
   const mine = useYourBackgrounds() ?? [];
   const sliderRow = (id: string, label: string, control: React.ReactNode) => (
     <div className="sp-row sp-set" data-setting={id}><div className="txt"><div className="lbl">{label}</div></div>{control}</div>
@@ -607,12 +606,8 @@ export function AppearanceTab() {
           alpha={paneAlpha} range={PANE_ALPHA_RANGE} fallback={DEFAULT_PANE_ALPHA} material={material}
           onChange={(v) => run(() => setPaneAlpha(v))}
           title="How much of the desktop behind the window shows through the panes, all the way to none of the pane at all. Realm starts at the see-through end; over a bright or busy desktop, move it toward opaque to keep text easy to read. Reduce Transparency makes the panes opaque as well." />
-        {sliderRow("prompter-ground", "Prompter on plain panes", tabs("Prompter on plain panes", "settings-prompter-ground", prompterFollowsPane,
-          [[false, "Canvas"], [true, "Match pane"]], setPrompterFollowsPane, "Choose the prompter's fill on panes without wallpaper. Match pane follows the Pane translucency slider."))}
         {sliderRow("your-messages", "Your messages", tabs("Your messages", "settings-your-messages", themeBubble,
           [[false, "See-through"], [true, "Theme colour"]], setThemeBubble, "See-through follows Pane translucency and over a background shows the picture. Theme colour keeps the theme's solid bubble."))}
-        {sliderRow("prompter-over-picture", "Prompter over a picture", tabs("Prompter over a picture", "settings-prompter-over-picture", clearOverPicture,
-          [[false, "Blur"], [true, "Clear"]], setClearOverPicture, "Blur shows the picture behind the prompter softened and dimmed so its words read. Clear shows the picture as it is."))}
         <BackgroundMotionRow />
         {/* The app's one motion mechanism is the system's `prefers-reduced-motion`, and this is an
             answer to that same question rather than a second one: main has the window report the
@@ -631,17 +626,23 @@ export function AppearanceTab() {
         ))}
       </div>
 
+      <div className="sp-sec"><span className="t">Sessions</span></div>
+      <div className="sp-card group">
+        {sliderRow("session-view", SESSION_VIEW_COPY.label, tabs(SESSION_VIEW_COPY.label, "settings-session-view", sessionView,
+          SESSION_VIEWS.map((v) => [v, SESSION_VIEW_COPY.options[v]] as const), setSessionViewDefault, SESSION_VIEW_COPY.detail))}
+      </div>
+
       <div className="sp-sec"><span className="t">More</span></div>
       <div className="sp-card group">
         {/* Offered only where main can put it on a Dock. The sentence is the one fact the tiles cannot
             say: a running app can change its own Dock tile and nothing else, so the Finder keeps the
             bundle's icon (main/app-icon.ts). */}
-        {canChooseAppIcon() && moreRow("app-icon", <span className="sp-space-tile"><Icon name="cube" size={16} /></span>, "App icon", null, (
+        {canChooseAppIcon() && moreRow("app-icon", <img className="sp-app-icon" src={appIcon.icon.src} alt="" draggable={false} />, "App icon", null, (
           <div className="settings-row" data-stack>
             <div className="settings-row-main">
               <span className="settings-row-desc">Shown in the Dock while Realm is open. The Finder and Launchpad keep the standard icon.</span>
             </div>
-            <AppIconPicker />
+            <AppIconPicker {...appIcon} />
           </div>
         ))}
         {moreRow("", <span className="sp-tile28"><Icon name="note02" size={16} /></span>, "Text", `${FONT_FACES.ui.find((f) => f.id === fonts.ui)?.label ?? fonts.ui} · ${fonts.uiSize} px`, <TextSettings />)}

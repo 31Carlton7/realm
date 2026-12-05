@@ -67,6 +67,20 @@ describe("the plan card", () => {
     expect(meters()).toHaveLength(0);
   });
 
+  /* Two ChatGPT accounts are two quotas. Under one "Codex" heading the free account's monthly
+   * allowance read as the paid account's 5-hour window. */
+  it("gives each Codex account its own group, named by its email or else its plan", async () => {
+    await mount([
+      row({ agentKind: "claude", subscriptionType: "max", windows: [win("five_hour", "5-hour", 12)] }),
+      row({ agentKind: "codex", account: { id: "work", email: "you@school.edu" }, windows: [win("primary", "5-hour", 2), win("secondary", "Weekly", 94)] }),
+      row({ agentKind: "codex", subscriptionType: "free", account: { id: "home", email: null }, windows: [win("primary", "30-day", 11)] }),
+    ]);
+    await waitFor(() => expect(meters()).toHaveLength(4));
+    const groups = Array.from(document.querySelectorAll<HTMLElement>(".lim .who")).map((w) => w.textContent);
+    expect(groups).toEqual(["Claude", "Codexyou@school.edu", "CodexFree account"]);
+    expect(lines().map((l) => l.textContent)).toEqual(["5-hour12 %", "Weekly94 %", "5-hour2 %", "30-day11 %"]);
+  });
+
   it("distinguishes an account with no plan quota from one at zero usage", async () => {
     await mount([row({ agentKind: "claude", unavailable: "not-on-a-plan" })]);
     expect(await screen.findByText(/bills per token/)).toBeInTheDocument();

@@ -187,3 +187,23 @@ describe("opening a peek for real", () => {
     expect(saved(api)).not.toContain("i-far");
   });
 });
+
+describe("peeking at a sub-agent", () => {
+  it("opens it in its lead's Agents tab — the one viewer — and never as a peek of its own", async () => {
+    // THE MUTANT: peek it like any session, and a sub-agent has two viewers, the see-through peek
+    // and the Agents tab's (#994).
+    const api = fakeApi({
+      spaces: [space("s1", "p1", "Versed")],
+      items: { s1: [item("i-lead", "s1", { kind: "session", refId: "lead", title: "Lead" }), item("i-kid", "s1", { kind: "session", refId: "kid", title: "Kid" })] },
+      sessions: [session("lead", "s1"), session("kid", "s1", { dispatchedBy: { sessionId: "lead", kind: "agent_run" } })],
+    });
+    const store = createAppStore(api);
+    await store.getState().boot();
+    await store.getState().openItem("i-lead");
+    expect(await store.getState().peekSession("kid", "s1")).toBe(true);
+    expect(store.getState().peek).toBeNull();
+    expect(allItems(store.getState().layout!)).not.toContain("i-kid");
+    expect(api.calls).toContain("agentsTab:lead");
+    expect(store.getState().agentsShown.lead).toBe("kid");
+  });
+});

@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { migrationReads, migrations } from "./migrations";
+import { migrationAdds, migrationReads, migrations } from "./migrations";
 import { registerPayloadFunction } from "../store/event-payload";
 
 export type Db = DatabaseSync;
@@ -17,7 +17,9 @@ export function openDatabase(path: string): Db {
     const sql = migrations[v]!;
     db.exec("BEGIN");
     try {
-      if (migrationReads.get(sql)?.every(([t, c]) => hasColumn(db, t, c)) ?? true) db.exec(sql);
+      const added = migrationAdds.get(sql);
+      const reads = migrationReads.get(sql)?.every(([t, c]) => hasColumn(db, t, c)) ?? true;
+      if (reads && !(added && hasColumn(db, ...added))) db.exec(sql);
       db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v + 1, Date.now());
       db.exec("COMMIT");
     } catch (e) { db.exec("ROLLBACK"); throw e; }

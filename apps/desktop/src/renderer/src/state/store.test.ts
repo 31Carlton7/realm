@@ -3462,15 +3462,13 @@ describe("under-strip: environment rebinding + the '+' menu's connectors cache (
     expect(worktreeTitleFrom("x".repeat(90))!.length).toBeLessThanOrEqual(40);
   });
 
-  it("boot fetches the machine and user names; a failure degrades to '' instead of failing boot", async () => {
+  it("boot fetches the user's name; a failure degrades to '' instead of failing boot", async () => {
     const a = seed(); const store = createAppStore(a); await store.getState().boot();
-    expect(store.getState().machineName).toBe("Carlton's M4 MacBook Pro");
     expect(store.getState().userName).toBe("Carlton");
     const b = seed();
     b.systemInfo = async () => { throw new Error("no scutil"); };
     const store2 = createAppStore(b); await store2.getState().boot();
     expect(store2.getState().booted).toBe(true);
-    expect(store2.getState().machineName).toBe("");
     expect(store2.getState().userName).toBe("");
   });
 

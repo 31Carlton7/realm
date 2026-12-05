@@ -941,7 +941,7 @@ describe("control-row rework (prompter rework atop Ara refresh §3)", () => {
     const chip = screen.getByRole("button", { name: "Model" });
     const mark = chip.querySelector("[data-brand]")!;
     expect(mark).toHaveAttribute("data-brand", "claude"); // the session's agent, not a fixed vendor
-    expect(mark.querySelector("path")).toHaveAttribute("stroke", "#d97757");
+    expect(mark.querySelector("path")).toHaveAttribute("fill", "var(--claude, #d97757)");
     expect(chip.querySelector(".chip-caret")).not.toBeNull(); // `⟡ Fable 5 ⌄`
     openPicker();
     expect(document.querySelector(".mp-row .mp-row-mark")).toHaveAttribute("data-brand", "claude");
@@ -2595,13 +2595,12 @@ describe("under-strip (Plan 12 W1)", () => {
     return { api, store, ...r };
   }
 
-  it("shows the machine label as plain text — no button, no caret, no menu", async () => {
+  it("names the computer the session runs on, on a chip that opens the computer menu", async () => {
     await mountStrip();
-    const strip = document.querySelector(".composer-understrip")!;
-    expect(strip).toHaveTextContent("Carlton's M4 MacBook Pro");
-    const label = within(strip as HTMLElement).getByText("Carlton's M4 MacBook Pro");
-    expect(label.closest("button")).toBeNull(); // display only: Realm runs agents on this Mac, full stop
-    expect(label.closest(".ghost-chip")).toHaveAttribute("data-static");
+    const strip = document.querySelector(".composer-understrip") as HTMLElement;
+    const chip = await within(strip).findByRole("button", { name: "Computer" });
+    expect(chip).toHaveTextContent("This Mac");
+    expect(chip).toHaveAttribute("aria-haspopup", "menu");
   });
 
   it("fills the workspace tile with the space's colour", async () => {
@@ -2770,7 +2769,7 @@ describe("under-strip (Plan 12 W1)", () => {
     expect(document.querySelector(".composer-understrip")).toBe(strip);
     expect(document.querySelector(".composer-overstrip .composer-status")).toHaveTextContent("Working");
     expect(strip).not.toHaveTextContent("Working");
-    expect(strip).toHaveTextContent("Carlton's M4 MacBook Pro");
+    expect((await screen.findByRole("button", { name: "Computer" })).closest(".composer-understrip")).toBe(strip);
     expect(screen.getByRole("button", { name: "Workspace" }).closest(".composer-understrip")).toBe(strip);
   });
 });

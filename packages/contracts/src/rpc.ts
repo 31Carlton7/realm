@@ -1,9 +1,11 @@
 import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignRunSchema, DesignVersionSchema } from "./browser-design";
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
+import { CloudStatusSchema } from "./cloud";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
-import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, IdSchema, HexColorSchema, SessionSchema, SessionListRowSchema, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
+import { HostSchema } from "./hosts";
+import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, IdSchema, HexColorSchema, SessionSchema, SessionListRowSchema, LOCAL_HOST, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
 
 import { ElementChipSchema, MAX_ELEMENT_CHIPS } from "./chips";
 import { LayoutSchema } from "./layout";
@@ -61,6 +63,8 @@ import { AskAnswersSchema } from "./ui-ask";
 import { ALWAYS_SCOPES } from "./always-scope";
 import { TerminalProgramSchema, TerminalStatusSchema } from "./terminal-programs";
 import { MAX_TAB_REFS, TAB_KINDS, TabCardSchema, TabRefSchema } from "./tab-context";
+
+const TreeShaSchema = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/);
 
 export const RpcRequestSchema = z.object({ id: z.string(), method: z.string(), params: z.unknown() });
 export const RpcErrorSchema = z.object({ code: z.string(), message: z.string() });
@@ -517,13 +521,15 @@ export const Methods = {
    */
   "checkpoints.restore": { params: z.object({ id: IdSchema, acknowledge: RestoreAckSchema }), result: RestoreResultSchema },
   /**
-   * One file's patch across one turn, for the transcript's Review: this checkpoint's tree against the
-   * `afterTree` the turn's `turn_changes` event recorded. Paths relative to the checkout root, the
-   * rename's source in `oldPath`. Refused with TREE_GONE once either tree has left the repository —
+   * One file's patch across one turn, for the transcript's Review: the turn's `turn_changes` event's
+   * `beforeTree` (this checkpoint's tree when it has none) against its `afterTree`. Paths relative to
+   * the checkout root, the rename's source in `oldPath`. Refused with TREE_GONE once either tree has left the repository —
    * a pruned checkpoint, or an after-tree a `git gc` collected — rather than diffing something else.
    */
   "checkpoints.turnDiff": {
-    params: z.object({ id: IdSchema, afterTree: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/), path: z.string(), oldPath: z.string().nullable().default(null) }),
+    params: z.object({
+      id: IdSchema, beforeTree: TreeShaSchema.optional(), afterTree: TreeShaSchema, path: z.string(), oldPath: z.string().nullable().default(null),
+    }),
     result: FileDiffSchema,
   },
 
@@ -1672,6 +1678,8 @@ export const Methods = {
    *  and a port, and both can lie — a pid is reused, a port is answered by somebody else. Asking the
    *  socket for the id minted at ITS boot and comparing is the only test that settles it. `protocol`
    *  is the same question about the wire, for an app that did not start the daemon it found. */
+  /** The computers a session can run on: this Mac, then every cloud host this Mac has a record of. */
+  "hosts.list": { params: z.object({}), result: z.object({ hosts: z.array(HostSchema) }) },
   "system.info": { params: z.object({}), result: z.object({ realmHome: z.string(), version: z.string(), machineName: z.string(), userName: z.string(), bootId: z.string(), protocol: z.number(),
     /** When the last window went away, or null while one is attached. The notifications page reads it
      *  to draw a "While you were away" line: with a daemon running headless, "what happened since I
@@ -2011,20 +2019,21 @@ export const Methods = {
   "codeReview.reviewGet": { params: z.object({ ref: PrRefSchema }), result: z.object({ review: PrReviewSchema.nullable() }) },
   /** Every space of the profile and its projects, with the GitHub repository each checkout pushes to. */
   "codeReview.places": { params: z.object({ profileId: IdSchema }), result: z.object({ places: z.array(PrPlaceSchema) }) },
-  /** The session this request's questions went to, while it still exists. */
-  "codeReview.thread": { params: z.object({ ref: PrRefSchema }), result: z.object({ sessionId: IdSchema.nullable(), spaceId: IdSchema.nullable() }) },
+  /** The session this request's questions went to, while it still exists, and whether it has been
+   *  kept in its space's list (`sessions.keep`) or is still the page's own. */
+  "codeReview.thread": { params: z.object({ ref: PrRefSchema }), result: z.object({ sessionId: IdSchema.nullable(), spaceId: IdSchema.nullable(), kept: z.boolean() }) },
   /**
    * Ask about this pull request: the question goes to the request's session in the chosen place,
    * continuing it while it lives there; otherwise a new session starts with the request's context —
    * its link and summary, its diff as an attached file, and the checkout when the place has the
-   * repository.
+   * repository. A new session is unlisted until it is kept (`sessions.keep`); `kept` says which.
    */
   "codeReview.ask": { params: z.object({ ref: PrRefSchema, spaceId: IdSchema, projectId: IdSchema.nullable().default(null), agentKind: AgentKindSchema, model: z.string().nullable().default(null), effort: z.string().nullable().default(null),
     /** How the session a first question starts runs, as the prompter's card and permission chip set it
      *  before there was a session to set it on. Ignored for a thread that is carried on. */
     fastMode: z.boolean().default(false), permissionMode: z.string().nullable().default(null), text: z.string().trim().min(1),
     /** Files the person attached in the prompter, beside the request's own. */
-    attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]) }), result: z.object({ sessionId: IdSchema, itemId: IdSchema.nullable() }) },
+    attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]) }), result: z.object({ sessionId: IdSchema, kept: z.boolean() }) },
 
   /** Live runs and durable groups still waiting to deliver their report turn. Delivered reports
    *  remain in the session log as `delegation_completed` events. */
@@ -2177,6 +2186,16 @@ export const Methods = {
    * `<REALM_HOME>/laya`. Nothing is fetched until it is called, and it refuses rather than guesses
    * when there is no Python it can use. `laya.setMode` refuses `shadow` before an install exists.
    */
+  /**
+   * `cloud.*` — cloud machines (Settings ▸ Devices). Each answers the fresh status. `cloud.status`
+   * reads the gcloud sign-in, its billing accounts and the projects billed to the chosen one; nothing
+   * it calls costs anything. `cloud.hosts.add` makes a billed machine of the default shape and
+   * `cloud.hosts.remove` deletes one and its disk: each is only ever the user's own click.
+   */
+  "cloud.status": { params: z.object({}), result: CloudStatusSchema },
+  "cloud.gcp.choose": { params: z.object({ billingAccount: z.string().min(1), project: z.string().min(1).nullable() }), result: CloudStatusSchema },
+  "cloud.hosts.add": { params: z.object({ provider: z.literal("gcp"), spaceId: IdSchema.nullable() }), result: CloudStatusSchema },
+  "cloud.hosts.remove": { params: z.object({ id: IdSchema }), result: CloudStatusSchema },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
   "laya.setMode": { params: z.object({ mode: LayaModeSchema }), result: LayaStatusSchema },
@@ -2289,7 +2308,7 @@ export const Methods = {
    *
    * `itemId` is null for exactly those, and for nothing else.
    */
-  "sessions.create": { params: z.object({ spaceId: IdSchema, agentKind: AgentKindSchema, projectId: IdSchema.nullable().default(null), environmentId: IdSchema.nullable().default(null), model: z.string().nullable().default(null), effort: z.string().nullable().default(null), permissionMode: z.string().nullable().default(null), title: z.string().optional(), userDispatched: z.boolean().default(false), unlisted: z.boolean().default(false) }), result: z.object({ session: SessionSchema, itemId: IdSchema.nullable() }) },
+  "sessions.create": { params: z.object({ spaceId: IdSchema, agentKind: AgentKindSchema, projectId: IdSchema.nullable().default(null), environmentId: IdSchema.nullable().default(null), model: z.string().nullable().default(null), effort: z.string().nullable().default(null), permissionMode: z.string().nullable().default(null), title: z.string().optional(), userDispatched: z.boolean().default(false), unlisted: z.boolean().default(false), host: z.string().default(LOCAL_HOST) }), result: z.object({ session: SessionSchema, itemId: IdSchema.nullable() }) },
   /** A new quick chat in `spaceId`: an unlisted session on the engine and model the Quick chat model
    *  setting names, whose engine is often already started (`QuickChatEngines`). Always a session that
    *  has never had a message. */
@@ -2465,6 +2484,13 @@ export const Methods = {
   /** Get-or-create the session's terminal side panel (W4), at the session's cwd. Idempotent: the pty is
    *  spawned on the FIRST call and only then — a session whose panel is never opened never has one. */
   "sessions.openTerminal": { params: z.object({ id: IdSchema }), result: z.object({ terminalId: IdSchema, itemId: IdSchema }) },
+  /** Terminal view (`SESSION_VIEW_KEY`): stop Realm's engine for the session and run the agent's own
+   *  TUI on the same conversation, in a terminal no listing shows. Idempotent while it runs. Refused
+   *  mid-turn, and for an agent with no TUI that can resume it. `face` is the window's light or dark,
+   *  which picks the agent's theme that draws in the terminal's sixteen colours — Realm's. */
+  "sessions.openTui": { params: z.object({ id: IdSchema, cols: z.number().int().default(80), rows: z.number().int().default(24), face: z.enum(["light", "dark"]).optional() }), result: z.object({ terminalId: IdSchema }) },
+  /** Back to Chat view: end the TUI, so the next prompt resumes the conversation on Realm's engine. */
+  "sessions.closeTui": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /**
    * "Fork from here" (Plan 16 W3): a NEW worktree restored to this checkpoint's captured tree, plus a
    * NEW session pinned to it, `dispatchedBy: { kind: "fork", sessionId: <ancestor> }`. The ancestor

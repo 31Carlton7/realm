@@ -26,7 +26,7 @@ async function mount(laya: LayaStatus, over: { confirmDelete?: boolean } = {}) {
   if (over.confirmDelete === false) store.setState({ confirmDelete: false });
   render(<StoreContext.Provider value={store}><LayaSection /></StoreContext.Provider>);
   await waitFor(() => expect(store.getState().laya).not.toBeNull());
-  return { api, store, stateRow: () => screen.getByRole("listitem", { name: /^Laya: / }) };
+  return { api, store, stateRow: () => screen.getByRole("group", { name: /^Laya: / }) };
 }
 
 const modeControl = () => screen.getByRole("group", { name: "Laya" });
@@ -38,7 +38,7 @@ describe("the Laya section", () => {
     await store.getState().boot();
     render(<StoreContext.Provider value={store}><SettingsPage item={item("set", "s1", { kind: "settings-page", refId: PAGE_REF_IDS["settings-page"] })} visible /></StoreContext.Provider>);
     fireEvent.click(screen.getByRole("radio", { name: "Engines" }));
-    expect(await screen.findByRole("heading", { name: "Laya (local decisions)" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Laya" })).toBeInTheDocument();
     await waitFor(() => expect(api.calls).toContain("layaStatus"));
   });
 
@@ -215,7 +215,8 @@ describe("the recordings row", () => {
   it("says where a recording is started when there is none — the device pane — and has nothing to delete", async () => {
     await mount(status({ state: "off" }, { installed: true, recorded: { recordings: 0, screens: 0, apps: [] } }));
     expect(within(row()).getByText("No screens recorded")).toBeInTheDocument();
-    expect(within(row()).getByText(/open an app on a device, choose Record my use of this app under it/)).toBeInTheDocument();
+    // The how-to is in Details: where a recording starts, folded under the rows rather than beside one.
+    expect(screen.getByText(/open an app on a device, choose Record my use of this app under it/).closest("details")).not.toBeNull();
     expect(within(row()).getByRole("button", { name: "Delete recordings" })).toBeDisabled();
   });
 
@@ -263,11 +264,15 @@ describe("the Assist option", () => {
 
 describe("the evaluation and Train", () => {
   const evaluation = { checkpoint: "english@55cf4c4", createdAt: "2026-09-29T07:00:00.000Z", benchmark: "2026-09-29.1", targetAccuracy: 0.42, targetNotCopying: 0.401, sensitiveRecall: 0.815, verifyAccuracy: 0.455 };
-  const row = () => screen.getByText("Evaluation").closest("li")!;
+  const row = () => screen.getByRole("group", { name: "Accuracy" });
 
   it("shows the active checkpoint's three numbers, and which checkpoint they are of", async () => {
     await mount(status({ state: "off" }, { installed: true, evaluation, training: { state: "idle" } }));
-    expect(within(row()).getByText(/^Picks the right element 42% \(40% when the words differ from its label\) · flags 82% of sensitive steps · judges 46% of steps right ·/)).toBeInTheDocument();
+    // Three bars, each at its measured value, and the copy-free figure on the first one's tooltip.
+    expect(within(row()).getByRole("progressbar", { name: "Picks the right element" })).toHaveAttribute("aria-valuenow", "42");
+    expect(within(row()).getByRole("progressbar", { name: "Flags sensitive steps" })).toHaveAttribute("aria-valuenow", "82");
+    expect(within(row()).getByRole("progressbar", { name: "Judges steps right" })).toHaveAttribute("aria-valuenow", "46");
+    expect(within(row()).getByText("Picks the right element").closest("[title]")).toHaveAttribute("title", "40% when the words differ from its label");
     expect(within(row()).getByText("english@55cf4c4")).toBeInTheDocument();
   });
 

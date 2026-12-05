@@ -3,6 +3,14 @@
 /* ── Session pane ──────────────────────────────────────────────────────── */
 /* A size container so the prompter's hero lift can be expressed in cqh (pane-height units). */
 .session-pane { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: transparent; container-type: size; }
+/* Terminal view (SessionTui.tsx): the agent's own TUI fills the pane where the transcript and the
+   prompter were, on the pane's ground, with a line under it when its process has ended. */
+.session-tui .terminal-pane { padding: 12px 16px; }
+.session-tui-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 16px 12px;
+  font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.session-tui-bar > span { flex: 1; min-width: 0; }
+.session-tui-note { margin: auto; max-width: 44ch; display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding: 24px; text-align: center; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); }
 /* A session's backdrop (HeroBackdrop.tsx): a picture printed in the theme's tones under the
    greeting and the prompter, and once the chat begins the same picture, softened, under the
    transcript. The pane isolates so the canvas can sit under its in-flow content without dropping
@@ -357,7 +365,10 @@
   padding: 3.5px 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
   color: var(--accent-ink); background: var(--accent-tint); font-weight: var(--t-weight-medium); text-decoration: none; }
 a.msg-chip:hover { background: color-mix(in oklab, var(--accent-tint), var(--accent) 10%); }
-/* No `[data-kind]` variant. A picked element and a skill mention are the same chip in the composer —
+/* A skill takes its theme's skill colour, as the composer's `.ch-mention` does, and the accent where
+   the theme states none. */
+.msg-chip[data-kind="mention"] { color: var(--skill-ink, var(--accent-ink)); background: var(--skill-tint, var(--accent-tint)); }
+/* No other `[data-kind]` variant. A picked element and a skill mention are the same chip in the composer —
    told apart by what they SAY — and they have to stay the same chip a moment later, in the log. The
    element chip had `--inset` under bright ink, which is one step off the bubble's own `raised` fill:
    on the surface it actually lands on, that is a dark box on a dark box, legible only as text with a
@@ -785,7 +796,9 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
   height: var(--h-sm); padding: 0 var(--sp-2); font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
   border: 0; background: none; color: var(--ink-2); white-space: nowrap;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-.subagent-ghost:hover, .subagent-ghost:is([data-pressed], :active:focus-visible) { background: var(--fill-2); box-shadow: var(--shadow-control); }
+/* Hover only lightens (design.md: hover never adds a bevel or a lift); the raised edge is the press's. */
+.subagent-ghost:hover { background: var(--fill-2); }
+.subagent-ghost:is([data-pressed], :active:focus-visible) { background: var(--fill-2); box-shadow: var(--shadow-control); }
 .subagent-ghost > svg { flex: none; display: block; }
 .subagent-ghost-icon { width: var(--h-sm); padding: 0; }
 /* None yet: centred in the space above the composer, both ways. A sentence pinned to the top left of
@@ -801,7 +814,6 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-card + .subagent-card > .subagent-summary::before {
   content: ""; position: absolute; top: 0; left: 48px; right: 10px; height: 1px; background: var(--line); }
 .subagent-summary:hover { background: var(--fill-2); }
-:root[data-mode="light"] .subagent-summary :is(.subagent-top, .subagent-step) { color: #b25a10; }
 .subagent-summary:hover::before, .subagent-card:has(> .subagent-summary:hover) + .subagent-card > .subagent-summary::before { opacity: 0; }
 .subagent-summary:focus-visible { outline: none; box-shadow: var(--ring-focus); }
 .subagent-mark-tile { width: 24px; height: 24px; flex: none; display: grid; place-items: center; margin-top: 1px;
@@ -894,7 +906,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 /* The siblings, one click apart. A row of tabs that scrolls sideways and dissolves where it has more;
    no bar under it, which would be the tallest thing in the row. The chosen one is lit by fill, as a
    segment is, and its mark keeps the state's shape, so the strip reads without colour. */
-.subagent-view { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; background: var(--canvas); }
+.subagent-view { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; background: var(--fill-1-solid); }
 .subagent-view-head { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 10px; flex: none;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .subagent-view-crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
@@ -1115,20 +1127,25 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .tool-hit-more { grid-template-columns: 1fr; font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); }
 .subagent-view .subagent-view-prose code { font-size: var(--t-meta); line-height: 1; font-weight: var(--t-weight-medium);
   padding: 2px 5px; border-radius: var(--r-xs); background: var(--tx-code); box-shadow: var(--tx-code-edge); }
-.subagent-view-return { display: flex; align-items: center; gap: 6px; height: 24px; margin-top: -4px;
+/* The log's closing row (57-subagent-viewer's `.worked`): the run's state while it works, Back, and the
+   prompter's Stop at its end. */
+.subagent-view-return { display: flex; align-items: center; gap: 6px; height: 28px; margin-top: -4px;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3); }
-.subagent-view-return > button { margin-left: -8px; color: var(--ink-2); }
+.subagent-view-return > .subagent-ghost { margin-left: -8px; color: var(--ink-2); }
+.subagent-view-return > .msg-working + .subagent-ghost { margin-left: 0; }
+.subagent-view-return > .composer-send[data-state="stop"],
+.subagent-view-return > .composer-send[data-state="stop"]:hover { width: var(--h-sm); height: var(--h-sm); margin-left: auto; background: var(--ink); color: var(--canvas); }
 .subagent-view-section { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: var(--t-meta); font-weight: var(--t-weight-semibold); color: var(--ink-2); }
 .subagent-view-count { margin-left: auto; font-weight: var(--t-weight-medium); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .subagent-view-steps { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .subagent-view-empty { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
-/* What can be done about it: Stop and Open as session, then a line to it on the prompter's curve. */
-.subagent-view-foot { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px 16px 16px; }
-.subagent-view-actions { display: flex; align-items: center; gap: 4px; margin-left: -7px; }
-.subagent-view-actions .btn-quiet { display: inline-flex; align-items: center; gap: 5px; }
-.subagent-view-compose { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px;
-  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); background: var(--prompter-fill); box-shadow: var(--shadow-raised); }
-.subagent-view-compose:focus-within { box-shadow: var(--shadow-raised), var(--ring-focus); }
+/* A line to it, on the session prompter's own dock and card (`.composer-dock`, `.composer`): its width,
+   its centring, its curve, fill and lift. Only the row inside is the viewer's. */
+.subagent-view-foot { flex: none; display: flex; flex-direction: column; }
+/* Solid, as the prompters of the quick chat, the media viewer and code review's ask are: the viewer
+   stands on a solid ground, and nothing of the window shows through it. */
+.subagent-view { --prompter-alpha: 100%; }
+.composer.subagent-view-compose { flex-direction: row; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; }
 .subagent-view-compose input { flex: 1 1 auto; min-width: 0; height: 32px; padding: 0; border: none; outline: none; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-body); }
 .subagent-view-compose input::placeholder { color: var(--ink-3); }
 
@@ -2165,33 +2182,24 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 }
 .session-pane .msg-action > .copied-icon { position: absolute; }
 .session-pane .msg-actions[data-turn-footer] .msg-action { color: var(--ink-2); }
-.session-pane .msg-action:hover:not(:disabled) { background: var(--fill-2); box-shadow: var(--shadow-control); }
 .session-pane .msg-action-divider { width: 1px; height: 14px; background: var(--line-strong); margin: 0 8px 0 6px; }
 .session-pane .msg-footer-timing {
   display: inline-flex; align-items: center; gap: 6px;
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui);
   color: var(--ink-2); font-variant-numeric: tabular-nums;
 }
-.session-pane .msg-footer-timing :is(.msg-timing-separator, svg) { color: var(--ink-3); }
-.session-pane .msg-implement-with { position: absolute; inset-inline-end: 0; opacity: 0; }
-.session-pane .msg-actions:is(:hover, :focus-within) .msg-implement-with { opacity: 1; }
+.session-pane .msg-footer-timing .msg-timing-separator { color: var(--ink-3); }
 
 .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p { margin: 0 0 14px; }
 .session-pane .transcript-wrap[data-delegation-review] .msg-assistant-row { gap: 0; }
-/* While a wait is open the actions stay quiet until the message is pointed at. They share the row of the
-   turn's quiet timing line when one follows, its words at the far end; with nothing there they keep a
-   row of their own, because laid out over whatever came next they covered the wait line (the owner, 12-04). */
+/* While a wait is open the actions and the time stay quiet until the answer is pointed at. They keep
+   their row in the column, because laid out over whatever came next they covered the wait line and the
+   message's last words (the owner, 12-04 and 12-05). */
 .session-pane .transcript-wrap[data-delegation-waiting] .msg-actions { opacity: 0; pointer-events: none; }
-.session-pane .transcript-wrap[data-delegation-waiting] .msg-assistant-row:has(+ .msg-run[data-quiet]) { position: relative; }
-.session-pane .transcript-wrap[data-delegation-waiting] .msg-assistant-row:has(+ .msg-run[data-quiet]) .msg-actions {
-  position: absolute; inset: 100% 0 auto;
-}
-.session-pane .transcript-wrap[data-delegation-waiting] .msg-assistant-row:is(:hover, :focus-within) .msg-actions {
+.session-pane .transcript-wrap[data-delegation-waiting] :is(.msg-assistant-row:is(:hover, :focus-within) .msg-actions,
+  .transcript-col > :is(.msg-assistant-row, .edit-summary):hover ~ .msg-actions, .msg-actions:is(:hover, :focus-within)) {
   opacity: 1; pointer-events: auto;
 }
-/* An edited turn's footer bar sits after the message rather than in it, so pointing at the message never
-   showed it; it stays out of the column while the wait is open instead of holding an empty row. */
-.session-pane .transcript-wrap[data-delegation-waiting] .msg-actions[data-turn-footer] { display: none; }
 .session-pane[data-agents-beside] .delegation-starts > summary { color: var(--ink); }
 .delegation-viewing { margin-left: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--accent-ink); }
 .delegation-wait-inline .spinner { color: var(--accent); }

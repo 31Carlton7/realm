@@ -1,4 +1,4 @@
-import { designContext, designElementName, type Checkpoint, type DesignElement, type DesignRun } from "@realm/contracts";
+import { LOCAL_HOST, designContext, designElementName, type Checkpoint, type DesignElement, type DesignRun } from "@realm/contracts";
 import { realpathSync, statSync } from "node:fs";
 import { realpath, rm } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -41,6 +41,7 @@ import { turnDeliverables } from "./turn-deliverables";
 import type { SettledTurn } from "../goals/service";
 import type { GatheredTabs } from "./tab-context";
 import type { DeferredDelegation, DeferredDelivery } from "../delegation/deferred";
+import { claudeTranscriptExists, tuiLaunch } from "./tui";
 
 /**
  * One message as the prompter hands it over. `elements` are the browser-pane elements the user picked
@@ -120,7 +121,9 @@ export type CreateSessionInput = { spaceId: string; agentKind: AgentKind; projec
   /** A teammate's home session, or a session its agent started (`teammates/service.ts`). */
   teammate?: { id: string; home: boolean; askedBy?: string | null } | null;
   /** No item row, and so no place in any list — see `sessions.create`'s schema. */
-  unlisted?: boolean };
+  unlisted?: boolean;
+  /** The computer it runs on; this Mac when absent. */
+  host?: string };
 
 /**
  * The permission mode a session starts in when its creator named none (Plan 12 W6) — every
@@ -173,6 +176,9 @@ export class SessionService {
   /** Engines `reapIdle` is stopping, by session: a send waits for the old process to be gone before it
    *  starts the next, so two never hold the same provider session at once. */
   private reaping = new Map<string, Promise<void>>();
+  /** Sessions shown in Terminal view: the agent's own TUI drives them, so Realm starts no engine for
+   *  them until it ends. Session id → the TUI's terminal, and the id it claimed for a fresh session. */
+  private tuis = new Map<string, { terminalId: string; claimedId: string | null }>();
   /** Handles stopped for being idle. Their teardown (an `ended` status, a "session ended" error) is
    *  not news: the session is as idle as it was, and resumes on its next send. */
   private reapedHandles = new WeakSet<AgentHandle>();
@@ -389,8 +395,8 @@ export class SessionService {
      *  the real server process passes one, and it is `void`ed off the settle rather than awaited. */
     /** The settle's model-written fields — the summary and the prompter's hint, from one call. */
     summaries?: { onSettled(sessionId: string): Promise<void>; onEnded(sessionId: string): Promise<void>; forget(sessionId: string): void };
-    /** Where a `rate_limit` reading goes. Per agent KIND, not per session — see PlanLimitsService. */
-    planLimits?: { apply(kind: AgentKind, reading: SessionEventPayload<"rate_limit">): void };
+    /** Where a `rate_limit` reading goes. Per account, not per session — see PlanLimitsService. */
+    planLimits?: { apply(kind: AgentKind, reading: SessionEventPayload<"rate_limit">, o: { accountId: string | null }): void };
     /** Goal mode (`GoalService`), which is the one thing here that can start a turn nobody asked
      *  for. Optional and absent in most tests, exactly like the two above: a suite that never
      *  mentions goals must not have a session continue itself behind its back. */
@@ -561,13 +567,15 @@ export class SessionService {
   create(input: CreateSessionInput): { session: Session; itemId: string | null } {
     const space = this.d.spaces.get(input.spaceId); if (!space) throw new NotFoundError("space", input.spaceId);
     if (!this.d.adapters[input.agentKind]) throw new RpcError("AGENT_UNAVAILABLE", `${input.agentKind} is not registered`);
+    // Only this Mac can run a turn yet: a session made for another computer would fail on its first send.
+    if (input.host !== undefined && input.host !== LOCAL_HOST) throw new RpcError("HOST_UNAVAILABLE", "Realm cannot run sessions on another computer yet");
     const project = input.projectId ? this.d.projects.get(input.projectId) : null;
     if (input.projectId && !project) throw new NotFoundError("project", input.projectId);
     const env = this.resolveEnvironment(input.spaceId, input.environmentId ?? null, project?.rootPath ?? null);
     const title = input.title?.trim() || DEFAULT_TITLE;
     // A named mode travels verbatim; null (the instant-create paths) is the user's configured default.
     const permissionMode = input.permissionMode ?? resolveDefaultPermissionMode(input.agentKind, this.d.settings.get(DEFAULT_PERMISSION_MODE_KEY));
-    const session = this.d.sessions.create({ spaceId: input.spaceId, projectId: project?.id ?? null, agentKind: input.agentKind, model: input.model, effort: input.effort, permissionMode, environmentId: env.id, title, dispatchedBy: input.dispatchedBy ?? null, teammate: input.teammate ?? null });
+    const session = this.d.sessions.create({ spaceId: input.spaceId, projectId: project?.id ?? null, agentKind: input.agentKind, model: input.model, effort: input.effort, permissionMode, environmentId: env.id, title, dispatchedBy: input.dispatchedBy ?? null, teammate: input.teammate ?? null, host: input.host });
     /* An UNLISTED session gets no item, and so appears in no list anywhere — see `sessions.create`'s
        schema for what that is for. No broadcast either: nothing about this space's items changed,
        and telling every client otherwise would have them all re-fetch to find that out. */
@@ -2068,6 +2076,47 @@ export class SessionService {
     return opened;
   }
 
+  /**
+   * Terminal view: hand the session to its agent's own TUI. Realm's engine for it stops first, so one
+   * process holds the conversation at a time, and the TUI resumes the id Realm last resumed — the
+   * next prompt from the chat, after `closeTui`, resumes that same id with whatever the TUI added.
+   * Idempotent while the TUI runs; one that has exited is replaced.
+   */
+  async openTui(id: string, size: { cols: number; rows: number }, face?: "light" | "dark"): Promise<{ terminalId: string }> {
+    const open = this.tuis.get(id);
+    if (open && this.tuiOwns(id)) return { terminalId: open.terminalId };
+    if (this.turnActive(id) || this.preparing.has(id)) throw new RpcError("SESSION_BUSY", "Wait for this turn to finish, or stop it, before switching to Terminal view.");
+    const s = this.get(id);
+    const accountEnv = this.d.accounts?.envFor(s.agentKind, s.accountId) ?? {};
+    const launch = await tuiLaunch(s, { ...process.env, ...accountEnv }, face);
+    await this.stop(id);
+    const { terminalId } = this.d.terminals.openUnlisted({ spaceId: s.spaceId, cwd: s.cwd, ...size, command: launch.command, env: accountEnv });
+    if (launch.claimedId) this.d.sessions.update({ id, providerSessionId: launch.claimedId });
+    this.tuis.set(id, { terminalId, claimedId: launch.claimedId });
+    return { terminalId };
+  }
+
+  /** Whether a running TUI holds the session. One the person quit (`/exit`) holds nothing, and is
+   *  closed here, so the chat can take the session back without a trip through the menu. */
+  private tuiOwns(id: string): boolean {
+    const open = this.tuis.get(id); if (!open) return false;
+    if (this.d.terminals.has(open.terminalId)) return true;
+    this.closeTui(id);
+    return false;
+  }
+
+  /** Back to Chat view: end the TUI. An id it claimed and never wrote a turn under goes back to none,
+   *  so the next prompt starts a conversation rather than resuming one that does not exist. */
+  closeTui(id: string): void {
+    const open = this.tuis.get(id); if (!open) return;
+    this.tuis.delete(id);
+    this.closeTerminalItem(open.terminalId);
+    const s = this.d.sessions.get(id);
+    if (!open.claimedId || !s || s.providerSessionId !== open.claimedId) return;
+    const env = { ...process.env, ...this.d.accounts?.envFor(s.agentKind, s.accountId) };
+    if (!claudeTranscriptExists(open.claimedId, s.cwd, env)) this.d.sessions.update({ id, providerSessionId: null });
+  }
+
   /** Kill the session's terminal (pty + row + hidden item), if it has one. Tolerates a half-gone trio. */
   private closeTerminalItem(terminalId: string): void {
     try { this.d.terminals.close(terminalId); }
@@ -2079,6 +2128,7 @@ export class SessionService {
     const s = this.get(id);
     // Before the stop: its `ended` must not buy a recap of a session that is going away.
     this.d.summaries?.forget(id);
+    this.closeTui(id);
     await this.stop(id);
     // `stop()` already released it via the pump's `finally` if the session was live — this is a
     // deliberately redundant, idempotent call for the case it was not (never started, or already
@@ -2778,6 +2828,7 @@ export class SessionService {
     // task an agent_start is handing its goal to — must not start an engine after that, or the engine
     // outlives the app and its pump writes to a closed database.
     if (this.closing) throw new RpcError("DAEMON_CLOSING", "Realm is shutting down");
+    if (this.tuiOwns(id)) throw new RpcError("SESSION_IN_TERMINAL", "This session is open in Terminal view. Switch it back to Chat view to send from Realm.");
     const row = this.get(id);
     const s = at ? { ...row, environmentId: at.id, cwd: at.path } : row;
     const adapter = this.d.adapters[s.agentKind];
@@ -3191,8 +3242,8 @@ export class SessionService {
     }
     this.noteTurnSeen(id, ev);
     // Not persisted and not this session's: the reading describes the ACCOUNT behind every session on
-    // this agent, so it is folded into per-kind state and never into the transcript.
-    if (ev.type === "rate_limit") this.d.planLimits?.apply(before.agentKind, ev.payload);
+    // that account, so it is folded into per-account state and never into the transcript.
+    if (ev.type === "rate_limit") this.d.planLimits?.apply(before.agentKind, ev.payload, { accountId: before.accountId ?? null });
     // A goal's budget is spent by tokens rather than by turns, and this event is where a turn's cost
     // is reported. Counted even on a turn that errored: the tokens were still spent.
     if (ev.type === "usage") this.d.goals?.onUsage(id, ev.payload);

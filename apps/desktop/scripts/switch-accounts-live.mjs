@@ -12,20 +12,19 @@
  *   2. "Add account…" in the picker: the CLI's sign-in started, its first step followed in place.
  *   3. A session that has run, picking another agent's model: the question it asks first.
  *   4. The transcript's hand-off line, and its Summary link opening the note in Documents.
- *   5. Settings ▸ Engines: the Claude card's accounts.
+ *   5. Settings ▸ Engines: the accounts in Claude's sheet.
  * Every capture is taken dark and light.
  *
  * Ports: LIVE_SERVER_PORT / LIVE_CDP_PORT (8794 / 9234). Screenshots go to LIVE_OUT; the scratch home
  * to LIVE_SCRATCH. It touches only those, and kills only the processes it started.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -100,20 +99,6 @@ function rpc(port, token) {
     }),
     close: () => s.ws.close(),
   };
-}
-
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-    for (const pid of pids) {
-      // Only a process started for THIS scratch home: the owner's daemon never shares these ports,
-      // but a guess by port alone is how a sweep once killed someone else's run.
-      let cmd = "";
-      try { cmd = execFileSync("ps", ["eww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" }); } catch { continue; }
-      if (cmd.includes(scratch)) { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } }
-    }
-  } catch { /* nothing listening */ }
 }
 
 const HELPERS = `
@@ -309,18 +294,19 @@ async function main() {
     console.log(`SCREENSHOT ${path.join(OUT_DIR, "4b-summary-in-documents-dark.png")}`);
   }
 
-  /* ── 5. Settings ▸ Engines: the Claude card's accounts ── */
+  /* ── 5. Settings ▸ Engines: the accounts in Claude's sheet ── */
   await evalIn(c, `(async () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", metaKey: true, bubbles: true }));
     return true; })()`);
   const inSettings = await until(() => evalIn(c, `!!__live.q('.settings-page-pane, .settings-page')`), 8_000, "settings").catch(() => false);
   if (inSettings) {
     await evalIn(c, `(() => { const t = __live.qa('label, [role=radio], button').find((x) => x.textContent.trim() === 'Engines'); t?.click(); return true; })()`);
+    await until(() => evalIn(c, `(() => { const tile = __live.q('.sp-engine[data-setting="engine:claude"] .sp-engine-open'); tile?.click(); return !!tile; })()`), 10_000, "Claude's tile").catch(() => false);
     const card = await until(() => evalIn(c, `!!__live.q('.engine-accounts')`), 10_000, "engine accounts").catch(() => false);
-    check("the Claude card lists its accounts", card);
+    check("Claude's sheet lists its accounts", card);
     if (card) {
-      await evalIn(c, `(() => { __live.q('.engine-accounts').closest('.engine-card').setAttribute('data-live-shot', ''); __live.q('.engine-card[data-live-shot]').scrollIntoView({ block: 'center' }); return true; })()`);
-      await shots(c, "5-engine-accounts", ".engine-card[data-live-shot]", 16);
+      await evalIn(c, `(() => { __live.q('.engine-accounts').closest('.sp-engine-card').setAttribute('data-live-shot', ''); __live.q('.sp-engine-card[data-live-shot]').scrollIntoView({ block: 'center' }); return true; })()`);
+      await shots(c, "5-engine-accounts", ".sp-engine-card[data-live-shot]", 16);
     }
   } else check("Settings opened from ⌘,", false);
   c.close();
@@ -335,6 +321,6 @@ main()
     await sleep(800);
     try { electron?.kill("SIGKILL"); } catch { /* gone */ }
     await stopDaemons(home);
-    killPort(SERVER_PORT); killPort(CDP_PORT);
+    reapPort(SERVER_PORT); reapPort(CDP_PORT);
     process.exit(process.exitCode ?? 0);
   });

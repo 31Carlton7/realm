@@ -58,3 +58,11 @@ describe("live runs never start the real key helper", () => {
     expect(run.stdout.split("\n").filter(Boolean).map(parseKeysLine)).toEqual([{ ready: true, active: false }]);
   });
 });
+
+describe("live runs never name the real machine", () => {
+  it("the app is given a stub name unless the check brings its own", () => {
+    expect(liveEnv({}, false).REALM_MACHINE_NAME).toBe("MacBook Pro");
+    expect(liveEnv({}, true).REALM_MACHINE_NAME).toBe("MacBook Pro");
+    expect(liveEnv({ REALM_MACHINE_NAME: "Studio Mac" }, false).REALM_MACHINE_NAME).toBe("Studio Mac");
+  });
+});

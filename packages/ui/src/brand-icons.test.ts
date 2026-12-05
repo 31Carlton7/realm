@@ -10,7 +10,7 @@ describe("brand marks", () => {
        Namespace's come from the vendors' own sites rather than from the two icon sets this file
        otherwise draws on, because neither set carries them; both entries say so. */
     expect(Object.keys(brandMarks).sort()).toEqual([
-      "alpine", "android", "antigravity", "apple", "atlassian", "claude", "cursor", "debian", "deepseek", "e2b", "figma", "fx", "gemini", "github", "githubCopilot", "gmail", "googleCalendar", "googleDrive", "goose", "grok", "jira", "kimi", "linear", "meta", "modal", "namespace", "notion", "openai", "opencode", "openhands", "posthog", "qwen", "sentry", "slack", "stripe", "supabase", "ubuntu", "vercel", "x", "zai",
+      "alpine", "android", "antigravity", "apple", "atlassian", "aws", "blaxel", "claude", "cursor", "debian", "deepseek", "e2b", "figma", "fx", "gemini", "github", "githubCopilot", "gmail", "googleCalendar", "googleCloud", "googleDrive", "goose", "grok", "jira", "kimi", "linear", "meta", "modal", "namespace", "notion", "openai", "opencode", "openhands", "posthog", "qwen", "sentry", "slack", "stripe", "supabase", "ubuntu", "vercel", "x", "zai",
     ]);
   });
 
@@ -39,9 +39,10 @@ describe("brand marks", () => {
     // into solid blobs. Marks absent from this list intentionally use SVG's nonzero default.
     /* Namespace joins them for a different reason than the rest: its source paints a white N onto a
        blue disc, which needs two fills, and even-odd turns the same three paths into a disc with the
-       N knocked out of it — one fill, and correct on either ground. */
+       N knocked out of it — one fill, and correct on either ground. Blaxel's white mark on a black
+       tile is the same case. */
     expect(Object.entries(brandMarks).filter(([, m]) => "evenOdd" in m).map(([n]) => n)).toEqual([
-      "openai", "opencode", "githubCopilot", "zai", "namespace",
+      "openai", "opencode", "githubCopilot", "zai", "blaxel", "namespace",
     ]);
   });
 

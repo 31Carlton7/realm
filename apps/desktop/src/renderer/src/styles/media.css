@@ -351,9 +351,12 @@ span.media-viewer-from { align-self: center; }
 .answer-band-actions { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 2px; }
 .answer-band-action { display: inline-flex; align-items: center; gap: 6px; height: var(--h-sm); padding: 0 8px; border: none; background: none;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); color: var(--ink-2); font: inherit; font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); }
-.answer-band-action:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.answer-band-action { transition: background-color var(--dur-hover) var(--ease-out); }
+/* A flat button: under the pointer its ground lightens, and it does not take the raised look. */
+.answer-band-action:hover { background: var(--fill-2); }
 .answer-band-saved { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; color: var(--ink-3); font-size: var(--t-small); line-height: var(--t-small-line); }
-.answer-band-answer { padding-left: 24px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
+.answer-band-answer { max-height: 40vh; overflow-y: auto; padding-left: 24px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink);
+  --fade-top-h: 12px; --fade-h: 24px; }
 .answer-band-note { padding-left: 24px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
 /* The foot under the prompter: the target, a control that says where the words go and changes it. */
 /* Under the prompter, over the canvas: what the next message does, on the zoom bar's glass so it
@@ -491,10 +494,8 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
    tokens.css hang off `data-mode` at the root and cannot be flipped per subtree, so a preview built
    on them could only ever show the mode already on screen. */
 .mode-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; max-width: 420px; }
-/* The two Appearance disclosures. Same quiet summary as `.engine-details` — a settings page's
-   folded-away detail should read as a line you may open, never as a control you have to decide
-   about. Their own rule rather than a shared class because the engines' sits inside a card and
-   these sit in the page column, so only the words are the same, not the metrics. */
+/* The two Appearance disclosures: a settings page's folded-away detail should read as a line you may
+   open, never as a control you have to decide about. */
 .theme-detail > summary, .theme-other > summary {
   list-style: none; width: fit-content; padding: 4px 0;
   font-size: var(--t-small); color: var(--ink-2);

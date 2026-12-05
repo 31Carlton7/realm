@@ -5,4 +5,3 @@
   --picture-tone: contrast(calc((1 - var(--picture-dim)) / (1 + var(--picture-dim)))) brightness(calc(1 + var(--picture-dim)));
   --picture-veil: rgb(255 255 255 / var(--picture-dim));
 }
-:root[data-clear-over-picture] { --picture-ground: none; --picture-veil: transparent; }

@@ -1,6 +1,10 @@
 // Goal became a mode beside Build, Plan and Ask, one at a time. A session saved in Plan or Ask with
 // a goal not yet finished reopens in Goal, on the permission that asks each time. Idempotent: the
 // second run finds no session left in a read-only mode with such a goal.
+/** The computer a session's turns run on (`Session.host`): 'local' for this Mac, or a cloud host's id.
+ *  Every session before it ran here. */
+const sessionHostMigration = "ALTER TABLE sessions ADD COLUMN host TEXT NOT NULL DEFAULT 'local';";
+
 const goalModeMigration = `
   UPDATE sessions SET permission_mode = 'default'
   WHERE permission_mode IN ('plan', 'ask')
@@ -1421,12 +1425,46 @@ export const migrations: string[] = [
   `,
   goalModeMigration,
   dropDictationCleanUpMigration,
+  sessionHostMigration,
+  // Cloud hosts: a machine Realm made on the user's own cloud account (GCP, AWS or Blaxel) to run a
+  // headless realm-server for cloud sessions. A row is the only record on this Mac that a billed
+  // resource exists, so losing one leaves a host running that nothing will ever stop: deleting a
+  // space sets `space_id` NULL instead of cascading, and leaves the machine running. Realm never
+  // destroys a machine on its own: the row goes only when the user removes the machine and the
+  // provider confirms it is gone.
+  // `last_state` is the provider's last answer, kept so the running-hosts indicator can draw before
+  // anyone asks the provider again; the provider is the truth. `provider_ref` is NULL until create
+  // returns. Found by its text. Safe to meet twice.
+  `
+  CREATE TABLE IF NOT EXISTS cloud_hosts (
+    id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL,
+    space_id TEXT REFERENCES spaces(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    region TEXT NOT NULL,
+    spec_json TEXT NOT NULL,
+    provider_ref TEXT,
+    endpoint_json TEXT,
+    realm_version TEXT,
+    last_state TEXT NOT NULL DEFAULT 'unknown',
+    last_state_at INTEGER,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS cloud_hosts_space ON cloud_hosts(space_id);
+  CREATE UNIQUE INDEX IF NOT EXISTS cloud_hosts_ref ON cloud_hosts(provider, provider_ref) WHERE provider_ref IS NOT NULL;
+  `,
 ];
+
+/** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
+ *  must skip rather than fail on: SQLite has no ADD COLUMN IF NOT EXISTS. */
+export const migrationAdds = new Map<string, [string, string]>([
+  [sessionHostMigration, ["sessions", "host"]],
+]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
  *  database that lacks one. `openDatabase` records it as applied without running it: SQL alone cannot
  *  skip a statement that names a missing column. */
 export const migrationReads = new Map<string, [string, string][]>([
   [goalModeMigration, [["sessions", "permission_mode"], ["session_goals", "status"]]],
+  [sessionHostMigration, [["sessions", "id"]]],
   [dropDictationCleanUpMigration, [["settings", "value_json"]]],
 ]);

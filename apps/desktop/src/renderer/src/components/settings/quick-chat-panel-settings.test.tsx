@@ -98,24 +98,30 @@ describe("the quick chat shortcut row", () => {
 describe("the hide from screen sharing row", () => {
   const toggle = () => screen.getByRole("switch", { name: "Hide the quick chat from screen sharing" }) as HTMLInputElement;
 
-  it("is on until it has been switched off", async () => {
+  it("is off until it has been switched on", async () => {
     mount({ chord: null, registered: false });
     await waitFor(() => expect(screen.getByText("No shortcut")).toBeInTheDocument());
-    expect(toggle().checked).toBe(true);
-  });
-
-  it("switches the panel's protection off in main and keeps the choice", async () => {
-    const main = mount({ chord: null, registered: false });
-    await waitFor(() => expect(screen.getByText("No shortcut")).toBeInTheDocument());
-    fireEvent.click(toggle());
-    await waitFor(() => expect(writes).toEqual([{ key: QUICK_CHAT_HIDE_FROM_SHARING_KEY, value: false }]));
-    expect(main.setHideFromSharing).toHaveBeenCalledWith(false);
     expect(toggle().checked).toBe(false);
   });
 
-  it("comes back off in a home where it was switched off", async () => {
-    mount({ chord: null, registered: false }, [], { [QUICK_CHAT_HIDE_FROM_SHARING_KEY]: false });
-    await waitFor(() => expect(toggle().checked).toBe(false));
+  it("switches the panel's protection on in main and keeps the choice", async () => {
+    const main = mount({ chord: null, registered: false });
+    await waitFor(() => expect(screen.getByText("No shortcut")).toBeInTheDocument());
+    fireEvent.click(toggle());
+    await waitFor(() => expect(writes).toEqual([{ key: QUICK_CHAT_HIDE_FROM_SHARING_KEY, value: true }]));
+    expect(main.setHideFromSharing).toHaveBeenCalledWith(true);
+    expect(toggle().checked).toBe(true);
+  });
+
+  it("comes back on in a home where it was switched on", async () => {
+    mount({ chord: null, registered: false }, [], { [QUICK_CHAT_HIDE_FROM_SHARING_KEY]: true });
+    await waitFor(() => expect(toggle().checked).toBe(true));
+  });
+
+  it("says the meeting assistant is hidden whatever the switch says", async () => {
+    mount({ chord: null, registered: false });
+    await waitFor(() => expect(screen.getByText("No shortcut")).toBeInTheDocument());
+    expect(document.querySelector('[data-setting="quick-chat-hide"]')?.textContent).toMatch(/meeting assistant always is/);
   });
 
   it("promises nothing about being undetectable", async () => {

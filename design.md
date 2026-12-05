@@ -664,19 +664,17 @@ a session's closing line take `--ink-2`.
 ## Elevation
 
 Lift has one order. From low to high: a card, which has none; the selected tab in a pane's strip
-(`--shadow-tab`); the window's frame (`--shadow-frame`); the prompter (`--shadow-raised`); a popover
-(`--shadow-float`); a sheet (`--shadow-sheet`).
+(`--shadow-tab`); the window's frame and the prompter (`--shadow-raised`, which the frame wears as
+`--shadow-frame`); a popover (`--shadow-float`); a sheet (`--shadow-sheet`).
 
 - Every lift is a contact edge and a short soft fall, tuned for each face, never a halo. One heavy
   drop under the model menu in dark is the shadow the owner asked to have replaced (12-01), and
   under Glass it read worst.
 - Three things are raised, a step below floating: the frame, the prompter and the selected tab (the
-  owner, 12-01, asked for all three to look a little raised). The frame's lift wraps its top as well
-  as its side, and its fall stays short. Beside a hairline the eye adds the fall's darkness to the
-  line, and a blur cast from a squircle is weakest at 45°, where the curve bends tightest (12px on
-  the frame's 25.6). A long fall pulled in by a negative spread (`18px -6px`) put 40% less beside
-  the curve than beside the straight edge, and the owner saw the frame's line thin in the corner
-  (12-03). Keep a lift's blur no wider than that curve; `frame-lift.test.ts` holds the frame to it.
+  owner, 12-01, asked for all three to look a little raised). The frame wears exactly the
+  prompter's lift, its contact edge and lit top as well as its fall. A stronger lift of its own was
+  asked for and then taken back (the owner, 12-04: the shadow and texture the prompter uses).
+  `frame-lift.test.ts` holds the frame to the prompter's token in both faces.
   The selected tab stands on a strip with a ground of its own, so the light face gives
   it something to stand on. What sits in a pane the way the prompter does shares its lift: its
   status pill, the image viewer's turn card, the machine view's screen and the simulator's device.
@@ -1107,6 +1105,12 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   you or a check failed (Signed out, Couldn't check). Ready wore a green dot and every missing engine
   an orange stripe down its edge, so a page of twelve read as a dashboard of alarms over engines
   nobody had asked for. Not installed is an ordinary state on a plain card; its Install says the rest.
+  The Engines page is the one grid of them, and there each tile wears a dot beside its word (the
+  owner, 12-04): green for Ready, amber for what needs you, red for a failure, and the idle fill for
+  Not installed, so a grid of twelve reads quiet where most are missing. The green Ready dot is a
+  named exception, made because it shows each engine's status at a glance across the grid; do not
+  copy it to another surface. A tile is the mark, the dot, the version and an Update badge;
+  everything wordy is in the sheet the tile opens.
   A probe's failure is a sentence Realm writes ("Realm found no cursor-agent command on this Mac."),
   never Node's `spawn cursor-agent ENOENT`.
 - A row is a label and its control. A sentence under it has to say something neither of them says:
@@ -1156,7 +1160,10 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   chip is the SAME chip as a mention, a picked element or the command opening a draft: its mark and
   its name in its kind's tone, with no fill at rest, a touch bolder than the words round it, as
   ChatGPT draws them (the owner, 12-04) — the accent for what reaches the agent, the success hue for
-  a command that runs here, the warning tone for a skill that will go as plain text. The pill on the
+  a command that runs here, the warning tone for a skill that will go as plain text. A theme whose
+  upstream gives skills a hue of their own states it in its seed (Absolutely's purple), and a skill
+  wears that instead of the accent, its mark in the stated colour and its name lifted to the link
+  floor; every other theme states none and its skills keep the accent. The pill on the
   chip rung is drawn only when the chip is selected. The extra weight is a stroke round the glyphs,
   never a heavier face, which would move every glyph after it off the caret. Bare accent text with no shape of its own was what a click turned into the
   textarea's square selection; a chip with a shape is selected, hovered and removed as one thing —
@@ -1209,8 +1216,8 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
 - A drop state and a tray attached to the prompter wear no glow (the owner, 12-04). A file over the
   prompter leaves the card exactly as it was and adds one accent hairline on its curve; a 2px ring
   round a card that also swapped its face read as a purple halo. The tray that holds a session's
-  wait on its sub-agents is part of the prompter, so it takes the card's own surface variable in
-  every mode, never a copy of its value, and over a picture it is the card's blur.
+  wait on its sub-agents keeps its own fill, a step apart from the card under it, as it was in 3.0.0
+  (the owner, 12-04, taking back the prompter's fill he had asked for that morning).
 - A prompter that is listening says so with its whole card, the way a drop does: the mic pill's red
   as one hairline on the card's curve, drawn by the same means as the drop's accent edge, and a soft
   glow inside that edge, never outside it (the owner, 12-04). The words heard stream in at the caret,
@@ -1675,6 +1682,10 @@ state change.
   true and tells a reader coming back nothing; the ask, the files that changed, whether anything
   ran or failed, and then what came out is the shape of an answer. Derive it from the transcript
   — a fold is free and cannot lie — and say nothing at all for a session that only talked.
+- The newest answer ends on one quiet row: its actions, a hairline, then the turn's time, as the
+  transcript mockup draws it, and the closing line sits under that row. Each is a row of the column,
+  never laid over a neighbour: the time on the message's last words and the actions over the closing
+  line was the footer the owner asked to have polished (12-05).
 - The context an agent works with belongs in one place: folder, branch, model, permission, the
   memory files that actually reach it, the connections it can call. Each is already a chip or a
   pane somewhere; standing them together is what "show me this agent's context" asks for. Draw

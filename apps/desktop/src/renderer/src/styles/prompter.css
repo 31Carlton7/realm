@@ -14,7 +14,6 @@
   --composer-gap: 6px;
   --composer-dock-inset: 10px;
   --composer-foot-height: 24px;
-  --composer-surface: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent);
   --composer-blur: blur(24px) saturate(1.4);
   --composer-radius: calc(var(--r-xl) * 1.6);
   --composer-tile-radius: calc(var(--r-sm) * 1.6);
@@ -44,13 +43,14 @@
 .session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]):has(> .composer-position > .composer-dock[data-layout="lifted"]) > .transcript-wrap {
   margin-block-end: calc(var(--composer-dock-height) + var(--composer-dock-inset) + 8px);
 }
-:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] {
+/* `:root:root` here and below is weight: these have to outrank the card's own rules further down. */
+:root:root .session-pane .composer-dock[data-layout="lifted"] {
   --composer-surface: var(--prompter-fill);
   --ink-2: var(--ink-2-base);
   --ink-3: var(--ink-3-base);
 }
 @media (prefers-reduced-transparency: reduce) {
-  :root[data-mode]:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] {
+  :root:root .session-pane .composer-dock[data-layout="lifted"] {
     --composer-surface: var(--canvas);
     --composer-blur: none;
   }
@@ -671,6 +671,9 @@
    not, and text in a window that is not key keeps its colour on a Mac. */
 .ch-mention, .ch-element { --chip-ink: var(--accent-ink); --chip-tone: var(--accent); --chip-tint: var(--accent-tint); --chip-dx: 0.75px; --chip-mark-x: 0.75px; }
 .ch-element { --chip-dx: -1px; --chip-mark-x: 4px; }
+/* A skill wears its theme's skill colour where the theme states one (`--skill*`, Absolutely's
+   purple), and the accent everywhere else. */
+.ch-mention { --chip-ink: var(--skill-ink, var(--accent-ink)); --chip-tone: var(--skill, var(--accent)); --chip-tint: var(--skill-tint, var(--accent-tint)); }
 /* An app chip's mark is the app's own icon — a picture with its own margin, so it sits a little left
    of where a glyph does — and a chip whose app macOS will not let Realm drive takes the warning tone,
    with the note under the card saying why. */
@@ -801,8 +804,7 @@
   box-shadow: var(--shadow-raised);
   clip-path: none;
 }
-:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer:not(.session-pane:has(> .hero-backdrop) *),
-:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer,
+:root:root .session-pane .composer-dock[data-layout="lifted"] .composer,
 .composer-dock[data-layout="lifted"] .composer,
 :root[data-squircle] .composer-dock[data-layout="lifted"] .composer::before {
   border-radius: var(--composer-radius);
@@ -810,18 +812,15 @@
 }
 
 /* Canvas and the default wallpaper treatment share the approved card and status surfaces. */
-:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] :is(.composer, .composer-status, .composer-wait > .delegation-wait):not(.session-pane:has(> .hero-backdrop) *),
-:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.composer, .composer-status, .composer-wait > .delegation-wait) {
+:root:root .session-pane .composer-dock[data-layout="lifted"] :is(.composer, .composer-status) {
   background: var(--composer-surface);
   backdrop-filter: var(--composer-picture-blur, var(--composer-blur));
   box-shadow: var(--shadow-raised), var(--composer-listening-glow);
 }
-:root[data-squircle]:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer:not(.session-pane:has(> .hero-backdrop) *)::before,
-:root[data-squircle]:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer::before {
+:root[data-squircle]:root .session-pane .composer-dock[data-layout="lifted"] .composer::before {
   content: none;
 }
-:root[data-squircle]:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer[data-mode="build"]:not(.session-pane:has(> .hero-backdrop) *)::after,
-:root[data-squircle]:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer[data-mode="build"]::after {
+:root[data-squircle]:root .session-pane .composer-dock[data-layout="lifted"] .composer[data-mode="build"]::after {
   content: none;
 }
 
@@ -906,6 +905,14 @@
   font-size: var(--t-body);
   line-height: var(--t-body-line);
   font-weight: var(--t-weight-regular);
+}
+/* The model chip is the row's one selector, told apart by a fill rather than the ring the other chips
+   take under the pointer (the owner, 12-04): its level's fill at rest, a step deeper while pointed at
+   or open (model-picker.css). */
+.composer-dock[data-layout="lifted"] .composer-bar .ghost-chip.model-chip { --fill: var(--model-chip-fill); }
+.composer-dock[data-layout="lifted"] .composer-bar .ghost-chip.model-chip:not([data-static]):is(:hover, [aria-expanded="true"], :is([data-pressed], :active:focus-visible)) {
+  --fill: var(--model-chip-fill-on);
+  box-shadow: none;
 }
 .composer-dock[data-layout="lifted"] .model-chip :is(.chip-effort, .chip-caret) { color: inherit; }
 .composer-dock[data-layout="lifted"] .model-chip .chip-caret { width: 14px; height: 14px; }
@@ -995,14 +1002,11 @@
   --seat-bottom: 0px;
 }
 
-:root[data-mode] .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
-  --composer-surface: transparent;
-}
 .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
   --composer-picture-fill: var(--prompter-fill);
   --composer-picture-blur: var(--composer-blur);
 }
-:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
+:root:root .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] {
   --prompter-thin: 0%;
   --composer-surface: var(--composer-picture-fill);
 }
@@ -1046,9 +1050,6 @@
 .composer-wait-queue:empty { display: none; }
 .composer-wait-queue { display: flex; flex-direction: column; }
 .composer-wait > .delegation-wait { margin-inline: 16px; }
-/* The tray is part of the prompter, so it takes the card's own surface in every mode; where the card
-   is the picture, blurred, the shared rule above gives the tray the same blur. */
-.composer-dock[data-layout="lifted"] .composer-wait > .delegation-wait { background: var(--composer-surface); }
 
 .delegation-wait {
   position: relative;
@@ -1256,7 +1257,7 @@
   .deferred-prompt-when { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (prefers-reduced-transparency: no-preference) {
-  .composer-wait .deferred-prompt-pill {
+  .composer-wait .delegation-wait, .composer-wait .deferred-prompt-pill {
     backdrop-filter: blur(24px) saturate(1.4);
   }
 }

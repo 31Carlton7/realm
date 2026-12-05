@@ -62,9 +62,9 @@ describe("the default theme is the absence of a theme", () => {
     for (const { theme, mode } of faces()) {
       if (theme.name === "realm") continue;
       const keys = Object.keys(themeVars(theme.name, mode));
-      // A palette with its own derivation may also set the extra ramps — and only names that are on
-      // the extra clear-down list, or leaving it would strand them on the next palette.
-      const own = theme.derive ? keys.filter((k) => !(THEME_VARS as readonly string[]).includes(k)) : [];
+      // A palette may also set the extra ramps and its skill colour — and only names that are on the
+      // extra clear-down list, or leaving it would strand them on the next palette.
+      const own = keys.filter((k) => !(THEME_VARS as readonly string[]).includes(k));
       for (const k of own) expect(THEME_EXTRA_VARS, `${theme.name} ${k}`).toContain(k);
       expect(keys.filter((k) => !own.includes(k)).sort(), theme.name).toEqual([...THEME_VARS].sort());
     }
