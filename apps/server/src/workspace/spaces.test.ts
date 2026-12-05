@@ -224,8 +224,11 @@ describe("space_create", () => {
       expect(text(r), folder).toContain(why);
     };
     await refused("/", "is the root of the disk");
-    await refused("/System", "belongs to macOS");
-    await refused("/Library", "belongs to macOS");
+    // Elsewhere /System and /Library are not there, and are refused as missing before this check.
+    if (process.platform === "darwin") {
+      await refused("/System", "belongs to macOS");
+      await refused("/Library", "belongs to macOS");
+    }
     await refused("~/Library/Caches", "belongs to macOS");
     await refused("~/.ssh", "holds keys and credentials");
     await refused("~/work/keys", `${join(s.userHome, "work", "keys")} is ${join(s.userHome, ".ssh", "keys")}, which is inside ~/.ssh`);
