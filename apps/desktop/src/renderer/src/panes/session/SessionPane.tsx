@@ -1,6 +1,6 @@
 import { Icon, type IconName } from "@realm/ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
-import { AGENT_META, AGENT_SKILL_SUPPORT, MAC_SKILL_ID, PLAN_PERMISSION_MODE, basenameOf, defaultAccountId, defaultModelKey, expandLinkChips, hasAccounts, holdsGoalMode, keepLiveRefs, offeredModes, sessionModeOf, type Item, type LinkChip, type MentionRef, type UnlabelledRef, type SessionMode, type TabEntry, type Skill, runnableCommands, sessionEvent, type UserCommand, type TurnChanges, SESSION_VIEWS, SESSION_VIEW_COPY, type SessionView } from "@realm/contracts";
+import { AGENT_META, type AgentKind, AGENT_SKILL_SUPPORT, MAC_SKILL_ID, PLAN_PERMISSION_MODE, basenameOf, defaultAccountId, defaultModelKey, expandLinkChips, hasAccounts, holdsGoalMode, keepLiveRefs, offeredModes, sessionModeOf, type Item, type LinkChip, type MentionRef, type UnlabelledRef, type SessionMode, type TabEntry, type Skill, runnableCommands, sessionEvent, type UserCommand, type TurnChanges, SESSION_VIEWS, SESSION_VIEW_COPY, type SessionView } from "@realm/contracts";
 
 /** A stable empty list for the commands selector. A fresh `[]` in the selector is a new reference on
  *  every render, which is how a zustand subscription turns into a render loop. */
@@ -788,6 +788,13 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       finally { setPendingPrompt((now) => now === pending ? null : now); }
     });
   };
+  const pickModel = (kind: AgentKind, modelId: string | null) => run(async () => {
+    // Order matters and both halves are one user action: setAgent clears `model` (a
+    // claude-opus-5 on a Codex session is a lie), so the model has to land after it, or the
+    // pick would set the agent and drop the model the user actually chose.
+    if (kind !== session.agentKind) await setSessionAgent(id, kind);
+    if (modelId !== null) await setSessionOptions(id, { model: modelId });
+  });
   const ready = onboardingSession && hero && !peek;
   const terminalHead = { agent: AGENT_META[session.agentKind].label, branch: gitInfo?.branch ?? null };
   /* Terminal view draws its own prompter, docked under the transcript even in an empty session. */
@@ -840,7 +847,12 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         : terminal ? <TerminalPrompter session={session} status={status} placeholder={teammate ? `Message ${teammate.name}` : undefined} layout={terminalPrompter}
             permission={status === "waiting_permission" ? transcript.pendingPermissions[0] : undefined}
             onDecide={(requestId, d) => run(() => respondPermission(id, requestId, d))}
-            onSend={(text) => send(text)} onStop={() => run(() => interruptSession(id))} />
+            onSend={(text) => send(text)} onStop={() => run(() => interruptSession(id))}
+            attachments={attachments} onAttachFiles={(files) => run(() => attachFiles(id, files))} onRemoveAttachment={(path) => removeAttachment(id, path)}
+            tabs={draftTabs} onRemoveTab={(itemId) => removeDraftTab(id, itemId)}
+            slashCommands={slashCommands} mentions={mentionSources} mentionSkills={mentionSkills}
+            modes={offeredModes(session.agentKind, acpModes)} mode={goalArmed || holdsGoalMode(goal) ? "goal" : undefined} onMode={(mode) => run(() => setSessionMode(id, mode))}
+            canSwitchAgent={canSwitchAgent} ran={transcript.init?.model ?? defaultModel} onPickModel={pickModel} dictation={dictation} />
         : <DraftedComposer onboardingReady={ready} onboardingInstall={ready ? install : null} session={session} status={status} gitInfo={gitInfo} changes={changes} todos={todos} quote={quote}
             teammate={teammate}
             placeholder={teammate ? `Message ${teammate.name}` : waitingOnGroup ? "Ask anything. The review keeps running." : repliedAfterResults ? "Reply" : undefined}
@@ -869,13 +881,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             onStop={() => run(() => interruptSession(id))}
             dictation={dictation}
             onOptions={(o) => run(() => setSessionOptions(id, o))}
-            onPickModel={(kind, modelId) => run(async () => {
-              // Order matters and both halves are one user action: setAgent clears `model` (a
-              // claude-opus-5 on a Codex session is a lie), so the model has to land after it, or the
-              // pick would set the agent and drop the model the user actually chose.
-              if (kind !== session.agentKind) await setSessionAgent(id, kind);
-              if (modelId !== null) await setSessionOptions(id, { model: modelId });
-            })}
+            onPickModel={pickModel}
             onSwitchAgent={(kind, modelId) => switchSessionAgent(id, kind, modelId)}
             account={hasAccounts(session.agentKind) ? {
               accounts: accounts.filter((a) => a.kind === session.agentKind),
