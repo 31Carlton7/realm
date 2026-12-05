@@ -4,7 +4,6 @@
 // stray ELECTRON_RUN_AS_NODE=1 breaks any Electron-based tool a child might launch.
 delete process.env.ELECTRON_RUN_AS_NODE;
 
-import { cleanDictation } from "@realm/adapters";
 import { billedGenerators, liveAnswerModel } from "./billed-calls";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -94,8 +93,6 @@ try {
     onDraining: () => markDraining?.(),
     // The title and recap calls are billed, and a harness booting this entry must not make them.
     ...billedGenerators(),
-    // Only ever asked once Settings ▸ Dictation ▸ Clean up dictation is on, and then only for the words.
-    dictationCleanup: cleanDictation,
     // Only ever asked from a meeting's panel, and then only for the transcript's last minutes and the
     // custom info typed beside it. Scripted under the scripted agent, as the billed calls are.
     liveAnswers: liveAnswerModel(),
