@@ -100,7 +100,7 @@ const item = (refId: string, spaceId: string, title: string, extra: Partial<Item
   ({ id: `i-${refId}`, spaceId, kind: "session", title, sortOrder: 0, pinned: false, archived: false, refId, createdAt: 0, updatedAt: 0, ...extra });
 const usageRow = (id: string, title: string, spaceName: string, costUsd: number): UsageSessionRow => ({
   id, title, spaceId: "sp1", spaceName, agentKind: "claude", model: "claude-opus-5-5", createdAt: 0, updatedAt: 0,
-  totals: { costUsd, reportedUsd: costUsd, estimatedUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, turns: 1, sessions: 1, unmeasuredSessions: 0 },
+  totals: { costUsd, reportedUsd: costUsd, estimatedUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, turns: 1, sessions: 1, unmeasuredSessions: 0, runtimeMs: 0 },
 });
 const limits = (agentKind: string, extra: Partial<PlanLimits> = {}): PlanLimits =>
   ({ agentKind, subscriptionType: null, organization: null, windows: [], alert: "none", alertWindow: null, unavailable: null, detail: null, ts: 0, ...extra });

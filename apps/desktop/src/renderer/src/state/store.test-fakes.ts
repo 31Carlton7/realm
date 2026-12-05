@@ -11,7 +11,7 @@ import { RpcError } from "../rpc/client";
 
 /** Zeroed usage totals — the shape every row of a `UsageSummary` carries. */
 export const usageTotals = (extra: Partial<UsageTotals> = {}): UsageTotals =>
-  ({ costUsd: 0, reportedUsd: 0, estimatedUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, turns: 0, sessions: 0, unmeasuredSessions: 0, ...extra });
+  ({ costUsd: 0, reportedUsd: 0, estimatedUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, turns: 0, sessions: 0, unmeasuredSessions: 0, runtimeMs: 0, ...extra });
 
 /** A summary with nothing in it — the "no agent has run yet" answer, which is what a fresh home
  *  really returns and therefore what the panel's empty state must be tested against. */
@@ -36,7 +36,7 @@ export function defaultResourcePolicies(): ResourcePolicies {
 
 export const emptyUsageSummary = (extra: Partial<UsageSummary> = {}): UsageSummary => ({
   from: 0, to: 0, bucket: "day", buckets: [], totals: usageTotals(), series: [],
-  breakdowns: { agent: [], model: [], space: [], environment: [] },
+  breakdowns: { agent: [], model: [], space: [], environment: [], host: [] },
   sessions: [],
   activity: { toolCalls: 0, userMessages: 0, errors: 0, mcpCalls: 0, mcpFailures: 0, mcpMedianMs: 0, topTools: [], topMcpServers: [] },
   budget: { budget: { monthlyUsd: null, thresholds: [0.5, 0.8, 1], includeEstimated: true }, monthSpendUsd: 0, monthStart: 0, projectedUsd: null },
@@ -1306,10 +1306,6 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     previewTab: async (_sessionId, tab) => {
       calls.push(`previewTab:${tab.itemId}`);
       return data.tabCards[tab.itemId] ?? { ...tab, bytes: 0, truncated: false, closed: true };
-    },
-    cleanDictation: async (text) => {
-      calls.push(`cleanDictation:${text}`);
-      return { outcome: "cleaned", text };
     },
     mentionFiles: async (sessionId, query, limit) => {
       calls.push(`mentionFiles:${sessionId}:${query}`);

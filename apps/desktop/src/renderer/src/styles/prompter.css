@@ -156,6 +156,24 @@
 .composer[data-mode="ask"] { background: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--accent) 6%); }
 .composer[data-mode="plan"] { background: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--orange) 6%); }
 .composer[data-mode="goal"] { background: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--green) 6%); }
+/* Listening: the card takes the recorder's red where a file drop takes the accent, one hairline on
+   its curve by the same means, and adds a soft glow inside its edge (the owner, 12-04). Nothing
+   spreads outside the card, as a drop state wears no halo. The red is the mic pill's own fill. Each
+   layout draws the drop edge its own way, so each draws this one the same way: a ring in the shadow
+   stack, the squircle's painted ring, and the lifted card's outline (its shadow is its lift). The
+   approved card surface sets its own shadow further down, so it takes the glow by the variable. */
+.composer-dock { --composer-listening-glow: 0 0 #0000; }
+.composer-dock .composer[data-listening] { --composer-listening-glow: var(--shadow-listening-glow); box-shadow: var(--shadow-listening-edge), var(--shadow-listening-glow); }
+:root[data-squircle] .composer-dock .composer[data-listening] {
+  --sq-ring: var(--danger-fill); --sq-ring-w: var(--hairline-w);
+  box-shadow: var(--shadow-listening-glow);
+}
+.composer-dock[data-layout="lifted"] .composer[data-listening] {
+  outline: var(--hairline-w) solid var(--danger-fill);
+  outline-offset: calc(-1 * var(--hairline-w));
+  box-shadow: var(--shadow-raised), var(--shadow-listening-glow);
+}
+:root[data-squircle] .composer-dock[data-layout="lifted"] .composer[data-listening] { box-shadow: var(--shadow-listening-glow); }
 /* The painted card reads its fill from a custom property, not from `background`, so the worklet path
    needs the same tones or the tint would vanish the moment the squircle gate turns on. */
 :root[data-squircle] .composer[data-mode="ask"] {
@@ -796,7 +814,7 @@
 :root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.composer, .composer-status, .composer-wait > .delegation-wait) {
   background: var(--composer-surface);
   backdrop-filter: var(--composer-picture-blur, var(--composer-blur));
-  box-shadow: var(--shadow-raised);
+  box-shadow: var(--shadow-raised), var(--composer-listening-glow);
 }
 :root[data-squircle]:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer:not(.session-pane:has(> .hero-backdrop) *)::before,
 :root[data-squircle]:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer::before {

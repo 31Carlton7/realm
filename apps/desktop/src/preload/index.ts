@@ -62,6 +62,8 @@ contextBridge.exposeInMainWorld("realm", {
     fit: (height: number): void => ipcRenderer.send("quick-chat-panel:fit", height),
     /** Cut the panel's material to these shapes, measured in a viewport this size. */
     shapes: (payload: { shapes: unknown[]; width: number; height: number }): void => ipcRenderer.send("quick-chat-panel:shapes", payload),
+    /** The panel lost the keyboard: whether that puts the empty bar away (false while a screenshot is framed). */
+    blurDismisses: (): Promise<boolean> => ipcRenderer.invoke("quick-chat-panel:blur-dismisses"),
     /** Whether the panel was opened while its page loaded, rather than made ahead of a press. */
     opening: (): Promise<boolean> => ipcRenderer.invoke("quick-chat-panel:opening"),
     /** The panel has just been opened, with the keyboard or without it. */
@@ -280,6 +282,9 @@ contextBridge.exposeInMainWorld("realm", {
     fileManagerIcon: (): Promise<string | null> => ipcRenderer.invoke("files:file-manager-icon"),
     /** Copy it where the user points; the saved path, or null when they cancelled. */
     saveCopy: (path: string): Promise<string | null> => ipcRenderer.invoke("files:save-copy", path),
+    /** A PNG the renderer drew (the media viewer's marked copy), saved where the user points under
+     *  `name`; the saved path, or null when they cancelled. */
+    saveImage: (bytes: Uint8Array, name: string): Promise<string | null> => ipcRenderer.invoke("files:save-image", bytes, name),
     /** Typeset a text file the documents pane opens as a PDF, and save it where the user points; the
      *  saved path, or null when nothing was saved (main/print-pdf.ts). */
     savePdf: (path: string): Promise<string | null> => ipcRenderer.invoke("files:save-pdf", path),

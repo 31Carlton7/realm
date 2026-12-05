@@ -1470,7 +1470,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
           that is the single most consequential fact about the next send — worth more than a chip in
           a row of chips, which is where it used to live alone. Build is the default and stays
           neutral: a colour that is always on is a colour that says nothing. */}
-      <div className="composer" data-mode={mode} data-dropping={drop.dropping || itemDrop.dropping || undefined} {...bothDrops}>
+      <div className="composer" data-mode={mode} data-dropping={drop.dropping || itemDrop.dropping || undefined} data-listening={dictate.live ? true : undefined} {...bothDrops}>
         {compact && <LimitRow limits={planLimits} />}
         {compact && queue}
         {attachments.length > 0 && <AttachmentRow kind={kind} attachments={attachments} onRemove={onRemoveAttachment} lifted={lifted} />}
@@ -1601,7 +1601,6 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
             </button>
           )}
         </div>
-        {dictate.live?.cleaning && <p className="composer-attach-note composer-dictation-note" role="status">Cleaning up…</p>}
         {dictate.note && (
           <p className="composer-attach-note composer-dictation-note" data-kind={dictate.note.kind} role="status">
             {dictate.note.kind === "cleaned" ? (
@@ -1714,7 +1713,6 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
             {dictation && !onboardingReady && (
               <button type="button" className="icon-btn composer-attach composer-dictate" aria-pressed={dictate.live !== null}
                 aria-label={dictate.live ? "Stop dictation" : "Dictate"} title={dictate.live ? "Stop dictation (Esc)" : "Dictate"}
-                disabled={dictate.live?.cleaning}
                 onMouseDown={(e) => e.preventDefault() /* the box keeps its focus and its caret */}
                 onClick={() => (dictate.live ? dictate.stop() : dictate.start())}>
                 {compact ? <Icon name="mic" size={16} className="dictate-mic" /> : <DictationGlyph className="dictate-mic" />}

@@ -5,11 +5,11 @@ import {
   type AgentKind, type ModelInfo, type Session, type SessionEvent, type UsageBucketKind,
   type UsageBudget, type UsageDay, type UsageRecords, type UsageSample, type UsageSummary,
 } from "@realm/contracts";
-import type { Db } from "../db/database";
+import { hasColumn, type Db } from "../db/database";
 import type { SettingsStore } from "../store/settings";
 import { payloadSql } from "../store/event-payload";
 import { CodexRolloutReader, summarizeOutside } from "./outside";
-import { aggregateUsage, modelKey, sliceSession, turnDurations, type PriceLookup, type SessionFacts, type StatusSample } from "./aggregate";
+import { LOCAL_HOST_ID, aggregateUsage, modelKey, sliceSession, turnDurations, type PriceLookup, type SessionFacts, type StatusSample } from "./aggregate";
 
 /**
  * The Settings → Usage tab's server half: read the range, price it, answer the whole page at once.
@@ -196,17 +196,10 @@ export class UsageService {
 
   /** The finished turn the agent worked longest on, across every session — see `turnDurations`. */
   private longestTurn(): UsageRecords["longestTurn"] {
-    const bySession = new Map<string, StatusSample[]>();
-    for (const r of this.d.db.prepare(
-      `SELECT session_id, ts, json_extract(${PAYLOAD}, '$.status') AS status FROM session_events WHERE type = 'status' ORDER BY seq`,
-    ).all() as Row[]) {
-      const id = str(r.session_id);
-      const list = bySession.get(id) ?? [];
-      list.push({ ts: num(r.ts), status: str(r.status) });
-      bySession.set(id, list);
-    }
+    const ids = (this.d.db.prepare("SELECT DISTINCT session_id AS id FROM session_events WHERE type = 'status'")
+      .all() as Row[]).map((r) => str(r.id));
     let best: { ms: number; endedAt: number; sessionId: string } | null = null;
-    for (const [sessionId, statuses] of bySession) {
+    for (const [sessionId, statuses] of this.statusesFor(ids)) {
       for (const turn of turnDurations(statuses)) {
         if (turn.ms > 0 && (best === null || turn.ms > best.ms)) best = { ...turn, sessionId };
       }
@@ -346,9 +339,11 @@ export class UsageService {
     if (p.profileId) { where.push("sp.profile_id = ?"); args.push(p.profileId); }
     const scope = where.length ? ` AND ${where.join(" AND ")}` : "";
 
+    // The device picker adds `sessions.host`. A home without the column ran every session on this Mac.
+    const hostColumn = hasColumn(this.d.db, "sessions", "host") ? "s.host" : `'${LOCAL_HOST_ID}'`;
     const rows = this.d.db.prepare(`
       SELECT s.id, s.title, s.space_id, s.agent_kind, s.model, s.environment_id, s.created_at, s.updated_at,
-             sp.name AS space_name, sp.sort_order AS space_sort, e.path AS env_path, e.branch AS env_branch
+             ${hostColumn} AS host, sp.name AS space_name, sp.sort_order AS space_sort, e.path AS env_path, e.branch AS env_branch
         FROM sessions s
         JOIN spaces sp ON sp.id = s.space_id
         LEFT JOIN environments e ON e.id = s.environment_id
@@ -359,6 +354,9 @@ export class UsageService {
     `).all(p.from, p.to, p.from, p.to, ...args) as Row[];
 
     const samples = this.samplesFor(rows.map((r) => str(r.id)));
+    const statuses = this.statusesFor(rows.map((r) => str(r.id)));
+    const hostLabel = this.hostLabels();
+    const hostOf = (id: string) => ({ id, label: hostLabel(id) });
     return rows.map((r) => ({
       id: str(r.id), title: str(r.title) || "Untitled session",
       spaceId: str(r.space_id), spaceName: str(r.space_name), spaceSort: num(r.space_sort),
@@ -367,6 +365,8 @@ export class UsageService {
       agentKind: str(r.agent_kind) as AgentKind,
       model: r.model === null ? null : str(r.model),
       createdAt: num(r.created_at), updatedAt: num(r.updated_at),
+      host: hostOf(str(r.host) || LOCAL_HOST_ID),
+      statuses: statuses.get(str(r.id)) ?? [],
       samples: samples.get(str(r.id)) ?? [],
     }))
       // An `agent_kind` the current build has never heard of (a home written by a newer Realm) would
@@ -421,6 +421,34 @@ export class UsageService {
       }
     }
     return meta;
+  }
+
+  /** "This Mac", or a cloud host's name and provider from `cloud_hosts`. A host whose row is gone, or a
+   *  home with no such table yet, still gets a row under its id. */
+  private hostLabels(): (id: string) => string {
+    const rows = hasColumn(this.d.db, "cloud_hosts", "id") ? this.d.db.prepare("SELECT id, name, provider FROM cloud_hosts").all() as Row[] : [];
+    const named = new Map(rows.map((r) => [str(r.id), `${str(r.name)} (${PROVIDER_LABEL[str(r.provider)] ?? str(r.provider)})`]));
+    return (id) => (id === LOCAL_HOST_ID ? "This Mac" : named.get(id) ?? `Cloud host ${id}`);
+  }
+
+  /** Every `status` event of the given sessions, in seq order, grouped by session. */
+  private statusesFor(sessionIds: readonly string[]): Map<string, StatusSample[]> {
+    const out = new Map<string, StatusSample[]>();
+    for (let i = 0; i < sessionIds.length; i += 400) {
+      const chunk = sessionIds.slice(i, i + 400);
+      for (const r of this.d.db.prepare(`
+        SELECT session_id, ts, json_extract(${PAYLOAD}, '$.status') AS status
+          FROM session_events
+         WHERE type = 'status' AND session_id IN (${chunk.map(() => "?").join(",")})
+         ORDER BY seq
+      `).all(...chunk) as Row[]) {
+        const id = str(r.session_id);
+        const list = out.get(id) ?? [];
+        list.push({ ts: num(r.ts), status: str(r.status) });
+        out.set(id, list);
+      }
+    }
+    return out;
   }
 
   /** Calendar-month spend, computed with the same rules as the page so the meter and the chart agree. */
@@ -545,7 +573,7 @@ function sliceUsage(
   const facts: SessionFacts = {
     id: "", title: "", spaceId: "", spaceName: "", spaceSort: 0,
     environmentId: null, environmentLabel: "", agentKind: s.agentKind, model: s.model,
-    createdAt: 0, updatedAt: 0, samples: s.samples,
+    createdAt: 0, updatedAt: 0, host: { id: LOCAL_HOST_ID, label: "" }, statuses: [], samples: s.samples,
   };
   return sliceSession(facts, from, to, "day", priceFor);
 }
@@ -575,6 +603,8 @@ export function monthKeyOf(monthStart: number): string {
   const d = new Date(monthStart);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
+
+const PROVIDER_LABEL: Record<string, string> = { gcp: "GCP", aws: "AWS", blaxel: "Blaxel", azure: "Azure" };
 
 /** What to call a checkout in the breakdown: its directory, with the branch when it has one. A full
  *  path would be unreadable in a table cell and identical for every worktree of one repo. */

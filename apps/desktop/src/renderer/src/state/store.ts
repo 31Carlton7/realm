@@ -62,7 +62,7 @@ import { allowlistKey, getBrowserBridges, parseAllowlist } from "../panes/browse
 import { SIDEBAR_WIDTH, clampSidebarWidth } from "../components/sidebar/sidebar-width";
 import type { SettingsTab } from "../panes/settings/settings-index";
 import { DEFAULT_VOICE_PREFS, VOICE_PREFS_KEY, readVoicePrefs, type VoicePrefs } from "../voice/voice-prefs";
-import type { AskAnswers, DictationCleanResult } from "@realm/contracts";
+import type { AskAnswers } from "@realm/contracts";
 import { NOTIFICATIONS_IPHONE_KEY, type PairRequest, type PairingWindow, type RemoteStatus } from "@realm/contracts";
 
 export type CreateSpaceInput = { name: string; icon: string; profileId: string; color?: string };
@@ -435,8 +435,6 @@ export type Api = TeammatesApi & {
   /** `mentions.files` — the session's checkout ranked for the `@` list, secrets left out server-side. */
   mentionFiles(sessionId: string, query: string, limit?: number): Promise<ProjectFilesResult>;
   interruptSession(id: string): Promise<void>;
-  /** `dictation.clean` — the words only. */
-  cleanDictation(text: string): Promise<DictationCleanResult>;
   /** `sessions.dequeue` — drop a queued message before its turn comes. */
   dequeuePrompt(id: string, queuedId: string): Promise<void>;
   /** `sessions.releaseQueued` — send one queued message now. Server-side by id, so the mentions and
@@ -2841,9 +2839,6 @@ export type AppState = TeammatesSlice & {
   closeViewer(): void;
   loadVoicePrefs(): Promise<void>;
   setVoicePrefs(patch: Partial<VoicePrefs>): Promise<void>;
-  /** Dictated words, cleaned when Settings ▸ Dictation ▸ Clean up dictation is on. Off, they are handed
-   *  straight back and nothing is sent. */
-  cleanDictation(text: string): Promise<DictationCleanResult>;
   /** The next or previous sibling. Stops at the ends: the list is the one the eye just walked. */
   stepViewer(delta: 1 | -1): void;
   /** Files the viewer's exchange produced: added after the one on show, which `show` moves to — a
@@ -3006,6 +3001,9 @@ export type AppState = TeammatesSlice & {
   /** A view an MCP server drew for one of the session's tool calls, as a tab of the session's side
    *  pane — the one it has, or a new one. Never a split: a view is the session's, not the layout's. */
   openAppView(sessionId: string, view: AppViewRef): Promise<void>;
+  /** Everything the session made, as a Library tab of its side pane narrowed to it: the session
+   *  summary's See all. One tab per session, found by its refId. */
+  openSessionOutputs(sessionId: string): Promise<void>;
   /** A teammate's page: its chat (the home session, made now when it has none) wherever it is, with
    *  its computer beside it the first time it is opened. */
   openTeammate(id: string): Promise<void>;
@@ -8332,11 +8330,6 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ voicePrefs: next });
         await api.setSetting(VOICE_PREFS_KEY, next);
       },
-      async cleanDictation(text) {
-        await get().loadVoicePrefs();
-        if (!get().voicePrefs.cleanUp) return { outcome: "off", text };
-        return api.cleanDictation(text);
-      },
       stepViewer(delta) {
         const v = get().viewer; if (!v) return;
         const index = Math.max(0, Math.min(v.index + delta, v.files.length - 1));
@@ -8788,6 +8781,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           const created = await api.createItem(sid, "app-view", `${view.serverName} · ${view.tool}`, view.viewId);
           itemId = created.id;
         }
+        if (findLeafOfItem(get().layout ?? emptyLayout(), itemId)) { await get().openItem(itemId); return; }
+        await adoptItem(sid, itemId, null, { sessionId });
+      },
+      async openSessionOutputs(sessionId) {
+        const sid = get().sessions[sessionId]?.spaceId ?? get().allSessions[sessionId]?.spaceId;
+        if (!sid) return;
+        let itemId = get().items.find((i) => i.kind === "outputs" && i.refId === sessionId)?.id;
+        if (!itemId) itemId = (await api.createItem(sid, "outputs", "Outputs", sessionId)).id;
         if (findLeafOfItem(get().layout ?? emptyLayout(), itemId)) { await get().openItem(itemId); return; }
         await adoptItem(sid, itemId, null, { sessionId });
       },

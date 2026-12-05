@@ -37,7 +37,7 @@
   /* the diff pane */
   .diff-list, .diff-hunks, .diff-review-body, .commit-message,
   /* page panes */
-  .cp-list, .activity-list, .task-detail-result, .delegation-list,
+  .cp-list, .activity-list, .task-detail-result, .delegation-list, .usage-table-scroll,
   .lecture-list, .install-cmd code, .code-preview, .cli-job-output,
   /* documents — the home's lists, and the new code file's languages, included */
   .documents-picker-list, .documents-rich-scroll, .documents-rich-surface, .documents-rich .tiptap, .documents-raw,

@@ -494,6 +494,29 @@ describe("a session's Agents tab", () => {
   });
 });
 
+describe("a session's Outputs tab", () => {
+  it("never answers findByRefId for its session, and moves and goes with it", async () => {
+    // The summary's See all makes it with the session's id as its refId, as the Agents tab does.
+    // THE MUTANTS: `outputs` missing from findByRefId's filter (a rename or delete landing on the tab,
+    // written first here), or the tab left behind by a move or a delete.
+    const { ctx } = await boot();
+    const items = new ItemsStore(app.db);
+    const ref = "01JBZZZZZZZZZZZZZZZZZZZZZY";
+    items.create({ spaceId: ctx.spaceId, kind: "outputs", title: "Outputs", refId: ref });
+    items.create({ spaceId: ctx.spaceId, kind: "session", title: "S", refId: ref });
+    expect(items.findByRefId(ref)?.kind).toBe("session");
+    expect(items.findTab(ref, "outputs")?.kind).toBe("outputs");
+    const tab = items.create({ spaceId: ctx.spaceId, kind: "outputs", title: "Outputs", refId: ctx.sessionId });
+    const space = app.sessions.get(ctx.sessionId).spaceId;
+    const profileId = new SpacesStore(app.db, tempDir("realm-am-space-")).get(space)!.profileId;
+    const other = new SpacesStore(app.db, tempDir("realm-am-space-")).create({ profileId, name: "T", icon: "folder" });
+    await app.sessions.moveToSpace(ctx.sessionId, other.id);
+    expect(items.get(tab.id)?.spaceId).toBe(other.id);
+    await app.sessions.delete(ctx.sessionId);
+    expect(items.get(tab.id)).toBeNull();
+  });
+});
+
 describe("the scripted agent plays an orchestration for real", () => {
   it("a `call` step goes through the session's own gateway: the lead's turn starts a Codex child on GPT-6 Luna", async () => {
     const { ctx } = await boot({ leadScript: [{ on: "Build this with", emit: [
