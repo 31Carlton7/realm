@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@realm/ui";
 import {
   KEYCHAIN_PASSWORDS_NOTE, PASSWORDS_IMPORT_NOTE, SECURITY_CODES_NOTE,
-  type BrowserCredential, type KeychainPasswordsStatus, type PasswordFillAllow, type SecurityCodeSourceName, type SecurityCodesStatus,
+  type BrowserCredential, type KeychainPasswordsStatus, type Passkey, type PasswordFillAllow, type SecurityCodeSourceName, type SecurityCodesStatus,
 } from "@realm/contracts";
-import { Menu } from "../../components/Menu";
+import { Menu, type MenuItem } from "../../components/Menu";
+import { SpaceIcon } from "../../components/SpaceIcon";
+import { useApp, type ShareResult } from "../../state/store";
 import { Sheet } from "../../components/Sheet";
 import { Spinner } from "../../components/Spinner";
 import { capabilities } from "../../platform";
@@ -69,11 +71,47 @@ export function KeychainNeededNotice({ onUnlocked }: { onUnlocked: () => void })
   );
 }
 
-/** A row's actions: Show password, Copy password, Edit…. A note beside it says what happened. */
-export function PasswordRowActions({ profileId, credential, onEdit }: { profileId: string; credential: BrowserCredential; onEdit?: () => void }) {
+/** Share with ▸ <profile>, as a submenu of a row's ⋯ menu: a COPY into another profile, so the row
+ *  stays where it was and the note beside the ⋯ says where it went. Absent with one profile, where
+ *  there is nowhere to share into. */
+function useShareSubmenu(fromProfileId: string, what: string, share: ((toProfileId: string) => Promise<ShareResult>) | undefined,
+  setNote: (note: string | null) => void): MenuItem[] {
+  const profiles = useApp((s) => s.profiles);
+  const others = profiles.filter((p) => p.id !== fromProfileId);
+  if (!share || others.length === 0) return [];
+  const choose = (toProfileId: string) => {
+    setNote(null);
+    void share(toProfileId).then(
+      (r) => setNote(r.ok ? `Shared with ${r.profileName}.` : r.error),
+      (e: unknown) => setNote(e instanceof Error ? e.message : "That could not be shared."),
+    );
+  };
+  return [{ kind: "submenu", label: `Share ${what} with`,
+    items: others.map((p) => ({ label: p.name, icon: <SpaceIcon icon={p.icon} size={14} />, onSelect: () => choose(p.id) })) }];
+}
+
+/** A row's one ⋯ menu, with a note beside it saying what the last pick did. */
+function RowMenu({ name, items, note }: { name: string; items: MenuItem[]; note: string | null }) {
   const [open, setOpen] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
   const anchor = useRef<HTMLButtonElement>(null);
+  return (
+    <span className="password-actions">
+      {note !== null && <span className="share-note" role="status">{note}</span>}
+      <button ref={anchor} type="button" className="icon-btn" aria-haspopup="menu" aria-expanded={open}
+        aria-label={`Actions for ${name}`} title="More" onClick={() => setOpen(true)}>
+        <Icon name="more" size={14} />
+      </button>
+      {open && <Menu anchorRef={anchor} align="right" label={name} onClose={() => setOpen(false)} items={items} />}
+    </span>
+  );
+}
+
+/** A saved password's ⋯: Show, Copy, Edit…, Share with ▸ and Remove. The keychain's rows get Show and Copy alone. */
+export function PasswordRowActions({ profileId, credential, onEdit, onRemove, share }: {
+  profileId: string; credential: BrowserCredential; onEdit?: () => void; onRemove?: () => void;
+  share?: (toProfileId: string) => Promise<ShareResult>;
+}) {
+  const [note, setNote] = useState<string | null>(null);
   const reveal = (action: "show" | "copy") => {
     setNote(null);
     void api()?.reveal?.(profileId, credential.id, action).then(
@@ -81,19 +119,31 @@ export function PasswordRowActions({ profileId, credential, onEdit }: { profileI
       () => setNote("That password could not be read."),
     );
   };
-  const items = [
+  const shareItems = useShareSubmenu(profileId, `the sign-in for ${credential.origin}`, share, setNote);
+  const items: MenuItem[] = [
     { label: "Show password", onSelect: () => reveal("show") },
     { label: "Copy password", onSelect: () => reveal("copy") },
     ...(onEdit ? [{ label: "Edit…", onSelect: onEdit }] : []),
+    ...shareItems,
+    ...(onRemove ? [{ kind: "separator" as const }, { label: "Remove", danger: true, onSelect: onRemove }] : []),
   ];
   return (
-    <span className="password-actions" data-no-agent="saved password">
-      {note !== null && <span className="share-note" role="status">{note}</span>}
-      <button ref={anchor} type="button" className="icon-btn" aria-haspopup="menu" aria-expanded={open}
-        aria-label={`Actions for ${credential.origin}`} title="Show, copy or edit" onClick={() => setOpen(true)}>
-        <Icon name="more" size={14} />
-      </button>
-      {open && <Menu anchorRef={anchor} align="right" label={`Password for ${credential.origin}`} onClose={() => setOpen(false)} items={items} />}
+    <span data-no-agent="saved password" className="password-actions">
+      <RowMenu name={credential.origin} items={items} note={note} />
+    </span>
+  );
+}
+
+/** A passkey's ⋯: Share with ▸ and Remove. There is nothing to show or copy: the key never leaves Realm. */
+export function PasskeyRowActions({ profileId, passkey, onRemove, share }: {
+  profileId: string; passkey: Passkey; onRemove: () => void; share: (toProfileId: string) => Promise<ShareResult>;
+}) {
+  const [note, setNote] = useState<string | null>(null);
+  const shareItems = useShareSubmenu(profileId, `the passkey for ${passkey.rpId}`, share, setNote);
+  return (
+    <span data-no-agent="saved passkey" className="password-actions">
+      <RowMenu name={passkey.rpId} note={note}
+        items={[...shareItems, ...(shareItems.length > 0 ? [{ kind: "separator" as const }] : []), { label: "Remove", danger: true, onSelect: onRemove }]} />
     </span>
   );
 }
@@ -146,16 +196,18 @@ export function EditPasswordSheet({ profileId, credential, onClose, onSaved }: {
   );
 }
 
-/** Import… : the system's open panel in main, then counts — never a row of the file. */
-export function ImportPasswordsButton({ profileId, onImported }: { profileId: string; onImported: () => void }) {
+/** Import… : the system's open panel in main, then counts — never a row of the file. Null where
+ *  this build cannot import. */
+export function usePasswordsImport(profileId: string | null, onImported: () => void) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  if (!api()?.import) return null;
+  const importer = api()?.import;
+  if (!importer || !profileId) return null;
   const run = async () => {
     setBusy(true);
     setNote(null);
     try {
-      const r = await api()!.import!(profileId);
+      const r = await importer(profileId);
       if (r.ok) {
         onImported();
         const parts = [`${r.added} added`, r.updated ? `${r.updated} updated` : "", r.unchanged ? `${r.unchanged} already saved` : "", r.skipped ? `${r.skipped} skipped` : ""].filter(Boolean);
@@ -165,22 +217,39 @@ export function ImportPasswordsButton({ profileId, onImported }: { profileId: st
       setBusy(false);
     }
   };
+  return { busy, note, run };
+}
+
+/** The one "+" beside the search: Add password… and Import passwords…, so the list is not headed by a row of buttons. */
+export function AddPasswordMenu({ canAdd, onAdd, importer }: {
+  canAdd: boolean; onAdd: () => void; importer: ReturnType<typeof usePasswordsImport>;
+}) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const items: MenuItem[] = [
+    { label: "Add password…", icon: <Icon name="add" size={16} />, disabled: !canAdd, onSelect: onAdd },
+    ...(importer ? [{ label: "Import passwords…", icon: <Icon name="settingsImport" size={16} />, title: PASSWORDS_IMPORT_NOTE,
+      disabled: importer.busy, noAgent: "import passwords", onSelect: () => { void importer.run(); } }] : []),
+  ];
   return (
     <>
-      {note !== null && <span className="share-note passwords-import-note" role="status">{note}</span>}
-      <button type="button" className="sp-btn ghost" disabled={busy} title={PASSWORDS_IMPORT_NOTE} data-no-agent="import passwords"
-        onClick={() => { void run(); }}>
-        {busy ? <Spinner size={12} /> : <Icon name="settingsImport" size={16} className="sp-glyph" />}Import…
+      <button ref={anchor} type="button" className="sp-btn secondary pw-add" aria-haspopup="menu" aria-expanded={open}
+        aria-label="Add or import passwords" title="Add or import passwords" onClick={() => setOpen(true)}>
+        {importer?.busy ? <Spinner size={12} /> : <Icon name="add" size={16} className="sp-glyph" />}
       </button>
+      {open && <Menu anchorRef={anchor} align="right" label="Add or import passwords" onClose={() => setOpen(false)} items={items} />}
     </>
   );
 }
 
-/** The login keychain: a switch, a count, and the items it offers. A Mac's alone. */
-export function KeychainPasswords({ profileId }: { profileId: string }) {
+/** The login keychain: a switch and a count, with the items it offers folded under it. A search
+ *  opens the fold onto the rows it matches, so a password kept there is found from the same field as
+ *  Realm's own. A Mac's alone. */
+export function KeychainPasswords({ profileId, search }: { profileId: string; search: string }) {
   const [status, setStatus] = useState<KeychainPasswordsStatus | null>(null);
   const [rows, setRows] = useState<BrowserCredential[]>([]);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     let live = true;
     void api()?.keychainStatus?.().then((s) => { if (live) setStatus(s); });
@@ -197,13 +266,17 @@ export function KeychainPasswords({ profileId }: { profileId: string }) {
     setBusy(true);
     try { setStatus((await api()?.setKeychain?.(!status.enabled)) ?? status); } finally { setBusy(false); }
   };
+  const count = status.count ?? rows.length;
   const desc = status.error ?? (status.enabled
-    ? `${status.count ?? rows.length} internet password${(status.count ?? rows.length) === 1 ? "" : "s"} offered from your login keychain.`
+    ? `${count} internet password${count === 1 ? "" : "s"} offered from your login keychain.`
     : "Offer the internet passwords in your login keychain too.");
+  const searching = search.trim() !== "";
+  const matched = rows.filter((c) => matchesPasswordSearch(c, search));
+  const shown = status.enabled ? (searching ? matched : open ? rows : []) : [];
   return (
     <>
       <div className="sp-sec" data-setting="keychain-passwords"><span className="t">Login keychain</span></div>
-      <div className="sp-card group">
+      <div className="sp-card group pw-list">
         <div className="sp-row sp-set" title={KEYCHAIN_PASSWORDS_NOTE} data-no-agent="keychain passwords">
           <div className="txt">
             <div className="lbl">Use passwords from the login keychain</div>
@@ -212,8 +285,17 @@ export function KeychainPasswords({ profileId }: { profileId: string }) {
           <input type="checkbox" role="switch" className="switch" aria-label="Use passwords from the login keychain"
             checked={status.enabled} disabled={busy} onChange={() => { void toggle(); }} />
         </div>
-        {status.enabled && rows.map((c) => (
-          <div key={c.id} className="sp-row sp-set" aria-label={`${c.origin}${c.username ? `: ${c.username}` : ""}`}>
+        {status.enabled && !searching && rows.length > 0 && (
+          <button type="button" className="sp-row sp-set pw-fold" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+            <div className="txt"><div className="lbl">{open ? "Hide keychain passwords" : `Show ${rows.length} keychain password${rows.length === 1 ? "" : "s"}`}</div></div>
+            <Icon name="chevronDown" size={16} className="go" />
+          </button>
+        )}
+        {status.enabled && searching && matched.length === 0 && (
+          <div className="sp-row sp-set pw-row"><div className="txt"><div className="cap">Nothing in the keychain matches “{search.trim()}”.</div></div></div>
+        )}
+        {shown.map((c) => (
+          <div key={c.id} className="sp-row sp-set pw-row" aria-label={`${c.origin}${c.username ? `: ${c.username}` : ""}`}>
             <span className="sp-tile32"><Icon name="key" size={16} /></span>
             <div className="txt">
               <div className="lbl">{c.origin}</div>
@@ -349,4 +431,10 @@ export function PasswordExceptions({ profileId, credentials }: { profileId: stri
 export function matchesPasswordSearch(c: BrowserCredential, query: string): boolean {
   const q = query.trim().toLowerCase();
   return q === "" || [c.origin, c.username, c.label].some((f) => f.toLowerCase().includes(q));
+}
+
+/** Whether a passkey answers a search: its site or account, case-insensitive. */
+export function matchesPasskeySearch(p: Passkey, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  return q === "" || [p.rpId, p.userName, p.userDisplayName].some((f) => f.toLowerCase().includes(q));
 }
