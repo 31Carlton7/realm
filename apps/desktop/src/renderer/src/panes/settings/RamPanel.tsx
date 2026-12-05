@@ -11,8 +11,9 @@ import { useApp } from "../../state/store";
  * Settings ▸ RAM, in the order a person asks the questions — named RAM because Memory, everywhere else
  * in Realm, is what agents remember:
  *
- *   1. **How much is Realm holding, and how short is the Mac?** — one row: Realm's total beside the
- *      Mac's pressure, swap and load.
+ *   1. **How short is the Mac, and how much is Realm holding?** — a gauge of the memory in use in the
+ *      pressure's colour, Realm's total cut into windows, GPU, agents and the rest, and swap and load
+ *      as meters.
  *   2. **Where does it go?** — by category, each folding open to what it is made of: a session's
  *      engine, a terminal, a browser pane, a simulator Realm booted.
  *   3. **Can I have some back now?** — one button per kind of idle thing, each saying what it would
@@ -110,7 +111,6 @@ export function RamPanel() {
 
   // Null is "not read yet": a total drawn against an unread report would lie for a frame.
   if (!report || !policies) return <p className="env-empty">Measuring…</p>;
-  const m = report.machine;
   const machine = capabilities().machine;
   // Windows: Realm reads neither its processes nor the pressure there (`machine.ts`), so there is no
   // total to give, nothing priced to free, and no pressure for the windows to shrink under.
@@ -275,7 +275,7 @@ function Health({ report, machine }: { report: ResourceReport; machine: string }
   const load = m.load[0] / m.cpus;
   const meterState = (ratio: number) => (ratio >= 1 ? "over" : ratio >= 0.8 ? "warn" : undefined);
   return (
-    <section className="sp-card ram-health" data-pressure={m.pressure}>
+    <section className="sp-card ram-health">
       <div className="ram-health-top">
         <div className="ram-gauge" data-state={PRESSURE_STATE[m.pressure]} role="meter" aria-label="Memory in use"
           aria-valuemin={0} aria-valuemax={100} aria-valuenow={used ?? undefined} aria-valuetext={used === null ? PRESSURE_WORD[m.pressure] : `${used}% in use, ${PRESSURE_WORD[m.pressure]}`}
