@@ -120,7 +120,7 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-usage .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; }
 .sp-usage .filters .end { margin-left: auto; }
 .sp-usage .pad { padding: 16px; }
-.sp-usage .sp-chead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.sp-usage .sp-chead { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .sp-usage .sp-chead .t { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
 .sp-usage .legend { margin-left: auto; display: flex; gap: 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .sp-usage .legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -155,9 +155,11 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-usage .heavy .hb .v { text-align: right; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .sp-usage .heavy .bar { height: 8px; display: flex; gap: 2px; }
 .sp-usage .heavy .bar span { border-radius: var(--sp-0-5); }
-/* A narrow pane (the page under ~640px): the filters and each card's head wrap (above), the four
-   figures stand two by two, and Plan limits and Where it went stack, so nothing runs past its card. */
+/* A narrow pane (the page under ~640px): each card's head wraps, the four figures stand two by two,
+   and Plan limits and Where it went stack, so nothing runs past its card. Wide, the heads stay one
+   line: a head that could wrap no longer holds Where it went's card open, and the pair goes to halves. */
 @container (max-width: 640px) {
+  .sp-usage .sp-chead { flex-wrap: wrap; row-gap: 8px; }
   .sp-usage .sp-stats { grid-template-columns: repeat(2, 1fr); }
   .sp-usage .sp-stat:nth-child(odd)::before { content: none; }
   .sp-usage .two { grid-template-columns: 1fr; }

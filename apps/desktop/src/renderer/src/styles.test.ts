@@ -6198,11 +6198,13 @@ describe("the Connections column in the sidebar", () => {
 describe("the Usage page at a narrow pane", () => {
   /* At a 430px pane the range pills hid "All spaces", the month's figure ran off its card, the chart's
      legend and Where it went's tabs and dollars ran past the card's edge. jsdom has no layout, so the
-     reflow is held here: the rows wrap at every width, and under the page's 640px container the
-     figures go two by two and the card pair stacks. The chart's own width is measured (SpendChart). */
-  it("wraps its filter row and card heads instead of clipping them", () => {
+     reflow is held here: under the page's 640px container the heads wrap, the figures go two by two
+     and the card pair stacks. The chart's own width is measured (SpendChart). */
+  it("wraps its filter row always, and its card heads only when narrow", () => {
     expect(bodiesFor(".sp-usage .filters").join(" ")).toContain("flex-wrap: wrap");
-    expect(bodiesFor(".sp-usage .sp-chead").join(" ")).toContain("flex-wrap: wrap");
+    expect(blockAfter("@container (max-width: 640px)")).toMatch(/\.sp-usage \.sp-chead \{[^}]*flex-wrap: wrap/);
+    // Wide, a head that may wrap lets Where it went's card shrink to half and wrap its tabs.
+    expect(bodiesFor(".sp-usage .sp-chead")[0]).not.toContain("flex-wrap");
   });
   it("stacks the figures two by two and the card pair into one column under 640px", () => {
     const narrow = blockAfter("@container (max-width: 640px)");
