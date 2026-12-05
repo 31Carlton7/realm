@@ -4,6 +4,7 @@ import { useEffect, useState, type RefObject } from "react";
 import { useApp } from "../../state/store";
 import { MemoryDoc } from "./MemoryDoc";
 import { InheritedMemoryRepoRow, MemoryRepoRow } from "./MemoryRepoRow";
+import { FileManagerMark } from "../FileManagerMark";
 
 /** The agents a space's memory reaches by each route, and the ones it cannot reach: the channel table
  *  decides, never a list kept here. */
@@ -140,7 +141,7 @@ export function MemoryReach({ spaceId }: { spaceId: string }) {
             <code className="env-path settings-row-desc">{memory.path}</code>
           </div>
           {/* Only where the bridge can do it: a button that reveals nothing is a promise broken. */}
-          {reveal && <button type="button" className="btn-quiet" onClick={() => { void reveal(memory.path); }}>Show in Finder</button>}
+          {reveal && <button type="button" className="btn-quiet" onClick={() => { void reveal(memory.path); }}><FileManagerMark size={14} fallback={null} />Show in Finder</button>}
         </div>
         <details className="settings-row settings-disclosure">
           <summary>

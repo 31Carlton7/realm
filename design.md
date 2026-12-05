@@ -1924,6 +1924,11 @@ state change.
   system Share menu. Each is offered only where the desktop bridge has it — a Space that swallows the
   key, or a drag into nothing, is a promise the app would be breaking — and every path is re-gated in
   main, because it comes from the renderer.
+- A control that sends you to the file manager wears the file manager's own icon: the Finder's face,
+  Explorer's folder, read off the machine (`FileManagerMark.tsx`), and Realm's folder only where there
+  is none to read. It is the one full-colour mark in a row of quiet glyphs on purpose: it names the
+  app you are about to be handed to (the owner, 12-04). In a menu it goes on the row that reveals, and
+  in the OS's menu it keeps its colours rather than being inked as a template.
 - A picture of a file earns its place where the picture IS the file. A screenshot, a mockup and a
   frame of video say more than any glyph; a page of source rendered into a 44px square says less
   than the four letters of its extension. The line is also a cost line, and that is not a detail to

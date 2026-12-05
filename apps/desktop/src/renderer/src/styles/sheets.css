@@ -69,6 +69,9 @@
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
   --fill: var(--fill-2); background: var(--fill); color: var(--ink); box-shadow: var(--shadow-control); }
 .btn > svg { flex: none; }
+/* The file manager's own icon (FileManagerMark.tsx), beside words on a quiet button too. */
+.fm-mark { flex: none; }
+.btn-quiet:has(> .fm-mark) { display: inline-flex; align-items: center; gap: var(--sp-1-5); }
 .btn.sm { --btn-h: var(--h-sm); padding: 0 var(--sp-2); }
 .btn.lg { --btn-h: var(--h-lg); --btn-r: var(--r-md); padding: 0 var(--sp-4); border-radius: var(--sq-md); }
 .btn.icon { padding: 0; width: var(--btn-h); }

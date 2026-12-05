@@ -13,6 +13,7 @@ import { SpaceIcon } from "../../components/SpaceIcon";
 import { age, ago } from "../code-review/code-review-model";
 import { stampTitle, useNow } from "../session/timestamps";
 import { holdMemoryEdit } from "../../components/settings/memory-doc-edits";
+import { FileManagerMark } from "../../components/FileManagerMark";
 
 /* The documents pane's own editors — Markdown rendered for reading, source for writing — split out the
    way the pane splits them, so a page that is never opened never pays for either. */
@@ -263,7 +264,7 @@ function MemoryList({ title, vantage, source, byId, entries, query, onQuery, sho
       {source && (
         <div className="memory-source-note">
           <p>{source.by}</p>
-          {showInFinder && <button type="button" className="btn-quiet" onClick={() => { void showInFinder(source.path); }}>Show in Finder</button>}
+          {showInFinder && <button type="button" className="btn-quiet" onClick={() => { void showInFinder(source.path); }}><FileManagerMark size={14} fallback={null} />Show in Finder</button>}
         </div>
       )}
       {entries === null ? null : entries.length === 0 ? (
@@ -365,7 +366,7 @@ function MemoryReader({ file, source, onOpen, onEdit, onDeleted }: {
         <div className="memory-reader-actions">
           {reveal && (
             <button type="button" className="icon-btn" aria-label="Show in Finder" title="Show in Finder" onClick={() => { void reveal(file.path); }}>
-              <Icon name="folder" size={16} />
+              <FileManagerMark />
             </button>
           )}
           {file.deletable && (
