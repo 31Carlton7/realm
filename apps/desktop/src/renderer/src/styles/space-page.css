@@ -25,6 +25,18 @@
 /* Profile's select lies clear over the button the mockup draws, so the button's own words and chevron show. */
 .space-select { position: relative; }
 .space-select > select { position: absolute; inset: 0; width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; opacity: 0; appearance: none; }
+/* Connections (mockup 53's list, under the space's head): the lede with the page's two actions beside it. */
+.space-cx-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+.space-cx-tools .cx-lede { flex: 1; min-width: 0; margin: 0; }
+.space-cx .empty-state { padding-block: 48px; }
+/* A server's own row, opened in its sheet: one column, so its endpoint keeps the width and the
+   actions wrap under it instead of squeezing the address to a letter a line. */
+.sheet .mcp-row { grid-template-columns: minmax(0, 1fr); }
+.sheet .mcp-row > .env-actions { grid-column: 1; grid-row: auto; flex-wrap: wrap; }
+.sheet .mcp-row .env-path { word-break: normal; overflow-wrap: anywhere; }
+/* A page of several sections (Environment, Sessions): each under its own heading. */
+.space-merged-section + .space-merged-section { margin-top: 32px; }
+.space-merged-head { margin: 0 0 8px; font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink); }
 .space-page-pane .env-row { background: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
 .page-lede { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); }
 .page-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
