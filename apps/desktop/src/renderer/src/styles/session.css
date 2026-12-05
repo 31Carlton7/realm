@@ -1747,6 +1747,10 @@ button.edit-file:hover { background: var(--fill-2); }
 }
 .md-table:is(:hover, :focus-within) > .md-table-tools { opacity: 1; transition-duration: var(--dur-instant); }
 .md-table-tools .btn { color: var(--ink-2); }
+/* The last head keeps the toolbar's width clear (two buttons, its padding and inset, and a gap), so the
+   toolbar never sits on a column's name. A head aligned right stays over its numbers instead. */
+.md-table tr:first-child > th:last-child:not([align="right"]) { padding-right: 76px; }
+.md-table-expanded tr:first-child > th:last-child:not([align="right"]) { padding-right: 18px; }
 /* Expanded, the table takes the sheet's width and scrolls under its head within the window. */
 .md-table-expanded { margin: 0; }
 .md-table-expanded .md-scroll { max-height: calc(100vh - 220px); }

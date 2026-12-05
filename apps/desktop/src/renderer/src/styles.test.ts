@@ -6098,6 +6098,8 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
   it("a table's heads and cells never break inside a word, and its rows hold no pseudo-element", () => {
     expect(bodiesFor(".md-table th").join(" ")).toContain("white-space: nowrap");
     expect(bodiesFor(".md-table :is(th, td)").join(" ")).toContain("overflow-wrap: break-word");
+    // The toolbar sits over the head's right end, so the last head keeps that width clear.
+    expect(bodiesFor('.md-table tr:first-child > th:last-child:not([align="right"])').join(" ")).toContain("padding-right: 76px");
     const rowPseudo = RULES.filter((r) => partsOf(r).some((sel) => /\.md-table\b.*tr(:[\w-]+(\([^)]*\))?)*::?(before|after)/.test(sel)));
     expect(rowPseudo.map((r) => partsOf(r).join(", "))).toEqual([]);
   });

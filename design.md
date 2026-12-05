@@ -1800,14 +1800,21 @@ state change.
   small code"). A table, inline code, a fenced block, a drawn block and a callout each fill with the
   ink at low alpha (`--stripe`), so the pane under them shows through at whatever the person set it
   to, and over their picture; a surface colour there is a patch of another ground on a pane they
-  thinned. A table is a card in the reading: the card rung's painted curve, no ring, its head and
-  every other row the same tint again, rules between rows. A row's tint that meets the card's edge
-  runs on into its curve: where the scroller stands in from the corner, the band it leaves wears the
-  tint of the row beside it, because a square tint inside a rounded card reads as square corners
-  (the owner, 11-17: "Fix the corners on the tables here"). Its pinned head is the one place the
-  pane's own canvas goes under the tint, and only while rows are scrolled up beneath it, because a
-  tint over passing rows lets them read through. A document's code block is the transcript's panel,
-  its language and copy over the code and the same theme colours, so a fence reads alike in both.
+  thinned. A table is the one exception: it is one card wherever it is
+  drawn, in the transcript, in a document and across Expand's sheet, on the transcript's own face
+  (42-transcript-elements), because a table read beside a code block and a changed-files card is a
+  peer of theirs. Its corner and its clip are one curve, so what scrolls is cut where the face is
+  drawn; its head is a `--fill-2` band and its rows are hairlines inset from both ends, never
+  stripes. The scroller stands half the curve in from the card's top and foot, so its bars never
+  reach a corner, and the band it leaves wears the head's tint. The pinned head is the card's face
+  at full strength under that tint, because a row passing under a see-through head reads through it
+  (the owner, 12-04: the head "overlaps" a row). A column's name never breaks inside a word; a table
+  too wide for its column scrolls sideways. A row's rule is drawn by its cells, never by a
+  pseudo-element on the row, which the table lays out as one more cell and shifts the body a column
+  right. Its toolbar (Expand, Copy as Markdown or CSV) shows under the pointer in the head's corner,
+  and the last head keeps its width clear so a column's name is never under it. A document's code
+  block is the transcript's panel, its language and copy over the code and the same theme colours,
+  so a fence reads alike in both.
   `styles.test.ts` fails a markdown rule that fills with an opaque token.
 - Charts exist only when a relationship is faster to see than read. Direct-label when possible and
   keep exact values available nearby.
