@@ -189,7 +189,9 @@ html[data-mode="dark"] .model-picker {
 
 /* The glow under the fill. Its strength is the level: none at Low and Medium, soft at High, charged
    at Max, a full-bright spectrum at Ultra that cycles hue but never dims, because a rainbow that
-   throbs reads as blinking (the owner, 12-04). Opacity transitions, so lowering the knob visibly calms it. */
+   throbs reads as blinking (the owner, 12-04). Its halo and the chip's glow hold the peak the throb
+   used to reach, so taking the throb away does not dim them. Opacity transitions, so lowering the
+   knob visibly calms it. */
 .model-picker .track .glow { filter: blur(9px); opacity: 0; transition: width var(--dur-move) var(--spring-smooth), opacity 520ms var(--ease-fade); background: var(--accent); }
 .model-picker .track.lv-high .glow { opacity: .32; }
 .model-picker .track.lv-xhigh .glow { opacity: .48; }
@@ -223,7 +225,7 @@ html[data-mode="dark"] .model-picker {
 .model-picker .track .k-rim::before { content: ""; position: absolute; inset: -4px; background: conic-gradient(var(--rainbow)); animation: rl-fx-turn .7s linear infinite; }
 .model-picker .track .k-halo { inset: -10px; background: conic-gradient(var(--rainbow)); filter: blur(8px); }
 .model-picker .track.lv-ultra .k-rim { opacity: 1; }
-.model-picker .track.lv-ultra .k-halo { opacity: var(--glow-a); animation: rl-fx-hue .9s linear infinite; }
+.model-picker .track.lv-ultra .k-halo { opacity: 1; animation: rl-fx-hue .9s linear infinite; }
 .model-picker .track.lv-ultra .knob { animation: rl-fx-beat .64s cubic-bezier(.3, 0, .2, 1) infinite; }
 .model-picker .track.lv-ultra .stop.in { background: rgb(255 255 255 / 0.85); }
 /* A level's own loops stop with it. The swirls and the rim's turn are drawn at every level under an
@@ -276,7 +278,7 @@ html[data-mode="dark"] .model-picker {
 .model-chip .rim::before { content: ""; position: absolute; left: 50%; top: 50%; width: 130%; aspect-ratio: 1; translate: -50% -50%;
   background: conic-gradient(var(--rainbow)); animation: rl-fx-turn 1.1s linear infinite; }
 .model-chip .rglow { position: absolute; inset: -2px; z-index: var(--z-effect-halo); border-radius: inherit; corner-shape: inherit; pointer-events: none;
-  background: linear-gradient(90deg, var(--rainbow)); filter: blur(10px); opacity: calc(var(--glow-a) * 0.8);
+  background: linear-gradient(90deg, var(--rainbow)); filter: blur(10px); opacity: 1;
   animation: rl-fx-hue 1.2s linear infinite; }
 /* The burst rises off the chip under its word, and is cut at the chip's sides so no spark lands on
    the controls beside it in the prompter's row. */
