@@ -1013,6 +1013,8 @@ describe("Ara refresh §3/§4 geometry", () => {
        a chip that existed only as text with a smudge behind it. Then the fill went altogether and the
        log's chip stopped matching the prompter's the moment the prompter's grew a shape. What is held
        is the SAMENESS: the prompter's accent chips and the log's wear one tint, one ink and one corner.
+       A skill is the one kind with a tone of its own, its theme's skill colour, and it is the same
+       tone in both places, falling back to the accent.
        THE mutant: re-add a `[data-kind]` rule with a fill in it, or let the two corners part. */
     const chip = bodiesFor(".msg-chip").join(" ");
     expect(chip).toContain("background: var(--accent-tint)");
@@ -1024,7 +1026,13 @@ describe("Ara refresh §3/§4 geometry", () => {
       .filter(({ sel }) => /^\.msg-chip\[/.test(sel))
       .filter(({ body }) => /(?:^|[;\s])(?:background(?:-color)?|color):/.test(body))
       .map(({ sel }) => sel);
-    expect(variants).toEqual([]);
+    expect(variants).toEqual(['.msg-chip[data-kind="mention"]']);
+    const sentSkill = bodiesFor('.msg-chip[data-kind="mention"]').join(" ");
+    expect(sentSkill).toContain("background: var(--skill-tint, var(--accent-tint))");
+    expect(sentSkill).toContain("color: var(--skill-ink, var(--accent-ink))");
+    const typedSkill = bodiesFor(".ch-mention").join(" ");
+    expect(typedSkill).toContain("--chip-tint: var(--skill-tint, var(--accent-tint))");
+    expect(typedSkill).toContain("--chip-ink: var(--skill-ink, var(--accent-ink))");
   });
 
   /* The chip GROUP is gone. The session mode moved into the "+" menu, and a group of one segment was
@@ -1606,6 +1614,10 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // inline, because a value that is randomised cannot be written in a stylesheet. Every one is
       // used with a fallback, so a surface that never receives them is still a finished surface.
       "--grain-hue", "--grain-x", "--grain-y", "--grain-spread",
+      // A theme's skill colour (packages/ui/src/themes.ts, `skillVars`): written on the root only by
+      // a theme whose seed states one, and read with the accent as the fallback, so a skill chip under
+      // any other theme is the accent chip it always was.
+      "--skill", "--skill-ink", "--skill-tint",
       // The slider's filled fraction (SettingsPage's `Slider`): computed from the same min/max/value
       // the input is given and set inline, because a track cannot know its own value from CSS. Used
       // with a 0% fallback, so a slider that never receives it is an empty track rather than a
