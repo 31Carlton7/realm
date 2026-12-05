@@ -48,6 +48,7 @@ import { samePrompts, trackPrompts, type TrackPrompt } from "./scroll-track";
 import type { SessionSubagent } from "./session-subagents";
 import { landPrompt, reserveLandingRoom } from "./transcript-landing";
 import { prefersReducedMotion } from "../../reduced-motion";
+import { TerminalHead, TerminalLines } from "./TerminalTranscript";
 
 /** Permission cards share the blocks' key space; the prefix keeps a requestId from colliding with one. */
 const permKey = (requestId: string) => `perm:${requestId}`;
@@ -371,7 +372,7 @@ function renderTranscriptItems(
 /** Scrolling message list. Follows the bottom while the reader is near it; otherwise offers a "new messages" pill.
  *  Content lives in a centered 720px `.transcript-col` so messages share rails with the prompter (§4);
  *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
-export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, workingLine = true, collectedReport, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false, onOpenChanges, space }: {
+export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, workingLine = true, collectedReport, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false, onOpenChanges, space, face = "chat", terminalHead = null }: {
   transcript: TranscriptModel; sessionStatus: SessionStatus; onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => void; visible?: boolean;
   /** Take the turn a usage limit stopped onto another of the agent's accounts. Absent draws no offer. */
   onContinueOn?: (accountId: string) => void;
@@ -425,6 +426,11 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   checkout?: { root: string; onOpen: (path: string, line: number | null) => void } | null;
   /** The space the session is in, named on the "Made in this turn" row. */
   space?: CardSpace | null;
+  /** How the blocks are drawn: as chat, or as a terminal agent's lines (Terminal view). Everything
+   *  else here (the scroller, paging, landing, the track, the request cards) is the same for both. */
+  face?: "chat" | "terminal";
+  /** What Terminal view's head line names beside the checkout: the agent and the branch. */
+  terminalHead?: { agent: string; branch: string | null } | null;
   /** What the "Edited N files" cards need beyond the checkout: whose turns these are, every
    *  checkpoint in the checkout (what decides whether Undo is honest), and where Review and Undo go.
    *  Null in the read-only mounts, which draw no card. */
@@ -916,7 +922,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   };
 
   return (
-    <div className="transcript-wrap" ref={wrap} data-delegation-review={delegationReview || undefined}
+    <div className="transcript-wrap" ref={wrap} data-face={face === "terminal" ? "terminal" : undefined} data-delegation-review={delegationReview || undefined}
       data-delegation-waiting={waitingOnDelegation || undefined}>
       {/* Outside the scroller, and that is load-bearing: `.transcript` carries the edge dissolve,
           and a mask applies to everything its element paints. A bar mounted inside would be faded by
@@ -933,7 +939,16 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         {(start > 0 || more) && (
           <button ref={earlierRef} type="button" className="btn-quiet transcript-earlier" onClick={showEarlier}>Show earlier messages</button>
         )}
-        {renderTranscriptItems(transcriptItems, subagentLedger, (it, i) => {
+        {face === "terminal" && <div className="terminal-view">
+          {start === 0 && !more && cwd && terminalHead && <TerminalHead cwd={cwd} agent={terminalHead.agent} branch={terminalHead.branch} />}
+          <TerminalLines items={transcriptItems} blocks={transcript.blocks} sessionStatus={sessionStatus} busy={busy} cwd={cwd}
+            waiting={waiting} onPath={onPath} fileLinks={fileLinks} runText={(b) => runSummary(b, eggs, packLabels)}
+            editsFor={(key) => edits?.cards.get(key)} stamp={(ts) => <time dateTime={new Date(ts).toISOString()} title={stampTitle(ts)}>{stampLabel(ts, now)}</time>}
+            onOpenSubagent={onOpenSubagent} onRetryReports={onRetryReports}
+            retryable={(id) => delegationGroups.some((group) => group.id === id && group.status === "retry")}
+            openError={openError} onContinueOn={onContinueOn} />
+        </div>}
+        {face === "chat" && renderTranscriptItems(transcriptItems, subagentLedger, (it, i) => {
           if (it.kind === "delegation-starts") {
             return (
               <details key={it.key} className="delegation-starts">
@@ -1174,17 +1189,21 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             The word is this run's (run-label.ts), and `run.startedAt` holds it still: seeding it on
             anything that moves would re-roll the verb on every streaming delta. */}
         {sessionStatus === "moving" && transcript.move && <MoveProgress step={transcript.move.step} agent={agentLabel} onCancel={onCancelMove} />}
-        {workingLine && sessionStatus === "running" && (!lastText || lastText.kind !== "assistant" || !lastText.streaming) && <div className="msg-working muted"><span className="shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</span></div>}
+        {workingLine && sessionStatus === "running" && (!lastText || lastText.kind !== "assistant" || !lastText.streaming) && (face === "terminal"
+          ? <div className="terminal-view t-working"><div className="t-block t-run"><span className="g" aria-hidden="true">✻</span><div className="x shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</div></div></div>
+          : <div className="msg-working muted"><span className="shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</span></div>)}
         {/* Last in the column, so it reads as the closing line of the session rather than as another
             message in it. Draws nothing while a turn is live, and nothing on a session with nothing
             to count. */}
-        {subagents && sessionId && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
+        {/* Terminal view says what the sub-agents are doing on their own lines, and prints no closing
+            card: a terminal has nowhere to draw one. */}
+        {face === "chat" && subagents && sessionId && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
           <DelegationWaitTray key={group.id} leadId={sessionId} group={group} subagents={subagents} onOpen={onOpenSubagent} />
         ))}
-        {agentsBeside && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
+        {face === "chat" && agentsBeside && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
           <DelegationWaitInline key={group.id} group={group} />
         ))}
-        {!subagentLedger && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
+        {face === "chat" && !subagentLedger && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
         {afterMessages}
         </TeammateCallsContext.Provider>
         </ToolWaiting.Provider>

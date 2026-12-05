@@ -45,7 +45,7 @@ async function boot() {
   return { call, sp, printed, close: () => ws.close() };
 }
 
-describe("Terminal view", () => {
+describe("Native terminal", () => {
   it("starts a fresh Claude session under an id it claims, refuses Realm's sends meanwhile, and gives the id back when no turn was written", async () => {
     const { call, sp, printed, close } = await boot();
     const { session } = (await call("sessions.create", { spaceId: sp.id, agentKind: "claude" })).result;
@@ -133,7 +133,7 @@ describe("Terminal view", () => {
     const { session } = (await call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
     const r = await call("sessions.openTui", { id: session.id });
     expect(r.error.code).toBe("BAD_REQUEST");
-    expect(r.error.message).toMatch(/Terminal view isn't available/);
+    expect(r.error.message).toMatch(/Native terminal isn't available/);
     close();
   });
 });

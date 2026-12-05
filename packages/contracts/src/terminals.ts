@@ -116,18 +116,22 @@ export const TERMINALS_COLORS_COPY = {
 } as const;
 
 /**
- * How a session pane shows its session: Realm's transcript and prompter, or the agent's own TUI.
+ * How a session pane shows its session: Realm's transcript as chat, the same transcript drawn as a
+ * terminal agent's lines, or the agent's own TUI.
  *
- * Terminal view runs the session's CLI interactively in a pty — `claude --resume <id>`, `codex resume
- * <id>` — in the session's checkout and on its account, so every command and feature the CLI has is
- * there as the CLI draws it. One process drives a session at a time: opening the TUI stops Realm's
- * engine for that session, and closing it hands the same id back, so the next prompt from the chat
- * resumes the conversation the TUI continued rather than forking it.
+ * Chat view and Terminal view read the same event stream through the same engine, so switching
+ * between them only changes the drawing. Native terminal runs the session's CLI interactively in a
+ * pty — `claude --resume <id>`, `codex resume <id>` — in the session's checkout and on its account,
+ * so every command and feature the CLI has is there as the CLI draws it. One process drives a session
+ * at a time: opening the TUI stops Realm's engine for that session, and closing it hands the same id
+ * back, so the next prompt resumes the conversation the TUI continued rather than forking it.
+ *
+ * `native` was stored as `terminal` before Terminal view existed; migration 80 moved those values.
  *
  * `SESSION_VIEW_KEY` is the default for every session (Settings ▸ Appearance). A session's own choice,
  * made from its ••• menu, overrides it and lives in `SESSION_VIEW_OVERRIDES_KEY`, keyed by session id.
  */
-export const SESSION_VIEWS = ["chat", "terminal"] as const;
+export const SESSION_VIEWS = ["chat", "terminal", "native"] as const;
 export type SessionView = (typeof SESSION_VIEWS)[number];
 
 export const SESSION_VIEW_KEY = "sessions.view";
@@ -145,6 +149,8 @@ export function sessionViewOverrides(raw: unknown): Record<string, SessionView> 
 
 export const SESSION_VIEW_COPY = {
   label: "Session view",
-  detail: "Terminal view shows the agent's own terminal app for the session, with all of its commands. Each session's ••• menu can switch it.",
-  options: { chat: "Chat view", terminal: "Terminal view" },
+  detail: "A session's ••• menu can change its own view.",
+  options: { chat: "Chat view", terminal: "Terminal view", native: "Native terminal" },
+  /** The Appearance control's segments, shorter than the menu's rows because "view" is the row's label. */
+  segments: { chat: "Chat", terminal: "Terminal", native: "Native terminal" },
 } as const;
