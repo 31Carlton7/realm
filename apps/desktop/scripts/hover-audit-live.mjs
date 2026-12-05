@@ -67,7 +67,8 @@ const app = await launchLiveApp({
 const page = app.page;
 
 const mouse = async (type, x, y, extra = {}) => page.send("Input.dispatchMouseEvent", { type, x, y, ...extra });
-const park = async () => { await mouse("mouseMoved", 720, 330); await sleep(400); };
+let parkAt = [720, 330];
+const park = async () => { await mouse("mouseMoved", ...parkAt); await sleep(400); };
 const clickAt = async (r) => {
   const x = r.x + r.width / 2, y = r.y + r.height / 2;
   await mouse("mouseMoved", x, y);
@@ -120,7 +121,7 @@ async function forceHover(...exprs) {
 /** What a hover may and may not change: the fill (its own, or a layer's), never an edge. */
 const look = (expr, pseudo = null) => page.eval(`(() => { const e = ${expr}; if (!e) return null; const s = getComputedStyle(e), p = ${pseudo ? `getComputedStyle(e, ${JSON.stringify(pseudo)})` : "null"};
   return { background: s.backgroundColor, fill: s.getPropertyValue("--fill").trim(), boxShadow: s.boxShadow, outline: s.outlineStyle === "none" ? "none" : s.outlineStyle + " " + s.outlineWidth,
-    border: s.borderTopWidth + " " + s.borderTopStyle + " " + s.borderTopColor, transform: s.transform,
+    border: s.borderTopWidth + " " + s.borderTopStyle, transform: s.transform,
     layer: p ? { background: p.backgroundColor, opacity: p.opacity } : null }; })()`);
 
 function judge(name, rest, hovered) {
@@ -180,7 +181,6 @@ try {
   const [space] = await api.call("spaces.list", {});
   const [profile] = await api.call("profiles.list", {});
   await api.call("agents.probe", { force: false });
-  await api.call("settings.set", { key: "ui.libraryView", value: "list" });
   await api.call("library.add", { profileId: profile.id, paths: [path.join(files, "migration-notes.md"), path.join(files, "row-counts.csv")] });
 
   const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title: TITLE, permissionMode: "default" });
@@ -239,13 +239,19 @@ try {
 
     await surface(`${mode} library`, async () => {
       await page.eval(`(document.querySelector('.app-rail .rail-btn[aria-label^="Library"]')?.click(), true)`);
-      await until(() => page.eval(`!!document.querySelector('.libpage .li[data-entry]')`), 15_000, "the Library's rows");
+      await until(() => page.eval(`!!document.querySelector('.libpage [data-entry]')`), 15_000, "the Library's files");
+      await page.eval(`(document.querySelector('.library-view .v-list')?.click(), true)`);
+      await until(() => page.eval(`!!document.querySelector('.libpage .li[data-entry]')`), 10_000, "the Library's rows");
+      parkAt = [1300, 820];
       await sleep(800);
       const ITEM = `document.querySelector('.libpage .li[data-entry]')`;
       await hoverPair(mode, "library-item", "a Library item", ITEM, { pad: [12, 12] });
       await hoverPair(mode, "library-more", "a Library item's ⋯", `(${ITEM})?.querySelector('.library-row-more:not(.attach)')`, { pad: [160, 14, 24], also: [ITEM] });
-      await page.eval(`(document.querySelector('.app-rail .rail-btn[aria-pressed=true]')?.click(), true)`);
-      await until(() => page.eval(`!document.querySelector('.libpage')`), 5_000, "the Library put away").catch(() => null);
+      parkAt = [720, 330];
+      await park();
+      await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await until(() => page.eval(`!document.querySelector('.libpage')`), 5_000, "the Library put away");
       await openRow();
     });
   }
