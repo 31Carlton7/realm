@@ -20,7 +20,7 @@ async function devices(overrides: FakeData = {}) {
 
 const gcp = () => within(screen.getByRole("list", { name: "Google Cloud" }));
 const machines = () => within(screen.getByRole("list", { name: "Cloud machines" }));
-const add = () => screen.getByRole("button", { name: "Add a machine" });
+const add = () => gcp().getByRole("button", { name: "Add a machine" });
 const signedOut: CloudStatus = {
   gcp: { account: null, problem: "Not signed in to Google Cloud. Run gcloud auth login in Terminal.", billingAccounts: [], billingAccount: null, projects: [], project: null,
     spec: DEFAULT_CLOUD_HOST_SPECS.gcp, estimate: { runningPerHour: 0.134, pausedPerMonth: 10, source: "fake" } },
@@ -36,11 +36,12 @@ const ec2 = () => within(screen.getByRole("list", { name: "AWS" }));
 afterEach(cleanup);
 
 describe("Settings ▸ Devices ▸ Cloud machines", () => {
-  it("signed out: says how to sign in, offers no picks, and Add stays off", async () => {
+  it("signed out: says how to sign in, offers no picks and no Add", async () => {
     await devices({ cloud: signedOut });
     expect(gcp().getByText(/Run gcloud auth login/)).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Billing account" })).toBeNull();
-    expect(add()).toBeDisabled();
+    expect(gcp().queryByRole("button", { name: "Add a machine" })).toBeNull();
+    expect(gcp().getByRole("button", { name: "Check again" })).toBeInTheDocument();
   });
 
   it("lists the billing accounts gcloud returned and the projects billed to the chosen one; Add waits for a project", async () => {

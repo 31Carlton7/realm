@@ -1,4 +1,5 @@
 import { DEFAULT_CLOUD_HOST_SPECS, type CloudStatus } from "@realm/contracts";
+import { CtlError } from "../ctl/errors";
 import type { SettingsStore } from "../store/settings";
 import { awsAccount, type Aws, type AwsProvider } from "./aws";
 import type { BlaxelProvider } from "./blaxel";
@@ -7,6 +8,8 @@ import type { CloudHostService } from "./hosts";
 
 export const GCP_BILLING_ACCOUNT_KEY = "cloud.gcp.billingAccount";
 export const GCP_PROJECT_KEY = "cloud.gcp.project";
+
+const awsHostsOn = () => process.env.REALM_AWS_HOSTS === "1";
 
 /**
  * What Settings ▸ Devices shows about cloud machines, and the choices made there. The billing account
@@ -30,6 +33,8 @@ export class CloudService {
   }
 
   async add(provider: "gcp" | "aws" | "blaxel", spaceId: string | null): Promise<CloudStatus> {
+    // The same gate as the AWS row, so an RPC caller can't make an instance Settings doesn't show.
+    if (provider === "aws" && !awsHostsOn()) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", "Realm cannot run hosts on aws yet");
     await this.d.hosts.add(provider, spaceId);
     return this.status();
   }
@@ -49,7 +54,7 @@ export class CloudService {
   /** Behind REALM_AWS_HOSTS=1 until an add and a remove have run against real AWS. Without it the
    *  aws CLI is not asked who is signed in. */
   private async awsStatus(): Promise<CloudStatus["aws"]> {
-    if (process.env.REALM_AWS_HOSTS !== "1") return null;
+    if (!awsHostsOn()) return null;
     const spec = DEFAULT_CLOUD_HOST_SPECS.aws;
     const base = { account: null, problem: null, spec, estimate: this.d.ec2.estimate(spec) };
     try {

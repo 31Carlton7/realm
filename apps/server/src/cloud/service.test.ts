@@ -126,7 +126,16 @@ describe("CloudService", () => {
     expect((await setup({ awsAccount: null }).cloud.status()).aws).toMatchObject({ account: null, problem: expect.stringMatching(/aws sso login/) });
   });
 
+  it("refuses to add an EC2 instance, asking the aws CLI nothing, unless REALM_AWS_HOSTS=1", async () => {
+    vi.stubEnv("REALM_AWS_HOSTS", undefined);
+    const { cloud, awsCalls } = setup();
+    await expect(cloud.add("aws", null)).rejects.toMatchObject({ code: "CLOUD_PROVIDER_UNAVAILABLE" });
+    expect(awsCalls).toEqual([]);
+    expect((await cloud.status()).hosts).toEqual([]);
+  });
+
   it("adds an EC2 instance and lists it by region and instance id, with no endpoint until it joins the tailnet", async () => {
+    vi.stubEnv("REALM_AWS_HOSTS", "1");
     const { cloud, awsCalls } = setup();
     const after = await cloud.add("aws", null);
     expect(after.hosts).toMatchObject([{ provider: "aws", lastState: "running", providerRef: "us-east-1/i-00000000000000001", endpoint: null }]);
