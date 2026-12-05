@@ -124,9 +124,8 @@
   background: var(--pane-ground); border-top-right-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k));
 }
 .app[data-sidebar-folded] .main::before { border-top-left-radius: var(--sq-frame); }
-.panel[data-top-right]:not([data-tabbed]) > .panel-body, .panel[data-top-right][data-tabbed] > .panel-bar { border-top-right-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k)); overflow: clip; }
-.app[data-sidebar-folded] .panel[data-first-leaf]:not([data-tabbed]) > .panel-body,
-.app[data-sidebar-folded] .panel[data-first-leaf][data-tabbed] > .panel-bar { border-top-left-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k)); overflow: clip; }
+.panel[data-top-right] > .panel-body { border-top-right-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k)); overflow: clip; }
+.app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body { border-top-left-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k)); overflow: clip; }
 .resize-handle[data-top], .panel-edge { clip-path: inset(var(--frame-top) -4px 0 -4px); }
 /* A page over the panes hides them: its ground is the panes' own see-through sheet, so whatever they
    held would show through it, their bars through the page's clear bar as well. */
@@ -289,6 +288,8 @@ input.sb-space-name { flex: 1; }
 .window-trail button { -webkit-app-region: no-drag; }
 .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px - var(--frame-border)); }
 .app:has(> .window-trail) .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 28px + 2px - var(--frame-border)); }
+/* The side panel's tabs share the row with the trail's two buttons, and stop a gap short of them. */
+.app:has(> .window-trail) .panel[data-top-right][data-tabbed] > .panel-bar { padding-right: calc(14px + 2 * 28px + 2px + 8px); }
 /* ── Linux and Windows: the system's window controls (`data-window-controls`, platform.ts) ──
    No traffic lights at the left, so the lead starts at the trail's own 12px in. The system draws its
    minimise, maximise and close over the head row's right end (main/window-chrome.ts), and what sits
@@ -299,6 +300,7 @@ input.sb-space-name { flex: 1; }
 :root[data-window-controls="overlay"] .window-trail { right: calc(12px + var(--controls-w)); }
 :root[data-window-controls="overlay"] .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + var(--controls-w) - var(--frame-border)); }
 :root[data-window-controls="overlay"] .app:has(> .window-trail) .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 28px + 2px + var(--controls-w) - var(--frame-border)); }
+:root[data-window-controls="overlay"] .app:has(> .window-trail) .panel[data-top-right][data-tabbed] > .panel-bar { padding-right: calc(14px + 2 * 28px + 2px + 8px + var(--controls-w)); }
 :root[data-window-controls="overlay"] .media-viewer-head { padding-right: calc(12px + var(--controls-w)); }
 .panel[data-first-leaf] > .panel-bar, .page-overlay-bar { transition: padding-left var(--dur-move) var(--ease-in-out-strong); }
 .app[data-sidebar-collapsed] .panel[data-first-leaf]:not([data-tabbed]) > .panel-bar, .app[data-sidebar-collapsed] .page-overlay-bar {

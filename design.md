@@ -441,7 +441,13 @@ Rules:
   gap, so a pane's content starts where the sidebar's list does, and the strip and its corners belong
   to the window rather than to the panel, so a panel that closes leaves no band behind. The lines
   between sheets (the column's seam, a divider between panes side by side, the panel's edge) start
-  at the rim: a line through the strip is chrome ruled off from more chrome. A pane in a rounded
+  at the rim: a line through the strip is chrome ruled off from more chrome. Where one pane's strip
+  meets the next in that row, a short hairline the height of a tab's label stands on the seam
+  instead, so the eye can tell whose controls are whose without a rule cutting the row in two (the
+  owner, 12-04: "small dividers between the pane upper strips"). The side panel's tabs are in the row
+  itself, beside the window's toggles, and what the tab shows (a document's head, a page's toolbar)
+  starts right under the rim; a row of tabs of their own under the strip was a row of chrome paid
+  for twice. A pane in a rounded
   corner rounds its content to it; a native view there still draws square. Move the CHROME a step,
   not the sheet: the grounds are the ones the translucency controls are calibrated on. The rim is
   the rung lighter than both sides of it, as Codex's is (chrome 60, sheet 47, rim 65, measured).
@@ -1433,7 +1439,11 @@ state change.
   Then each tab gives up its title down to its glyph before the strip scrolls: a scrolled strip puts
   its first tab under the dissolve as a bare "…". A hidden tab's close lies over its end and shows
   only under the pointer, so it takes none of the title's width; the tab showing keeps its close and
-  the start of its name. The agents still working
+  the start of its name. A tab closes on an ×, whatever its close does, as a browser's tabs do; its
+  name and tooltip say whether it deletes (the owner, 12-04). A tab that arrives settles in; one
+  dragged along the strip opens its place as it goes, its neighbours sliding aside as Chrome's do,
+  rather than an accent bar marking a gap that is not there yet. A page's tab spins while it loads,
+  and a right-click is the tab's own menu. The agents still working
   are chips over the session's prompter, and a click on one previews it; a tab dragged to an edge is
   how something becomes part of the user's own layout.
 - A split holds as many panes as the person makes, split right or down and nested as they were made
