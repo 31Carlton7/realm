@@ -3,8 +3,8 @@
  * (run with: pnpm build && node apps/desktop/scripts/blaxel-machines-live.mjs).
  *
  * The BUILT app, quiet, on a scratch REALM_HOME and a scratch HOME, through `launchLiveApp`. The
- * scratch HOME has a bl config naming a made-up workspace and no credentials, and `bl` and `gcloud`
- * on the PATH are stand-ins that log every call, so nothing reaches Blaxel or Google Cloud.
+ * scratch HOME has a bl config naming a made-up workspace and no credentials, and `bl`, `gcloud` and
+ * `aws` on the PATH are stand-ins that log every call, so nothing reaches Blaxel, Google Cloud or AWS.
  *
  *   section  the Blaxel row names the workspace and offers Add a sandbox, with no bl call made.
  *   sheet    Add a sandbox opens a sheet with the memory, volume, region and price; Cancel makes nothing.
@@ -36,10 +36,11 @@ fs.mkdirSync(bin, { recursive: true });
 fs.writeFileSync(path.join(home, ".blaxel", "config.yaml"), "context:\n  workspace: your-team\nworkspaces:\n- name: your-team\n");
 const cliLog = path.join(scratch, "cli.log");
 fs.writeFileSync(cliLog, "");
-for (const cli of ["bl", "gcloud"]) {
+for (const cli of ["bl", "gcloud", "aws"]) {
   fs.writeFileSync(path.join(bin, cli), `#!${process.execPath}
 require("node:fs").appendFileSync(${js(cliLog)}, ${js(cli)} + " " + process.argv.slice(2).join(" ") + "\\n");
 if (${js(cli)} === "gcloud") { process.stdout.write("[]"); process.exit(0); }
+if (${js(cli)} === "aws") { process.stderr.write("Unable to locate credentials\\n"); process.exit(253); }
 process.stderr.write("stand-in bl: no answers here\\n"); process.exit(2);
 `, { mode: 0o755 });
 }

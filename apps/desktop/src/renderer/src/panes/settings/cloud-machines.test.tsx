@@ -24,11 +24,14 @@ const add = () => screen.getByRole("button", { name: "Add a machine" });
 const signedOut: CloudStatus = {
   gcp: { account: null, problem: "Not signed in to Google Cloud. Run gcloud auth login in Terminal.", billingAccounts: [], billingAccount: null, projects: [], project: null,
     spec: DEFAULT_CLOUD_HOST_SPECS.gcp, estimate: { runningPerHour: 0.134, pausedPerMonth: 10, source: "fake" } },
+  aws: { account: null, problem: "Not signed in to AWS. Run aws configure or aws sso login in Terminal.", spec: DEFAULT_CLOUD_HOST_SPECS.aws,
+    estimate: { runningPerHour: 0.1682, pausedPerMonth: 8, source: "fake" } },
   blaxel: { workspace: null, problem: "Not signed in to Blaxel. Run bl login in Terminal.", spec: DEFAULT_CLOUD_HOST_SPECS.blaxel,
     estimate: { runningPerHour: 0.3312, pausedPerMonth: 7.6, source: "fake" } },
   hosts: [],
 };
 const blaxel = () => within(screen.getByRole("list", { name: "Blaxel" }));
+const ec2 = () => within(screen.getByRole("list", { name: "AWS" }));
 
 afterEach(cleanup);
 
@@ -128,5 +131,28 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
 
     fireEvent.click(machines().getByRole("button", { name: "Remove realm-host1" }));
     expect(within(screen.getByRole("dialog", { name: "Remove realm-host1?" })).getByText("Deletes it on Blaxel, with its 50 GB volume.")).toBeInTheDocument();
+  });
+
+  it("AWS signed out: says how to sign in and offers no Add", async () => {
+    await devices({ cloud: signedOut });
+    expect(ec2().getByText(/aws configure or aws sso login/)).toBeInTheDocument();
+    expect(ec2().queryByRole("button", { name: "Add an instance" })).toBeNull();
+  });
+
+  it("makes an EC2 instance only after its sheet names the shape, the account and the price", async () => {
+    const { api, store } = await devices();
+    expect(ec2().getByText("Signed in to account 000000000000 in aws")).toBeInTheDocument();
+    fireEvent.click(ec2().getByRole("button", { name: "Add an instance" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Add an AWS instance?" }));
+    expect(sheet.getByText("m7g.xlarge, 100 GB disk, us-east-1, on account 000000000000.")).toBeInTheDocument();
+    expect(sheet.getByText("It bills about $0.17 an hour until you remove it.")).toBeInTheDocument();
+    expect(api.calls.some((c) => c.startsWith("cloudAddHost"))).toBe(false);
+    fireEvent.click(sheet.getByRole("button", { name: "Add instance" }));
+    await machines().findByText("realm-host1");
+    expect(api.calls).toContain(`cloudAddHost:aws:${store.getState().activeSpaceId}`);
+    expect(machines().getByText("m7g.xlarge · us-east-1 · Running")).toBeInTheDocument();
+
+    fireEvent.click(machines().getByRole("button", { name: "Remove realm-host1" }));
+    expect(within(screen.getByRole("dialog", { name: "Remove realm-host1?" })).getByText("Deletes it on AWS, with its 100 GB disk.")).toBeInTheDocument();
   });
 });

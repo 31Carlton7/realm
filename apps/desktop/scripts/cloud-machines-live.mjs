@@ -3,16 +3,18 @@
  * (run with: pnpm build && node apps/desktop/scripts/cloud-machines-live.mjs).
  *
  * The BUILT app, quiet, on a scratch REALM_HOME and a scratch HOME, through `launchLiveApp`, with the
- * renderer over http so the squircle worklet loads. `gcloud` on the PATH is a stand-in that answers
- * from a table and logs every call, so the section's reads, Add and Remove run Realm's real code end
- * to end and nothing reaches Google Cloud.
+ * renderer over http so the squircle worklet loads. `gcloud` and `aws` on the PATH are stand-ins that
+ * answer from a table and log every call, so the section's reads, Add and Remove run Realm's real code
+ * end to end and nothing reaches Google Cloud or AWS.
  *
  *   empty    signed in, one open billing account picked for you, no project yet: Add is off.
  *   chosen   a project picked; Add opens its sheet with the shape and the hourly price.
  *   added    Add machine makes the instance (the stand-in logs `compute instances create`).
  *   remove   Remove asks first; confirming deletes the instance and its disk, then the row.
+ *   aws      the AWS row names the account; Add an instance opens its sheet, launches one m7g.xlarge
+ *            in the realm-hosts group, and Remove terminates it and waits until it is gone.
  *   marks    rows for a GCP, an AWS and a Blaxel machine, written straight into the scratch DB, each
- *            wearing its provider's own logo in colour. Only the GCP one can be driven yet.
+ *            wearing its provider's own logo in colour.
  *
  * Every capture is taken dark and light. PNGs go to LIVE_OUT_DIR.
  */
@@ -64,6 +66,34 @@ if (said.startsWith("compute instances describe")) {
 process.stderr.write("stand-in gcloud has no answer for: " + said + "\\n"); process.exit(2);
 `, { mode: 0o755 });
 const calls = () => fs.readFileSync(gcloudLog, "utf8").trim().split("\n").filter(Boolean);
+
+/* The stand-in aws: EC2 instances live in a JSON file, so describe after terminate answers NotFound. */
+const awsLog = path.join(scratch, "aws.log");
+const ec2 = path.join(scratch, "ec2.json");
+fs.writeFileSync(ec2, "[]");
+fs.writeFileSync(awsLog, "");
+fs.writeFileSync(path.join(bin, "aws"), `#!${process.execPath}
+const fs = require("node:fs");
+const args = process.argv.slice(2).filter((a, i, all) => a !== "--output" && all[i - 1] !== "--output");
+fs.appendFileSync(${js(awsLog)}, args.join(" ") + "\\n");
+const said = args.join(" ");
+const list = () => JSON.parse(fs.readFileSync(${js(ec2)}, "utf8"));
+const id = () => args[args.indexOf("--instance-ids") + 1];
+const out = (v) => { process.stdout.write(v === null ? "" : JSON.stringify(v)); process.exit(0); };
+if (said.startsWith("sts get-caller-identity")) out({ Account: "000000000000", Arn: "arn:aws:iam::000000000000:user/you", UserId: "AIDAFAKE" });
+if (said.startsWith("ec2 describe-security-groups")) { process.stderr.write("An error occurred (InvalidGroup.NotFound) when calling the DescribeSecurityGroups operation\\n"); process.exit(254); }
+if (said.startsWith("ec2 create-security-group")) out({ GroupId: "sg-00000000000000001" });
+if (said.startsWith("ec2 authorize-security-group-ingress")) out({ Return: true });
+if (said.startsWith("ec2 run-instances")) { const i = "i-0000000000000000" + (list().length + 1); fs.writeFileSync(${js(ec2)}, JSON.stringify([...list(), i])); out({ Instances: [{ InstanceId: i, State: { Name: "pending" } }] }); }
+if (said.startsWith("ec2 terminate-instances")) { fs.writeFileSync(${js(ec2)}, JSON.stringify(list().filter((i) => i !== id()))); out({ TerminatingInstances: [] }); }
+if (said.startsWith("ec2 wait instance-terminated")) out(null);
+if (said.startsWith("ec2 describe-instances")) {
+  if (list().includes(id())) out({ Reservations: [{ Instances: [{ InstanceId: id(), State: { Name: "running" } }] }] });
+  process.stderr.write("An error occurred (InvalidInstanceID.NotFound) when calling the DescribeInstances operation\\n"); process.exit(254);
+}
+process.stderr.write("stand-in aws has no answer for: " + said + "\\n"); process.exit(2);
+`, { mode: 0o755 });
+const awsCalls = () => fs.readFileSync(awsLog, "utf8").trim().split("\n").filter(Boolean);
 
 const httpPort = await freePort();
 const web = spawn("python3", ["-m", "http.server", String(httpPort), "--bind", "127.0.0.1"], { cwd: path.join(desktopRoot, "out/renderer"), stdio: "ignore" });
@@ -209,6 +239,32 @@ async function main() {
 
   await press(button("Remove machine"));
   await until(() => evalIn(`document.querySelector('[aria-label="Cloud machines"]').textContent.includes("No cloud machines yet")`), 15_000, "the row gone");
+
+  const awsRow = () => evalIn(`document.querySelector('[aria-label="AWS"]').textContent`);
+  await until(async () => (await awsRow()).includes("000000000000"), 15_000, "the aws account");
+  check("reads the AWS account through the aws CLI", awsCalls().includes("sts get-caller-identity"), awsCalls());
+  check("the AWS row wears the AWS logo", await evalIn(`document.querySelector('[aria-label="AWS"] svg[data-brand]')?.dataset.brand === "aws"`));
+  await press(button("Add an instance"));
+  await until(() => evalIn(`!!${button("Add instance")}`), 5_000, "the AWS add sheet");
+  const awsSheet = await evalIn(`document.querySelector('.sheet[role="dialog"]').textContent`);
+  check("the AWS sheet names the shape, the account and the hourly price", /m7g\.xlarge/.test(awsSheet) && /000000000000/.test(awsSheet) && /\$0\.17 an hour/.test(awsSheet), awsSheet);
+  check("nothing is launched before the sheet is confirmed", !awsCalls().some((c) => c.startsWith("ec2 run-instances")));
+  await shots("aws-add-sheet", { sel: '.sheet[role="dialog"]', after: () => press(button("Add an instance")).then(() => until(() => evalIn(`!!${button("Add instance")}`), 5_000, "sheet")) });
+  await press(button("Add instance"));
+  await until(() => evalIn(`document.querySelector('[aria-label="Cloud machines"]').textContent.includes("m7g.xlarge")`), 15_000, "the new instance");
+  const launch = awsCalls().find((c) => c.startsWith("ec2 run-instances"));
+  check("Add instance makes the realm-hosts group open to Tailscale only, then launches one m7g.xlarge in it",
+    awsCalls().some((c) => c.includes("authorize-security-group-ingress") && c.includes("--protocol udp --port 41641")) && !!launch && launch.includes("--instance-type m7g.xlarge") && launch.includes("--security-group-ids sg-00000000000000001"), launch);
+  await shots("aws-added");
+  const awsName = await evalIn(`document.querySelector('[aria-label="Cloud machines"] .settings-row-name').textContent`);
+  await press(button(`Remove ${awsName}`));
+  await until(() => evalIn(`!!${button("Remove machine")}`), 5_000, "the AWS remove confirm");
+  check("the AWS confirm says it deletes on AWS with its disk", (await evalIn(`document.querySelector('.sheet[role="dialog"]').textContent`)).includes("Deletes it on AWS, with its 100 GB disk."));
+  await press(button("Remove machine"));
+  await until(() => evalIn(`document.querySelector('[aria-label="Cloud machines"]').textContent.includes("No cloud machines yet")`), 15_000, "the AWS row gone");
+  check("Remove terminates the instance, waits for it, then checks it is gone",
+    ["ec2 terminate-instances", "ec2 wait instance-terminated", "ec2 describe-instances"].every((v) => awsCalls().some((c) => c.startsWith(v))), awsCalls());
+
   const spec = (provider, size, region, diskGb) => js({ provider, region, size, diskGb, idleStopMinutes: provider === "blaxel" ? null : 30, spot: false });
   const rows = [["01J0000000000000000000000A", "gcp", "realm-gcp-host", "us-central1", spec("gcp", "e2-standard-4", "us-central1", 100)],
     ["01J0000000000000000000000B", "aws", "realm-aws-host", "us-east-1", spec("aws", "m7g.xlarge", "us-east-1", 100)],
