@@ -4,7 +4,10 @@ const handlers = new Map<string, (...args: unknown[]) => unknown>();
 const listeners = new Map<string, (...args: unknown[]) => unknown>();
 const previewFile = vi.fn();
 const sharePopups: { filePaths: string[]; opts: unknown }[] = [];
-const getFileIcon = vi.fn(async () => ({ isEmpty: () => false, id: "icon" }));
+/** An icon read off disk: the drag's own, or the file manager's before it is cut to menu size. */
+const picture = (url: string) => ({ isEmpty: () => false, id: "icon", resize: ({ width }: { width: number }) => ({ toDataURL: () => `${url}@${width}` }) });
+const getFileIcon = vi.fn(async (_path: string, _opts?: unknown) => picture("data:exe"));
+const createThumbnailFromPath = vi.fn(async (_path: string, _size: unknown) => picture("data:thumb"));
 vi.mock("electron", () => ({
   ipcMain: {
     handle: (ch: string, fn: (...a: unknown[]) => unknown) => handlers.set(ch, fn),
@@ -13,6 +16,7 @@ vi.mock("electron", () => ({
   BrowserWindow: { fromWebContents: () => ({ previewFile }) },
   ShareMenu: class { constructor(private item: { filePaths: string[] }) {} popup(opts: unknown) { sharePopups.push({ filePaths: this.item.filePaths, opts }); } },
   app: { getFileIcon },
+  nativeImage: { createThumbnailFromPath },
 }));
 const { registerFileActions } = await import("./file-actions");
 
@@ -61,5 +65,41 @@ describe("a listed file, the way the Finder treats one", () => {
     await handlers.get("files:open-in-preview")!({ sender: sender() }, "/work/notes.md");
     await handlers.get("files:open-in-preview")!({ sender: sender() }, "/etc/passwd");
     expect(opened).toHaveLength(1);
+  });
+});
+
+describe("the file manager's own icon", () => {
+  const ask = () => handlers.get("files:file-manager-icon")!({ sender: sender() }) as Promise<string | null>;
+  const register = (platform: string) => { handlers.clear(); registerFileActions({ gate, platform }); };
+  beforeEach(() => { getFileIcon.mockClear(); createThumbnailFromPath.mockClear(); });
+
+  /* THE mutants: asking `getFileIcon` on a Mac, which answers the generic app square for the Finder;
+     and reading the bundle again for every window that asks. */
+  it("is Quick Look's picture of the Finder on a Mac, cut to menu size and read once", async () => {
+    register("darwin");
+    expect(await Promise.all([ask(), ask()])).toEqual(["data:thumb@32", "data:thumb@32"]);
+    expect(await ask()).toBe("data:thumb@32");
+    expect(createThumbnailFromPath).toHaveBeenCalledOnce();
+    expect(createThumbnailFromPath.mock.calls[0]![0]).toBe("/System/Library/CoreServices/Finder.app");
+    expect(getFileIcon).not.toHaveBeenCalled();
+  });
+
+  it("is Explorer's on Windows", async () => {
+    register("win32");
+    expect(await ask()).toBe("data:exe@32");
+    expect(getFileIcon.mock.calls[0]![0]).toMatch(/\\explorer\.exe$/);
+  });
+
+  it("is null on Linux, and where the read fails or comes back empty", async () => {
+    register("linux");
+    expect(await ask()).toBeNull();
+    expect(getFileIcon).not.toHaveBeenCalled();
+    expect(createThumbnailFromPath).not.toHaveBeenCalled();
+    createThumbnailFromPath.mockRejectedValueOnce(new Error("no thumbnail"));
+    register("darwin");
+    expect(await ask()).toBeNull();
+    createThumbnailFromPath.mockResolvedValueOnce({ ...picture("data:none"), isEmpty: () => true });
+    register("darwin");
+    expect(await ask()).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import type { AgentFill, AgentSigninsStatus, SecurityCodesStatus, UnlockSessionH
 import { relativeTime } from "../../components/CheckpointsSheet";
 import { useApp } from "../../state/store";
 import { turnOnSignins } from "../../state/turn-on-signins";
+import { FileManagerMark } from "../../components/FileManagerMark";
 
 /**
  * Settings ▸ Sign-ins ▸ Let agents finish sign-ins: main's switch (`agent-signins.ts`) and, once it is
@@ -80,7 +81,7 @@ function SigninGrants({ codes, setCodes, profileId, profileName }: {
   const fullDisk = (
     <>
       <button type="button" className="sp-btn ghost sm" onClick={() => run(() => openMacAccessPane("fullDiskAccess"))}>Open System Settings</button>
-      <button type="button" className="sp-btn ghost sm" onClick={() => run(() => revealRealmApp())}>Show app in Finder</button>
+      <button type="button" className="sp-btn ghost sm" onClick={() => run(() => revealRealmApp())}><FileManagerMark size={14} fallback={null} />Show app in Finder</button>
     </>
   );
   const sources = codes?.enabled ? codes.sources : null;

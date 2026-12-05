@@ -55,9 +55,9 @@ export type GlobalKeysEvent = { t: "doubleTap" } | { t: "hold"; down: boolean };
 
 /**
  * Whether the assistant's chords are taken from the app in front. On unless turned off: they were
- * asked for. Off, no chord is registered and the helper keeps no key from any app. On, none is
- * registered either until the assistant's first-run sheet has been accepted once
- * (`MEETING_CONSENT_KEY`): a registered chord puts an active tap in the path of every key.
+ * asked for. Off, no chord is registered and the helper keeps no key from any app. On, every chord is
+ * registered, which puts an active tap in the path of every key; Listen still puts up the first-run
+ * sheet until it has been accepted (`MEETING_CONSENT_KEY`).
  */
 export const KEYS_ASSISTANT_KEY = "keys.assistantChords";
 export const KEYS_ASSISTANT_DEFAULT = true;

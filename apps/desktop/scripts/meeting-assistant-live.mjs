@@ -36,9 +36,9 @@
  * The assistant's keys (M3b), through a key helper stand-in (`REALM_KEYS_BIN`) that taps nothing: it
  * logs how main started it and what main told it, and says the chord lines this script writes.
  *
- *   register  no chord is registered, and no helper started able to swallow, before the sheet is
- *             accepted; after the accept every chord is, with no relaunch
- *   settings  Settings ▸ Keys: the switch says the keys wait on the first Start until then, and the
+ *   register  every chord is registered, and the helper started able to swallow, before the sheet is
+ *             accepted, and they stay registered after the accept
+ *   settings  Settings ▸ Keys: the switch says nothing of waiting on a first Start, and the
  *             rows in dark and light, before and after; after, the whole From anywhere
  *             group in each face too
  *   order     the From anywhere rows in the order settings-keybindings.test.tsx pins
@@ -533,11 +533,12 @@ try {
 
   /* ── register, settings: before the sheet is accepted ─────────────────────────────────────── */
   const WAITING = "They start working after your first Start in the meeting assistant.";
-  const saidBefore = await settingsFaces(current, "before-consent", WAITING);
-  row("settings", "before the first Start, the switch says the keys wait on it", saidBefore, saidBefore.includes(WAITING));
-  const unregistered = keysLogged();
-  row("register", "before the sheet is accepted: no chord registered, no helper able to swallow", unregistered,
-    unregistered.length > 0 && unregistered.every((e) => (e.argv ? !e.argv.includes("--swallow") : e.config.chords.length === 0)));
+  const saidBefore = await settingsFaces(current, "before-consent", null);
+  row("settings", "before the first Start, the switch says nothing of waiting on it", saidBefore, !saidBefore.includes(WAITING));
+  const early = keysLogged();
+  const earlyChords = early.filter((e) => e.config).at(-1)?.config.chords ?? [];
+  row("register", "before the sheet is accepted: every chord registered, with a helper able to swallow", early,
+    early.some((e) => e.argv?.includes("--swallow")) && Object.values(CODES).every((c) => earlyChords.includes(c)));
 
   /* ── meetings, auto: before the sheet is accepted ───────────────────────────────────────────── */
   const meetingsRow = await meetingsFaces(current);
@@ -613,7 +614,7 @@ try {
     const chords = log.filter((e) => e.config).at(-1)?.config.chords ?? [];
     return swallows && chords.length === Object.keys(CODES).length ? { swallows, chords } : null;
   }, 10_000, "the chords registered after the accept").catch(() => null);
-  row("register", "after the accept, every chord registered, with no relaunch", registered,
+  row("register", "after the accept, every chord still registered", registered,
     !!registered && Object.values(CODES).every((c) => registered.chords.includes(c)));
   await barFaces(current, page);
 

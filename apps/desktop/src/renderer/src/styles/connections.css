@@ -359,7 +359,8 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    without being coloured. Build is the neutral default and takes no tone. */
 .mode-mark { display: grid; place-items: center; }
 .mode-mark[data-mode="plan"] { color: var(--orange); }
-.mode-mark[data-mode="ask"] { color: var(--green); }
+.mode-mark[data-mode="ask"] { color: var(--accent); }
+.mode-mark[data-mode="goal"] { color: var(--green); }
 .connector-row { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
 .connector-dot { width: 7px; height: 7px; border-radius: var(--r-pill); corner-shape: round; flex: none; background: var(--ink-3); }
 .connector-dot[data-tone="ok"] { background: var(--green); }

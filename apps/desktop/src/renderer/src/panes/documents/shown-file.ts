@@ -4,6 +4,7 @@ import type { MenuItem } from "../../components/Menu";
 import { canShare, shareFile } from "../../components/file-actions";
 import { downloadPdfItems } from "../../components/file-menu";
 import { capabilities } from "../../platform";
+import { fileManagerRowIcon } from "../../components/FileManagerMark";
 
 /** Whether this Mac's bridge can hand a PDF to Preview (main/file-actions.ts). Here rather than in
  *  PdfView so the pane bar can ask without loading pdf.js. */
@@ -45,7 +46,7 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => { listener
 export function useDocumentsMenuItems(item: Item): MenuItem[] {
   const file = useSyncExternalStore(subscribe, () => (item.kind === "documents" ? shown.get(item.id) ?? null : null));
   if (!file) return [];
-  const reveal: MenuItem[] = canReveal() ? [{ label: `Reveal in ${capabilities().fileManager}`, onSelect: () => revealPath(file.path) }] : [];
+  const reveal: MenuItem[] = canReveal() ? [{ label: `Reveal in ${capabilities().fileManager}`, ...fileManagerRowIcon(), onSelect: () => revealPath(file.path) }] : [];
   if (file.kind !== "pdf") return [...reveal, ...downloadPdfItems(file.path)];
   return [
     ...(canOpenInPreview() ? [{ label: "Open in Preview", title: "Print, fill in or sign it there", onSelect: () => openInPreview(file.path) }] : []),

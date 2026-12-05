@@ -188,6 +188,8 @@ export const icons = {
   // and the sidebar destinations (W4).
   "space-page": Home01Icon,
   "library-page": BookOpen01Icon, "book-02": Book02Icon,
+  /* A session's Outputs tab is the Library narrowed to that session, so it wears the Library's book. */
+  outputs: Book02Icon,
   "connections-page": PlugSocketIcon, "plug-01": Plug01Icon,
   /* Code review: the pull-request mark Codex and GitHub both draw — two commits on a line and the
      arrow bringing a third across — in this set's own stroke, so it sits in the rail at its weight. */

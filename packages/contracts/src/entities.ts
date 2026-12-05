@@ -79,7 +79,7 @@ export type Project = z.infer<typeof ProjectSchema>;
  *  session's, so `findByRefId` on a session id can never be handed this tab.
  *  `viewer` is the App pane: a quiet app Realm launched, shown as a picture (`viewer.ts`). Its `refId`
  *  is the pane's own, since the app it shows lives only as long as its process does. */
-export const ItemKindSchema = z.enum(["session", "terminal", "browser", "machine", "simulator", "artifact", "context", "diff", "documents", "agents", "app-view", "space-page", "library-page", "connections-page", "code-review-page", "settings-page", "profile-page", "schedules-page", "you-page", "review", "computer", "viewer"]);
+export const ItemKindSchema = z.enum(["session", "terminal", "browser", "machine", "simulator", "artifact", "context", "diff", "documents", "agents", "outputs", "app-view", "space-page", "library-page", "connections-page", "code-review-page", "settings-page", "profile-page", "schedules-page", "you-page", "review", "computer", "viewer"]);
 export type ItemKind = z.infer<typeof ItemKindSchema>;
 
 /**
