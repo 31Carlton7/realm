@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
 import { SettingsStore } from "../store/settings";
+import { BlaxelProvider } from "./blaxel";
 import { GcpProvider, type Gcloud } from "./gcp";
 import { CloudHostService } from "./hosts";
 import { CloudProviders } from "./provider";
@@ -14,7 +15,7 @@ const ACCOUNTS = [
   { name: "billingAccounts/BBBBBB-222222-000000", displayName: "Old", open: false },
 ];
 
-function setup(answers: { account?: string | null; accounts?: typeof ACCOUNTS; fail?: string } = {}) {
+function setup(answers: { account?: string | null; accounts?: typeof ACCOUNTS; fail?: string; blaxelWorkspace?: string | null } = {}) {
   const calls: string[] = [];
   const gcloud: Gcloud = async (args) => {
     const said = args.join(" ");
@@ -29,8 +30,16 @@ function setup(answers: { account?: string | null; accounts?: typeof ACCOUNTS; f
   const db = openDatabase(join(tempDir("realm-cloud-"), "realm.db"));
   const settings = new SettingsStore(db);
   const gcp = new GcpProvider(gcloud, () => settings.get(GCP_PROJECT_KEY) as string | null);
-  const cloud = new CloudService({ gcloud, settings, gcp, hosts: new CloudHostService(new CloudHostsStore(db), new CloudProviders([gcp])) });
-  return { cloud, settings, calls };
+  const blaxelWorkspace = () => (answers.blaxelWorkspace === undefined ? "ws-one" : answers.blaxelWorkspace);
+  const blaxelCalls: string[] = [];
+  const http = (async (url: string, init: RequestInit) => {
+    const path = url.replace(/^https:\/\/[^/]+\/v0/, "");
+    blaxelCalls.push(`${init.method} ${path}`);
+    return new Response(JSON.stringify(path.endsWith("/previews") ? { spec: { url: "https://h.preview.bl.run" } } : {}), { status: 200 });
+  }) as typeof fetch;
+  const blaxel = new BlaxelProvider(async () => ({ workspace: "ws-one", token: "tok" }), http);
+  const cloud = new CloudService({ gcloud, settings, gcp, blaxel, blaxelWorkspace, hosts: new CloudHostService(new CloudHostsStore(db), new CloudProviders([gcp, blaxel])) });
+  return { cloud, settings, calls, blaxelCalls };
 }
 
 describe("CloudService", () => {
@@ -63,8 +72,22 @@ describe("CloudService", () => {
   it("adds a machine in the chosen project and lists it", async () => {
     const { cloud, calls } = setup();
     await cloud.chooseGcp("AAAAAA-111111-000000", "realm-hosts");
-    const after = await cloud.add(null);
+    const after = await cloud.add("gcp", null);
     expect(after.hosts).toMatchObject([{ provider: "gcp", lastState: "running" }]);
     expect(calls.find((c) => c.startsWith("compute instances create"))).toContain("--project=realm-hosts");
+  });
+
+  it("names the workspace bl is signed in to and the default sandbox's price, asking Blaxel nothing", async () => {
+    const { cloud, blaxelCalls } = setup();
+    expect((await cloud.status()).blaxel).toMatchObject({ workspace: "ws-one", problem: null, spec: { size: "8192", diskGb: 50 }, estimate: { runningPerHour: 0.3312 } });
+    expect(blaxelCalls).toEqual([]);
+    expect((await setup({ blaxelWorkspace: null }).cloud.status()).blaxel).toMatchObject({ workspace: null, problem: expect.stringMatching(/bl login/) });
+  });
+
+  it("adds a Blaxel sandbox with its volume and preview, and lists it with the preview as its endpoint", async () => {
+    const { cloud, blaxelCalls } = setup();
+    const after = await cloud.add("blaxel", null);
+    expect(after.hosts).toMatchObject([{ provider: "blaxel", lastState: "running", endpoint: { kind: "preview", url: "https://h.preview.bl.run" } }]);
+    expect(blaxelCalls).toEqual(["POST /volumes", "POST /sandboxes", expect.stringMatching(/^POST \/sandboxes\/realm-[a-z0-9]+\/previews$/)]);
   });
 });

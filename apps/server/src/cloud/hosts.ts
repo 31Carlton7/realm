@@ -20,7 +20,7 @@ export class CloudHostService {
     const p = this.providers.get(provider);
     await p.connect();
     const id = newId();
-    // Compute Engine names are lowercase letters, digits and hyphens, starting with a letter.
+    // Compute Engine and Blaxel names are lowercase letters, digits and hyphens, starting with a letter.
     const name = `realm-${id.slice(-10).toLowerCase()}`;
     this.store.insert({ id, spaceId, name, spec: DEFAULT_CLOUD_HOST_SPECS[provider] });
     this.store.setState(id, "creating", this.clock());
