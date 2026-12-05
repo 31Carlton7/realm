@@ -5,6 +5,7 @@ import type { Mode } from "./theme";
 import { accentFill } from "./accent-fill";
 import { accentProperties, neutralOverlays, paletteContrast } from "./palette-colours";
 import { CODEX_EXTRA_VARS, CODEX_LIGHT_SEED, deriveCodex } from "./codex-theme";
+import { ABSOLUTELY_DARK_SEED } from "./absolutely-theme";
 
 /** Custom themes.
  *
@@ -47,7 +48,7 @@ export type ThemeDef = {
 export type Derivation = (seed: ThemeSeed, mode: Mode, contrastLevel: number) => Record<string, string>;
 
 /** The vendored palettes, named. */
-export type BuiltinThemeName = "realm" | "codex" | "one" | "monokai" | "dracula" | "nord" | "solarized" | "gruvbox"
+export type BuiltinThemeName = "realm" | "codex" | "absolutely" | "one" | "monokai" | "dracula" | "nord" | "solarized" | "gruvbox"
   | "catppuccin" | "github" | "rosepine" | "quiet" | "phosphor";
 
 /** A palette's id. The union is kept for the autocomplete and the exhaustiveness it buys on the
@@ -668,6 +669,16 @@ export const THEMES: readonly ThemeDef[] = [
     dark: null,
     light: CODEX_LIGHT_SEED,
     derive: (seed, mode, level) => (mode === "light" ? deriveCodex(seed, level) : deriveVars(seed, mode, level)),
+  },
+  {
+    /* Absolutely — the Codex desktop app's dark theme of that name, read from its export the way an
+     * imported theme is (absolutely-theme.ts). Dark only, as the export is. */
+    name: "absolutely",
+    label: "Absolutely",
+    credit: "Codex desktop app Absolutely theme — © OpenAI",
+    blurb: "Warm charcoal and clay, from the Codex app. Dark only.",
+    dark: ABSOLUTELY_DARK_SEED,
+    light: null,
   },
   {
     /* One — atom/one-dark-syntax and atom/one-light-syntax, MIT © GitHub Inc. Hex values read off
