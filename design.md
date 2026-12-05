@@ -1282,7 +1282,10 @@ between Free and Pro installs cannot change it.
 
 - Play and pause are always filled, never outlined.
 - A space's icon is a filled tile in the space's colour holding a white solid glyph, so a space is
-  recognised at sidebar size, which a grey outline folder never was.
+  recognised at sidebar size, which a grey outline folder never was. A space with a picture of its
+  own is that picture, edge to edge on the tile's curve with the picture edge and no colour under it:
+  shrunk onto the colour tile, the colour read as a ring with no meaning (the owner, 12-04). A
+  generated icon is a glyph and keeps the colour tile.
 - A vendor's mark (Claude, Codex, an app) stays the vendor's own drawing. A logo is not ours to
   redraw.
 - A missing glyph fails the build. It never draws a folder in its place, which is how a fallback hid

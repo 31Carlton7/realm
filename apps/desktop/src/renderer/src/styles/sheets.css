@@ -166,6 +166,7 @@
 .space-card { position: relative; display: flex; align-items: center; gap: 9px; min-width: 0; padding: 10px 11px; border-radius: var(--r-panel); corner-shape: var(--corner-lg);
   background: var(--canvas); color: var(--ink); text-align: left; }
 .space-card-icon { display: grid; place-items: center; flex: none; }
+.space-card-icon > img { border-radius: var(--r-xs); outline: 1px solid var(--picture-outline); outline-offset: -1px; }
 .space-card-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); }
 .space-card-badge { top: 7px; right: 7px; border-color: var(--canvas); }
 /* The keyboard cursor and the mouse share one treatment — two highlights on one grid would be a lie
