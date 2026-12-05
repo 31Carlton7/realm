@@ -672,6 +672,14 @@ describe("the documents home's folders, opened in place", () => {
     await waitFor(() => expect(api.calls).toContain("createDocumentFolder:docs1:reports/Drafts"));
   });
 
+  it("lists the checkout's folders when the Library has no file yet", async () => {
+    // THE MUTANT: the empty Library's welcome drawn over a checkout of folders, leaving none to open.
+    await mount({ entries: CHECKOUT, artifacts: [] });
+    fireEvent.click(await screen.findByRole("button", { name: "reports" }));
+    expect(await namesIn("Files")).toEqual(["q3.md"]);
+    expect(screen.queryByText("Nothing in this library yet")).toBeNull();
+  });
+
   it("says a folder is empty rather than showing nothing", async () => {
     await mount({ entries: { "": [dir("empty")] }, artifacts: [art("a1", "lead", "plan.md", 100)] });
     fireEvent.click(await screen.findByRole("button", { name: "empty" }));

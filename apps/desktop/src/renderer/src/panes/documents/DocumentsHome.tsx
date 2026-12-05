@@ -311,7 +311,8 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
      the folder already has. */
   const creatable = searching && !names.has(lists.forQuery.toLowerCase()) ? planNewFile(lists.forQuery) : null;
   const chord = chordsForCommand(keybindings, "palette.files")[0];
-  const nothing = !inFolder && sections !== null && !searching && (sections.session ?? []).length === 0 && sections.meetings.length === 0 && sections.library.length === 0;
+  const nothing = !inFolder && sections !== null && !searching && (sections.session ?? []).length === 0 && sections.meetings.length === 0 && sections.library.length === 0
+    && (lists?.folders ?? []).length === 0;
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     const rows = [...(scroller.current?.querySelectorAll<HTMLButtonElement>(".library-open") ?? [])];
