@@ -71,7 +71,7 @@ async function mountPrompter(permission?: PendingPermission) {
 describe("the prompter's y and n", () => {
   it("answer the waiting permission while nothing is typed, and say so", async () => {
     const { onDecide, field } = await mountPrompter(bash);
-    expect(screen.getByText("y to allow · n to deny")).toBeTruthy();
+    expect(document.querySelector(".tp-hint")?.textContent).toBe("y to allow · n to deny");
     fireEvent.keyDown(field, { key: "y" });
     expect(onDecide).toHaveBeenLastCalledWith("r1", "allow");
     fireEvent.keyDown(field, { key: "n" });
@@ -88,7 +88,7 @@ describe("the prompter's y and n", () => {
     fireEvent.change(typed.field, { target: { value: "n" } });
     fireEvent.keyDown(typed.field, { key: "y" });
     expect(typed.onDecide).not.toHaveBeenCalled();
-    expect(screen.queryByText("y to allow · n to deny")).toBeNull();
+    expect(document.querySelector(".tp-hint")?.textContent).not.toBe("y to allow · n to deny");
     cleanup();
     const asked = await mountPrompter(question);
     fireEvent.keyDown(asked.field, { key: "y" });

@@ -52,6 +52,12 @@
 :root[data-mode="dark"] { --link-over-picture: color-mix(in oklab, var(--accent) 50%, var(--ink)); }
 .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) {
   --ink-2: var(--ink-2-over-picture); --chat-link: var(--link-over-picture); }
+/* Terminal view prints much of itself in the quiet ink (its head, the glyph column, a call's output,
+   the times), and a picture's star could match it dot for dot, reading as part of the words. Over a
+   picture its quiet ink steps up to the plain secondary ink, and the picture is held under it as it is
+   under links (chatInks), so no dot behind it comes near its brightness. */
+:root { --ink-3-over-picture: var(--ink-2); }
+.session-pane[data-view="terminal"]:has(> canvas.hero-backdrop[data-phase="chat"]) { --ink-3: var(--ink-3-over-picture); }
 /* A footnote's number and back arrow keep their quiet ink: this rule outranks theirs. */
 .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .md a:not(.msg-token, [data-footnote-ref], [data-footnote-backref]) {
   color: var(--chat-link, var(--accent)); }

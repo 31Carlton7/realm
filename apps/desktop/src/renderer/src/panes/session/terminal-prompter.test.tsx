@@ -28,7 +28,15 @@ it("writes the session's own draft, sends on Return and clears it, and breaks a 
   expect(store.getState().drafts.se1).toBe("");
   fireEvent.keyDown(field, { key: "Enter" });
   expect(onSend).toHaveBeenCalledTimes(1);
-  expect(screen.getByText("⏎ to send · ⇧⏎ for a new line")).toBeTruthy();
+  expect(document.querySelector(".tp-hint")?.textContent).toBe("⏎ to send · ⇧⏎ for a new line");
+});
+
+it("prints the keys hint as one element per key, so a narrow pane drops whole keys and never cuts one", async () => {
+  // A narrow pane fits the hint by wrapping keys onto a line it clips (terminal-prompter.css). THE
+  // MUTANT: the hint as one run of text, which the pane can only cut mid-word ("⇧⇥ for m…").
+  await mount("idle");
+  const keys = [...document.querySelector(".tp-hint")!.children].map((k) => k.textContent);
+  expect(keys).toEqual(["⏎ to send", " · ⇧⏎ for a new line"]);
 });
 
 it("stops a running turn on Escape, and does nothing with Escape between turns", async () => {

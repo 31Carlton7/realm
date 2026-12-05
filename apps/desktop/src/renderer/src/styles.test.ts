@@ -4623,6 +4623,22 @@ describe("narrow panes", () => {
     expect(narrow).toMatch(/\.question-tag::before \{[^}]*content: none/);
   });
 
+  it("Terminal view's keys hint drops whole keys from its end in a narrow pane, never cutting one", () => {
+    // Each key is its own item; one that does not fit wraps onto a second line the hint's one-line
+    // height clips. THE MUTANTS: an ellipsis, which cuts a key mid-word ("⇧⇥ for m…"); no wrap, so the
+    // last key is cut at the edge; no clip, so the dropped keys show on a second line.
+    const hint = bodiesFor(".terminal-prompter .tp-hint").join(" ");
+    expect(hint).toContain("flex-wrap: wrap");
+    expect(hint).toContain("height: 1lh");
+    expect(hint).toContain("overflow: hidden");
+    expect(hint).not.toContain("text-overflow");
+    // The empty first item, so even the first key wraps away rather than being cut in a pane too narrow
+    // for it. A line tall, or its line has no height and the wrapped key shows at the top of the clip.
+    const first = bodiesFor(".terminal-prompter .tp-hint::before").join(" ");
+    expect(first).toContain('content: ""');
+    expect(first).toContain("height: 1lh");
+  });
+
   it("the question card's key hints flow whole onto a second line, never a column of keys over words", () => {
     expect(bodiesFor(".question-hints").join(" ")).toContain("flex-wrap: wrap");
     expect(bodiesFor(".question-hints > span").join(" ")).toContain("white-space: nowrap");
@@ -6255,6 +6271,16 @@ describe("ink over a picture behind the chat", () => {
     expect(bodiesFor(':root[data-mode="dark"]').join(" ")).toContain("--link-over-picture: color-mix(in oklab, var(--accent) 50%, var(--ink))");
     expect(bodiesFor(scope + " .md a:not(.msg-token, [data-footnote-ref], [data-footnote-backref])").join(" "))
       .toContain("color: var(--chat-link, var(--accent))");
+  });
+
+  it("steps Terminal view's quiet ink up to the plain secondary ink over a picture, so no star matches it", () => {
+    // Terminal view prints its head, glyph column, output and times in the quiet ink, which a star
+    // behind them could match dot for dot. THE MUTANTS: the step dropped, or written on every session
+    // pane, which would lift Chat view's timestamps and counts too.
+    expect(bodiesFor('.session-pane[data-view="terminal"]:has(> canvas.hero-backdrop[data-phase="chat"])').join(" ")).toContain("--ink-3: var(--ink-3-over-picture)");
+    expect(bodiesFor(".session-pane:has(> canvas.hero-backdrop[data-phase=\"chat\"])").join(" ")).not.toContain("--ink-3");
+    // Read at the root, where the secondary ink is still its own and not the lifted one.
+    expect(bodiesFor(":root").join(" ")).toContain("--ink-3-over-picture: var(--ink-2)");
   });
 
   it("leaves a footnote's number and back arrow in their quiet ink", () => {
