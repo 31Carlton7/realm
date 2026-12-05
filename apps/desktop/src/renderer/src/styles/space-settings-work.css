@@ -54,3 +54,5 @@
 .space-env-list .fold-more { margin: 4px 10px 6px; }
 .space-history .history-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .space-history .ship-row > .sf-btn { flex: none; text-decoration: none; }
+/* The checkout is a row of the card, not the old free-standing tile `.env-row` draws. */
+.space-env-list > .env-row { display: flex; gap: 12px; padding: 8px 10px; background: none; border-radius: 0; }
