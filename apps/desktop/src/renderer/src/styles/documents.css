@@ -144,7 +144,7 @@ span.documents-name:hover { background: none; }
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--ink); font-size: var(--t-small);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
-.documents-picker-list button > .file-mark { flex: none; color: var(--ink-3); }
+.documents-picker-list button > .file-mark { color: var(--ink-3); }
 .documents-picker-list button:hover:not(:disabled) { background: var(--fill-2); }
 .documents-picker-list button:disabled { opacity: .4; cursor: default; }
 /* The home's tab: a glyph alone, so its label is padded evenly rather than for a word and a close. */
