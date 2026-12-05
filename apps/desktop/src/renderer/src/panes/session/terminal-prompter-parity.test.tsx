@@ -89,6 +89,12 @@ it("completes an @ mention from the list into the draft's own token", async () =
   expect(screen.queryByRole("listbox")).toBeNull();
 });
 
+it("follows the caret from typing alone, when no select event comes with the change", async () => {
+  const { field } = await mount({ mentionSkills: [skillRow("deploy")] });
+  fireEvent.change(field, { target: { value: "ship it @dep" } });
+  expect(within(screen.getByRole("listbox", { name: "Mentions" })).getByText("@deploy")).toBeTruthy();
+});
+
 it("steps the mode with Shift+Tab and with a click on its word", async () => {
   const onMode = vi.fn();
   const { field } = await mount({ modes: ["build", "plan", "ask", "goal"], mode: "plan", onMode });

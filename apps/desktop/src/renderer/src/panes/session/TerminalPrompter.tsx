@@ -286,7 +286,7 @@ export function TerminalPrompter({
           placeholder={placeholder ?? "Ask, or type / for commands"} aria-label="Message"
           role={list ? "combobox" : undefined} aria-expanded={list ? true : undefined} aria-controls={list ? listId : undefined}
           aria-activedescendant={list ? `${listId}-${cur}` : undefined}
-          spellCheck={false} onChange={(e) => onDraftChange(e.target.value)} onKeyDown={onKeyDown} onPaste={onPaste}
+          spellCheck={false} onChange={(e) => { onDraftChange(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); }} onKeyDown={onKeyDown} onPaste={onPaste}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)} />
       </label>
       {list && (
