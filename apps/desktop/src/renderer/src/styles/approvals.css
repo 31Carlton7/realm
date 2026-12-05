@@ -54,3 +54,21 @@
 .ap-a.fanned .ap-card.mini { padding: 10px var(--sp-3) 10px var(--sp-4); }
 .ap-a.fanned .ap-card.mini .ap-what { margin: 6px 0 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); display: flex; align-items: center; gap: var(--sp-2); }
 .ap-a.fanned .ap-card.mini .ap-what > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Allow always's scope line (the mockup's `.ap-scope`, with its `.seg` from tokens.css). */
+.ap-scope { margin-top: var(--sp-3); }
+.ap-scope .lbl { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); margin-bottom: var(--sp-1-5); }
+.ap-seg {
+  display: inline-flex; gap: var(--sp-1); padding: 2px; height: var(--h-md); width: 100%;
+  background: var(--fill-2); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
+}
+.ap-seg > button {
+  display: inline-flex; align-items: center; flex: 1; justify-content: center; padding: 0 var(--sp-2);
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); border: 0; background: none;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+}
+.ap-seg > button.on { background: var(--canvas); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
+:root[data-mode="dark"] .ap-seg > button.on { background: var(--fill-3); }
+.ap-seg > button:focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
+.ap-scope code { font-family: var(--font-mono); font-size: var(--t-meta); }
+.ap-scope code { letter-spacing: normal; }

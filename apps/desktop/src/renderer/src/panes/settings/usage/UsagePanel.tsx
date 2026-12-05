@@ -1,11 +1,12 @@
 import {
   AGENT_META, USAGE_BUCKETS, USAGE_DIMENSIONS, USAGE_RANGES, defaultBucketFor, formatTokens, formatUsd,
   parseUsageBudget, planLabel, totalTokens,
-  type UsageBreakdownRow, type UsageBucketKind, type UsageBudget, type UsageDimension, type UsageRangeId, type UsageSummary,
+  type UsageBreakdownRow, type UsageBucketKind, type UsageBudget, type UsageDimension, type UsageOutside, type UsageRangeId, type UsageSummary,
 } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../../../state/store";
+import { formatDuration } from "../../session/tool-group";
 import { Sparkline, seriesColor } from "./Charts";
 import { SpendChart, type SpendSeries } from "./SpendChart";
 import { ActivityCalendar } from "./ActivityCalendar";
@@ -38,7 +39,7 @@ import { PlanCard } from "./PlanCard";
 type Metric = "cost" | "tokens";
 
 const DIMENSION_LABEL: Record<UsageDimension, string> = {
-  agent: "Engine", model: "Model", space: "Space", environment: "Checkout",
+  agent: "Engine", model: "Model", space: "Space", environment: "Checkout", host: "Host",
 };
 const BUCKET_LABEL: Record<UsageBucketKind, string> = { day: "Day", week: "Week", month: "Month" };
 const RANGE_SHORT: Record<UsageRangeId, string> = { "7d": "7 days", "30d": "30 days", "90d": "90 days", all: "All time" };
@@ -103,7 +104,7 @@ export function UsagePanel() {
   return (
     <div className="form usage-panel sp-usage" data-loading={loading && data !== null ? "" : undefined}>
       <div className="sp-lede">{basisLine(claudePlan)}
-        <span className="sp-info" title="Claude Code and Codex on a subscription are billed by the plan. Some engines report no usage at all."><Icon name="info" size={14} /></span>
+        <span className="sp-info" title="Claude Code and Codex on a subscription are billed by the plan. Codex is priced at its own credit rates. Some engines report no usage at all."><Icon name="info" size={14} /></span>
       </div>
 
       {/* One toolbar, above everything it scopes. Never inside a card, never per chart. */}
@@ -202,6 +203,7 @@ function Stats({ data }: { data: UsageSummary }) {
   const monthName = new Date(b.monthStart).toLocaleDateString(undefined, { month: "long" });
   const spendTip = t.costUsd === 0 ? "No engine in range reported or priced any spend"
     : [t.reportedUsd > 0 && `${formatUsd(t.reportedUsd)} reported`, t.estimatedUsd > 0 && `${formatUsd(t.estimatedUsd)} estimated (priced from public catalog list prices)`].filter(Boolean).join(" · ");
+  const outsideTip = data.outside ? `. Not counted: ${formatUsd(data.outside.totals.costUsd)} of Codex outside Realm` : "";
   const tokenTip = tokens === 0 ? "none reported in range"
     : cache > 0 ? `${Math.round((cache / tokens) * 100)}% served from cache · ${formatTokens(t.outputTokens)} out`
     : `${formatTokens(t.inputTokens)} in · ${formatTokens(t.outputTokens)} out`;
@@ -211,7 +213,7 @@ function Stats({ data }: { data: UsageSummary }) {
     : b.projectedUsd !== null ? `On pace for about ${formatUsd(b.projectedUsd)} this month.` : "Too early to project";
   return (
     <div className="sp-card sp-stats" style={{ marginTop: 12 }} data-usage-ready="">
-      <div className="sp-stat"><div className="k">Spend{info(spendTip)}</div><div className="v">{formatUsd(t.costUsd)}</div></div>
+      <div className="sp-stat"><div className="k">Spend{info(spendTip + outsideTip)}</div><div className="v">{formatUsd(t.costUsd)}</div></div>
       <div className="sp-stat"><div className="k">Tokens{info(tokenTip)}</div><div className="v">{tokens > 0 ? <Figure text={formatTokens(tokens)} /> : "—"}</div></div>
       <div className="sp-stat"><div className="k">Sessions{info(sessionTip)}</div><div className="v">{t.sessions.toLocaleString()}</div></div>
       <div className="sp-stat"><div className="k">{monthName} so far{info(monthTip)}</div><div className="v">{formatUsd(b.monthSpendUsd)}</div></div>
@@ -223,6 +225,15 @@ function engineColour(dimension: UsageDimension, key: string, muted = false): st
   if (dimension === "agent" && (key === "claude" || key === "codex")) {
     return `var(--${key}${muted ? "-2" : ""})`;
   }
+}
+
+const OUTSIDE_LABEL = "Codex outside Realm";
+const OUTSIDE_COLOUR = "var(--codex-2)";
+
+/** Which clients the outside figure came from, for its row's tooltip. */
+function outsideTitle(o: UsageOutside): string {
+  const from = o.sources.map((x) => `${x.label} (${x.sessions} session${x.sessions === 1 ? "" : "s"})`).join(", ");
+  return `Read from Codex's own session files on this Mac: ${from}. Not part of the totals above.`;
 }
 
 /** An engine with an identity colour wears it; every other row takes its server-assigned palette slot. */
@@ -246,6 +257,11 @@ function UsageBody({ data, metric, dimension, setDimension, bucket, setBucketCho
     key: r.key, label: r.label, color: rowColour("agent", r.key, r.colorIndex),
     values: r.buckets.map((x) => (metric === "cost" ? x.costUsd : x.tokens)),
   }));
+  // Codex run outside Realm is its own series, in Codex's quieter tone, on top of Realm's engines.
+  const outside = data.outside;
+  if (outside) {
+    series.push({ key: "outside", label: OUTSIDE_LABEL, color: OUTSIDE_COLOUR, values: outside.buckets.map((x) => (metric === "cost" ? x.costUsd : x.tokens)) });
+  }
   const noun = metric === "cost" ? "Spend" : "Tokens";
   const plotted = series.filter((x) => x.values.some((v) => v > 0));
   const sorted = [...rows].sort((a, b) => value(b.totals) - value(a.totals));
@@ -281,7 +297,7 @@ function UsageBody({ data, metric, dimension, setDimension, bucket, setBucketCho
             <span className="t" role="heading" aria-level={3}>Where it went</span>
             <fieldset className="sp-seg">
               <legend className="visually-hidden">Breakdown dimension</legend>
-              {USAGE_DIMENSIONS.filter((d) => d !== "environment" || dimension === d || (data.breakdowns[d] ?? []).length > 0).map((d) => (
+              {USAGE_DIMENSIONS.filter((d) => offered(d, dimension, data)).map((d) => (
                 <label key={d} data-on={d === dimension || undefined}>
                   <input type="radio" name="usage-dimension" value={d} checked={d === dimension} onChange={() => setDimension(d)} />
                   {DIMENSION_LABEL[d]}
@@ -298,9 +314,16 @@ function UsageBody({ data, metric, dimension, setDimension, bucket, setBucketCho
             <div key={r.key} className="keyrow" title={`${r.totals.sessions} session${r.totals.sessions === 1 ? "" : "s"}`}>
               <b style={{ background: rowColour(dimension, r.key, r.colorIndex) }} />
               <span>{r.label}</span>
-              <span>{measured(r) ? format(value(r.totals)) : "not reported"}</span>
+              <span>{measured(r) ? format(value(r.totals)) : "not reported"}{dimension === "host" && ` · ${formatDuration(r.totals.runtimeMs)}`}</span>
             </div>
           ))}
+          {dimension === "agent" && outside && (
+            <div className="keyrow" title={outsideTitle(outside)}>
+              <b style={{ background: OUTSIDE_COLOUR }} />
+              <span>{OUTSIDE_LABEL}</span>
+              <span>{format(value(outside.totals))}</span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -323,6 +346,16 @@ function UsageBody({ data, metric, dimension, setDimension, bucket, setBucketCho
   );
 }
 
+/** Checkout only when a session had one, and Host only once something ran off this Mac: a split
+ *  with one row in it answers nothing. */
+function offered(d: UsageDimension, current: UsageDimension, data: UsageSummary): boolean {
+  if (d === current) return true;
+  const rows = data.breakdowns[d] ?? [];
+  if (d === "environment") return rows.length > 0;
+  if (d === "host") return rows.some((r) => r.key !== "local");
+  return true;
+}
+
 /** Axis figures without cents: "$1.5K" reads at a glance where "$1,500.00" is a number to parse. */
 function compactUsd(n: number): string {
   if (n >= 1000) return `$${(n / 1000).toFixed(n >= 10_000 ? 0 : 1).replace(/\.0$/, "")}K`;
@@ -340,24 +373,39 @@ function compactUsd(n: number): string {
 function BreakdownTable({ rows, dimension }: { rows: UsageSummary["breakdowns"][UsageDimension]; dimension: UsageDimension }) {
   if (!rows || rows.length === 0) return null;
   return (
-    <table className="usage-table">
-      <caption className="visually-hidden">{DIMENSION_LABEL[dimension]} breakdown, as a table</caption>
-      <thead>
-        <tr><th scope="col">{DIMENSION_LABEL[dimension]}</th><th scope="col">Spend</th><th scope="col">Basis</th><th scope="col">Tokens</th><th scope="col">Sessions</th></tr>
-      </thead>
-      <tbody>
-        {[...rows].sort((a, b) => b.totals.costUsd - a.totals.costUsd).map((r) => (
-          <tr key={r.key}>
-            <th scope="row"><span className="usage-swatch" style={{ background: rowColour(dimension, r.key, r.colorIndex) }} />{r.label}</th>
-            <td>{r.totals.unmeasuredSessions === r.totals.sessions ? <span className="muted">not reported</span> : formatUsd(r.totals.costUsd)}</td>
-            <td>{basisWord(r.totals)}</td>
-            <td>{totalTokens(r.totals) > 0 ? formatTokens(totalTokens(r.totals)) : <span className="muted">—</span>}</td>
-            <td>{r.totals.sessions.toLocaleString()}</td>
+    <div className="usage-table-scroll">
+      <table className="usage-table">
+        <caption className="visually-hidden">{DIMENSION_LABEL[dimension]} breakdown, as a table</caption>
+        <thead>
+          <tr>
+            <th scope="col">{DIMENSION_LABEL[dimension]}</th><th scope="col">Spend</th><th scope="col">Basis</th><th scope="col">Tokens</th>
+            <th scope="col">Runtime</th>{dimension === "host" && <th scope="col">Compute</th>}<th scope="col">Sessions</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {[...rows].sort((a, b) => b.totals.costUsd - a.totals.costUsd).map((r) => (
+            <tr key={r.key}>
+              <th scope="row"><span className="usage-swatch" style={{ background: rowColour(dimension, r.key, r.colorIndex) }} />{r.label}</th>
+              <td>{r.totals.unmeasuredSessions === r.totals.sessions ? <span className="muted">not reported</span> : formatUsd(r.totals.costUsd)}</td>
+              <td>{basisWord(r.totals)}</td>
+              <td>{totalTokens(r.totals) > 0 ? formatTokens(totalTokens(r.totals)) : <span className="muted">—</span>}</td>
+              <td>{r.totals.runtimeMs > 0 ? formatDuration(r.totals.runtimeMs) : <span className="muted">—</span>}</td>
+              {dimension === "host" && <td>{computeCell(r.computeUsd)}</td>}
+              <td>{r.totals.sessions.toLocaleString()}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
+}
+
+/** A host's compute cost: nothing on this Mac, and "runtime only" for a cloud host whose rate Realm
+ *  does not know, so an unknown is never drawn as $0.00. */
+function computeCell(usd: number | null | undefined): React.ReactNode {
+  if (usd === undefined) return <span className="muted">—</span>;
+  if (usd === null) return <span className="muted" title="No compute rate is known for this host, so only its runtime is counted">runtime only</span>;
+  return formatUsd(usd);
 }
 
 /** Which kind of dollar a row's total is. Split rather than summed into one word, because a row that

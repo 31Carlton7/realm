@@ -1,13 +1,13 @@
 import { OnboardingGlyph as OnboardingIcon } from "../../components/OnboardingGlyph";
 import realmMark from "../../assets/realm-mark.svg";
-import { LINK_SERVICE_META, MAC_SKILL_ID, elementChipToken, scanElementChips, type LinkChip, type MentionRef, type SessionRef, type UnlabelledRef, type DelegationGroup } from "@realm/contracts";
+import { LINK_SERVICE_META, MAC_SKILL_ID, elementChipToken, scanElementChips, type LinkChip, type MentionRef, type SessionRef, type Teammate, type UnlabelledRef, type DelegationGroup } from "@realm/contracts";
 import { AGENT_META, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_MODEL_LABEL, SELECTABLE_AGENT_KINDS, AGENT_SUPPORTS_PLAN_MODE, PERMISSION_MODES, SESSION_MODES, acpAskMode, acpPlanMode, sessionModeOf, attachmentDisposition, attachmentNote, attachmentSummary, basenameOf, formatAttachmentSize, isDirectoryMime, steerInterrupts, steerNote, tightestWindow, currentAlert, type AcpSessionMode, type MidTurnMode, type PlanLimits, type AgentKind, type DiffSummary, type Environment, type GitInfo, type McpServer, type ModelInfo, type QueuedPrompt, type QueueTurn, type MoveTarget, type Session, type SessionMode, type SessionStatus, type Skill } from "@realm/contracts";
-import { Icon, type IconName } from "@realm/ui";
+import { Icon, TeammateIcon, type IconName } from "@realm/ui";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { SpaceIcon } from "../../components/SpaceIcon";
 import { Spinner } from "../../components/Spinner";
-import { ScrollFades } from "../../components/ScrollFades";
+import { ScrollFades, useEdgeBlur, useScrollEdges } from "../../components/ScrollFades";
 import { useFileDrop } from "../../components/use-file-drop";
 import { useItemDrop } from "../../components/use-item-drop";
 import type { AgentProbe, DraftTab, PickedAttachment, SessionOptions, SubmitKey } from "../../state/store";
@@ -88,13 +88,13 @@ export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, i
     ? <span className="chip-brand chip-tint" style={{ color: tint }}>{mark}</span>
     : typeof icon === "string" ? <Icon name={icon} size={iconSize} className="chip-brand" /> : <span className="chip-brand">{mark}</span>) : null;
   if (items.length === 0) {
-    return <span className="ghost-chip" data-static data-pending={pending || undefined} title={title ?? ariaLabel} data-warning={warning || undefined}>{glyph}<span className="chip-label">{label}</span></span>;
+    return <span className="chip-base ghost-chip" data-static data-pending={pending || undefined} title={title ?? ariaLabel} data-warning={warning || undefined}>{glyph}<span className="chip-label">{label}</span></span>;
   }
   return (
     <>
       {/* Toggle, not a bare open: Menu deliberately ignores pointerdown on its own anchor, so closing
           by clicking the chip a second time is this handler's job. */}
-      <button ref={btn} type="button" className="ghost-chip" aria-label={ariaLabel} title={title ?? ariaLabel} aria-haspopup="menu" aria-expanded={open}
+      <button ref={btn} type="button" className="chip-base ghost-chip" aria-label={ariaLabel} title={title ?? ariaLabel} aria-haspopup="menu" aria-expanded={open}
         data-warning={warning || undefined} onClick={() => setOpen((v) => !v)}>
         {glyph}
         <span className="chip-label">{label}</span>
@@ -273,10 +273,10 @@ const PERMISSION_ICON: Record<(typeof PERMISSION_MODES)[number]["id"], IconName>
   default: "shieldCheck", acceptEdits: "shieldValidated", bypassPermissions: "shieldAlert",
 };
 const permissionIcon = (id: string): IconName => PERMISSION_ICON[id as keyof typeof PERMISSION_ICON] ?? "shieldQuestion";
-const MODE_LABEL: Record<SessionMode, string> = { build: "Build", plan: "Plan", ask: "Ask" };
+const MODE_LABEL: Record<SessionMode, string> = { build: "Build", plan: "Plan", ask: "Ask", goal: "Goal" };
 /** `search` for Ask, not the session bubble: the mode is reading and searching, and the bubble is
  *  already what a session row is. */
-const MODE_ICON: Record<SessionMode, IconName> = { build: "tool", plan: "plan", ask: "search" };
+const MODE_ICON: Record<SessionMode, IconName> = { build: "tool", plan: "plan", ask: "search", goal: "target" };
 /** A session's mode as the prompter's control draws it: the mode's name and mark for Plan and Ask,
  *  the permission's for Build — so a Full access sub-agent reads the same in its lead's Agents tab
  *  as in its own prompter. */
@@ -297,16 +297,18 @@ export function useBypassConfirm() {
   }, [armed]);
   return [armed, setArmed] as const;
 }
-/** A mode's glyph in the "+" menu, in the tone the card wears for it — Plan's and Ask's tints are the
- *  mode's ambient signal, and the row naming the mode is the one place it should match them. */
+/** A mode's glyph in the "+" menu, in the tone the card wears for it — Plan's, Ask's and Goal's tints
+ *  are the mode's ambient signal, and the row naming the mode is the one place it should match them. */
 const ModeMark = ({ mode }: { mode: SessionMode }) => <span className="mode-mark" data-mode={mode}><Icon name={MODE_ICON[mode]} size={16} /></span>;
 /** Each mode's line in the "+" menu: what it lets the agent do, in the fewest words that still
- *  separate the three. The row's title carries the per-agent detail (`modeMeaning`). */
+ *  separate them. The row's title carries the per-agent detail (`modeMeaning`). */
 const MODE_DETAIL: Record<SessionMode, string> = {
   build: "Edit files and run commands",
   plan: "Propose an approach, change nothing",
   ask: "Answer questions, change nothing",
+  goal: "Keep working toward an objective",
 };
+const GOAL_MODE_TITLE = "Goal works as Build does, and starts its own next turn until the objective is met. Your next message is the objective.";
 
 /** An environment's display name (under-strip selector, Plan 12 W1): the space's own name for the
  *  primary (the folder IS the space), the branch for a worktree, the folder's basename otherwise. */
@@ -344,11 +346,10 @@ export function connectorState(s: McpServer): { tone: "ok" | "warning" | "muted"
  *
  * Three sections. **Add** is what goes with the message or into the space: files (⌘U, bound in
  * the keymap in keys/ — the hint here is visual), a folder, a part of Realm itself (Select in Realm, the
- * in-app element picker — app-pick/), skills, and a goal, which arms the box with `/goal` rather
- * than opening anything. Skills opens the `SkillPicker`, which lists every skill on
- * the machine; priming the `@` popover could only ever offer the ones already on.
+ * in-app element picker — app-pick/) and skills. Skills opens the `SkillPicker`, which lists every
+ * skill on the machine; priming the `@` popover could only ever offer the ones already on.
  *
- * **Mode** is the session's Build / Plan / Ask, as rows to pick rather than a submenu to step into:
+ * **Mode** is the session's Build / Plan / Ask / Goal, as rows to pick rather than a submenu to step into:
  * the OS menu needed the step because it could not change under the pointer, and this one can. The
  * rows are only the modes this agent can be put INTO (the Composer filters them), each titled with
  * what that mode means for this agent; a session whose agent offers none still shows its one mode,
@@ -359,7 +360,7 @@ export function connectorState(s: McpServer): { tone: "ok" | "warning" | "muted"
  * Plugins section: Realm has no plugin system, and parity with Codex's menu is not a reason to
  * invent one.
  */
-function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkills, onGoal, onAddSubAgent, connectors, onOpened, onManageConnections, modeRows, resultsRows, btnRef, compact = false, addIcon }: {
+function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkills, onAddSubAgent, connectors, onOpened, onManageConnections, modeRows, resultsRows, btnRef, compact = false, addIcon }: {
   onAttachPick: () => void; onAddFolder: () => void;
   addIcon?: ReactNode;
   /** Point at a part of Realm and add it to this message, and the chord that does it too — the
@@ -373,9 +374,6 @@ function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkill
   /** Open the skill picker. Offered only when `canSkills` — an item that would silently do nothing
    *  (a Cursor session, a machine with no skills anywhere) is never grown. */
   onSkills: () => void; canSkills: boolean;
-  /** Arm the box with `/goal `, or null when this prompter has no goal command to arm — the gate is
-   *  the command list itself, so this row can never offer something the `/` picker does not. */
-  onGoal: (() => void) | null;
   /** Open the sub-agent picker, or null for a session that cannot take one — a sub-agent, which may
    *  not start agents of its own. */
   onAddSubAgent: (() => void) | null;
@@ -404,10 +402,6 @@ function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkill
     /* Not an agent's to press: a pick is the person pointing (`startAppPick`, which refuses its keys). */
     ...(selectInRealm ? [{ label: "Select in Realm", icon: <Icon name="select" size={16} />, detail: "Point at a part of the app", kbd: selectInRealm.kbd, noAgent: "element picker", onSelect: selectInRealm.onSelect } as MenuItem] : []),
     ...(canSkills ? [{ label: "Skills", icon: <Icon name="sparkles" size={16} />, detail: "Turn one on, or mention it", onSelect: onSkills } as MenuItem] : []),
-    /* A goal arms the box instead of opening anything — the objective is the argument, and there is
-       nothing to pick from — which is the same gesture `/goal` already is, reached by someone who
-       does not know the command exists. */
-    ...(onGoal ? [{ label: "Goal…", icon: <Icon name="target" size={16} />, detail: "Keep working toward an objective", onSelect: onGoal } as MenuItem] : []),
     ...(onAddSubAgent ? [{ label: "Add sub-agent…", icon: <Icon name="team" size={16} />, detail: "Another agent, to help this one", onSelect: onAddSubAgent } as MenuItem] : []),
   ];
   if (!compact) items.push(
@@ -433,7 +427,7 @@ function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkill
       {/* Toggle, mirroring ChipMenu: the Menu ignores pointerdown on its own anchor, so closing by a
           second click is this handler's job. Enter/Space come for free on a real button. */}
       <button ref={btn} type="button" className="icon-btn composer-attach" aria-label="Add"
-        title={compact ? "Add files" : "Add files, a folder, skills or a goal, and set the mode"} aria-haspopup="menu" aria-expanded={open}
+        title={compact ? "Add files" : "Add files, a folder or skills, and set the mode"} aria-haspopup="menu" aria-expanded={open}
         onClick={() => { if (!open) onOpened(); setOpen(!open); }}>
         {addIcon ?? <Icon name="add" size={16} />}
       </button>
@@ -460,7 +454,7 @@ function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkill
  * prompt, and its Ask cannot. An ACP agent's Plan or Ask is its own mode, described in its own words
  * where it offered any — Realm does not paraphrase an agent's mode into Realm's vocabulary.
  */
-function modeMeaning(mode: Exclude<SessionMode, "build">, kind: AgentKind, acpMode: AcpSessionMode | null): string {
+function modeMeaning(mode: "plan" | "ask", kind: AgentKind, acpMode: AcpSessionMode | null): string {
   const label = AGENT_META[kind].label;
   const name = MODE_LABEL[mode];
   if (acpMode) {
@@ -486,7 +480,7 @@ function WorkingPill({ since }: { since: number | null }) {
   );
 }
 
-export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalActive = false, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent }: {
+export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalMode = null, onStartGoal, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, unsaved = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent, teammate = null }: {
   session: Session; status: SessionStatus; gitInfo: GitInfo | null;
   workingSince?: number | null;
   /** The checkout's changed files (`workspace.diff`), for the pill over the card. */
@@ -502,6 +496,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
    * this prompter's "+" too, and the row above the card is where it is seen.
    */
   compact?: boolean;
+  /** `session` stands in for one the first send will make (`draftSession`): main has no row by its id
+   *  to read sub-agents or runs of, and refuses an id that is no ULID. */
+  unsaved?: boolean;
   /** Words only: no "+" and no model picker, for a prompter whose words go to something that is not
    *  the session's agent (the quick chat panel's meeting assistant). */
   bare?: boolean;
@@ -536,6 +533,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   waitSubagents?: readonly SessionSubagent[];
   agentsBeside?: boolean;
   onOpenSubagent?: (childId: string) => void;
+  /** The teammate whose chat this is: "Sending to" wears its icon. */
+  teammate?: Teammate | null;
   onSend: (text: string, afterGroupId?: string) => void; onStop: () => void; onOptions: (o: SessionOptions) => void;
   /** Dictation into this draft, where this prompter offers it (`voice/use-dictation.ts`). */
   dictation?: DictationPort | null;
@@ -656,9 +655,11 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
    *  node rather than the goal itself, for `hero`'s reason: everything it needs to DO belongs to the
    *  pane, and a Composer that took four goal callbacks would be a Composer that knows about goals. */
   goal?: React.ReactNode;
-  /** The session is pursuing a goal right now, so it will start its own next turns: the row says
-   *  "Goal". A paused, blocked or finished goal is the strip's to say. */
-  goalActive?: boolean;
+  /** Goal mode: `armed` waits for the objective, which the next send starts instead of sending a
+   *  message; `held` is a goal not yet finished, whose strip holds its ways out. Null outside it. */
+  goalMode?: "armed" | "held" | null;
+  /** Start the goal the armed box was waiting for, with what was typed as its objective. */
+  onStartGoal?: (objective: string) => void;
   /** Hero-greeting lines from an unlocked friend pack. Drawn only with the eggs on, like everything
    *  else a pack brings — the switch is the consent boundary and a pack is not a way around it. */
   packGreetings?: readonly string[];
@@ -709,9 +710,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   // an agent offering one is not offering the other.
   const canAsk = isAcpKind ? acpAsk !== null : AGENT_SUPPORTS_ASK_MODE[kind];
   const acpModesPending = isAcpKind && acpModes === null && !canSwitchAgent && status !== "error" && status !== "ended";
-  const mode = sessionModeOf(session.permissionMode);
-  // Plan and Ask both REPLACE the permission axis rather than sitting beside it.
-  const inReadOnly = mode !== "build";
+  const mode: SessionMode = goalMode ? "goal" : sessionModeOf(session.permissionMode);
+  // Plan and Ask both REPLACE the permission axis rather than sitting beside it. Goal runs on it.
+  const inReadOnly = mode === "plan" || mode === "ask";
   const [confirmBypass, setConfirmBypass] = useBypassConfirm();
 
   /* The card CLAIMS a file drag from the session pane around it, which is also a drop target. Both
@@ -779,6 +780,10 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     const el = ta.current, m = hl.current;
     if (el && m) { m.scrollTop = el.scrollTop; m.scrollLeft = el.scrollLeft; }
   };
+  /* A draft past the cap blurs where it leaves the box, as every scroller under chrome does. The
+     textarea scrolls but paints nothing; the mirror draws the glyphs at the same scroll, so it wears
+     the filter. */
+  useEdgeBlur(hl, useScrollEdges(ta));
   /* @Mac colours as a mention wherever the space has the skill, on or off and whatever the agent —
      it is handed over by its instructions where it cannot be invoked (`macSkillContext`). */
   const macSkill = mentions ? mentions.mac : mentionSkills.find((s) => s.id === MAC_SKILL_ID) ?? null;
@@ -828,8 +833,10 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     let hit: HTMLElement | null = null;
     if (m && chips.length > 0) {
       for (const el of m.querySelectorAll<HTMLElement>("[data-chip]")) {
-        // A run that wraps has one box per line; the pointer is in the chip if it is in any of them.
-        for (const r of el.getClientRects()) {
+        // A run that wraps has one box per line; the pointer is in the chip if it is in any of them,
+        // or on its mark, which a command hangs outside its run.
+        const mark = el.querySelector(".chip-mark")?.getBoundingClientRect();
+        for (const r of [...el.getClientRects(), ...(mark ? [mark] : [])]) {
           if (e.clientX >= r.left - 2 && e.clientX < r.right + 2 && e.clientY >= r.top && e.clientY < r.bottom) { hit = el; break; }
         }
         if (hit) break;
@@ -875,7 +882,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const [subAgentOpen, setSubAgentOpen] = useState(false);
   const [pickerAbove, setPickerAbove] = useState(false);
   const [modelPickerAbove, setModelPickerAbove] = useState(false);
-  const agents = useRowAgents(session.id);
+  const agents = useRowAgents(unsaved ? null : session.id);
   const waitingGroups = delegationGroups?.filter((group) => group.status === "waiting") ?? [];
   const [deferredPillHost, setDeferredPillHost] = useState<HTMLDivElement | null>(null);
   const groupedAgents = new Set(waitingGroups.flatMap((group) => group.members.map((member) => member.sessionId)));
@@ -924,7 +931,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
    *  only, and not while dictating, when the box shows the words heard rather than the draft, which
    *  stays empty until they land. A single narrowed const rather than a boolean, so the ⇥ handler and
    *  the markup below both get the string itself out of the one check. */
-  const hint = promptHint && draft === "" && !dictate.live ? promptHint : null;
+  const hint = promptHint && draft === "" && !dictate.live && goalMode !== "armed" ? promptHint : null;
   const dictatedAt = dictate.live ? Math.min(dictate.live.at, draft.length) : 0;
   type Painted = Segment & { heard?: { settled: number }; settling?: true };
   const landed = dictate.landed?.draft === draft ? dictate.landed : null;
@@ -932,6 +939,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     ? spliceRun<Painted>(segments, dictatedAt, { text: dictating.text.slice(dictatedAt, dictating.text.length - (draft.length - dictatedAt)), kind: null, heard: { settled: dictating.start - dictatedAt + dictate.live.settled } })
     : landed ? paintRange<Painted>(segments, landed.start + landed.from, landed.end, { settling: true })
     : segments;
+  /* A command opening the draft wears its mark in the first line's indent (`data-opens-command`). */
+  const lead = painted[0];
+  const opensCommand = lead?.kind === "slash" && !!slashCommands.find((c) => c.id === lead.text.slice(1).toLowerCase())?.icon;
   /* The caret rides the end of the words being heard, where it will be once they land, so landing
      moves nothing. */
   const heardEnd = dictating?.end ?? null;
@@ -1053,6 +1063,13 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     if (!slashToken) return;
     const rest = draft.slice(slashToken.end).replace(/^\s+/, "");
     setSlashActive(0);
+    // `/goal` alone switches the mode: the token goes, and so does the picker.
+    if (c.takesArgument && !rest && c.onBare) {
+      onDraftChange("");
+      pendingSel.current = { start: 0, end: 0 };
+      c.onBare();
+      return;
+    }
     /* A command that needs an argument is ARMED rather than run: the picker is open, so nothing has
        been typed after it yet, and running now would run it on nothing. The box keeps the command
        and gains a space; Enter is what finishes the gesture (see `send`). */
@@ -1072,22 +1089,6 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   /** The "+" menu's Skills item: prime the @-mention picker — insert `@` at the caret (led by a space
    *  when it would otherwise glue onto a word, a shape mentionQueryAt refuses as an email) and put the
    *  caret after it; the existing picker takes over. Deliberately not a second picker. */
-  /**
-   * The "+" menu's goal row: put the draft BEHIND `/goal `, so Enter starts it.
-   *
-   * The same armed shape `pickSlash` leaves for an argument-taking command, with one difference it
-   * has to have: `pickSlash` only ever fires on a draft that IS the token, so it can replace the
-   * whole box. This can be reached with a sentence already typed, and that sentence is almost
-   * always the objective — so it becomes the argument rather than being thrown away.
-   */
-  const armGoal = () => {
-    const typed = draft.trim();
-    const armed = typed.startsWith("/goal") ? draft : `/goal ${typed}`;
-    onDraftChange(armed);
-    // the [draft] layout effect focuses the textarea and puts the caret here
-    pendingSel.current = { start: armed.length, end: armed.length };
-  };
-
   /** Insert `@<id>` at the caret, the same shape `pickMention` leaves behind — so a skill added from
    *  the picker and one completed by typing `@` produce byte-identical drafts. */
   const insertMention = (id: string) => {
@@ -1166,12 +1167,18 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       return;
     }
     const text = draft.trim();
+    // Armed Goal mode: what was typed is the objective, and starting the goal sends it.
+    if (goalMode === "armed" && text && !afterGroupId) {
+      onDraftChange("");
+      onStartGoal?.(text);
+      return;
+    }
     if (!text && !deliverable) return;
     if (afterGroupId) onSend(text, afterGroupId);
     else onSend(text);
     onDraftChange("");
   };
-  const canDefer = !onboardingInstall && (!!draft.trim() || deliverable) && !slashCall;
+  const canDefer = !onboardingInstall && (!!draft.trim() || deliverable) && !slashCall && goalMode !== "armed";
   const resultsRows: MenuItem[] = waitingGroups.map((group) => ({
     label: waitingGroups.length === 1 ? "When results land" : group.members.map((member) => member.title).join(", "),
     detail: waitingGroups.length === 1 ? `After ${delegationGroupSize(group.members.length)} finish` : delegationGroupSize(group.members.length),
@@ -1290,21 +1297,20 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     if (submitKey === "enter" && e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); send(); }
   };
 
-  // Only the modes this agent can actually be put INTO. Build is always offered — it is the absence
-  // of the other two, not a capability — and a menu row for a mode nothing would enforce is the lie
-  // the per-kind tables exist to prevent. Each read-only row is titled with what that mode means for
-  // THIS agent, which is exactly what the user needs before choosing it.
-  const modeTitleFor = (m: SessionMode) => m === "build" ? MODE_DETAIL.build : modeMeaning(m, kind, m === "ask" ? acpAsk : acpPlan);
+  // Only the modes this agent can actually be put INTO. Build and Goal are always offered — Build is
+  // the absence of the others and Realm runs Goal itself — and a menu row for a mode nothing would
+  // enforce is the lie the per-kind tables exist to prevent. Each read-only row is titled with what
+  // that mode means for THIS agent, which is exactly what the user needs before choosing it.
+  const modeTitleFor = (m: SessionMode) => m === "build" ? MODE_DETAIL.build : m === "goal" ? GOAL_MODE_TITLE : modeMeaning(m, kind, m === "ask" ? acpAsk : acpPlan);
   const offeredModes = SESSION_MODES.filter((m) => (m.id === "plan" ? canPlan : m.id === "ask" ? canAsk : true));
-  /* A session whose agent has named no modes still has one, so the section keeps a row for it — a
-     static value, not a list of one to pick. While an ACP agent has not answered yet it says it is
-     waiting, which is a different fact from "offers none": one is a wait, the other an answer. */
-  const modeRows: MenuItem[] = canPlan || canAsk
-    ? offeredModes.map((m) => ({ label: m.label, icon: <ModeMark mode={m.id} />, detail: MODE_DETAIL[m.id],
-        title: modeTitleFor(m.id), checked: m.id === mode, onSelect: () => onMode(m.id) }))
-    : [{ label: MODE_LABEL[mode], icon: <ModeMark mode={mode} />, checked: true, disabled: true, onSelect: () => {},
-        detail: acpModesPending ? "Waiting for the agent's modes" : "The one mode this agent offers",
-        title: acpModesPending ? "Waiting for the agent's modes" : modeTitleFor(mode) }];
+  /* While an ACP agent has not named its modes yet the section is one static row that says so:
+     offering Plan before the agent has answered would be a guess, and so would offering Goal on a
+     session whose agent may not be able to start. */
+  const modeRows: MenuItem[] = acpModesPending
+    ? [{ label: MODE_LABEL[mode], icon: <ModeMark mode={mode} />, checked: true, disabled: true, onSelect: () => {},
+        detail: "Waiting for the agent's modes", title: "Waiting for the agent's modes" }]
+    : offeredModes.map((m) => ({ label: m.label, icon: <ModeMark mode={m.id} />, detail: MODE_DETAIL[m.id],
+        title: modeTitleFor(m.id), checked: m.id === mode, onSelect: () => onMode(m.id) }));
 
   const handsOver = !canSwitchAgent && !!onSwitchAgent;
   // Built HERE rather than inside ModelPicker so the chip, the list, the effort levels and the
@@ -1456,7 +1462,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
           that is the single most consequential fact about the next send — worth more than a chip in
           a row of chips, which is where it used to live alone. Build is the default and stays
           neutral: a colour that is always on is a colour that says nothing. */}
-      <div className="composer" data-mode={mode} data-dropping={drop.dropping || itemDrop.dropping || undefined} {...bothDrops}>
+      <div className="composer" data-mode={mode} data-dropping={drop.dropping || itemDrop.dropping || undefined} data-listening={dictate.live ? true : undefined} {...bothDrops}>
         {compact && <LimitRow limits={planLimits} />}
         {compact && queue}
         {attachments.length > 0 && <AttachmentRow kind={kind} attachments={attachments} onRemove={onRemoveAttachment} lifted={lifted} />}
@@ -1494,7 +1500,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
             aria-hidden on the mirror: it is a duplicate of text the textarea already exposes. It is
             also where the app's caret reads its place (`data-caret-mirror`, caret.ts): laid out glyph
             for glyph like the textarea, a Range over the character beside the caret IS the caret. */}
-        <div ref={editorRef} className="composer-editor">
+        <div ref={editorRef} className="composer-editor" data-opens-command={opensCommand || undefined}>
           <div ref={hl} className="composer-highlight" aria-hidden="true" data-caret-mirror>
             {painted.map((s, i) => {
               if (s.heard) {
@@ -1513,10 +1519,10 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                  `@`, a picked element's `@[`, a link's `@[` with the app's own mark — and the
                  delimiters go transparent. The token keeps every character, so the mirror stays the
                  width of the textarea's text under it (the rule draft-format.ts states), and the
-                 eye sees a pill holding an icon and a name. The sigils are what give the pill its
-                 inside room: a run may not carry padding, but `@[` and `]` are glyph widths of their
-                 own, and the mark hangs in the first of them. A command keeps its `/` — that IS the
-                 mark of a command, and it is part of what was typed. */
+                 eye sees an icon and a name. A run may not carry padding, but `@[` and `]` are glyph
+                 widths of their own, and the mark hangs in the first of them. A command's `/` is too
+                 narrow to hold one, so its mark (the command's own, as the `/` list draws it) sits in
+                 an indent both layers give the first line: a command only ever opens the draft. */
               /* A named file wears its type, an app its own icon (the pointer of computer use until the
                  icon has arrived), and @mac the Apple mark — the special row, special in the text too. */
               const ref = s.kind === "element" && !link ? refOf(s.text) : null;
@@ -1524,7 +1530,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
               const icon = link ? LINK_SERVICE_META[link.service].icon
                 : ref ? (ref.kind === "app" ? "pointer" : ref.kind === "role" ? "team" : ref.kind === "agent" ? "bot" : fileMark(ref.path))
                 : s.kind === "element" ? "target"
-                : s.kind === "mention" || s.kind === "mention-stale" ? (s.text === `@${MAC_SKILL_ID}` ? "apple" : "sparkles") : null;
+                : s.kind === "mention" || s.kind === "mention-stale" ? (s.text === `@${MAC_SKILL_ID}` ? "apple" : "sparkles")
+                : s.kind === "slash" ? slashCommands.find((c) => c.id === s.text.slice(1).toLowerCase())?.icon ?? null : null;
               const bracketed = s.kind === "element"; // `@[…]`, where a mention is a bare `@`
               const open = bracketed ? 2 : 1;
               const at = paintedStarts[i]!;
@@ -1563,7 +1570,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
               <span className="visually-hidden">Press Tab to fill in this suggested prompt.</span>
             </div>
           )}
-          <textarea ref={ta} className="composer-input" aria-label="Message" placeholder={hint ? "" : hero && placeholder === "Ask anything" ? "Ask anything, @ for files, / for skills" : placeholder} rows={1}
+          <textarea ref={ta} className="composer-input" aria-label="Message" placeholder={hint ? "" : goalMode === "armed" ? "Describe the goal to work toward" : hero && placeholder === "Ask anything" ? "Ask anything, @ for files, / for skills" : placeholder} rows={1}
             value={dictating?.text ?? draft} readOnly={dictate.live !== null} onChange={(e) => { onDraftChange(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSelEnd(e.target.selectionEnd ?? e.target.value.length); setMentionActive(0); setSlashActive(0); setHotChip(null); }}
             onSelect={(e) => { setCaret(e.currentTarget.selectionStart ?? 0); setSelEnd(e.currentTarget.selectionEnd ?? 0); }}
             onClick={onClickChip} onMouseMove={onHoverChip} onMouseLeave={leaveChip}
@@ -1586,7 +1593,6 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
             </button>
           )}
         </div>
-        {dictate.live?.cleaning && <p className="composer-attach-note composer-dictation-note" role="status">Cleaning up…</p>}
         {dictate.note && (
           <p className="composer-attach-note composer-dictation-note" data-kind={dictate.note.kind} role="status">
             {dictate.note.kind === "cleaned" ? (
@@ -1626,7 +1632,6 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                 through the same handler the bare attach button used to call directly. */}
             {!bare && <PlusMenu onAttachPick={onAttachPick} onAddFolder={() => onAddFolder?.()} selectInRealm={selectInRealm}
               onSkills={() => setSkillPickerOpen(true)} canSkills={allSkills.length > 0}
-              onGoal={slashCommands.some((c) => c.id === "goal") ? armGoal : null}
               onAddSubAgent={session.dispatchedBy && CHILD_ORIGINS.has(session.dispatchedBy.kind) ? null : () => setSubAgentOpen(true)}
               connectors={connectors} onOpened={() => onConnectorsOpened?.()}
               onManageConnections={() => onManageConnections?.()}
@@ -1662,25 +1667,25 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                  The card answers one request; this escalates the whole session to a mode where
                  nothing is asked again. An agent that could press it would not need to answer a
                  permission card, because there would not be another one. */
-              <button className="composer-chip bypass-confirm" data-no-agent="permission mode confirmation"
+              <button className="chip-base composer-chip bypass-confirm" data-no-agent="permission mode confirmation"
                 onClick={() => { setConfirmBypass(false); if (inReadOnly) onParkPermission?.("bypassPermissions"); else onOptions({ permissionMode: "bypassPermissions" }); }}>
                 Allow everything? Confirm
               </button>
             )}
             {/* The mode in words, beside the permission it sets aside: plain text in the row's ink, and
-                nothing at all in Build. A click on Plan or Ask is the "+" menu's Build row. A goal's
-                ways out are on its strip right above, so its word is only a word. */}
-            {!compact && inReadOnly && (
-              <button type="button" className="ghost-chip composer-mode-label" data-mode={mode}
+                nothing at all in Build. A click on Plan, Ask or a Goal still waiting for its objective
+                goes back to Build. A running goal's ways out are on its strip right above, so its
+                word is only a word. */}
+            {!compact && mode !== "build" && (goalMode === "held" ? (
+              <span className="chip-base ghost-chip composer-mode-label" data-static="" data-mode="goal" title="Working toward a goal across turns">Goal</span>
+            ) : (
+              <button type="button" className="chip-base ghost-chip composer-mode-label" data-mode={mode}
                 title={`${MODE_LABEL[mode]} mode. Click to go back to Build`}
                 onClick={() => onMode("build")}>
                 {/* "Ask mode", because the permission chip beside it says "Ask each time", and "Ask" narrow. */}
                 {mode === "ask" ? "Ask mode" : MODE_LABEL[mode]}
               </button>
-            )}
-            {!compact && goalActive && (
-              <span className="ghost-chip composer-mode-label" data-static="" data-mode="goal" title="Working toward a goal across turns">Goal</span>
-            )}
+            ))}
           </div>
           {/* The first dictation on a Mac waits for its speech model to come from Apple. */}
           {dictate.live?.fetching && (
@@ -1700,7 +1705,6 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
             {dictation && !onboardingReady && (
               <button type="button" className="icon-btn composer-attach composer-dictate" aria-pressed={dictate.live !== null}
                 aria-label={dictate.live ? "Stop dictation" : "Dictate"} title={dictate.live ? "Stop dictation (Esc)" : "Dictate"}
-                disabled={dictate.live?.cleaning}
                 onMouseDown={(e) => e.preventDefault() /* the box keeps its focus and its caret */}
                 onClick={() => (dictate.live ? dictate.stop() : dictate.start())}>
                 {compact ? <Icon name="mic" size={16} className="dictate-mic" /> : <DictationGlyph className="dictate-mic" />}
@@ -1743,7 +1747,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         {machineName && (
           // Display only, deliberately: Realm runs agents on this Mac and no other. The selector
           // ships when remote execution does (roadmap: pairing) — no caret, no one-item dropdown.
-          <span className="ghost-chip strip-machine" data-static title={`Agents run on this Mac — ${machineName}`}>
+          <span className="chip-base ghost-chip strip-machine" data-static title={`Agents run on this Mac — ${machineName}`}>
             <Icon name="laptop" size={14} className="chip-brand" />
             <span className="chip-label">{machineName}</span>
           </span>
@@ -1752,8 +1756,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
           title={`Workspace: ${envLabel}${gitInfo && currentEnv?.kind !== "worktree" ? ` on ${gitInfo.branch}` : ""}${canSwitchAgent || movable ? "" : " — a session's checkout can only change before its first message"}`} />
         <div className="understrip-end">
           {!hero && (draft.trim() || attachments.length > 0) && (
-            <span className="ghost-chip composer-target" data-static title={session.title}>
-              <OnboardingIcon name="BubbleChat" size={14} />
+            <span className="chip-base ghost-chip composer-target" data-static title={session.title}>
+              {teammate ? <TeammateIcon icon={teammate.icon} size={16} lead={teammate.lead} className="composer-target-mark" /> : <OnboardingIcon name="BubbleChat" size={14} />}
               Sending to <b>{session.title}</b>
             </span>
           )}

@@ -267,7 +267,7 @@ describe("the lead's own harness sub-agents", () => {
 
     it("are asked for again when the held turns move back before the first read answers", async () => {
       const longer = [...background("a1", "Teams rule engine", NOW - 90_000), ...replies, ...replies];
-      const { api, store } = await mount({ ...longLead, log: longer, heldFrom: 7, delays: { "sessionHarnessAgents:se1": 30 } });
+      const { api, store } = await mount({ ...longLead, log: longer, heldFrom: 7, delays: { "sessionHarnessAgents:se1": 250 } });
       await waitFor(() => expect(api.calls).toContain("sessionHarnessAgents:se1:7"));
       // What an open does once its first page is drawn: reads the rest of the tail in front of it.
       const cur = store.getState().transcripts.se1!;

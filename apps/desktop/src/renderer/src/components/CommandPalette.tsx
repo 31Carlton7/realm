@@ -9,6 +9,7 @@ import { ItemGlyph } from "./sidebar/ItemList";
 import { ItemIcon } from "./PageIcon";
 import { SpaceIcon } from "./SpaceIcon";
 import { useDissolve } from "./ScrollFades";
+import { ListRow } from "./ListRow";
 import { capabilities } from "../platform";
 
 type Entry = { id: string; label: string; hint?: ReactNode; icon: ReactNode; run: () => void; section: string; disabled?: boolean;
@@ -503,12 +504,12 @@ function PaletteBody() {
               {(!q || e.deep) && (i === 0 || combined[i - 1]!.section !== e.section) && (
                 <div className="palette-sec" role="presentation">{e.section}</div>
               )}
-              <div id={`palette-opt-${i}`} role="option" aria-selected={i === sel} aria-disabled={e.disabled || undefined} data-index={i}
-                className={"palette-opt" + (i === sel ? " selected" : "") + (e.disabled ? " disabled" : "")}
+              <ListRow id={`palette-opt-${i}`} role="option" aria-selected={i === sel} aria-disabled={e.disabled || undefined} data-index={i}
+                active={i === sel} className={"palette-opt" + (i === sel ? " selected" : "") + (e.disabled ? " disabled" : "")}
                 onMouseEnter={() => setIndex(i)} onMouseDown={(ev) => ev.preventDefault()} onClick={() => pick(e)}>
                 <span className="palette-icon">{e.icon}</span><span className="palette-label">{e.display ?? e.label}</span>
                 {e.hint && <span className="palette-hint">{e.hint}</span>}
-              </div>
+              </ListRow>
             </Fragment>
           ))}
           {searching && combined.length > 0 && <div className="palette-empty muted">Searching…</div>}

@@ -64,19 +64,21 @@
 /* The card: the whole chat above the bar, as tall as what it holds (design.md: a panel is as tall as
    its content). It is not there until it is asked for, or the assistant is up. */
 :root[data-surface="quick-chat"] .quick-chat-card { position: relative; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column;
-  background: var(--panel-ground); border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
-  box-shadow: var(--shadow-quick-chat-panel); }
+  padding: 16px 18px 12px; background: var(--panel-ground); border-radius: var(--r-xl); corner-shape: var(--corner-xl);
+  box-shadow: var(--shadow-quick-chat-card); }
 :root[data-surface="quick-chat"] .quick-chat:not([data-expanded]) .quick-chat-card { display: none; }
 :root[data-surface="quick-chat"] .quick-chat-empty { display: none; }
 :root[data-surface="quick-chat"] .quick-chat-body,
 :root[data-surface="quick-chat"] .quick-chat .transcript-wrap { flex: 0 1 auto; }
-:root[data-surface="quick-chat"] .quick-chat .transcript { padding: 12px 14px 16px; }
-:root[data-surface="quick-chat"] .quick-chat .transcript-wrap { --fade-top-h: 12px; --fade-h: 16px; }
+:root[data-surface="quick-chat"] .quick-chat .transcript { padding: 8px 0 12px; }
+:root[data-surface="quick-chat"] .quick-chat .transcript-wrap { --fade-top-h: 8px; --fade-h: 12px; }
 /* The meeting assistant has its own column, sized to the panel's ceiling rather than to its words. */
 :root[data-surface="quick-chat"] .quick-chat[data-roomy] .quick-chat-card { flex: 1 1 auto; }
 :root[data-surface="quick-chat"] .quick-chat[data-roomy] .quick-chat-body { flex: 1 1 auto; }
 /* The card's head moves the window there, through the system. */
-:root[data-surface="quick-chat"] .quick-chat-bar { min-height: 36px; padding: 0 6px 0 14px; -webkit-app-region: drag; }
+:root[data-surface="quick-chat"] .quick-chat-bar { min-height: var(--h-sm); gap: 10px; padding: 0; -webkit-app-region: drag; }
+:root[data-surface="quick-chat"] .quick-chat-title { font-size: var(--t-read); line-height: var(--t-read-line); font-weight: var(--t-weight-semibold); }
+:root[data-surface="quick-chat"] .quick-chat-bar .btn.ghost { color: var(--ink-3); }
 :root[data-surface="quick-chat"] .quick-chat-bar :is(button, label) { -webkit-app-region: no-drag; }
 /* The answer: a pill the bar's width over the toolbar, the mark of how the turn stands, the question
    as its title and two lines of what came back. A click shows the whole chat. */
@@ -135,7 +137,9 @@
 :root[data-surface="quick-chat"] :is(.quick-chat-tools > .icon-btn, .quick-chat-mic:not([aria-pressed="true"])) { color: var(--ink); }
 :root[data-surface="quick-chat"] .quick-chat .composer-send { width: 24px; height: 24px; margin: 2px; }
 :root[data-surface="quick-chat"] .quick-chat .composer-send::after { content: ""; position: absolute; inset: -6px; }
-:root[data-surface="quick-chat"] .quick-chat .composer-send:disabled { background: var(--accent-fill); color: var(--on-accent); opacity: 0.45; }
+:root[data-surface="quick-chat"] .quick-chat .composer-send:disabled { background: var(--fill-3); color: var(--ink-3); opacity: 1; }
+/* Hover only lightens (design.md): the toolbar's and the capsule's round buttons take no raised edge. */
+:root[data-surface="quick-chat"] .quick-chat .icon-btn:hover { box-shadow: none; }
 /* The meeting assistant, in the capsule or the toolbar: one round control, red-dotted while it
    listens. */
 .quick-chat-mic { position: relative; width: 28px; height: 28px; border-radius: var(--r-pill); corner-shape: round; }
@@ -150,15 +154,13 @@
 :root[data-surface="quick-chat"][data-squircle] .quick-chat-card {
   border-radius: 0; background: paint(rl-squircle); box-shadow: none;
   --sq-fill: var(--panel-ground); --sq-ring: var(--panel-rim); --sq-ring-w: var(--panel-rim-w);
-  --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card);
+  --sq-radius-top: var(--r-xl); --sq-radius-bottom: var(--r-xl);
 }
+/* The lift is cast from a box rounded as the painted curve is (the corner-xl rung rounds it as tightly
+   as the card's curve cuts it). A box at half the radius cast dark corners past the curve, which over
+   the frosted material read as grey slabs behind the card. */
 :root[data-surface="quick-chat"][data-squircle] .quick-chat-card::before { content: ""; position: absolute; inset: 0; z-index: var(--z-local-background);
-  pointer-events: none; border-radius: var(--r-sm); corner-shape: var(--corner-sm); box-shadow: var(--prompter-lift); }
-/* The assistant's shadow box is rounded as the painted curve is (the corner-xl rung rounds the box as
-   tightly as the card's curve cuts it), so its lift does not show as a ring outside the curve at the
-   corners. The quick chat keeps the half-radius box. */
-:root[data-surface="quick-chat"][data-squircle][data-assistant] .quick-chat-card::before {
-  border-radius: var(--r-xl); corner-shape: var(--corner-xl); }
+  pointer-events: none; border-radius: var(--r-xl); corner-shape: var(--corner-xl); box-shadow: var(--shadow-raised); }
 :root[data-surface="quick-chat"][data-squircle] .quick-chat .composer,
 :root[data-surface="quick-chat"][data-squircle] .quick-chat .composer:focus-within {
   border-radius: var(--r-pill); corner-shape: round; background: var(--panel-ground);
@@ -197,19 +199,18 @@
 /* The Save row, under the prompter and on the window's own ground. The names are the part of
    unbounded length, so they give way first and equally; "Save to" and "Other…" keep their width.
    The row stops short of the window's bottom corners, whose curve would otherwise cut its ends. */
-.quick-chat-save { flex: none; display: flex; align-items: center; gap: 2px; min-width: 0; min-height: 34px; padding: 0 10px 2px;
+.quick-chat-save { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; min-height: 34px; padding: 0 10px 2px;
   font-size: var(--t-meta); color: var(--ink-2); user-select: none; -webkit-user-select: none; }
-.quick-chat-save-label { flex: none; margin-right: 4px; }
-.quick-chat-save-chip { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
-.quick-chat-save-chip > :first-child { flex: none; }
-.quick-chat-save-chip > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.quick-chat-save-other { flex: none; margin-left: auto; }
+:root[data-surface="quick-chat"] .quick-chat-save { min-height: var(--h-sm); margin-top: 12px; padding: 0; }
+.quick-chat-save-space { flex: 0 1 auto; min-width: 0; color: var(--ink-2); font-weight: var(--t-weight-regular); }
+.quick-chat-save-space > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .quick-chat-save[data-kept] { gap: 4px; }
 .quick-chat-saved { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .quick-chat-saved > svg { flex: none; }
 .quick-chat-save[data-kept] > [aria-hidden] { margin-left: 4px; }
-.quick-chat-save[data-kept] > .btn-quiet { flex: none; }
+.quick-chat-save[data-kept] { justify-content: flex-start; }
+.quick-chat-save[data-kept] > .btn { flex: none; }
 /* Where its files still land, when that is not the space it was saved to. It is the row's one
    sentence that must be read, so it takes the secondary ink and the room that is left. */
 .quick-chat-save-note { flex: 1 1 0; min-width: 0; margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }

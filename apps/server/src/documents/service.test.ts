@@ -153,6 +153,26 @@ describe("documents RPC — files", () => {
     c.close();
   });
 
+  it("reads and writes a file in the space's folder by its absolute path, and nothing outside it", async () => {
+    const { c, space, root } = await setup();
+    await writeFile(join(root, "a.md"), "# One\n");
+    const read = (await c.call("documents.readInSpace", { spaceId: space.id, path: join(root, "a.md") })).result;
+    expect(read).toEqual({ text: "# One\n", hash: hashText("# One\n") });
+    const w = (await c.call("documents.writeInSpace", { spaceId: space.id, path: join(root, "a.md"), text: "# Two\n", baseHash: read.hash })).result;
+    expect(w).toEqual({ ok: true, hash: hashText("# Two\n") });
+    expect(await readFile(join(root, "a.md"), "utf8")).toBe("# Two\n");
+    const stale = (await c.call("documents.writeInSpace", { spaceId: space.id, path: join(root, "a.md"), text: "# Three\n", baseHash: read.hash })).result;
+    expect(stale).toEqual({ ok: false, currentText: "# Two\n", currentHash: hashText("# Two\n") });
+
+    const outside = join(tempDir("realm-outside-"), "b.md");
+    await writeFile(outside, "kept");
+    expect((await c.call("documents.readInSpace", { spaceId: space.id, path: outside })).error?.code).toBe("BAD_PATH");
+    expect((await c.call("documents.writeInSpace", { spaceId: space.id, path: outside, text: "x", baseHash: null })).error?.code).toBe("BAD_PATH");
+    expect((await c.call("documents.writeInSpace", { spaceId: space.id, path: "a.md", text: "x", baseHash: null })).error?.code).toBe("BAD_PATH");
+    expect(await readFile(outside, "utf8")).toBe("kept");
+    c.close();
+  });
+
   it("creates a new document from its kind's template", async () => {
     const { c, documentsId, root } = await setup();
     await c.call("documents.createFile", { documentsId, path: "paper.tex", kind: "latex", title: "My Paper" });
@@ -278,6 +298,25 @@ describe("documents RPC — a file outside the space the session recorded", () =
     expect((await read(join(root, "meetings", "raw", "inner.md"))).error?.code).toBe("BAD_PATH");
     expect((await read(`${root}/meetings/../private.md`)).error?.code).toBe("BAD_PATH");
     expect((await c.call("documents.write", { documentsId, path: join(root, "meetings", "2026-11-20 1405 Launch sync.md"), text: "x", baseHash: null })).error?.code).toBe("BAD_PATH");
+    c.close();
+  });
+
+  it("gives the media viewer a frame URL for a recorded page of HTML, and none for anything else", async () => {
+    const { app, c, space } = await setup();
+    const dir = tempDir("realm-guide-");
+    const guide = join(dir, "ch3.html");
+    await writeFile(guide, "<h1>Ch3</h1>");
+    await writeFile(join(dir, "stray.html"), "<p>stray</p>");
+    const { session } = (await c.call("sessions.create", { spaceId: space.id, agentKind: "claude" })).result;
+    app.db.prepare("INSERT INTO artifacts (id, session_id, seq, kind, path, name, ext, ts) VALUES (?, ?, 1, 'output', ?, 'ch3.html', 'html', ?)")
+      .run(`${session.id}:1:${guide}`, session.id, guide, Date.now());
+    const view = async (path: string) => (await c.call("documents.viewUrl", { path })).result?.url ?? null;
+    const url = await view(guide);
+    expect(url).toMatch(/\/p\/[^/]+\/_viewer\/\/.*ch3\.html$/);
+    expect((await fetch(url!)).status).toBe(200);
+    // THE MUTANTS: frame any file on disk, or one no session or Library recorded.
+    expect(await view(join(dir, "stray.html"))).toBeNull();
+    expect(await view(join(dir, "missing.html"))).toBeNull();
     c.close();
   });
 

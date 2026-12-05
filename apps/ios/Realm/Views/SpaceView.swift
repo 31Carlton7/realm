@@ -8,6 +8,8 @@ struct SpaceView: View {
     @Environment(AppModel.self) private var model
     @State private var pages = SpacePages()
     @State private var query = ""
+    @State private var filter = SessionSearchFilter()
+    @State private var sort = SessionSearchSort.newest
     @State private var loading = false
 
     var body: some View {
@@ -15,12 +17,13 @@ struct SpaceView: View {
         let space = home?.spaces.first { $0.id == spaceId }
         let rows = model.rowEdits.applied(to: pages.loaded ? pages.rows : (space?.sessions ?? []))
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let narrowed = !words.isEmpty || filter.active
         let team = (model.work.teammates ?? []).filter { $0.spaceId == spaceId }
         // A teammate's chat is listed as the teammate, above, and not again here, except in a search.
-        let chats = words.isEmpty ? Set(team.compactMap(\.chatId)) : []
-        let shown = rows.filter { $0.matches(words) && !chats.contains($0.id) }
+        let chats = narrowed ? [] : Set(team.compactMap(\.chatId))
+        let shown = sort.sorted(rows.filter { $0.matches(words) && filter.includes($0) && !chats.contains($0.id) }, by: { $0 })
         List {
-            if words.isEmpty {
+            if !narrowed {
                 Button {
                     model.path.append(.documents(spaceId: spaceId, dir: ""))
                 } label: {
@@ -31,7 +34,7 @@ struct SpaceView: View {
                 .listRowSeparator(.hidden)
                 .accessibilityIdentifier("space-documents")
             }
-            if words.isEmpty, !team.isEmpty {
+            if !narrowed, !team.isEmpty {
                 Section {
                     ForEach(team) { teammate in TeammateLink(teammate: teammate) }
                 } header: {
@@ -52,13 +55,13 @@ struct SpaceView: View {
                         .listRowSeparator(row.id == shown.first?.id ? .hidden : .automatic, edges: .top)
                 }
             } header: {
-                if words.isEmpty, !team.isEmpty {
+                if !narrowed, !team.isEmpty {
                     SectionHead(title: "Sessions") {
                         Hugeicon("chat").foregroundStyle(Palette.ink2)
                     }
                 }
             }
-            if words.isEmpty {
+            if words.isEmpty, !filter.active {
                 if model.isConnected, !pages.loaded || pages.more {
                     // The end of what is here is in view: the first page, or the next.
                     ProgressView()
@@ -81,7 +84,9 @@ struct SpaceView: View {
         .background(Ground.transcript)
         .softEdges(ground: Ground.transcript)
         .overlay {
-            if !words.isEmpty, shown.isEmpty {
+            if words.isEmpty, filter.active, shown.isEmpty {
+                EmptyState("No matching sessions", icon: "search", description: "Choose another filter.")
+            } else if !words.isEmpty, shown.isEmpty {
                 NoResults(query: words, why: pages.more
                           ? "This searches the sessions shown so far. Clear the search and scroll down for older ones."
                           : "This searches the sessions shown here.")
@@ -98,8 +103,13 @@ struct SpaceView: View {
                 }
             }
         }
-        .safeAreaBar(edge: .bottom) {
-            SearchBar(prompt: "Search \(space?.name ?? "this space")", query: $query) { query = "" }
+        .safeAreaBar(edge: .top, spacing: 0) {
+            GlassSearchBar(prompt: "Search \(space?.name ?? "this space")", query: $query) {
+                SearchFilterButton(active: filter.active) {
+                    SessionFilterOptions(filter: $filter, rows: rows)
+                }
+                SearchSortButton(selection: $sort, options: [.newest, .oldest, .name])
+            }
         }
         .refreshable { await load(next: false) }
         .onChange(of: home) { _, home in

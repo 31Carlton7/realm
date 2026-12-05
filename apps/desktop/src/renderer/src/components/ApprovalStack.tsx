@@ -1,4 +1,4 @@
-import type { Asker } from "@realm/contracts";
+import { commandPrefix, type AlwaysScope, type Asker } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
@@ -70,18 +70,20 @@ function useMinute(active: boolean): number {
  * pointer. A permission is answered on its card through the same respond call as the transcript's
  * (Deny, Allow always, Allow); a question or a plan opens its session.
  *
- * Fed by Needs you's model, so it lists what Needs you lists, and leaves out every request whose own
- * card is in view in this window (`useRequestsOnScreen`). Never times out and never answers on its
+ * Fed by Needs you's model, so it lists what Needs you lists plus each sub-agent's request (which
+ * Needs you says as a count on its lead's row), and leaves out every request whose own card is in
+ * view in this window (`useRequestsOnScreen`). Never times out and never answers on its
  * own; Escape only lets go of it. Off in Settings ▸ Notifications, the requests are where they were:
  * in their transcripts and under Needs you.
  *
  * Placed by `placeToastStack`, as the toasts are: moved along the foot off any browser view and
- * lifted above the prompters and the toasts.
+ * lifted above the prompters and the toasts. Where browser views cover the whole foot, the one under
+ * the corner gives it up while a request waits (`toastReserve`).
  */
 export function ApprovalStack() {
   const enabled = useApp((s) => s.approvalPopups);
   const state = useSidebarState();
-  const rows = useMemo(() => needsYou(state).filter((r) => r.status === "waiting_permission"), [state]);
+  const rows = useMemo(() => needsYou(state, { foldAgents: false }).filter((r) => r.status === "waiting_permission"), [state]);
   const ids = useMemo(() => rows.map((r) => r.session.id), [rows]);
   const pending = usePending(ids);
   const onScreen = useRequestsOnScreen();
@@ -89,8 +91,10 @@ export function ApprovalStack() {
   const spaces = useApp((s) => s.spaces);
   const openSession = useApp((s) => s.openSession);
   const respondPermission = useApp((s) => s.respondPermission);
-  const revealSession = useApp((s) => s.revealSession);
+  const revealRequest = useApp((s) => s.revealRequest);
+  const openSettingsPage = useApp((s) => s.openSettingsPage);
   const setApprovalFront = useApp((s) => s.setApprovalFront);
+  const setReserve = useApp((s) => s.setToastReserve);
   const run = useApp((s) => s.run);
   const browserRects = useBrowserRects();
   const pageOverlay = useApp((s) => s.pageOverlay != null);
@@ -113,7 +117,8 @@ export function ApprovalStack() {
   const front = approvals.at(-1);
 
   useEffect(() => {
-    setApprovalFront(front ? { sessionId: front.session.id, spaceId: front.spaceId, requestId: front.permission.requestId, kind: front.kind } : null);
+    // ⌥⌘↵ allows a permission and opens anything else: a grant is answered once it has been given.
+    setApprovalFront(front ? { sessionId: front.session.id, spaceId: front.spaceId, requestId: front.permission.requestId, kind: front.kind === "permission" ? "permission" : "open" } : null);
   }, [front, setApprovalFront]);
   useEffect(() => () => setApprovalFront(null), [setApprovalFront]);
 
@@ -127,7 +132,7 @@ export function ApprovalStack() {
   const [spot, setSpot] = useState<ToastPlacement | null>(null);
   useLayoutEffect(() => {
     const el = layer.current;
-    if (!el || approvals.length === 0) return;
+    if (!el || approvals.length === 0) { setReserve(null, "approvals"); return; }
     let lifts: Element[] = [];
     const place = () => {
       const win = { width: window.innerWidth, height: window.innerHeight };
@@ -137,9 +142,16 @@ export function ApprovalStack() {
         const extra = l.matches(".composer-dock") ? PROMPTER_GAP - MARGIN : 0;
         return { ...r, y: r.y - extra, height: r.height + extra };
       });
-      const placed = placeToastStack({ win, width, minWidth: Math.min(MIN_WIDTH, width), height: el.offsetHeight, margin: MARGIN, avoid: browserRects, lift });
+      const height = el.offsetHeight;
+      const placed = placeToastStack({ win, width, minWidth: Math.min(MIN_WIDTH, width), height, margin: MARGIN, avoid: browserRects, lift });
       const next = placed ?? { left: win.width - MARGIN - width, bottom: MARGIN, width };
       setSpot((cur) => (cur && cur.left === next.left && cur.bottom === next.bottom && cur.width === next.width ? cur : next));
+      // No clear spot: the browser view under the corner gives it up while a request waits, as it
+      // does for the toasts, rather than painting over the cards.
+      setReserve(placed ? null : {
+        x: next.left - MARGIN, y: win.height - next.bottom - height - MARGIN,
+        width: next.width + 2 * MARGIN, height: height + next.bottom + MARGIN,
+      }, "approvals");
     };
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     const track = () => {
@@ -160,12 +172,14 @@ export function ApprovalStack() {
     });
     mo.observe(document.body, { childList: true, subtree: true });
     return () => { window.removeEventListener("resize", place); ro?.disconnect(); mo.disconnect(); };
-  }, [approvals.length, fanned, browserRects, pageOverlay]);
+  }, [approvals.length, fanned, browserRects, pageOverlay, setReserve]);
+  useEffect(() => () => setReserve(null, "approvals"), [setReserve]);
 
   if (!front) return null;
 
-  const decide = (a: Approval, decision: PermissionDecision) => run(() => respondPermission(a.session.id, a.permission.requestId, decision));
-  const open = (a: Approval) => run(() => revealSession(a.session.id, a.spaceId));
+  const decide = (a: Approval, decision: PermissionDecision, scope?: AlwaysScope) => run(() => respondPermission(a.session.id, a.permission.requestId, decision, undefined, scope));
+  const open = (a: Approval) => run(() => revealRequest(a.session.id, a.spaceId));
+  const openSettings = () => openSettingsPage("computer-use");
   const spaceOf = (a: Approval) => spaces.find((sp) => sp.id === a.spaceId);
 
   const style: CSSProperties = spot ? { left: spot.left, bottom: spot.bottom, width: spot.width } : { visibility: "hidden", width: WIDTH };
@@ -195,15 +209,17 @@ export function ApprovalStack() {
                     <button type="button" className="ap-btn sm ghost" onClick={() => decide(a, "deny")}>Deny</button>
                     <button type="button" className="ap-btn sm primary" onClick={() => decide(a, "allow")}>Allow</button>
                   </>
-                ) : <button type="button" className="ap-btn sm secondary" onClick={() => open(a)}>Open</button>}
+                ) : a.kind === "grant"
+                  ? <button type="button" className="ap-btn sm secondary" onClick={openSettings}>Open Settings</button>
+                  : <button type="button" className="ap-btn sm secondary" onClick={() => open(a)}>Open</button>}
               </div>
             </div>
           ))}
-          <FrontCard approval={front} space={spaceOf(front)} now={now} count={1} onDecide={(d) => decide(front, d)} onOpen={() => open(front)} />
+          <FrontCard key={front.permission.requestId} approval={front} space={spaceOf(front)} now={now} count={1} onDecide={(d, scope) => decide(front, d, scope)} onOpen={() => open(front)} onSettings={openSettings} />
         </div>
       ) : (
         <div className="ap-a">
-          <FrontCard approval={front} space={spaceOf(front)} now={now} count={approvals.length} onDecide={(d) => decide(front, d)} onOpen={() => open(front)} />
+          <FrontCard key={front.permission.requestId} approval={front} space={spaceOf(front)} now={now} count={approvals.length} onDecide={(d, scope) => decide(front, d, scope)} onOpen={() => open(front)} onSettings={openSettings} />
           {approvals.length > 1 && <div className="ap-card behind b1" aria-hidden="true" />}
           {approvals.length > 2 && <div className="ap-card behind b2" aria-hidden="true" />}
         </div>
@@ -236,31 +252,65 @@ function Head({ approval, space, now, count = 1 }: { approval: Approval; space: 
   );
 }
 
+const SCOPE_LABELS: Record<AlwaysScope, string> = { command: "This command", prefix: "", tool: "Any command" };
+
 /**
  * The front request in full. Its keys are the transcript card's: ↵ Allow, ⇧↵ Allow always, ⌘⌫ Deny,
  * once focus is on it — the popup never takes a key from a prompter being typed in.
+ *
+ * Allow always on a shell command opens a scope line in place, the narrowest chosen: this command,
+ * every command with its prefix, or any command. Elsewhere it answers at once, as the transcript's
+ * card does.
  */
-function FrontCard({ approval, space, now, count, onDecide, onOpen }: {
+function FrontCard({ approval, space, now, count, onDecide, onOpen, onSettings }: {
   approval: Approval; space: SpaceLook; now: number; count: number;
-  onDecide: (d: PermissionDecision) => void; onOpen: () => void;
+  onDecide: (d: PermissionDecision, scope?: AlwaysScope) => void; onOpen: () => void; onSettings: () => void;
 }) {
   const permission = approval.kind === "permission";
+  const [scope, setScope] = useState<AlwaysScope | null>(null);
+  const always = () => { if (approval.scopeCommand) setScope("command"); else onDecide("allow_always"); };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!permission) return;
-    if (e.key === "Enter" && e.shiftKey && approval.alwaysLabel) { e.preventDefault(); onDecide("allow_always"); }
+    if (e.key === "Enter" && e.shiftKey && approval.alwaysLabel) { e.preventDefault(); if (scope) onDecide("allow_always", scope); else always(); }
     else if (e.key === "Backspace" && e.metaKey) { e.preventDefault(); onDecide("deny"); }
   };
+  const prefix = approval.scopeCommand ? commandPrefix(approval.scopeCommand) : null;
   return (
     <div className="ap-card" role="group" aria-label={`${askerLine(approval.asker)}: ${approval.what}`} onKeyDown={onKeyDown}>
       <Head approval={approval} space={space} now={now} count={count} />
       <div className="ap-what">{approval.what}</div>
       {approval.detail && <div className="ap-well" data-selectable="">{approval.detail}</div>}
+      {scope && (
+        <div className="ap-scope">
+          {/* "in this session", where the mockup says the space: Claude keeps these rules for the
+              session, and the line says what the answer really grants. */}
+          <div className="lbl">Allow always in this session</div>
+          <div className="ap-seg" role="radiogroup" aria-label="Allow always for">
+            {(["command", "prefix", "tool"] as const).filter((s) => s !== "prefix" || prefix).map((s) => (
+              <button key={s} type="button" role="radio" aria-checked={scope === s} className={scope === s ? "on" : undefined} onClick={() => setScope(s)}>
+                {s === "prefix" ? <code>{prefix}:*</code> : SCOPE_LABELS[s]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="ap-btns">
-        {permission ? (
+        {permission && scope ? (
+          <>
+            <button type="button" className="ap-btn md ghost" onClick={() => setScope(null)}>Cancel</button>
+            <button type="button" className="ap-btn md primary" onClick={() => onDecide("allow_always", scope)}>{approval.alwaysLabel}</button>
+          </>
+        ) : permission ? (
           <>
             <button type="button" className="ap-btn md ghost" onClick={() => onDecide("deny")}>Deny</button>
-            {approval.alwaysLabel && <button type="button" className="ap-btn md secondary" onClick={() => onDecide("allow_always")}>{approval.alwaysLabel}</button>}
+            {approval.alwaysLabel && <button type="button" className="ap-btn md secondary" onClick={always}>{approval.alwaysLabel}</button>}
             <button type="button" className="ap-btn md primary" onClick={() => onDecide("allow")}>Allow</button>
+          </>
+        ) : approval.kind === "grant" ? (
+          <>
+            <button type="button" className="ap-btn md ghost" onClick={() => onDecide("deny")}>Not now</button>
+            <button type="button" className="ap-btn md secondary" onClick={onSettings}>Open Settings</button>
+            <button type="button" className="ap-btn md primary" onClick={() => onDecide("allow")}>Try again</button>
           </>
         ) : <button type="button" className="ap-btn md primary" onClick={onOpen}>Open</button>}
       </div>

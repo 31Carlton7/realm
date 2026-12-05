@@ -43,12 +43,16 @@ export type ViewerFile = {
   inPane?: boolean;
 };
 
-/** A mark drawn over a picture: a freehand line in the picture's own pixels, so it stays where it was
- *  drawn at any zoom, and as wide as it looked when it was drawn. */
-export type Mark = { points: [number, number][]; width: number };
+export type MarkTool = "pen" | "highlighter" | "arrow" | "box" | "text";
+export type MarkColour = "red" | "yellow" | "green" | "blue" | "white";
+/** A mark drawn over a picture, in the picture's own pixels, so it stays where it was drawn at any
+ *  zoom, and as wide as it looked when it was drawn. A pen or highlighter line is its points; an arrow
+ *  runs from its first point to its last; a box spans them; text stands on its one point, `width`
+ *  being its size. Absent, the tool is the pen and the colour red. */
+export type Mark = { points: [number, number][]; width: number; tool?: MarkTool; colour?: MarkColour; text?: string };
 /** `drawing` is the pen being down on the picture; the marks outlive it, so putting the pen away to
- *  zoom or to read the picture keeps what was drawn. */
-export type Marking = { path: string; natural: { w: number; h: number }; marks: Mark[]; drawing: boolean };
+ *  zoom or to read the picture keeps what was drawn. `tool` and `colour` are what the next mark is. */
+export type Marking = { path: string; natural: { w: number; h: number }; marks: Mark[]; drawing: boolean; tool?: MarkTool; colour?: MarkColour };
 
 export type OpenViewerInput = {
   /** The file and its siblings — the strip it sat in, the message's other attachments, the Library's
@@ -81,6 +85,9 @@ export type ViewerState = {
   /** The session a first send made, with nobody to ask: the owner from then on of every file whose
    *  own session is gone. */
   started: string | null;
+  /** Whether `started` has been kept in its space's list. It is made unlisted, and false until the
+   *  person saves it from the answer; a look that ends unsaved deletes it. */
+  saved?: boolean;
   spaceId: string | null;
   /**
    * Where this viewer's own exchange begins in its session's transcript, or null before its first

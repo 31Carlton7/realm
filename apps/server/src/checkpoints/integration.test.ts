@@ -400,8 +400,8 @@ describe("browser design edits", () => {
       expect(readFileSync(file, "utf8")).toBe("my unsaved edit\n");
       const events = (await c.call("sessions.events", { id: session.id })).result.map((e: Any) => e.event);
       expect(events.filter((event: Any) => event.type === "design_edit")).toEqual([
-        expect.objectContaining({ payload: { checkpointId: checkpoint[0].id, label: "Make the button round" } }),
-        expect.objectContaining({ payload: { checkpointId: expect.any(String), label: "Darken the button" } }),
+        expect.objectContaining({ payload: { checkpointId: checkpoint[0].id, label: "Make the button round", element: { name: "Element", selector: "#trial" }, file: "src/Hero.tsx" } }),
+        expect.objectContaining({ payload: { checkpointId: expect.any(String), label: "Darken the button", element: { name: "Element", selector: "#trial" }, file: "src/Hero.tsx" } }),
       ]);
       expect(events.find((event: Any) => event.type === "user_message").payload.text).toBe("Make the button round");
     } finally { c.close(); }

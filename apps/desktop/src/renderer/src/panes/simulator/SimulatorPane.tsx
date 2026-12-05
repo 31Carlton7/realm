@@ -17,8 +17,10 @@ import { sortForDevice } from "./device-files";
 import { SimulatorToolbar } from "./SimulatorBar";
 import { LayaRecordRow } from "./LayaRecord";
 import { useWindowUnseen } from "../../window-seen";
-import { useTilt } from "./sim-tilt";
+import { useSpin } from "./sim-spin";
 import { describeDeviceElement, deviceKind, devicePictureName, sessionForDevice } from "./device-pick";
+import { DuoPoses, useDuo } from "./DuoPoses";
+import { DUO_RENDER, duoStreamUrl, duoTouchPoint } from "./sim-duo";
 
 /**
  * An Apple Simulator, shown and driven in a pane.
@@ -322,10 +324,20 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
     }
   }));
 
+  const send = useCallback((f: Uint8Array) => input.current?.send(f) ?? false, []);
+  const duo = useDuo(send, screen, live);
+  /* An iPhone Duo is shown as serve-sim renders it, in 3D, on its own route, once serve-sim knows its
+     hinge. A 3D stream that will not start (no Xcode model, a renderer that failed) falls back to the
+     flat one rather than to nothing; the poses work on either. */
+  const [flatDuo, setFlatDuo] = useState(false);
+  const shows3d = duo.hinge !== null && !flatDuo;
+  const onDuoMessage = useRef(duo.onMessage);
+  onDuoMessage.current = duo.onMessage;
+
   useEffect(() => {
     const url = state.wsUrl;
     if (!url) return;
-    const conn = new SimulatorInput(url, setLive);
+    const conn = new SimulatorInput(url, setLive, (data) => onDuoMessage.current(data));
     input.current = conn;
     return () => { conn.close(); input.current = null; };
   }, [state.wsUrl]);
@@ -370,26 +382,40 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
      Record row on its foot wherever the device ends up — not at the pane's two ends, with a phone
      fitted to a narrow pane's width floating between them. */
   const room = useMemo(() => ({ width: box.width, height: Math.max(0, box.height - rows.above - rows.below - 2 * box.gap) }), [box, rows]);
-  const framed = frame.kind === "framed";
+  /* The Duo's picture is the device already, body and all, so it wears no frame and no corner: it is
+     laid out at the shape serve-sim renders it. */
+  const renderWidth = duo.projection?.width ?? DUO_RENDER.width;
+  const renderHeight = duo.projection?.height ?? DUO_RENDER.height;
+  const shape = useMemo(
+    () => (shows3d ? { width: renderWidth, height: renderHeight, orientation: "portrait" } : screen),
+    [shows3d, renderWidth, renderHeight, screen],
+  );
+  /* A Duo waiting for its 3D render shows its bare screen, so no other device's frame flashes first. */
+  const awaiting3d = duo.panel !== null && duo.hinge === null && !flatDuo;
+  const framed = frame.kind === "framed" && !shows3d && !awaiting3d;
   const art = framed ? artFor(screen, platform) : null;
   const onArt = useMemo(() => (art ? fitDeviceArt(screen, art, room) : null), [art, screen, room]);
   const drawn = framed && !onArt;
   const laid = useMemo(
-    () => (drawn ? fitFramed(screen, room, dpr) : { fit: fitFramebuffer(screen, room, dpr), frame: frameMetrics(screen, 0, 0) }),
-    [drawn, screen, room, dpr],
+    () => (drawn ? fitFramed(shape, room, dpr) : { fit: fitFramebuffer(shape, room, dpr), frame: frameMetrics(shape, 0, 0) }),
+    [drawn, shape, room, dpr],
   );
   const fit = laid.fit;
   const width = onArt ? onArt.pictureWidth : fit.cssWidth;
   const height = onArt ? onArt.pictureHeight : fit.cssHeight;
   const radius = onArt ? onArt.radius : drawn ? laid.frame.screenRadius : PICTURE_RADIUS;
-  const clip = useMemo(() => squirclePath(width, height, radius), [width, height, radius]);
-  // Off while the elements are up: their boxes are positioned against a flat picture.
-  useTilt(holder, chassis, frame.tilt && framed && !elements);
+  const clip = useMemo(() => (shows3d ? null : squirclePath(width, height, radius)), [shows3d, width, height, radius]);
+  // The Duo alone is picked up and spun (sim-spin.ts). iPhones and iPads are flat pictures.
+  const spin = useSpin(chassis, shows3d);
+  const spinning = useRef(false);
 
-  /** Where the touch is on the DEVICE, 0..1 — read off the picture's own box, never the pane's. */
+  /** Where the touch is on the DEVICE, 0..1 — read off the picture's own box, never the pane's. On a
+   *  Duo the picture is a render of the device, and the point goes through where its screen landed. */
   const pointOf = (e: { clientX: number; clientY: number }, clamped: boolean): { x: number; y: number } | null => {
     const el = picture.current;
-    return el ? normalizedPoint(el.getBoundingClientRect(), e, clamped) : null;
+    const p = el ? normalizedPoint(el.getBoundingClientRect(), e, clamped) : null;
+    if (!p || !shows3d) return p;
+    return duo.projection ? duoTouchPoint(duo.projection, p, clamped) : null;
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -397,8 +423,15 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
        from the box it landed on, and taking it here sent the device a tap and captured the pointer,
        which moved the click off the box: the pick never happened, and the phone was pressed instead. */
     if (elements) return;
-    const p = pointOf(e, false);
-    if (!p) return; // the frame and the letterbox are not the device
+    const p = spin.turned() ? null : pointOf(e, false);
+    if (!p) {
+      // On a Duo, a press off its screen, or any press while it is turned, picks the device up.
+      if (!shows3d) return; // the frame and the letterbox are not the device
+      spinning.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      spin.grab(e);
+      return;
+    }
     dragging.current = true;
     e.currentTarget.setPointerCapture(e.pointerId);
     // Focus follows the press, so typing goes to the device rather than to whatever had the caret.
@@ -406,6 +439,7 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
     input.current?.send(gestureFrame("begin", p.x, p.y));
   };
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (spinning.current) { spin.move(e); return; }
     if (!dragging.current) return;
     // Clamped, not dropped: a swipe that leaves the picture must keep reporting, or the touch is
     // left DOWN on the device with nothing to lift it.
@@ -413,6 +447,12 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
     if (p) input.current?.send(gestureFrame("move", p.x, p.y));
   };
   const endDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (spinning.current) {
+      spinning.current = false;
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+      spin.release();
+      return;
+    }
     if (!dragging.current) return;
     dragging.current = false;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
@@ -437,7 +477,8 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
      unused while someone has a window over it. */
   const unseen = useWindowUnseen(visible && !!state.streamUrl);
   const pictureEl = visible && !unseen && state.streamUrl
-    ? <img ref={picture} className="sim-picture" src={state.streamUrl} alt="" draggable={false} />
+    ? <img ref={picture} className="sim-picture" src={shows3d ? duoStreamUrl(state.streamUrl) : state.streamUrl} alt="" draggable={false}
+        onError={shows3d ? () => setFlatDuo(true) : undefined} />
     : <div className="sim-picture" aria-hidden />;
   /* Elements off again. A pick is one pick, as the web picker's is — the button goes out with it — and
      Escape is the way out without one. */
@@ -505,7 +546,9 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
         {/* What the device does and what its stream is doing, over the device. The pane bar above is
             the pane's — in a side pane it is the tab strip, which keeps the width. */}
         <div className="sim-above" ref={above}>
-          <SimulatorToolbar simulatorId={simulatorId} connected={live} width={box.width} frame={frame} shownAs={art?.name ?? null} />
+          <SimulatorToolbar simulatorId={simulatorId} connected={live} width={box.width} frame={frame} shownAs={art?.name ?? null} duo={shows3d}
+            liveSize={duo.panel !== null ? duo.screen : null} />
+          {(duo.panel !== null || duo.hinge !== null) && <DuoPoses duo={duo} connected={live} />}
         </div>
         <div className="sim-screen"
           tabIndex={0} role="application" aria-label="Simulator screen"
@@ -526,9 +569,9 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
               brings it back black. Swapping the frame used to swap the element around it, so changing
               your mind about the frame cost you the screen for a second. The frame is now a data
               attribute on a node that never moves. */}
-          <div className="sim-chassis" ref={chassis} data-frame={onArt ? "art" : drawn ? "drawn" : "none"}
+          <div className="sim-chassis" ref={chassis} data-frame={shows3d ? "duo" : onArt ? "art" : drawn ? "drawn" : "none"}
             style={onArt
-              ? { width: `${onArt.frameWidth}px`, height: `${onArt.frameHeight}px`, ["--sim-lift-r" as string]: `${onArt.radius + onArt.pictureLeft}px` }
+              ? { width: `${onArt.frameWidth}px`, height: `${onArt.frameHeight}px` }
               : drawn
                 ? { ["--sim-bezel" as string]: `${laid.frame.bezel}px`, ["--sim-outer-r" as string]: `${laid.frame.outerRadius}px` }
                 : undefined}>
@@ -588,9 +631,9 @@ function LiveOffer({ stills }: { stills: "camera" | "camera-denied" }) {
     <p className="sim-live">
       <span>Screenshots, not live video.</span>
       {stills === "camera"
-        ? <button type="button" className="btn sim-live-btn" disabled={asking} onClick={show}
+        ? <button type="button" className="btn sm" disabled={asking} onClick={show}
             title="macOS asks whether Realm may use the camera: it reaches a connected iPhone's screen as one. Realm never turns on this Mac's camera.">Show live</button>
-        : <button type="button" className="btn sim-live-btn" onClick={() => void window.realm?.permissions.openSettings("camera")}
+        : <button type="button" className="btn sm" onClick={() => void window.realm?.permissions.openSettings("camera")}
             title="Realm isn't allowed the camera, which is how macOS reaches a connected iPhone's screen. Turn Realm on under Camera and the picture goes live.">Open Camera settings</button>}
     </p>
   );
@@ -606,37 +649,31 @@ export type FrameChoice = {
    *  should look like it is in this app. */
   kind: "none" | "framed";
   set: (kind: "none" | "framed") => void;
-  /** Whether the framed device turns toward the pointer beside it (sim-tilt.ts). */
-  tilt: boolean;
-  setTilt: (on: boolean) => void;
 };
 
 /** The stored choice, read once and written through. */
 function useFrameChoice(simulatorId: string): FrameChoice {
   const [kind, setKind] = useState<"none" | "framed">("framed");
-  const [tilt, setTiltState] = useState(true);
 
   useEffect(() => {
     let live = true;
     void rpc().call("settings.get", { key: frameKey(simulatorId) }).then((r) => {
       if (!live) return;
-      const v = r.value as { kind?: unknown; tilt?: unknown } | null;
+      const v = r.value as { kind?: unknown } | null;
       /* Only `none` is read back. Everything else stored here is either the frame or a mode this
          pane no longer has — a metal finish, a mockup image someone pointed it at — and all of them
          land on the frame, which is the one thing every device can wear. */
       if (v && typeof v === "object" && v.kind === "none") setKind("none");
-      if (v && typeof v === "object" && v.tilt === false) setTiltState(false);
     }).catch(() => {});
     return () => { live = false; };
   }, [simulatorId]);
 
-  const save = useCallback((value: { kind: "none" | "framed"; tilt: boolean }) => {
-    void rpc().call("settings.set", { key: frameKey(simulatorId), value }).catch(() => {});
+  const set = useCallback((next: "none" | "framed") => {
+    setKind(next);
+    void rpc().call("settings.set", { key: frameKey(simulatorId), value: { kind: next } }).catch(() => {});
   }, [simulatorId]);
-  const set = useCallback((next: "none" | "framed") => { setKind(next); save({ kind: next, tilt }); }, [save, tilt]);
-  const setTilt = useCallback((on: boolean) => { setTiltState(on); save({ kind, tilt: on }); }, [save, kind]);
 
-  return { kind, set, tilt, setTilt };
+  return { kind, set };
 }
 
 /**

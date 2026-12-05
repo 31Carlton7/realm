@@ -115,8 +115,8 @@ export type UserCommand = z.infer<typeof UserCommandSchema>;
  * The names the app's own `/` commands already own.
  *
  * Derived from `SESSION_MODES` where it can be — the mode commands ARE that list (`SessionPane`
- * builds them with `offeredModes`), so a fourth mode reserves its own name without anyone
- * remembering to — and hardcoded for the seven that are literals in the prompter. `commands.test.ts`
+ * builds them with `offeredModes`), so a new mode reserves its own name without anyone
+ * remembering to — and hardcoded for the six that are literals in the prompter. `commands.test.ts`
  * greps `SessionPane.tsx` to keep the hardcoded half honest: an app command added without a line
  * here would silently take a name a user's file may already be using.
  *
@@ -125,7 +125,7 @@ export type UserCommand = z.infer<typeof UserCommandSchema>;
  */
 export const RESERVED_COMMAND_NAMES: readonly string[] = [
   ...SESSION_MODES.map((m) => m.id),
-  "attach", "connections", "diff", "export", "goal", "share", "skills",
+  "attach", "connections", "diff", "export", "share", "skills",
 ].sort();
 
 /** Case-insensitive, because matching is: `Plan.md` would otherwise be a `/plan` the prompter offers

@@ -1,10 +1,31 @@
+import { Icon } from "@realm/ui";
 import { useEffect, useState } from "react";
 import { useApp } from "../../state/store";
+
+/** What each of Realm's own gateway toolsets is called on screen, and what it lets an agent do. The
+ *  provider id is the gateway's, not a name anybody was given; one this table has not heard of shows
+ *  its id. */
+const TOOLSETS: Record<string, { name: string; line: string }> = {
+  "realm-agent": { name: "Sub-agents", line: "Starts other sessions for parts of a task." },
+  "realm-ui": { name: "Questions", line: "Asks you on a card and waits for the answer." },
+  "realm-browser": { name: "Browser", line: "Opens and drives browser panes in this space." },
+  "realm-docs": { name: "Documents", line: "Searches, reads and opens this space's files." },
+  "realm-schedule": { name: "Schedules", line: "Starts work later, once or on a repeat." },
+  "realm-team": { name: "Team", line: "Reads and messages this space's teammates." },
+  "realm-terminal": { name: "Terminal", line: "Opens terminal panes for logins and prompts." },
+  "realm-simulator": { name: "Simulators", line: "Runs iOS and Android simulators and taps through them." },
+  "realm-goal": { name: "Goals", line: "Marks a goal you set as done or blocked." },
+  "realm-workspace": { name: "Workspace", line: "Reads this space's sessions, projects and settings." },
+  "realm-memory": { name: "Memory", line: "Reads and saves what agents have learned." },
+  "realm-app": { name: "Realm's window", line: "Reads and clicks Realm's own interface." },
+  "realm-computer": { name: "Mac apps", line: "Drives other apps on this Mac." },
+  "realm-vm": { name: "Machines", line: "Drives another Mac or a cloud sandbox." },
+};
 
 /**
  * What the Connections page always carried besides connections: Realm's own gateway toolsets, one
  * switch each for this space, and whether Realm may press Approve on an agent CLI's sign-in page it
- * opened itself. They are not connections, so they sit under the list as their own card.
+ * opened itself. They are not connections, so they sit under the list, the toolsets folded away.
  *
  * A toolset that needs something this Mac may not have (the simulator tools, without Xcode) reports
  * what HAPPENED beside what the space ASKED for, and where the two differ the row says why instead of
@@ -17,29 +38,32 @@ export function BuiltInTools({ spaceId }: { spaceId: string }) {
   return (
     <>
       {providers.length > 0 && (
-        <>
-          <div className="cx-sec">Built into Realm</div>
+        <details className="cx-builtin">
+          <summary className="cx-sec"><Icon name="chevronRight" size={12} className="disclosure-mark" />Built into Realm<span className="cnt">{providers.length}</span></summary>
           <div className="cx-card">
-            {providers.map((p) => (
-              <div key={p.name} className="cxr">
-                <div className="b">
-                  <div className="n">{p.name}</div>
-                  <div className="a">Runs under Realm's own permission flow. The switch is this space's.</div>
+            {providers.map((p) => {
+              const { name, line } = TOOLSETS[p.name] ?? { name: p.name, line: null };
+              return (
+                <div key={p.name} className="cxr">
+                  <div className="b">
+                    <div className="n">{name}</div>
+                    {line && <div className="a">{line}</div>}
+                  </div>
+                  <div className="end">
+                    {p.offered === true ? (
+                      <input type="checkbox" role="switch" className="switch" aria-label={`${name} in this space`} checked={p.enabled}
+                        onChange={(e) => run(() => setMcpProviderEnabled(spaceId, p.name, e.target.checked))} />
+                    ) : (
+                      <span className="scope" title={p.offered === false ? `This space's switch is kept, and comes back as it was once ${p.needs ?? "what it needs"} is on this Mac.` : undefined}>
+                        {p.offered === null ? "Checking…" : p.needs ? `Needs ${p.needs}` : "Not available on this Mac"}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="end">
-                  {p.offered === true ? (
-                    <input type="checkbox" role="switch" className="switch" aria-label={`Provider ${p.name} in this space`} checked={p.enabled}
-                      onChange={(e) => run(() => setMcpProviderEnabled(spaceId, p.name, e.target.checked))} />
-                  ) : (
-                    <span className="scope" title={p.offered === false ? `This space's switch is kept, and comes back as it was once ${p.needs ?? "what it needs"} is on this Mac.` : undefined}>
-                      {p.offered === null ? "Checking…" : p.needs ? `Needs ${p.needs}` : "Not available on this Mac"}
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
-        </>
+        </details>
       )}
       <SignInSwitch spaceId={spaceId} />
     </>

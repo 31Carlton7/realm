@@ -56,8 +56,7 @@
 .tm-section { display: flex; flex-direction: column; min-width: 0; }
 .tm-caption { margin: 14px 0 6px; padding: 0 8px; font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 /* Now and On this Mac: one card each, its rows ruled apart by a hairline. */
-.tm-card { margin: 0; padding: 4px var(--tm-row-in); list-style: none; display: flex; flex-direction: column; min-width: 0;
-  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--fill-1); box-shadow: var(--card-lift); }
+.tm-card { margin: 0; padding: 4px var(--tm-row-in); list-style: none; display: flex; flex-direction: column; min-width: 0; }
 .tm-card > li + li { border-top: var(--hairline-w) solid var(--line); }
 .tm-row-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 20px; color: var(--ink-2); }
 .tm-now-row { display: flex; align-items: flex-start; gap: var(--tm-row-gap); padding: 10px 0; }
@@ -107,7 +106,7 @@
 
 /* New teammate: the icon maker as Grok draws it — the big preview, the eight shapes in the chosen
    colour, the twelve colours — beside the name, then what it does, then one card of the rest. */
-.tm-sheet { gap: 16px; }
+.tm-sheet { gap: var(--sp-4); }
 .tm-identity { display: flex; align-items: flex-start; gap: 16px; }
 .tm-preview { margin-top: 22px; }
 .tm-identity-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }

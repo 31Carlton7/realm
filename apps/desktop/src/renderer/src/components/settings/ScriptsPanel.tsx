@@ -153,7 +153,7 @@ function ScriptRow({ script, spaceName, rules, first, last, onEdit, onRemove, on
         {/* Mono, and deliberately: a column of chords down a list is an aligned comparison, which is
             the one place fixed advance widths help rather than hurt. */}
         {chords.map((chord) => (
-          <kbd key={chord} className="settings-chip" title={`${displayKeyChord(chord)} runs this script`}>{displayKeyChord(chord)}</kbd>
+          <kbd key={chord} className="chip-base settings-chip" title={`${displayKeyChord(chord)} runs this script`}>{displayKeyChord(chord)}</kbd>
         ))}
         <span className="settings-row-desc">
           <code className="env-path">{script.command}</code>

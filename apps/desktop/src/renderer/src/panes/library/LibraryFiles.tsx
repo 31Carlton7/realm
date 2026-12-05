@@ -1,14 +1,15 @@
 import { Icon } from "@realm/ui";
-import { useCallback, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
+import { useCallback, useDeferredValue, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { LIBRARY_FILE_KINDS, LIBRARY_PAGE_SIZE, LIBRARY_QUERY_MAX, LIBRARY_SORTS, libraryFilterKey, type LibraryAddResult, type LibraryBrowseEntry, type LibraryBrowseResult, type LibraryFilter, type LibrarySort, type Teammate } from "@realm/contracts";
-import { useApp, type LibraryTab } from "../../state/store";
+import { useApp } from "../../state/store";
 import { folderOffer, folderOfferText, nameList, offerCount } from "../../state/library-add";
 import { EmptyState } from "../../components/EmptyState";
 import { LIBRARY_KINDS, LibraryItem, LibrarySpaceTile } from "../../components/library-item/LibraryItem";
 import { Menu } from "../../components/Menu";
 import { PageRail } from "../../components/page-nav";
-import { ScrollFades, useDissolve } from "../../components/ScrollFades";
+import { useDissolve } from "../../components/ScrollFades";
 import { tileToward } from "../../components/walk-grid";
+import { flipPlaces, flipPlay, type FlipPlaces } from "./flip";
 
 /** The day a file landed, as a person asks about one. Groups the grid, the way a file browser does. */
 function dayLabel(ts: number, now = Date.now()): string {
@@ -62,10 +63,15 @@ function walkGrid(event: KeyboardEvent<HTMLElement>) {
 
 export type LibraryFilesHandle = { drop(files: File[]): void };
 
-export function LibraryFiles({ spaceId, visible, onTab, ref }: {
+export function LibraryFiles({ spaceId, visible, rail, onFilter, initialFilter, ref }: {
   spaceId: string;
   visible: boolean;
-  onTab: (tab: LibraryTab) => void;
+  /** The Library's column, given what this section narrows by. */
+  rail: (narrowing: ReactNode) => ReactNode;
+  /** A filter row was clicked, chosen or not. */
+  onFilter: () => void;
+  /** Where the list starts. A session's filter holds it to that session: no other filter is offered. */
+  initialFilter?: LibraryFilter;
   ref?: Ref<LibraryFilesHandle>;
 }) {
   const openLibrary = useApp((s) => s.openLibrary);
@@ -87,13 +93,19 @@ export function LibraryFiles({ spaceId, visible, onTab, ref }: {
   const revision = useApp((s) => s.libraryRevision);
   const run = useApp((s) => s.run);
 
-  const [filter, setFilter] = useState<LibraryFilter>({ by: "recents" });
+  const [filter, setFilter] = useState<LibraryFilter>(initialFilter ?? { by: "recents" });
+  const sessionTitle = useApp((s) => filter.by === "session" ? (s.sessions[filter.sessionId] ?? s.allSessions[filter.sessionId])?.title : undefined);
   const [sort, setSort] = useState<LibrarySort>("modified");
   const [query, setQuery] = useState("");
   const search = useDeferredValue(query);
   const params = useMemo(() => profileId ? { profileId, filter, sort, query: search } : null, [profileId, filter, sort, search]);
   const [browse, setBrowse] = useState<{ params: typeof params; page: LibraryBrowseResult } | null>(null);
-  const { entries, total, days, next } = browse?.params === params ? browse.page : EMPTY;
+  /* While a new order is on its way the old one stays up, so the items can travel from where they
+     were rather than the list blanking and refilling. */
+  const resorting = browse !== null && params !== null && browse.params !== null && browse.params !== params
+    && browse.params.profileId === params.profileId && browse.params.filter === params.filter && browse.params.query === params.query;
+  const { entries, total, days, next } = browse?.params === params || resorting ? browse!.page : EMPTY;
+  const shownSort = resorting ? browse!.params!.sort : sort;
   const counts = browse?.params?.profileId === params?.profileId && browse?.params?.query === params?.query
     ? browse?.page.counts ?? EMPTY.counts
     : EMPTY.counts;
@@ -101,18 +113,16 @@ export function LibraryFiles({ spaceId, visible, onTab, ref }: {
   const waiting = loading || (browse !== null && browse.params !== params);
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
-  const [sectionsOpen, setSectionsOpen] = useState(false);
   const [offer, setOffer] = useState<LibraryAddResult["folders"]>([]);
   const [adding, setAdding] = useState(false);
 
   const filterButton = useRef<HTMLButtonElement>(null);
   const sortButton = useRef<HTMLButtonElement>(null);
-  const sectionsButton = useRef<HTMLButtonElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLElement>(null);
-  const filtersNav = useRef<HTMLElement>(null);
   const focusNext = useRef<string | null>(null);
+  const reorder = useRef<FlipPlaces | null>(null);
   const activeRequest = useRef(0);
   const showing = useRef(0);
   showing.current = entries.length;
@@ -191,6 +201,17 @@ export function LibraryFiles({ spaceId, visible, onTab, ref }: {
     return () => window.removeEventListener("keydown", find);
   }, []);
 
+  const sortBy = (order: LibrarySort) => {
+    if (order === sort) return;
+    if (scroller.current) reorder.current = flipPlaces(scroller.current);
+    setSort(order);
+  };
+  useLayoutEffect(() => {
+    if (reorder.current === null || browse?.params !== params || !scroller.current) return;
+    flipPlay(scroller.current, reorder.current);
+    reorder.current = null;
+  }, [browse, params]);
+
   const remove = (entry: LibraryBrowseEntry) => run(async () => {
     if (!profileId) return;
     const held = scroller.current?.querySelector(`[data-entry="${CSS.escape(entry.id)}"]`)?.contains(document.activeElement);
@@ -255,6 +276,7 @@ export function LibraryFiles({ spaceId, visible, onTab, ref }: {
   const space = filter.by === "space" ? spaces.find((candidate) => candidate.id === filter.spaceId) : undefined;
   const title = filter.by === "kind" ? LIBRARY_KINDS[filter.kind].label
     : filter.by === "space" ? space?.name ?? "Space"
+    : filter.by === "session" ? sessionTitle ?? "Session"
     : QUICK_FILTERS.find((row) => row.by === filter.by)!.label;
   const spaceCount = `${spaces.length} ${spaces.length === 1 ? "space" : "spaces"}`;
   const lede = search.trim() ? `${total} ${total === 1 ? "file matches" : "files match"} your search.` : {
@@ -264,19 +286,20 @@ export function LibraryFiles({ spaceId, visible, onTab, ref }: {
     starred: "The files you starred, in every space.",
     kind: `${total} ${title === "PDFs" ? title : title.toLowerCase()} across your ${spaceCount}${sort === "modified" ? ", newest first" : ""}.`,
     space: `Everything in ${title}${sort === "modified" ? ", newest first" : ""}.`,
+    session: `${total} ${total === 1 ? "file" : "files"} this session made${sort === "modified" ? ", newest first" : ""}.`,
   }[filter.by];
 
   const row = (rowFilter: LibraryFilter, label: string, glyph: React.ReactNode) => {
     const key = libraryFilterKey(rowFilter);
     return <button key={key} type="button" className={`sb-row${key === active ? " on" : ""}`}
-      aria-pressed={key === active} onClick={() => choose(rowFilter)}>
+      aria-pressed={key === active} onClick={() => { onFilter(); choose(rowFilter); }}>
       {glyph}<span className="t">{label}</span>{rowFilter.by !== "recents" && <span className="n">{counts[key] ?? 0}</span>}
     </button>;
   };
 
   const groups = new Map<string, LibraryBrowseEntry[]>();
   for (const entry of entries) {
-    const day = sort === "modified" ? entry.day : "";
+    const day = shownSort === "modified" ? entry.day : "";
     if (!groups.has(day)) groups.set(day, []);
     groups.get(day)!.push(entry);
   }
@@ -284,50 +307,38 @@ export function LibraryFiles({ spaceId, visible, onTab, ref }: {
   return (
     <div className="library-body">
       <PageRail label="Library">
-        <div className="library-sidebar">
-          <header className="library-sidebar-head">
-            {/* off-ladder: the Library book is 15px in the approved sidebar tile. */}
-            <span className="lib-glyph"><Icon name="libraryBook" size={15} /></span>
-            <h2>Library</h2>
-            <button ref={sectionsButton} type="button" className="more" aria-label="Library sections"
-              aria-haspopup="menu" aria-expanded={sectionsOpen} onClick={() => setSectionsOpen(!sectionsOpen)}>
-              <Icon name="more" size={16} />
-            </button>
-          </header>
-          {sectionsOpen && <Menu label="Library sections" align="right" anchorRef={sectionsButton} onClose={() => setSectionsOpen(false)}
-            items={[{ label: "Saved", onSelect: () => onTab("saved") }, { label: "Skills", onSelect: () => onTab("skills") },
-              { label: "Memory", onSelect: () => onTab("memory") }]} />}
-          <nav ref={filtersNav} className="library-sidebar-filters" aria-label="Library filters">
+        {rail(
+          <nav className="library-file-filters" aria-label="Library filters">
+            <div className="sb-label">Browse</div>
             {QUICK_FILTERS.map(({ by, label, icon }) => row({ by }, label, <Icon name={icon} size={16} />))}
             <div className="sb-label">Kinds</div>
             {FILTER_KINDS.map((kind) => row({ by: "kind", kind }, LIBRARY_KINDS[kind].label, <Icon name={LIBRARY_KINDS[kind].icon} size={16} />))}
             <div className="sb-label">Spaces</div>
             {spaces.map((profileSpace) => row({ by: "space", spaceId: profileSpace.id }, profileSpace.name, <LibrarySpaceTile space={profileSpace} />))}
-            <ScrollFades scroller={filtersNav} />
-          </nav>
-        </div>
+          </nav>,
+        )}
       </PageRail>
       <main className="libpage library-items page-content" ref={scroller} data-wide>
         <header className="lp-head page-head">
           <div><h1>{title}</h1><div className="lede">{lede}</div></div>
-          <div className="end">
+          {filter.by !== "session" && <div className="end">
             <button type="button" className="library-add" onClick={addFromPicker} disabled={adding} aria-busy={adding || undefined}
               title="Add files from this Mac to the Library. Realm keeps its own copy of each.">
               <Icon name="add" size={16} />Add files
             </button>
-          </div>
+          </div>}
         </header>
         <div className="lp-tools">
           <div className="desktop-search">
             <label className="search-glass"><Icon name="search" size={16} />
-              <input ref={searchField} type="search" aria-label="Search files" placeholder="Search every space"
+              <input ref={searchField} type="search" aria-label="Search files" placeholder={filter.by === "session" ? "Search this session's files" : "Search every space"}
                 value={query} onChange={(event) => setQuery(event.target.value)} />
               <kbd className="library-kbd" aria-hidden="true">⌘F</kbd>
             </label>
-            <button ref={filterButton} type="button" className={`search-action${filter.by === "kind" ? " on" : ""}`}
+            {filter.by !== "session" && <button ref={filterButton} type="button" className={`search-action${filter.by === "kind" ? " on" : ""}`}
               aria-label="Filter" title="Filter" aria-haspopup="menu" aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}>
               <Icon name="filter" size={16} />
-            </button>
+            </button>}
             <button ref={sortButton} type="button" className="search-action" aria-label="Sort" title="Sort"
               aria-haspopup="menu" aria-expanded={sortOpen} onClick={() => setSortOpen(!sortOpen)}>
               <Icon name="librarySort" size={16} />
@@ -356,7 +367,7 @@ export function LibraryFiles({ spaceId, visible, onTab, ref }: {
             })),
           ]} />}
         {sortOpen && <Menu inApp className="library-search-menu" align="right" anchorRef={sortButton} label="Sort by" onClose={() => setSortOpen(false)}
-          items={[{ kind: "header", label: "Sort by" }, ...LIBRARY_SORTS.map((order) => ({ label: SORT_LABELS[order], checked: sort === order, onSelect: () => setSort(order) }))]} />}
+          items={[{ kind: "header", label: "Sort by" }, ...LIBRARY_SORTS.map((order) => ({ label: SORT_LABELS[order], checked: sort === order, onSelect: () => sortBy(order) }))]} />}
         {offer.length > 0 && (
           /* A decision, so it stays until it is answered, where the drop was — never a toast, which
              would leave before the person had read it. Escape leaves the page, and is no answer. */

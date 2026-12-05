@@ -196,6 +196,29 @@ describe("the tooltip layer", () => {
     expect($("#b").getAttribute("title")).toBe("Reload");
   });
 
+  it("hangs a column-edge control's tip from its start edge, and keeps it inside the window", () => {
+    /* The sidebar's space name: a 90px button 20px into the column, whose 168px tip centred under it
+       reached 19px over the rail (the owner, 12-04). THE mutants: drop the start alignment and it is
+       centred again; drop the clamp and a control at the window's edge puts its tip past it. */
+    const rect = (x: number, y: number, width: number, height: number) => () => ({ x, y, width, height, left: x, top: y, right: x + width, bottom: y + height, toJSON: () => ({}) }) as DOMRect;
+    setup('<button id="b" title="Open the page for General" data-tip-start>General</button>');
+    $("#b").getBoundingClientRect = rect(73, 53, 90, 40);
+    tip().getBoundingClientRect = rect(0, 0, 168, 24);
+    hover($("#b"));
+    vi.advanceTimersByTime(TIP_DELAY_MS);
+    expect(open()).toBe(true);
+    expect(tip().style.left).toBe("73px");
+    expect(tip().dataset.side).toBe("below");
+
+    uninstall();
+    setup('<button id="b" title="Open the page for General" data-tip-start>General</button>');
+    $("#b").getBoundingClientRect = rect(window.innerWidth - 60, 53, 50, 40);
+    tip().getBoundingClientRect = rect(0, 0, 168, 24);
+    hover($("#b"));
+    vi.advanceTimersByTime(TIP_DELAY_MS);
+    expect(parseFloat(tip().style.left) + 168).toBeLessThanOrEqual(window.innerWidth - 6);
+  });
+
   it("clears the whole row a title inside it describes, never the row or the one after it", () => {
     // A tool row: 32 tall at y 100, and the long command in it, its own line 8 down the row.
     setup('<button id="row"><span id="cmd" title="cd /Users/me/work/realm || exit 1; gh issue list">cd /Users/me…</span></button><button id="next">Next</button>');

@@ -6,6 +6,7 @@ import { Menu } from "../../components/Menu";
 import { MoveScopeConfirm } from "../../components/scoped/ScopeGroups";
 import { Markdown } from "../session/Markdown";
 import { useApp } from "../../state/store";
+import { FileManagerMark } from "../../components/FileManagerMark";
 
 /**
  * One skill, read.
@@ -143,19 +144,16 @@ function SkillHeader({ spaceId, detail }: { spaceId: string; detail: SkillDetail
     <header className="skill-head">
       <p className="skill-head-desc">{sk.description || "This skill's frontmatter carries no description."}</p>
       <div className="skill-head-controls">
-        {/* Invalid skills carry no toggle, for the reason the row states: they are never handed to an
+        <button type="button" className="btn btn-quiet" onClick={() => void window.realm?.files?.reveal?.(dir)}>
+          <FileManagerMark size={14} /> Show in Finder
+        </button>
+        {/* Invalid skills carry no switch, for the reason the row states: they are never handed to an
             agent whatever the flag says, and a switch that does nothing would claim otherwise. */}
         {sk.valid && (
-          <label className="skill-head-switch">
-            <input type="checkbox" role="switch" className="switch" aria-label={`Skill ${sk.name} in this space`}
-              title={inherited ? `Defined in ${profileName} — this switch is this space's override.` : undefined}
-              checked={sk.enabled} onChange={(e) => run(() => setSkillEnabled(spaceId, sk.id, e.target.checked))} />
-            {sk.enabled ? "On in this space" : "Off in this space"}
-          </label>
+          <input type="checkbox" role="switch" className="switch" aria-label={`Skill ${sk.name} in this space`}
+            title={inherited ? `Defined in ${profileName} — this switch is this space's override.` : undefined}
+            checked={sk.enabled} onChange={(e) => run(() => setSkillEnabled(spaceId, sk.id, e.target.checked))} />
         )}
-        <button type="button" className="btn btn-quiet" onClick={() => void window.realm?.files?.reveal?.(dir)}>
-          <Icon name="folder" size={14} /> Show in Finder
-        </button>
         {sk.valid && (
           <button ref={menuBtn} type="button" className="icon-btn" aria-haspopup="menu" aria-expanded={menuOpen}
             aria-label={`More for ${sk.name}`} onClick={() => setMenuOpen((v) => !v)}>

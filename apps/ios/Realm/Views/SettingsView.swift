@@ -64,6 +64,7 @@ struct SettingsView: View {
     let open: (Route) -> Void
     @Environment(AppModel.self) private var model
     @State private var addingDevice = false
+    @State private var whatsNewShown = false
     @AppStorage(ListOptions.Key.style) private var style = ListOptions().style
     @AppStorage(ListOptions.Key.spaceOrder) private var spaceOrder = ListOptions().spaceOrder
     @AppStorage(ListOptions.Key.needsYouFirst) private var needsYouFirst = ListOptions().needsYouFirst
@@ -173,6 +174,12 @@ struct SettingsView: View {
             }
 
             Section {
+                Button {
+                    whatsNewShown = true
+                } label: {
+                    Label("What’s new", hugeicon: "sparkles")
+                }
+                .settingsRow()
                 NavigationLink(value: SettingsRoute.licences) {
                     Label("Fonts", hugeicon: "bold")
                 }
@@ -199,6 +206,9 @@ struct SettingsView: View {
             if case .failed = model.pairing { model.pairing = .idle }
         }) {
             PairView(presentation: .settings)
+        }
+        .sheet(isPresented: $whatsNewShown) {
+            WhatsNewSheet { whatsNewShown = false }
         }
     }
 

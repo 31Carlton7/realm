@@ -16,6 +16,7 @@ import type { SimulatorPlatform, SimulatorScreen } from "@realm/contracts";
 import type { Box } from "../machine/fit";
 import { deviceShape, screenRadiusFor } from "./device-frame";
 import { DEVICE_ART, type DeviceArt } from "./device-art.generated";
+import { duoPanelOf } from "./sim-duo";
 
 export type DeviceArtFrame = DeviceArt & { src: string };
 
@@ -39,10 +40,11 @@ const proportions = (width: number, height: number): number =>
  *
  * `platform` comes from the row rather than from the shape of a udid — the contract is explicit that
  * it is carried, never inferred — and null means it has not arrived yet, which draws Realm's frame
- * for the moment rather than guessing an iPhone around an emulator.
+ * for the moment rather than guessing an iPhone around an emulator. An iPhone Duo gets none: both
+ * its screens are an iPad's shape.
  */
 export function artFor(screen: SimulatorScreen, platform: SimulatorPlatform | null): DeviceArtFrame | null {
-  if (!platform) return null;
+  if (!platform || duoPanelOf(screen)) return null;
   const shape = deviceShape(screen);
   const art = platform === "android"
     ? (shape === "phone" ? DEVICE_ART.androidPhone : null)

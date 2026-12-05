@@ -31,6 +31,7 @@ function bring(opts: { queued?: boolean; closeWith?: string | null; stopped?: bo
     queued: () => queued,
     dropQueued: (sessionId) => { calls.push(`drop:${sessionId}`); },
     notifyTools: async (sessionId) => { calls.push(`notify:${sessionId}`); },
+    leaveReadOnly: async (sessionId) => { calls.push(`build:${sessionId}`); },
     ...(opts.stopped ? { stopped: (sessionId: string) => { calls.push(`stopped:${sessionId}`); } } : {}),
     ...(opts.closeWith !== undefined ? { closeWith: () => opts.closeWith! } : {}),
   });
@@ -69,6 +70,21 @@ describe("starting a goal", () => {
     const second = await service.start("s1", "different thing", null);
     // Counters reset with the objective: turns spent on the old goal are not this one's.
     expect(second).toMatchObject({ objective: "different thing", turns: 0, tokensUsed: 0, tokenBudget: null });
+  });
+});
+
+describe("Goal as one of the modes", () => {
+  it("drops an unfinished goal when Plan or Ask takes the session, and keeps a finished one", async () => {
+    const { service, events } = bring();
+    await service.start("s1", "ship the release notes", null);
+    service.set("s1", "blocked", "The deploy key is missing.");
+    service.leaveGoalMode("s1");
+    expect(service.get("s1")).toBeNull();
+    expect(events.at(-1)).toBeNull();
+    await service.start("s1", "write the doc", null);
+    service.set("s1", "complete", "Written.");
+    service.leaveGoalMode("s1");
+    expect(service.get("s1")).toMatchObject({ status: "complete" });
   });
 });
 
@@ -286,11 +302,13 @@ describe("an agent that already has its tool list", () => {
        old list. */
     const { service, calls } = bring({ stopped: true });
     await service.start("s1", "ship it", null);
-    expect(calls).toEqual(["notify:s1", "deliver:goal-start"]);
+    // `build:` first: Goal runs on Build's permission, so a session in Plan or Ask leaves it before
+    // the turn goes out (the read-only mutant sends the goal's turns where nothing may change).
+    expect(calls).toEqual(["build:s1", "notify:s1", "deliver:goal-start"]);
     service.set("s1", "paused", "You paused it.");
     calls.length = 0;
     await service.resume("s1");
-    expect(calls).toEqual(["notify:s1", "deliver:goal-continuation"]);
+    expect(calls).toEqual(["build:s1", "notify:s1", "deliver:goal-continuation"]);
   });
 
   it("is told update_goal by the name it lists it under, or the reply line when it has no tool", async () => {

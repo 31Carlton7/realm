@@ -1,7 +1,8 @@
 import { Icon } from "@realm/ui";
-import { Fragment, useContext, useLayoutEffect, useRef, useState, type DragEvent } from "react";
+import { Fragment, useContext, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { Item } from "@realm/contracts";
 import { useApp } from "../state/store";
+import { useBrowserTabStates } from "./browser-tab-state";
 import { REALM_ITEM_TYPE } from "./drag-types";
 import { Menu } from "./Menu";
 import { useNewTabItems } from "./new-tab-items";
@@ -9,6 +10,7 @@ import { DELETES_ON_CLOSE, PAGE_KINDS, closeTab } from "./pane-close";
 import { ItemIcon } from "./PageIcon";
 import { terminalTitle, useTerminalPrograms } from "./ProgramMark";
 import { ShellGlyph } from "./ShellGlyph";
+import { Spinner } from "./Spinner";
 import { ScrollFadesX } from "./ScrollFades";
 import { OwnerCueContext } from "./owner-cue";
 
@@ -32,7 +34,17 @@ import { OwnerCueContext } from "./owner-cue";
  *
  * The close on a tab is the pane bar's own last control, with its own rule: a session or a diff
  * leaves the layout and stays in the space, while a browser, terminal or documents pane is deleted —
- * two-step where there is something under it, as the bar's is.
+ * two-step where there is something under it, as the bar's is. It is an X either way, as a browser's
+ * tabs are (the owner, 12-04); the tooltip and the accessible name say which of the two it does.
+ *
+ * A right-click on a tab is the tab's menu: Duplicate for a page, Close others and Close.
+ *
+ * A tab dragged along the strip opens its place as it goes: the tabs it passes slide aside, as
+ * Chrome's do, and the dragged tab's slot travels with them. Where it lands is read from where the
+ * tabs stood when the drag began, so a tab sliding out from under the pointer never changes the
+ * answer. A row from elsewhere dropped on the strip still marks the side of the tab it will land by.
+ *
+ * A tab that arrives after the strip is drawn settles in; the ones there at mount do not.
  *
  * The "+" after the last tab is where a person adds one, for the session the keyboard is working for
  * — the pane it is in, or the session whose tab it is in: a blank tab, or the same tab with the panel
@@ -59,7 +71,7 @@ import { OwnerCueContext } from "./owner-cue";
  * the middle of a title. The "+" and the bar's own buttons are outside the scroller, so they stay
  * crisp beside it.
  */
-export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
+export function PaneTabs({ leafId, tabs, activeId, owners, onRename, after }: {
   leafId: string;
   tabs: Item[];
   activeId: string;
@@ -67,6 +79,9 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
   owners?: Record<string, string>;
   /** Double-click on the tab showing: rename it, as a click on a single pane's title does. */
   onRename: () => void;
+  /** Tabs of the showing item's own, drawn on in the same strip before the "+" (a documents pane's
+   *  open files, strip-slot.ts). */
+  after?: ReactNode;
 }) {
   const openItem = useApp((s) => s.openItem);
   const closeFromLayout = useApp((s) => s.closeFromLayout);
@@ -81,7 +96,21 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
   const peekId = useApp((s) => s.peek?.item.id ?? null);
   const run = useApp((s) => s.run);
   const programOf = useTerminalPrograms(tabs.some((t) => t.kind === "terminal"));
+  const openLinkInBrowser = useApp((s) => s.openLinkInBrowser);
+  const pages = useBrowserTabStates(tabs.some((t) => t.kind === "browser"));
   const [arming, setArming] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ id: string; at: { x: number; y: number } } | null>(null);
+  /** The tab menu's close row waiting on its second click: Close, or Close others. */
+  const [menuArmed, setMenuArmed] = useState<"close" | "others" | null>(null);
+  /* A tab of this strip being dragged: where every tab stood when it began, and the slot it would
+     land in now (an index among the other tabs). */
+  const [drag, setDrag] = useState<{ id: string; slots: { id: string; left: number; width: number }[]; scroll: number; to: number | null } | null>(null);
+  /* The tabs on screen at mount, and every one seen since. A tab not among them is new: it is marked
+     once and keeps the mark, so a render mid-entrance cannot cut the entrance short. */
+  const seen = useRef<Set<string> | null>(null);
+  const entering = useRef(new Set<string>());
+  seen.current ??= new Set(tabs.map((t) => t.id));
+  for (const t of tabs) if (!seen.current.has(t.id)) { seen.current.add(t.id); entering.current.add(t.id); }
   /** The tab a drag is over, and which side of it the dragged tab would land on. */
   const [over, setOver] = useState<{ id: string; after: boolean } | null>(null);
   /** What had the keyboard when a tab was pressed — the prompter it goes back to once the tab shows. */
@@ -102,11 +131,76 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
     else if (t.right > s.right - band) el.scrollLeft += t.right - (s.right - band);
   }, [activeId]);
   const ids = tabs.map((t) => t.id);
+  /** A close that ends something under the tab asks first, when that is the person's setting. */
+  const asksFirst = (t: Item) => confirmDelete && DELETES_ON_CLOSE.has(t.kind) && !PAGE_KINDS.has(t.kind);
   const carriesItem = (e: DragEvent) => Array.from(e.dataTransfer.types).includes(REALM_ITEM_TYPE);
+  const gap = () => parseFloat(getComputedStyle(strip.current!).columnGap) || 0;
+  const beginDrag = (id: string) => {
+    const el = strip.current;
+    if (!el) return;
+    const slots = [...el.querySelectorAll<HTMLElement>(":scope > .pane-tab")].map((tab) => {
+      const r = tab.getBoundingClientRect();
+      return { id: tab.dataset.id!, left: r.left, width: r.width };
+    });
+    setDrag({ id, slots, scroll: el.scrollLeft, to: null });
+  };
+  /* The tab under the pointer as the strip stood at the drag's start, and which side of it. */
+  const slotAt = (clientX: number) => {
+    if (!drag || !strip.current) return null;
+    const x = clientX + strip.current.scrollLeft - drag.scroll;
+    const hit = drag.slots.find((s) => x < s.left + s.width) ?? drag.slots[drag.slots.length - 1];
+    return hit ? { id: hit.id, after: x > hit.left + hit.width / 2 } : null;
+  };
+  const landing = (clientX: number) => {
+    const hit = slotAt(clientX);
+    if (!hit || !drag) return null;
+    const rest = ids.filter((x) => x !== drag.id);
+    const to = hit.id === drag.id ? ids.indexOf(drag.id) : rest.indexOf(hit.id) + (hit.after ? 1 : 0);
+    return { to, owner: owners?.[hit.id] };
+  };
+  /* How far each tab slides while a drag holds a slot open: one dragged tab's width either way for
+     the tabs it passed, and the dragged tab across all of them. */
+  const shiftOf = (id: string): number => {
+    if (!drag || drag.to === null) return 0;
+    const from = ids.indexOf(drag.id), to = drag.to, g = gap();
+    const width = (x: string) => drag.slots.find((s) => s.id === x)?.width ?? 0;
+    if (id === drag.id) {
+      const passed = from < to ? ids.slice(from + 1, to + 1) : ids.slice(to, from);
+      return (from < to ? 1 : -1) * passed.reduce((sum, x) => sum + width(x) + g, 0);
+    }
+    const i = ids.indexOf(id);
+    if (from < to && i > from && i <= to) return -(width(drag.id) + g);
+    if (from > to && i >= to && i < from) return width(drag.id) + g;
+    return 0;
+  };
+  const menuTab = menu ? tabs.find((t) => t.id === menu.id) : undefined;
+  const others = menuTab ? tabs.filter((t) => t.id !== menuTab.id) : [];
+  const othersAsk = others.some(asksFirst);
+  const closeShown = () => { if (menuTab) run(() => closeTab(menuTab, { deleteItem, closeFromLayout })); };
+  const closeOthers = () => run(async () => { for (const t of others) await closeTab(t, { deleteItem, closeFromLayout }); });
   return (
     <div className="pane-strip">
       <ScrollFadesX scroller={strip} />
-      <div className="pane-tabs" role="tablist" aria-label="Tabs" ref={strip} onPointerLeave={() => cue(null)}>
+      <div className="pane-tabs" role="tablist" aria-label="Tabs" ref={strip} onPointerLeave={() => cue(null)}
+        data-reordering={drag?.to != null || undefined}
+        onDragOver={(e) => {
+          if (!drag) return;
+          e.preventDefault();
+          const to = landing(e.clientX)?.to ?? null;
+          if (to !== drag.to) setDrag({ ...drag, to });
+        }}
+        onDragLeave={(e) => {
+          if (drag && !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setDrag({ ...drag, to: null });
+        }}
+        onDrop={(e) => {
+          if (!drag) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const land = landing(e.clientX);
+          const id = drag.id;
+          setDrag(null);
+          if (land) run(() => moveTab(leafId, id, land.to, land.owner));
+        }}>
         {tabs.map((t, i) => {
           const active = t.id === activeId;
           const peek = t.id === peekId;
@@ -118,8 +212,10 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
           const whose = owner ? ownerTitle(owner) : "";
           const deletes = DELETES_ON_CLOSE.has(t.kind);
           const subagents = t.kind === "agents";
+          const loading = t.kind === "browser" && pages[t.refId]?.loading === true;
+          const shift = shiftOf(t.id);
           const close = () => {
-            if (deletes && confirmDelete && !PAGE_KINDS.has(t.kind) && arming !== t.id) { setArming(t.id); return; }
+            if (asksFirst(t) && arming !== t.id) { setArming(t.id); return; }
             if (deletes) setArming(null);
             run(() => closeTab(t, { deleteItem, closeFromLayout }));
           };
@@ -132,13 +228,17 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
           return (
             <Fragment key={t.id}>
             {runStart && <span className="pane-tab-run" aria-hidden="true" />}
-            <div className="pane-tab" data-active={active || undefined} data-peek={peek || undefined}
+            <div className="pane-tab" data-id={t.id} data-active={active || undefined} data-peek={peek || undefined}
+              data-enter={entering.current.has(t.id) || undefined}
+              data-dragging={drag?.id === t.id || undefined}
+              style={shift ? { transform: `translateX(${shift}px)` } : undefined}
               data-over={over?.id === t.id ? (over.after ? "after" : "before") : undefined}
               onPointerEnter={() => cue(owner ?? null)}
-              onDragOver={(e) => { if (carriesItem(e)) { e.preventDefault(); e.stopPropagation(); setOver({ id: t.id, after: sideOf(e) }); } }}
+              onContextMenu={(e) => { e.preventDefault(); setMenuArmed(null); setMenu({ id: t.id, at: { x: e.clientX, y: e.clientY } }); }}
+              onDragOver={(e) => { if (!drag && carriesItem(e)) { e.preventDefault(); e.stopPropagation(); setOver({ id: t.id, after: sideOf(e) }); } }}
               onDragLeave={() => setOver((o) => (o?.id === t.id ? null : o))}
               onDrop={(e) => {
-                if (!carriesItem(e)) return;
+                if (drag || !carriesItem(e)) return;
                 e.preventDefault();
                 e.stopPropagation();
                 setOver(null);
@@ -156,7 +256,8 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
                 aria-label={peek ? `Peek: ${t.title}` : undefined}
                 title={peek ? `${t.title} — a peek, not kept in the view` : whose ? `${title} — ${whose}` : undefined}
                 data-tip={peek || whose ? undefined : "clipped"}
-                draggable={!peek} onDragStart={peek ? undefined : (e) => { e.dataTransfer.setData(REALM_ITEM_TYPE, t.id); e.dataTransfer.effectAllowed = "move"; }}
+                draggable={!peek} onDragStart={peek ? undefined : (e) => { e.dataTransfer.setData(REALM_ITEM_TYPE, t.id); e.dataTransfer.effectAllowed = "move"; beginDrag(t.id); }}
+                onDragEnd={() => setDrag(null)}
                 onPointerDown={() => { caret.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
                 onClick={() => {
                   // The caret goes back where it was: choosing a tab is looking at it, not typing in it.
@@ -166,7 +267,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
                   if (!active) run(() => openItem(t.id, leafId));
                 }}
                 onDoubleClick={active && !peek ? onRename : undefined}>
-                {peek ? <Icon name="peek" size={14} /> : subagents ? <Icon name="team" size={14} />
+                {loading ? <Spinner size={14} /> : peek ? <Icon name="peek" size={14} /> : subagents ? <Icon name="team" size={14} />
                   : <ItemIcon item={t} size={14} fallback={t.kind === "browser" ? "globe2" : undefined} />}
                 <span className="pane-tab-title" data-tip-text>{title}</span>
               </button>
@@ -176,13 +277,14 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
               ) : (
                 <button type="button" className="pane-tab-close" aria-label={deletes && !subagents ? `Delete ${t.title}` : `Close ${title}`}
                   title={subagents ? "Close tab" : deletes ? "Delete — removes it from the space, not just this tab" : "Close tab (keep in space)"}
-                  onClick={close}><ShellGlyph name={deletes && !subagents ? "trash" : "close"} size={12} /></button>
+                  onClick={close}><ShellGlyph name="close" size={12} /></button>
               )}
             </div>
             </Fragment>
           );
         })}
       </div>
+      {after}
       <button ref={addBtn} type="button" className="icon-btn pane-tabs-add" aria-label="New tab"
         title={served ? "New tab — a page, or one of this session's tools" : "New tab"}
         aria-haspopup="menu" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
@@ -190,6 +292,19 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
       </button>
       {adding && (
         <Menu anchorRef={addBtn} label="New tab" onClose={() => setAdding(false)} items={newTabItems} />
+      )}
+      {menu && menuTab && (
+        <Menu at={menu.at} label={`Tab ${menuTab.title}`} onClose={() => { setMenu(null); setMenuArmed(null); }} items={[
+          ...(menuTab.kind === "browser" && pages[menuTab.refId]?.url ? [{
+            label: "Duplicate", icon: <Icon name="copy" size={14} />, onSelect: () => run(() => openLinkInBrowser(pages[menuTab.refId]!.url)),
+          }, { kind: "separator" as const }] : []),
+          ...(others.length === 0 ? [] : [menuArmed === "others"
+            ? { label: <strong>{`Really close ${others.length === 1 ? "the other tab" : `${others.length} other tabs`}?`}</strong>, icon: <Icon name="close" size={14} />, danger: true, onSelect: closeOthers }
+            : { label: "Close others", icon: <Icon name="close" size={14} />, keepOpen: othersAsk, onSelect: () => (othersAsk ? setMenuArmed("others") : closeOthers()) }]),
+          menuArmed === "close"
+            ? { label: <strong>{`Really delete ${menuTab.title}?`}</strong>, icon: <Icon name="close" size={14} />, danger: true, onSelect: closeShown }
+            : { label: "Close", icon: <Icon name="close" size={14} />, keepOpen: asksFirst(menuTab), onSelect: () => (asksFirst(menuTab) ? setMenuArmed("close") : closeShown()) },
+        ]} />
       )}
     </div>
   );

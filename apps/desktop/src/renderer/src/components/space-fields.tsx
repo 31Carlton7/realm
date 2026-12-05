@@ -1,9 +1,11 @@
 import { SPACE_COLORS } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type Ref } from "react";
+import markUrl from "../assets/realm-mark.svg";
 import { tildePath } from "../panes/documents/home-model";
 import { folderName, useApp } from "../state/store";
 import { IconPicker } from "./IconPicker";
+import { SpacePicture, useSpacePicture } from "./SpaceIcon";
 import { useSpaceTint } from "./sidebar/use-sidebar-model";
 import { useFileDrop } from "./use-file-drop";
 
@@ -14,14 +16,15 @@ import { useFileDrop } from "./use-file-drop";
  */
 
 /** What a new space wears until someone says otherwise. */
-export const DEFAULT_SPACE_ICON = "folder";
+export const DEFAULT_SPACE_ICON = "cube";
 
 /**
  * A space's name, with how it will look beside it.
  *
  * The icon is a tile left of the field, flush with it at 44 — the glyph, in the colour, that the
  * sidebar will draw — and the tile is also the control: a click opens the picker (symbols, emoji,
- * generated, uploaded, and the colours), and an image dropped on it becomes the icon. The host focuses `nameRef`: the name is the one field anybody
+ * generated, uploaded, and the colours), and an image dropped on it becomes the icon. Until another
+ * icon is picked the tile shows Realm's own three-plane cube. The host focuses `nameRef`: the name is the one field anybody
  * has to type, and a sheet focuses its first control, which is the tile.
  */
 export function SpaceIdentityField({ name, onName, placeholder, icon, onIcon, color, onColor, profileId, nameRef, className }: {
@@ -33,11 +36,14 @@ export function SpaceIdentityField({ name, onName, placeholder, icon, onIcon, co
   nameRef?: Ref<HTMLInputElement>; className?: string;
 }) {
   const tint = useSpaceTint(color);
+  const picture = useSpacePicture(icon);
   const id = useId();
   return (
     <div className={className ? `space-identity ${className}` : "space-identity"}>
       <div className="space-identity-row">
         <IconPicker variant="tile" tint={tint} icon={icon} profileId={profileId} onPick={onIcon}
+          face={picture ? <SpacePicture src={picture} />
+            : icon === DEFAULT_SPACE_ICON ? <img className="space-mark" src={markUrl} alt="" width={24} height={29} draggable={false} /> : undefined}
           footer={<SpaceColorSwatches color={color} onColor={onColor} />} />
         <input id={id} ref={nameRef} className="space-name" aria-label="Space name" value={name} placeholder={placeholder}
           spellCheck={false} autoComplete="off" onChange={(e) => onName(e.target.value)} />

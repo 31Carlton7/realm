@@ -1,5 +1,74 @@
 # Changelog
 
+## v3.0.0 - 2026-12-04
+
+Most of Realm is redrawn: a new window, prompter and transcript, with tool calls folded to one line. You can keep talking to a session while its sub-agents run, Claude gets Ultra effort on the models that can run it, and the browser pane has a design mode.
+
+### New
+
+- **A new window.** The frame, sidebar, colours, type and icons are redrawn. The icon rail and the space column each mark where you are, and the Team heading in the sidebar opens the space's Team settings.
+- **A new prompter.** The prompter holds your draft, your attachments and one row of controls. Review, working status and queued messages sit above it, and the machine and workspace sit below. A new session centres the greeting and the prompter over your wallpaper. Send stays off until there's a draft or an attachment, and Tab fills the grey suggestion so you can edit it before you send. Attachment chips fold behind a +N and open in place, with Show less to fold them back.
+- **A new transcript.** A prompt you send lands near the top of the transcript, with room under it for the reply. A tool call is one line: a glyph, a past-tense verb like Read, Edited or Ran, its target, its counts and the time. Open a line to see the command's output, the search hits or a small diff. A run of calls folds to one sentence, like "Read 6 files, ran 2 commands", and a failed call ends in a red "Failed, exit N" pill.
+- **Keep talking while sub-agents run.** A session can end its turn while its sub-agents are still working, so you can keep sending it messages. A tray above the prompter lists each sub-agent and how many are done. One follow-up that depends on their results waits in a pill above the tray, where you can edit it, send it now or remove it. When the reports come back the session gets them in a turn of their own, then runs what was waiting. A batch of launches reads as one "Started 3 sub-agents" line, and the sub-agent viewer is redrawn.
+- **Ultra effort for Claude.** Claude sessions can run at Ultra, the level above Max. For Claude it is Max with Claude Code's ultracode setting turned on. Ultra shows only while the session's own model reports that it can run it. On any other model Claude's levels still stop at Max.
+- **A new model menu and effort track.** The model menu is one searchable list grouped by maker, with one line per model. Price and description moved to each row's tooltip. Effort, Fast mode and your account are in the same popover. The effort track lights up as you climb: High glows, Extra high throws a few sparks, Max swirls blue and Ultra runs the whole spectrum. With Reduce Motion on it draws one still frame.
+- **Design mode in the browser pane.** The Design button in the browser toolbar turns it on. Hovering outlines an element with its name and size, and a click selects it. An inspector beside the page shows the element's text, type, colour, spacing and shape, plus its source file and line when the page carries one. The inspector's fields are read-only. To change something, type what you want in the Ask card under the page and the session edits the code. While it runs you see which file it's editing and for how long, with a Stop button. A versions bar keeps Original, v2, v3 and so on with undo and redo, and a card lists every design edit that is running.
+- **Approvals in the window's corner.** A request an agent is blocked on now shows as a card in the bottom-right corner of the window when its own card isn't on screen. The newest is in front with a count of how many are waiting, and hovering fans the stack into a list. Allow and Deny answer it right there, and ⌥⌘↵ allows the front card. Questions, plan approvals and sign-in cards get an Open button that takes you to their session. Escape lets go of the stack and answers nothing. Settings ▸ Notifications ▸ Approval popups turns the cards off.
+- **Find in a session with ⌘F.** A bar opens at the top of the session and highlights every match. ↵ and ⇧↵ step through them, as do ⌘G and ⇧⌘G, and ⌘E finds the current selection. A long transcript is drawn a part at a time, so the count reads like "12+" until the earlier messages are drawn. It searches the session you're reading, not every session. The Edit menu has the same Find commands, and you can change their keys in Settings ▸ Keys.
+- **Antigravity as a Gemini engine.** Antigravity, Google's `agy` CLI, is in the model picker ahead of the Gemini CLI, with Gemini 4 Hydrogen and its thinking levels on the effort track. Run `agy` once and sign in with a personal Google account first. A Google Workspace account is refused when you send a prompt, and Realm shows the sign-in hint when that happens. The Gemini CLI stays as the API-key route.
+- **A new first run.** Onboarding is replaced, and pairing your phone happens in the same dialog. It can import your past Claude Code, Codex and Cursor sessions in the background, matched to your spaces by the folder they ran in. A folder with no space gets one made for it, and a session is never imported twice.
+- **Hide the session, keep the side panel.** A new button in the title bar slides the session away so the side panel takes the whole window. The session rides along as a pill at the foot of the panel with its title, its status and a Show button.
+- **The Documents pane opens on the Library.** You get the space's folders, a list or a grid, New folder, and Filter and Sort menus. Filter by kind, by where a file came from, by starred and by date. Sort by name, modified, created, kind or size. Your filter and sort are kept per space. Open files are tabs in the pane's own bar, in one strip. Markdown gets a formatting bar with Link and Image buttons, and a PDF gets a floating bar for pages and zoom. A bare URL in a document is now a link, and saving leaves the text exactly as you wrote it.
+- **Filters and stars in the Library.** The Library's sidebar filters by Recents, Made in sessions, Added by you, Starred, kind and space. Star a file to find it again. Cards and rows say more about each file, like a PDF's page count, a picture's size or a video's length, and a dot marks files added or changed since your last visit.
+- **DevTools in the browser pane.** Chromium's DevTools open docked inside the pane, at the bottom or on the right. Open them from the button in the browser bar, with ⌥⌘I, or with Inspect Element in the page's right-click menu. Each tab keeps its own, and an agent can still drive the page while they're open.
+- **Eight more skills ship with Realm.** They are deslop, ship-feature, heavy-work, app-store-review, swiftui, app-growth, mac-upkeep and mac-app-design. A space turns on only the ones that fit it: a space with a git checkout gets the code skills, and one with an Xcode project or a Swift package gets the Apple ones. mac-upkeep and mac-app-design stay off until you turn them on. On an install you've upgraded, the skills you already had stay on everywhere.
+- **A new Connections page.** Your connections are one list with filters and brand tiles, and an add sheet. Opening one puts its detail beside the list: status and Reconnect, which spaces it's available in, its permissions, and each tool with its own allow checkbox.
+- **A new image viewer and video player.** In the image viewer you zoom and mark up a picture from one bar, see the question and its answer on a card above the prompter, and pick which session your question goes to. The video player has back and forward 10 second buttons, and play and pause are drawn filled.
+- **A new Usage page.** Settings ▸ Usage shows spend by engine, a chart you can step through with the keyboard, plan limits, where the spend went, your heaviest sessions and a monthly budget. Every number comes from the same usage data as before.
+- **Settings and Profile pages redrawn.** Appearance, Keys, Passwords, Memory, Skills, Space settings, Profile and You follow the new design, and every setting they had is still there. Memory's counts come from the rows it shows. Skills has search on ⌘F, a filter and a sort. You shows your year as a heat grid.
+- **Your wallpaper, quieter.** Once a session has begun, its wallpaper sits behind it as a one-colour dither in the theme's own hue. It keeps its colour in an empty new session. Library, Documents, Connections, Schedules, Changes, Settings and Profile draw the same wallpaper, fainter. If you want a picture's own colours back, turn on Original colours in Settings ▸ Appearance.
+- **A new tab page in the browser pane.** It has a compact address field, a Tools list with each tool's keys, and suggestions that hang under the field.
+- **The meeting assistant at the notch.** The meeting assistant hangs from the top centre of the main display, dark and see-through. Show, Listen and Answer now open it with the keyboard, so what you type goes to the assistant and not to the app in front. Settings ▸ Keys ▸ From anywhere ▸ "Typing goes to the open assistant" turns that off.
+- **Quick chat as one capsule.** The quick chat opens as one small bar in the bottom-right corner of the display. An answer stands over the bar as a pill, and a conversation card grows up out of it.
+- **A new What's new.** After an update, a sheet shows one list you scroll, with this release's changes at the top and every earlier release under them. This release also has a tour you can play.
+
+### Improved
+
+- Every confirmation has one shape: a title, one line, what will happen, and two buttons. Restore checkpoint, Remove worktree, Remove script, Remove phone and Storage's cleanups all use it.
+- The New space sheet is simpler. Icon and name share one row, the colours moved into the icon's popover, the folder is one row, and Profile and Memory fold under More options.
+- The simulator's status is a pill in the toolbar, and the screen is veiled while touch and keyboard connect. Its picture stops streaming while nobody can see the window: when it's covered, the display is asleep or the screen is locked. The framed device turns up to 8° toward your pointer and lies flat when the pointer is over the screen. Reduce Motion and Low Power hold it still, and "Turn toward the pointer" turns it off per device.
+- The machine view shows Connecting and Failed inside the screen's own well, with a status pill in the pane's bar.
+- `simulator_launch` takes `env` and `args`, so an agent can launch an app with environment variables and launch arguments. The permission card names them. Android refuses both, because adb's launch has nowhere to put them.
+- Realm records the files each turn makes or changes, and the ones the agent names come first.
+- Dither and background effects stay behind cards and text. Cards over a wallpaper get a solid fill, so the dots no longer show through Settings cards, Library previews or the Documents pane. With the prompter set to Clear over a picture, the picture still shows through.
+- Every text field has the same focus ring, and it follows the field's own corners.
+- Claude is orange and Codex is ChatGPT's teal in agent marks and in Usage.
+- A session that needs you is listed once, under Needs you, and not again under Sessions.
+- Loading shows the Orbit mark where the spinner was.
+- The sub-agent viewer drops its row of sibling chips. Every sibling is still in the Sub-agents list, the sidebar and the lead's transcript.
+- The Glass controls look is gone from Settings ▸ Appearance. Realm always draws what Plain drew.
+- When a server turns away Realm's sign-in registration, Connections says so in one plain line. Before, it showed a raw parse error.
+
+### Fixed
+
+- A browser pane covered by another space's Overview now counts as hidden, so it can give its memory back like any other hidden pane.
+- The dark dotted seam along the window's top corners in light mode is gone.
+- The frame's line no longer looks thinner where it rounds the window's corners.
+- A Stop sent to a new Codex teammate in its first second or two now stops it. Before, the teammate ran on.
+- A run keeps the label it started with.
+- The prompter under the full-window viewer asks the session that opened the viewer. Before, it asked the session that made the file, so the answer turned up somewhere else.
+
+### Realm Mobile
+
+- The iPhone app moves onto the new design. Its icons are the same Hugeicons the Mac draws, and primary buttons are the accent with white on top.
+- Realm Mobile opens to For you, with requests and failures, unread results and work in progress. Work is the full list for the profile, and it can narrow to a space or a section.
+- Tool calls are one-line rows that open, as on the Mac, and pictures and files you send are drawn as chips.
+- The model sheet has an effort track with a stop for each level the Mac offers, Ultra included, and the composer's model chip says the level.
+- New session is a cube button at the end of the dock, a space is its coloured tile on every Home row, a new result springs in with one soft haptic, and a dot beside the title is green while the Mac is connected.
+- Settings groups the paired Mac and Add a device under This Mac, and pairing with a different Mac asks first. Review and Usage open inside the Settings sheet.
+- Failed sessions, scheduled runs, moves and requests are red. Waiting on you stays orange.
+- In a session, ⋯ ▸ Fork lists the agents again. It opened onto an empty space.
+
 ## v2.26.0 - 2026-12-01
 
 Codex models that offer it now have an Ultra effort above Max in the model picker.

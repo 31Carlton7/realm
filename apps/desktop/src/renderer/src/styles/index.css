@@ -5,6 +5,7 @@
 @import "./skills.css";
 @import "./model-picker.css";
 @import "./simulator.css";
+@import "./simulator-duo.css";
 @import "./main.css";
 @import "./quick-chat.css";
 @import "./machine.css";
@@ -29,6 +30,7 @@
 @import "./schedules.css";
 @import "./code-review.css";
 @import "./library.css";
+@import "./file-cards.css";
 @import "./documents.css";
 @import "./media.css";
 @import "./themes-fonts.css";

@@ -127,7 +127,7 @@ describe("opening an attachment from its tile", () => {
     stubBridge([]);
     await inApp(<AttachmentTile path="/x/gone.png" mime="image/png" />, { "/x/gone.png": null });
     fireEvent.click(screen.getByRole("button", { name: "Open gone.png" }));
-    expect(await screen.findByText("This file is no longer on disk.")).toBeInTheDocument();
+    expect(await screen.findByText("No longer on disk")).toBeInTheDocument();
     expect(document.querySelector(".media-viewer-img")).toBeNull();
   });
 

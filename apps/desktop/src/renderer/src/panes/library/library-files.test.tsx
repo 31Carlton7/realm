@@ -9,6 +9,7 @@ import { breakableName, FileCard } from "../../components/FileCard";
 import { allOnScreen } from "../../components/on-screen.test-fakes";
 import { resetMediaCache } from "../session/media/use-media";
 import { fakeApi, item, session, space, type FakeData } from "../../state/store.test-fakes";
+import { loadFileManagerIcon, resetFileManagerIcon } from "../../components/FileManagerMark";
 import { MediaViewer } from "../../components/viewer/MediaViewer";
 import { Toasts } from "../../components/Toasts";
 
@@ -21,7 +22,7 @@ function bridge(over: Record<string, unknown> = {}) {
     preview: vi.fn(async () => null),
     reveal: vi.fn(async (_path: string) => undefined),
     saveCopy: vi.fn(async (_path: string) => "/Users/me/Downloads/report.md"),
-    finderIcon: vi.fn(async () => "data:image/png;base64,FINDER"),
+    fileManagerIcon: vi.fn(async (): Promise<string | null> => "data:image/png;base64,FINDER"),
   };
   const realm = {
     files,
@@ -35,7 +36,7 @@ function bridge(over: Record<string, unknown> = {}) {
   return realm as typeof realm & { files: typeof files };
 }
 
-beforeEach(() => { resetThumbnailCache(); resetMediaCache(); });
+beforeEach(() => { resetThumbnailCache(); resetMediaCache(); resetFileManagerIcon(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const DAY = 86_400_000;
@@ -287,17 +288,38 @@ describe("previewing a file from the Library", () => {
     await waitFor(() => expect(realm.openAttachment).toHaveBeenCalledWith("/tmp/archive.zip"));
   });
 
-  it("draws Reveal in Finder as Realm's folder, at the weight of the glyphs beside it", async () => {
-    /* Finder's own icon was right in the preview's MENU, where a row is found by its picture. In the
-       viewer's row of quiet marks the full-colour face was the one that shouted. THE MUTANT: put the
-       face back — the button grows an <img>, and the head reads as an advert for the Finder. */
-    const realm = bridge();
+  /** The Library tile's own menu, which is where the Reveal row is. */
+  async function tileMenu(path: string) {
+    fireEvent.contextMenu(await screen.findByTitle(path), { clientX: 40, clientY: 50 });
+    return screen.findByRole("menu", { name: path.split("/").at(-1)! });
+  }
+
+  it("draws Reveal in Finder as the Finder's own icon, in the viewer's head and the file's menu", async () => {
+    bridge();
+    await act(async () => loadFileManagerIcon());
     await mount({ artifacts: [file({ id: "report.md", path: "/tmp/report.md" })] });
+    const menu = await tileMenu("/tmp/report.md");
+    expect(within(menu).getByRole("menuitem", { name: "Reveal in Finder" }).querySelector("img")).not.toBeNull();
+    fireEvent.keyDown(menu, { key: "Escape" });
     const dialog = await openCard("/tmp/report.md");
     const reveal = within(dialog).getByRole("button", { name: "Reveal in Finder" });
+    expect(reveal.querySelector("img")).toHaveAttribute("src", "data:image/png;base64,FINDER");
+    expect(reveal.querySelector("svg")).toBeNull();
+  });
+
+  it("keeps Realm's folder where there is no file manager icon, and no picture on the menu row", async () => {
+    const realm = bridge();
+    realm.files.fileManagerIcon.mockResolvedValue(null);
+    await act(async () => loadFileManagerIcon());
+    await mount({ artifacts: [file({ id: "report.md", path: "/tmp/report.md" })] });
+    const menu = await tileMenu("/tmp/report.md");
+    expect(within(menu).getByRole("menuitem", { name: "Reveal in Finder" }).querySelector("img, svg")).toBeNull();
+    fireEvent.keyDown(menu, { key: "Escape" });
+    const dialog = await openCard("/tmp/report.md");
+    const reveal = within(dialog).getByRole("button", { name: "Reveal in Finder" });
+    await waitFor(() => expect(realm.files.fileManagerIcon).toHaveBeenCalled());
     expect(reveal.querySelector("svg")).not.toBeNull();
     expect(reveal.querySelector("img")).toBeNull();
-    expect(realm.files.finderIcon).not.toHaveBeenCalled();
   });
 
   it("saves a copy, reveals and copies the path through the bridge that can do all three", async () => {
@@ -387,7 +409,7 @@ describe("previewing a file from the Library", () => {
     bridge({ files: { stat: vi.fn(async () => null), preview: vi.fn(async () => null), reveal: vi.fn(), saveCopy: vi.fn() } });
     await mount({ artifacts: [file({ id: "report.md", path: "/tmp/report.md" })] });
     await openCard("/tmp/report.md");
-    expect(await screen.findByText("This file is no longer on disk.")).toBeTruthy();
+    expect(await screen.findByText("No longer on disk")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Open in the documents pane" })).toBeNull();
     expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
   });

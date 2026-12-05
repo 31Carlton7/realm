@@ -64,6 +64,7 @@ describe("the workspace selector on a started session", () => {
     expect(api.calls.some((c) => c.startsWith("setSessionEnvironment"))).toBe(false);
     const dialog = await sheet();
     await within(dialog).findByText("~/realm");
+    expect(dialog.querySelector(":scope > .sheet-body > .form.move-sheet")).not.toBeNull();
     expect(within(dialog).getByText("~/Realm/worktrees/fix-tests")).toBeInTheDocument();
     expect(within(dialog).getByText("realm/fix-tests")).toBeInTheDocument();
   });

@@ -45,9 +45,13 @@ function reducedMotion(rules: CSSRule[]): Tokens {
 const app = rulesFor(readTokens());
 const approved = rulesFor(readTokenFixture());
 
+/** Where the app leaves the fixture on purpose. The approved buttons write white on the light accent,
+ *  and white on the fixture's #3a83f7 is 3.6:1, so the app's light fill is deeper. */
+const departures: Record<Mode, Tokens> = { light: { "--accent-fill": "#216adc" }, dark: {} };
+
 describe("Realm 3.0 desktop tokens", () => {
   it.each(["light", "dark"] as const)("matches the approved %s palette and scales", (mode) => {
-    const expected = palette(approved, mode);
+    const expected = { ...palette(approved, mode), ...departures[mode] };
     const actual = palette(app, mode);
     const weights: Record<string, string> = {
       "--t-micro": "--w-label",

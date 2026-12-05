@@ -65,7 +65,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .perm-short { display: none; }
 /* Borderless ghost chips (§4): text-dim, hover fill, menus open upward. The agent glyph is one of
    them now (W3) — a picker until the session's first event, a plain label after. */
-.ghost-chip { display: inline-flex; align-items: center; gap: 4px; --btn-h: 28px; height: var(--btn-h); padding: 0 8px; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
+.ghost-chip { gap: var(--sp-1); --btn-h: 28px; height: var(--btn-h); padding: 0 var(--sp-2);
   color: var(--ink-2); font-size: var(--t-meta); font-weight: var(--t-weight-medium); --fill: transparent; background: var(--fill); max-width: 200px; min-width: 0; }
 .ghost-chip:hover:not([data-static]) { --fill: var(--fill-2); color: var(--ink); }
 /* Nothing to pick: rendered as a <span> (see ChipMenu) — a label, never a dimmed control. */
@@ -98,7 +98,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .model-chip .chip-effort { flex: none; color: var(--ink-3); }
 /* The bolt for fast mode asked for, in the same grey as the effort: both are "how", not "who". */
 .model-chip .chip-fast { flex: none; color: var(--ink-3); }
-.composer-chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; height: 24px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-size: var(--t-meta); color: var(--ink-2); background: var(--fill-2); max-width: 220px; min-width: 0; white-space: nowrap; }
+.composer-chip { gap: var(--sp-1); padding: 0 var(--sp-2); height: 24px; font-size: var(--t-meta); color: var(--ink-2); background: var(--fill-2); max-width: 220px; min-width: 0; white-space: nowrap; }
 /* One-time bypass confirm (U-M7): warning-toned status pill (§3 formula), clickable, gone in 5s. */
 /* The confirm STEP for the chip above, so it wears the chip's tone: "Allow everything?" leading to a
    red chip through an orange button would read as two different warnings about one decision. */
@@ -149,10 +149,10 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 @media (prefers-reduced-motion: reduce) {
   .composer-actions .composer-dictate, .composer-dictate > *, .dictate-bar { transition: none; }
 }
-/* Drop target (§4 focus-ring formula, at full strength so it reads through a dragged file's ghost).
+/* Drop target: one accent hairline and no glow (design.md, Controls and interaction).
    §6 forbids animating during an active drag, so this is a static swap — no transition here, and the
    card declares none. The hint is a label, not a scrim: pointer-events off, so the drop still lands. */
-.composer[data-dropping] { box-shadow: var(--shadow-selection), var(--shadow-card); }
+.composer[data-dropping] { box-shadow: var(--shadow-selection-hairline); }
 .composer-drop-hint { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
   border-radius: var(--r-squircle); corner-shape: var(--corner-xl); background: var(--fill-1);
   font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink); }
@@ -317,18 +317,15 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    The whole control is absent — not empty, not greyed — for a session whose engine reports no
    tokens, which is nine of the eleven. */
 .session-usage { position: relative; display: flex; align-items: center; flex: none; }
-.session-usage-btn { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 6px;
-  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: transparent; color: var(--ink-3); font-size: var(--t-micro);
-  font-variant-numeric: tabular-nums;
-  transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
-/* The control is 22px in a strip that has no room for more, so the TARGET is extended rather than
+/* The trigger is the under-strip's own chip (`.composer-understrip .ghost-chip`, the approved
+   `.p-foot .btn`), so it takes its size, ink and fill from there. */
+.session-usage-btn { position: relative; font-variant-numeric: tabular-nums; }
+/* The control is 24px in a strip that has no room for more, so the TARGET is extended rather than
    the control. Vertical only: the under-strip's neighbours sit to its left and right, and hit areas
    that overlap are worse than small ones. */
 .session-usage-btn::before { content: ""; position: absolute; inset: -9px 0; }
-.session-usage-btn:is([data-pressed], :active:focus-visible) { background: var(--fill-3); color: var(--ink); }
 /* A number that changes every turn, in a strip whose other contents must not shift when it does. */
 .usage-pct { font-variant-numeric: tabular-nums; }
-.session-usage-btn:hover { background: var(--fill-2); color: var(--ink-2); }
 .usage-ring { flex: none; display: block; }
 .usage-ring-track { stroke: var(--line-strong); }
 /* Slot colour by state, never a gradient across it — the three steps are three different things to
@@ -336,9 +333,9 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    without colour, so a reader who cannot tell the hues apart loses nothing. */
 .usage-ring-fill { stroke: var(--accent); transition: stroke-dasharray var(--dur-move) var(--ease-out-strong), stroke var(--dur-hover) var(--ease-out); }
 .session-usage-btn[data-tone="warning"] .usage-ring-fill { stroke: var(--orange); }
-.session-usage-btn[data-tone="warning"] { color: var(--orange); }
+.session-usage > .session-usage-btn[data-tone="warning"] { color: var(--orange); }
 .session-usage-btn[data-tone="danger"] .usage-ring-fill { stroke: var(--red); }
-.session-usage-btn[data-tone="danger"] { color: var(--red); }
+.session-usage > .session-usage-btn[data-tone="danger"] { color: var(--red); }
 @media (prefers-reduced-motion: reduce) { .usage-ring-fill { transition: none; } }
 /* Opens UPWARD and right-aligned, like every other popover on this row: below it is the window edge.
    A menu surface with the shared layered shadow — never a single heavy drop shadow. */
@@ -362,7 +359,8 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    without being coloured. Build is the neutral default and takes no tone. */
 .mode-mark { display: grid; place-items: center; }
 .mode-mark[data-mode="plan"] { color: var(--orange); }
-.mode-mark[data-mode="ask"] { color: var(--green); }
+.mode-mark[data-mode="ask"] { color: var(--accent); }
+.mode-mark[data-mode="goal"] { color: var(--green); }
 .connector-row { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
 .connector-dot { width: 7px; height: 7px; border-radius: var(--r-pill); corner-shape: round; flex: none; background: var(--ink-3); }
 .connector-dot[data-tone="ok"] { background: var(--green); }
@@ -453,7 +451,14 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .scope .space-tile { width: 14px; height: 14px; border-radius: var(--cx-scope-radius); display: grid; place-items: center; }
 .cx-note { margin: 12px 4px 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .cx-note.err { color: var(--red); }
-.cx-empty { padding: 28px 12px; text-align: center; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3); }
+.cx-root .empty-state { padding-block: 48px; }
+/* Realm's own toolsets, folded under their heading. */
+.cx-builtin > summary { list-style: none; align-items: center; width: fit-content; height: 32px; padding-bottom: 0; }
+.cx-builtin > summary::-webkit-details-marker { display: none; }
+.cx-builtin > summary:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
+.cx-builtin > summary .cnt { font-weight: var(--t-weight-regular); font-variant-numeric: tabular-nums; }
+.cx-builtin:not([open]) { margin-bottom: 16px; }
+.cx-builtin > .cx-card { margin-top: 4px; }
 
 /* The filter sidebar. */
 .cx-side { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 4px; padding: 12px; }
@@ -468,6 +473,11 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cx-side .sb-row .dot.needs + .n { margin-left: 0; }
 .cx-side .sb-label { display: flex; align-items: flex-end; height: 28px; padding: 0 10px 6px; flex: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--ink-3); }
 .cx-side .space-tile { width: 16px; height: 16px; border-radius: var(--cx-space-radius); display: grid; place-items: center; }
+
+/* In the sidebar's column the column's own inset is the margin (`.sb-page-nav`), and the rows take the
+   8px the other pages' rows do, so their icons stand under the column's title. */
+.sb-page-nav > .cx-side { padding: 0; }
+.sb-page-nav > .cx-side :is(.sb-row, .sb-label) { padding-inline: var(--sp-2); }
 
 /* Add a connection: a sheet over the page. */
 .cx-sheet .cx-field { flex: none; height: 44px; padding: 0 14px; gap: 8px; border-radius: var(--cx-sq-md); }
@@ -487,8 +497,6 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cx-addto { display: flex; align-items: center; gap: 12px; min-height: 52px; margin-top: 8px; padding: 8px 4px 0 6px; }
 .cx-addto .seg { display: inline-flex; gap: 4px; padding: 2px; height: 32px; background: var(--fill-2); border-radius: var(--cx-sq-md); corner-shape: var(--cx-k); }
 .cx-addto .seg-opt { display: inline-flex; align-items: center; padding: 0 12px; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); }
-.cx-addto .seg-opt[data-selected] { background: var(--canvas); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
-:root[data-mode="dark"] .cx-addto .seg-opt[data-selected] { background: var(--fill-3); }
 .cx-addto .t { flex: 1; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
 
 /* Detail: the list narrows to a column, the connection opens beside it. */

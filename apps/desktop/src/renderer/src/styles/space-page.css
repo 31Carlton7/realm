@@ -19,6 +19,7 @@
   --space-icon-fill: color-mix(in srgb, color-mix(in srgb, var(--space-tint) var(--space-head-tint), transparent) var(--prompter-alpha), transparent); background: var(--space-icon-fill); }
 :root[data-squircle] .space-page-icon { border-radius: 0; background: paint(rl-squircle); --sq-fill: var(--space-icon-fill);
   --sq-radius-top: var(--r-md); --sq-radius-bottom: var(--r-md); }
+.space-page-icon[data-picture], :root[data-squircle] .space-page-icon[data-picture] { border-radius: var(--r-md); background: none; }
 .space-page-section { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .space-general { display: block; }
 /* Profile's select lies clear over the button the mockup draws, so the button's own words and chevron show. */
