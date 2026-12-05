@@ -17,7 +17,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { cdp, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { cdp, isOwnersRealmHome, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { stopDaemons } from "./lib/daemon-token.mjs";
 
 const { values } = parseArgs({
@@ -35,7 +35,7 @@ if (!values.home || !values.out || !values.renderer?.length) {
   process.exit(2);
 }
 const home = path.resolve(values.home);
-if (home === path.join(process.env.HOME, "Realm")) throw new Error("refusing to run on the real ~/Realm");
+if (isOwnersRealmHome(home)) throw new Error("refusing to run on the real ~/Realm");
 const outDir = path.resolve(values.out);
 fs.mkdirSync(outDir, { recursive: true });
 const builds = values.renderer.map((r) => { const [name, dir] = r.split("="); return { name, dir: path.resolve(dir) }; });
