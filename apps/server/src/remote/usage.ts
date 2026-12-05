@@ -67,7 +67,8 @@ function planLimits(row: PlanLimits, now: number): Limits {
  * the page leaves out.
  */
 export function everyPlan(rows: readonly PlanLimits[], now: number): Limits[] {
-  const by = new Map(rows.map((r) => [r.agentKind, r]));
+  // The first row of a kind: Codex lists one per account, the account used last first.
+  const by = new Map([...rows].reverse().map((r) => [r.agentKind, r]));
   return SELECTABLE_AGENT_KINDS.flatMap((k) => { const row = by.get(k); return row ? [planLimits(row, now)] : []; });
 }
 
