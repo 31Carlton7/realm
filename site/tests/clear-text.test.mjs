@@ -125,7 +125,7 @@ test("every word over the hero's worlds or a sky sits in a data-clear block", ()
     const text = textUnder(sky.region, false, [])
     assert.ok(text.length > 0, `${where(sky, sky.region)}: the sky holds no text, so this test reads nothing`)
     const bare = text.filter((t) => !t.clear).map((t) => `${where(sky, t.node)} ${shown(t.node)}`)
-    assert.deepEqual(bare, [], "text over the sky outside any data-clear block, where a star can land on it")
+    assert.deepEqual(bare, [], "text over the worlds or a sky outside any data-clear block, where a tile, pane or star can land on it")
 
     const blocks = []
     const count = (el, reading) => {
