@@ -11,6 +11,8 @@
 :root[data-squircle] .ui-block,
 :root[data-squircle] .subagents-compose,
 :root[data-squircle] .diff-review,
+:root[data-squircle] .diff-card,
+:root[data-squircle] .diff-group-tile,
 :root[data-squircle] .cr-review,
 :root[data-squircle] .cr-ask-where,
 :root[data-squircle] .composer,
@@ -212,7 +214,8 @@
    same reason: inset 2px, the shadow's inner edge showed through a thinned face as a dark rim.
    The lift fades out as the card thins, gone by `--prompter-lift-until`: a dark halo under a card you
    can see through reads as dirt round it rather than as height. */
-:root[data-squircle] .composer::before {
+:root[data-squircle] .composer::before,
+:root[data-squircle] .commit-card::before {
   inset: 0; background: none; filter: none;
   border-radius: var(--r-xl); corner-shape: var(--corner-xl); box-shadow: var(--prompter-lift);
   opacity: calc((var(--prompter-alpha) - var(--prompter-lift-until)) / (100% - var(--prompter-lift-until)));
@@ -248,6 +251,12 @@
   box-shadow: none;
 }
 :root[data-squircle] .composer { --sq-fill: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
+/* The commit card is the prompter as a session wears it: its face (diff.css), no ring at rest or in
+   focus, and the raised lift cast from a box with no fill. */
+:root[data-squircle] .commit-card { --sq-fill: var(--commit-face); --sq-ring-w: 0px; }
+:root[data-squircle] .commit-card::before { box-shadow: var(--shadow-raised); }
+/* The lift thins with the face only where the face follows the pane, as the prompter's does. */
+:root[data-squircle]:not([data-prompter-follows-pane]) .commit-card::before { opacity: 1; }
 /* The attachment tile's well. An uploaded file is a picture the eye rests on rather than a row it
    scans past, which is the test design.md sets for the signature curve — and it was declaring
    `corner-shape: squircle` without being painted, so it rendered the plain rounded rect the
@@ -306,6 +315,9 @@
 /* Same treatment, one rung up the surface ladder: the review sits ON the diff pane rather than
    inside a message, so it takes the raised fill. */
 :root[data-squircle] .diff-review { --sq-fill: var(--fill-1); box-shadow: none; }
+/* The Changes pane's file cards and the tile in each card's head, on their own rungs. */
+:root[data-squircle] .diff-card { --sq-fill: var(--fill-1); --sq-radius-top: var(--r-lg); --sq-radius-bottom: var(--r-lg); }
+:root[data-squircle] .diff-group-tile { --sq-fill: var(--fill-2); --sq-radius-top: var(--r-sm); --sq-radius-bottom: var(--r-sm); }
 /* The typed field, drawn as the same object: same height, same radius, same exponent, so the two
    search bars in this app are one shape rather than two numbers that happen to be close. It was the
    only one of the pair the worklet did not draw, which is why the sidebar's read as a rounded rect
@@ -432,7 +444,7 @@
 :root[data-squircle] .btn:is(.primary, .danger):not(:disabled) {
   --sq-ring: var(--control-fill-ring); --sq-light: var(--control-fill-light); box-shadow: var(--control-fill-drop); }
 /* Focus is still PromptBar's border-brighten, now traced on the curve instead of around it. */
-:root[data-squircle] .composer:focus-within, :root[data-squircle] .commit-card:focus-within {
+:root[data-squircle] .composer:focus-within {
   --sq-ring: var(--line-strong); --sq-ring-w: var(--hairline-w);
   box-shadow: none;
 }
