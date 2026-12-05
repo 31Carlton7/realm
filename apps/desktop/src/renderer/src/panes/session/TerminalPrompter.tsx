@@ -1,3 +1,4 @@
+import { Icon } from "@realm/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { MAC_SKILL_ID, PERMISSION_MODES, attachmentDisposition, elementChipToken, isDirectoryMime, sessionModeOf, type AgentKind, type Session, type SessionMode, type SessionStatus, type Skill, type TerminalPrompterStyle, type UnlabelledRef } from "@realm/contracts";
 import { useApp, type DraftTab, type PermissionDecision, type PickedAttachment } from "../../state/store";
@@ -269,13 +270,13 @@ export function TerminalPrompter({
           {attachments.map((a, i) => (
             <li key={a.path}>
               <span title={a.name}>{attached[i]}</span>
-              {onRemoveAttachment && <button type="button" className="tp-remove" aria-label={`Remove ${a.name}`} title={`Remove ${a.name}`} onClick={() => onRemoveAttachment(a.path)}>×</button>}
+              {onRemoveAttachment && <button type="button" className="tp-remove" aria-label={`Remove ${a.name}`} title={`Remove ${a.name}`} onClick={() => onRemoveAttachment(a.path)}><Icon name="close" size={12} /></button>}
             </li>
           ))}
           {tabs.map((t) => (
             <li key={t.itemId}>
               <span>[tab: {t.title}]</span>
-              {onRemoveTab && <button type="button" className="tp-remove" aria-label={`Remove ${t.title}`} title={`Remove ${t.title}`} onClick={() => onRemoveTab(t.itemId)}>×</button>}
+              {onRemoveTab && <button type="button" className="tp-remove" aria-label={`Remove ${t.title}`} title={`Remove ${t.title}`} onClick={() => onRemoveTab(t.itemId)}><Icon name="close" size={12} /></button>}
             </li>
           ))}
         </ul>
